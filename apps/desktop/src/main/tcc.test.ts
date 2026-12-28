@@ -58,7 +58,7 @@ describe("probeTcc (Plan 12 W6 — TCC honesty)", () => {
     // THE MUTANT: read the camera's status for the microphone row.
     const mixed = probeTcc(deps({ cameraStatus: () => "denied", microphoneStatus: () => "granted" }));
     expect(row(mixed, "microphone").state).toBe("granted");
-    expect(row(mixed, "microphone").detail).toMatch(/Dictation hears you/);
+    expect(row(mixed, "microphone").detail).toMatch(/Dictation and voice mode hear you/);
     expect(row(probeTcc(deps({ microphoneStatus: () => "denied" })), "microphone").state).toBe("denied");
     const notAsked = row(probeTcc(deps({ microphoneStatus: () => "not-determined" })), "microphone");
     expect(notAsked.state).toBe("unknown");

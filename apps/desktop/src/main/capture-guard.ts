@@ -12,7 +12,7 @@ import { fromAppView } from "./app-views";
  * A view an MCP server drew (MCP Apps) gets nothing at all, asked or checked: it is a stranger's page
  * framed inside Realm's window, and a notification it raised would arrive as Realm's.
  *
- * The one exception is the microphone for Realm's own page, which dictation listens through: a
+ * The one exception is the microphone for Realm's own page, which dictation and voice mode use: a
  * request for audio and nothing else, from the page `ownPage` recognises. Only the window's session
  * is given `ownPage`; the browser partition never is, so no website reaches the microphone either.
  *

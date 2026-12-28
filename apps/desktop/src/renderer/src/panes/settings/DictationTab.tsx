@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../../state/store";
 
-/** Dictation's settings: which microphone it hears. */
+/** Which microphone Realm hears, and whether the prompter offers voice mode. */
 export function DictationTab() {
   const prefs = useApp((s) => s.voicePrefs);
   const loadVoicePrefs = useApp((s) => s.loadVoicePrefs);
@@ -27,6 +27,14 @@ export function DictationTab() {
             <option value="">System default</option>
             {microphones.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>)}
           </select>
+        </li>
+        <li className="settings-row" data-setting="voice-mode">
+          <div className="settings-row-main">
+            <span className="settings-row-name">Voice mode</span>
+            <span className="settings-row-detail">Talk with an agent from the prompter and hear its replies</span>
+          </div>
+          <input type="checkbox" role="switch" className="switch" aria-label="Voice mode"
+            checked={prefs.conversation} onChange={(e) => run(() => setVoicePrefs({ conversation: e.target.checked }))} />
         </li>
       </ul>
     </div>

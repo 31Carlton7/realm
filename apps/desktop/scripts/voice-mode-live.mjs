@@ -1,11 +1,17 @@
 /**
  * Live check for voice mode (run with: pnpm build && node apps/desktop/scripts/voice-mode-live.mjs).
  *
- * The BUILT app, quiet, on a scratch home with the scripted agent. Nothing here opens a microphone or
- * plays a sound: a spoken message is sent the way voice mode sends one, as text marked spoken.
+ * The BUILT app, quiet, on a scratch home with the scripted agent. No microphone is opened and the
+ * page is muted: the page's microphone is a tone the script turns up and down, and the speech helper
+ * is replaced in main by one that hears what the script says and speaks a tone. The IPC, the turn
+ * taking, the messages and the view are the app's own.
  *
  *   spoken   a message said aloud is marked Spoken over its bubble and a typed one is not, and the
  *            agent alone is told its reply will be heard.
+ *   talk     the view while it listens, hears, works, speaks and is muted: words said hands-free
+ *            become a message, its reply is read back, and End gives the window back.
+ *   offer    where there is dictation (a Mac), the prompter's button is absent until Settings turns
+ *            it on.
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
  */
@@ -28,6 +34,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-voice-mode-"));
 const scriptFile = path.join(scratch, "fake-script.json");
 fs.writeFileSync(scriptFile, js([
   { on: "repeat this back", emit: [{ kind: "echo" }] },
+  { on: "Run the tests", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm test", description: "Run the tests" }, holdMs: 30_000, result: "ok" }] },
   { on: "", emit: [{ kind: "text", text: "Two things changed today. Search now finds a note as soon as it is saved, and the nightly rebuild only runs when a file changed outside the app." }] },
 ]));
 
@@ -47,13 +54,13 @@ function rpc(port, token) {
 }
 
 const app = await launchLiveApp({
-  name: "voice-mode", timeoutMs: 60_000,
+  name: "voice-mode", inspect: true, timeoutMs: 60_000,
   env: { REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile },
-  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--autoplay-policy=no-user-gesture-required"],
 });
 const { page } = app;
 const ev = (expr) => page.eval(expr);
-const SHOWN = (sel) => `[...document.querySelectorAll(${js(sel)})].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
+const SHOWN = (sel) => `[...document.querySelectorAll(${js(sel)})].findLast((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
 
 /** The window in each face, and `sel` alone beside it when one is named. */
 async function shots(name, sel) {
@@ -69,6 +76,52 @@ async function shots(name, sel) {
   }
 }
 
+/** The page's microphone: a tone, silent until the script calls `__say(true)`. */
+const FAKE_MIC = `(() => {
+  navigator.mediaDevices.getUserMedia = async () => {
+    const ctx = new AudioContext(), out = ctx.createMediaStreamDestination(), level = ctx.createGain();
+    level.gain.value = 0;
+    for (const hz of [150, 320, 700, 1500, 2900]) { const o = ctx.createOscillator(); o.frequency.value = hz; o.connect(level); o.start(); }
+    level.connect(out);
+    window.__say = (on) => { level.gain.value = on ? 0.12 : 0; return true; };
+    return out.stream;
+  };
+  return true;
+})()`;
+
+/** The speech helper, in main. It hears what `__hear` is given, and says a sentence as eight seconds of tone. */
+const FAKE_HELPER = `(() => {
+  const { ipcMain, BrowserWindow } = require("electron");
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.setAudioMuted(true);
+  for (const c of ["voice:microphone", "voice:start"]) ipcMain.removeHandler(c);
+  for (const c of ["voice:command", "voice:audio", "voice:stop"]) ipcMain.removeAllListeners(c);
+  const v = globalThis.__voice = { sender: null, turn: 0, words: "", spoken: [], stops: 0 };
+  const emit = (event) => v.sender.send("realm:voice", event);
+  const RATE = 22050, SECONDS = 8;
+  const tone = new Int16Array(RATE * SECONDS);
+  for (let i = 0; i < tone.length; i++) for (const hz of [140, 300, 650, 1400, 2700]) tone[i] += 2200 * Math.sin((2 * Math.PI * hz * i) / RATE);
+  const pcm = Buffer.from(tone.buffer).toString("base64");
+  ipcMain.handle("voice:microphone", () => "granted");
+  ipcMain.handle("voice:start", (e) => { v.sender = e.sender; return { t: "ready", stt: "analyzer" }; });
+  ipcMain.on("voice:command", (_e, c) => {
+    if (c.t === "listen") v.turn = c.turn;
+    if (c.t === "end") emit({ t: "final", turn: v.turn, text: v.words });
+    if (c.t === "speak") { v.spoken.push(c.text); emit({ t: "audio", id: c.id, rate: RATE, pcm }); emit({ t: "spoken", id: c.id }); }
+  });
+  ipcMain.on("voice:audio", () => {});
+  ipcMain.on("voice:stop", () => { v.stops += 1; });
+  globalThis.__hear = (words) => { v.words = words; emit({ t: "partial", turn: v.turn, text: words, settled: 0 }); return true; };
+  return true;
+})()`;
+
+/** The window's store, which opens voice mode on an OS that has no button for it. */
+const STORE = `(() => {
+  const el = document.querySelector(".panehost") ?? document.querySelector("#root > *");
+  const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+  for (let f = el[key]; f; f = f.return) { const v = f.memoizedProps?.value; if (typeof v?.getState === "function" && "openVoice" in v.getState()) return v; }
+  return null;
+})()`;
+
 let api;
 try {
   await setupLiveSpace(page, "Atlas");
@@ -77,7 +130,8 @@ try {
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   const [space] = await api.call("spaces.list");
-  for (const [key, value] of Object.entries({ "ui.themeName.dark": "rosepine", "ui.themeName.light": "one", "ui.background": "off" })) await api.call("settings.set", { key, value });
+  // A runner may have Reduce motion on, which rightly holds the bars still, so the app is told not to follow it.
+  for (const [key, value] of Object.entries({ "ui.themeName.dark": "rosepine", "ui.themeName.light": "one", "ui.background": "off", "ui.reduceMotion": "off" })) await api.call("settings.set", { key, value });
 
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", permissionMode: "default", title: "Morning catch-up" });
   const events = async () => (await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 })).map((e) => e.event);
@@ -107,6 +161,85 @@ try {
   const marks = await ev(`[...document.querySelectorAll(".transcript-col .msg-user-row")].map((r) => r.querySelector(".msg-spoken")?.textContent ?? null)`);
   check("spoken: the transcript says so over those two alone", js(marks) === js(["Spoken", "Spoken", null]), marks);
   await shots("1-spoken", ".transcript-col .msg-user-row[data-spoken]");
+
+  // talk
+  // An unfocused window goes quiet, which holds the bars still.
+  await ev(`(() => { const r = document.documentElement; const strip = () => { for (const a of ["data-quiet", "data-window-inactive", "data-window-covered"]) if (r.hasAttribute(a)) r.removeAttribute(a); };
+    strip(); new MutationObserver(strip).observe(r, { attributes: true }); return true; })()`);
+  await app.main.eval(FAKE_HELPER);
+  await ev(FAKE_MIC);
+  const view = () => ev(`(() => { const v = document.querySelector(".voice-view"); if (!v) return null;
+    return { phase: v.dataset.phase, line: v.querySelector(".voice-state").textContent, caption: v.querySelector(".voice-caption").textContent,
+      side: v.querySelector(".voice-bars").dataset.side, bars: [...v.querySelectorAll(".voice-bars > span")].map((b) => Math.round(b.getBoundingClientRect().height)) }; })()`);
+  const phase = (name) => until(async () => (await view())?.phase === name, 20_000, `voice mode ${name}`);
+  const say = async (words) => {
+    await ev(`window.__say(true)`);
+    await phase("hearing");
+    await app.main.eval(`globalThis.__hear(${js(words)})`);
+    await sleep(700);
+  };
+  const press = (label) => ev(`(() => { const b = [...document.querySelectorAll(".voice-key")].find((k) => k.textContent === ${js(label)}); b?.click(); return !!b; })()`);
+
+  await ev(`(() => { ${STORE}.getState().openVoice(${js(session.id)}); return true; })()`);
+  await phase("listening");
+  await until(() => ev(`"voiceMode" in document.body.dataset`), 5_000, "the view to cover the window");
+  check("talk: the window under the view is hidden", await ev(`getComputedStyle(document.querySelector(".app")).visibility`) === "hidden");
+  await sleep(600);
+  await shots("2-listening");
+
+  await say("What changed today, and is any of it in the build I am running");
+  const hearing = await view();
+  check("talk: the words show as they are heard, and the bars follow the microphone",
+    hearing.caption.startsWith("What changed today") && hearing.side === "mine" && Math.max(...hearing.bars) > 20, hearing);
+  await shots("3-hearing");
+
+  await ev(`window.__say(false)`);
+  await phase("speaking");
+  await until(async () => (await view()).caption.startsWith("Two things changed today."), 10_000, "the first sentence on screen");
+  await sleep(500);
+  const speaking = await view();
+  check("talk: the reply is read back a sentence at a time, on Realm's own bars", speaking.side === "realm" && Math.max(...speaking.bars) > 20, speaking);
+  const last = (await events()).filter((e) => e.type === "user_message").at(-1).payload;
+  check("talk: what was said is a message marked spoken", last.spoken === true && last.text.startsWith("What changed today, and"), last.text);
+  await shots("4-speaking");
+
+  await press("Stop");
+  await phase("listening");
+  await say("Run the tests");
+  await ev(`window.__say(false)`);
+  await until(() => app.main.eval(`globalThis.__voice.spoken.includes("Run the tests.")`), 10_000, "the tool said aloud");
+  await phase("working");
+  await sleep(300);
+  await shots("5-working");
+  await press("Stop");
+  await phase("listening");
+
+  await press("Mute");
+  await sleep(300);
+  check("talk: muted says how to talk anyway", (await view()).line === "Muted. Hold Space to talk", await view());
+  await shots("6-muted");
+  await press("End");
+  await until(async () => !(await view()), 5_000, "voice mode to close");
+  check("talk: End lets go of the helper and gives the window back",
+    await app.main.eval(`globalThis.__voice.stops`) === 1 && await ev(`getComputedStyle(document.querySelector(".app")).visibility`) === "visible");
+
+  // offer
+  if (await ev(`window.realm.capabilities.dictation`)) {
+    const button = `document.querySelector('.composer-voice')`;
+    check("offer: no button until voice mode is turned on", !(await ev(`!!${button}`)));
+    await ev(`(() => { ${STORE}.getState().openSettingsPage("dictation"); return true; })()`);
+    await until(() => ev(`!!document.querySelector('[data-setting="voice-mode"] input')`), 10_000, "the Dictation page");
+    await ev(`(() => { document.querySelector('[data-setting="voice-mode"] input').click(); return true; })()`);
+    await sleep(500);
+    await shots("7-settings");
+    await ev(`(() => { ${STORE}.getState().closePageOverlay(); return true; })()`);
+    await until(() => ev(`!!${button}`), 10_000, "the prompter's button");
+    check("offer: the prompter has it once it is on", true);
+    await shots("8-prompter", ".composer");
+    await ev(`(() => { ${button}.click(); return true; })()`);
+    await phase("listening");
+    check("offer: the button opens voice mode on this session", true);
+  } else console.log("SKIP offer: this OS has no dictation, so no button and no settings page");
 } catch (e) {
   process.exitCode = 1;
   console.error(`FAIL ${e instanceof Error ? e.stack : String(e)}`);

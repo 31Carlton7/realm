@@ -19,7 +19,7 @@
  *  - **Camera** — `granted`/`denied`/`unknown`, from `getMediaAccessStatus("camera")`, the same pure
  *    status read as Screen Recording's. macOS reaches a connected iPhone's screen as a camera, so this
  *    is the grant that makes a real phone's picture live video rather than a screenshot a second.
- *  - **Microphone** — the same status read again. It is what dictation hears the person through.
+ *  - **Microphone** — the same status read again. It is what dictation and voice mode hear the person through.
  *  - **Accessibility** — `granted`/`denied`, from `isTrustedAccessibilityClient(false)` (the false
  *    IS the no-prompt contract). The API cannot tell "denied" from "never asked", so the row's
  *    detail says so instead of pretending.
@@ -136,9 +136,9 @@ function microphoneRow(deps: TccProbeDeps): TccRow {
   try { status = deps.microphoneStatus(); } catch (e) {
     return { id, label, state: "unknown", detail: `The status query failed (${(e as Error).message}).` };
   }
-  if (status === "granted") return { id, label, state: "granted", detail: "macOS reports the grant directly. Dictation hears you through it." };
-  if (status === "denied" || status === "restricted") return { id, label, state: "denied", detail: "macOS reports the grant as refused, so dictation cannot hear you." };
-  return { id, label, state: "unknown", detail: "Not asked yet. Realm asks the first time you dictate." };
+  if (status === "granted") return { id, label, state: "granted", detail: "macOS reports the grant directly. Dictation and voice mode hear you through it." };
+  if (status === "denied" || status === "restricted") return { id, label, state: "denied", detail: "macOS reports the grant as refused, so dictation and voice mode cannot hear you." };
+  return { id, label, state: "unknown", detail: "Not asked yet. Realm asks the first time you dictate or open voice mode." };
 }
 
 function accessibilityRow(deps: TccProbeDeps): TccRow {
