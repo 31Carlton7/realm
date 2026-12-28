@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BOARD_PERSON, type BoardRow, type Teammate } from "@realm/contracts";
+import { BOARD_KEPT_MS, BOARD_PERSON, type BoardRow, type Teammate } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { boardRow, fakeApi, item, session, space, teammate } from "../../state/store.test-fakes";
 import { subscribeTeamBoard } from "../../App";
-import { boardGroups, boardMark, staleVerdict } from "./board-model";
+import { boardByStage, boardGroups, boardMark, staleVerdict } from "./board-model";
 import { SpacePage } from "../space/SpacePage";
 
 afterEach(cleanup);
@@ -14,9 +14,10 @@ const cto = teammate("cto", "s1", { name: "CTO", sortOrder: 1 });
 const pr = (number: number) => ({ owner: "acme", repo: "widgets", number });
 const ago = (min: number) => Date.now() - min * 60_000;
 
-/** The space's own page, on its Team tab. */
-async function mount(teamBoard: BoardRow[], teammates: Teammate[] = [lead, cto]) {
+/** The space's own page, on its Team tab, its board in the list unless `picked` says otherwise. */
+async function mount(teamBoard: BoardRow[], teammates: Teammate[] = [lead, cto], picked: "list" | null = "list") {
   const api = fakeApi({
+    settings: picked ? { "ui.teamBoardView": picked } : {},
     spaces: [space("s1", "p1", "Atlas"), space("s2", "p1", "Other")], teammates, teamBoard,
     items: { s1: [item("i-chat", "s1", { kind: "session", refId: "chat", title: "Chat" })] }, sessions: [session("chat", "s1")],
   });
@@ -157,5 +158,80 @@ describe("the board on the Team page", () => {
     expect(api.calls).not.toContain("teamBoard:s1");
     await act(() => store.getState().refreshTeammates());
     expect(api.calls).toContain("teamBoard:s1");
+  });
+});
+
+describe("the board as columns", () => {
+  const H = "b".repeat(40);
+  const NOW = Date.now();
+  const rows = [
+    boardRow(1, "s1", { pr: pr(1), draft: true }),
+    boardRow(2, "s1", { pr: pr(2), checks: "running" }),
+    boardRow(3, "s1", { title: "Pick a name", next: BOARD_PERSON }),
+    boardRow(4, "s1", { pr: pr(4), checks: "passed", next: "cto" }),
+    boardRow(5, "s1", { pr: pr(5), checks: "failed", ownerId: "cto" }),
+    boardRow(6, "s1", { pr: pr(6), checks: "passed", conflicts: true, ownerId: "lead" }),
+    boardRow(7, "s1", { pr: pr(7), checks: "passed", verdict: "needs fixes", verdictHead: H, headSha: H, next: "cto" }),
+    boardRow(8, "s1", { pr: pr(8), checks: "passed", verdict: "ready", verdictHead: H, headSha: H, next: BOARD_PERSON }),
+    boardRow(9, "s1", { pr: pr(9), checks: "passed", verdict: "ready", verdictHead: "a".repeat(40), headSha: H }),
+    boardRow(10, "s1", { pr: pr(10), state: "merged", closedAt: NOW - 5 * 60_000 }),
+  ];
+  const ids = (cols: { id: string; rows: BoardRow[] }[]) => cols.map((c) => [c.id, c.rows.map((r) => r.id).sort((a, b) => a - b)]);
+  const columns = () => board().getAllByRole("group").map((g) => g.getAttribute("aria-label"));
+  const column = (label: string) => within(board().getByRole("group", { name: label }));
+
+  it("puts every state in exactly one stage, a stale verdict by its checks", () => {
+    expect(ids(boardByStage(rows, NOW))).toEqual([["working", [1, 2, 3]], ["review", [4, 9]], ["fixes", [5, 6, 7]], ["ready", [8]], ["done", [10]]]);
+  });
+
+  it("keeps in Done this week only what closed in the last seven days", () => {
+    const old = boardRow(11, "s1", { state: "done", closedAt: NOW - BOARD_KEPT_MS - 1 });
+    const edge = boardRow(12, "s1", { state: "closed", closedAt: NOW - BOARD_KEPT_MS + 60_000 });
+    expect(boardByStage([...rows, old, edge], NOW).at(-1)!.rows.map((r) => r.id)).toEqual([10, 12]);
+  });
+
+  it("is the Team page's board until the list is picked, and every column shows, an empty one saying so", async () => {
+    await mount(rows.slice(0, 3), [lead, cto], null);
+    expect(columns()).toEqual(["Working", "In review", "Needs fixes", "Ready to merge", "Done this week"]);
+    expect(board().getByRole("radio", { name: "Board" })).toBeChecked();
+    expect(column("In review").getByText("Nothing waiting for review")).toBeInTheDocument();
+    expect(document.querySelector(".space-team")).toHaveAttribute("data-board");
+    expect(document.querySelector(".page-content")).toHaveAttribute("data-wide");
+  });
+
+  it("writes List and Board to the one setting as they are picked", async () => {
+    const { api, store } = await mount(rows, [lead, cto], null);
+    fireEvent.click(board().getByRole("radio", { name: "List" }));
+    await waitFor(() => expect(api.calls).toContain("setSetting:ui.teamBoardView=list"));
+    expect(board().getAllByRole("group").map((g) => g.getAttribute("aria-label"))[0]).toBe("Waiting on you");
+    expect(document.querySelector(".space-team")).not.toHaveAttribute("data-board");
+    fireEvent.click(board().getByRole("radio", { name: "Board" }));
+    await waitFor(() => expect(api.calls).toContain("setSetting:ui.teamBoardView=board"));
+    expect(columns()[0]).toBe("Working");
+    expect(store.getState().teamBoardView).toBe("board");
+  });
+
+  it("comes back in the list when the list was picked", async () => {
+    await mount(rows);
+    expect(board().queryByRole("group", { name: "Working" })).toBeNull();
+    expect(board().getByRole("radio", { name: "List" })).toBeChecked();
+  });
+
+  it("shows a column's newest five, then Show all with the whole column's count, which opens the rest in place", async () => {
+    const seven = Array.from({ length: 7 }, (_, i) => boardRow(20 + i, "s1", { title: `Task ${i + 1}`, movedAt: ago(70 - i * 10) }));
+    await mount(seven, [lead, cto], null);
+    const titles = () => column("Working").getAllByRole("button").map((b) => b.querySelector("b")?.textContent ?? b.textContent);
+    expect(titles()).toEqual(["Task 7", "Task 6", "Task 5", "Task 4", "Task 3", "Show all 7"]);
+    fireEvent.click(column("Working").getByRole("button", { name: "Show all 7" }));
+    expect(titles()).toEqual(["Task 7", "Task 6", "Task 5", "Task 4", "Task 3", "Task 2", "Task 1", "Show fewer"]);
+    fireEvent.click(column("Working").getByRole("button", { name: "Show fewer" }));
+    expect(titles()).toHaveLength(6);
+    expect(column("In review").queryByRole("button", { name: /^Show/ })).toBeNull();
+  });
+
+  it("says Waiting on you on the person's cards and no one else's", async () => {
+    await mount(rows, [lead, cto], null);
+    const yours = board().getAllByRole("button").filter((b) => b.textContent!.includes("Waiting on you")).map((b) => b.getAttribute("aria-label"));
+    expect(yours).toEqual([expect.stringMatching(/^Waiting on you, Pick a name, /), expect.stringMatching(/^Waiting on you, #8 /)]);
   });
 });

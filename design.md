@@ -2072,6 +2072,15 @@ state change.
 - The Lead stands first in the Team list and wears a small star, and is otherwise one of the team.
   What a teammate needs from you is said on its row and in Needs you, as for any session; a question
   it asks is Realm's one question card, which already says who asks.
+- A space's team board is columns by stage by default (the owner, 12-28: "can we make it kanban
+  style?"): Working, In review, Needs fixes, Ready to merge, Done this week, every column drawn and an
+  empty one saying so in a quiet line. The list under whoever acts next stays one switch away, and the
+  choice is one setting for every space. Cards are flat fills and are never dragged, since checks and
+  reviews move them. What waits on the person says so first in orange on its card. A column shows its
+  newest five and a "Show all" with the whole column's count, opening the rest in place, so Working
+  never runs the page long. As columns the page takes the pane's width, and every section on it takes
+  the same width and edges: a Team list left at the reading measure under a full-width board reads as
+  a second page.
 - A teammate wears an icon made as Grok's bots are (the owner, 11-02: "very simple static single
   color icons… clean and professional but still cool and cute"): one flat shape in one colour and two
   short slanted eye strokes, and nothing else — no outline, gradient, shading, motion or mood. A
