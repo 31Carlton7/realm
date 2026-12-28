@@ -44,6 +44,7 @@ on:
           - add-computer-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
+          - assistant-model-live.mjs
           - aws-gate-off-live.mjs
           - back-home-live.mjs
           - browser-design-live.mjs
