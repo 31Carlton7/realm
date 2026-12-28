@@ -93,6 +93,7 @@ on:
           - long-chat-return-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
+          - mcp-apps-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
           - notebook-viewer-live.mjs
@@ -110,6 +111,7 @@ on:
           - picker-signin-live.mjs
           - plain-button-live.mjs
           - plan-implement-narrow-live.mjs
+          - preload-file-path-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - prompter-one-row-live.mjs

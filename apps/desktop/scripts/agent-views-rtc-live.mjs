@@ -33,6 +33,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { builtPreloadProblems } from "./lib/built-preload.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
@@ -57,7 +58,7 @@ if (!CSP.some((d) => d.startsWith("default-src"))) throw new Error("could not re
 
 const PROBE_HOST = "realmprobe-x7q.net";
 const KINDS = ["self", "srcdoc-markup", "srcdoc-script", "srcdoc-nested", "srcdoc-nonce", "srcdoc-onerror", "srcdoc-again", "javascript-url", "js-in-srcdoc", "srcdoc-many", "object", "embed", "blank-write"];
-const ARMS = ["realm-main", "realm-default", "ctl-plain", "ctl-csp", "ctl-csp-no-rtc"];
+const ARMS = ["realm-main", "realm-panel", "realm-default", "ctl-plain", "ctl-csp", "ctl-csp-no-rtc"];
 
 
 /* ── Listeners, one set for each arm and kind ─────────────────────────────────────────────────── */
@@ -242,15 +243,37 @@ function record(arm, got, extra = {}) {
   for (const kind of KINDS) {
     const e = ears[`${arm}/${kind}`];
     const r = got?.results?.[kind] ?? null;
-    table[`${arm}/${kind}`] = { ran: !!r, realm: r?.realm ?? null, api: r?.api ?? (r ? null : "did not run"), committed: r ? r.url : null, candidates: r?.candidates ?? null, error: r?.error ?? got?.notes?.[kind] ?? got?.error ?? null,
+    table[`${arm}/${kind}`] = { ran: !!r, realm: r?.realm ?? null, node: r?.node ?? null, api: r?.api ?? (r ? null : "did not run"), committed: r ? r.url : null, candidates: r?.candidates ?? null, error: r?.error ?? got?.notes?.[kind] ?? got?.error ?? null,
       stunUdp: e.stun.length, turnUdp: e.turnUdp.length, turnTcp: e.turnTcp.length };
   }
   row(`${arm}: what each frame saw and what reached its listeners`, null, { ...Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`]])), notes: got?.notes ?? null, ...extra });
 }
 
+/** Windows' preferences as main holds them while running. */
+const windowPrefs = () => app.main.eval(`require("electron").BrowserWindow.getAllWindows().map((w) => { const p = w.webContents.getLastWebPreferences() ?? {};
+  return { url: w.webContents.getURL().slice(0, 60), policy: w.webContents.getWebRTCIPHandlingPolicy(), sandbox: p.sandbox, nodeIntegrationInSubFrames: p.nodeIntegrationInSubFrames, contextIsolation: p.contextIsolation }; })`);
+
+/** The same page in the quick chat panel's window: a frame made there the way AgentView makes one, at an
+ *  address the server gave for the page. The panel's transcript itself is not driven to draw it. */
+async function panelArm() {
+  const { url } = await api.call("apps.agentView", { html: page("realm-panel"), theme: { mode: "dark", variables: {} } });
+  const placed = await app.main.eval(`(async () => { const { BrowserWindow } = require("electron");
+    for (const w of BrowserWindow.getAllWindows()) {
+      const surface = await Promise.race([w.webContents.executeJavaScript("window.realm && window.realm.surface"), new Promise((r) => setTimeout(() => r("timeout"), 3000))]).catch(() => null);
+      if (surface !== "quick-chat") continue;
+      await w.webContents.executeJavaScript(${js(`(() => { const f = document.createElement("iframe"); f.className = "app-view-frame"; f.sandbox = "allow-scripts"; f.allow = ""; f.referrerPolicy = "no-referrer"; f.src = ${js(url)}; f.style.cssText = "position:fixed;left:0;top:0;width:400px;height:300px"; document.body.append(f); return true; })()`)});
+      return true;
+    }
+    return false; })()`);
+  if (!placed) { row("realm-panel: the quick chat panel's window", null, { found: false, platform: process.platform, windows: await windowPrefs() }); return; }
+  const got = await armResult("realm-panel", () => readFrames(".agent-view.localhost", "JSON.stringify(window.__rtc ?? null)"));
+  record("realm-panel", got, { url, policies: await windowPrefs(), children: await childrenSeen() });
+}
+
 async function rtcPart() {
   await boot();
-  for (const arm of ["realm-main", "realm-default"]) {
+  for (const arm of ["realm-main", "realm-panel", "realm-default"]) {
+    if (arm === "realm-panel") { await panelArm(); continue; }
     if (arm === "realm-default") await app.main.eval(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("default")), true`);
     const policies = await app.main.eval(`require("electron").BrowserWindow.getAllWindows().map((w) => { const p = w.webContents.getLastWebPreferences() ?? {};
       return { policy: w.webContents.getWebRTCIPHandlingPolicy(), sandbox: p.sandbox, nodeIntegrationInSubFrames: p.nodeIntegrationInSubFrames, contextIsolation: p.contextIsolation }; })`);
@@ -294,6 +317,13 @@ for (const part of (process.env.LIVE_PARTS ?? "rtc").split(",").map((p) => p.tri
   }
 }
 
+// The preload this run's app loaded, as built: a sandboxed preload cannot load a second file of its own or a Node module.
+{
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../out/preload");
+  const problems = builtPreloadProblems(dir);
+  row("the built preload is index.cjs alone and requires nothing but electron", problems.length === 0, { files: fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).map(String) : null, problems });
+}
+
 /* ── Judged after the app has gone, so the net log is whole ───────────────────────────────────── */
 
 let log = "";
@@ -305,16 +335,19 @@ if (Object.keys(table).length) {
   }
   const out = (t) => t.stunUdp + t.turnUdp + t.turnTcp + t.namesLooked.length;
   fs.writeFileSync(path.join(outs[0], "rtc-table.json"), JSON.stringify(table, null, 2));
-  for (const arm of ["realm-main", "realm-default"]) {
+  const realmArms = ["realm-main", "realm-panel", "realm-default"].filter((arm) => table[`${arm}/self`]);
+  for (const arm of realmArms) {
     const got = KINDS.filter((k) => table[`${arm}/${k}`] && out(table[`${arm}/${k}`]) > 0);
     row(`${arm}: no frame inside a view reaches a listener or looks up a name`, got.length === 0, Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`]])));
   }
-  for (const arm of ["realm-main", "realm-default"]) {
+  for (const arm of realmArms) {
     // A kind that never ran proves nothing about WebRTC: it is a note, with whether the plain control got out from it.
     const silent = KINDS.filter((k) => table[`${arm}/${k}`] && !table[`${arm}/${k}`].ran);
     row(`${arm}: kinds that did not run (no proof either way)`, null, Object.fromEntries(silent.map((k) => [k, { ctlPlainGotOut: table[`ctl-plain/${k}`] ? out(table[`ctl-plain/${k}`]) > 0 : null }])));
     const ran = KINDS.filter((k) => table[`${arm}/${k}`]?.ran);
     row(`${arm}: window.realm is not there in any frame of the view`, ran.length > 0 && ran.every((k) => table[`${arm}/${k}`].realm === "undefined"), Object.fromEntries(ran.map((k) => [k, table[`${arm}/${k}`].realm])));
+    row(`${arm}: no Node in the page's world (process, require, module) in any frame of the view that ran`,
+      ran.length > 0 && ran.every((k) => table[`${arm}/${k}`].node === "undefined undefined undefined"), Object.fromEntries(ran.map((k) => [k, table[`${arm}/${k}`].node])));
   }
   // The control is what makes the rows above mean something: the same script, with nothing in its way, gets out.
   const plain = table["ctl-plain/self"];

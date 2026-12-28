@@ -315,6 +315,8 @@ async function main() {
   const blocked = (v) => typeof v === "string" && v.startsWith("blocked: SecurityError");
   check("a view cannot reach Realm's page", blocked(found.parentDom) && blocked(found.topDom), { parentDom: found.parentDom, topDom: found.topDom });
   check("…nor Realm's preload API, which its own frame does not have either", blocked(found.parentRealm) && found.ownRealm === "undefined", { parent: found.parentRealm, own: found.ownRealm });
+  const nodeInView = await evalIn(probe.c, `[typeof process, typeof require, typeof module].join(" ")`);
+  check("…and no Node in the page's world of its frame (process, require, module)", nodeInView === "undefined undefined undefined", nodeInView);
   check("…nor any other frame in the window", found.siblings.length >= 2 && found.siblings.every((s) => s === "reached: self" || blocked(s)), found.siblings);
   check("…nor cookies: none can be set, so none can be shared", found.cookie === 'reached: ""', found.cookie);
   check("its own storage works, on its own origin", found.storage.startsWith("reached: ") && found.storage.includes(".mcp-view.localhost"), found.storage);
