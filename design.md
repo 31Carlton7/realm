@@ -749,7 +749,10 @@ different values from dark to reach the same contrast, and that is a reason to a
 accept less. That ink is `--ink-2`. `--ink-3` falls short of 4.5:1 in both faces, so it is left to
 what a reader may skip (a count, a placeholder), and a section's name, a time or an age, a run's line
 and a session's closing line take `--ink-2`. A time looked skippable on paper and was hard to read in
-dark (12-27); its size and its place at the row's end keep it under the title.
+dark (12-27); its size and its place at the row's end keep it under the title. A theme imported from an
+editor is held to the same 4.5:1, a selected row's age included, because an editor's foreground is
+softer than the inks the ramp was drawn for. Its quiet ink brightens only as far as that needs, and
+never past the theme's own ink.
 
 ## Elevation
 

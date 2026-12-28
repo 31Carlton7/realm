@@ -1,6 +1,7 @@
 /**
  * Live check: section labels and timestamps read at 4.5:1 or better on the ground they stand on, in
- * Realm's own dark and light, Rosé Pine dark and One light, and stay quieter than the titles beside them.
+ * Realm's own dark and light, Rosé Pine dark, One light and a VS Code theme imported with a soft
+ * foreground, and stay quieter than the titles beside them.
  *
  *   pnpm build && LIVE_OUT_DIR=<dir> node apps/desktop/scripts/label-contrast-live.mjs
  *
@@ -22,7 +23,8 @@ const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmp
 fs.mkdirSync(OUT, { recursive: true });
 
 const W = 1440, H = 900, FLOOR = 4.5;
-const THEMES = [["dark", "realm"], ["light", "realm"], ["dark", "rosepine"], ["light", "one"]];
+const IMPORTED = "soft-foreground";
+const THEMES = [["dark", "realm"], ["light", "realm"], ["dark", "rosepine"], ["light", "one"], ["dark", IMPORTED]];
 
 const rows = [];
 const row = (name, pass, observed) => {
@@ -81,6 +83,9 @@ const scriptFile = path.join(scriptDir, "fake-script.json");
 fs.writeFileSync(scriptFile, JSON.stringify([
   { on: "", emit: [{ kind: "text", text: "The search index now updates as each file is saved, so a new note shows up in results at once. The old nightly rebuild stays as a fallback for files changed outside the app.\n\nTwo tests cover it: one saves a note and searches for it, the other changes a file on disk and waits for the watcher." }] },
 ]));
+
+const themeFile = path.join(scriptDir, `${IMPORTED}.json`);
+fs.writeFileSync(themeFile, JSON.stringify({ name: "Soft foreground", type: "dark", colors: { "editor.background": "#282c34", "editor.foreground": "#abb2bf" } }));
 
 const app = await launchLiveApp({
   name: "label-contrast", timeoutMs: 60_000,
@@ -154,6 +159,7 @@ try {
     await settled(ids[0]);
   }
 
+  await api.call("themes.import", { path: themeFile });
   // Off, a pane stands on the theme's canvas. With a picture it is clear where the runner draws none.
   await api.call("settings.set", { key: "ui.background", value: "off" });
   // Setup's Ready screen holds the window until a first send or a reload.
@@ -183,9 +189,10 @@ try {
     await judge(theme, "the sidebar's Sessions label", ".sb-sessions .group-label");
     const age = await judge(theme, "a session's age", ".sb-sessions .sb-row:not([data-active]) .item-age");
     const selected = await measure(".sb-sessions .sb-row[data-active] .item-age");
-    row(`${theme}: the selected row's age reads at 3:1 on its fill`, selected.ratio >= 3, selected);
+    const selectedFloor = name === IMPORTED ? FLOOR : 3;
+    row(`${theme}: the selected row's age reads at ${selectedFloor}:1 on its fill`, selected.ratio >= selectedFloor, selected);
     const title = await measure(".sb-sessions .sb-row:not([data-active]) .item-title");
-    row(`${theme}: the age is quieter than the title beside it`, age.ratio < title.ratio * 0.75, { age: age.ratio, title: title.ratio });
+    row(`${theme}: the age is quieter than the title beside it`, age.ratio < title.ratio * (name === IMPORTED ? 1 : 0.75), { age: age.ratio, title: title.ratio });
     await shot(`${theme}-chat`);
     const bar = await ev(`(() => { const r = document.querySelector(".sidebar").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: Math.min(r.height, 520) }; })()`);
     await shot(`${theme}-sidebar`, bar);
