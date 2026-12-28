@@ -141,6 +141,7 @@ on:
           - teammate-cost-live.mjs
           - tab-drag-order-live.mjs
           - tab-drag-still-live.mjs
+          - tab-hover-fade-live.mjs
           - title-band-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
