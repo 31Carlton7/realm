@@ -8,22 +8,28 @@ const call = vi.hoisted(() => vi.fn(async (method: string) =>
 vi.mock("../../rpc/client", () => ({ rpc: () => ({ call }) }));
 
 // The transcript scrolling, played by hand: the view is near the screen or past NEAR.
-const seen = vi.hoisted(() => ({ report: null as ((near: boolean) => void) | null }));
+// A busy window may hand over several crossings in one call, oldest first.
+const seen = vi.hoisted(() => ({ report: null as ((...near: boolean[]) => void) | null }));
 vi.stubGlobal("IntersectionObserver", class {
   constructor(private readonly cb: (entries: { isIntersecting: boolean }[]) => void) {}
-  observe() { seen.report = (near) => this.cb([{ isIntersecting: near }]); }
+  observe() { seen.report = (...near) => this.cb(near.map((isIntersecting) => ({ isIntersecting }))); }
   disconnect() { seen.report = null; }
 });
-afterEach(() => { cleanup(); call.mockClear(); seen.report = null; });
+afterEach(() => { vi.useRealTimers(); cleanup(); call.mockClear(); seen.report = null; });
 
-const scroll = (near: boolean) => act(() => { seen.report?.(near); });
+const scroll = (...near: boolean[]) => act(() => { seen.report?.(...near); });
 const frameOf = (container: HTMLElement) => container.querySelector("iframe");
+const nextFrame = (container: HTMLElement, after?: HTMLIFrameElement) =>
+  waitFor(() => { const f = frameOf(container); expect(f).not.toBeNull(); expect(f).not.toBe(after); return f!; });
+const ask = (frame: HTMLIFrameElement, height: number, loaded?: true) => act(() => {
+  window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data: { type: "realm-view:height", height, ...(loaded ? { loaded } : {}) } }));
+});
 
 const drawn = async (height: number) => {
   const view = render(<AgentView title="Packing list" source="<ul></ul>" onFailed={() => {}} />);
   scroll(true);
-  const frame = await waitFor(() => { const f = frameOf(view.container); expect(f).not.toBeNull(); return f!; });
-  act(() => { window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data: { type: "realm-view:height", height, loaded: true } })); });
+  const frame = await nextFrame(view.container);
+  ask(frame, height, true);
   fireEvent.load(frame);
   return { ...view, frame };
 };
@@ -91,5 +97,77 @@ describe("an inline view scrolled away and back", () => {
     fireEvent.click(getByRole("button", { name: "Show it again" }));
     const again = await waitFor(() => { const f = frameOf(container); expect(f).not.toBeNull(); return f!; });
     expect(again.src).not.toBe(frame.src);
+  });
+});
+
+describe("crossings handed over together", () => {
+  it("draws the view when the last says near, and takes the frame away when the last says far", async () => {
+    const { container } = render(<AgentView title="Packing list" source="<ul></ul>" onFailed={() => {}} />);
+    // THE MUTANT: read the first entry, and a view that crossed twice before the call stays undrawn.
+    scroll(false, true);
+    await nextFrame(container);
+    scroll(true, false);
+    expect(frameOf(container)).toBeNull();
+  });
+});
+
+describe("a view drawn again while its page builds itself", () => {
+  const height = (container: HTMLElement) => frameOf(container)?.style.height;
+  const redrawn = async () => {
+    const view = await drawn(300);
+    scroll(false);
+    scroll(true);
+    const frame = await nextFrame(view.container, view.frame);
+    vi.useFakeTimers();
+    return { ...view, frame };
+  };
+
+  it("keeps the room it had while the page grows, and takes taller at once", async () => {
+    const { container, frame } = await redrawn();
+    // THE MUTANT: follow every height of a fresh page, and the transcript shrinks under the reader.
+    ask(frame, 40);
+    expect(height(container)).toBe("300px");
+    fireEvent.load(frame);
+    ask(frame, 120, true);
+    for (const h of [180, 240]) {
+      act(() => { vi.advanceTimersByTime(300); });
+      ask(frame, h);
+      expect(height(container)).toBe("300px");
+    }
+    ask(frame, 360);
+    expect(height(container)).toBe("360px");
+  });
+
+  it("ends at a shorter height once the loaded page has gone quiet", async () => {
+    const { container, frame } = await redrawn();
+    fireEvent.load(frame);
+    ask(frame, 100, true);
+    act(() => { vi.advanceTimersByTime(499); });
+    expect(height(container)).toBe("300px");
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(height(container)).toBe("100px");
+    // Settled, it follows the page again.
+    ask(frame, 90);
+    expect(height(container)).toBe("90px");
+  });
+
+  it("ends at the page's height 3 s after its load when it never goes quiet", async () => {
+    const { container, frame } = await redrawn();
+    fireEvent.load(frame);
+    ask(frame, 100, true);
+    for (let t = 400; t < 3000; t += 400) {
+      act(() => { vi.advanceTimersByTime(400); });
+      ask(frame, 100 + t / 100);
+    }
+    act(() => { vi.advanceTimersByTime(199); });
+    expect(height(container)).toBe("300px");
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(height(container)).toBe("128px");
+  });
+
+  it("follows the page on a first draw", async () => {
+    const { container, frame } = await drawn(300);
+    ask(frame, 120);
+    expect(height(container)).toBe("120px");
   });
 });

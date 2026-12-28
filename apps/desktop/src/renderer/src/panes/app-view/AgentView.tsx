@@ -80,7 +80,8 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
     if (mode === "tab") return;
     const el = box.current;
     if (!el || typeof IntersectionObserver === "undefined") { setNear(true); return; }
-    const io = new IntersectionObserver(([entry]) => setNear(!!entry?.isIntersecting), { rootMargin: NEAR });
+    // A busy window can deliver several crossings in one call, oldest first; the last one is where the view is now.
+    const io = new IntersectionObserver((entries) => setNear(!!entries.at(-1)?.isIntersecting), { rootMargin: NEAR });
     io.observe(el);
     return () => io.disconnect();
   }, [mode, live]);
@@ -185,7 +186,7 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
         )
         : state.kind !== "ready"
           ? <div className="app-view-loading" style={height !== undefined ? { height } : undefined}>Drawing {title}…</div>
-          : <AgentViewFrame key={state.url} url={state.url} title={title} height={height} onHeight={setAsked} onLeft={() => setLeft(true)}
+          : <AgentViewFrame key={state.url} url={state.url} title={title} height={height} room={asked} onHeight={setAsked} onLeft={() => setLeft(true)}
               onState={saver ? (m) => saver.push(m) : undefined} />}
       {overflows && !left && (
         <button type="button" className="btn-quiet agent-view-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -198,6 +199,10 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
 
 /** How long after the frame's load Realm waits to hear the page's own load. */
 const LOADED_WAIT_MS = 1000;
+/** A view drawn again takes a shorter height once its loaded page has asked for no other this long... */
+const SETTLED_MS = 500;
+/** ...or this long after its load, for a page that never goes quiet. */
+const SETTLED_CAP_MS = 3000;
 
 /**
  * The frame loads one document, the view's own. A second load means it went somewhere else: main's
@@ -207,8 +212,14 @@ const LOADED_WAIT_MS = 1000;
  * mark behind it is a leave too. The mark can be forged by the view; it only decides what Realm
  * shows in the card, so that is no hole.
  */
-function AgentViewFrame({ url, title, height, onHeight, onLeft, onState }: {
-  url: string; title: string; height: number | undefined; onHeight: (height: number) => void; onLeft: () => void; onState?: (message: unknown) => void;
+/**
+ * A view drawn again is a fresh page. One that builds itself by script first asks for a small height and
+ * then grows, so following it would shrink the transcript under the reader and grow it back. Given the
+ * `room` the view had, the frame keeps it while the page builds: taller is taken at once, shorter only
+ * once the page has loaded and gone quiet, so a page that really is shorter now still ends at its height.
+ */
+function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState }: {
+  url: string; title: string; height: number | undefined; room: number | null; onHeight: (height: number) => void; onLeft: () => void; onState?: (message: unknown) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const loads = useRef(0);
@@ -218,16 +229,40 @@ function AgentViewFrame({ url, title, height, onHeight, onLeft, onState }: {
   stateTo.current = onState;
   const heightTo = useRef(onHeight);
   heightTo.current = onHeight;
+  const held = useRef(room);
+  const settled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const capped = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useLayoutEffect(() => {
+    let latest: number | null = null;
+    const settle = () => {
+      held.current = null;
+      clearTimeout(settled.current);
+      clearTimeout(capped.current);
+      if (latest !== null) heightTo.current(latest);
+    };
     const receive = agentViewReceiver({
       target: () => frame.current?.contentWindow ?? null,
-      onHeight: (h, mark) => { if (mark) loaded.current = true; heightTo.current(h); },
+      onHeight: (h, mark) => {
+        latest = h;
+        if (mark && !loaded.current && held.current !== null) capped.current = setTimeout(settle, SETTLED_CAP_MS);
+        if (mark) loaded.current = true;
+        if (held.current === null) { heightTo.current(h); return; }
+        clearTimeout(settled.current);
+        if (h >= held.current) { held.current = h; heightTo.current(h); return; }
+        if (loaded.current) settled.current = setTimeout(settle, SETTLED_MS);
+      },
       onState: (s) => stateTo.current?.(s),
     });
     window.addEventListener("message", receive);
     const stop = onThemeChange(() => sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme()));
-    return () => { window.removeEventListener("message", receive); stop(); clearTimeout(wait.current); };
+    return () => {
+      window.removeEventListener("message", receive);
+      stop();
+      clearTimeout(wait.current);
+      clearTimeout(settled.current);
+      clearTimeout(capped.current);
+    };
   }, []);
 
   // The page was served in the theme of the moment it was asked for. A change before it loaded
