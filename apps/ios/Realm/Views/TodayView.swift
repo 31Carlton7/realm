@@ -37,6 +37,7 @@ struct TodayView: View {
         .listSectionSpacing(Spacing.twentyFour)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
+        .softEdges(ground: Ground.transcript)
         .task(id: sections.needsYou.map(\.id)) {
             await model.peekRequests(sections.needsYou.map(\.id))
         }

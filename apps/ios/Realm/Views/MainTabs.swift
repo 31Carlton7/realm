@@ -27,6 +27,13 @@ struct MainTabs: View {
     /// What clears the tab bar and new chat: the button's 56 points and the 16 between them.
     static let bottomInset: CGFloat = 72
 
+    init() {
+        // Home's badge counts what needs the person: the theme's Needs you, not the system's red.
+        let item = UITabBarItem.appearance()
+        item.badgeColor = UIColor { ThemeStore.color(.needsYou, traits: $0) }
+        item.setBadgeTextAttributes([.foregroundColor: UIColor { ThemeStore.color(.onNeedsYou, traits: $0) }], for: .normal)
+    }
+
     /// Today, unless the person keeps the Home before it, or is searching from it.
     private var today: Bool { !classicHome && !model.todaySearching }
 
@@ -72,6 +79,8 @@ struct MainTabs: View {
                     }
                     .accessibilityIdentifier("home-menu")
                 }
+                // Search and You share one glass group, as the mockup draws them.
+                .sharedBackgroundVisibility(.visible)
             }
         }
         // The Home before Today draws its own header.
