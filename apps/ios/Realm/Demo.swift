@@ -15,6 +15,7 @@ enum Demo {
         model.store.showHome(home)
         model.store.connection = .connected(ConnectedMac(name: "MacBook Pro", server: "demo", handshake: .zero, connect: .zero))
         model.work.stageDemo(teammates: teammates)
+        model.work.stageDemo(computers: computers)
         if UserDefaults.standard.bool(forKey: "demoMacTheme") {
             ThemeStore.shared.receive(gruvbox)
         } else {
@@ -30,6 +31,7 @@ enum Demo {
         model.store.finishOpening(OpenedSession(session: plans, rows: plansRows, hasMore: false))
         model.work.stageDemo(info: SessionInfo(runsOn: nil, usage: nil, files: plansFiles), for: plans.id)
         if UserDefaults.standard.string(forKey: "demoSession") == plans.id { model.path = [.session(plans.id)] }
+        if UserDefaults.standard.bool(forKey: "demoComputers") { model.path = [.computers] }
         UserDefaults.standard.set("hotel prices\nreceipts December", forKey: RecentSearches.key)
         if searchWords != nil { model.todaySearching = true }
         model.stageDemo(request: TranscriptRow.Request(requestId: "r-hotels", tool: "Bash", title: "Send emails",
@@ -111,6 +113,18 @@ enum Demo {
     static let receiptTodos = (1...48).map {
         TodoItem(content: "File receipt \($0)", status: $0 <= 31 ? .completed : $0 == 32 ? .inProgress : .pending)
     }
+
+    /// `-demoComputers 1` opens them: the Mac and a Linux box on, as Home counts, and a Google Cloud
+    /// computer paused.
+    static let computers = [
+        Computer(id: "local", name: "This Mac", kind: "mac", mark: "apple", line: "MacBook Pro · M4 Max", on: true,
+                 sessions: [Computer.Session(id: receipts.id, title: receipts.title, spaceName: receipts.spaceName, status: .running)]),
+        Computer(id: "h-linux", name: "build-box", kind: "existing", driver: "A computer you have", mark: "linux",
+                 line: "A computer you have · Running", on: true,
+                 sessions: [Computer.Session(id: flights.id, title: flights.title, spaceName: flights.spaceName, status: .running)]),
+        Computer(id: "h-gcp", name: "gcp-small", kind: "gcp", driver: "Google Cloud", mark: "googleCloud",
+                 line: "Google Cloud · us-central1 · Paused, starts on send", on: false),
+    ]
 
     static let spaces = [
         Space(id: "trip", name: "Trip planner", icon: "emoji:✈️", color: "#3b82f6", sessions: [hotels, price, flights], more: 0, emoji: "✈️"),

@@ -40,6 +40,7 @@ struct SettingsSheet: View {
                         case .reviews: ReviewsView()
                         case .review(let id): ReviewView(reviewId: id)
                         case .usage: UsageView()
+                        case .computers: ComputersView()
                         default:
                             Color.clear.onAppear {
                                 model.settingsShown = false
@@ -88,6 +89,13 @@ struct SettingsView: View {
                 Section {
                     NavigationLink(value: SettingsRoute.pairedMac) {
                         MacHeader(name: mac.macName, status: model.linkStatus)
+                    }
+                    .settingsRow()
+                    Button {
+                        open(.computers)
+                    } label: {
+                        Label("Computers", hugeicon: "machine")
+                            .foregroundStyle(Theme.label)
                     }
                     .settingsRow()
                     Button {

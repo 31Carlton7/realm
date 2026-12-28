@@ -65,6 +65,19 @@ struct APIFixtureTests {
         #expect(try JSONDecoder().decode(Home.self, from: JSONEncoder().encode(home)) == home)
     }
 
+    @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
+    func computersComeMacFirstEachOnOrOffWithWhatWorksOnIt() throws {
+        struct Computers: Decodable { let computers: [Computer] }
+        let computers = try Self.decode(Computers.self, "calls", "computers.list").computers
+        #expect(computers.map(\.id) == ["local", "h-gcp", "h-linux"])
+        #expect(computers.map(\.on) == [true, true, false])
+        #expect(computers[0].isMac && computers[0].driver == nil && computers[0].line == "MacBook Pro · M4 Max")
+        #expect(computers[0].sessions.map(\.id) == ["01JBUSY0000000000000000000", "01JSTARTED0000000000000000"])
+        #expect(computers[0].sessions[0].spaceName == "Realm" && computers[0].sessions[0].status == .running)
+        #expect(computers[1].line == "Google Cloud · us-central1 · Running" && computers[1].mark == "googleCloud")
+        #expect(computers[2].line == "A computer you have · Paused, starts on send" && computers[2].note == nil)
+    }
+
     @Test(.enabled(if: available))
     func workUsesTheSameNeedsYouRowsAsHome() throws {
         let home = try Self.decode(Home.self, "calls", "home.get")

@@ -17,6 +17,10 @@ final class WorkModel {
     private(set) var suggested: [SuggestedTask]?
     /// The plans' limits and this month's spend, as last read.
     private(set) var usage: Usage?
+    /// The computers the desktop lists, as last read; nil until the Mac has listed them.
+    private(set) var computers: [Computer]?
+    /// The Mac is older than `computers.list`: the page says to update it, and does not ask again.
+    private(set) var computersUnsupported = false
     /// The sub-agents of each session opened here, newest first.
     private(set) var subagents: [String: [Subagent]] = [:]
     /// The Mac answers none of these calls, being older than them: the pages are not offered.
@@ -31,6 +35,7 @@ final class WorkModel {
     /// The demo's team (`Demo`), as if the Mac had listed it.
     func stageDemo(teammates: [Teammate]) { self.teammates = teammates }
     func stageDemo(info: SessionInfo, for sessionId: String) { self.info[sessionId] = info }
+    func stageDemo(computers: [Computer]) { self.computers = computers }
     #endif
     /// The Mac is older than teammates: Home has no Team, and nothing asks again.
     private(set) var teamUnsupported = false
@@ -194,6 +199,17 @@ final class WorkModel {
         }
     }
 
+    /// The computers the desktop lists, read again.
+    func loadComputers() async throws {
+        guard let api = api() else { throw ChannelError.notConnected }
+        do {
+            computers = try await api.computers()
+        } catch {
+            if case ChannelError.rpc(let refusal) = error, refusal.code == "METHOD_NOT_FOUND" { computersUnsupported = true }
+            throw error
+        }
+    }
+
     func review(_ id: String) async throws -> ReviewDetail {
         guard let api = api() else { throw ChannelError.notConnected }
         return try await api.review(id: id)
@@ -274,6 +290,8 @@ final class WorkModel {
         schedules = nil
         suggested = nil
         usage = nil
+        computers = nil
+        computersUnsupported = false
         subagents = [:]
         subagentAsks = [:]
         unsupported = false

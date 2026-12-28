@@ -1058,6 +1058,13 @@ public struct MobileAPI: Sendable {
         try await connection.call("usage.get", as: Usage.self)
     }
 
+    /// The computers the desktop lists, and the sessions working on each. A Mac before it answers
+    /// `METHOD_NOT_FOUND`.
+    public func computers() async throws -> [Computer] {
+        struct Computers: Decodable, Sendable { let computers: [Computer] }
+        return try await connection.call("computers.list", as: Computers.self).computers
+    }
+
     /// What teams have handed back for review and is still open, newest first.
     public func reviews() async throws -> [ReviewSummary] {
         struct Answer: Decodable, Sendable { let reviews: [ReviewSummary] }
