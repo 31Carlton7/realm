@@ -30,7 +30,7 @@ const js = (v) => JSON.stringify(v);
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-tab-hover-fade");
 const SHOTS = process.env.LIVE_SHOT_DIR ?? path.join(OUT, "shots");
 fs.mkdirSync(SHOTS, { recursive: true });
-const WIDE = { width: 1800, height: 900 }, NARROW = { width: 1040, height: 900 };
+const WIDE = { width: 2400, height: 900 }, NARROW = { width: 1040, height: 900 };
 const SIDE = `[...document.querySelectorAll('.panehost .panel[data-tabbed]')].find((p) => p.getBoundingClientRect().width > 0)`;
 const PANE = `[...document.querySelectorAll('.documents-pane')].find((p) => p.getBoundingClientRect().width > 0)`;
 const LONG = "Syllabus, grading and every deadline for the whole semester";
@@ -199,6 +199,13 @@ try {
           textRight: Math.min(ink.right, n.getBoundingClientRect().right), cut: n.scrollWidth > n.clientWidth + 1 }; }); })()`);
   };
   const tabExpr = (which, i) => `[...${STRIPS[which].host}.querySelectorAll(${js(STRIPS[which].tab)})][${i}]`;
+  /** One tab, scrolled wholly into its strip's view first: a narrow strip scrolls, and a tab out of view
+   *  can be neither captured nor hit. */
+  const bringIn = async (which, i) => {
+    await ev(`(() => { ${tabExpr(which, i)}.scrollIntoView({ block: "nearest", inline: "nearest" }); return true; })()`);
+    await sleep(300);
+    return (await tabsOf(which))[i];
+  };
 
   /** A name's ink in columns [from, to) of the page, off a capture of its tab: per column, the most any
    *  pixel in the name's rows differs from the tab's own ground two points under its top edge. */
@@ -234,7 +241,8 @@ try {
     await sleep(800);
     await face("dark");
     // The label's click layer fills the tab, padding included, under the label's mask.
-    for (const t of await tabsOf("pane")) {
+    for (let i = 0; i < (await tabsOf("pane")).length; i++) {
+      const t = await bringIn("pane", i);
       if (t.active) continue;
       await hover(tabExpr("pane", t.i), true);
       const y = (t.tab.top + t.tab.bottom) / 2;
@@ -244,7 +252,8 @@ try {
       check(`pane ${width} "${t.name.slice(0, 24)}": hovered, the padding and the faded end take the label's click, the × its own`, hits.every(Boolean) && close, { hits, close });
     }
     for (const which of ["pane", "docs"]) {
-      for (const t of await tabsOf(which)) {
+      for (let i = 0; i < (await tabsOf(which)).length; i++) {
+        const t = await bringIn(which, i);
         if (t.active) continue;
         const at = `${which} ${width} "${t.name.slice(0, 24)}"`;
         // Where the label's fade starts: 28px in from its right edge, where the × is (main.css).
@@ -257,7 +266,7 @@ try {
           await hover(tabExpr(which, t.i), false);
           check(`${at}: a name clear of the × keeps its last letters when hovered`, rest > 0 && hovered / rest >= 0.85,
             { rest: Math.round(rest), hovered: Math.round(hovered), ratio: Math.round((hovered / rest) * 100) / 100, textRight: Math.round(t.textRight), fadeFrom: Math.round(fadeFrom) });
-        } else if (which === "pane") {
+        } else if (which === "pane" && t.cut) {
           const from = t.label.right - 28, to = t.label.right - 16;
           const rest = await inkIn(t, from, to);
           await hover(tabExpr(which, t.i), true);
@@ -268,7 +277,7 @@ try {
             { rest: Math.round(rest), hovered: Math.round(hovered), ratio: Math.round((hovered / rest) * 100) / 100 });
           check(`${at}: and still ends in its ellipsis`, !!still[t.i]?.cut, { cut: still[t.i]?.cut });
         } else {
-          console.log("NOTE", at, "is cut but its × is in the row, so nothing fades", js({ cut: t.cut }));
+          console.log("NOTE", at, which === "docs" ? "keeps its × in the row, so nothing fades" : "fits but ends where the fade starts", js({ cut: t.cut, textRight: Math.round(t.textRight), fadeFrom: Math.round(fadeFrom) }));
         }
       }
     }
@@ -279,6 +288,7 @@ try {
       for (const [tag, match] of [["short", "Computers"], ["long", "Syllabus"]]) {
         const p = `[...${SIDE}.querySelectorAll('.pane-tabs > .pane-tab')].find((t) => t.querySelector('.pane-tab-title')?.textContent.startsWith(${js(match)}))`;
         const d = `[...${PANE}.querySelectorAll('.documents-tab:not(.documents-home-tab)')].find((t) => t.textContent.trim().startsWith(${js(match)}))`;
+        await ev(`(() => { for (const t of [${p}, ${d}]) t?.scrollIntoView({ block: "nearest", inline: "nearest" }); return true; })()`);
         await hover(p, true);
         await hover(d, true);
         await shoot(`${width}-hover-${tag}-${mode}`);
