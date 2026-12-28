@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
-import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, SessionHeldSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
+import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, SessionHeldSchema, ExistingCheckSchema, HostKeyCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2361,6 +2361,13 @@ export const Methods = {
   /** Removes a computer and deletes what `computers.state` says Remove deletes: a machine Realm made and
    *  its disk, and Realm's key and token for it. A computer the person has is left as it is. */
   "computers.remove": { params: z.object({ id: IdSchema }), result: z.object({}) },
+  /** For a computer Realm refuses because its host key changed: the key Realm trusted and the one it
+   *  offers now, read with ssh-keyscan, which logs in to nothing. Only Realm's own window may ask. */
+  "computers.hostKey.check": { params: z.object({ id: IdSchema }), result: HostKeyCheckSchema },
+  /** Pins `keys`, the ones the person was shown, in place of the computer's pinned keys and tries again.
+   *  Refused unless Realm refuses the computer for its key now, and when it offers other keys by then.
+   *  Only Realm's own window may call it. */
+  "computers.hostKey.trust": { params: z.object({ id: IdSchema, keys: z.array(z.string().min(1)).min(1) }), result: z.object({}) },
   /** Everything on each connected account labelled `made-by=realm` that no computer here holds, read
    *  from the providers that can list it. `problems` names an account that could not be asked. */
   "computers.made": { params: z.object({}), result: z.object({ made: z.array(MadeByRealmSchema), problems: z.array(z.string()) }) },
