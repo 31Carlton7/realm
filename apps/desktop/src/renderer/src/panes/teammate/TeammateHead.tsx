@@ -37,7 +37,7 @@ export function useTeammateMenu(t: Teammate | null): MenuItem[] {
   if (!t) return [];
   /* The team's own groups, then the starters it has not used. A pick is the drag's one write: the
      teammate goes last in that group. */
-  const current = t.group ?? null;
+  const current = t.group;
   const used = [...new Set((team ?? []).flatMap((m) => (m.group ? [m.group] : [])))];
   const moveTo = (group: string | null) => {
     if (group === current || !team) return;
