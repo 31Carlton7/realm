@@ -20,6 +20,8 @@ enum Route: Hashable {
     /// One scheduled task, open to read and change.
     case scheduledTask(String)
     case usage
+    /// The computers the desktop lists, and what runs on each.
+    case computers
     /// The turns saved in the profile Home shows, as the desktop's Library ▸ Saved lists them.
     case saved
     /// Every teammate of the profile Home shows, space by space.

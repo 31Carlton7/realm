@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import {
   AGENT_META, AGENT_SKILL_SUPPORT, parsePrRef, AgentKindSchema, DEFAULT_PERMISSION_MODE_KEY, defaultAccountId, documentKindFor, hasAccounts, isSecretPath, keepLiveRefs, LIBRARY_QUERY_MAX, MAC_SKILL_ID, mentionIds, mimeForPath, MID_TURN_MODE_KEY, MODEL_CATALOG_KEY, MODEL_EFFORTS_KEY, parseSpaceIcon, PERMISSION_MODES, readEffortSupport,
   nextFireOf, resolveMidTurnMode, runnableCommands, SEARCH_GROUP_LIMIT_MAX, SELECTABLE_AGENT_KINDS, TEAMMATE_CLOCK_PROMPT, TeammateIconSchema, withStreamed, type AgentKind, type DelegatedChild, type DelegatedRun, type IconAsset, type Item, type Machine, type MethodParams, type MethodResult, type ModelInfo,
-  type Goal, type Host, LOCAL_HOST, type PendingMove, type QueuedPrompt, type Schedule, type Session, type Skill, type Space, type StoredSessionEvent, type Teammate, type TeammateIcon, type TurnChanges,
+  type Goal, type Host, hostLine, LOCAL_HOST, type PendingMove, type QueuedPrompt, type Schedule, type Session, type Skill, type Space, type StoredSessionEvent, type Teammate, type TeammateIcon, type TurnChanges,
 } from "@realm/contracts";
 import { givenAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
 import {
@@ -328,6 +328,7 @@ export class MobileApi {
         case "teammates.setLead": return { teammates: (await rpc.call("teammates.setLead", { spaceId: p.spaceId as string, id: p.id as string | null })).map(phoneTeammate) };
         case "teammates.reorder": return { teammates: (await rpc.call("teammates.reorder", p as MobileParams<"teammates.reorder">)).map(phoneTeammate) };
         case "usage.get": return await this.usage(rpc);
+        case "computers.list": return await this.computers(rpc);
         // Review went with the first Teams: the phone's Review screen is told there is nothing in it,
         // and a review it still holds is gone, rather than either being an error it cannot read.
         case "reviews.list": return { reviews: [] };
@@ -1189,6 +1190,30 @@ export class MobileApi {
     ]);
     const titles = new Map(items.filter((it) => it.kind === "session").map((it) => [it.refId, it.title]));
     return { limits: everyPlan(limits, now), spend: spend(summary, titles) };
+  }
+
+  /** The computers the desktop lists, in its order, each with the sessions working or waiting on it.
+   *  Each field is picked by name, so nothing `hosts.list` adds later reaches a phone unasked. */
+  private async computers(rpc: RpcPort): Promise<MobileResult<"computers.list">> {
+    const [{ hosts }, spaces, sessions, items] = await Promise.all([
+      rpc.call("hosts.list", {}), rpc.call("spaces.list", {}), rpc.call("sessions.listAllFull", { profileId: null }), rpc.call("items.listAll", {}),
+    ]);
+    const titles = new Map(items.filter((it) => it.kind === "session").map((it) => [it.refId, it.title]));
+    const spaceName = new Map(spaces.map((s) => [s.id, s.name]));
+    const at = sessions
+      .filter((s) => titles.has(s.id) && !isChild(s) && ["running", "waiting"].includes(mobileStatus(s.status)))
+      .sort(newestFirst);
+    const mac = hosts.find((h) => h.id === LOCAL_HOST);
+    return {
+      computers: [...(mac ? [mac] : []), ...hosts.filter((h) => h !== mac)].map((h) => ({
+        ...sessionComputer(h.id, hosts),
+        line: hostLine(h),
+        on: h.id === LOCAL_HOST || h.state === "running",
+        ...(h.setup === "setting-up" ? { note: "Setting up" } : h.setup === "failed" ? { note: "Not set up" } : {}),
+        sessions: at.filter((s) => s.host === h.id)
+          .map((s) => ({ id: s.id, title: titles.get(s.id) || s.title, spaceName: spaceName.get(s.spaceId) ?? "", status: mobileStatus(s.status) })),
+      })),
+    };
   }
 
   /** Every space's scheduled tasks and its teammates' check-ins, in the Scheduled page's order: what runs

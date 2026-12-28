@@ -92,11 +92,20 @@ struct MainTabs: View {
                 // Under the large title at the size and ink of a row's second line, as v4 sets it; the
                 // system's subtitle is smaller.
                 ToolbarItem(placement: .largeSubtitle) {
-                    Text(MacLine.todayWords(model: model))
-                        .typeScale(.subheadline)
-                        .foregroundStyle(Theme.secondary)
-                        // Under the title's leading edge: the bar centres an item narrower than itself.
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // While the Mac is on, the line opens the computers it counts.
+                    Button {
+                        model.path.append(.computers)
+                    } label: {
+                        Text(MacLine.todayWords(model: model))
+                            .typeScale(.subheadline)
+                            .foregroundStyle(Theme.secondary)
+                            // Under the title's leading edge: the bar centres an item narrower than itself.
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!model.shownLinkStatus.isConnected)
+                    .accessibilityHint(model.shownLinkStatus.isConnected ? "Shows your computers" : "")
+                    .accessibilityIdentifier("computers-on")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {

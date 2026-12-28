@@ -586,7 +586,8 @@ async function generate(): Promise<Record<string, unknown>> {
   const frame = await frames.handle(channel(rpc), "session.screen", { id: S, screenId: SIM, kind: "simulator", maxSide: 1000 }).finally(() => clock.mockRestore());
 
   // Home while two sessions work: one editing a file on a branch with its checklist under way, one
-  // that has made no call yet this turn; and a computer that is running beside the Mac.
+  // that has made no call yet this turn; and a computer that is running beside the Mac, and one that is
+  // paused. `computers.list` reads the same.
   const busy = [
     session(BUSY, "sp1", { title: "Fixing the flaky queue test", status: "running", environmentId: WORKTREE, lastEventSeq: 9, activityAt: 1_790_000_400_000 }),
     session(STARTED, "sp1", { title: "Reviewing pull request 214", status: "running", environmentId: CHECKOUT, lastEventSeq: 3, activityAt: 1_790_000_300_000 }),
@@ -600,6 +601,7 @@ async function generate(): Promise<Record<string, unknown>> {
     "hosts.list": (() => ({ hosts: [
       { id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true, setup: null },
       { id: "h-gcp", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "gcp-small", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: true, setup: "ready" },
+      { id: "h-linux", kind: "existing", driver: { name: "A computer you have", logo: "linux" }, name: "build-box", machine: null, region: null, state: "paused", pauseKind: "stop", available: false, setup: "ready" },
     ] })) as never,
     "sessions.events": ((p: { id: string; beforeSeq?: number; limit: number; types?: string[] }) => busyLog
       .filter((e) => e.sessionId === p.id && (p.beforeSeq === undefined || e.seq < p.beforeSeq) && (!p.types || p.types.includes(e.event.type))).slice(-p.limit)) as never,
@@ -615,6 +617,7 @@ async function generate(): Promise<Record<string, unknown>> {
       "home.get": await call("home.get", {}),
       "home.get:profile": await call("home.get", { profileId: "p1" }),
       "home.get:working": await api.handle(channel(working), "home.get", {}),
+      "computers.list": await api.handle(channel(working), "computers.list", {}),
       "theme.get": await call("theme.get", {}),
       "space.sessions": await call("space.sessions", { id: "sp1", offset: 0, limit: 4 }),
       "space.sessions:last": await call("space.sessions", { id: "sp1", offset: 4, limit: 4 }),

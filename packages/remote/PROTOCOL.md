@@ -557,6 +557,7 @@ else keeps its own name, whatever it looks like.
 | `teammates.setLead` | `{spaceId, id: string\|null}` | `{teammates: [Teammate]}`: the space's, in order |
 | `teammates.reorder` | `{spaceId, order: [{id, group: string\|null}]}` | `{teammates: [Teammate]}`: the space's, in order |
 | `usage.get` | `{}` | `{limits: [PlanLimits], spend: Spend}` |
+| `computers.list` | `{}` | `{computers: [{id, name, kind, driver: string\|null, mark, line, on: bool, note?, sessions: [{id, title, spaceName, status}]}]}`: this Mac first, then the desktop's computers in its order. See below. |
 | `reviews.list` | `{}` | `{reviews: [ReviewSummary]}` |
 | `review.get` | `{id}` | `{review: ReviewSummary, items: [ReviewItem]}` |
 | `review.decide` | `{id, decision: "approve"\|"changes"\|"reject", note?}` | `{review: ReviewSummary}`, as it now is |
@@ -1345,6 +1346,13 @@ phone read, and what bounds it:
 - **`teammate.create`**, **`teammate.archive`**, **`teammates.setLead`** and **`teammates.reorder`**:
   a new teammate, in the space's own folder with no clock; a teammate put away or brought back; the
   space's Lead; and the Team list's order. A teammate is never deleted from a phone.
+- **`computers.list`**: the computers the desktop lists (`hosts.list`), each by its name, its kind and
+  driver, the mark its chip draws, the line under its name on the desktop (this Mac's model and chip, or
+  a computer's driver, region and state), whether it is on (this Mac, or a computer whose provider says
+  it is running) and, while setting Realm up on it is not done, "Setting up" or "Not set up". With each,
+  the sessions working or waiting on it by their rows' titles; a sub-agent is its lead's. Each field is
+  picked by name: no address, key, token, account or pairing secret is sent. Nothing here starts, stops,
+  adds or removes a computer.
 - **`usage.get`**: each agent's plan as its provider last reported it, and this month's spend and
   budget (`usage.budget`), with its five heaviest sessions' names and costs.
 - **`reviews.list`**, **`review.get`** and **`review.decide`**: what the space's teams sent to Review,

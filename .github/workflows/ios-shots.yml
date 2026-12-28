@@ -36,6 +36,7 @@ env:
     search -demo 1 -demoSearch Lis
     session-files -demo 1 -demoSession plans
     session-info-files -demo 1 -demoSession plans -demoInfo 1
+    computers -demo 1 -demoComputers 1
 
 jobs:
   shots:
@@ -77,7 +78,8 @@ jobs:
             -only-testing:RealmTests/ThemeTests \
             -only-testing:RealmTests/MacThemeTests \
             -only-testing:RealmTests/TodayAnswerTests \
-            -only-testing:RealmTests/SessionFilesTests
+            -only-testing:RealmTests/SessionFilesTests \
+            -only-testing:RealmTests/ComputerListTests
         working-directory: apps/ios
       - name: Screenshots
         env:

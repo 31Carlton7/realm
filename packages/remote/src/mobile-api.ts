@@ -58,6 +58,22 @@ export const SessionComputerSchema = z.object({
 });
 export type SessionComputer = z.infer<typeof SessionComputerSchema>;
 
+/** A computer the desktop lists (`hosts.list`), as `computers.list` sends it: this Mac first, then the
+ *  rest in the desktop's order. Nothing used to reach one is sent: no address, key, token or account. */
+export const ComputerSchema = SessionComputerSchema.extend({
+  /** The line under its name on the desktop (`hostLine`): this Mac's model and chip, or a computer's
+   *  driver, region and state ("Google Cloud · us-central1 · Running"). */
+  line: z.string(),
+  /** This Mac, or a computer whose provider says it is running: what Home's `computersOn` counts. */
+  on: z.boolean(),
+  /** Where setting Realm up on it is, in the desktop's words, while that is not done: "Setting up",
+   *  "Not set up". */
+  note: z.string().optional(),
+  /** The sessions working or waiting on it, most recently active first; a sub-agent is its lead's. */
+  sessions: z.array(z.object({ id: Id, title: z.string(), spaceName: z.string(), status: SessionStatusSchema })),
+});
+export type Computer = z.infer<typeof ComputerSchema>;
+
 export const SessionRowSchema = z.object({
   id: Id,
   title: z.string(),
@@ -1091,6 +1107,9 @@ export const MobileCalls = {
   },
   /** Every agent's plan limits, and this month's spend. */
   "usage.get": { params: z.object({}), result: z.object({ limits: z.array(PlanLimitsSchema), spend: SpendSchema }) },
+  /** The computers the desktop lists, and what runs on each. Read only: nothing here starts, stops,
+   *  adds or removes one. */
+  "computers.list": { params: z.object({}), result: z.object({ computers: z.array(ComputerSchema) }) },
   /** What teams have handed back for review and is still open, across every space, newest first. */
   "reviews.list": { params: z.object({}), result: z.object({ reviews: z.array(ReviewSummarySchema) }) },
   "review.get": { params: z.object({ id: Id }), result: ReviewDetailSchema },

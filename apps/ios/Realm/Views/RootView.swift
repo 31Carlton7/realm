@@ -31,6 +31,7 @@ struct RootView: View {
                             case .scheduled: ScheduledView()
                             case .scheduledTask(let id): ScheduledTaskView(taskId: id)
                             case .usage: UsageView()
+                            case .computers: ComputersView()
                             case .saved: SavedView()
                             case .team: TeamView()
                             case .spaceTeam(let id): TeamView(spaceId: id)

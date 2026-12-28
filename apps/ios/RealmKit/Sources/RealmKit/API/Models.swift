@@ -1685,6 +1685,58 @@ public struct Usage: Codable, Sendable, Hashable {
     }
 }
 
+/// A computer the desktop lists (`computers.list`): this Mac first, then the rest in the desktop's order.
+public struct Computer: Codable, Sendable, Hashable, Identifiable {
+    /// "local" for the Mac, else the computer's own id.
+    public let id: String
+    public let name: String
+    /// "mac", or the driver that made it: "gcp", "existing", "aws", "blaxel".
+    public let kind: String
+    /// The driver's name for it ("Google Cloud", "A computer you have"); nil for the Mac.
+    public let driver: String?
+    /// The mark the desktop's chip draws: "apple" for a Mac, else the driver's logo.
+    public let mark: String
+    /// The line under its name on the desktop: this Mac's model and chip, or a computer's driver,
+    /// region and state ("Google Cloud · us-central1 · Running").
+    public let line: String
+    /// This Mac, or a computer whose provider says it is running.
+    public let on: Bool
+    /// "Setting up" or "Not set up", while setting Realm up on it is not done.
+    public let note: String?
+    /// The sessions working or waiting on it, most recently active first.
+    public let sessions: [Session]
+
+    public struct Session: Codable, Sendable, Hashable, Identifiable {
+        public let id: String
+        public let title: String
+        public let spaceName: String
+        public let status: SessionStatus
+
+        public init(id: String, title: String, spaceName: String, status: SessionStatus) {
+            self.id = id
+            self.title = title
+            self.spaceName = spaceName
+            self.status = status
+        }
+    }
+
+    public init(id: String, name: String, kind: String, driver: String? = nil, mark: String, line: String, on: Bool,
+                note: String? = nil, sessions: [Session] = []) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.driver = driver
+        self.mark = mark
+        self.line = line
+        self.on = on
+        self.note = note
+        self.sessions = sessions
+    }
+
+    /// This Mac, rather than another computer.
+    public var isMac: Bool { kind == "mac" }
+}
+
 /// Something a team's role handed back for the person to approve (Teams ▸ Review).
 public struct ReviewSummary: Codable, Sendable, Hashable, Identifiable {
     public let id: String

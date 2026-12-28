@@ -2451,3 +2451,52 @@ describe("what a running row says on Home", () => {
     expect(home.recent!.find((r) => r.id === "busy")).not.toHaveProperty("branch");
   });
 });
+
+describe("computers.list", () => {
+  const hosts: Host[] = [
+    { id: "h-linux", kind: "existing", driver: { name: "A computer you have", logo: "linux" }, name: "build-box", machine: null, region: null, state: "running", pauseKind: "stop", available: true, setup: "ready" },
+    { id: LOCAL_HOST, kind: "mac", driver: null, name: "This Mac", machine: "Test Mac · M4", region: null, state: null, pauseKind: null, available: true, setup: null },
+    { id: "h-gcp", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "gcp-small", machine: null, region: "us-central1", state: "paused", pauseKind: "stop", available: false, setup: "failed" },
+  ];
+  const sessions = [
+    session("mac-working", "s1", { status: "running", activityAt: 2 }),
+    session("mac-asking", "s1", { status: "waiting_permission", activityAt: 3 }),
+    session("mac-resting", "s1", { activityAt: 4 }),
+    session("mac-sub", "s1", { status: "running", activityAt: 5, dispatchedBy: { kind: "agent_run", sessionId: "mac-working" } }),
+    session("linux-working", "s1", { status: "running", host: "h-linux", activityAt: 1 }),
+  ];
+  const list = async (more: Parameters<typeof fakeRpc>[1] = {}) => {
+    const got = await api().handle(channel(fakeRpc({ sessions, items: sessions.map((s) => item(s.id, "s1", `${s.id} row`)) }, {
+      // What a later `hosts.list` might carry beside a computer: none of it is the phone's.
+      "hosts.list": (() => ({ hosts: hosts.map((h) => ({ ...h, endpoint: "10.0.0.7:22", token: "tok_live_123", account: "me@example.com" })) })) as never,
+      ...more,
+    })), "computers.list", {});
+    return MobileCalls["computers.list"].result.parse(got).computers;
+  };
+
+  it("lists this Mac first, then the desktop's computers in its order, each on or off in its words", async () => {
+    const computers = await list();
+    // THE MUTANTS: the desktop's order kept with the Mac in the middle, a paused computer said to be on,
+    // or the desktop's line rewritten.
+    expect(computers.map((c) => c.id)).toEqual([LOCAL_HOST, "h-linux", "h-gcp"]);
+    expect(computers.map((c) => c.on)).toEqual([true, true, false]);
+    expect(computers[0]).toMatchObject({ name: "This Mac", kind: "mac", driver: null, mark: "apple", line: "Test Mac · M4" });
+    expect(computers[2]).toMatchObject({ driver: "Google Cloud", mark: "googleCloud", line: "Google Cloud · us-central1 · Paused, starts on send", note: "Not set up" });
+    expect(computers[1]).not.toHaveProperty("note");
+  });
+
+  it("puts each working or waiting session on its computer, newest first, and no sub-agent or resting one", async () => {
+    const computers = await list();
+    // THE MUTANTS: a session on every computer, a waiting one left out, a sub-agent listed, or the order turned.
+    expect(computers[0]!.sessions.map((s) => [s.id, s.status])).toEqual([["mac-asking", "waiting"], ["mac-working", "running"]]);
+    expect(computers[1]!.sessions).toEqual([{ id: "linux-working", title: "linux-working row", spaceName: "Space s1", status: "running" }]);
+    expect(computers[2]!.sessions).toEqual([]);
+  });
+
+  it("sends nothing of a computer but what the page shows", async () => {
+    const computers = await list();
+    // THE MUTANT: the host spread whole, with its address, token and account.
+    for (const c of computers) expect(Object.keys(c).sort()).toEqual(["driver", "id", "kind", "line", "mark", "name", "on", "sessions", ...("note" in c ? ["note"] : [])].sort());
+    expect(JSON.stringify(computers)).not.toMatch(/10\.0\.0\.7|tok_live|example\.com|available|setup|region|state/);
+  });
+});
