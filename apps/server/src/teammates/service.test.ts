@@ -47,7 +47,7 @@ const SCRIPT: FakeScript = [
     { kind: "text", text: "one two three four five six seven eight", paceMs: 150 },
     { kind: "tool", name: "Bash", input: { command: "gh release create" }, needsPermission: true, result: "released" }] },
   { on: "start the pair", emit: [{ kind: "call", tool: "realm-agent__agent_start", input: { goal: "Free work", title: "free" } },
-    { kind: "call", tool: "realm-agent__agent_start", input: { goal: "Held work", title: "held", constraints: { permissionMode: "default" } } }] },
+    { kind: "call", tool: "realm-agent__agent_start", input: { goal: "Held work", title: "held", constraints: { permissionMode: "askEachTime" } } }] },
   { on: "Free work", emit: [{ kind: "text", text: "one two three four five six seven eight", paceMs: 400 }] },
   { on: "Held work", emit: [{ kind: "call", tool: "realm-agent__agent_start", input: { goal: "Nested work", title: "nested" } },
     { kind: "text", text: "one two three four five six seven eight", paceMs: 400 }] },
