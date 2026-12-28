@@ -23,6 +23,8 @@ struct HomeView: View {
     @State private var searchFilter = SessionSearchFilter()
     @State private var searchSort = SessionSearchSort.relevance
     @AppStorage("home.order") private var order = HomeOrder.forYou
+    @AppStorage(ThemeStore.classicKey) private var classic = false
+    @AppStorage(RecentSearches.key) private var recentSearches = ""
     @State private var arrivals = Arrivals()
     /// The moment By day reckons its days from, moved on at midnight and on coming back to the app.
     @State private var now = Date()
@@ -60,10 +62,16 @@ struct HomeView: View {
         List {
             if let home {
                 if searching {
+                    if !typed {
+                        RecentSearchesSection(recent: RecentSearches.list(recentSearches)) { query = $0 }
+                    }
                     if let matches {
                         SearchHitsSection(found: matches, home: home)
                     } else if let words = SearchQuery.sent(query), !words.isEmpty {
                         ProgressView().frame(maxWidth: .infinity).homeRow()
+                    }
+                    if !classic, let words = SearchQuery.sent(query), !words.isEmpty {
+                        SearchPlacesSections(words: words, spaces: spaces, teammates: model.work.teammates ?? [])
                     }
                 } else if model.workTabShown {
                     workSections(home: home, choice: choice, space: space)
@@ -118,7 +126,7 @@ struct HomeView: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: Spacing.eight) {
                 if !searching {
-                    HomeHeader(home: home, work: model.workTabShown, search: { searching = true }, order: $order)
+                    HomeHeader(home: home, work: model.workTabShown, tabbed: !classic, search: { searching = true }, order: $order)
                     HomeSwitch(showingWork: $model.workTabShown)
                     if model.workTabShown, home != nil {
                         WorkSpaceControls(spaces: spaces, selected: $workSpace, section: $workSection)
@@ -133,7 +141,8 @@ struct HomeView: View {
             .padding(.bottom, Spacing.four)
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
-            if !searching {
+            // In the 4.0 look the tab bar and new chat stand in for the dock.
+            if !searching, classic {
                 let running = model.isConnected && home?.workPreviews(choice: choice).contains { $0.section == .working } == true
                 HomeDock(canCompose: model.agentList != nil, running: running) { newSessionShown = true }
             }
@@ -149,6 +158,17 @@ struct HomeView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        #if DEBUG
+        .onAppear {
+            if let words = Demo.searchWords {
+                searching = true
+                query = words
+            }
+        }
+        #endif
+        .onChange(of: model.path.count) { before, after in
+            if searching, after > before { recentSearches = RecentSearches.adding(query, to: recentSearches) }
+        }
         .onChange(of: model.workTabShown) {
             query = ""
             searching = false
@@ -207,6 +227,7 @@ struct HomeView: View {
 
     private func sessionSearch(rows: [SessionRow], spaces: [Space]) -> some View {
         GlassSearchBar(prompt: "Search sessions", query: $query, focusesFirst: true, close: {
+            recentSearches = RecentSearches.adding(query, to: recentSearches)
             searching = false
             query = ""
         }) {

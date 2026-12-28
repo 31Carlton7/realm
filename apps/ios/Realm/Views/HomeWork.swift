@@ -53,6 +53,8 @@ extension Home {
 struct HomeHeader: View {
     let home: Home?
     let work: Bool
+    /// The 4.0 look: Search and You, with Settings behind You, as the tab bar took the dock's places.
+    var tabbed = false
     let search: () -> Void
     @Binding var order: HomeOrder
     @Environment(AppModel.self) private var model
@@ -100,7 +102,15 @@ struct HomeHeader: View {
                 }
                 .accessibilityLabel("Search")
                 .accessibilityIdentifier("search")
-                if !work {
+                if tabbed {
+                    Button {
+                        model.settingsShown = true
+                    } label: {
+                        Hugeicon("user").touchTarget()
+                    }
+                    .accessibilityLabel("You")
+                    .accessibilityIdentifier("home-menu")
+                } else if !work {
                     RealmMenu("Home options") {
                         ForEach(HomeOrder.allCases) { option in
                             Toggle(option.title, isOn: $order.isChosen(option))

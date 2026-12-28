@@ -14,7 +14,20 @@ enum Demo {
                                           macKey: Data(count: 32), phoneId: "demo-phone", windowId: "demo", pairedAt: Date())
         model.store.showHome(home)
         model.store.connection = .connected(ConnectedMac(name: "MacBook Pro", server: "demo", handshake: .zero, connect: .zero))
+        model.work.stageDemo(teammates: teammates)
+        if let tab = UserDefaults.standard.string(forKey: "demoTab").flatMap(MainTab.init(rawValue:)) { model.tab = tab }
+        UserDefaults.standard.set("hotel prices\nreceipts December", forKey: RecentSearches.key)
     }
+
+    /// `-demoSearch <words>`: Home opens with search showing those words.
+    static var searchWords: String? { on ? UserDefaults.standard.string(forKey: "demoSearch") : nil }
+
+    static let teammates = [
+        Teammate(id: "planner", spaceId: "trip", name: "Trip planner", handle: "planner", brief: "Plans trips: Lisbon, Porto",
+                 lead: true, chatId: "flights"),
+        Teammate(id: "money", spaceId: "money", name: "Money helper", handle: "money", brief: "Keeps receipts and bills in order",
+                 lead: true, chatId: "receipts"),
+    ]
 
     private static let now = Date().timeIntervalSince1970 * 1000
     private static func minutesAgo(_ minutes: Double) -> Millis { now - minutes * 60_000 }

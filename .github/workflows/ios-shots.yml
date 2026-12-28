@@ -26,6 +26,10 @@ env:
   SCREENS: |
     home -demo 1
     home-classic -demo 1 -look.classic <true/>
+    spaces -demo 1 -demoTab spaces
+    team -demo 1 -demoTab team
+    files -demo 1 -demoTab files
+    search -demo 1 -demoSearch Lis
 
 jobs:
   shots:
