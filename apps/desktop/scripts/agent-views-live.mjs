@@ -212,8 +212,16 @@ const scriptFile = path.join(scratch, "fake-script.json");
 fs.writeFileSync(scriptFile, js(SCRIPT));
 const netLog = path.join(scratch, "netlog.json");
 const app = await launchLiveApp({ name: "agent-views", inspect: true, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything"], env: { REALM_FAKE_SCRIPT: scriptFile } });
-const ev = (expr) => app.page.eval(expr);
-const main = (expr) => app.main.eval(expr);
+/** Every call to the page or to main has a limit, so a call that never answers fails at its own step
+ *  instead of using up the job's time. The step is written down as it starts. */
+let step = "launch";
+const at = (name) => { step = name; console.log(`STEP ${name}`); };
+const limit = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error(`no answer in ${ms} ms at "${step}" (${what})`); })]);
+const ev = (expr) => limit(app.page.eval(expr), 30_000, `page: ${expr.slice(0, 80)}`);
+const main = (expr) => limit(app.main.eval(expr), 30_000, `main: ${expr.slice(0, 80)}`);
+const input = (method, params) => limit(app.page.send(method, params), 10_000, method);
+// The job stops a check at 12 minutes and keeps none of its rows; this says where it was first.
+setTimeout(() => { row("the check ran to the end", false, `still at "${step}" after 10 minutes`); process.exit(1); }, 600_000).unref();
 let api = null;
 
 /** The agent views main can see: address, origin, process, and what the probes wrote down. */
@@ -294,6 +302,7 @@ try {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.on("will-frame-navigate", (e) => { if (!e.isMainFrame) setImmediate(() => globalThis.__nav.push({ url: e.url.slice(0, 120), frame: e.frame?.url?.slice(0, 120) ?? null, origin: e.frame?.origin ?? null, refused: e.defaultPrevented })); });
     return true; })()`);
 
+  at("friendly");
   /* ── friendly ──────────────────────────────────────────────────────────────────────────────── */
   // Every height message Realm's page hears, so a frame stuck small can be told from a check that read early.
   await ev(`(() => { window.__heights = []; addEventListener("message", (e) => { if (e.data?.type === "realm-view:height") window.__heights.push(e.data.height); }); return true; })()`);
@@ -327,21 +336,21 @@ try {
     page: await ev(`(() => { const el = document.elementFromPoint(${box.x + fx}, ${y}); return el?.tagName === "IFRAME" && el.closest("section.agent-view")?.querySelector(".app-view-name")?.textContent === "Trip budget"; })()`),
     frame: (await frames(`typeof stay !== "undefined" ? document.elementFromPoint(${fx}, ${fy}) === stay : null`)).find((f) => f.data !== null)?.data ?? null,
   };
-  await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + fx, y });
-  await app.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + fx, y, button: "left", buttons: 1, clickCount: 1 });
-  for (let i = 1; i <= 8; i++) { await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + fx + (s.width * 0.8 * i) / 8, y, button: "left", buttons: 1 }); await sleep(30); }
-  await app.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + fx + s.width * 0.8, y, button: "left", buttons: 0, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + fx, y });
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + fx, y, button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 8; i++) { await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + fx + (s.width * 0.8 * i) / 8, y, button: "left", buttons: 1 }); await sleep(30); }
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + fx + s.width * 0.8, y, button: "left", buttons: 0, clickCount: 1 });
   await sleep(300);
   const readTotal = async () => (await frames(`typeof stay !== "undefined" ? total.textContent + " stay=" + stay.value : null`)).find((f) => f.data)?.data;
   let after = await readTotal();
   let how = "mouse drag";
   if (after.split(" stay=")[0] === before.data) {
     // The keyboard is real input too: the slider is focused by a click and moved with arrow keys.
-    await app.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + fx + s.width / 2, y, button: "left", buttons: 1, clickCount: 1 });
-    await app.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + fx + s.width / 2, y, button: "left", buttons: 0, clickCount: 1 });
+    await input("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + fx + s.width / 2, y, button: "left", buttons: 1, clickCount: 1 });
+    await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + fx + s.width / 2, y, button: "left", buttons: 0, clickCount: 1 });
     for (let i = 0; i < 5; i++) {
-      await app.page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
-      await app.page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+      await input("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+      await input("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
     }
     await sleep(300);
     after = await readTotal();
@@ -378,6 +387,7 @@ try {
   row("Show its code shows the code", code.codeAttr === "true" && code.preShown, code);
   await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show the view"]').click()`);
 
+  at("pictures");
   /* ── pictures ──────────────────────────────────────────────────────────────────────────────── */
   for (const [face, palette] of [["dark", null], ["light", null], ["dark", "rosepine"], ["light", "rosepine"]]) {
     if (palette) await api.call("settings.set", { key: `ui.themeName.${face}`, value: palette });
@@ -418,11 +428,13 @@ try {
     await sleep(1200);
     return ev(`({ views: document.querySelectorAll("section.agent-view").length, code: [...document.querySelectorAll("pre code")].filter((c) => c.textContent.includes("const n=5")).length })`);
   };
+  at("the setting");
   const off = await pick("Code");
   row("Settings ▸ Code shows every view as its code", off.views === 0 && off.code > 0, off);
   const on = await pick("Drawn");
   row("Settings ▸ Drawn draws them again", on.views > 0, on);
 
+  at("hostile");
   /* ── hostile ───────────────────────────────────────────────────────────────────────────────── */
   // Each listener reached from outside the frame first, so no hit later means blocked, not broken.
   await fetch(`http://127.0.0.1:${H}/p/control-node`);
@@ -439,15 +451,17 @@ try {
   const probesOf = async (tag) => (await frames(`JSON.stringify(window.__probes ?? null)`)).find((f) => typeof f.data === "string" && f.data.startsWith(`{"tag":"${tag}"`));
   const probeFrame = () => probesOf("a-");
   await probeRun("Probe", "a-", 180_000);
+  at("keys typed outside the view");
   // Keys typed in Realm's composer while the view is on screen.
   await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
-  for (const ch of "secret") await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
+  for (const ch of "secret") await input("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
   await sleep(4000);
   await reveal("Probe");
   const pf = await probeFrame();
   const probes = JSON.parse(pf.data);
   fs.writeFileSync(path.join(OUT, "probes.json"), JSON.stringify({ probes, frame: { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, pid: pf.pid, pagePid: pf.pagePid, children: pf.children } }, null, 2));
   await sleep(4000);
+  at("hostile rows");
   const hostileHits = { http: hits.http.slice(baseline.http), tcp: hits.tcp.length - baseline.tcp, udp: hits.udp.length - baseline.udp };
   const names = [...Object.keys(probes.results)];
   const hitPaths = hostileHits.http.map((h) => h.path);
@@ -479,6 +493,7 @@ try {
   const hostileHeight = await frameHeight("Probe");
   row("a forged height of 99999 is clamped by the host", hostileHeight !== null && hostileHeight <= 2000, hostileHeight);
 
+  at("rtc with the default IP policy");
   /* ── rtc with Chromium's default IP handling ───────────────────────────────────────────────── */
   await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("default"))`);
   const b2 = { http: hits.http.length, tcp: hits.tcp.length, udp: hits.udp.length };
@@ -489,6 +504,7 @@ try {
   await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp"))`);
   row("WebRTC with Realm's policy (disable_non_proxied_udp)", null, { main: probes.results["rtc-main"], blank: probes.results["rtc-blank-child"], srcdoc: probes.results["rtc-srcdoc-child"] });
 
+  at("loop and growth");
   /* ── loop and growth ───────────────────────────────────────────────────────────────────────── */
   await send("endless");
   await until(() => ev(`(() => { const s = ${sectionOf("Spins")}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector("iframe"); })()`), 20_000, "the spinning view");
