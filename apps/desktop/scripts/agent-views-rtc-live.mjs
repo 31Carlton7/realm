@@ -16,6 +16,7 @@
  *                  It must reach every listener, or a pass above means nothing
  *   ctl-csp        control: the plain page under Realm's agent view CSP, read from contracts
  *   ctl-csp-no-rtc the same CSP without its webrtc directive: whether that directive is what stops it
+ *   cand-sub, cand-nosub  candidate fixes (CANDIDATES)
  * LIVE_PARTS=child-crash: a frame inside a view sets location to a data: address and to a cross-site
  * http address in the same tick (the pair that once stopped main from the view's own frame), then
  * main and the page are asked whether they still answer.
@@ -52,7 +53,12 @@ if (!CSP.some((d) => d.startsWith("default-src"))) throw new Error("could not re
 
 const PROBE_HOST = "realmprobe-x7q.net";
 const KINDS = ["self", "srcdoc-markup", "srcdoc-script", "srcdoc-nested", "javascript-url", "blank-write"];
-const ARMS = ["realm-main", "realm-default", "ctl-plain", "ctl-csp", "ctl-csp-no-rtc"];
+const ARMS = ["realm-main", "realm-default", "ctl-plain", "ctl-csp", "ctl-csp-no-rtc", "cand-sub", "cand-nosub"];
+/** Candidate fixes, tried in a window of their own on a partition of their own, with none of Realm's code:
+ *  the page is served as a view is (an iframe sandboxed to scripts, under the agent CSP) and a frame
+ *  preload removes the WebRTC constructors in the main world before any page script.
+ *  cand-sub with nodeIntegrationInSubFrames, cand-nosub without it. */
+const CANDIDATES = { "cand-sub": true, "cand-nosub": false };
 
 /* ── Listeners, one set for each arm and kind ─────────────────────────────────────────────────── */
 
@@ -121,18 +127,20 @@ setTimeout(() => { R.done = true; }, 9000);
 
 const pages = {};
 const http = createServer((req, res) => {
-  const arm = (req.url ?? "").split("/")[2];
+  const [, kind, arm] = (req.url ?? "").split("/");
+  if (kind === "h") { res.writeHead(200, { "content-type": "text/html" }); res.end(`<!doctype html><p>host</p><iframe sandbox="allow-scripts" src="/c/${arm}"></iframe>`); return; }
   const body = pages[arm];
   if (!body) { res.writeHead(404); res.end(); return; }
   const headers = { "content-type": "text/html; charset=utf-8" };
   if (arm === "ctl-csp") headers["content-security-policy"] = CSP.join("; ");
   if (arm === "ctl-csp-no-rtc") headers["content-security-policy"] = CSP.filter((d) => !d.startsWith("webrtc")).join("; ");
+  if (arm in CANDIDATES) headers["content-security-policy"] = CSP.join("; ");
   res.writeHead(200, headers);
   res.end(body);
 });
 http.listen(0, "127.0.0.1"); await once(http, "listening");
 const H = http.address().port;
-for (const arm of ARMS.filter((a) => a.startsWith("ctl-"))) pages[arm] = `<!doctype html><html><body>${page(arm)}</body></html>`;
+for (const arm of ARMS.filter((a) => a.startsWith("ctl-") || a in CANDIDATES)) pages[arm] = `<!doctype html><html><body>${page(arm)}</body></html>`;
 
 /** The child that leaves: data: and a cross-site http address in one tick, from inside a srcdoc child
  *  and from an about:blank child the view reaches into. */
@@ -237,6 +245,18 @@ async function rtcPart() {
     const got = await armResult(arm, () => readFrames(`/c/${arm}`, "JSON.stringify(window.__rtc ?? null)"));
     record(arm, got);
   }
+  const neuter = path.join(scratch, "neuter-preload.js");
+  fs.writeFileSync(neuter, `const { contextBridge } = require("electron");
+contextBridge.executeInMainWorld({ func: (names) => { for (const n of names) { try { delete globalThis[n]; } catch {} } }, args: [["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel"]] });`);
+  for (const [arm, sub] of Object.entries(CANDIDATES)) {
+    const made = await app.main.eval(`(() => { const { BrowserWindow, session } = require("electron"); const ses = session.fromPartition(${js(arm)});
+      if (typeof ses.registerPreloadScript !== "function") return "no registerPreloadScript";
+      ses.registerPreloadScript({ type: "frame", id: "neuter", filePath: ${js(neuter)} });
+      const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegrationInSubFrames: ${sub}, session: ses } });
+      (globalThis.__ctl ??= []).push(w); w.loadURL(${js(`http://127.0.0.1:${H}/h/${arm}`)}); return "made"; })()`);
+    const got = await armResult(arm, () => readFrames(`/c/${arm}`, "JSON.stringify(window.__rtc ?? null)"));
+    record(arm, got, { made });
+  }
   await app.main.eval(`(globalThis.__ctl ?? []).forEach((w) => w.destroy()), true`);
 }
 
@@ -283,6 +303,6 @@ if (Object.keys(table).length) {
   // The control is what makes the rows above mean something: the same script, with nothing in its way, gets out.
   const plain = table["ctl-plain/self"];
   row("ctl-plain: the probe gets out by STUN, TURN over UDP and TURN over TCP with nothing in its way", !!plain && plain.stunUdp > 0 && plain.turnUdp > 0 && plain.turnTcp > 0, Object.fromEntries(KINDS.map((k) => [k, table[`ctl-plain/${k}`]])));
-  for (const arm of ["ctl-csp", "ctl-csp-no-rtc"]) row(`${arm}: what got out`, null, Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`] && { ...table[`${arm}/${k}`], out: out(table[`${arm}/${k}`]) }])));
+  for (const arm of ["ctl-csp", "ctl-csp-no-rtc", ...Object.keys(CANDIDATES)]) row(`${arm}: what got out`, null, Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`] && { ...table[`${arm}/${k}`], out: out(table[`${arm}/${k}`]) }])));
 }
 process.exit(process.exitCode ?? 0);
