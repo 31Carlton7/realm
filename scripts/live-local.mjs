@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { checkCommand, checkEnv, runCheck } from "./live-checks.mjs";
+import { checkCommand, checkEnv, killStartedBy, runCheck } from "./live-checks.mjs";
 
 const NO_ROOM = 75;
 const CHECK_MINUTES = 12;
@@ -96,6 +96,7 @@ export async function takeTurn({ queue, lock, who, maxWaitMs, signal, pollMs = 1
         const { who: gone, pid } = holder(lock);
         if (pid && !alive(pid)) {
           say(`${gone} is gone without ending its turn; taking over`);
+          await killStartedBy(`${pid}-`);
           rmSync(lock, { recursive: true, force: true });
           continue;
         }

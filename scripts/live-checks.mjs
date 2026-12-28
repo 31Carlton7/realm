@@ -88,7 +88,8 @@ export function startedBy(id, list = processes()) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function killStartedBy(id) {
+/** Kill whatever a check started, by its id or the start of one. */
+export async function killStartedBy(id) {
   for (let pass = 0; pass < 20; pass++) {
     const pids = startedBy(id);
     if (!pids.length) return;
@@ -102,8 +103,10 @@ async function killStartedBy(id) {
  *  nothing it started left behind. `quiet` keeps its output to the file, and `signal` stops it early.
  *  Resolves to { result: "passed" | "failed" | "timed out" | "stopped", seconds }. */
 export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000, signal, quiet = false }) {
-  const id = randomUUID();
-  const temp = join(tmpdir(), `lc-${id.slice(0, 6)}`);
+  const unique = randomUUID();
+  // Led by this process's pid, so another run can find what it left if it is killed.
+  const id = `${process.pid}-${unique}`;
+  const temp = join(tmpdir(), `lc-${unique.slice(0, 6)}`);
   mkdirSync(temp, { recursive: true });
   mkdirSync(out, { recursive: true });
   const log = createWriteStream(join(out, "console.txt"));

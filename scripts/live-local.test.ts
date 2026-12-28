@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,6 +74,24 @@ describe.skipIf(process.platform === "win32")("takeTurn", () => {
     expect(said).toEqual(["a suite is gone without ending its turn; taking over"]);
     expect(readFileSync(join(lock, "owner"), "utf8")).toContain("owner: next");
     end!();
+  });
+
+  it("clears what a killed run left going, and nobody else's", async () => {
+    const { take, hold } = place();
+    const pid = gonePid();
+    const start = (id: string) => spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", env: { ...process.env, LIVE_CHECK_ID: id } });
+    const left = start(`${pid}-a`);
+    const peer = start(`${pid}1-a`);
+    try {
+      const ended = new Promise((r) => { left.once("exit", (_code, signal) => r(signal)); });
+      hold(pid);
+      (await take("next"))!();
+      expect(await ended).toBe("SIGKILL");
+      expect(peer.exitCode ?? peer.signalCode).toBeNull();
+    } finally {
+      left.kill("SIGKILL");
+      peer.kill("SIGKILL");
+    }
   });
 
   it("never takes over from a holder that left no pid", async () => {
