@@ -63,7 +63,7 @@ const lines = [{ source: "them", text: "So how many seats would we need for a te
 const answers = [];
 
 const app = await launchLiveApp({
-  name: "assistant-model", timeoutMs: 60_000,
+  name: "assistant-model", inspect: true, timeoutMs: 60_000,
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
 const { page } = app;
