@@ -98,7 +98,7 @@ try {
   };
   const setMode = async (mode) => {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
+    await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 20_000, mode);
     await sleep(600);
   };
   const closePicker = async () => {
@@ -132,6 +132,7 @@ try {
       for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
       await page.send("Page.reload");
       await until(() => ev(`!!document.querySelector(".app") && !document.querySelector(".onboarding")`), 30_000, "the window after the look");
+      await sleep(1500);
       await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
       await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 2, mobile: false });
     }
