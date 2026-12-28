@@ -5,14 +5,18 @@ import { AgentView } from "./AgentView";
 import { agentViewReceiver, agentViewSaver } from "./agent-bridge";
 
 const log = vi.hoisted(() => [] as string[]);
-const server = vi.hoisted(() => ({ refuse: false, clearing: null as Promise<void> | null }));
+const server = vi.hoisted(() => ({ refuse: false, clearing: null as Promise<void> | null, clearFails: false, kept: false }));
 const REF = vi.hoisted(() => "01ARZ3NDEKTSV4RRFFQ69G5FAV");
 const call = vi.hoisted(() => vi.fn(async (method: string, params?: unknown) => {
   log.push(method === "agentViews.save" ? `save ${JSON.stringify((params as { state: unknown }).state)}` : method);
-  if (method === "apps.agentView") return { url: `http://0123456789abcdef.agent-view.localhost:1/v/${log.length}`, kept: false, ref: null };
+  if (method === "apps.agentView") return { url: `http://0123456789abcdef.agent-view.localhost:1/v/${log.length}`, kept: server.kept, ref: null };
   if (method === "agentViews.keep") return { ref: REF };
-  if (method === "agentViews.save") return { ok: !server.refuse };
-  if (method === "agentViews.clear" && server.clearing) await server.clearing;
+  if (method === "agentViews.save") { if (!server.refuse) server.kept = true; return { ok: !server.refuse }; }
+  if (method === "agentViews.clear") {
+    if (server.clearing) await server.clearing;
+    if (server.clearFails) throw new Error("the server refused the clear");
+    server.kept = false;
+  }
   return { ok: true };
 }));
 vi.mock("../../rpc/client", () => ({ rpc: () => ({ call }) }));
@@ -21,7 +25,7 @@ vi.mock("../../state/store", () => ({
   useAppStoreMaybe: () => ({ subscribe: () => () => {}, getState: () => ({ layout: null, items: [], openAgentView, openItem: vi.fn() }) }),
 }));
 vi.stubGlobal("IntersectionObserver", undefined);
-afterEach(() => { cleanup(); vi.useRealTimers(); log.length = 0; call.mockClear(); server.refuse = false; server.clearing = null; });
+afterEach(() => { cleanup(); vi.useRealTimers(); log.length = 0; call.mockClear(); server.refuse = false; server.clearing = null; server.clearFails = false; server.kept = false; });
 
 describe("the state a view hands Realm (bridge)", () => {
   const frame = {} as Window;
@@ -147,6 +151,19 @@ describe("a view in a reply of a session", () => {
     expect(log).toContain('save {"controls":{"b":"9"}}');
     // THE MUTANT: count a state as kept when it is posted, and Start over offers to clear nothing.
     expect(queryByRole("button", { name: "Start over" })).toBeNull();
+  });
+
+  it("draws the view again when the server refuses the clear, and keeps Start over", async () => {
+    const { post, findByRole, container } = await drawn();
+    post({ type: "realm-view:state", state: { controls: { b: "9" } } });
+    const first = container.querySelector("iframe");
+    const again = await findByRole("button", { name: "Start over" });
+    server.clearFails = true;
+    await act(async () => { fireEvent.click(again); });
+    // THE MUTANT: await the clear before drawing again, and a refused clear leaves "Drawing..." for good.
+    await waitFor(() => expect(container.querySelector("iframe")).not.toBe(first));
+    expect(container.querySelector("iframe")).not.toBeNull();
+    expect(await findByRole("button", { name: "Start over" })).toBeTruthy();
   });
 
   it("lets no save of the old frame land after Start over clears", async () => {

@@ -120,9 +120,9 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
     if (!place) return;
     // The old frame goes first, and what it left waiting is dropped, so no save of its lands after the clear.
     setState({ kind: "idle" });
-    await saver?.drop();
-    await rpc().call("agentViews.clear", place);
-    setKept(false);
+    // Drawn again either way; a clear the server refused leaves the state, and Start over with it.
+    const cleared = await Promise.resolve(saver?.drop()).then(() => rpc().call("agentViews.clear", place)).then(() => true, () => false);
+    if (cleared) setKept(false);
     setLeft(false);
     setAttempt((n) => n + 1);
   };
