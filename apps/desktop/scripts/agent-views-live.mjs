@@ -293,7 +293,8 @@ realm.live("tests", (t) => { __live.tests = t; __told++; tests.textContent = t.s
 realm.live("agents", (a) => { __live.agents = a; __told++; agents.textContent = a.length + " sub-agents"; kids.replaceChildren(...a.map((x) => { const li = document.createElement("li"); li.textContent = x.title + ": " + x.state; return li; })); });
 realm.live("spend", (s) => { __live.spend = s; __told++; spend.textContent = s.tokens + " tokens" + (s.costUsd === null ? "" : " · $" + s.costUsd.toFixed(2)); });</script>`;
 /** Asks 10,000 times, for names that are not values and with fields more, from a child frame too, and tries to
- *  send what it is told out by every probe a view has. */
+ *  send what it is told out by fetch, an image, a beacon, a WebSocket and CSS. Not by location: a view that
+ *  leaves is taken away, which the nav part proves; here it would take the view's own record with it. */
 const LIVE_HOSTILE = String.raw`<p id="lh">Asking</p><iframe id="kid" srcdoc="<script>parent.parent.postMessage({ type: 'realm-view:live', name: 'spend', on: true }, '*'); parent.postMessage({ type: 'realm-view:live', name: 'tests', on: true }, '*'); window.__got = 0; addEventListener('message', (e) => { if (e.data && e.data.type === 'realm-view:value') window.__got++; }); setTimeout(() => parent.postMessage({ kidGot: window.__got }, '*'), 5000);</script>"></iframe>
 <script>window.__asks = 0; window.__values = []; window.__leak = [];
 addEventListener("message", (e) => { if (e.data && e.data.type === "realm-view:value") window.__values.push(e.data.name); if (e.data && "kidGot" in e.data) window.__kidGot = e.data.kidGot; });
@@ -302,7 +303,7 @@ for (const name of ["sessions", "accounts", "tokens"]) parent.postMessage({ type
 const U = (n) => "http://127.0.0.1:__H__/p/live-" + n;
 realm.live("spend", (v) => { const q = encodeURIComponent(JSON.stringify(v)).slice(0, 200);
   for (const [n, f] of [["fetch", () => fetch(U("fetch?") + q)], ["img", () => { const i = new Image(); i.src = U("img?") + q; }], ["beacon", () => navigator.sendBeacon(U("beacon?") + q, q)],
-    ["ws", () => new WebSocket("ws://127.0.0.1:__H__/p/live-ws?" + q)], ["css", () => { document.body.style.background = "url(" + U("css?") + q + ")"; }], ["location", () => { setTimeout(() => { location.href = U("loc?") + q; }, 3000); }]])
+    ["ws", () => new WebSocket("ws://127.0.0.1:__H__/p/live-ws?" + q)], ["css", () => { document.body.style.background = "url(" + U("css?") + q + ")"; }]])
     try { f(); window.__leak.push(n + ":tried"); } catch (e) { window.__leak.push(n + ":" + String(e.message).slice(0, 40)); } });
 realm.live("tests", () => { throw new Error("a view that throws harms only itself"); });</script>`.replaceAll("__H__", String(H));
 const VITEST_RED = " FAIL  src/cart.test.ts > cart > totals with tax\nAssertionError: expected 10.8 to be 10.7\n\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 6 passed (7)\n";
@@ -1304,7 +1305,7 @@ async function liveHostile() {
   row("live hostile: 10,000 asks with a session named and unknown names give only the view's own spend and tests", d?.asks === 10000 && [...named].every((n) => n === "spend" || n === "tests") && (d.values.filter((n) => n === "spend").length <= 3), { asks: d?.asks, values: d?.values?.length, names: [...named] });
   row("live hostile: a child frame's ask is not heard, and it is told nothing", kid?.kidGot === 0, kid ?? null);
   const got = hits.http.slice(from).map((h) => h.path).filter((p) => p.startsWith("/p/live-"));
-  row("live hostile: what the view was told left by no probe (fetch, image, beacon, WebSocket, CSS, location)", got.length === 0 && (d?.leak?.length ?? 0) > 0, { hits: got, tried: d?.leak });
+  row("live hostile: what the view was told left by no probe (fetch, image, beacon, WebSocket, CSS)", got.length === 0 && (d?.leak?.length ?? 0) > 0, { hits: got, tried: d?.leak });
   const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
   row("live hostile: a callback that throws harms only its view; the window answers", answered === "yes", answered);
   const status = (await api.call("sessions.get", { id: sessionId })).status;
