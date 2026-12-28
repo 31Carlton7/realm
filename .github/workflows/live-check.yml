@@ -138,6 +138,7 @@ on:
           - team-board-live.mjs
           - team-fyi-live.mjs
           - teammate-cost-live.mjs
+          - study-guide-theme-live.mjs
           - tab-drag-order-live.mjs
           - tab-drag-still-live.mjs
           - title-band-live.mjs
