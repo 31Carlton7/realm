@@ -302,7 +302,8 @@ const frames = (read = "null") => main(`(async () => {
     if (!f.url.includes(".agent-view.localhost")) continue;
     let data = null;
     try { data = await Promise.race([f.executeJavaScript(${js(read)}), new Promise((r) => setTimeout(() => r("timeout"), 3000))]); } catch (e) { data = "error: " + e.message; }
-    out.push({ url: f.url, origin: f.origin, pid: f.osProcessId, pagePid: wc.mainFrame.osProcessId, children: f.frames.map((c) => ({ url: c.url, origin: c.origin })), data });
+    // A frame can go while it is read (a view that leaves, a child taken away); it is then left out.
+    try { out.push({ url: f.url, origin: f.origin, pid: f.osProcessId, pagePid: wc.mainFrame.osProcessId, children: f.frames.map((c) => ({ url: c.url, origin: c.origin })), data }); } catch {}
   }
   return out;
 })()`);
