@@ -100,6 +100,12 @@
   background: var(--chrome-ground); -webkit-app-region: drag;
 }
 .workspace-frame { position: relative; display: flex; flex: 1; min-width: 0; padding-inline: var(--frame-border); }
+/* The frame's own right padding is the window's last point, under the title row. The panes' sheet
+   reaches over it with the panel closed (`.main::before`'s clip runs a frame border past `.main`), but
+   beside the floating panel the gap's ground is the panel column's, which stops at `.main`'s edge, and
+   the window's material showed through as a 1 pt strip down the right side (12-26). The frame grounds
+   that point itself, so it is the gap's colour whatever stands beside it. */
+.workspace-frame { background: linear-gradient(var(--chrome-ground) 0 0) 100% var(--frame-top) / var(--frame-border) 100% no-repeat; }
 
 /* Back the rim and its corner cutouts. The sheets start at the rim's outer edge, under it, rather than
    at its inner edge: two translucent edges that merely meet on one curve each cover a pixel's fraction

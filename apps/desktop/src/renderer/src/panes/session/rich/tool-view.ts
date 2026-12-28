@@ -42,7 +42,7 @@ export type ToolResultView =
 const str = (o: Record<string, unknown>, k: string): string | null => (typeof o[k] === "string" && (o[k] as string).length > 0 ? (o[k] as string) : null);
 
 const DIFF_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit", "apply_patch"]);
-export const COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "exec_command"]);
+const COMMAND_TOOLS = new Set(["Bash", "exec_command"]);
 
 /**
  * The files a `browser_upload` names, or null if the payload is not the shape the browser provider

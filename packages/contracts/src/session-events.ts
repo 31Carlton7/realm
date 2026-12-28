@@ -117,9 +117,14 @@ const P = {
    *  ever persisted still parses. */
   /** `toolUseId` is the call the request is about, when the agent's harness names one. */
   /** `reason` is the agent's own account of why it asks, where its harness sends one apart from the
-   *  thing asked about (Codex's command approvals). The title stays the command itself. */
+   *  thing asked about (Codex's approvals). The title stays what is asked about. */
+  /** `writeRoot` is the folder an Allow also lets the agent write anywhere in for the rest of the
+   *  session (Codex's file-change `grantRoot`). */
+  /** `command` is the command the request would run, where the agent says its call runs one but the
+   *  tool is no command tool of Realm's (an ACP call of kind `execute`). */
   permission_request: z.object({ requestId: z.string(), toolName: z.string(), input: z.record(z.unknown()), title: z.string(), suggestions: z.array(z.unknown()),
-    ask: AskCardSchema.optional(), toolUseId: z.string().optional(), reason: z.string().optional() }),
+    ask: AskCardSchema.optional(), toolUseId: z.string().optional(), reason: z.string().optional(), writeRoot: z.string().optional(),
+    command: z.string().optional() }),
   /** `answers` present only for a question: its id (Claude's: the question text) -> what was chosen or
    *  typed, several as a list. Persisted so a replayed transcript records what was actually answered,
    *  not just that it was allowed — and so a masked answer is only ever `HIDDEN_ANSWER` here.
@@ -626,6 +631,21 @@ export type SessionEventPayload<T extends SessionEventType> = z.infer<(typeof P)
 
 export function sessionEvent<T extends SessionEventType>(type: T, payload: SessionEventPayload<T>, ts = Date.now()): SessionEventOf<T> {
   return { type, ts, payload } as SessionEventOf<T>;
+}
+
+/** Tools whose request runs `input.command`. */
+const COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "exec_command"]);
+
+/** The command a permission request would run: an ACP call's `command`, or a command tool's own. */
+export function permissionCommand(p: Pick<SessionEventPayload<"permission_request">, "toolName" | "input" | "command">): string | null {
+  if (p.command?.trim()) return p.command;
+  const own = p.input.command;
+  return COMMAND_TOOLS.has(p.toolName) && typeof own === "string" && own.trim() ? own : null;
+}
+
+/** What an Allow also grants when a request carries a `writeRoot`, said the same on every surface that answers it. */
+export function writeAccessLine(root: string): string {
+  return `Can write anywhere in ${root} for this session`;
 }
 
 /** Event types the server persists; the rest (assistant_delta) are ephemeral. */

@@ -89,7 +89,7 @@ export function RuledLanding({ downloads }: { downloads: Downloads }) {
           </Tiles>
         </Section>
 
-        <Section title="It runs on your computer." lede="Your sessions stay with you, and your sign-ins stay out of the model." link={{ href: "/docs/privacy" as Route, label: "Read what leaves your Mac" }}>
+        <Section title="It runs on your computer." lede="Your sessions stay with you, and your sign-ins stay out of the model. A session you run on your own Linux computer or in Google Cloud is kept on that computer, with a copy of its transcript on your Mac." link={{ href: "/docs/privacy" as Route, label: "Read what leaves your Mac" }}>
           <Tiles>
             <Drawn drawing={<OneFolder />} title="One folder holds it all">
               Sessions, transcripts and settings are kept in ~/Realm. Nothing is added to your repository.
@@ -144,10 +144,6 @@ export function RuledLanding({ downloads }: { downloads: Downloads }) {
             <p>Free and open source. For Macs with Apple silicon.</p>
           </div>
         </section>
-        <p className={`${s.join} ${s.others}`}>
-          <Nodes />
-          Previews for other systems: <a href={downloads.windows}>Windows</a>, <a href={downloads.linux}>Linux AppImage</a>, <a href={downloads.deb}>Linux deb</a>
-        </p>
         <div className={`${s.join} ${s.foot}`}>
           <Nodes />
           <Footer />

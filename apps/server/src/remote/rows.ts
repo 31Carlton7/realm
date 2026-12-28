@@ -1,5 +1,5 @@
 import {
-  appendDelta, bareToolName, goalTurnLabel, hostMark, moveFailedSentence, normalizeHandle, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords,
+  appendDelta, bareToolName, goalTurnLabel, hostMark, moveFailedSentence, normalizeHandle, permissionCommand, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords, writeAccessLine,
   type AskCard, type AskQuestion, type Host, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
 } from "@realm/contracts";
 import { givenAttachmentName } from "@realm/contracts/src/temp-attachments";
@@ -252,10 +252,17 @@ export class SessionProjector {
         const asked = questionOf(ev.payload);
         const card = asked && asked.refused === undefined ? asked : null;
         const { input } = ev.payload;
-        const command = wholeCommand(ev.payload.toolName, input);
+        // A command is read whole before it is allowed, as a plan is.
+        const whole = permissionCommand(ev.payload);
+        const summary = whole ? clip(whole, PLAN_LIMIT)
+          : ev.payload.writeRoot ? writeAccessLine(ev.payload.writeRoot) : summarize(ev.payload.toolName, input);
+        // Today's Go ahead shows only this, so it is withheld when allowing also grants a folder, or the
+        // command the summary shows is not the one this reads.
+        const short = wholeCommand(ev.payload.toolName, input);
+        const command = ev.payload.writeRoot || (whole && short !== whole.trim()) ? undefined : short;
         return put({
           key: `r:${ev.payload.requestId}`, seq, kind: "request", requestId: ev.payload.requestId, tool: ev.payload.toolName, title: ev.payload.title,
-          summary: summarize(ev.payload.toolName, input), state: "pending", questions: card ? card.questions.map(questionRow) : null,
+          summary, state: "pending", questions: card ? card.questions.map(questionRow) : null,
           ...(command !== undefined ? { command } : {}),
           ...(card ? { asker: askerOf(card), ...(card.message ? { message: card.message } : {}) } : {}),
           ...(ev.payload.toolName === "ExitPlanMode" ? { plan: {
