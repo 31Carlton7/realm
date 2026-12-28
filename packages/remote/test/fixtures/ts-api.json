@@ -1091,6 +1091,58 @@
         }
       ]
     },
+    "theme.get": {
+      "light": {
+        "name": "one",
+        "label": "One",
+        "tokens": {
+          "--page": "#f6f4f4",
+          "--canvas": "#fafafa",
+          "--prompter-ground": "#ffffff",
+          "--fill-1": "#383a420a",
+          "--fill-3": "#383a421a",
+          "--line": "#383a4214",
+          "--line-strong": "#383a4224",
+          "--ink": "#383a42",
+          "--ink-2": "#666871",
+          "--ink-3": "#797b84",
+          "--accent": "#4078f2",
+          "--accent-ink": "#3367d9",
+          "--accent-tint": "#eaf2ff",
+          "--on-accent": "#ffffff",
+          "--accent-fill": "#3168e0",
+          "--danger-fill": "#c93c32",
+          "--on-danger": "#ffffff",
+          "--yellow": "#9b6000",
+          "--red": "#e45649"
+        }
+      },
+      "dark": {
+        "name": "gruvbox",
+        "label": "Gruvbox",
+        "tokens": {
+          "--page": "#282828",
+          "--canvas": "#2d2d2d",
+          "--prompter-ground": "#363435",
+          "--fill-1": "#ebdbb20d",
+          "--fill-3": "#ebdbb21f",
+          "--line": "#ebdbb214",
+          "--line-strong": "#ebdbb229",
+          "--ink": "#ebdbb2",
+          "--ink-2": "#b0a17a",
+          "--ink-3": "#7f714b",
+          "--accent": "#83a598",
+          "--accent-ink": "#a4bab1",
+          "--accent-tint": "#83a59826",
+          "--on-accent": "#ffffff",
+          "--accent-fill": "#55766a",
+          "--danger-fill": "#d9210d",
+          "--on-danger": "#ffffff",
+          "--yellow": "#d4a000",
+          "--red": "#fb4934"
+        }
+      }
+    },
     "space.sessions": {
       "sessions": [
         {
@@ -5908,6 +5960,60 @@
     ],
     "work.changed": [
       {}
+    ],
+    "theme.changed": [
+      {
+        "light": {
+          "name": "one",
+          "label": "One",
+          "tokens": {
+            "--page": "#f6f4f4",
+            "--canvas": "#fafafa",
+            "--prompter-ground": "#ffffff",
+            "--fill-1": "#383a420a",
+            "--fill-3": "#383a421a",
+            "--line": "#383a4214",
+            "--line-strong": "#383a4224",
+            "--ink": "#383a42",
+            "--ink-2": "#666871",
+            "--ink-3": "#797b84",
+            "--accent": "#4078f2",
+            "--accent-ink": "#3367d9",
+            "--accent-tint": "#eaf2ff",
+            "--on-accent": "#ffffff",
+            "--accent-fill": "#3168e0",
+            "--danger-fill": "#c93c32",
+            "--on-danger": "#ffffff",
+            "--yellow": "#9b6000",
+            "--red": "#e45649"
+          }
+        },
+        "dark": {
+          "name": "gruvbox",
+          "label": "Gruvbox",
+          "tokens": {
+            "--page": "#282828",
+            "--canvas": "#2d2d2d",
+            "--prompter-ground": "#363435",
+            "--fill-1": "#ebdbb20d",
+            "--fill-3": "#ebdbb21f",
+            "--line": "#ebdbb214",
+            "--line-strong": "#ebdbb229",
+            "--ink": "#ebdbb2",
+            "--ink-2": "#b0a17a",
+            "--ink-3": "#7f714b",
+            "--accent": "#83a598",
+            "--accent-ink": "#a4bab1",
+            "--accent-tint": "#83a59826",
+            "--on-accent": "#ffffff",
+            "--accent-fill": "#55766a",
+            "--danger-fill": "#d9210d",
+            "--on-danger": "#ffffff",
+            "--yellow": "#d4a000",
+            "--red": "#fb4934"
+          }
+        }
+      }
     ],
     "session.goal": [
       {

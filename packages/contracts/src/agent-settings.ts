@@ -8,6 +8,10 @@ export const SETTING_THEME = "ui.theme";
  *  below, because its values are whatever is installed; `theme_import` is the one tool that sets it,
  *  to the theme it has just imported. */
 export const SETTING_THEME_NAME = { light: "ui.themeName.light", dark: "ui.themeName.dark" } as const;
+/** What a theme's colours are worked out from besides the palette each face wears: the contrast
+ *  slider, and the colours the person changed in a palette. */
+export const SETTING_THEME_CONTRAST = "ui.contrast";
+export const SETTING_THEME_OVERRIDES = "ui.themeOverrides";
 /** Which key sends a message: Return, or ⌘Return (and Return makes a new line). */
 export const SETTING_SUBMIT_KEY = "ui.submitKey";
 
@@ -45,4 +49,13 @@ export const LIVE_SETTINGS: ReadonlySet<string> = new Set([
   ...AGENT_SETTING_NAMES.map((n) => AGENT_SETTINGS[n].key),
   SETTING_THEME_NAME.light,
   SETTING_THEME_NAME.dark,
+]);
+
+/** The settings a paired phone's copy of the Mac's theme is made from. `settings.set` announces them
+ *  as it does `LIVE_SETTINGS`, so the phone hears a change of any; a window applies only the live ones. */
+export const THEME_SETTINGS: ReadonlySet<string> = new Set([
+  SETTING_THEME_NAME.light,
+  SETTING_THEME_NAME.dark,
+  SETTING_THEME_CONTRAST,
+  SETTING_THEME_OVERRIDES,
 ]);

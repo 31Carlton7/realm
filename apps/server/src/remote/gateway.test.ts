@@ -1109,6 +1109,30 @@ describe("Plan 29's parity: what a phone hears, at the moment it hears it", () =
     phone.close();
   });
 
+  it("sends the Mac's theme when it changes: once for settings changed together, and not again for one that moves no colour", async () => {
+    const settings: Record<string, unknown> = {};
+    const { phone, broadcast } = await fakeMac({ sessions: [], items: [], settings }, {
+      "themes.list": (() => ({ root: "/themes", themes: [] })) as never,
+    });
+    const heard: unknown[] = [];
+    phone.on("theme.changed", (p) => { heard.push(p); });
+    Object.assign(settings, { "ui.themeName.light": "one", "ui.themeName.dark": "gruvbox" });
+    broadcast("settings.changed", { key: "ui.themeName.light", value: "one" });
+    broadcast("settings.changed", { key: "ui.themeName.dark", value: "gruvbox" });
+    await waitFor(() => heard.length > 0, { timeout: 3_000 });
+    expect(MobileEvents["theme.changed"].parse(heard[0])).toMatchObject({ light: { name: "one" }, dark: { name: "gruvbox" } });
+    // THE MUTANT: send whatever a re-read finds, and a setting that moves no colour repaints the phone.
+    broadcast("settings.changed", { key: "ui.submitKey", value: "cmdEnter" });
+    broadcast("themes.changed", {});
+    await new Promise((res) => setTimeout(res, 600));
+    expect(heard).toHaveLength(1);
+    // The contrast is not a setting a window applies live, but the phone hears it.
+    settings["ui.contrast"] = 100;
+    broadcast("settings.changed", { key: "ui.contrast", value: 100 });
+    await waitFor(() => heard.length === 2, { timeout: 3_000 });
+    phone.close();
+  });
+
   it("tells the phone to read home again when a session is read on the Mac, so its unread mark clears there too", async () => {
     // THE MUTANT: no case for `session.seen`, and a row read on the Mac stayed unread on the phone.
     const { phone, broadcast } = await fakeMac({ sessions: [], items: [] });

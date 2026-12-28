@@ -341,8 +341,11 @@ async function generate(): Promise<Record<string, unknown>> {
       "ui.lastModels": { claude: "claude-opus-5-5", codex: null },
       // What Claude Code said its models take: Haiku takes no level.
       "models.efforts": { "claude:claude-haiku-4-5": [], "claude:claude-opus-5-5": ["low", "medium", "high", "xhigh", "max"] },
+      // The Mac wears One in light and Gruvbox in dark.
+      "ui.themeName.light": "one", "ui.themeName.dark": "gruvbox",
     },
   }, {
+    "themes.list": (() => ({ root: "/Users/me/Realm/themes", themes: [] })) as never,
     "sessions.events": ((p: { id: string; afterSeq?: number; limit?: number; types?: string[] }) =>
       log.filter((e) => e.sessionId === p.id && e.seq > (p.afterSeq ?? 0) && (!p.types || p.types.includes(e.event.type))).slice(0, p.limit ?? 2_000)) as never,
     // The desktop's search for "theme": the theme column by its title and its first answer, a pinned
@@ -586,6 +589,7 @@ async function generate(): Promise<Record<string, unknown>> {
     calls: {
       "home.get": await call("home.get", {}),
       "home.get:profile": await call("home.get", { profileId: "p1" }),
+      "theme.get": await call("theme.get", {}),
       "space.sessions": await call("space.sessions", { id: "sp1", offset: 0, limit: 4 }),
       "space.sessions:last": await call("space.sessions", { id: "sp1", offset: 4, limit: 4 }),
       "work.sessions": await call("work.sessions", { spaceId: "sp1", section: "needsYou", limit: 1 }),
@@ -699,6 +703,7 @@ async function generate(): Promise<Record<string, unknown>> {
       "session.queue": [{ id: S, queued: api.queuedMessages(queued) }, { id: S, queued: [] }, { id: OLDER[1]!, queued: [], move: pendingMove(AFTER_TURN) }],
       "session.subagents": [{ id: S }],
       "work.changed": [{}],
+      "theme.changed": [await api.theme(rpc)],
       "session.goal": [{ id: S, goal: phoneGoal(goal) }, { id: S, goal: null }],
       "session.todos": [{ id: S, todos: [{ content: "Add the theme column", status: "completed", activeForm: "Adding the theme column" }] }, { id: S, todos: [] }],
       "session.saved": [{ id: S, seqs: [2, 5] }],

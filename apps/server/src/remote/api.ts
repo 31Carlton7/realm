@@ -26,6 +26,7 @@ import { BROWSER_FRAME_EVERY_MS, browserPane, openPanes, paneOrder, terminalOutp
 import { pendingMove, phoneTabCard, queuedMessage, sessionComputer, SessionProjector, tilde } from "./rows";
 import { RpcCallError, type RpcPort } from "./rpc-port";
 import { FRAME_MAX_BYTES, FRAME_QUALITY, frameSide, jpegSize, machineScreen, phoneMayWatch, SCREEN_DEADLINE_MS, screenFrame, screenOrder, simulatorScreen } from "./screens";
+import { macTheme, readThemeSettings } from "./theme";
 import { checkUploads, saveUploads, UploadRefused, type Upload } from "./uploads";
 import { everyPlan, monthStart, spend } from "./usage";
 import { checkInOf, scheduledTask, suggestedTasks, taskConstraints } from "./work";
@@ -293,6 +294,7 @@ export class MobileApi {
       switch (m) {
         case "ping": return { at: Date.now() };
         case "home.get": return await this.home(rpc, (p.profileId as string | undefined) ?? null);
+        case "theme.get": return await this.theme(rpc);
         case "space.sessions": return await this.spaceSessions(rpc, p.id as string, p.offset as number, p.limit as number);
         case "work.sessions": return await this.workSessions(rpc, p as MobileParams<"work.sessions">);
         case "session.open": return await this.open(ctx, p.id as string, p.limit as number, p.from as number | undefined);
@@ -1411,6 +1413,11 @@ export class MobileApi {
   }
 
   /** A space's own picture: the icon the person uploaded or had made for it, and only that. */
+  /** The Mac's theme, light and dark (`theme.get`); the gateway sends it again as `theme.changed`. */
+  async theme(rpc: RpcPort): Promise<MobileResult<"theme.get">> {
+    return macTheme(await readThemeSettings(rpc));
+  }
+
   private async spaceIcon(rpc: RpcPort, id: string): Promise<MobileResult<"space.icon">> {
     const space = (await rpc.call("spaces.list", {})).find((s) => s.id === id);
     if (!space) throw new MobileError("NOT_FOUND", "No such space.");
