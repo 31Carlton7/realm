@@ -60,7 +60,7 @@ describe("design inspection", () => {
     const section = document.querySelector("section")!;
     const row = document.querySelector<HTMLElement>("#row")!;
     section.getBoundingClientRect = () => new DOMRect(0, 0, 640, 200);
-    row.getBoundingClientRect = () => row.style.width === "fit-content" ? new DOMRect(20, 0, 80, 40)
+    row.getBoundingClientRect = () => row.style.width === "max-content" ? new DOMRect(20, 0, 80, 40)
       : new DOMRect(20, 0, 600, 40);
     const before = row.getAttribute("style");
     const { inspection } = await pick(row);
@@ -72,6 +72,13 @@ describe("design inspection", () => {
     button.getBoundingClientRect = () => new DOMRect(20, 0, 80, 40);
     expect((await pick(button)).inspection?.styles.layout).toMatchObject({ width: "Hug", height: "Hug" });
     expect(button.hasAttribute("style")).toBe(false);
+    // Text wrapped at a max-width is narrower than its one-line width, so it reads as its pixels.
+    const p = document.createElement("p");
+    p.style.maxWidth = "520px";
+    section.append(p);
+    p.getBoundingClientRect = () => new DOMRect(20, 60, p.style.width === "max-content" ? 900 : 520, 48);
+    expect((await pick(p)).inspection?.styles.layout).toMatchObject({ width: "520", height: "Hug" });
+    expect(p.getAttribute("style")).toBe("max-width: 520px;");
   });
 
   it("uses React's exact debug source and leaves other elements without a location", async () => {
