@@ -190,7 +190,8 @@ export class VoiceSession {
   /** Esc, the Stop button, or "stop": Realm stops talking, and the agent stops its turn. */
   async interrupt(): Promise<void> {
     this.hush();
-    if (this.deps.session.busy()) await this.deps.session.interrupt();
+    if (!this.deps.session.busy()) return;
+    try { await this.deps.session.interrupt(); } catch (e) { this.update({ problem: (e as Error).message }); }
   }
 
   /** Whether Realm is saying something, or about to. */

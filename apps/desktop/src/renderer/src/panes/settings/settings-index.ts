@@ -205,6 +205,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
 
   // Dictation
   { id: "dictation-microphone", tab: "dictation", label: "Microphone", terms: "input device mic airpods headset voice dictate speech to text" },
+  { id: "voice-mode", tab: "dictation", label: "Voice mode", terms: "talk speak conversation hands-free read aloud replies" },
 
   // Devices
   { id: "pair-iphone", tab: "devices", label: "Pair an iPhone", terms: "phone mobile qr code scan" },

@@ -76,7 +76,7 @@ export class VoiceHelper {
 
   private launch(): Promise<VoiceStart> {
     const bin = this.bin();
-    if (!bin) return Promise.resolve({ t: "unavailable", reason: "Dictation needs Realm's speech helper, which this build does not have." });
+    if (!bin) return Promise.resolve({ t: "unavailable", reason: "This build does not have Realm's speech helper." });
     return new Promise<VoiceStart>((resolve) => {
       let child: ChildProcess;
       try { child = this.spawnHelper(bin, this.wire.args, { stdio: ["pipe", "pipe", "pipe"] }); } catch (e) {

@@ -38,7 +38,7 @@ const stylesheetOrder = {
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "notebook", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter", "computers",
+    "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter", "computers", "voice",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -2023,6 +2023,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The microphone's level while dictating (Composer.tsx), 0–1, written on each of the listening
       // pill's bars each frame; 0 without it.
       "--mic-level",
+      // The level of one of voice mode's bars (voice/VoiceView.tsx), 0–1, written on each every frame.
+      "--level",
       // The main panes' width when the session is put away (PaneHost), so its content holds the width
       // it had while the column slides out.
       "--session-w",
@@ -7979,5 +7981,33 @@ describe("the session pane's top over its wall", () => {
     expect(wash).toContain("background: linear-gradient(var(--canvas) var(--fade-top-h),");
     expect(wash).toMatch(/, transparent calc\(var\(--fade-top-h\) \* 2\)\);?$/);
     expect(bodiesFor('[data-dissolve~="start"]').join(" ")).toContain("--dissolve-top: var(--fade-top-h");
+  });
+});
+
+describe("voice mode", () => {
+  it("covers the window in the opaque canvas, and hides what is under it", () => {
+    const view = bodiesFor(".voice-view").join(" ");
+    expect(view).toContain("background: var(--canvas)");
+    expect(view).not.toMatch(/backdrop-filter|transparent/);
+    expect(css).toContain("body[data-voice-mode] :is(.app, .quick-chat) { visibility: hidden; }");
+  });
+
+  it("pulses its bars while the agent works, and holds them still in a quiet window", () => {
+    // THE MUTANT: the bars hold still while the agent works, exactly as they do while nobody talks.
+    expect(bodiesFor('.voice-view[data-phase="working"] .voice-bars > span').join(" ")).toContain("animation: rl-voice-working");
+    expect(css).toMatch(/:root:is\(\[data-quiet="always"\], \[data-quiet="unfocused"\]\) \.voice-view[^{]*\{ animation-play-state: paused; \}/);
+  });
+
+  it("hangs the stack from a fixed top, so the bars stay put while a caption comes and goes", () => {
+    // THE MUTANT: the stack centred. The bars jump each time the caption appears.
+    const stage = bodiesFor(".voice-stage").join(" ");
+    expect(stage).not.toMatch(/justify-content/);
+    expect(stage).toContain("padding-top: calc(50vh - var(--frame-top) - 80px)");
+    expect(bodiesFor(".voice-bars").join(" ")).toContain("height: 96px");
+  });
+
+  it("keeps a muted and a held disc's fill under the pointer", () => {
+    // THE MUTANT: the hover fill reaches them, and the canvas-coloured glyph vanishes into it.
+    expect(css).toContain(".voice-key:hover:not(:disabled, [data-on], [data-held]) .voice-disc");
   });
 });

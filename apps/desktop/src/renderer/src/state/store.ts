@@ -481,6 +481,8 @@ export type Api = TeammatesApi & {
   /** `mentions.files` — the session's checkout ranked for the `@` list, secrets left out server-side. */
   mentionFiles(sessionId: string, query: string, limit?: number): Promise<ProjectFilesResult>;
   interruptSession(id: string): Promise<void>;
+  /** `sessions.send` with `spoken`: a message said in voice mode. */
+  sendSpoken(id: string, text: string): Promise<void>;
   /** `sessions.dequeue` — drop a queued message before its turn comes. */
   dequeuePrompt(id: string, queuedId: string): Promise<void>;
   /** `sessions.releaseQueued` — send one queued message now. Server-side by id, so the mentions and
@@ -1971,8 +1973,11 @@ export type AppState = TeammatesSlice & {
   /** The media viewer, when a file is open in it — see `state/viewer.ts`. Transient: a file is looked
    *  at, not kept, so it is never written into the saved view and a profile switch takes it away. */
   viewer: ViewerState | null;
-  /** Dictation's settings (`voice/voice-prefs.ts`), read when dictation or its settings page opens. */
+  /** Dictation's settings (`voice/voice-prefs.ts`), read at boot. */
   voicePrefs: VoicePrefs;
+  /** Voice mode, while it is open over the window: the session it talks to, and whether the press on
+   *  the prompter's button that opened it is still down. Transient, like the viewer. */
+  voice: { sessionId: string; held: boolean } | null;
   /**
    * A session looked at without being opened (W11b): a tab of the focused session's side pane, from
    * any space, beside `owner` (the session item it was opened beside). TRANSIENT, which is the whole of
@@ -3054,6 +3059,10 @@ export type AppState = TeammatesSlice & {
    *  transcript when it is not held yet, so the exchange can be drawn as it arrives. */
   openViewer(input: OpenViewerInput): void;
   closeViewer(): void;
+  openVoice(sessionId: string, held?: boolean): void;
+  closeVoice(): void;
+  /** A message heard in voice mode, sent to the session marked as spoken. The draft and its chips stay. */
+  sendSpoken(id: string, text: string): Promise<void>;
   loadVoicePrefs(): Promise<void>;
   setVoicePrefs(patch: Partial<VoicePrefs>): Promise<void>;
   /** The next or previous sibling. Stops at the ends: the list is the one the eye just walked. */
@@ -5371,7 +5380,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       holding = new Map();
       set({
         activeProfileId: pid, heldSpaces: [], items: [], projects: [], environments: {}, sessions: keepQuickChatSession({}),
-        view: null, layout: null, focusedLeafId: null, peek: null, viewer: null, offscreenBrowsers: [],
+        view: null, layout: null, focusedLeafId: null, peek: null, viewer: null, voice: null, offscreenBrowsers: [],
         // Diffs and patches are keyed by checkout path, and every pane that could show one belongs to
         // the profile being left.
         diffs: {}, diffLoading: {}, patches: {},
@@ -5594,7 +5603,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
-      sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
+      sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voice: null, voicePrefs: DEFAULT_VOICE_PREFS,
       hosts: [], computerDrivers: null, computerSetups: {}, sessionHeld: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
@@ -5725,7 +5734,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, autoInstall] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, autoInstall, voicePrefs] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
@@ -5734,8 +5743,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
           read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY),
           // Told apart from an unset key: a stored "off" nobody could read must not reach main as on.
-          api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null),
+          api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null), read(VOICE_PREFS_KEY),
         ]);
+        set({ voicePrefs: readVoicePrefs(voicePrefs) });
         // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
         // because what it keeps is whatever a shell printed.
         set({ terminalHistory: terminalHistory === true });
@@ -8879,6 +8889,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (!v) return;
         set({ viewer: null });
         discardUnsavedViewerSession(v);
+      },
+      openVoice(sessionId, held = false) {
+        get().closeViewer();
+        set({ voice: { sessionId, held } });
+      },
+      closeVoice() { if (get().voice) set({ voice: null }); },
+      async sendSpoken(id, text) {
+        const st = get().sessionStatus[id];
+        if (st !== "running" && st !== "waiting_permission") { const moved = movedAt(id, Date.now()); if (moved) set(moved); }
+        await api.sendSpoken(id, text);
       },
       async loadVoicePrefs() { set({ voicePrefs: readVoicePrefs(await api.getSetting(VOICE_PREFS_KEY)) }); },
       async setVoicePrefs(patch) {

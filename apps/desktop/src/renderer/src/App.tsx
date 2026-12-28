@@ -31,6 +31,7 @@ import { ApprovalStack } from "./components/ApprovalStack";
 import { AppPickerBridge } from "./app-pick/AppPicker";
 import { QuickChat } from "./components/QuickChat";
 import { MediaViewer } from "./components/viewer/MediaViewer";
+import { VoiceView } from "./voice/VoiceView";
 import { PageOverlay } from "./components/PageOverlay";
 import { PageNavProvider } from "./components/page-nav";
 import { SpaceOverview } from "./components/sidebar/SpaceOverview";
@@ -1002,6 +1003,7 @@ export function App() {
       <QuickChat />
       {/* Every file the app shows opens here, over the window, with the session's prompter under it. */}
       <MediaViewer />
+      <VoiceView />
       <CommandPalette />
       <SpaceOverview />
       {/* What the window has to say, at its foot and over everything: a failed action, a receipt. */}
