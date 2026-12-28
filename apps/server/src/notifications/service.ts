@@ -12,6 +12,17 @@ export const LAST_PROBE_KEY = "notifications.lastProbe";
 /** Permission requests a notification's Allow and Deny cannot answer. */
 const IN_APP_ONLY: ReadonlySet<string> = new Set(["ExitPlanMode", AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD]);
 
+/** Tools whose request runs `input.command`. Their notification says the command, since its Allow
+ *  answers from the notification alone. */
+const COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "exec_command"]);
+
+/** What a permission's notification says: the command it would run, else the request's title. */
+function permissionBody(p: { toolName: string; input: Record<string, unknown>; title: string }): string {
+  const command = p.input.command;
+  if (COMMAND_TOOLS.has(p.toolName) && typeof command === "string" && command.trim()) return command.trim();
+  return p.title || p.toolName;
+}
+
 /** Session-status transitions that count as a turn SETTLING. `waiting_permission` is in the from-set
  *  only for the crash path (an adapter dying under an unanswered card) — an answered permission goes
  *  back through `running` first, so it can never settle out of the from-set spuriously. */
@@ -156,7 +167,7 @@ export class NotificationsService {
       const question = ev.payload.ask !== undefined || ev.payload.toolName === "AskUserQuestion";
       const onSite = ev.payload.toolName === "browser_fill_credential" && typeof (ev.payload.input as { page?: unknown } | null)?.page === "string";
       this.notify({ category: "permission", spaceId: session.spaceId, sessionId: session.id, refId: ev.payload.requestId,
-        title: this.askerTitle(session), body: ev.payload.title || ev.payload.toolName, acted: false,
+        title: this.askerTitle(session), body: permissionBody(ev.payload), acted: false,
         tool: { name: ev.payload.toolName, onSite },
         ...(question ? { hint: { kind: "question" as const, ...(asked ? { line: asked } : {}) } } : {}) });
       return;

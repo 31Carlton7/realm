@@ -1867,6 +1867,7 @@ button.edit-file:hover { background: var(--fill-2); }
    tool, so it wraps instead of being cut. */
 .permission-tool > .tool-name { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .permission-tool code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.permission-reason { font-size: var(--t-small); color: var(--ink-2); overflow-wrap: anywhere; }
 .permission-details summary { font-size: var(--t-micro); color: var(--ink-2); }
 .permission-details pre { margin-top: 6px; }
 
