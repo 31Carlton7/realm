@@ -107,6 +107,14 @@ export function rowCanAllow(p: PendingPermission): boolean {
   return subject !== null && !/[\r\n]/.test(subject.text) && subject.text.length <= ROW_ALLOW_MAX;
 }
 
+/** What a row's quiet line shows of a command or file: a request of several lines gives its first and
+ *  " …", so "cd web" over "pnpm test" never reads as one command, "cd web pnpm test". One line is
+ *  returned as it is; the row's own ellipsis cuts a long one. */
+export function summaryOf(text: string): string {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
+  return lines.length > 1 ? `${lines[0]!.trimEnd()} …` : text.trim();
+}
+
 /** "3 of 7 done" while a checklist is under way. Null with none, an empty one, or one finished, which
  *  may be an earlier ask's; the row then says when it started. */
 export function progressWords(progress: DelegatedProgress | undefined): string | null {

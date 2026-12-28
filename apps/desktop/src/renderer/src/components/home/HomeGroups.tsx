@@ -8,7 +8,7 @@ import type { PendingPermission } from "../../panes/session/transcript-model";
 import { useDissolve } from "../ScrollFades";
 import { SessionGlyph } from "../sidebar/SidebarGlyphs";
 import { useNow, useSidebarState } from "../sidebar/use-sidebar-model";
-import { HOME_ROWS, answersHere, finishedWords, homeGroups, progressWords, rowCanAllow, startedWords, subjectOf, waitingWords, type HomeRow, type Subject } from "./home-model";
+import { HOME_ROWS, answersHere, finishedWords, homeGroups, progressWords, rowCanAllow, startedWords, summaryOf, subjectOf, waitingWords, type HomeRow, type Subject } from "./home-model";
 
 const NO_IDS: readonly string[] = [];
 
@@ -109,7 +109,7 @@ function HomeItem({ row, pending }: { row: HomeRow; pending: readonly PendingPer
     : row.state === "running" ? (progressWords(progress) ?? startedWords(row.at, now))
       : row.state === "unread" ? finishedWords(row.at, now)
         : subject ? (subject.kind === "command" ? "wants to run" : "wants to change") : waitingWords(pending);
-  const said = `${who} ${words}${subject ? ` ${subject.text}` : ""}`;
+  const said = `${who} ${words}${subject ? ` ${summaryOf(subject.text)}` : ""}`;
   const answerId = `home-answer-${row.id}`;
   return (
     <>
@@ -121,7 +121,7 @@ function HomeItem({ row, pending }: { row: HomeRow; pending: readonly PendingPer
           <span className="home-row-text">
             <span className="home-row-title">{row.title}</span>
             <span className="home-row-line">
-              {who} · {words}{subject && !request && <> <code className="home-row-subject">{subject.text}</code></>}
+              {who} · {words}{subject && !request && <> <code className="home-row-subject">{summaryOf(subject.text)}</code></>}
             </span>
           </span>
           {where && <span className="home-row-where">{where}</span>}

@@ -182,6 +182,8 @@ try {
       && needs.filter((r) => r.allow).every((r) => js(r.buttons) === js(["Deny", "Allow"])), needs.map((r) => ({ t: r.title, allow: r.allow, buttons: r.buttons })));
   row("the long and the two-line commands keep the chevron's card and no row Allow",
     [by("Run the home tests"), by("Check the web build")].every((r) => r && !r.allow && r.chevron), [by("Run the home tests"), by("Check the web build")]);
+  row("the two-line command shows its first line and an ellipsis, never joined into one command",
+    by("Check the web build")?.code === "cd web …", by("Check the web build"));
   row("the short row shows its whole command, not cut short", by("Tidy the lint warnings")?.code === SHORT && by("Tidy the lint warnings")?.codeClipped === false, by("Tidy the lint warnings"));
   row("the Codex row shows the command it would run, never the agent's reason",
     by("Fix the login redirect")?.code === CODEX && !js(needs).includes(REASON), by("Fix the login redirect"));

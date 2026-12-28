@@ -5,7 +5,7 @@ import { HomeGroups } from "./HomeGroups";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, profile, session, space } from "../../state/store.test-fakes";
 import type { PendingPermission } from "../../panes/session/transcript-model";
-import { ROW_ALLOW_MAX, progressWords, rowCanAllow } from "./home-model";
+import { ROW_ALLOW_MAX, progressWords, rowCanAllow, summaryOf } from "./home-model";
 
 /**
  * The home under a fresh prompter (4.0): Needs your OK, Working on it, Ready for you, from every space
@@ -169,6 +169,31 @@ describe("which rows answer themselves", () => {
 
   it("leaves a request that also grants a folder to write in to its card, which says so", () => {
     expect(rowCanAllow(req("exec_command", { command: "pnpm test" }, { writeRoot: "/repo" }))).toBe(false);
+  });
+});
+
+describe("a row's line for a request it cannot answer", () => {
+  const ONE_ROW: Seed[] = [{ id: "build", space: "s1", title: "Check the web build", session: { status: "waiting_permission" } }];
+  const line = () => group("Needs your OK")!.querySelector(".home-row-subject")?.textContent;
+
+  it("cuts a command of several lines to its first, so it never reads as one command", async () => {
+    // THE MUTANT: the lines are joined by the page's whitespace, "cd web pnpm test".
+    await mount(ONE_ROW, { events: { build: [permission("build", "r1", "Bash", { command: "cd web\npnpm test" }, "Bash")] } });
+    await waitFor(() => expect(line()).toBe("cd web …"));
+    expect(group("Needs your OK")!.textContent).not.toContain("cd web pnpm test");
+    expect(rowNames("Needs your OK")[0]).toContain("cd web …");
+  });
+
+  it("leaves a one-line command as it is", async () => {
+    // THE MUTANT: every command gets the ellipsis.
+    await mount(ONE_ROW, { events: { build: [permission("build", "r1", "Bash", { command: "pnpm test --filter web ".repeat(4).trim() }, "Bash")] } });
+    await waitFor(() => expect(line()).toBe("pnpm test --filter web ".repeat(4).trim()));
+  });
+
+  it("does not count trailing blank lines", () => {
+    expect(summaryOf("pnpm test\n\n")).toBe("pnpm test");
+    expect(summaryOf("cd web\r\npnpm test\n")).toBe("cd web …");
+    expect(summaryOf("pnpm test")).toBe("pnpm test");
   });
 });
 
