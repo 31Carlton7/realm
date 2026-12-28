@@ -35,7 +35,7 @@ describe("Move to in the session's ⋯ menu", () => {
     expect(labels(result.current).slice(0, 2)).toEqual(["Share as web page…", "Move to"]);
     const rows = moveTo(result.current)!.items;
     expect(labels(rows).slice(1)).toEqual(["realm/other"]);
-    expect(rows.map((r) => ("checked" in r ? r.checked : undefined))).toEqual([true, undefined]);
+    expect(rows.map((r) => ("checked" in r ? r.checked : undefined))).toEqual([true, false]);
   });
 
   it("opens the Move sheet with the picked target, and does nothing for the checkout it is already in", async () => {

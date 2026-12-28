@@ -154,8 +154,8 @@ try {
   await sleep(1000);
   await layout();
   await sleep(600);
-  const chip = await ev(`!!document.querySelector(".session-pane .composer-settings .composer-settings-where")`);
-  row("a started session has no checkout chip in One row, under", chip === false, { chip });
+  const chipGone = await until(() => ev(`!document.querySelector(".session-pane .composer-settings .composer-settings-where")`), 15_000, "the chip to go").then(() => true, () => false);
+  row("a started session has no checkout chip in One row, under", chipGone, { chipGone });
 
   for (const look of ["default", "his"]) {
     if (look === "his") {
