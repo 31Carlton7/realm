@@ -498,6 +498,11 @@ try {
     await api.call("settings.set", { key: "ui.theme", value: face });
     await sleep(1200);
     const tag = `${palette ?? "default"}-${face}`;
+    // The window is see-through and the runner's screen has nothing behind it, so a capture puts black
+    // under every translucent fill. Pictures get Realm's own canvas as their ground instead.
+    const [r, g, b] = await ev(`(() => { const d = document.createElement("div"); d.style.background = "var(--canvas)"; document.body.append(d);
+      const x = document.createElement("canvas").getContext("2d"); x.fillStyle = getComputedStyle(d).backgroundColor; d.remove(); x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; })()`);
+    await input("Emulation.setDefaultBackgroundColorOverride", { color: { r, g, b, a: 1 } });
     await shot(`${tag}-drawn`, sectionOf("Trip budget"));
     // Every drawn budget, by the frame's own data-mode and the --bg it paints with, against Realm's --canvas.
     const canvas = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()`);
