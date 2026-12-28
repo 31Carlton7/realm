@@ -1,3 +1,4 @@
+import Foundation
 import RealmKit
 import Testing
 @testable import Realm
