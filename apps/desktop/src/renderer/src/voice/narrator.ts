@@ -37,12 +37,47 @@ export function toolStatus(name: string, input: Record<string, unknown>): string
   }
 }
 
-/** How a permission card is read: what is being asked, and how to answer it. */
+/** The longest command or path read out whole. Past it only the start is said, and a yes does not allow. */
+export const LONGEST_READ_ALOUD = 160;
+const START_READ_ALOUD = 80;
+
+const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
+
+/** What a permission would do, from the request's own input and never from its title: for Codex the
+ *  title is the model's own reason, which need not match the command it wants to run. Null when the
+ *  input holds no command, path or address to say. */
+function whatItWouldDo(p: PendingPermission): { verb: string; subject: string } | null {
+  const str = (k: string): string | null => (typeof p.input[k] === "string" && (p.input[k] as string).trim() ? (p.input[k] as string).trim() : null);
+  const command = str("command");
+  if (command) {
+    const cwd = str("cwd");
+    return { verb: "run", subject: cwd ? `${command}, in ${cwd}` : command };
+  }
+  const path = str("file_path") ?? str("notebook_path") ?? str("path");
+  if (path) return { verb: READ_TOOLS.has(bareName(p.toolName)) ? "read" : "change", subject: path };
+  const url = str("url");
+  return url ? { verb: "open", subject: url } : null;
+}
+
+const bareName = (name: string): string => { const at = name.lastIndexOf("__"); return at < 0 ? name : name.slice(at + 2); };
+
+/** Whether a spoken yes may allow this card: only when everything it would do is said in full. Saying
+ *  no is always allowed. */
+export function canAllowByVoice(p: PendingPermission): boolean {
+  const what = whatItWouldDo(p);
+  return !!what && what.subject.length <= LONGEST_READ_ALOUD;
+}
+
+/** How a permission card is read: what is being asked, and how to answer it. The same text is the
+ *  caption in the voice view, so what is heard can also be seen. */
 export function permissionPrompt(p: PendingPermission, agentName: string): string {
   if (p.ask) return `${agentName} has a question for you in the chat.`;
-  // A card with no title of its own is "Allow Bash?" (the adapters' fallback): read as "asks to use Bash".
-  const what = p.title.replace(/`/g, "").replace(/\s+/g, " ").trim().replace(/[.:?]$/, "").replace(/^allow /i, "use ");
-  return `${agentName} asks to ${what.charAt(0).toLowerCase()}${what.slice(1)}. Say yes or no.`;
+  const what = whatItWouldDo(p);
+  if (!what) return `${agentName} asks to use ${bareName(p.toolName)}, but I can't tell what it will do. Check the screen, and click Allow or Deny.`;
+  if (what.subject.length > LONGEST_READ_ALOUD) {
+    return `${agentName} asks to ${what.verb} something long that starts: ${what.subject.slice(0, START_READ_ALOUD)}. Check the screen, and click Allow or Deny.`;
+  }
+  return `${agentName} asks to ${what.verb}: ${what.subject}. Say yes or no.`;
 }
 
 /**
