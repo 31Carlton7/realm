@@ -1,8 +1,8 @@
 /**
  * Temporary (tmp/speed-rail-wheel): does a real AppKit scroll over the rail's spaces reach the page when
  * a window-drag gap is under the pointer? Real NSEvents are posted inside the app's own process
- * (scripts/lib/wheel-poster.m, built to WHEEL_ADDON), so each goes through NSWindow's hit test as a
- * trackpad's does. Each test runs on main as it is (`base`) and with `.rail-spaces` taken out of the drag
+ * (scripts/lib/wheel-poster.m, built to WHEEL_ADDON) and handed to [NSApp sendEvent:] as the run loop
+ * hands a trackpad's, so each goes through NSWindow's hit test with itself the current event. Each test runs on main as it is (`base`) and with `.rail-spaces` taken out of the drag
  * region (`fix`), in one launch.
  *   WHEEL_ADDON=/abs/wheel.node LIVE_OUT_DIR=out LIVE_ORDER=1,2,3 node apps/desktop/scripts/rail-wheel-live.mjs
  */
@@ -130,7 +130,7 @@ async function launch(n) {
       const mid = r.y + r.height / 2; const i = tiles.findIndex((t) => t.bottom > mid);
       return { x: Math.round(r.x + r.width / 2), tile: Math.round(tiles[i].y + tiles[i].height / 2), gap: Math.round((tiles[i].bottom + tiles[i + 1].top) / 2),
         side: Math.round(r.x + 2), range: el.scrollHeight - el.clientHeight, top: el.scrollTop, stripH: Math.round(r.height) }; })()`);
-    const run = async (name, variant, steps, { via = 1, shoot = false } = {}) => {
+    const run = async (name, variant, steps, { via = 0, shoot = false } = {}) => {
       await page.eval(`(() => { window.__rw.frames = []; window.__rw.wheels = []; window.__rw.on = true; return true; })()`);
       const frames = [];
       const onFrame = (p) => { frames.push(p.data); page.send("Page.screencastFrameAck", { sessionId: p.sessionId }).catch(() => {}); };
@@ -201,11 +201,12 @@ async function launch(n) {
         L.tests.push({ name: `steps-${spot}`, variant, ...tally, hit: hits[0] });
         console.log(`${n} ${variant} steps-${spot}: sent ${tally.sent} page wheels ${tally.pageWheels} px ${tally.px} views ${js(tally.views)} hit ${hits[0]}`);
       }
-      // The same step sent at once rather than through the run loop, to see the path matters: the gap's
-      // hit test reads the event AppKit's loop has current.
-      geo = await spots(100);
-      await run("step-gap-NSApp.sendEvent", variant, [{ at: 0, x: geo.x, y: geo.gap, dy: 2 * dir }], { via: 0 });
-      await run("step-gap-NSWindow.sendEvent", variant, [{ at: 0, x: geo.x, y: geo.gap, dy: 2 * dir }], { via: 2 });
+      // Other ways in, for the record: queued for the run loop, straight to the window (skipping NSApp,
+      // so the event is not current), and through the window server to this process.
+      for (const via of [1, 2, 3]) for (const spot of ["tile", "gap"]) {
+        geo = await spots(100);
+        await run(`step-${spot}-via${via}`, variant, [{ at: 0, x: geo.x, y: geo[spot], dy: 2 * dir }], { via });
+      }
 
       // A long scroll with the pointer still, tiles and gaps passing under it: trackpad-sized pixel steps at 60/s.
       geo = await spots(0);
@@ -251,6 +252,7 @@ async function launch(n) {
   } finally { api?.close(); await app.stop(); }
 }
 
+process.on("unhandledRejection", (err) => console.log(`unhandled: ${err?.stack ?? err}`));
 let bad = 0;
 for (const n of LAUNCHES) {
   try { await launch(n); }
