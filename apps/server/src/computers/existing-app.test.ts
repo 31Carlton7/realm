@@ -212,7 +212,7 @@ describe("trusting a computer's new host key", () => {
     const before = pins();
     for (const principal of ["cli", "token:abc", "phone:abc"]) {
       for (const method of ["computers.hostKey.check", "computers.hostKey.trust"]) {
-        await expect(app!.rpc.call(method, { id: hostId, keys: [hostKey] }, { client: null, principal } as Any)).rejects.toThrow(/only this Mac/);
+        await expect(app!.rpc.call(method, { id: hostId, keys: [hostKey] }, { client: null, principal } as Any)).rejects.toThrow(principal === "cli" ? /token cannot call/ : /only this Mac/);
       }
     }
     expect(pins()).toBe(before);
