@@ -108,6 +108,10 @@ describe("leadAnswerable: Accept edits covers edits inside the child's own folde
     });
   }
 
+  it("a relative path is not read against the server's own folder", () => {
+    expect(leadAnswerable(card("Edit", { file_path: "a.ts" }), "acceptEdits", { childCwd: process.cwd() }).answerable).toBe(false);
+  });
+
   it("an edit inside, when the child's folder is not known, is not the lead's", () => {
     expect(leadAnswerable(card("Edit", { file_path: join(WT, "a.ts") }), "acceptEdits").answerable).toBe(false);
   });
