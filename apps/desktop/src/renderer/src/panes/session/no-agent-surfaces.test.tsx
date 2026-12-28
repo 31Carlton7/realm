@@ -59,6 +59,11 @@ const SURFACES = [
     on: 'className="menu subagents-chooser"',
   },
   {
+    what: "a home row's Allow and Deny",
+    file: "apps/desktop/src/renderer/src/components/home/HomeGroups.tsx",
+    on: 'className="home-row-allow"',
+  },
+  {
     what: "a question, after the fact",
     file: "apps/desktop/src/renderer/src/panes/session/QuestionCard.tsx",
     on: 'className="question-answered"',

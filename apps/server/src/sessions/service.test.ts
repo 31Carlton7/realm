@@ -9,6 +9,7 @@ import { createApp, type App } from "../app";
 import { DEFAULT_PERMISSION_MODE_KEY, SessionListRowSchema, adaptIdleMinutes, sessionEvent, sessionListRow, type SessionEvent } from "@realm/contracts";
 import { AGENT_PROBE_TTL_MS, ENGINE_IDLE_MINUTES_KEY, PROBE_CRASH_BACKOFF_MS, titleFromMessage, TITLE_MAX } from "./service";
 import { waitFor } from "../test-utils";
+import { SessionEventsStore } from "../store/sessions";
 
 let app: App;
 afterEach(async () => { await app?.close(); });
@@ -110,13 +111,32 @@ describe("SessionService over rpc", () => {
     const rows = (await c.call("sessions.listAll", { profileId: null })).result;
     const whole = (await c.call("sessions.listAllFull", { profileId: null })).result;
     expect(rows).toHaveLength(20);
-    for (const row of rows) expect(Object.keys(row).sort()).toEqual(Object.keys(SessionListRowSchema.shape).sort());
+    // Every field of a row, but a checklist count only a running session carries.
+    for (const row of rows) expect(Object.keys(row).sort()).toEqual(Object.keys(SessionListRowSchema.shape).filter((k) => k !== "progress").sort());
     expect(rows.map((r: Any) => r.id)).toEqual(whole.map((s: Any) => s.id));
     expect(rows[0]).toEqual(sessionListRow(whole[0]));
     // The options and the checkout come whole only where they are asked for.
     expect(whole[0]).toMatchObject({ model: "fake-xl", effort: "high", permissionMode: "acceptEdits", cwd: sp.folderPath });
     const bytes = (v: unknown) => JSON.stringify(v).length;
     expect(bytes(rows)).toBeLessThan(bytes(whole) * 0.6);
+    c.close();
+  });
+
+  it("sessions.listAll carries a running session's newest checklist count, and no other session's", async () => {
+    // THE MUTANTS: the count is not put on the row, so a window opened mid-turn drops it; or it rides
+    // on a session that is not running, where an old list says nothing about now.
+    const { c, sp } = await boot();
+    const make = async () => (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result.session;
+    const [busy, quiet] = [await make(), await make()];
+    const events = new SessionEventsStore(app.db);
+    const todos = (statuses: string[], parentToolUseId: string | null = null) => sessionEvent("tool_call", { toolUseId: "t", name: "TodoWrite", parentToolUseId,
+      input: { todos: statuses.map((status, i) => ({ content: `Step ${i}`, status, activeForm: `Doing ${i}` })) } });
+    const plan = events.append(busy.id, todos(["completed", "in_progress", "pending"]));
+    events.append(quiet.id, todos(["completed", "pending"]));
+    app.db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(busy.id);
+    const rows = (await c.call("sessions.listAll", {})).result;
+    expect(rows.find((r: Any) => r.id === busy.id).progress).toEqual({ seq: plan.seq, done: 1, total: 3 });
+    expect(rows.find((r: Any) => r.id === quiet.id).progress).toBeUndefined();
     c.close();
   });
 

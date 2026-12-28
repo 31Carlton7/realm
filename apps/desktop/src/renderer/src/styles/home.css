@@ -49,7 +49,7 @@
   corner-shape: var(--corner-lg);
   background: var(--fill-1-solid);
 }
-.home-item { display: flex; align-items: center; min-width: 0; }
+.home-item { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
 .home-row {
   flex: 1;
   display: flex;
@@ -107,6 +107,27 @@
 .home-row-answer:hover { background: var(--hover); }
 .home-row-answer svg { transition: rotate var(--dur-swap) var(--ease-fade); }
 .home-row-answer[aria-expanded="true"] svg { rotate: 90deg; }
+/* A request the row answers itself: its whole command or file under the row's words, set where the
+   title starts and never cut short, and Deny and Allow at the row's end, where the chevron ends. They
+   go under the command when the pane is too narrow for both on one line. */
+.home-row-allow {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+  padding: 0 var(--sp-1) var(--sp-2) calc(var(--sp-3) * 2 + 16px);
+}
+.home-row-allow > .home-row-subject {
+  flex: 1 1 16ch;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: var(--t-small-line);
+}
+.home-row-decide { flex: none; display: flex; gap: var(--sp-1); margin-inline-start: auto; }
+.home-row-failed { flex-basis: 100%; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .home-well > .sb-need-answer { padding: var(--sp-1) var(--sp-2) var(--sp-2); }
 .home-more {
   align-self: stretch;

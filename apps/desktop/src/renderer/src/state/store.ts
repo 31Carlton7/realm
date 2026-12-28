@@ -7351,13 +7351,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const sessionUpdatedAt: Record<string, number> = {}; const allSessions: Record<string, SessionListRow> = {};
         const sessionActivityAt: Record<string, number> = {};
         const held = get().sessionTurnSince; const sessionTurnSince: Record<string, number> = {};
+        // A running session's checklist written before this window heard it, unless a newer one was.
+        const sessionPlanProgress = { ...get().sessionPlanProgress };
         for (const s of all) {
           sessionSpace[s.id] = s.spaceId; sessionStatus[s.id] = s.status; sessionUpdatedAt[s.id] = s.updatedAt; allSessions[s.id] = s;
           sessionActivityAt[s.id] = Math.max(get().sessionActivityAt[s.id] ?? 0, s.activityAt);
           if (held[s.id] !== undefined) sessionTurnSince[s.id] = held[s.id]!;
           turnSinceOf(sessionTurnSince, s);
+          if (s.progress && s.progress.seq > (sessionPlanProgress[s.id]?.seq ?? 0)) sessionPlanProgress[s.id] = s.progress;
         }
-        set({ sessionSpace, sessionStatus, sessionUpdatedAt, sessionActivityAt, sessionTurnSince, allSessions });
+        set({ sessionSpace, sessionStatus, sessionUpdatedAt, sessionActivityAt, sessionTurnSince, allSessions, sessionPlanProgress });
       },
       async loadSession(id) {
         const held = get().sessions[id];

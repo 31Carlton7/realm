@@ -1,14 +1,14 @@
-import { AGENT_META } from "@realm/contracts";
+import { AGENT_META, type SessionListRow } from "@realm/contracts";
 import { Icon, TeammateIcon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useApp } from "../../state/store";
+import { useApp, type PermissionDecision } from "../../state/store";
 import { useTranscriptHold } from "../../state/use-transcript-hold";
 import { AnswerHere } from "../../panes/session/AnswerHere";
 import type { PendingPermission } from "../../panes/session/transcript-model";
 import { useDissolve } from "../ScrollFades";
 import { SessionGlyph } from "../sidebar/SidebarGlyphs";
 import { useNow, useSidebarState } from "../sidebar/use-sidebar-model";
-import { HOME_ROWS, answersHere, finishedWords, homeGroups, startedWords, subjectOf, waitingWords, type HomeRow } from "./home-model";
+import { HOME_ROWS, answersHere, finishedWords, homeGroups, progressWords, rowCanAllow, startedWords, subjectOf, waitingWords, type HomeRow, type Subject } from "./home-model";
 
 const NO_IDS: readonly string[] = [];
 
@@ -91,6 +91,7 @@ function HomeItem({ row, pending }: { row: HomeRow; pending: readonly PendingPer
   const spaces = useApp((s) => s.spaces);
   const activeSpaceId = useApp((s) => s.activeSpaceId);
   const teammates = useApp((s) => s.teammates[row.spaceId]);
+  const progress = useApp((s) => (row.state === "running" ? s.sessionPlanProgress[row.id] : undefined));
   const revealSession = useApp((s) => s.revealSession);
   const run = useApp((s) => s.run);
   const now = useNow();
@@ -103,8 +104,10 @@ function HomeItem({ row, pending }: { row: HomeRow; pending: readonly PendingPer
   // A row that answers in place shows what its Allow would let happen, from the request's own fields.
   const answerable = row.state === "waiting" && !!pending?.length && pending.every(answersHere);
   const subject = answerable && pending?.[0] ? subjectOf(pending[0]) : null;
+  // One request whose whole command or file fits the row: the row carries its Allow and Deny.
+  const request = answerable && pending?.length === 1 && rowCanAllow(pending[0]!) ? pending[0]! : null;
   const words = row.state === "failed" ? "stopped, something went wrong"
-    : row.state === "running" ? startedWords(row.at, now)
+    : row.state === "running" ? (progressWords(progress) ?? startedWords(row.at, now))
       : row.state === "unread" ? finishedWords(row.at, now)
         : subject ? (subject.kind === "command" ? "wants to run" : "wants to change") : waitingWords(pending);
   const said = `${who} ${words}${subject ? ` ${subject.text}` : ""}`;
@@ -119,7 +122,7 @@ function HomeItem({ row, pending }: { row: HomeRow; pending: readonly PendingPer
           <span className="home-row-text">
             <span className="home-row-title">{row.title}</span>
             <span className="home-row-line">
-              {who} · {words}{subject && <> <code className="home-row-subject">{subject.text}</code></>}
+              {who} · {words}{subject && !request && <> <code className="home-row-subject">{subject.text}</code></>}
             </span>
           </span>
           {where && <span className="home-row-where">{where}</span>}
@@ -131,10 +134,38 @@ function HomeItem({ row, pending }: { row: HomeRow; pending: readonly PendingPer
             <Icon name="chevronRight" size={12} />
           </button>
         )}
+        {request && subject && <RowAnswer session={row.session} title={row.title} request={request} subject={subject} />}
       </div>
       {answerable && answering && (
         <AnswerHere id={answerId} session={row.session} onLeave={() => { setAnswering(false); disclose.current?.focus(); }} />
       )}
     </>
+  );
+}
+
+/** The whole command or file under the row, and the card's own Allow (once) and Deny beside it, sent
+ *  through the same respond call. Always allow and every other answer stay on the card the chevron
+ *  opens. A send that fails says so and keeps the buttons. */
+function RowAnswer({ session, title, request, subject }: { session: SessionListRow; title: string; request: PendingPermission; subject: Subject }) {
+  const respondPermission = useApp((s) => s.respondPermission);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const decide = (decision: PermissionDecision) => {
+    setSending(true);
+    setFailed(false);
+    // Left disabled once sent: the row goes when the session moves on, as it does after the sidebar's answer.
+    respondPermission(session.id, request.requestId, decision).catch(() => { setFailed(true); setSending(false); });
+  };
+  /* data-no-agent for the reason PermissionCard carries it: an agent able to press Allow here could
+     approve the very request it is blocked on. */
+  return (
+    <div className="home-row-allow" role="group" aria-label={`Answer ${title}`} data-no-agent="home row answer">
+      <code className="home-row-subject">{subject.text}</code>
+      <span className="home-row-decide">
+        <button type="button" className="btn sm ghost" disabled={sending} onClick={() => decide("deny")}>Deny</button>
+        <button type="button" className="btn sm" disabled={sending} onClick={() => decide("allow")}>Allow</button>
+      </span>
+      {failed && <p className="home-row-failed" role="alert">Realm couldn't send your answer. Try again.</p>}
+    </div>
   );
 }
