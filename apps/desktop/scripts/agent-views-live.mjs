@@ -334,6 +334,7 @@ async function shot(name, selector) {
     return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: r.width + 16, height: r.height + 16, inside: r.y >= 0 && r.bottom <= innerHeight, under: !!hit && el.contains(hit) }; })()`;
   const tries = [];
   for (let i = 0; i < 4; i++) {
+    await wheelOverTranscript(selector);
     if (!(await ev(`(() => { const el = ${selector}; el?.scrollIntoView({ block: "center" }); return !!el; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
     let prev = null;
     const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
@@ -360,8 +361,21 @@ async function groundForPictures() {
 const send = (text) => api.call("sessions.send", { id: sessionId, text });
 const STORE = `(() => { const el = document.querySelector('.app'); const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
   for (let f = el?.[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+/** A person scrolls with the wheel, and a wheel over the transcript ends a prompt's landing (Transcript's
+ *  onWheel). A bare scrollIntoView does not: the landing still owns the scroll, and the next change of
+ *  height above the landed prompt writes its old place back. One wheel notch over the transcript, beside
+ *  any frame, goes first. */
+async function wheelOverTranscript(selector) {
+  const at = await ev(`(() => { const t = (${selector})?.closest(".transcript"); if (!t) return null; const r = t.getBoundingClientRect(), y = r.top + r.height / 2;
+    for (const x of [r.left + 4, r.right - 4]) { const hit = document.elementFromPoint(x, y); if (hit && t.contains(hit) && hit.tagName !== "IFRAME") return { x, y }; } return null; })()`);
+  if (at) await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY: -1 });
+  return !!at;
+}
 /** Brings a view on screen, so its frame is started (AgentView starts one only near the visible part). */
-const reveal = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return false; s.scrollIntoView({ block: "center" }); return true; })()`);
+const reveal = async (title) => {
+  await wheelOverTranscript(sectionOf(title));
+  return ev(`(() => { const s = ${sectionOf(title)}; if (!s) return false; s.scrollIntoView({ block: "center" }); return true; })()`);
+};
 /** What a reveal did, for a row that failed or timed out: the transcript's scroll before scrollIntoView,
  *  right after it, a frame later and 250 ms later, its size, whether a prompt is landing, and what the
  *  section holds then. */
@@ -730,8 +744,11 @@ async function pictures() {
     await shot(`${tag}-drawn`, sectionOf("Trip budget"));
     // Every drawn budget, by the frame's own data-mode and the --bg it paints with, against Realm's --canvas.
     const canvas = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()`);
-    const inTheme = (await frames(`typeof stay !== "undefined" ? document.documentElement.dataset.mode + "|" + getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() + "|" + getComputedStyle(document.body).backgroundColor : null`)).map((f) => f.data).filter((d) => typeof d === "string" && d.includes("|"));
-    row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d.startsWith(`${face}|${canvas}|`)), { canvas, frames: inTheme });
+    const read = await frames(`typeof stay !== "undefined" ? document.documentElement.dataset.mode + "|" + getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() + "|" + getComputedStyle(document.body).backgroundColor : null`);
+    const inTheme = read.map((f) => f.data).filter((d) => typeof d === "string" && d.includes("|"));
+    // With no drawn budget read, every frame as it answered, and what the budget's section holds.
+    const missed = inTheme.length ? undefined : { read: read.map((f) => ({ url: f.url, data: f.data })), scroll: await scrollRecord(sectionOf("Trip budget")) };
+    row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d.startsWith(`${face}|${canvas}|`)), { canvas, frames: inTheme, missed });
     await shot(`${tag}-expanded`, sectionOf("Packing list"));
     await shot(`${tag}-failure`, `[...document.querySelectorAll(".md-block")].find((b) => b.querySelector(".md-block-reason")?.textContent.includes("empty"))`);
     await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
