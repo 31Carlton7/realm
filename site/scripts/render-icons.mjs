@@ -3,12 +3,13 @@
  *
  *   node scripts/render-icons.mjs
  *
- * The mark is the cube's silhouette with the doorway cut out of it. It is drawn two ways:
+ * The mark is the cube's silhouette with the doorway cut out of it, in one flat blue: the favicons, the
+ * apple-touch icon, public/realm-mark.svg for the share cards, and the mark beside the name in the
+ * header and footer (components/landing/Mark.tsx draws it inline). Safari's mask icon is the same shape
+ * in black, which Safari colours itself.
  *
- * - One colour, for small uses: the favicon and Safari's mask icon.
- * - Three flat planes — top #9cc1ff, left #4f8cf5, right #2457c4 — for the app icon: the apple-touch
- *   icon, public/app-icon.png, public/realm-mark.svg wherever the page shows the mark large, and the
- *   mark beside the name in the header and footer (components/landing/Mark.tsx draws them inline).
+ * public/app-icon.png is a picture of the app's own icon, so it keeps that icon's three planes and its
+ * larger doorway.
  *
  * Writes public/realm-mark.svg, public/mask-icon.svg, public/icon.svg, app/favicon.ico,
  * public/apple-icon.png and public/app-icon.png. The PNGs are rasterised by headless Chrome, with the
@@ -28,36 +29,33 @@ if (!fs.existsSync(chrome)) throw new Error(`No Chrome at ${chrome}; point REALM
 
 const SILHOUETTE =
   "M0.5196 24.9A1.8 1.8 0 0 1 0.5196 23.1L9.4804 7.5795A1.8 1.8 0 0 1 11.0392 6.6795L28.9608 6.6795A1.8 1.8 0 0 1 30.5196 7.5795L39.4804 23.1A1.8 1.8 0 0 1 39.4804 24.9L30.5196 40.4205A1.8 1.8 0 0 1 28.9608 41.3205L11.0392 41.3205A1.8 1.8 0 0 1 9.4804 40.4205Z"
-const DOOR = "M24.4 20.8823L28.2 14.3005L35.9 27.6373L32.1 34.2191Z"
+const DOOR = "M24.8 20.8823L28.2 14.9933L33.4 24L30 29.889Z"
+const BLUE = "#4f8cf5"
+/** The doorway and the planes of the app's own icon. */
+const APP_DOOR = "M24.4 20.8823L28.2 14.3005L35.9 27.6373L32.1 34.2191Z"
 const PLANES = {
   top: { fill: "#9cc1ff", d: "M20 24L0 24L10 6.6795L30 6.6795Z" },
   left: { fill: "#4f8cf5", d: "M20 24L30 41.3205L10 41.3205L0 24Z" },
   right: { fill: "#2457c4", d: "M20 24L30 6.6795L40 24L30 41.3205Z" },
 }
-/** Realm blue, the tile behind the one-colour mark in the .ico, top to bottom. */
-const BLUE = ["#5b9bff", "#3b7cf0"]
 /** The app icon's tile. */
 const TILE = "#15161a"
 
-const svg = (body, attrs = "") =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="48" viewBox="0 0 40 48" fill="none"${attrs}>\n${body}\n</svg>\n`
+const svg = (body, { height = 48, top = 0 } = {}) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="${height}" viewBox="0 ${top} 40 ${height}" fill="none">\n${body}\n</svg>\n`
 
 const flat = (fill) => `<path fill="${fill}" fill-rule="evenodd" d="${SILHOUETTE}${DOOR}"/>`
 
 const planes = (id) =>
   [
-    `<clipPath id="${id}"><path clip-rule="evenodd" d="${SILHOUETTE}${DOOR}"/></clipPath>`,
+    `<clipPath id="${id}"><path clip-rule="evenodd" d="${SILHOUETTE}${APP_DOOR}"/></clipPath>`,
     `<g clip-path="url(#${id})">`,
     ...Object.values(PLANES).map(({ fill, d }) => `  <path fill="${fill}" d="${d}"/>`),
     `</g>`,
   ].join("\n")
 
-const realmMark = svg(planes("realm-mark"))
+const realmMark = svg(flat(BLUE))
 const maskIcon = svg(flat("#000"))
-// Dark ink on a light tab strip, light ink on a dark one.
-const favicon = svg(
-  `<style>path{fill:#1c1d21}@media (prefers-color-scheme:dark){path{fill:#e9eaee}}</style>\n<path fill-rule="evenodd" d="${SILHOUETTE}${DOOR}"/>`,
-)
 
 /**
  * A square page of `size` px with the mark centred on a tile. `inset` is the tile's margin and
@@ -158,14 +156,12 @@ try {
   }
   write("public/realm-mark.svg", realmMark)
   write("public/mask-icon.svg", maskIcon)
-  write("public/icon.svg", favicon)
+  write("public/icon.svg", realmMark)
 
-  // The .ico has no colour scheme to follow, so it is the one-colour mark on a Realm-blue tile,
-  // which reads on a light tab strip and a dark one alike.
-  const blueTile = (size) =>
-    tilePage({ size, background: `linear-gradient(${BLUE[0]},${BLUE[1]})`, mark: svg(flat("#fff")), radius: 0.225, pad: 0.16 })
+  // The .ico's mark runs the width of its square: at 16 px it needs all of them.
+  const icon = (size) => tilePage({ size, background: "transparent", mark: svg(flat(BLUE), { height: 40, top: 4 }), pad: 0 })
   const icoImages = []
-  for (const size of [16, 32, 48]) icoImages.push({ size, png: await rasterise(`favicon-${size}`, blueTile(size), size) })
+  for (const size of [16, 32, 48]) icoImages.push({ size, png: await rasterise(`favicon-${size}`, icon(size), size) })
   write("app/favicon.ico", ico(icoImages))
 
   // iOS rounds the touch icon itself, so it is a full-bleed square.
@@ -173,7 +169,7 @@ try {
   // The Dock-shaped icon: the tile inset on a transparent page, the way macOS draws app icons.
   write(
     "public/app-icon.png",
-    await rasterise("app-icon", tilePage({ size: 1024, background: TILE, mark: realmMark, inset: 100 / 1024, radius: 0.225, pad: 0.17 }), 1024),
+    await rasterise("app-icon", tilePage({ size: 1024, background: TILE, mark: svg(planes("app-icon")), inset: 100 / 1024, radius: 0.225, pad: 0.17 }), 1024),
   )
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true })

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-import { MarkFaces } from "@/components/landing/Mark"
+import { MarkShape } from "@/components/landing/Mark"
 import { agentMarks, toolMarks, type BrandMark } from "@/lib/agent-marks"
 
 import s from "./ruled.module.css"
@@ -8,7 +8,7 @@ import s from "./ruled.module.css"
 /** The mark, `r` from its middle to its corners. */
 const Cube = ({ x, y, r }: { x: number; y: number; r: number }) => (
   <g transform={`translate(${x - r} ${y - r * 1.2}) scale(${r / 20})`}>
-    <MarkFaces />
+    <MarkShape />
   </g>
 )
 
