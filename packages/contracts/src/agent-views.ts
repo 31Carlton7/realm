@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { IdSchema } from "./ids";
 
 /**
  * Views the agent makes: a ```realm-view fence in a reply, whose body is a small HTML fragment with
@@ -196,9 +195,7 @@ export type AgentViewPlace = z.infer<typeof AgentViewPlaceSchema>;
  * A view open as a tab is an item of the existing kind "app-view" whose refId is the kept row's own
  * `ref`, a ULID like every refId. A new kind, or a refId that is not a ULID, would break an older window
  * or phone, which parse items with a closed enum and an id schema; an older one reads this refId as an
- * MCP view it does not have and says so.
+ * MCP view it does not have and says so. (Its schema is in rpc.ts: this file is in the preload's
+ * bundle, which may require nothing but electron, and an id schema brings ulid and crypto.)
  */
-export const AgentViewKeptSchema = z.object({
-  ref: IdSchema, sessionId: z.string(), viewId: z.string(), title: z.string(), source: z.string(), kept: z.boolean(),
-});
-export type AgentViewKept = z.infer<typeof AgentViewKeptSchema>;
+export type AgentViewKept = { ref: string; sessionId: string; viewId: string; title: string; source: string; kept: boolean };

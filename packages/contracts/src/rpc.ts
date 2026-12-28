@@ -26,7 +26,7 @@ import {
 import { CatalogFontSchema, EditorThemeSchema, InstalledFontSchema, StoredThemeSchema } from "./theme-seed";
 import { McpCallSchema, McpImportCandidateSchema, McpSecretsSchema, McpServerNameSchema, McpServerSchema, McpServerStatusSchema, McpToolSchema, McpTransportSchema, McpOauthStatusSchema, McpSignInOptionsSchema } from "./mcp";
 import { AppViewSchema } from "./mcp-apps";
-import { AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_TITLE_MAX, AgentViewKeptSchema, AgentViewPlaceSchema, AgentViewStateSchema, AgentViewThemeSchema } from "./agent-views";
+import { AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_TITLE_MAX, AgentViewPlaceSchema, AgentViewStateSchema, AgentViewThemeSchema } from "./agent-views";
 import { BrowserActorSchema } from "./browser-agent";
 import { CLAUDE_PROJECT_LEFT_OUT, MEMORY_DOC_MAX, MemoryClaudeBackfillSchema, MemoryClaudeImportSchema, MemoryRemoteCheckSchema, MemoryRepoCommitSchema, MemoryRepoScopeSchema, MemoryRepoStateSchema, MemorySourcesSchema, MemoryStateSchema } from "./memory";
 import { MemoryLibraryEntrySchema, MemoryLibraryFileSchema, MemoryLibrarySourceSchema, MemoryLibraryTypeSchema } from "./memory-library";
@@ -1631,7 +1631,10 @@ export const Methods = {
     result: z.object({ ref: IdSchema }),
   },
   /** The kept view a tab's refId names, or null when it is not one (an MCP view's tab) or is gone. */
-  "agentViews.byRef": { params: z.object({ ref: IdSchema }), result: AgentViewKeptSchema.nullable() },
+  "agentViews.byRef": {
+    params: z.object({ ref: IdSchema }),
+    result: z.object({ ref: IdSchema, sessionId: z.string(), viewId: z.string(), title: z.string(), source: z.string(), kept: z.boolean() }).nullable(),
+  },
   /** What the view handed Realm through the bridge. Refused over the limit; the last good state stays. */
   "agentViews.save": {
     params: AgentViewPlaceSchema.extend({ state: AgentViewStateSchema }),

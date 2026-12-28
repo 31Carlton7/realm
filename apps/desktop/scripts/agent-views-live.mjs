@@ -317,7 +317,8 @@ const frames = (read = "null") => main(`(async () => {
   }
   return out;
 })()`);
-const sectionOf = (title) => `[...document.querySelectorAll("section.agent-view")].filter((s) => s.querySelector(".app-view-name")?.textContent === ${js(title)}).at(-1)`;
+/** The view's section in the reply; its tab, which has the same title, is `tabSection`. */
+const sectionOf = (title) => `[...document.querySelectorAll("section.agent-view")].filter((s) => !s.closest(".app-view-pane") && s.querySelector(".app-view-name")?.textContent === ${js(title)}).at(-1)`;
 /**
  * A picture of one element. The transcript can still be moving (a view drawn below resizes, the pane
  * follows the newest reply), so the element's box must read the same twice, lie inside the window and

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
 import { isAppViewUrl } from "./mcp-apps";
@@ -61,5 +62,12 @@ describe("a view's kept state", () => {
     expect(agentViewId("msg_1", 0, "<p>x</p>")).toBe(a);
     expect(agentViewId("msg_1", 1, "<p>x</p>")).not.toBe(a);
     expect(agentViewId("msg_1", 0, "<p>y</p>")).not.toBe(a);
+  });
+});
+
+describe("the preload's part of this file", () => {
+  it("imports zod alone: the preload imports this file and may require nothing but electron", () => {
+    const source = readFileSync(new URL("./agent-views.ts", import.meta.url), "utf8");
+    expect([...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1])).toEqual(["zod"]);
   });
 });
