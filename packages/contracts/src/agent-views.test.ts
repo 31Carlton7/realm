@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AgentViewHeightSchema, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
+import { isAppViewUrl } from "./mcp-apps";
+
+describe("agent views", () => {
+  it("are sandboxed to scripts alone (DESIGN rule 1)", () => {
+    // THE MUTANT: add allow-same-origin and the view shares an origin with its listener, gets storage,
+    // and can lift its own sandbox from a child frame.
+    expect(AGENT_VIEW_SANDBOX.split(/\s+/)).toEqual(["allow-scripts"]);
+  });
+
+  it("are fences titled in their info string, the title plain text and bounded", () => {
+    expect(isAgentViewFence("realm-view title=\"Trip\"")).toBe(true);
+    expect(isAgentViewFence("Realm-View")).toBe(true);
+    expect(isAgentViewFence("realm-chart")).toBe(false);
+    expect(agentViewTitle('realm-view title="Trip budget"')).toBe("Trip budget");
+    expect(agentViewTitle("realm-view")).toBe("Untitled view");
+    expect(agentViewTitle(`realm-view title="${"x".repeat(200)}"`)).toHaveLength(80);
+  });
+
+  it("stay code when empty or too long", () => {
+    expect(parseAgentView("  \n")).toMatchObject({ ok: false });
+    expect(parseAgentView("x".repeat(AGENT_VIEW_SOURCE_MAX + 1))).toMatchObject({ ok: false });
+    expect(parseAgentView("<p>ok</p>")).toEqual({ ok: true, html: "<p>ok</p>" });
+  });
+
+  it("send Realm their height and nothing else (DESIGN rules 4, 5)", () => {
+    expect(AgentViewHeightSchema.safeParse({ type: "realm-view:height", height: 120 }).success).toBe(true);
+    for (const m of [{ type: "realm-view:height", height: 120, extra: 1 }, { type: "realm-view:height", height: -1 }, { type: "realm-view:height", height: Infinity },
+      { type: "ui/message", text: "hi" }, { jsonrpc: "2.0", method: "tools/call" }, "realm-view:height", null]) {
+      expect(AgentViewHeightSchema.safeParse(m).success, JSON.stringify(m)).toBe(false);
+    }
+  });
+
+  it("live on hosts of their own, which are not MCP views' hosts", () => {
+    const url = "http://0123456789abcdef.agent-view.localhost:5000/v/t";
+    expect(isAgentViewUrl(url)).toBe(true);
+    expect(isAppViewUrl(url)).toBe(false);
+    expect(isAgentViewUrl("http://agent-view.localhost:5000/")).toBe(false);
+    expect(isAgentViewUrl("null")).toBe(false);
+  });
+});

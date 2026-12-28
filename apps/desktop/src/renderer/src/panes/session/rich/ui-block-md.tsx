@@ -1,6 +1,7 @@
-import { fenceClosed, uiBlockKind, type UiBlockKind } from "@realm/contracts";
-import { useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
+import { agentViewTitle, fenceClosed, isAgentViewFence, parseAgentView, uiBlockKind, type UiBlockKind } from "@realm/contracts";
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { AgentView } from "../../app-view/AgentView";
 import { UiBlockPortal } from "./UiBlock";
 
 /**
@@ -19,9 +20,26 @@ export const BLOCK_MARK = Math.random().toString(36).slice(2, 10);
 
 /** The attributes the code renderer adds to a block fence's `<pre>` — none for any other fence, or
  *  for a block fence still open. */
-export function blockFenceAttrs(lang: string, raw: string): string {
+export function blockFenceAttrs(lang: string, raw: string, info = lang): string {
+  if (isAgentViewFence(lang)) {
+    return agentViews.on && fenceClosed(raw) ? ` data-ui-block="agent-view" data-ui-mark="${BLOCK_MARK}" data-ui-title="${escapeAttr(agentViewTitle(info))}"` : "";
+  }
   const kind = uiBlockKind(lang);
   return kind && fenceClosed(raw) ? ` data-ui-block="${kind}" data-ui-mark="${BLOCK_MARK}"` : "";
+}
+
+/** Whether views the agent writes are drawn (Settings ▸ Appearance). Off, a ```realm-view fence is
+ *  code, as it was before there were any. Read while the reply is rendered; `Markdown` renders again
+ *  when it changes. */
+export const agentViews = { on: true };
+
+const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** What a ```realm-view fence still streaming in is shown as: one line, never its markup scrolling
+ *  past. Null for every other fence, for one that has closed, and while views are switched off. */
+export function agentViewStreamingHtml(lang: string, raw: string, info: string): string | null {
+  if (!isAgentViewFence(lang) || !agentViews.on || fenceClosed(raw)) return null;
+  return `<p class="agent-view-drawing">The agent is drawing \u201c${escapeAttr(agentViewTitle(info))}\u201d\u2026</p>\n`;
 }
 
 /** Run by `decorate` on each code panel it builds: a parked block's panel goes into the placeholder,
@@ -30,12 +48,15 @@ export function parkUiBlock(panel: HTMLElement): void {
   const pre = panel.querySelector("pre");
   if (pre?.getAttribute("data-ui-mark") !== BLOCK_MARK) { pre?.removeAttribute("data-ui-block"); return; }
   const kind = pre.getAttribute("data-ui-block") ?? "";
+  const title = pre.getAttribute("data-ui-title");
   pre.removeAttribute("data-ui-mark");
   pre.removeAttribute("data-ui-block");
+  pre.removeAttribute("data-ui-title");
   const doc = panel.ownerDocument;
   const holder = doc.createElement("div");
   holder.className = "md-block";
   holder.setAttribute("data-ui-block", kind);
+  if (title !== null) holder.setAttribute("data-ui-title", title);
   const reason = doc.createElement("span");
   reason.className = "md-block-reason";
   panel.querySelector(".md-code-lang")?.after(reason);
@@ -46,17 +67,29 @@ export function parkUiBlock(panel: HTMLElement): void {
 /** Fills the placeholders `parkUiBlock` made. After `useMediaPortals`, whose layout effect writes
  *  the markup these are read from. */
 export function useUiBlockPortals(body: RefObject<HTMLDivElement | null>, html: string): ReactNode {
-  const [refs, setRefs] = useState<{ kind: UiBlockKind; source: string; el: HTMLElement; reason: HTMLElement | null }[]>([]);
+  const [refs, setRefs] = useState<{ kind: UiBlockKind | "agent-view"; title: string; source: string; el: HTMLElement; reason: HTMLElement | null }[]>([]);
   useLayoutEffect(() => {
     const root = body.current;
     if (!root) return;
     const found = Array.from(root.querySelectorAll<HTMLElement>(".md-block")).flatMap((el) => {
-      const kind = el.dataset["uiBlock"] as UiBlockKind | undefined;
+      const kind = el.dataset["uiBlock"] as UiBlockKind | "agent-view" | undefined;
       const code = el.querySelector("pre code");
       // The renderer ends the highlighted text with the fence's own newline; the body is what is inside.
-      return kind && code ? [{ kind, source: (code.textContent ?? "").replace(/\n$/, ""), el, reason: el.querySelector<HTMLElement>(".md-block-reason") }] : [];
+      return kind && code ? [{ kind, title: el.dataset["uiTitle"] ?? "", source: (code.textContent ?? "").replace(/\n$/, ""), el, reason: el.querySelector<HTMLElement>(".md-block-reason") }] : [];
     });
     setRefs((prev) => (prev.length === found.length && prev.every((r, i) => r.el === found[i]!.el) ? prev : found));
   }, [html, body]);
-  return refs.map((r, i) => createPortal(<UiBlockPortal kind={r.kind} source={r.source} reasonSlot={r.reason} />, r.el, String(i)));
+  return refs.map((r, i) => createPortal(r.kind === "agent-view"
+    ? <AgentViewPortal title={r.title} source={r.source} reasonSlot={r.reason} />
+    : <UiBlockPortal kind={r.kind} source={r.source} reasonSlot={r.reason} />, r.el, String(i)));
+}
+
+/** A closed ```realm-view fence: the view, or its code with the reason it stayed code. */
+function AgentViewPortal({ title, source, reasonSlot }: { title: string; source: string; reasonSlot: HTMLElement | null }) {
+  const parsed = useMemo(() => parseAgentView(source), [source]);
+  const [failed, setFailed] = useState<string | null>(null);
+  const onFailed = useCallback((reason: string) => setFailed(reason), []);
+  const reason = parsed.ok ? failed : parsed.reason;
+  if (reason) return reasonSlot ? createPortal(<>Not drawn: {reason}</>, reasonSlot) : null;
+  return <AgentView title={title} source={source} onFailed={onFailed} />;
 }

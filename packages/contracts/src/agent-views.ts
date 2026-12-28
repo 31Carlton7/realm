@@ -118,3 +118,6 @@ export const AGENT_VIEW_VARIABLES = {
 
 /** The messages Realm sends a view, and the one a view sends Realm. */
 export const AGENT_VIEW_THEME_MESSAGE = "realm-view:theme";
+
+/** Whether views the agent writes are drawn. On unless switched off; off shows the fence as code. */
+export const AGENT_VIEWS_KEY = "ui.agentViews";

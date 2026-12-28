@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromAppView, viewNavigationAllowed } from "./app-views";
+import { ancestorUrls, fromAppView, viewNavigationAllowed } from "./app-views";
 
 const VIEW = "http://3f9a1c2b4d5e6f70.mcp-view.localhost:51234/v/tok";
 
@@ -26,5 +26,36 @@ describe("a view's frame", () => {
     expect(fromAppView("http://127.0.0.1:50000/p/tok/doc/guide.html")).toBe(false);
     expect(fromAppView("file:///Applications/Realm.app/Contents/Resources/app/out/renderer/index.html")).toBe(false);
     expect(fromAppView(undefined)).toBe(false);
+  });
+});
+
+const AGENT = "http://0123456789abcdef.agent-view.localhost:51234/v/tok";
+
+describe("a view the agent wrote (DESIGN rule 3)", () => {
+  it("never navigates, not even to itself", () => {
+    // THE MUTANT: skip this rule and a view takes its frame to any page, or to a data:/blob: document.
+    for (const target of [AGENT, `${AGENT}?x`, "https://phish.example/", "data:text/html,<p>x", "blob:null/abc", "about:blank", "http://127.0.0.1:1/"]) {
+      expect(viewNavigationAllowed(AGENT, target), target).toBe(false);
+    }
+  });
+
+  it("holds the frames inside it to a blank page", () => {
+    expect(viewNavigationAllowed("about:blank", "about:blank", [AGENT])).toBe(true);
+    for (const target of ["https://x.example/", "data:text/html,x", "blob:null/1", AGENT]) {
+      expect(viewNavigationAllowed("about:blank", target, [AGENT]), target).toBe(false);
+      expect(viewNavigationAllowed("about:blank", target, ["about:blank", AGENT]), target).toBe(false);
+    }
+  });
+
+  it("asks for nothing, whether it reports its address or its opaque origin", () => {
+    expect(fromAppView(AGENT)).toBe(true);
+    expect(fromAppView("null")).toBe(true);
+  });
+
+  it("reads a frame's parents nearest first", () => {
+    const top = { url: "file:///index.html", parent: null };
+    const view = { url: AGENT, parent: top };
+    expect(ancestorUrls({ parent: view })).toEqual([AGENT, "file:///index.html"]);
+    expect(ancestorUrls(null)).toEqual([]);
   });
 });

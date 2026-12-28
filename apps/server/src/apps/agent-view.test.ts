@@ -1,0 +1,95 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { request } from "node:http";
+import { AGENT_VIEW_CSP, AgentViewThemeSchema } from "@realm/contracts";
+import { AppViewServer } from "./server";
+import { agentViewDocument, stripReachingTags } from "./agent-view";
+
+const servers: AppViewServer[] = [];
+afterEach(async () => { for (const s of servers.splice(0)) await s.close(); });
+
+async function boot(): Promise<{ s: AppViewServer; port: number }> {
+  const s = new AppViewServer();
+  servers.push(s);
+  return { s, port: await s.listen() };
+}
+
+function get(port: number, path: string, host: string): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, headers: { host } }, (res) => {
+      let body = "";
+      res.on("data", (c) => { body += c; });
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+const directives = (csp: string) => new Map(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([name, ...v]) => [name!, v]));
+const theme = AgentViewThemeSchema.parse({ mode: "dark", variables: { "--bg": "#111", "--text": "#eee" } });
+
+describe("a view the agent wrote, as the listener serves it", () => {
+  it("is on a host of its own under the agent suffix, and nowhere else", async () => {
+    const { s, port } = await boot();
+    const { url, origin } = s.serveAgentView("<p>hi</p>");
+    expect(origin).toMatch(new RegExp(`^http://[0-9a-f]{16}\\.agent-view\\.localhost:${port}$`));
+    const u = new URL(url);
+    expect((await get(port, u.pathname, u.host)).status).toBe(200);
+    // The same token on an MCP view's host, or on Realm's loopback, is nothing.
+    expect((await get(port, u.pathname, u.host.replace(".agent-view.", ".mcp-view."))).status).toBe(404);
+    expect((await get(port, u.pathname, `127.0.0.1:${port}`)).status).toBe(404);
+    s.release(url);
+    expect((await get(port, u.pathname, u.host)).status).toBe(404);
+  });
+
+  it("carries Realm's fixed CSP as a header, and no DNS prefetching", async () => {
+    const { s, port } = await boot();
+    const { url } = s.serveAgentView("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src *\"><p>hi</p>");
+    const u = new URL(url);
+    const r = await get(port, u.pathname, u.host);
+    expect(r.headers["content-security-policy"]).toBe(AGENT_VIEW_CSP);
+    expect(r.headers["x-dns-prefetch-control"]).toBe("off");
+    expect(r.headers["referrer-policy"]).toBe("no-referrer");
+  });
+});
+
+describe("the policy itself (DESIGN rule 2)", () => {
+  const d = directives(AGENT_VIEW_CSP);
+  it("reaches nothing: no 'self', no scheme, no host, no eval", () => {
+    // THE MUTANT: add 'self' or https: anywhere and a view can call its own listener or the internet.
+    for (const [name, values] of d) {
+      for (const v of values) {
+        expect(v, `${name} ${v}`).not.toMatch(/^'self'$|^https?:|^wss?:|^\*|^blob:|'unsafe-eval'|'wasm-unsafe-eval'|\.|localhost/);
+      }
+    }
+    expect(d.get("default-src")).toEqual(["'none'"]);
+    for (const name of ["connect-src", "frame-src", "child-src", "worker-src", "object-src", "base-uri", "form-action"]) expect(d.get(name), name).toEqual(["'none'"]);
+    expect(d.get("script-src")).toEqual(["'unsafe-inline'"]);
+    expect(d.get("style-src")).toEqual(["'unsafe-inline'"]);
+    for (const name of ["img-src", "font-src", "media-src"]) expect(d.get(name), name).toEqual(["data:"]);
+    expect(d.get("sandbox")).toEqual(["allow-scripts"]);
+  });
+});
+
+describe("the page a fragment is wrapped in", () => {
+  it("starts in the theme it was given, before the fragment", () => {
+    const html = agentViewDocument("<p id=x>hi</p>", theme);
+    expect(html).toContain(`data-mode="dark"`);
+    expect(html).toContain("--bg: #111;");
+    expect(html.indexOf("--bg: #111;")).toBeLessThan(html.indexOf("<p id=x>"));
+    // Realm's own script runs first, so a fragment that never closes its <script> cannot swallow it.
+    expect(html.indexOf("realm-view:height")).toBeLessThan(html.indexOf("<p id=x>"));
+  });
+
+  it("takes out the tags that reach a host before script can stop them", () => {
+    for (const tag of ['<link rel="preconnect" href="http://127.0.0.1:9/">', '<link rel=dns-prefetch href=//x.example>', '<LINK rel="prefetch" href="/x">',
+      '<meta http-equiv="refresh" content="0;url=http://127.0.0.1:9/">', '<base href="http://127.0.0.1:9/">', '<li<link rel=preconnect href=//a>nk rel=prerender href=//b>']) {
+      expect(stripReachingTags(`<p>a</p>${tag}<p>b</p>`), tag).not.toMatch(/<\s*(link|meta|base)\b/i);
+    }
+  });
+
+  it("lets no theme value end its declaration or its style element (DESIGN rule 6)", () => {
+    const t = AgentViewThemeSchema.parse({ mode: "light", variables: { "--bg": "red;} body{background:url(http://x)}", "--text": "</style><script>1</script>", "--line": "#ccc", "not-a-var": "#000" } });
+    expect(t.variables).toEqual({ "--line": "#ccc" });
+  });
+});
