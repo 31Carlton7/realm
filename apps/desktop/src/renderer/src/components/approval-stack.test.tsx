@@ -162,6 +162,23 @@ describe("Approval popups", () => {
     await waitFor(() => expect(api.calls).toContain("respondPermission:build:r1:allow_always"));
   });
 
+  it("says a Codex command as Run a command, with the command in the well", async () => {
+    // THE MUTANT: exec_command left out of the words, so its line is whatever the request's title says.
+    await mount({ events: { build: [{ seq: 1, sessionId: "build", event: sessionEvent("permission_request", {
+      requestId: "r1", toolName: "exec_command", input: { command: "rm -rf build", cwd: "/w" }, title: "Tidy up", reason: "Tidy up", suggestions: [] }) }] } });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ });
+    expect(front.querySelector(".ap-what")).toHaveTextContent(/^Run a command$/);
+    expect(front.querySelector(".ap-well")).toHaveTextContent(/^rm -rf build$/);
+  });
+
+  it("says a Codex file change by its files, and the folder its Allow can write to in full", async () => {
+    await mount({ events: { build: [{ seq: 1, sessionId: "build", event: sessionEvent("permission_request", {
+      requestId: "r1", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", reason: "Apply 1 edit", writeRoot: "/repo", suggestions: [] }) }] } });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Edit a\.ts/ });
+    expect(front.querySelector(".ap-what")).toHaveTextContent(/^Edit a\.ts$/);
+    expect(front.querySelector(".ap-writes")).toHaveTextContent(/^Can write anywhere in \/repo for this session$/);
+  });
+
   it("opens Allow always's scope line on the narrowest scope, and sends the one picked", async () => {
     // THE MUTANTS: Allow always answering at once with no scope, or the line opening on a wider scope
     // than the command asked about.

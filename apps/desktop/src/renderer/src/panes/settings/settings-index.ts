@@ -113,6 +113,7 @@ export const NO_FACTS: SettingsFacts = { phonesPaired: false };
 export const SETTINGS_INDEX: readonly SettingEntry[] = [
   // General
   { id: "submit-key", tab: "general", section: "Sessions", label: "Send message with", terms: "enter return submit keyboard" },
+  { id: "home", tab: "general", section: "Sessions", label: "Start screen", terms: "home start landing waiting greeting ask box needs ok working ready" },
   { id: "prompter-layout", tab: "general", section: "Sessions", label: "Prompter layout", terms: "prompter composer one row classic model access computer context" },
   { id: "mid-turn", tab: "general", section: "Sessions", label: "A message typed while a turn is running", terms: "queue steer interrupt" },
   { id: "default-permission", tab: "general", section: "Sessions", label: "New sessions start in", terms: "permission mode default full access accept edits ask bypass" },

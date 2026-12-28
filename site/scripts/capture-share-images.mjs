@@ -1,44 +1,34 @@
 /**
- * Photograph the site's share images from a running production server.
+ * Photograph the site's earlier share image from a running production server.
  *
  *   pnpm build && pnpm start -p 3111      # a production server: the dev server draws its badge into the shot
  *   node scripts/capture-share-images.mjs # or: pnpm capture:share, with REALM_SITE_URL to point elsewhere
  *
- * REALM_SHARE_ONLY=card takes the card alone and leaves the skies as they are.
- *
  * Writes:
  *   scripts/landing-card/opengraph-image.png, twitter-image.png and the alt text beside each: /share at
  *     1200 × 630, the landing page's hero at a card's size. It was the og:image and twitter:image of every
- *     page without a card of its own until the Doorway card took its place (scripts/share-cards.mjs),
- *     and is kept here, out of app/, so Next no longer serves it.
- *   public/og/sky-<name>.jpg: /share/sky/<name>, for each sky lib/og/layout.ts names, the backgrounds
- *     the changelog's cards (lib/og/card.tsx) are drawn over at build. Run `next build` again after.
+ *     page without a card of its own until scripts/home-card.mjs drew one in its
+ *     place, and is kept here, out of app/, so Next no longer serves it.
  *
- * Headless Chrome rather than Playwright, because the skies' field is WebGPU and the hero's sky is
- * WebGL2, and Chrome is what renders them here, driven over the DevTools protocol so one browser takes
- * every picture. Each is a still frame (reduced motion), the same every run; a page whose field or sky
- * did not draw is refused rather than photographed as its CSS fallback. A port that already answers is
- * refused too: a leftover browser there would be photographed instead of this one.
+ * Headless Chrome rather than Playwright, because the hero's sky is WebGL2, and Chrome is what renders it
+ * here, driven over the DevTools protocol. It is a still frame (reduced motion), the same every run; a
+ * page whose sky did not draw is refused rather than photographed as its CSS fallback. A port that
+ * already answers is refused too: a leftover browser there would be photographed instead of this one.
  */
 import { spawn } from "node:child_process"
 import fs from "node:fs"
-import { createRequire } from "node:module"
 import os from "node:os"
 import path from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 
-import { CARD, SKIES, skyFile } from "../lib/og/layout.ts"
+import { CARD } from "../lib/og/layout.ts"
 
 const siteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const base = (process.env.REALM_SITE_URL ?? "http://localhost:3111").replace(/\/$/, "")
 const chrome = process.env.REALM_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 const port = Number(process.env.REALM_CHROME_PORT ?? 9333)
 if (!fs.existsSync(chrome)) throw new Error(`No Chrome at ${chrome}; point REALM_CHROME at a Chromium binary`)
-
-// sharp is Next's own image encoder; the site does not depend on it directly, so it is found through Next.
-const fromSite = createRequire(path.join(siteRoot, "package.json"))
-const sharp = createRequire(fs.realpathSync(fromSite.resolve("next/package.json")))("sharp")
 
 const ALT = fs.readFileSync(path.join(siteRoot, "scripts/share-image.alt.txt"), "utf8").trim()
 
@@ -104,8 +94,6 @@ async function connect() {
   return { send, evaluate, events, close: () => socket.close() }
 }
 
-/** The skies are drawn by the changelog's WebGPU field, which marks the page once it has started. */
-const FIELD = { ready: "document.documentElement.dataset.field ?? null", settle: 1600 }
 /** The card is drawn over the hero's sky (Sky), which marks its canvas once it has drawn. */
 const SKY = {
   ready: `document.querySelector("canvas[data-ready]") ? "on" : null`,
@@ -143,13 +131,6 @@ try {
     fs.writeFileSync(path.join(siteRoot, "scripts/landing-card", `${name}.alt.txt`), ALT)
   }
   console.log(`wrote scripts/landing-card/opengraph-image.png and twitter-image.png (${CARD.width}×${CARD.height}) from ${base}/share`)
-
-  for (const name of process.env.REALM_SHARE_ONLY === "card" ? [] : Object.keys(SKIES)) {
-    const sky = await photograph(page, `${base}/share/sky/${name}`, FIELD)
-    fs.mkdirSync(path.join(siteRoot, "public/og"), { recursive: true })
-    await sharp(sky).jpeg({ quality: 92, chromaSubsampling: "4:4:4", mozjpeg: true }).toFile(path.join(siteRoot, "public/og", skyFile(name)))
-    console.log(`wrote public/og/${skyFile(name)} from ${base}/share/sky/${name}`)
-  }
 } finally {
   page?.close()
   browser.kill("SIGKILL")

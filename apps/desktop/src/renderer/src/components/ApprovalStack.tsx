@@ -1,4 +1,4 @@
-import { commandPrefix, type AlwaysScope, type Asker } from "@realm/contracts";
+import { commandPrefix, writeAccessLine, type AlwaysScope, type Asker } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -416,6 +416,7 @@ function FrontCard({ approval, space, now, count, move, leaving = false, chosen,
         <Head approval={approval} space={space} now={now} count={count} />
         <div className="ap-what">{approval.what}</div>
         {approval.detail && <div className="ap-well" data-selectable="">{approval.detail}</div>}
+        {approval.kind === "permission" && approval.permission.writeRoot && <div className="ap-writes">{writeAccessLine(approval.permission.writeRoot)}</div>}
         {scope && (
           <div className="ap-scope">
             {/* "in this session", where the mockup says the space: Claude keeps these rules for the

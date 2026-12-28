@@ -1,5 +1,5 @@
 import {
-  appendDelta, bareToolName, goalTurnLabel, hostMark, moveFailedSentence, normalizeHandle, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords,
+  appendDelta, bareToolName, goalTurnLabel, hostMark, moveFailedSentence, normalizeHandle, permissionCommand, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords, writeAccessLine,
   type AskCard, type AskQuestion, type Host, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
 } from "@realm/contracts";
 import { givenAttachmentName } from "@realm/contracts/src/temp-attachments";
@@ -56,6 +56,28 @@ export function summarize(name: string, input: Record<string, unknown>): string 
   }
   for (const v of Object.values(input)) { const s = str(v); if (s) return line(s); }
   return name;
+}
+
+/** The longest command or path a request row carries whole; past it the phone only opens the chat. */
+const COMMAND_LIMIT = 300;
+/** A line break, or any character that could hide or reorder what the row shows. */
+const HIDDEN = /[\u0000-\u001f\u007f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]/;
+
+/**
+ * The whole of what allowing a permission runs, for a phone to show over Go ahead: a shell command, or
+ * the file a write or read touches, only when it is one short line the row can show in full. Anything
+ * else is left out, and the phone then only opens the chat, since `summary` keeps just a first line.
+ */
+export function wholeCommand(name: string, input: Record<string, unknown>): string | undefined {
+  let value: unknown;
+  switch (name) {
+    case "Bash": case "exec_command": value = input.command; break;
+    case "Read": case "Write": case "Edit": case "MultiEdit": case "NotebookEdit": value = input.file_path ?? input.notebook_path ?? input.path; break;
+    default: return undefined;
+  }
+  if (typeof value !== "string") return undefined;
+  const command = value.trim();
+  return command !== "" && command.length <= COMMAND_LIMIT && !HIDDEN.test(command) ? command : undefined;
 }
 
 type RequestRow = Extract<Row, { kind: "request" }>;
@@ -230,9 +252,18 @@ export class SessionProjector {
         const asked = questionOf(ev.payload);
         const card = asked && asked.refused === undefined ? asked : null;
         const { input } = ev.payload;
+        // A command is read whole before it is allowed, as a plan is.
+        const whole = permissionCommand(ev.payload);
+        const summary = whole ? clip(whole, PLAN_LIMIT)
+          : ev.payload.writeRoot ? writeAccessLine(ev.payload.writeRoot) : summarize(ev.payload.toolName, input);
+        // Today's Go ahead shows only this, so it is withheld when allowing also grants a folder, or the
+        // command the summary shows is not the one this reads.
+        const short = wholeCommand(ev.payload.toolName, input);
+        const command = ev.payload.writeRoot || (whole && short !== whole.trim()) ? undefined : short;
         return put({
           key: `r:${ev.payload.requestId}`, seq, kind: "request", requestId: ev.payload.requestId, tool: ev.payload.toolName, title: ev.payload.title,
-          summary: summarize(ev.payload.toolName, input), state: "pending", questions: card ? card.questions.map(questionRow) : null,
+          summary, state: "pending", questions: card ? card.questions.map(questionRow) : null,
+          ...(command !== undefined ? { command } : {}),
           ...(card ? { asker: askerOf(card), ...(card.message ? { message: card.message } : {}) } : {}),
           ...(ev.payload.toolName === "ExitPlanMode" ? { plan: {
             text: typeof input.plan === "string" ? clip(input.plan, PLAN_LIMIT) : this.lastPlan?.text ?? null,

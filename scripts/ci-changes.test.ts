@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
-import { touchesDesktop } from "./ci-changes.mjs";
+import { touchesDesktop, touchesSiteScripts } from "./ci-changes.mjs";
 
 describe("touchesDesktop", () => {
   it("skips a pull request that only changes the website, the docs or the repo's prose", () => {
@@ -47,6 +47,14 @@ describe("touchesDesktop", () => {
   });
 });
 
+describe("touchesSiteScripts", () => {
+  it("is true for a script under site/scripts and false for the rest of the site", () => {
+    expect(touchesSiteScripts(["site/scripts/capture-landing.mjs"])).toBe(true);
+    expect(touchesSiteScripts(["site/scripts/landing-app/page.mjs"])).toBe(true);
+    expect(touchesSiteScripts(["site/app/page.tsx", "site/scripts/og-fonts.py", "site/postcss.config.mjs"])).toBe(false);
+  });
+});
+
 describe("the script", () => {
   const script = join(dirname(fileURLToPath(import.meta.url)), "ci-changes.mjs");
   const git = (cwd: string, ...args: string[]) =>
@@ -84,16 +92,21 @@ describe("the script", () => {
   it("judges the pull request by its own changes, not by what main changed since it branched", () => {
     // The mutant: a two-dot diff, BASE..HEAD, which also counts main's own commits as the pull request's.
     const { root, base, head } = repo(["docs/platforms.md"], ["apps/desktop/src/b.ts"]);
-    expect(run({ BASE: base, HEAD: head }, root)).toBe("desktop=false\n");
+    expect(run({ BASE: base, HEAD: head }, root)).toBe("desktop=false\nsiteScripts=false\n");
   });
 
   it("runs the pipeline for a pull request that changes code", () => {
     const { root, base, head } = repo(["docs/platforms.md", "apps/desktop/src/b.ts"], ["README.md"]);
-    expect(run({ BASE: base, HEAD: head }, root)).toBe("desktop=true\n");
+    expect(run({ BASE: base, HEAD: head }, root)).toBe("desktop=true\nsiteScripts=false\n");
   });
 
   it("runs everything when there is no base, as on a push to main or a run by hand", () => {
     const { root } = repo(["docs/platforms.md"], ["README.md"]);
-    expect(run({ BASE: "" }, root)).toBe("desktop=true\n");
+    expect(run({ BASE: "" }, root)).toBe("desktop=true\nsiteScripts=false\n");
+  });
+
+  it("flags a pull request that changes a site capture script", () => {
+    const { root, base, head } = repo(["site/scripts/capture-product.mjs"], ["README.md"]);
+    expect(run({ BASE: base, HEAD: head }, root)).toBe("desktop=false\nsiteScripts=true\n");
   });
 });

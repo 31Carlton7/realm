@@ -35,27 +35,30 @@ export default page({
     h2("Choose your agent"),
     figure(
       { crop: "onboarding-agents" },
-      "The first step of Realm's first run, titled Choose your agent. Two cards, Claude (Claude Code, by Anthropic) and Codex (ChatGPT's coding agent, by OpenAI), each marked Signed in, with Claude selected. Under them, a fold reading 11 more agents.",
+      "The agent step of Realm's first run, titled Choose your agent, with the line Use an account you already have. Two cards, Claude Code by Anthropic and Codex by OpenAI, each marked Signed in, with Claude Code selected. Under them, a fold reading More agents, then Back, Skip and Continue.",
       "The agent step, with Claude and Codex both signed in.",
     ),
     p(
-      "Realm opens on one page, **Welcome to Realm**. Its first step, **Choose your agent**, has a card for Claude and one for Codex, and each card does whatever its state needs, in place:",
+      "Realm opens on **Welcome to Realm**, with the setup steps listed down the side: Welcome, Agent, Space, Appearance, Extras and Ready. **Get started** goes on to **Choose your agent**, which has a card for Claude and one for Codex, and each card does whatever its state needs, in place:",
     ),
     ul(
       "**Install Codex** when Codex isn't installed yet. Claude needs no install: Realm carries the copy its sessions run.",
-      "**Sign in with Claude** or **Sign in with ChatGPT** when it's installed but signed out. Your browser opens the provider's sign-in page. If that page shows you a code, paste it into the field on the card and press **Continue**.",
+      "**Connect** when it's installed but signed out. Your browser opens the provider's sign-in page. If that page shows you a code, paste it into the field on the card and press **Continue**.",
       "**Signed in** or **Ready** once it can run. Pick the card you want your first session to use.",
     ),
     p(
-      "Eleven more agents are folded under **11 more agents**: Cursor, Gemini, OpenCode, GitHub Copilot, goose, Qwen Code, Grok, fx, DeepSeek, OpenHands and Hermes. Each of them installs and signs in from its first session, or from **Settings ▸ Engines**.",
+      "Twelve more agents are folded under **More agents**: Cursor, Antigravity, Gemini, OpenCode, GitHub Copilot, goose, Qwen Code, Grok, fx, DeepSeek, OpenHands and Hermes. Each of them installs and signs in from its first session, or from **Settings ▸ Engines**.",
     ),
 
-    h2("Name your first space"),
-    p("The second step, **Name your space**, makes your first space. A space keeps one project's sessions, files and memory together."),
+    h2("Set up your first space"),
+    p("The next step, **Set up your space**, makes your first space. A space keeps one project's sessions, files and memory together."),
     steps(
-      "Type a **Name**. The tile beside it and the swatches under it set the space's icon and colour.",
-      "Under **Folder**, press **Choose folder…** or drop a repository onto it. The folder is optional: without one, the page shows the folder Realm will make for the space under `~/Realm`, and sessions run there.",
-      "Press **Start**, or [[↩]].",
+      "Under **Project folder**, press **Choose…** or drop a repository onto it. The folder is optional: it reads **Use a new Realm folder** until you pick one, and Realm then makes a folder for the space on your Mac, where its sessions run.",
+      "Under **Space name**, type a name, or keep the one it suggests: the folder's name, or Home. The tile beside it sets the space's icon, and the swatches under it its colour.",
+      "Press **Continue**, or [[↩]].",
+    ),
+    p(
+      "Two more steps follow, and you can skip either. **Appearance** picks System, Light or Dark. **Extras** offers to pair an iPhone and to import past sessions from Claude Code, Codex or Cursor; both are in Settings later too. **Continue** on Extras makes the space.",
     ),
     p(
       "Realm opens the space on a new session with the keyboard in the prompter, so the next thing to do is type. [Spaces and worktrees](/docs/spaces-and-worktrees) covers adding more spaces, and [Sessions and the prompter](/docs/sessions) covers what you can do from that box.",
@@ -84,6 +87,7 @@ export default page({
       ["Claude", "`claude auth login`"],
       ["Codex", "`codex login`"],
       ["Cursor", "`cursor-agent login`"],
+      ["Antigravity", "`agy`"],
       ["Gemini", "An API key, Vertex or a gateway, set up in Gemini's own configuration"],
       ["OpenCode", "`opencode auth login`"],
       ["GitHub Copilot", "`copilot login`"],

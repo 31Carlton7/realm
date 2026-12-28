@@ -32,7 +32,7 @@ export default page({
     h2("Answering a request"),
     figure(
       { crop: "permission-card" },
-      "A permission card titled Allow Bash? with a Waiting tag. It shows the command pnpm vitest run settings, a Raw input disclosure, and three numbered options: Allow, Allow always and Deny. At the foot, Navigate, Select and a Submit button.",
+      "A permission card headed Claude asks, titled Allow Bash?. It shows the command pnpm vitest run settings with what it is for, Run the settings tests, a Raw input disclosure, and three numbered options: Allow, Allow always and Deny. At the foot, Navigate, Select, esc to deny and a Submit button.",
       "A request to run a command, waiting in its session.",
     ),
     p(
@@ -87,12 +87,12 @@ export default page({
 
     h2("The sandbox"),
     figure(
-      { part: "sandbox" },
-      "A space's Sandbox page. Under Posture, three options: Workspace write, Read only, and No sandbox, which is selected. Each has a sentence saying what agents and terminals may write.",
+      { crop: "sandbox" },
+      "The Sandbox section of a space's Environment tab. A note on what Seatbelt does, then three options: Workspace write, Read only, and No sandbox, which is selected. Each says what agents and terminals may write.",
       "A space's three sandbox postures, on No sandbox, the default.",
     ),
     p(
-      "A space can run its agents and terminals inside a macOS Seatbelt policy, set on the space page's **Sandbox** tab. Seatbelt isn't a container: it limits which files a process can read and write, but the process still shares your Mac. If Realm can't apply the policy, the session refuses to start rather than starting unprotected.",
+      "A space can run its agents and terminals inside a macOS Seatbelt policy, set in the **Sandbox** section of the space page's **Environment** tab. Seatbelt isn't a container: it limits which files a process can read and write, but the process still shares your Mac. If Realm can't apply the policy, the session refuses to start rather than starting unprotected.",
     ),
     table(
       ["Posture", "What agents and terminals may do"],

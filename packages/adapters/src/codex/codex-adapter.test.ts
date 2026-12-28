@@ -485,19 +485,37 @@ describe("CodexAdapter", () => {
     await handle.dispose();
   });
 
-  it("bridges a fileChange approval as apply_patch with the itemId and grantRoot", async () => {
+  it("bridges a fileChange approval as apply_patch, titled by the file it changes, naming the folder it can write to", async () => {
     const { handle, evs } = await booted();
     await handle.send({ text: "PATCH", attachments: [] });
     await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
     const req = of(evs, "permission_request")[0]!.payload;
     expect(req.toolName).toBe("apply_patch");
     expect(req.input).toEqual({ itemId: of(evs, "tool_call")[0]!.payload.toolUseId, grantRoot: "/repo" });
-    expect(req.title).toBe("Apply 1 edit to a.ts");
+    expect(req.title).toBe("Edit a.ts");
+    expect(req.reason).toBe("Apply 1 edit to a.ts");
+    expect(req.writeRoot).toBe("/repo");
     expect(req.suggestions).toEqual(["accept", "acceptForSession", "decline", "cancel"]);
 
     handle.respondPermission(req.requestId, "allow");
     await waitFor(() => expect(of(evs, "tool_result")).toHaveLength(1));
     expect(of(evs, "tool_result")[0]!.payload).toMatchObject({ content: "edit /repo/src/a.ts\n@@\n-old\n+new", isError: false });
+    await handle.dispose();
+  });
+
+  it("titles a fileChange approval by the patch as last revised", async () => {
+    const { handle, evs } = await booted();
+    await handle.send({ text: "PATCH MOVED", attachments: [] });
+    await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
+    expect(of(evs, "permission_request")[0]!.payload.title).toBe("Move a.ts to b.ts");
+    await handle.dispose();
+  });
+
+  it("forgets a file change's files once its item ends", async () => {
+    const { handle, evs } = await booted();
+    await handle.send({ text: "PATCH LATE", attachments: [] });
+    await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
+    expect(of(evs, "permission_request")[0]!.payload.title).toBe("Apply these edits?");
     await handle.dispose();
   });
 
@@ -520,6 +538,17 @@ describe("CodexAdapter", () => {
     expect(of(evs, "tool_result")[0]!.payload).toMatchObject({ content: "hi\n", isError: false });
     expect(statuses(evs)).toContain("waiting_permission");
     expect(statuses(evs).at(-1)).toBe("idle");
+    await handle.dispose();
+  });
+
+  it("titles a command approval with the command, and keeps Codex's reason beside it", async () => {
+    const { handle, evs } = await booted();
+    await handle.send({ text: "APPROVE", attachments: [] });
+    await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
+    const req = of(evs, "permission_request")[0]!.payload;
+    expect(req.title).toBe("/bin/zsh -lc 'echo hi'");
+    expect(req.input).toEqual({ command: "/bin/zsh -lc 'echo hi'", cwd: process.cwd() });
+    expect(req.reason).toBe("fake approval");
     await handle.dispose();
   });
 

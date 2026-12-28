@@ -70,6 +70,7 @@ struct SettingsView: View {
     @AppStorage(ListOptions.Key.needsYouFirst) private var needsYouFirst = ListOptions().needsYouFirst
     @AppStorage(WorkActivities.enabledKey) private var showOnLockScreen = true
     @AppStorage(ThemeStore.classicKey) private var classicLook = false
+    @AppStorage(ThemeStore.classicHomeKey) private var classicHome = false
 
     var body: some View {
         Form {
@@ -172,6 +173,13 @@ struct SettingsView: View {
                 }
                 .tint(Theme.accent)
                 .settingsRow()
+                if !classicLook {
+                    Toggle(isOn: $classicHome) {
+                        Label("Classic Home", hugeicon: "list")
+                    }
+                    .tint(Theme.accent)
+                    .settingsRow()
+                }
             } header: {
                 Text("Preferences").foregroundStyle(Theme.secondary)
             } footer: {

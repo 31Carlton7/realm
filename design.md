@@ -779,6 +779,10 @@ and the prompter (`--shadow-frame` and `--shadow-raised`); a popover
   corner, and it is the same line over every full view, the image viewer included, which used to
   paint its head across it. `frame-lift.test.ts` holds the frame to its own value in both faces and
   the prompter to its own, and `frame-edge-live.mjs` measures the line on the screen.
+  Every point of the window is somebody's ground: a box that keeps room for the rim grounds that room
+  itself rather than trusting whatever stands beside it to reach over. The frame's last point on the
+  right showed the window's material beside the floating panel for that reason (12-26), and
+  `frame-edge-live.mjs` reads the last painted column against a ground no theme has.
   What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
@@ -1770,7 +1774,12 @@ state change.
 - Home is the way back to the work, not a page: it puts away whatever page is up and lands on the
   session that was in front, in its space — or on a fresh prompter when nothing was, as closing the
   last pane does. A control that only ever returns is not a toggle, so it is never lit and carries no
-  count.
+  count. The fresh prompter is the home itself: the ask box first, then what needs your OK, what is
+  working and what finished unread, across the profile's spaces, each row in the words a person would
+  use ("wants to run a command", "finished at 9:12") and opening its session, where the engineering
+  detail stays. Someone who never opens the sidebar still finds what waits on them at the place they
+  start; a group with nothing in it is not drawn, so a quiet day is the plain landing. A row that
+  offers Allow names the command or file it would let happen, never the agent's own reason for asking.
 - The sidebar answers where the user is and what else is available. Keep primary destinations,
   spaces, open items, and contextual actions visually separate.
 - Closing the sidebar closes whatever its column holds, a page's own sections included, and the

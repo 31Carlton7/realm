@@ -147,6 +147,28 @@ struct RequestCard: View {
     }
 }
 
+/// A permission's command, or the folder it can write to, whole as it would run: past `maxHeight` it
+/// scrolls rather than being cut.
+private struct WholeSummary: View {
+    let text: String
+    let color: Color
+    let maxHeight: CGFloat
+
+    var body: some View {
+        ScrollView {
+            Text(text)
+                .mono(.footnote)
+                .foregroundStyle(color)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: maxHeight)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// What a request is about: the command or file a permission is for, a plan's steps and text, the
 /// questions and what the asker said they are for.
 private struct RequestSubject: View {
@@ -162,12 +184,7 @@ private struct RequestSubject: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Theme.secondary)
                     }
-                    Text(request.summary)
-                        .mono(.footnote)
-                        .foregroundStyle(Theme.label)
-                        .lineLimit(6)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    WholeSummary(text: request.summary, color: Theme.label, maxHeight: 240)
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -290,11 +307,7 @@ struct WaitingDock: View {
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
             if case .permission = request.kind, !request.summary.isEmpty, request.summary != request.tool {
-                Text(request.summary)
-                    .mono(.footnote)
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    .fixedSize(horizontal: false, vertical: true)
+                WholeSummary(text: request.summary, color: Theme.secondary, maxHeight: 160)
             }
             if let answer = pending.answer {
                 held(answer)

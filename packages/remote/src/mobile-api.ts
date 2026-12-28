@@ -297,6 +297,9 @@ export const RowSchema = z.discriminatedUnion("kind", [
   z.object({
     ...rowBase, kind: z.literal("request"), requestId: z.string(), tool: z.string(), title: z.string(), summary: z.string(),
     state: z.enum(["pending", "allowed", "denied"]), questions: z.array(QuestionSchema).nullable(),
+    /** On a permission: the whole command or path allowing it runs, sent only when it is one line of at
+     *  most 300 characters. A phone allows from a row only under this, never under `summary`. */
+    command: z.string().optional(),
     /** Who asks a question: the agent, or an MCP server by the name the person gave it. */
     asker: z.string().optional(),
     /** What the asker said the questions are for. */

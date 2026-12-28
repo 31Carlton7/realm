@@ -163,7 +163,7 @@
 .item-row, .item-close, .item-shelf, .item-disclose, .item-act, .icon-btn, .btn, .sp-btn, .btn-quiet, .fc-more, .fc, .ghost-chip, .tool-row, .tool-group-row, .tool-copy, .msg-action,
 .delegation-row, .delegation-item, .rail-btn, .panel-crumb,
 .space-card, .palette-opt, .permission-option, .menu [role^="menuitem"],
-.question-option, .question-skip {
+.question-option, .question-skip, .home-row, .home-row-answer, .home-more {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
 /* Press (§6): the fill goes down the instant the button does, and nothing changes size.

@@ -16,6 +16,8 @@ describe("the iPhone's chrome", () => {
       "Views/GlassSearchBar.swift",
       "Views/HomeChips.swift",
       "Views/HomeWork.swift",
+      // New chat floats over the tab bar as a glass circle: chrome, as the tab bar it sits above.
+      "Views/MainTabs.swift",
     ]);
   });
 
@@ -29,9 +31,9 @@ describe("the iPhone's chrome", () => {
     expect(filter).not.toMatch(/\.(confirmationDialog|alert|actionSheet)\(/);
   });
 
-  it("hides glass under toolbars outside Settings", () => {
+  it("hides glass under toolbars outside Settings and Today", () => {
     const counts = sources.map(({ path, text: source }) => {
-      const text = path === "Views/SettingsView.swift" ? source.replace(/\.sharedBackgroundVisibility\(\.visible\)/, ".sharedBackgroundVisibility(.hidden)") : source;
+      const text = ["Views/SettingsView.swift", "Views/MainTabs.swift"].includes(path) ? source.replace(/\.sharedBackgroundVisibility\(\.visible\)/, ".sharedBackgroundVisibility(.hidden)") : source;
       const items = [...text.matchAll(/^\s*ToolbarItem(?:Group)?\((.*)$/gm)].filter((m) => !m[1]!.includes(".principal")).length;
       const hidden = text.match(/\.sharedBackgroundVisibility\(\.hidden\)/g)?.length ?? 0;
       return { path, items, hidden };

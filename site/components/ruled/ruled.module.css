@@ -341,9 +341,6 @@
 .close p { text-wrap: balance; font-size: 15px; line-height: 22px; margin-top: 14px; }
 .close h2 { margin-bottom: 26px; }
 .foot > footer > div { width: auto; padding-inline: var(--inset); padding-block: 30px; }
-.others { padding: 22px 0; text-align: center; text-wrap: balance; font-size: 14px; line-height: 20px; color: var(--ink-2); }
-.others a { white-space: nowrap; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.others a:hover { color: var(--ink); }
 #product, #download { scroll-margin-top: 63px; }
 
 @media (max-width: 1100px) {
@@ -402,7 +399,6 @@
   .versus tbody td::before { content: "Realm"; display: block; font-size: 13px; line-height: 20px; color: var(--ink-3); }
   .versus tbody td:last-child::before { content: "Terminal"; }
   .close { min-height: 400px; }
-  .others { padding-inline: 16px; }
   .wayOn { grid-template-columns: minmax(0, 1fr); }
   .wayOn a { padding-block: 20px 22px; }
   .wayOn a[data-end] { grid-column: 1; border-left: 0; text-align: left; }

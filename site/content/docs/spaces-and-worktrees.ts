@@ -28,14 +28,14 @@ export default page({
     h2("Make a space"),
     figure(
       { crop: "new-space-sheet" },
-      "The New space sheet. Name: Garden journal, with a leaf icon and a row of colour swatches. Folder (optional) with Choose folder… and or drop a repo here, and the line Without one, sessions run in ~/Realm/personal/garden-journal. Profile: Personal. Memory, with Write…. At the foot, Opens on a new Claude session, Cancel and Create.",
+      "The New space sheet. An icon tile beside the name, Garden journal. Drop a folder or choose one, with Choose…, and under it the folder sessions run in without one, ~/Realm/personal/garden-journal. More options, open: Profile, Personal, and Memory with Write memory…. At the foot, Cancel and Create.",
       "The New space sheet, with no folder chosen yet.",
     ),
     steps(
       "Press **+** under the space tiles on the rail, or choose **New space…** in the palette.",
-      "Give it a **Name**, and an icon and colour if you like.",
-      "Under **Folder**, press **Choose folder…** or drop a repository onto it. Leave it empty and sessions run in the folder the sheet names.",
-      "Pick the **Profile** it belongs to. **Memory ▸ Write…** lets you give it standing instructions straight away, such as \"Use pnpm. Never push to main.\"",
+      "Give it a **Name**. The tile beside the name sets its icon and colour, if you like.",
+      "Press **Choose…**, or drop a folder or repository on the row beside it. Leave it empty and sessions run in the folder the sheet names.",
+      "Under **More options**, pick the **Profile** it belongs to. **Write memory…** lets you give it standing instructions straight away, such as \"Use pnpm. Never push to main.\"",
       "Press **Create**. The space opens on a new session, ready to type in.",
     ),
 

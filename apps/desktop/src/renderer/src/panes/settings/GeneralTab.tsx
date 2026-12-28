@@ -4,7 +4,7 @@ import { TERMINAL_COLOR_SCHEMES, TERMINALS_COLORS_COPY, AGENT_META, AGENT_SUPPOR
 import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
 import { useBypassConfirm } from "../session/Composer";
-import { useApp, type PrompterLayout, type SubmitKey } from "../../state/store";
+import { useApp, type HomeChoice, type PrompterLayout, type SubmitKey } from "../../state/store";
 import { Signature } from "./Signature";
 import { capabilities } from "../../platform";
 
@@ -90,6 +90,11 @@ const PROMPTER_LAYOUT_CHOICES: { pref: PrompterLayout; label: string }[] = [
   { pref: "one-row", label: "One row" },
   { pref: "one-row-below", label: "One row, under" },
 ];
+/** What's waiting is the 4.0 start screen; Just the ask box is the landing before it. */
+const HOME_CHOICE_LABELS: { pref: HomeChoice; label: string }[] = [
+  { pref: "plain", label: "What's waiting" },
+  { pref: "greeting", label: "Just the ask box" },
+];
 const SUBMIT_KEY_CHOICES: { pref: SubmitKey; label: string }[] = [
   { pref: "enter", label: "Enter" }, { pref: "cmdEnter", label: "⌘/Ctrl+Enter" },
 ];
@@ -108,6 +113,8 @@ const MID_TURN_CHOICES: { mode: MidTurnMode; label: string }[] = [
 export function GeneralTab() {
   const submitKey = useApp((s) => s.submitKey);
   const setSubmitKey = useApp((s) => s.setSubmitKey);
+  const home = useApp((s) => s.home);
+  const setHome = useApp((s) => s.setHome);
   const prompterLayout = useApp((s) => s.prompterLayout);
   const setPrompterLayout = useApp((s) => s.setPrompterLayout);
   const prefs = useApp((s) => s.settingsPrefs);
@@ -157,6 +164,19 @@ export function GeneralTab() {
               <label key={k.pref} className="settings-tab" data-selected={submitKey === k.pref || undefined}>
                 <input type="radio" name="settings-submit-key" value={k.pref} checked={submitKey === k.pref}
                   onChange={() => run(() => setSubmitKey(k.pref))} />
+                {k.label}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <div className="settings-row" data-setting="home"
+          title="What's waiting lists, under the ask box, what needs your OK, what is working and what finished since you looked, from every space. Just the ask box keeps the greeting and the ask box alone.">
+          <div className="settings-row-main"><span className="settings-row-name">Start screen</span></div>
+          <fieldset className="settings-tabs" aria-label="Start screen">
+            {HOME_CHOICE_LABELS.map((k) => (
+              <label key={k.pref} className="settings-tab" data-selected={home === k.pref || undefined}>
+                <input type="radio" name="settings-home" value={k.pref} checked={home === k.pref}
+                  onChange={() => run(() => setHome(k.pref))} />
                 {k.label}
               </label>
             ))}

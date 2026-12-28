@@ -32,6 +32,14 @@ const next = () => fireEvent.click(screen.getByRole("button", { name: "Continue"
 const toSpace = () => { setUpMyself(); next(); };
 const toExtras = () => { toSpace(); next(); next(); };
 const finishFromSpace = () => { next(); next(); next(); };
+/* The steps the sidebar draws a tick for: any row whose glyph is the tick Welcome shows once passed.
+   Call it from Agent on, when Welcome has been passed. */
+const tickedSteps = () => {
+  const rows = within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem");
+  const glyph = (row: HTMLElement) => row.querySelector("svg")?.innerHTML;
+  const tick = glyph(rows[0]!);
+  return rows.filter((row) => glyph(row) === tick).map((row) => row.textContent);
+};
 const setupStep = () => within(screen.getByRole("list", { name: "Setup progress" }))
   .getAllByRole("listitem").find((row) => row.getAttribute("aria-current") === "step");
 
@@ -308,6 +316,31 @@ describe("first-run onboarding", () => {
     expect(store.getState().drafts[id]).toBe(buttons[2]!.textContent);
     expect(buttons[2]).toHaveAttribute("aria-pressed", "true");
     expect(api.calls.some((call) => call.startsWith("sendMessage:"))).toBe(false);
+  });
+
+  it("ticks only the setup steps already passed, and never Ready before it is reached", async () => {
+    /* THE mutant: Ready drawn with a tick of its own, so it reads as done from the first step. */
+    const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
+    const store = createAppStore(api); await store.getState().boot();
+    render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
+    getStarted();
+    expect(setupStep()).toHaveTextContent("Agent");
+    expect(tickedSteps()).toEqual(["Welcome"]);
+    next();
+    expect(setupStep()).toHaveTextContent("Space");
+    expect(tickedSteps()).toEqual(["Welcome", "Agent"]);
+  });
+
+  it("Set up myself ticks only the steps already passed, Ready last", async () => {
+    const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
+    const store = createAppStore(api); await store.getState().boot();
+    render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
+    setUpMyself();
+    next();
+    expect(tickedSteps()).toEqual(["Welcome", "Agent"]);
+    next();
+    expect(setupStep()).toHaveTextContent("Appearance");
+    expect(tickedSteps()).toEqual(["Welcome", "Agent", "Space"]);
   });
 
   it("gives Settings its rail when it is opened from Ready, and Ready back when it is put away", async () => {
