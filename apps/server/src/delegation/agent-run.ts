@@ -403,7 +403,6 @@ export class AgentRunService {
   /** What one more sub-agent of `parentId`, on `kind`, adds to — see `Strain`. */
   strain(parentId: string, kind: AgentKind): Strain {
     const base = {
-      running: this.d.engine.running(parentId).length,
       treeRunning: this.openUnder(this.rootOf(parentId)),
       depth: this.depthOf(parentId) + 1,
       memory: this.d.strain?.memory() ?? "unknown",

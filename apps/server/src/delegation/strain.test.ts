@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlanLimits } from "@realm/contracts";
 import { planStrain, strainWords } from "./strain";
 
-const calm = { running: 1, treeRunning: 1, depth: 1, memory: "normal" as const, plan: null };
+const calm = { treeRunning: 1, depth: 1, memory: "normal" as const, plan: null };
 
 describe("strainWords — a warning, never a refusal", () => {
   it("says nothing when nothing is strained", () => {
