@@ -6,6 +6,7 @@ import { AskAnswersSchema, AskCardSchema } from "./ui-ask";
 import { AppViewRefSchema } from "./mcp-apps";
 import { MoveConversationSchema, MovePlaceSchema, MoveStepSchema } from "./session-move";
 import { IdSchema } from "./ids";
+import { AgentViewSenderSchema } from "./agent-views";
 import { DelegationGroupSchema } from "./delegation";
 
 export const RUN_LABEL_POOL_VERSION = 2;
@@ -64,6 +65,9 @@ const P = {
     /** Said aloud in voice mode and transcribed on this Mac. The text is the transcription, which is
      *  what the agent was handed; the mark is what tells a reader a misheard word was not a typo. */
     spoken: z.literal(true).optional(),
+    /** Sent by a view the agent wrote, on the person's click in it (agent views, slice 3). The text is
+     *  exactly what was sent; the mark names the view so a reader knows where it came from. */
+    fromView: AgentViewSenderSchema.optional(),
   }),
   assistant_text: z.object({ messageId: z.string(), text: z.string() }),
   /** `at` is where the delta starts in the text streamed so far for its message, stamped by the server

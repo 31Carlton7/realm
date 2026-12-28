@@ -1219,6 +1219,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   {b.scheduled && <span className="msg-user-from" title={b.scheduled.note}>{scheduledLine(b.scheduled, b.ts)}</span>}
                   {/* Said aloud, so the words are what this Mac heard: a misheard one is not a typo. */}
                   {b.spoken && <span className="msg-user-from msg-spoken" title="Said in voice mode and transcribed on this Mac"><Icon name="mic" size={12} />Spoken</span>}
+                  {/* A view the agent wrote sent it on the person's click; the text is exactly what was sent. */}
+                  {b.fromView && <span className="msg-user-from msg-from-view">Sent from {b.fromView}</span>}
                   {b.attachments && <UserAttachments attachments={b.attachments} />}
                   {b.tabs && <UserTabs tabs={b.tabs} />}
                   {/* An attachment-only message has no text at all, and an empty bubble would read as a

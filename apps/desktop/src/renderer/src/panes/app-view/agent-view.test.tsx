@@ -38,7 +38,7 @@ describe("an agent view that leaves its page", () => {
     const again = await waitFor(() => { const f = container.querySelector("iframe"); expect(f).not.toBeNull(); return f!; });
     expect(again).not.toBe(first);
     // A fresh frame counts its own loads: its first is the view's document again, not a second leave.
-    fireEvent.load(again!);
+    fireEvent.load(again);
     expect(container.querySelector("iframe")).toBe(again);
   });
 });

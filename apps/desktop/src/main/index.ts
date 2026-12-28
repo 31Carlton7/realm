@@ -55,6 +55,7 @@ import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retain
 import { clearBrowsingData, saveBrowserScreenshot } from "./browser-controls";
 import { BrowserAgentHost } from "./browser-agent-host";
 import { AppDriveHost } from "./app-drive";
+import { agentViewGestures } from "./agent-view-gestures";
 import { registerAppPick } from "./app-pick";
 import { startBrowserAgentBridge } from "./browser-agent-bridge";
 import { TCC_SETTINGS_URLS, isTccPermissionId, probeTcc, type TccRow } from "./tcc";
@@ -655,6 +656,7 @@ const appPicks = registerAppPick({
    `forget()` clears the snapshot index whenever the window it indexes changes or goes away. It stands
    down while anyone is picking, so an agent's click can never land as the person's pick. */
 let appDriveWindow: number | null = null;
+const agentViewGestureBook = agentViewGestures();
 const appDriveHost = new AppDriveHost({
   picking: () => appPicks.any(),
   attach: () => {
@@ -2505,6 +2507,19 @@ ipcMain.handle("daemon:endpoint", () => {
 /** The token a window's preload dials with, synchronously so `window.realm.token` is there when the
  *  page's first script runs. Only app windows load a preload; browser panes have none to ask with. */
 ipcMain.on("daemon:token", (e) => { e.returnValue = serverEndpoint()?.token ?? null; });
+/** A real click or key press in an agent view, heard by the frame preload in its isolated world. Kept
+ *  only when it came from an agent view's own frame directly inside a Realm window, and not while an
+ *  agent's act is driving the window (app_act's input is trusted too). Answered at once: the frame
+ *  waits on it, so the gesture is in the book before the page's own handler can ask to spend it. */
+ipcMain.on("agent-view:gesture", (e) => {
+  e.returnValue = null;
+  const frame = e.senderFrame;
+  if (!frame || frame.parent === null || frame.parent.parent !== null || appDriveHost.acting) return;
+  agentViewGestureBook.record(e.sender.id, frame.url);
+});
+/** Realm's page spends a view's gesture on one fill or send. Only a window's own page may. */
+ipcMain.handle("agent-view:spend", (e, url: unknown) =>
+  e.senderFrame === e.sender.mainFrame && typeof url === "string" && agentViewGestureBook.spend(e.sender.id, url));
 ipcMain.handle("daemon:restart", () => restartRealmServer());
 ipcMain.handle("daemon:state-now", () => lastDaemonState);
 ipcMain.handle("notify:show", (_e, input: DesktopNotificationInput) => desktopNotifier.show(input));

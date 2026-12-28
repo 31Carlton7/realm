@@ -157,9 +157,10 @@ export const AGENT_VIEW_STATE_MAX = 16_384;
 export const AGENT_VIEWS_PER_SESSION = 200;
 export const AGENT_VIEW_STATE_MESSAGE = "realm-view:state";
 
-/** Whether the characters of `value`'s strings and keys alone pass `max`. Each is in its JSON, so this
- *  never says yes for a value whose JSON is within it; it stops as soon as it passes, so a state of many
- *  megabytes is turned away without writing it out. */
+/** Whether the characters of `value`'s strings and object keys alone pass `max`. Each is in its JSON, so
+ *  this never says yes for a value whose JSON is within it; it stops as soon as it passes, so a state of
+ *  many megabytes is turned away without writing it out. An array's indexes are not in its JSON, so they
+ *  are not counted. */
 function surelyOver(value: unknown, max: number): boolean {
   let n = 0;
   const seen = new Set<object>();
@@ -167,6 +168,7 @@ function surelyOver(value: unknown, max: number): boolean {
     if (typeof v === "string") return (n += v.length) > max;
     if (!v || typeof v !== "object" || seen.has(v)) return false;
     seen.add(v);
+    if (Array.isArray(v)) return v.some(walk);
     for (const [k, c] of Object.entries(v)) if ((n += k.length) > max || walk(c)) return true;
     return false;
   };
@@ -216,3 +218,46 @@ export type AgentViewPlace = z.infer<typeof AgentViewPlaceSchema>;
  * bundle, which may require nothing but electron, and an id schema brings ulid and crypto.)
  */
 export type AgentViewKept = { ref: string; sessionId: string; viewId: string; title: string; source: string; kept: boolean };
+
+/**
+ * Controls (slice 3). A view can put text in its session's prompter (`realm.fill`), or send it as the
+ * person's message (`realm.send`), and only on a real click or key press in its own frame: the frame
+ * preload hears the gesture in its isolated world and tells main, and main spends it on one action
+ * within `AGENT_VIEW_GESTURE_MS`. The page's word that it was clicked proves nothing.
+ *
+ * The text is plain text, refused whole when it breaks a rule (`agentViewTextRefusal`), never cut.
+ */
+export const AGENT_VIEW_FILL_MESSAGE = "realm-view:fill";
+export const AGENT_VIEW_SEND_MESSAGE = "realm-view:send";
+export const AGENT_VIEW_TEXT_MAX = 4_000;
+export const AGENT_VIEW_GESTURE_MS = 1_000;
+/** Whether a send from a view goes as a message. On unless switched off; off, it fills the prompter. */
+export const AGENT_VIEWS_SEND_KEY = "ui.agentViewsSend";
+
+export const AgentViewActionSchema = z.object({
+  type: z.enum([AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE]),
+  text: z.string(),
+}).strict();
+export type AgentViewAction = z.infer<typeof AgentViewActionSchema>;
+
+/** A message a view sent on the person's click names the view: shown on it in the transcript ("Sent
+ *  from Trip budget") and told to the agent with it. */
+export const AgentViewSenderSchema = z.object({ title: z.string().min(1).max(AGENT_VIEW_TITLE_MAX) }).strict();
+export type AgentViewSender = z.infer<typeof AgentViewSenderSchema>;
+
+/** Control characters other than tab and new line, bidi embeddings, overrides and isolates, and
+ *  zero-width characters: each can make the text a person reads differ from the text that is sent. */
+const HIDDEN_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/;
+
+/**
+ * Why a view's text is refused, or null when it may be filled or sent. Nothing is stripped or cut. A
+ * text that starts with "/" or "!" is refused too: the prompter and the agents' own CLIs read those as
+ * a command or a shell line, and a view's text is never either.
+ */
+export function agentViewTextRefusal(text: string): string | null {
+  if (text.trim() === "") return "the text is empty";
+  if (text.length > AGENT_VIEW_TEXT_MAX) return `the text is longer than ${AGENT_VIEW_TEXT_MAX.toLocaleString("en-US")} characters`;
+  if (HIDDEN_CHARS.test(text)) return "the text has characters that would not show";
+  if (/^\s*[/!]/.test(text)) return "the text starts with / or !, which Realm would read as a command";
+  return null;
+}

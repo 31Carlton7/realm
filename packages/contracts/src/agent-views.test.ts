@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewStateJson, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
+import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewStateJson, agentViewTextRefusal, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
 import { isAppViewUrl } from "./mcp-apps";
 
 describe("agent views", () => {
@@ -87,5 +87,30 @@ describe("the size of a state", () => {
     const loop: Record<string, unknown> = {};
     loop.self = loop;
     expect(agentViewStateJson({ own: loop })).toBeNull();
+  });
+});
+
+describe("an array in a state", () => {
+  it("is measured by its JSON, not by its indexes", () => {
+    // THE MUTANT: count array indexes as keys, and 6,400 zeros (12,801 characters of JSON) are refused.
+    expect(agentViewStateJson({ own: Array(6400).fill(0) })).not.toBeNull();
+    expect(agentViewStateJson({ own: Array(9000).fill(0) })).toBeNull();
+  });
+});
+
+describe("a view's text to fill or send", () => {
+  it("takes plain text with lines and tabs, up to 4,000 characters", () => {
+    expect(agentViewTextRefusal("Book the 9am\n\twith a window seat")).toBeNull();
+    expect(agentViewTextRefusal("x".repeat(4000))).toBeNull();
+    expect(agentViewTextRefusal("email me@x.com about it")).toBeNull();
+  });
+
+  it("refuses, whole, what is over, empty, hidden, or read as a command", () => {
+    expect(agentViewTextRefusal("x".repeat(4001))).toMatch(/longer/);
+    expect(agentViewTextRefusal("  \n")).toMatch(/empty/);
+    for (const c of ["\u0000", "\u001B", "\r", "\u007F", "\u0085", "\u061C", "\u200B", "\u200D", "\u200E", "\u202A", "\u202E", "\u2060", "\u2066", "\u2069", "\uFEFF"]) {
+      expect(agentViewTextRefusal(`a${c}b`)).toMatch(/would not show/);
+    }
+    for (const t of ["/compact", " /model opus", "!ls", "\n!rm -rf ~"]) expect(agentViewTextRefusal(t)).toMatch(/command/);
   });
 });

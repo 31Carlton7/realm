@@ -291,6 +291,7 @@ const DRAWN =
   "slider to play with); prose, a table or a chart block are better for anything else. No network, no libraries, no " +
   "external files; paint with var(--bg), --surface, --text, --text-2, --line, --accent, --red, --green and --font. " +
   "Inputs with an id keep their values; for other state, realm.save(value) keeps up to 16 KB of JSON and realm.state reads it back. " +
+  "In a button's click handler, realm.fill(text) puts text in the user's prompter and realm.send(text) sends it as their message (plain text, up to 4,000 characters). " +
   `For example:\n${VIEW_EXAMPLE}`;
 
 export const DELIVERABLE_GUIDANCE =
