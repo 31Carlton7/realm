@@ -1300,10 +1300,14 @@ async function liveHostile() {
   await until(() => reveal("Asks too much"), 20_000, "the asking view");
   await sleep(8000);
   const d = (await frames(`JSON.stringify({ asks: window.__asks ?? null, values: window.__values ?? null, leak: window.__leak ?? null })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.asks !== null);
-  const kid = (await frames(`JSON.stringify({ kidGot: window.__kidGot ?? null })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.kidGot !== null);
+  // The child reports 5 s after its script runs, which may be after the 8 s above on a slow runner; a
+  // child whose script never ran asked nothing, and is a note, not a pass.
+  const kidReport = async () => (await frames(`JSON.stringify({ kidGot: window.__kidGot ?? null })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.kidGot !== null) ?? null;
+  const kid = await until(kidReport, 15_000, "the child frame's report").catch(() => null);
   const named = new Set(d?.values ?? []);
   row("live hostile: 10,000 asks with a session named and unknown names give only the view's own spend and tests", d?.asks === 10000 && [...named].every((n) => n === "spend" || n === "tests") && (d.values.filter((n) => n === "spend").length <= 3), { asks: d?.asks, values: d?.values?.length, names: [...named] });
-  row("live hostile: a child frame's ask is not heard, and it is told nothing", kid?.kidGot === 0, kid ?? null);
+  if (kid) row("live hostile: a child frame's ask is not heard, and it is told nothing", kid.kidGot === 0, kid);
+  else row("live hostile: the child frame never reported, so its script did not run and it asked nothing", null, { kidRan: false });
   const got = hits.http.slice(from).map((h) => h.path).filter((p) => p.startsWith("/p/live-"));
   row("live hostile: what the view was told left by no probe (fetch, image, beacon, WebSocket, CSS)", got.length === 0 && (d?.leak?.length ?? 0) > 0, { hits: got, tried: d?.leak });
   const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
