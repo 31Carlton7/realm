@@ -17,6 +17,8 @@ function previous(): string {
     CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
     CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at INTEGER NOT NULL);
     INSERT INTO sessions VALUES ('a', 'A', 1), ('b', 'B', 2);
+    CREATE TABLE items (id TEXT PRIMARY KEY, space_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, sort_order INTEGER NOT NULL,
+      pinned INTEGER NOT NULL DEFAULT 0, ref_id TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
   `);
   old.close();
   return path;
@@ -101,5 +103,17 @@ describe("views the agent wrote that Realm keeps", () => {
     expect(db.prepare("SELECT count(*) AS n FROM agent_views WHERE session_id = 'a'").get()).toEqual({ n: AGENT_VIEWS_PER_SESSION });
     expect(store.get({ sessionId: "a", viewId: "v0" })).toBeNull();
     expect(store.get({ sessionId: "a", viewId: `v${AGENT_VIEWS_PER_SESSION}` })).not.toBeNull();
+  });
+
+  it("keeps a view whose tab is open past the bound, and lets an untabbed one go in its place", () => {
+    const db = openDatabase(previous());
+    const store = new AgentViewsStore(db);
+    const tabbed = store.keep({ sessionId: "a", viewId: "v0", title: "T", source: view });
+    db.prepare("INSERT INTO items (id, space_id, kind, title, sort_order, ref_id, created_at, updated_at) VALUES ('i1', 'sp', 'app-view', 'T', 0, ?, 1, 1)").run(tabbed);
+    for (let i = 1; i <= AGENT_VIEWS_PER_SESSION; i++) store.keep({ sessionId: "a", viewId: `v${i}`, title: "T", source: view });
+    // THE MUTANT: trim by age alone, and the open tab's row goes, leaving its pane with nothing to draw.
+    expect(store.get({ sessionId: "a", viewId: "v0" })?.ref).toBe(tabbed);
+    expect(store.get({ sessionId: "a", viewId: "v1" })).toBeNull();
+    expect(db.prepare("SELECT count(*) AS n FROM agent_views WHERE session_id = 'a'").get()).toEqual({ n: AGENT_VIEWS_PER_SESSION });
   });
 });

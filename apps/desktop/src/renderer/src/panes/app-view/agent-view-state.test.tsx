@@ -5,11 +5,14 @@ import { AgentView } from "./AgentView";
 import { agentViewReceiver, agentViewSaver } from "./agent-bridge";
 
 const log = vi.hoisted(() => [] as string[]);
+const server = vi.hoisted(() => ({ refuse: false, clearing: null as Promise<void> | null }));
 const REF = vi.hoisted(() => "01ARZ3NDEKTSV4RRFFQ69G5FAV");
 const call = vi.hoisted(() => vi.fn(async (method: string, params?: unknown) => {
   log.push(method === "agentViews.save" ? `save ${JSON.stringify((params as { state: unknown }).state)}` : method);
   if (method === "apps.agentView") return { url: `http://0123456789abcdef.agent-view.localhost:1/v/${log.length}`, kept: false, ref: null };
   if (method === "agentViews.keep") return { ref: REF };
+  if (method === "agentViews.save") return { ok: !server.refuse };
+  if (method === "agentViews.clear" && server.clearing) await server.clearing;
   return { ok: true };
 }));
 vi.mock("../../rpc/client", () => ({ rpc: () => ({ call }) }));
@@ -18,7 +21,7 @@ vi.mock("../../state/store", () => ({
   useAppStoreMaybe: () => ({ subscribe: () => () => {}, getState: () => ({ layout: null, items: [], openAgentView, openItem: vi.fn() }) }),
 }));
 vi.stubGlobal("IntersectionObserver", undefined);
-afterEach(() => { cleanup(); vi.useRealTimers(); log.length = 0; call.mockClear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); log.length = 0; call.mockClear(); server.refuse = false; server.clearing = null; });
 
 describe("the state a view hands Realm (bridge)", () => {
   const frame = {} as Window;
@@ -32,26 +35,52 @@ describe("the state a view hands Realm (bridge)", () => {
     receive({ source: other, data: state });
     expect(onState).not.toHaveBeenCalled();
     receive({ source: frame, data: state });
-    expect(onState).toHaveBeenCalledWith({ controls: { b: "12" } });
+    expect(onState).toHaveBeenCalledWith(state);
   });
 
-  it("is dropped over the limit, or with anything more in it", () => {
-    const onState = vi.fn();
-    const receive = agentViewReceiver({ target: () => frame, onHeight: vi.fn(), onState });
-    receive({ source: frame, data: { type: "realm-view:state", state: { own: "x".repeat(AGENT_VIEW_STATE_MAX) } } });
-    receive({ source: frame, data: { ...state, to: "the agent" } });
-    receive({ source: frame, data: { type: "realm-view:state", state: { controls: { b: "1" }, token: "t" } } });
-    receive({ source: frame, data: { type: "realm-view:state", state: { controls: { b: { deep: 1 } } } } });
-    expect(onState).not.toHaveBeenCalled();
+  it("is handed on unread, however often it comes", () => {
+    const reads = vi.fn();
+    const receive = agentViewReceiver({ target: () => frame, onHeight: vi.fn(), onState: vi.fn() });
+    // THE MUTANT: hold each message to the schema on arrival, and a flood of 10 MB states is read in full each time.
+    for (let i = 0; i < 100; i++) receive({ source: frame, data: { type: "realm-view:state", get state() { reads(); return { own: i }; } } });
+    expect(reads).not.toHaveBeenCalled();
   });
 });
 
+const msg = (state: unknown) => ({ type: "realm-view:state", state });
+
 describe("saving a view's state", () => {
+  it("drops a state over the limit, or with anything more in it, and keeps the last good one", async () => {
+    const send = vi.fn(async () => true);
+    const saver = agentViewSaver(send, undefined, 500);
+    for (const bad of [msg({ own: "x".repeat(AGENT_VIEW_STATE_MAX) }), { ...msg({ controls: { b: "12" } }), to: "the agent" },
+      msg({ controls: { b: "1" }, token: "t" }), msg({ controls: { b: { deep: 1 } } })]) {
+      saver.push(bad);
+      await saver.flush();
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("holds only the newest message, and reads it when it writes", async () => {
+    vi.useFakeTimers();
+    const send = vi.fn(async () => true);
+    const saver = agentViewSaver(send, undefined, 500);
+    saver.push(msg({ own: 0 }));
+    const reads = vi.fn();
+    // THE MUTANT: read every message on arrival, and a view posting large states keeps Realm's window busy.
+    for (let i = 1; i < 1000; i++) saver.push({ type: "realm-view:state", get state() { reads(); return { own: i }; } });
+    expect(reads).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenLastCalledWith({ own: 999 });
+  });
+
   it("writes at most twice a second, and always the last", async () => {
     vi.useFakeTimers();
-    const send = vi.fn(async () => {});
-    const saver = agentViewSaver(send, 500);
-    for (let i = 0; i < 1000; i++) saver.push({ own: i });
+    const send = vi.fn(async () => true);
+    const saver = agentViewSaver(send, undefined, 500);
+    for (let i = 0; i < 1000; i++) saver.push(msg({ own: i }));
+    await vi.advanceTimersByTimeAsync(0);
     expect(send).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(500);
     expect(send).toHaveBeenCalledTimes(2);
@@ -62,10 +91,10 @@ describe("saving a view's state", () => {
 
   it("writes what is waiting at once on a flush", async () => {
     vi.useFakeTimers();
-    const send = vi.fn(async () => {});
-    const saver = agentViewSaver(send, 500);
-    saver.push({ own: 1 });
-    saver.push({ own: 2 });
+    const send = vi.fn(async () => true);
+    const saver = agentViewSaver(send, undefined, 500);
+    saver.push(msg({ own: 1 }));
+    saver.push(msg({ own: 2 }));
     await saver.flush();
     expect(send).toHaveBeenLastCalledWith({ own: 2 });
   });
@@ -98,14 +127,39 @@ describe("a view in a reply of a session", () => {
   });
 
   it("offers Start over once it has state, which clears it and draws the view anew", async () => {
-    const { post, getByRole, queryByRole, container } = await drawn();
+    const { post, findByRole, queryByRole, container } = await drawn();
     expect(queryByRole("button", { name: "Start over" })).toBeNull();
     post({ type: "realm-view:state", state: { controls: { b: "9" } } });
     const first = container.querySelector("iframe");
-    await act(async () => { fireEvent.click(getByRole("button", { name: "Start over" })); });
+    const again = await findByRole("button", { name: "Start over" });
+    await act(async () => { fireEvent.click(again); });
     await waitFor(() => expect(container.querySelector("iframe")).not.toBe(first));
     expect(call).toHaveBeenCalledWith("agentViews.clear", place);
     expect(log.lastIndexOf("agentViews.clear")).toBeLessThan(log.lastIndexOf("apps.agentView"));
     expect(queryByRole("button", { name: "Start over" })).toBeNull();
+  });
+
+  it("shows no Start over for a save the server refused", async () => {
+    server.refuse = true;
+    const { post, queryByRole } = await drawn();
+    post({ type: "realm-view:state", state: { controls: { b: "9" } } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(log).toContain('save {"controls":{"b":"9"}}');
+    // THE MUTANT: count a state as kept when it is posted, and Start over offers to clear nothing.
+    expect(queryByRole("button", { name: "Start over" })).toBeNull();
+  });
+
+  it("lets no save of the old frame land after Start over clears", async () => {
+    const { post, findByRole } = await drawn();
+    post({ type: "realm-view:state", state: { controls: { b: "9" } } });
+    let release = () => {};
+    server.clearing = new Promise<void>((r) => { release = r; });
+    const again = await findByRole("button", { name: "Start over" });
+    await act(async () => { fireEvent.click(again); });
+    // The old frame posts again while the clear is on its way.
+    post({ type: "realm-view:state", state: { controls: { b: "10" } } });
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 20)); });
+    // THE MUTANT: clear while the old frame still runs, and its next save puts the state back.
+    expect(log.slice(log.lastIndexOf("agentViews.clear")).some((l) => l.startsWith("save"))).toBe(false);
   });
 });

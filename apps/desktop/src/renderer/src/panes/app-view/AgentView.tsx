@@ -60,8 +60,8 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
     let made = mode === "tab";
     return agentViewSaver(async (state: AgentViewState) => {
       if (!made) { setRef((await rpc().call("agentViews.keep", { ...place, title, source })).ref); made = true; }
-      return rpc().call("agentViews.save", { ...place, state });
-    });
+      return (await rpc().call("agentViews.save", { ...place, state })).ok;
+    }, () => setKept(true));
   }, [place?.sessionId, place?.viewId, mode, title, source]);
 
   // A frame that goes (scrolled away, replaced by its tab, unmounted) writes what is waiting.
@@ -115,7 +115,9 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   };
   const startOver = async () => {
     if (!place) return;
-    await saver?.flush();
+    // The old frame goes first, and what it left waiting is dropped, so no save of its lands after the clear.
+    setState({ kind: "idle" });
+    await saver?.drop();
     await rpc().call("agentViews.clear", place);
     setKept(false);
     setLeft(false);
@@ -175,7 +177,7 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
             </div>
           )
           : <AgentViewFrame key={state.url} url={state.url} title={title} mode={mode} remembered={lastHeight} onLeft={() => setLeft(true)}
-              onState={saver ? (s) => { setKept(true); saver.push(s); } : undefined} />}
+              onState={saver ? (m) => saver.push(m) : undefined} />}
     </section>
   );
 }
@@ -192,7 +194,7 @@ const LOADED_WAIT_MS = 1000;
  * shows in the card, so that is no hole.
  */
 function AgentViewFrame({ url, title, mode, remembered, onLeft, onState }: {
-  url: string; title: string; mode: "inline" | "tab"; remembered: { current: number | null }; onLeft: () => void; onState?: (state: AgentViewState) => void;
+  url: string; title: string; mode: "inline" | "tab"; remembered: { current: number | null }; onLeft: () => void; onState?: (message: unknown) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const loads = useRef(0);

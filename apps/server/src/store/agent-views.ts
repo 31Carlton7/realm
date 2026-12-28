@@ -52,10 +52,12 @@ export class AgentViewsStore {
     this.db.prepare("UPDATE agent_views SET state_json = NULL, updated_at = ? WHERE session_id = ? AND id = ?").run(now(), p.sessionId, p.viewId);
   }
 
-  /** At most `AGENT_VIEWS_PER_SESSION` rows a session; the least recently touched go first. */
+  /** At most `AGENT_VIEWS_PER_SESSION` rows a session; the least recently touched go first, and one whose
+   *  tab is open goes last, so a tab is not left with nothing to draw. */
   private bound(sessionId: string): void {
     this.db.prepare(`DELETE FROM agent_views WHERE session_id = ? AND id NOT IN (
-      SELECT id FROM agent_views WHERE session_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT ?)`)
+      SELECT id FROM agent_views v WHERE session_id = ?
+      ORDER BY EXISTS (SELECT 1 FROM items i WHERE i.kind = 'app-view' AND i.archived = 0 AND i.ref_id = v.ref) DESC, updated_at DESC, rowid DESC LIMIT ?)`)
       .run(sessionId, sessionId, AGENT_VIEWS_PER_SESSION);
   }
 }
