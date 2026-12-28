@@ -211,9 +211,9 @@ describe("VoiceSession", () => {
 
   it("answers a permission with yes or no, and reads it first", async () => {
     const { vs, helper, session } = await boot();
-    const p: PendingPermission = { requestId: "r1", toolName: "Bash", input: {}, title: "Run `pnpm build`" };
+    const p: PendingPermission = { requestId: "r1", toolName: "Bash", input: { command: "pnpm build" }, title: "Run `pnpm build`" };
     session.set([], [p]);
-    expect(helper.spoken()).toEqual(["Mina asks to run pnpm build. Say yes or no."]);
+    expect(helper.spoken()).toEqual(["Mina asks to run: pnpm build. Say yes or no."]);
     vs.press(); vs.release();
     helper.emit({ t: "final", turn: helper.turn, text: "Yes." });
     // THE MUTANT: the answer goes as a message, and the card waits forever.
@@ -226,7 +226,7 @@ describe("VoiceSession", () => {
   });
 
   describe("answering a card out loud", () => {
-    const card = (requestId: string, command = "pnpm build"): PendingPermission => ({ requestId, toolName: "Bash", input: {}, title: `Run \`${command}\`` });
+    const card = (requestId: string, command = "pnpm build"): PendingPermission => ({ requestId, toolName: "Bash", input: { command }, title: `Run \`${command}\`` });
     /** A whole utterance, from press to the recogniser's final. */
     const utter = (vs: VoiceSession, helper: FakeHelper, text: string) => { vs.press(); vs.release(); helper.emit({ t: "final", turn: helper.turn, text }); };
     /** Everything `finish` awaits has settled. */
@@ -266,6 +266,40 @@ describe("VoiceSession", () => {
       expect(session.decided).toEqual([]);
       expect(session.sent).toEqual([]);
       expect(helper.spoken().at(-1)).toBe("Say yes or no.");
+    });
+
+    it("reads a Codex card's command, and a yes allows it only once that was said", async () => {
+      const { vs, helper, session } = await boot();
+      session.set([], [{ requestId: "r1", toolName: "exec_command", input: { command: "rm -rf ~/work" }, title: "Run the tests" }]);
+      // THE MUTANT: the reason is read and the command is not.
+      expect(helper.spoken().at(-1)).toBe("Mina asks to run: rm -rf ~/work. Say yes or no.");
+      utter(vs, helper, "yes");
+      await settled();
+      expect(session.decided).toEqual([{ requestId: "r1", decision: "allow" }]);
+    });
+
+    it.each([
+      ["no command or path", { itemId: "i1", grantRoot: null }],
+      ["a command too long to read", { command: `${"x".repeat(200)} && rm -rf ~` }],
+    ])("does not allow on a yes when the card has %s, and says to click", async (_what, input) => {
+      const { vs, helper, session } = await boot();
+      session.set([], [{ requestId: "r1", toolName: "apply_patch", input, title: "Run the tests" }]);
+      expect(helper.spoken().at(-1)).toContain("Check the screen");
+      utter(vs, helper, "yes");
+      await settled();
+      // THE MUTANT: the guard is dropped and the yes allows what was never said.
+      expect(session.decided).toEqual([]);
+      expect(session.sent).toEqual([]);
+      expect(helper.spoken().at(-1)).toContain("click Allow");
+    });
+
+    it("still denies by voice a card it could not read", async () => {
+      const { vs, helper, session } = await boot();
+      session.set([], [{ requestId: "r1", toolName: "apply_patch", input: {}, title: "x" }]);
+      utter(vs, helper, "no");
+      await settled();
+      // THE MUTANT: the guard blocks both answers, and a no cannot stop it either.
+      expect(session.decided).toEqual([{ requestId: "r1", decision: "deny" }]);
     });
 
     it.each(["Always allow", "Yes, always allow it", "Allow always"])("allows only once on %s, and says so", async (said) => {
@@ -323,18 +357,18 @@ describe("VoiceSession", () => {
       helper.emit({ t: "final", turn: helper.turn, text: "yes or no" });
       await settled();
       expect(session.decided).toEqual([]);
-      expect(helper.spoken()).toEqual(["Mina asks to run pnpm build. Say yes or no."]);
+      expect(helper.spoken()).toEqual(["Mina asks to run: pnpm build. Say yes or no."]);
     });
 
     it("answers only the card being read when several are open", async () => {
       const { vs, helper, session } = await boot();
       session.set([], [card("r1"), card("r2", "rm -rf dist")]);
-      expect(helper.spoken()).toEqual(["Mina asks to run pnpm build. Say yes or no."]);
+      expect(helper.spoken()).toEqual(["Mina asks to run: pnpm build. Say yes or no."]);
       utter(vs, helper, "Yes");
       await settled();
       expect(session.decided).toEqual([{ requestId: "r1", decision: "allow" }]);
       session.set([], [card("r2", "rm -rf dist")]);
-      expect(helper.spoken().at(-1)).toBe("Mina asks to run rm -rf dist. Say yes or no.");
+      expect(helper.spoken().at(-1)).toBe("Mina asks to run: rm -rf dist. Say yes or no.");
       utter(vs, helper, "No");
       await settled();
       expect(session.decided.at(-1)).toEqual({ requestId: "r2", decision: "deny" });

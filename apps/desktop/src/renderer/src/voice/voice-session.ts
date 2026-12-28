@@ -1,7 +1,7 @@
 import type { PendingPermission, Transcript } from "../panes/session/transcript-model";
 import type { ConversationAudio } from "./audio-io";
 import { interpret, isEcho } from "./heard";
-import { Narrator } from "./narrator";
+import { Narrator, canAllowByVoice } from "./narrator";
 import { decodePcm, type HelperEvent, type SpeechHelper } from "./protocol";
 import { DEFAULT_TURN, TurnTaker, type TurnEvent } from "./turn-taking";
 import type { VoicePrefs } from "./voice-prefs";
@@ -300,6 +300,12 @@ export class VoiceSession {
     this.update({ problem: null });
     if (heard.kind === "stop") { await this.interrupt(); this.update({ heard: text }); return; }
     if (heard.kind === "unclear") { this.say("Say yes or no."); this.update({ heard: text }); return; }
+    if (heard.kind === "answer" && card && heard.decision === "allow" && !canAllowByVoice(card)) {
+      // What it would do was not said in full, so a yes cannot allow it: the person has to see it first.
+      this.say("I can't allow that by voice. Check the screen, and click Allow.");
+      this.update({ heard: text });
+      return;
+    }
     if (heard.kind === "answer" && card) {
       this.say(heard.decision === "allow" ? "Allowed once." : "Denied.");
       this.update({ heard: text });
