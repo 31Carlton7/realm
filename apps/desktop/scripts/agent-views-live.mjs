@@ -468,7 +468,8 @@ async function navigationOneAtATime() {
     const events = await limit(app.main.eval(`globalThis.__navlog.slice(${from.events})`), 5000, "main events").catch((e) => String(e.message));
     const probe = (await frames(`JSON.stringify(window.__probes ?? null)`).catch(() => [])).find((f) => typeof f.data === "string" && f.data.includes(`"tag":"n-${name}-"`));
     const got = hits.http.slice(from.hits).map((h) => h.path);
-    const answers = cdp === 2 && Array.isArray(health) && health.length === 1 && health.every((w) => w.js === 2);
+    // On macOS Realm keeps a second window of its own, hidden, so windows are told apart by what they show, not counted.
+    const answers = cdp === 2 && Array.isArray(health) && health.length > 0 && health.every((w) => w.js === 2 && w.url === "index.html");
     // A view that leaves from its first script must end in the quiet line, not as an error page in the card.
     const shown = name === "first-script-location-http" ? drawn === "left" : drawn === "ran" || drawn === "left";
     row(`navigation ${name}: the window answers main and CDP, nothing opens, and nothing is hit`, answers && got.length === 0 && shown && takenAway !== false && (switched === null || (switched.landed === true && switched.back.landed === true)),
