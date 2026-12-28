@@ -148,9 +148,12 @@ describe("NotebookService kernels", () => {
     const [run] = f.started;
     expect(run!.cwd).toBe("/space");
     expect(run!.argv).toEqual(expect.arrayContaining(["--ServerApp.ip=127.0.0.1", "--ServerApp.open_browser=False", "--ServerApp.root_dir=/space"]));
-    expect(run!.env).toMatchObject({ JUPYTER_RUNTIME_DIR: "/realm-home/jupyter/runtime", JUPYTER_PATH: "/realm-home/jupyter", JUPYTER_CONFIG_PATH: "/realm-home/jupyter/config", REALM_JUPYTER_PARENT: String(process.pid) });
+    // Exactly these: the token goes only under Realm's own name, which the server config takes back out.
+    expect(run!.env).toEqual({
+      JUPYTER_RUNTIME_DIR: "/realm-home/jupyter/runtime", JUPYTER_PATH: "/realm-home/jupyter", JUPYTER_CONFIG_PATH: "/realm-home/jupyter/config",
+      REALM_JUPYTER_PARENT: String(process.pid), REALM_JUPYTER_TOKEN: expect.stringMatching(/^[0-9a-f]{48}$/),
+    });
     const token = run!.env.REALM_JUPYTER_TOKEN!;
-    expect(token).toMatch(/^[0-9a-f]{48}$/);
     expect(run!.argv.join(" ")).not.toContain(token);
     expect(f.written.get("/realm-home/jupyter/config/jupyter_server_config.py")).toBe(SERVER_CONFIG);
     const fake = await run!.fake;
