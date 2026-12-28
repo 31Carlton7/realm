@@ -252,3 +252,48 @@ describe("hostile output", () => {
     });
   }
 });
+
+describe("what a shell would not run", () => {
+  it("does not read a heredoc's body as commands", () => {
+    for (const open of ["<<EOF", "<<'EOF'", '<<"EOF"', "<< EOF"]) {
+      const write = run(`cat > pr.md ${open}\nRun:\npnpm vitest run\nEOF`, "");
+      expect(latestTestRun([run("pnpm vitest run", VITEST_PASS), write]).state).toBe("passed");
+    }
+    expect(testRunner("cat <<-EOF\n\tpnpm vitest run\n\tEOF\npytest -q")).toBe("pytest");
+    expect(testRunner("cat <<'A' <<B\npnpm vitest run\nA\ngo test ./...\nB\n")).toBeNull();
+    expect(testRunner("/bin/zsh -lc 'cat > a.md <<EOF\npnpm vitest run\nEOF'")).toBeNull();
+    expect(testRunner("grep -c x <<< 'pnpm vitest run'")).toBeNull();
+    expect(testRunner("cat <<<x\npnpm vitest run")).toBe("vitest");
+  });
+  it("keeps an escaped quote inside double quotes, and not inside single quotes", () => {
+    expect(testRunner('git commit -m "a \\" b; pnpm test"')).toBeNull();
+    expect(testRunner("echo 'a \\' ; pnpm test")).toBe("pnpm test");
+  });
+  it.each(["pnpm vitest --version", "pnpm vitest list", "npx vitest -h", "pytest --collect-only -q", "pytest --co", "cargo test --no-run",
+    "go test -c ./x", "go test -list . ./...", "npx jest --listTests", "pytest --help", "swift test --help"])(
+    "%s runs no tests", (command) => expect(testRunner(command)).toBeNull());
+  it("lets a runner's summary win over a test named like a timeout, and reads only the harness's own first line", () => {
+    const failed = " FAIL  src/a.test.ts > says it timed out after 5s\n Test Files  1 failed (1)\n      Tests  1 failed | 3 passed (4)";
+    expect(latestTestRun([run("pnpm vitest run", failed, true)])).toMatchObject({ state: "failed", failed: 1, passed: 3 });
+    expect(latestTestRun([run("pnpm vitest run", "it was aborted by a test\nnonsense", true)]).state).toBe("failed");
+    expect(latestTestRun([run("pnpm vitest run", "interrupted", true)]).state).toBe("unknown");
+    expect(latestTestRun([run("pnpm vitest run", "turn ended without a result (failed)", true)]).state).toBe("unknown");
+  });
+});
+
+describe("commands inside loops, conditions and substitutions", () => {
+  it.each([
+    "for i in 1 2 3; do pnpm vitest run; done",
+    "if pnpm vitest run; then echo ok; fi",
+    "while true; do pnpm vitest run && break; done",
+    "! pnpm vitest run",
+    "{ pnpm vitest run; }",
+    "if true; then echo; else pnpm vitest run; fi",
+  ])("%s is a vitest run whose exit is not its own", (command) => expect(testCommand(command)).toEqual({ runner: "vitest", ownExit: false }));
+  it("keeps $(...) and backticks inside one word", () => {
+    expect(testCommand("X=$(mktemp -d) pnpm vitest run")).toEqual({ runner: "vitest", ownExit: true });
+    expect(testCommand("X=`mktemp -d` pnpm vitest run")).toEqual({ runner: "vitest", ownExit: true });
+    expect(testRunner('echo "$(cd a; pnpm build)" ok')).toBeNull();
+    expect(testRunner("X=$(echo 'a)'; pnpm vitest run) ls")).toBeNull();
+  });
+});
