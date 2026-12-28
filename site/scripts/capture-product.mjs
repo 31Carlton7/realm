@@ -1742,29 +1742,34 @@ async function main() {
   }
 
   // ---- first run: the one page, before there is a space -------------------------------------
-  await until(() => ctx.evaluate(`!!document.querySelector('.onboarding input:not([type=radio])')`), 40_000, "onboarding")
+  // 3.2.1's first run is a stepped sheet: welcome, then the agents, then the name. Go on to the agents.
+  await until(() => ctx.evaluate(`!!document.querySelector('.onboarding')`), 40_000, "onboarding")
   await ctx.evaluate(awake)
   await scrub()
+  await ctx.evaluate(`(() => { document.querySelector('.onboarding').requestSubmit(); return true })()`)
   if (!only.length || only.includes("onboarding")) {
     try {
       // The cards are probed ahead of the agents behind the fold; a capture of "Checking…" is not first run.
       await until(() => ctx.evaluate(`!![...document.querySelectorAll('.agent-card-status')].length && ![...document.querySelectorAll('.agent-card-status')].some((e) => e.textContent.includes('Checking'))`), 45_000, "the agents probed")
-      await ctx.evaluate(`(() => { __capture.setInput(document.querySelector('.onboarding input:not([type=radio])'), 'Realm'); return true; })()`)
       await sleep(700)
       await ctx.park()
-      await ctx.shot("onboarding", `!!document.querySelector('.app[data-first-run] .agent-card') && document.querySelector('.onboarding input:not([type=radio])')?.value === 'Realm'`)
+      await ctx.shot("onboarding", `!!document.querySelector('.app[data-first-run] .agent-card')`)
       captured.push("onboarding")
       console.log("  ✓ onboarding")
     } catch (error) {
       console.warn(`  ✗ onboarding — ${error.message}`)
     }
   }
-  await ctx.evaluate(`(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    __capture.setInput(input, 'Realm');
-    input.closest('form').requestSubmit();
-    return true;
-  })()`)
+  for (let step = 0; step < 6 && !(await ctx.evaluate(`!!document.querySelector('.composer')`)); step++) {
+    await ctx.evaluate(`(() => {
+      const form = document.querySelector('.onboarding');
+      const input = form?.querySelector('input:not([type=radio])');
+      if (input) __capture.setInput(input, 'Realm');
+      form?.requestSubmit();
+      return true;
+    })()`)
+    await sleep(1200)
+  }
   await until(() => ctx.evaluate(`!!document.querySelector('.composer')`), 30_000, "the first session")
 
   // ---- stage ---------------------------------------------------------------------------------
