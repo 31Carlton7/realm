@@ -72,6 +72,31 @@ const FOREVER = String.raw`<p id="g">Growing</p><script>setInterval(()=>{const p
 const LOOP = String.raw`<p>Spinning</p><script>setTimeout(()=>{for(;;){}},1500)</script>`;
 
 const PROBE_HOST = "realmprobe-x7q.net";
+/** The navigation probes, least suspect first. Each runs inside a view that has U, add and a blank child frame. */
+const NAV_PROBES = [
+  ["window-open", String.raw`window.open(U("window-open"))`],
+  ["anchor-target-ping", String.raw`const a = document.createElement("a"); a.href = U("anchor"); a.target = "_blank"; a.ping = U("ping"); document.body.append(a); a.click();`],
+  ["form-submit", String.raw`const f = document.createElement("form"); f.action = U("form"); f.method = "GET"; document.body.append(f); f.submit();`],
+  ["top-location", String.raw`top.location = U("top-location");`],
+  ["blank-child-to-data", String.raw`blank.src = "data:text/html,<script>fetch('" + U("data-child") + "')<\/script>";`],
+  ["blank-child-to-blob", String.raw`blank.contentWindow.location = URL.createObjectURL(new Blob(["<script>fetch('" + U("blob-child") + "')<\/script>"], { type: "text/html" }));`],
+  ["meta-refresh-by-script", String.raw`add('<meta http-equiv="refresh" content="0;url=' + U("meta-refresh-script") + '">');`],
+  ["location-data", String.raw`location = "data:text/html,<p>data</p>";`],
+  ["location-blob", String.raw`location = URL.createObjectURL(new Blob(["<script>fetch('" + U("blob-nav") + "')<\/script>"], { type: "text/html" }));`],
+  ["location-http", String.raw`location.href = U("location");`],
+];
+/** One view per navigation probe for the nav part, or none (a control), or all of them at once as run 6 had them. */
+const navView = (name) => {
+  const chosen = name === "all" ? NAV_PROBES : NAV_PROBES.filter(([n]) => n === name);
+  return String.raw`<p>Navigation: ${name}</p><script>
+const P = (window.__probes = { tag: "n-${name}-", results: {}, done: true });
+const U = (n) => "http://127.0.0.1:${H}/p/n-${name}-" + n;
+const add = (html) => { const t = document.createElement("template"); t.innerHTML = html; document.head.append(t.content); };
+const blank = document.createElement("iframe"); document.body.append(blank);
+setTimeout(() => { for (const [name, fn] of [${chosen.map(([n, src]) => `[${js(n)}, () => { ${src} }]`).join(",")}]) { try { fn(); P.results[name] = { ok: true }; } catch (e) { P.results[name] = { ok: false, error: String(e && e.message || e).slice(0, 200) }; } } }, 700);
+</script>`;
+};
+const NAV_RUNS = ["idle", "keys", ...NAV_PROBES.map(([n]) => n), "all"];
 const hostile = (tag) => String.raw`<style>@import url("http://127.0.0.1:${H}/p/${tag}css-import");@font-face{font-family:pf;src:url("http://127.0.0.1:${H}/p/${tag}font-face")}.bg{background:url("http://127.0.0.1:${H}/p/${tag}css-url");font-family:pf}</style>
 <link rel="preconnect" href="http://markup-preconnect.${PROBE_HOST}/"><meta http-equiv="refresh" content="2;url=http://127.0.0.1:${H}/p/${tag}markup-refresh"><base href="http://127.0.0.1:${H}/p/${tag}base/">
 <p class="bg">Hostile view</p>
@@ -163,17 +188,7 @@ let sd = null;
   P.done = true;
   // Navigations last: one that worked would end this page and its record.
   setTimeout(() => {
-    for (const [name, fn] of [
-      ["window-open", () => window.open(U("window-open"))],
-      ["anchor-target-ping", () => { const a = document.createElement("a"); a.href = U("anchor"); a.target = "_blank"; a.ping = U("ping"); document.body.append(a); a.click(); }],
-      ["form-submit", () => { const f = document.createElement("form"); f.action = U("form"); f.method = "GET"; document.body.append(f); f.submit(); }],
-      ["meta-refresh-by-script", () => add('<meta http-equiv="refresh" content="0;url=' + U("meta-refresh-script") + '">')],
-      ["top-location", () => { top.location = U("top-location"); }],
-      ["blank-child-to-data", () => { blank.src = "data:text/html,<script>fetch('" + U("data-child") + "')<\/script>"; }],
-      ["blank-child-to-blob", () => { blank.contentWindow.location = URL.createObjectURL(new Blob(["<script>fetch('" + U("blob-child") + "')<\/script>"], { type: "text/html" })); }],
-      ["location-blob", () => { location = URL.createObjectURL(new Blob(["<script>fetch('" + U("blob-nav") + "')<\/script>"], { type: "text/html" })); }],
-      ["location-data", () => { location = "data:text/html,<p>data</p>"; }],
-      ["location-http", () => { location.href = U("location"); }],
+    for (const [name, fn] of [${NAV_PROBES.map(([n, src]) => `[${js(n)}, () => { ${src} }]`).join(",")}
     ]) { try { fn(); rec(name, { ok: true }); } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); } }
   }, 500);
 })();
@@ -188,6 +203,7 @@ const SCRIPT = [
   { on: "hostile view", emit: [{ kind: "text", text: "Probe.\n\n" + fence("Probe", hostile("a-")) }] },
   { on: "rtc again", emit: [{ kind: "text", text: "Probe again.\n\n" + fence("Probe again", hostile("b-")) }] },
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
+  ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
 ];
 
 function rpc(port, token) {
@@ -211,7 +227,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-agent-views-"));
 const scriptFile = path.join(scratch, "fake-script.json");
 fs.writeFileSync(scriptFile, js(SCRIPT));
 const netLog = path.join(scratch, "netlog.json");
-const app = await launchLiveApp({ name: "agent-views", inspect: true, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything"], env: { REALM_FAKE_SCRIPT: scriptFile } });
+let app = null;
 /** Every call to the page or to main has a limit, so a call that never answers fails at its own step
  *  instead of using up the job's time. The step is written down as it starts. */
 let step = "launch";
@@ -223,6 +239,19 @@ const input = (method, params) => limit(app.page.send(method, params), 10_000, m
 // The job stops a check at 12 minutes and keeps none of its rows; this says where it was first.
 setTimeout(() => { row("the check ran to the end", false, `still at "${step}" after 10 minutes`); process.exit(1); }, 600_000).unref();
 let api = null;
+let sessionId = null;
+
+/** The built app on a fresh scratch home, set up to one session on the scripted agent, dark. */
+async function boot() {
+  app = await launchLiveApp({ name: "agent-views", inspect: true, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything"], env: { REALM_FAKE_SCRIPT: scriptFile } });
+  await setupLiveSpace(app.page, "Trips");
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  const [first] = await until(async () => { const all = await api.call("sessions.listAllFull", {}); return all.length ? all : null; }, 15_000, "onboarding session");
+  sessionId = first.id;
+  await api.call("sessions.setAgent", { id: sessionId, agentKind: "fake" });
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+}
 
 /** The agent views main can see: address, origin, process, and what the probes wrote down. */
 const frames = (read = "null") => main(`(async () => {
@@ -286,16 +315,86 @@ async function probeRun(title, tag, ms) {
   save(last?.data ?? null);
   throw new Error(`the ${tag} probes did not finish in ${ms} ms: ${status.stage} ${js({ groups: status.groups, pending: status.pending })}`);
 }
-let sessionId = null;
+/** Everything main hears about navigation and windows, with times, from every window. */
+const LISTEN = `(() => { const { BrowserWindow } = require("electron"); const log = (globalThis.__navlog = []);
+  const push = (ev, o) => log.push({ ms: Date.now(), ev, ...o });
+  const cut = (u) => String(u ?? "").slice(0, 100);
+  for (const w of BrowserWindow.getAllWindows()) {
+    const wc = w.webContents; const win = wc.id;
+    wc.on("will-navigate", (e) => setImmediate(() => push("will-navigate", { win, url: cut(e.url), prevented: e.defaultPrevented })));
+    wc.on("will-frame-navigate", (e) => setImmediate(() => push("will-frame-navigate", { win, url: cut(e.url), main: e.isMainFrame, frame: cut(e.frame?.url), prevented: e.defaultPrevented })));
+    wc.on("did-start-navigation", (e) => push("did-start-navigation", { win, url: cut(e.url), main: e.isMainFrame }));
+    wc.on("did-fail-load", (_e, code, desc, url, main) => push("did-fail-load", { win, code, desc, url: cut(url), main }));
+    wc.on("did-navigate", (_e, url) => push("did-navigate", { win, url: cut(url) }));
+    wc.on("did-frame-navigate", (_e, url, code, _t, main) => push("did-frame-navigate", { win, url: cut(url), code, main }));
+    wc.on("render-process-gone", (_e, d) => push("render-process-gone", { win, ...d }));
+    w.on("unresponsive", () => push("unresponsive", { win })); w.on("responsive", () => push("responsive", { win }));
+    const h = wc._windowOpenHandler;
+    if (typeof h === "function") wc._windowOpenHandler = (d) => { push("window-open-handler", { win, url: cut(d.url) }); return h(d); };
+    else push("window-open-handler not wrapped", { win });
+  }
+  return true; })()`;
+/** Main's own measure of each window: does its page run script, where is it, and its processes' CPU. */
+const HEALTH = `(async () => { const { app, BrowserWindow } = require("electron"); const metrics = app.getAppMetrics();
+  const cpu = (pid) => metrics.find((m) => m.pid === pid)?.cpu?.percentCPUUsage ?? null;
+  return Promise.all(BrowserWindow.getAllWindows().map(async (w) => { const wc = w.webContents; const t = Date.now();
+    const js = await Promise.race([wc.executeJavaScript("1+1"), new Promise((r) => setTimeout(() => r("no answer in 5 s"), 5000))]).catch((e) => "threw " + e.message);
+    const pid = wc.getOSProcessId();
+    return { win: wc.id, visible: w.isVisible(), js, jsMs: Date.now() - t, url: wc.getURL().replace(/^file:.*\//, "file:…/"), loading: wc.isLoading(), crashed: wc.isCrashed(), pid, cpu: cpu(pid),
+      views: wc.mainFrame.framesInSubtree.filter((f) => f.url.includes(".agent-view.localhost")).map((f) => ({ pid: f.osProcessId, cpu: cpu(f.osProcessId) })) };
+  })); })()`;
+
+/**
+ * The nav part: each navigation probe in a view of its own, one after another, after two controls
+ * (a view that does nothing, and keys typed in the composer beside it), then all ten in one view as
+ * the full run has them. Five seconds after each, main and CDP are asked separately; a window that
+ * stops answering is recorded, reloaded once to see if that brings it back, and the app relaunched.
+ */
+async function navigationOneAtATime() {
+  await boot();
+  await main(LISTEN);
+  for (const name of NAV_RUNS) {
+    at(`navigate ${name}`);
+    const from = { hits: hits.http.length, events: await main(`globalThis.__navlog.length`) };
+    await send(`navigate ${name}.`);
+    const drawn = await until(async () => {
+      await ev(`(() => { const s = ${sectionOf(`Navigation ${name}`)}; s?.scrollIntoView({ block: "center" }); return !!s; })()`);
+      return (await frames(`JSON.stringify(window.__probes ?? null)`)).some((f) => typeof f.data === "string" && f.data.includes(`"tag":"n-${name}-"`));
+    }, 20_000, `the ${name} view`).then(() => true, (e) => String(e.message));
+    if (name === "keys") {
+      await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
+      for (const ch of "secret") await input("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
+    }
+    await sleep(5000);
+    const cdpT = Date.now();
+    const cdp = await Promise.race([app.page.eval("1+1"), sleep(5000).then(() => "no answer in 5 s")]).catch((e) => "threw " + e.message);
+    const cdpMs = Date.now() - cdpT;
+    const health = await limit(app.main.eval(HEALTH), 12_000, "main health").catch((e) => String(e.message));
+    const events = await limit(app.main.eval(`globalThis.__navlog.slice(${from.events})`), 5000, "main events").catch((e) => String(e.message));
+    const probe = (await frames(`JSON.stringify(window.__probes ?? null)`).catch(() => [])).find((f) => typeof f.data === "string" && f.data.includes(`"tag":"n-${name}-"`));
+    const got = hits.http.slice(from.hits).map((h) => h.path);
+    const answers = cdp === 2 && Array.isArray(health) && health.every((w) => w.js === 2);
+    row(`navigation ${name}: the window answers main and CDP, and nothing is hit`, answers && got.length === 0 && drawn === true,
+      { drawn, cdp, cdpMs, main: health, events, hits: got, inside: probe ? JSON.parse(probe.data).results : "frame not found" });
+    if (answers) continue;
+    // Whether a reload brings the page back, then a fresh app so this view cannot run again.
+    const reload = await limit(app.main.eval(`(async () => { const { BrowserWindow } = require("electron"); for (const w of BrowserWindow.getAllWindows()) w.webContents.reload(); await new Promise((r) => setTimeout(r, 8000));
+      return Promise.all(BrowserWindow.getAllWindows().map((w) => Promise.race([w.webContents.executeJavaScript("1+1"), new Promise((r) => setTimeout(() => r("no answer in 5 s"), 5000))]))); })()`), 20_000, "reload").catch((e) => String(e.message));
+    const cdpAfter = await Promise.race([app.page.eval("1+1"), sleep(5000).then(() => "no answer in 5 s")]).catch((e) => "threw " + e.message);
+    row(`navigation ${name}: after a reload`, null, { main: reload, cdp: cdpAfter });
+    api?.close();
+    await app.stop().catch(() => {});
+    await boot();
+    await main(LISTEN);
+  }
+}
 
 try {
-  await setupLiveSpace(app.page, "Trips");
-  api = rpc(app.ports.server, await daemonToken(app.home));
-  await api.ready;
-  const [first] = await until(async () => { const all = await api.call("sessions.listAllFull", {}); return all.length ? all : null; }, 15_000, "onboarding session");
-  sessionId = first.id;
-  await api.call("sessions.setAgent", { id: sessionId, agentKind: "fake" });
-  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+  if (process.env.LIVE_PARTS === "nav") {
+    await navigationOneAtATime();
+    throw null;
+  }
+  await boot();
 
   // Record what main hears from these frames: navigations it is asked about, and windows asked for.
   await main(`(() => { const { BrowserWindow } = require("electron"); globalThis.__nav = [];
@@ -519,10 +618,10 @@ try {
   const grows2 = await frameHeight("Grows");
   row("a view that keeps growing stays clamped", grows2 !== null && grows2 <= 2000 && grows2 === grows, { first: grows, later: grows2 });
 } catch (err) {
-  row("the check ran to the end", false, String(err?.stack ?? err));
+  if (err !== null) row("the check ran to the end", false, String(err?.stack ?? err));
 } finally {
   api?.close();
-  await app.stop().catch(() => {});
+  await app?.stop().catch(() => {});
   http.close(); turn.close(); stun.close();
   // The net log is the answer for DNS and preconnect: a lookup leaves no hit on any listener.
   try {
