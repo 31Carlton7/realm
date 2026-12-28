@@ -47,7 +47,7 @@ import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
 import { sameOriginSimulatorInput } from "./simulator-origin";
 import { TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
-import { viewNavigationAllowed } from "./app-views";
+import { ancestorUrls, viewNavigationAllowed } from "./app-views";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
 import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
 import { clearBrowsingData, saveBrowserScreenshot } from "./browser-controls";
@@ -825,8 +825,12 @@ async function createWindow(info: { port: number; home: string; token: string },
   });
   // …and keep a view an MCP server drew inside its own frame's origin (app-views.ts).
   win.webContents.on("will-frame-navigate", (e) => {
-    if (!e.isMainFrame && !viewNavigationAllowed(e.frame?.url ?? "", e.url)) e.preventDefault();
+    if (!e.isMainFrame && !viewNavigationAllowed(e.frame?.url ?? "", e.url, ancestorUrls(e.frame))) e.preventDefault();
   });
+  // Nothing on Realm's own page uses WebRTC, and a view the agent wrote must not reach a STUN or TURN
+  // server with it: the CSP does not cover peer connections in every Chromium. Browser panes are
+  // their own webContents and keep the default.
+  win.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
   // The views go in before the page loads: a restored browser pane asks for its view as soon as the
   // renderer boots, and a window with no pane surface yet would have nowhere to put it.
   // Passkeys first, then the password menu: the passkey install is what gives the view a document

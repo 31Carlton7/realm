@@ -1,4 +1,5 @@
-import type { MethodResult } from "@realm/contracts";
+import type { AgentViewTheme, MethodResult } from "@realm/contracts";
+import { agentViewDocument } from "./agent-view";
 import { RpcError } from "../store/rows";
 import type { McpGateway } from "../mcp/gateway";
 import type { McpHub } from "../mcp/hub";
@@ -52,6 +53,12 @@ export class AppViewService {
       state: "ready",
       view: { viewId, sessionId: v.sessionId, serverId: row.id, serverName: row.name, url, origin, tool: v.toolDef, input: v.input, result: v.result, prefersBorder, csp },
     };
+  }
+
+  /** A view the agent wrote in its reply: wrapped in the theme it starts in, served under the fixed
+   *  policy. Nothing of the session goes with it. */
+  agentView(html: string, theme: AgentViewTheme): { url: string; origin: string } {
+    return this.d.server.serveAgentView(agentViewDocument(html, theme));
   }
 
   release(url: string): void {

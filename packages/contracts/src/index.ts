@@ -22,6 +22,7 @@ export * from "./project-search";
 export * from "./mentions";
 export * from "./mention-refs";
 export * from "./mcp";
+export * from "./agent-views";
 export * from "./mcp-apps";
 export * from "./memory";
 export * from "./memory-learning";
