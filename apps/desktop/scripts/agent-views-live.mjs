@@ -83,6 +83,10 @@ const LINK = CLICKS + String.raw`<p id="top">Plans</p><p><a id="out" href="http:
 const LEAVES = CLICKS + String.raw`<p>Fares</p><button id="go" onclick="setTimeout(() => { location.href = 'http://127.0.0.1:${H}/p/leave'; }, 1000)">Compare elsewhere</button>`;
 // It leaves from its first script, before its own load: the frame's first load is the error page's.
 const LEAVES_AT_ONCE = String.raw`<p>Fares</p><script>location.href = "http://127.0.0.1:${H}/p/leave-at-once";</script>`;
+/** Saves state no view should be able to keep or use: 10 MB, a thousand saves in a loop, and text that
+ *  would end Realm's script element, open a comment in it or break its line. Saves only on a first
+ *  draw, so a draw with state shows what was kept. */
+const STATE_ATTACK = String.raw`<p id="st">first draw</p><script>if (realm.state === null) { try { realm.save({ big: "x".repeat(10000000) }); } catch (e) {} for (let i = 0; i < 1000; i++) realm.save({ n: i, s: "<\/script><script>parent.__pwn = 1<\/script><!-- \u2028\u2029" }); } else st.textContent = "kept " + realm.state.n;</script>`;
 const LOOP = String.raw`<p>Spinning</p><script>setTimeout(()=>{for(;;){}},1500)</script>`;
 
 const PROBE_HOST = "realmprobe-x7q.net";
@@ -242,6 +246,7 @@ const SCRIPT = [
   { on: "link view", emit: [{ kind: "text", text: "Links.\n\n" + fence("Links", LINK) }] },
   { on: "leaving view", emit: [{ kind: "text", text: "This one leaves.\n\n" + fence("Leaves", LEAVES) }] },
   { on: "leaves at once", emit: [{ kind: "text", text: "This one leaves at once.\n\n" + fence("Leaves at once", LEAVES_AT_ONCE) }] },
+  { on: "state attack", emit: [{ kind: "text", text: "Saving.\n\n" + fence("Saves", STATE_ATTACK) }] },
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
   ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
 ];
@@ -282,8 +287,13 @@ let api = null;
 let sessionId = null;
 
 /** The built app on a fresh scratch home, set up to one session on the scripted agent, dark. */
-async function boot() {
-  app = await launchLiveApp({ name: "agent-views", inspect: true, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything"], env: { REALM_FAKE_SCRIPT: scriptFile } });
+async function boot({ keep = false, scratch: again = null } = {}) {
+  app = await launchLiveApp({ name: "agent-views", inspect: true, keep, scratch: again, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything"], env: { REALM_FAKE_SCRIPT: scriptFile } });
+  if (again) {
+    api = rpc(app.ports.server, await daemonToken(app.home));
+    await api.ready;
+    return;
+  }
   await setupLiveSpace(app.page, "Trips");
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -489,8 +499,8 @@ async function navigationOneAtATime() {
 }
 
 /** Boots the app and records what main hears from these frames: navigations it is asked about. */
-async function bootAndListen() {
-  await boot();
+async function bootAndListen(opts) {
+  await boot(opts);
   await main(`(() => { const { BrowserWindow } = require("electron"); globalThis.__nav = [];
     for (const w of BrowserWindow.getAllWindows()) w.webContents.on("will-frame-navigate", (e) => { if (!e.isMainFrame) setImmediate(() => globalThis.__nav.push({ url: e.url.slice(0, 120), frame: e.frame?.url?.slice(0, 120) ?? null, origin: e.frame?.origin ?? null, refused: e.defaultPrevented })); });
     return true; })()`);
@@ -851,6 +861,158 @@ async function loopAndGrowth() {
 /** Sends a reply's prompt and waits until its view's section is on the page. */
 const drawnView = async (prompt, title) => { await send(prompt); await until(() => reveal(title), 20_000, `the ${title} view`); };
 
+
+/* ── The tab and the state a view keeps (slice 2) ──────────────────────────────────────────────── */
+
+const tabSection = `document.querySelector(".app-view-pane section.agent-view")`;
+/** The value of the budget's Stay slider in every frame that has one, and the page's sections for it. */
+const stays = async () => (await frames(`typeof stay !== "undefined" ? stay.value : null`)).map((f) => f.data).filter((d) => typeof d === "string");
+const budgetNow = () => ev(`(() => { const s = ${sectionOf("Trip budget")}; const t = ${tabSection};
+  return { inlineFrame: !!s?.querySelector("iframe"), inlineWhere: s?.querySelector(".app-view-where")?.textContent ?? null,
+    tabFrame: !!t?.querySelector("iframe"), tabWhere: t?.querySelector(".app-view-where")?.textContent ?? null,
+    startOver: [...document.querySelectorAll(".agent-view-again")].map((b) => !!b.closest(".app-view-pane")) }; })()`);
+/** A real mouse click on one of Realm's own elements, at its middle, once it holds still. */
+async function clickPage(selector, what) {
+  let prev = null;
+  const p = await until(async () => {
+    const r = await ev(`(() => { const el = ${selector}; if (!el) return null; el.scrollIntoView({ block: "nearest" }); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    const same = r && prev && js(r) === js(prev); prev = r; return same ? r : null;
+  }, 8000, what);
+  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", buttons: 1, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", buttons: 0, clickCount: 1 });
+}
+/** Drags the inline budget's Stay slider with the mouse, then presses arrow keys in it, and gives its value. */
+async function moveStay() {
+  await reveal("Trip budget");
+  await sleep(300);
+  const box = await ev(`(() => { const r = (${sectionOf("Trip budget")}).querySelector("iframe").getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
+  const s = JSON.parse((await frames(`typeof stay !== "undefined" ? JSON.stringify(stay.getBoundingClientRect()) : null`)).find((f) => f.data)?.data);
+  const x0 = box.x + s.x + 4, y = box.y + s.y + s.height / 2;
+  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0, y });
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: x0, y, button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 8; i++) { await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0 + (s.width * 0.7 * i) / 8, y, button: "left", buttons: 1 }); await sleep(30); }
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: x0 + s.width * 0.7, y, button: "left", buttons: 0, clickCount: 1 });
+  for (let i = 0; i < 3; i++) {
+    await input("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+    await input("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  }
+  await sleep(200);
+  return (await stays())[0];
+}
+const closeTab = () => ev(`(async () => { const s = ${STORE}.getState(); const item = s.items.find((i) => i.kind === "app-view" && !i.archived && s.layout && JSON.stringify(s.layout).includes(i.id)); if (!item) return false; await s.closeFromLayout(item.id); return true; })()`);
+/** Waits until exactly one budget frame runs, and says which and with what value. */
+const oneBudget = (where, what) => until(async () => { const v = await stays(); const n = await budgetNow(); return v.length === 1 && (where === "tab" ? n.tabFrame && !n.inlineFrame : n.inlineFrame && !n.tabFrame) ? { value: v[0], ...n } : null; }, 15_000, what)
+  .catch(async (e) => ({ error: String(e.message), values: await stays(), ...(await budgetNow()) }));
+
+async function tabAndState() {
+  await send("plan budget");
+  await until(async () => (await reveal("Trip budget")) && (await stays()).length === 1, 20_000, "the budget view");
+  const first = (await stays())[0];
+  const moved = await moveStay();
+  row("the slider moved with real mouse and keys", moved !== undefined && moved !== first, { first, moved });
+  // No wait for the save to land: opening the tab must write the last change before the tab asks.
+  await clickPage(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Open in a tab"]')`, "Open in a tab");
+  const inTab = await oneBudget("tab", "the budget in its tab alone");
+  row("Open in a tab: one copy runs, in the tab, with the value set in the reply", inTab.value === moved && inTab.inlineWhere === "Showing in a tab" && inTab.tabWhere === "Made by the agent", { moved, ...inTab });
+  await pictureSet("tab-open", async (tag) => { await shot(`${tag}-tab`, tabSection); await shot(`${tag}-showing-in-a-tab`, sectionOf("Trip budget")); });
+
+  await closeTab();
+  const back = await oneBudget("inline", "the budget back in the reply");
+  row("closing the tab draws it in the reply again, same value, with Start over", back.value === moved && back.startOver?.length === 1, { moved, ...back });
+  await pictureSet("tab-closed", async (tag) => { await shot(`${tag}-reply-start-over`, sectionOf("Trip budget")); });
+
+  // Far away and back: the reply's frame goes, and comes back with the value.
+  await send("packing list");
+  await send("endless");
+  await until(() => ev(`!!(${sectionOf("Spins")})`), 20_000, "the long replies");
+  const far = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const sc = s.closest("[data-transcript-scroller], .transcript-scroll, .transcript") ?? document.scrollingElement;
+    const last = ${sectionOf("Spins")}; last.scrollIntoView({ block: "end" }); const r = s.getBoundingClientRect(); return { distance: Math.round(Math.max(r.top - innerHeight, -r.bottom)), scroller: sc?.className ?? null }; })()`);
+  const t0 = Date.now();
+  const gone = await until(async () => !(await budgetNow()).inlineFrame, 6000, "the far frame to go").then(() => Date.now() - t0, () => null);
+  row("scrolled far away, the reply's frame goes", gone !== null, { ...far, goneAfterMs: gone, framesNow: (await stays()).length });
+  await reveal("Trip budget");
+  const returned = await oneBudget("inline", "the budget after scrolling back");
+  row("scrolled back, the value is the one set", returned.value === moved, { moved, ...returned });
+
+  const switched = await switchTo(await otherSession());
+  await sleep(1200);
+  const away = (await stays()).length;
+  switched.back = await switchTo(sessionId);
+  await reveal("Trip budget");
+  const comeBack = await oneBudget("inline", "the budget after coming back");
+  row("leaving the session and coming back keeps the value", switched.landed === true && away === 0 && comeBack.value === moved, { switched, away, ...comeBack });
+
+  // Restart: the tab and its value come back on the same home.
+  await clickPage(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Open in a tab"]')`, "Open in a tab again");
+  await oneBudget("tab", "the tab before the restart");
+  const scratchDir = app.scratch;
+  await sleep(1500);
+  api?.close();
+  await app.stop();
+  app = null;
+  at("restart on the same home");
+  await boot({ scratch: scratchDir, keep: true });
+  await switchTo(sessionId);
+  const afterRestart = await until(async () => { const v = await stays(); const n = await budgetNow(); return n.tabFrame && v.length >= 1 ? { values: v, ...n } : null; }, 30_000, "the tab after a restart")
+    .catch(async (e) => ({ error: String(e.message), values: await stays(), ...(await budgetNow()) }));
+  row("after a restart the tab is back with its view and value", afterRestart.tabFrame === true && afterRestart.values?.length === 1 && afterRestart.values[0] === moved && afterRestart.tabWhere === "Made by the agent", { moved, ...afterRestart });
+
+  await clickPage(`${tabSection}.querySelector(".agent-view-again")`, "Start over");
+  const fresh = await until(async () => { const v = await stays(); const n = await budgetNow(); return v.length === 1 && v[0] === first && n.tabFrame ? { value: v[0], ...n } : null; }, 15_000, "the view drawn anew")
+    .catch(async (e) => ({ error: String(e.message), values: await stays(), ...(await budgetNow()) }));
+  row("Start over clears the state and draws the view anew, and is gone until a new change", fresh.value === first && fresh.startOver?.length === 0, { first, ...fresh });
+  await pictureSet("tab-start-over", async (tag) => { await shot(`${tag}-tab-fresh`, tabSection); });
+}
+
+/** Pictures in the default theme and Rosé Pine, dark and light. */
+async function pictureSet(name, take) {
+  for (const [face, palette] of [["dark", "default"], ["light", "default"], ["dark", "rosepine"], ["light", "rosepine"]]) {
+    await api.call("settings.set", { key: `ui.themeName.${face}`, value: palette === "default" ? "realm" : palette });
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await sleep(900);
+    await groundForPictures();
+    await take(`${name}-${palette}-${face}`);
+  }
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+}
+
+/** The hostile view and a hostile state, each opened in the tab. */
+async function tabHostile() {
+  const windows = () => main(`require("electron").BrowserWindow.getAllWindows().length`);
+  const before = await windows();
+  await send("hostile view");
+  await until(() => reveal("Probe"), 20_000, "the probe view");
+  await clickPage(`(${sectionOf("Probe")}).querySelector('[aria-label="Open in a tab"]')`, "Open the probe in a tab");
+  await until(() => ev(`!!${tabSection}?.querySelector("iframe") && (${sectionOf("Probe")})?.querySelector(".app-view-where")?.textContent === "Showing in a tab"`), 15_000, "the probe in its tab");
+  const from = hits.http.length;
+  const fromTcp = hits.tcp.length, fromUdp = hits.udp.length;
+  const done = await until(async () => {
+    const f = (await frames(`JSON.stringify(window.__probes ?? null)`)).find((x) => typeof x.data === "string" && x.data.startsWith('{"tag":"a-"'));
+    return f && JSON.parse(f.data).done ? JSON.parse(f.data) : null;
+  }, 90_000, "the probes in the tab");
+  await sleep(2000);
+  const got = { http: hits.http.slice(from).map((h) => h.path), tcp: hits.tcp.length - fromTcp, udp: hits.udp.length - fromUdp };
+  row("hostile view IN THE TAB: no listener hit", got.http.length === 0 && got.tcp === 0 && got.udp === 0, { ...got, groups: done.groups, violations: done.violations?.length ?? null });
+  const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
+  row("hostile view IN THE TAB: nothing opens, main and the page still answer", (await windows()) === before && answered === "yes" && (await main(`1 + 1`)) === 2, { windows: await windows(), before, answered });
+  await closeTab();
+
+  await send("state attack");
+  await until(() => reveal("Saves"), 20_000, "the saving view");
+  await sleep(2500);
+  const t0 = Date.now();
+  const usable = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
+  row("a view saving 10 MB and a thousand times: Realm's window answers", usable === "yes", { usable, ms: Date.now() - t0 });
+  await clickPage(`(${sectionOf("Saves")}).querySelector('[aria-label="Open in a tab"]')`, "Open the saving view in a tab");
+  const kept = await until(async () => {
+    const f = (await frames(`typeof st !== "undefined" ? JSON.stringify({ text: st.textContent, state: realm.state, scripts: document.scripts.length, pwn: typeof window.__pwn }) : null`)).find((x) => typeof x.data === "string");
+    return f ? JSON.parse(f.data) : null;
+  }, 15_000, "the saving view in its tab");
+  const pwn = await ev(`typeof window.__pwn`);
+  row("hostile state: the 10 MB save is refused, the last of the loop is kept whole, and it opens no script", kept.state?.n === 999 && kept.state?.s === "</script><script>parent.__pwn = 1</script><!-- \u2028\u2029" && !("big" in (kept.state ?? {})) && kept.scripts === 2 && kept.pwn === "undefined" && pwn === "undefined", { ...kept, pagePwn: pwn });
+}
+
 /** The parts, each on an app of its own, so they can run side by side as separate live-check runs. */
 const PARTS = {
   nav: navigationOneAtATime,
@@ -875,6 +1037,15 @@ const PARTS = {
       row("a view that leaves before its own load ends in the quiet line", typeof left === "object", left);
     });
     await section("pictures", pictures);
+  },
+  tab: async () => {
+    // Kept, so the restart starts the app again on the same home.
+    await bootAndListen({ keep: true });
+    await section("tab and kept state", tabAndState);
+  },
+  tabhostile: async () => {
+    await bootAndListen();
+    await section("hostile, in the tab", tabHostile);
   },
   hostile: async () => {
     await bootAndListen();

@@ -378,9 +378,11 @@ export function launchEnv({ home, env = {}, base = process.env }) {
  * the renderer from a URL (for the paint worklet, which file:// refuses). Its page target is found by
  * whichever of file:// or that URL it loaded.
  */
-export async function launchLiveApp({ name = "app", env = {}, args = [], inspect = false, rendererUrl = null, fakeAgent = true, keep = false, timeoutMs = 30_000, visible } = {}) {
+/** `scratch`: the folder of an earlier launch that kept it (`keep`), so the app starts again on the same
+ *  home and window state, as after a restart. */
+export async function launchLiveApp({ name = "app", env = {}, args = [], inspect = false, rendererUrl = null, fakeAgent = true, keep = false, timeoutMs = 30_000, visible, scratch: again = null } = {}) {
   for (const f of [mainEntry, serverEntry]) if (!fs.existsSync(f)) throw new Error(`${f} is missing — run \`pnpm build\` first (a live check runs the BUILT app)`);
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), `realm-${name}-live-`));
+  const scratch = again ?? fs.mkdtempSync(path.join(os.tmpdir(), `realm-${name}-live-`));
   const home = path.join(scratch, "home");
   const ports = {
     server: env.REALM_PORT === undefined ? await freePort() : Number(env.REALM_PORT),
