@@ -12,7 +12,7 @@ import type { DictationEvents } from "./dictation";
 import type { VoiceAudio } from "./audio-io";
 import type { HelperEvent, HelperStart, SpeechHelper } from "./protocol";
 import type { DictationPort } from "./use-dictation";
-import { VOICE_PREFS_KEY, readVoicePrefs } from "./voice-prefs";
+import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs } from "./voice-prefs";
 
 /** The recogniser, held by the test: what it hears is whatever the test says it heard. */
 const mic = vi.hoisted(() => ({
@@ -364,12 +364,12 @@ describe("dictating into the prompter", () => {
   });
 
   it("keeps no Clean up dictation switch: a saved one is dropped on the next write", async () => {
-    expect(readVoicePrefs({ cleanUp: true, microphone: "usb-mic" })).toEqual({ microphone: "usb-mic" });
+    expect(readVoicePrefs({ cleanUp: true, microphone: "usb-mic" })).toEqual({ ...DEFAULT_VOICE_PREFS, microphone: "usb-mic" });
     const { api, store } = await mount();
     api.data.settings[VOICE_PREFS_KEY] = { cleanUp: true };
     await store.getState().loadVoicePrefs();
     await store.getState().setVoicePrefs({ microphone: "usb-mic" });
-    expect(api.data.settings[VOICE_PREFS_KEY]).toEqual({ microphone: "usb-mic" });
+    expect(api.data.settings[VOICE_PREFS_KEY]).toEqual({ ...DEFAULT_VOICE_PREFS, microphone: "usb-mic" });
   });
 
   it("marks the prompter as listening from the click until the words land", async () => {

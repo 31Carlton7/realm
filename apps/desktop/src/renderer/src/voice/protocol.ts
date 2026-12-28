@@ -16,7 +16,8 @@ export type HelperEvent =
   | { t: "audio"; id: string; rate: number; pcm: string }
   /** The whole of that sentence has been sent. */
   | { t: "spoken"; id: string }
-  | { t: "error"; message: string };
+  /** `ended`: the helper itself has exited, so nothing more will come from it. */
+  | { t: "error"; message: string; ended?: true };
 
 export type HelperCommand =
   | { t: "listen"; turn: number }

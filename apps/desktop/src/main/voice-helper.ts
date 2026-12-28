@@ -103,7 +103,7 @@ export class VoiceHelper {
       child.on("exit", (code) => {
         resolve({ t: "unavailable", reason: `The speech helper stopped (exit ${code ?? "signal"}).` });
         const owner = this.owner;
-        if (this.child === child && owner && !owner.isDestroyed()) owner.send(this.wire.channel, { t: "error", message: "The speech helper stopped." });
+        if (this.child === child && owner && !owner.isDestroyed()) owner.send(this.wire.channel, { t: "error", message: "The speech helper stopped.", ended: true });
         this.forget(child);
       });
     });
