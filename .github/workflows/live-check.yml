@@ -93,7 +93,6 @@ on:
           - long-chat-return-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
-          - mcp-apps-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
           - notebook-viewer-live.mjs

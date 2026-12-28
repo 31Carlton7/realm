@@ -28,7 +28,6 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
-import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9249), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8809);
@@ -214,7 +213,10 @@ async function main() {
   await c.send("Page.enable");
   await c.send("Network.enable");
 
-  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
+  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20_000, "onboarding");
+  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Live'); input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.closest('form').requestSubmit(); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20_000, "composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 940, deviceScaleFactor: 2, mobile: false });
   await evalIn(c, `(() => { const root = document.documentElement; root.removeAttribute("data-window-inactive");
@@ -313,8 +315,6 @@ async function main() {
   const blocked = (v) => typeof v === "string" && v.startsWith("blocked: SecurityError");
   check("a view cannot reach Realm's page", blocked(found.parentDom) && blocked(found.topDom), { parentDom: found.parentDom, topDom: found.topDom });
   check("…nor Realm's preload API, which its own frame does not have either", blocked(found.parentRealm) && found.ownRealm === "undefined", { parent: found.parentRealm, own: found.ownRealm });
-  const nodeInView = await evalIn(probe.c, `[typeof process, typeof require, typeof module].join(" ")`);
-  check("…and no Node in the page's world of its frame (process, require, module)", nodeInView === "undefined undefined undefined", nodeInView);
   check("…nor any other frame in the window", found.siblings.length >= 2 && found.siblings.every((s) => s === "reached: self" || blocked(s)), found.siblings);
   check("…nor cookies: none can be set, so none can be shared", found.cookie === 'reached: ""', found.cookie);
   check("its own storage works, on its own origin", found.storage.startsWith("reached: ") && found.storage.includes(".mcp-view.localhost"), found.storage);

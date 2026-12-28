@@ -56,7 +56,8 @@ try {
     for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
     return true; })()`);
   const tiles = await until(() => app.page.eval(`(() => { const t = [...document.querySelectorAll(".attach-tile")]; return t.length > ${before} ? t.map((e) => ({ text: e.textContent.trim().slice(0, 80), title: e.getAttribute("title"), aria: e.getAttribute("aria-label") })) : null; })()`), 15_000, "the dropped file's tile").catch((e) => String(e.message));
-  row("dropping that file on the session attaches it", Array.isArray(tiles) && tiles.some((t) => js(t).includes("notes from disk")), { tiles });
+  // The tile shortens a long name in the middle ("notes fro…disk.txt").
+  row("dropping that file on the session attaches it", Array.isArray(tiles) && tiles.some((t) => /^notes fro.*disk\.txt$/.test(t.text)), { tiles });
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
 } finally {

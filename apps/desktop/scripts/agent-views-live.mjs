@@ -634,7 +634,9 @@ const landed = (click) => click.arrived === "left before the count was read" || 
 
 async function leaving() {
   await send("link view");
-  await until(async () => (await reveal("Links")) && (await frames(`typeof out !== "undefined" ? "links" : null`)).some((f) => f.data === "links"), 20_000, "the links view");
+  let linksSeen = null;
+  await until(async () => (linksSeen = { section: await reveal("Links"), frames: await frames(`typeof out !== "undefined" ? "links" : null`) }).section && linksSeen.frames.some((f) => f.data === "links"), 20_000, "the links view")
+    .catch((e) => { throw new Error(`${e.message}; last seen: ${js(linksSeen)}`); });
   let fromHits = hits.http.length;
   const linkClick = await clickIn("Links", "out");
   await sleep(1500);
