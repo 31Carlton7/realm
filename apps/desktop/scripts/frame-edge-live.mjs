@@ -5,15 +5,21 @@
  *   pnpm build && node apps/desktop/scripts/frame-edge-live.mjs
  *
  * Boots the built app quietly on a scratch home with the scripted agent, at 2 device pixels per point,
- * and in Rosé Pine dark and One light shows, in turn: a session with its side panel open, the image
- * viewer, the Library, Settings, Code review (the PR viewer), a teammate's Computer and the side panel
- * expanded to the whole host. For each it captures the window and reads:
+ * and in the default dark and light, then the owner's (Atomize by night, One by day, Sky Canyon behind
+ * the panes, the pane at 0), shows in turn: a session with its side panel open, the same with it closed,
+ * the image viewer, the Library, Settings, Code review (the PR viewer), a teammate's Computer and the
+ * side panel expanded to the whole host. For each it captures the window and reads:
  *
- *   - the pixel rows across the rim's top edge, at the sidebar, the session and whatever is on the right;
- *   - the pixel columns across the rim's left edge, beside the rail, and its right edge;
+ *   - the pixel rows across the rim's top edge, at the sidebar, the session, whatever is on the right
+ *     and just short of the right-hand corner;
+ *   - the pixel columns across the rim's left edge, beside the rail, and across the right-hand sheet's
+ *     line, the panel's or the panes', with the gap from it to the window's edge;
+ *   - the window's last painted column: the capture again with the page's own ground a colour nothing
+ *     in the app uses, so a column nothing paints shows as that colour (12-26: the packaged app showed
+ *     its material down the last point beside the floating panel);
  *
  * and prints them, with the rim line's width in points: the run of device rows (or columns) from the rim
- * inward that stand off the ground under them. It also saves the top-left
+ * inward that keep the line's colour and stand off the ground under them. It also saves the top-left
  * corner and the viewer's top edge as crops, and shoots the sidebar's edge in dark at three frame
  * strengths (the prompter's lift, and the two proposed values) for the sheet.
  *
@@ -67,6 +73,20 @@ function rpc(port, token) {
   };
 }
 
+/** The owner's look, and the one theme in it that is his own import rather than one Realm ships. */
+const LOOK = {
+  "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.background": "sky-canyon",
+  "ui.paneAlpha": 0, "ui.groundAlpha": 55, "ui.backgroundOriginal": false,
+};
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
+/** The page's own ground for the second capture: a colour no theme has, so an unpainted pixel is plain. */
+const UNPAINTED = [255, 0, 255];
+
 const W = 1440, H = 900, DPR = 2;
 const app = await launchLiveApp({
   name: "frame-edge", inspect: true, timeoutMs: 60_000, env: { REALM_HTML_MENUS: "1" },
@@ -106,15 +126,21 @@ const line = (png, at) => ev(`(async () => {
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 /** The edge across `px`, read from outside the rim in, with the rim's own first pixel at `edge` and
  *  the ground under it at `inside`: the contact pixel just outside, and the line, the run of pixels
- *  from the rim inward that stand 3 levels or more off that ground, lighter (dark) or darker (light). */
+ *  from the rim inward that stand 3 levels or more off that ground, lighter (dark) or darker (light),
+ *  and keep the line's own colour: a dotted texture whose first row lies under the line is not the line. */
 function edgeOf(px, edge, inside) {
-  const ground = lum(px[inside]);
+  const ground = lum(px[inside]), own = lum(px[edge]);
   let linePx = 0;
-  for (let i = edge; i < inside && Math.abs(lum(px[i]) - ground) >= 3; i++) linePx++;
+  for (let i = edge; i < inside && Math.abs(lum(px[i]) - ground) >= 3 && Math.abs(lum(px[i]) - own) <= 6; i++) linePx++;
   return { linePx, linePt: linePx / DPR, line: px[edge], contact: px[edge - 1], ground: px[inside] };
 }
 
 const fmt = (px) => px.map((p) => p.join(",")).join(" | ");
+
+/** The window's material is not in a capture, so the panes' see-through ground comes out clear; the
+ *  theme's page stands in for it, so every pixel read is a colour. Again after a reload. */
+const ground = () => ev(`(() => { let st = document.getElementById("ground"); if (!st) { st = document.createElement("style"); st.id = "ground"; document.head.append(st); }
+  st.textContent = "html { background: var(--page) !important; }"; return true; })()`);
 
 /** The frame's geometry: its box, and where its rim's top runs (the title row's height under it). */
 const frame = async () => {
@@ -122,8 +148,24 @@ const frame = async () => {
   const top = await ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top"))`);
   const sidebar = await rectOf(`document.querySelector(".sidebar")`);
   const side = await rectOf(`document.querySelector("#side-panel")`);
-  return { ...f, rimTop: f.y + top, sidebar, side };
+  // The right-hand sheet's outer edge: the floating panel's, or the panes' own line (\`.main::after\`).
+  const sheetRight = await ev(`(() => { const ends = [];
+    const main = document.querySelector(".main"); if (main) ends.push(main.getBoundingClientRect().right - parseFloat(getComputedStyle(main, "::after").right));
+    const body = document.querySelector('.panehost[data-panel="beside"] > .view-panel > .panel > .panel-body');
+    if (body && body.getBoundingClientRect().width > 0) ends.push(body.getBoundingClientRect().right);
+    return Math.max(...ends); })()`);
+  const corner = await ev(`parseFloat(getComputedStyle(document.querySelector(".main"), "::after").borderTopRightRadius)`);
+  return { ...f, rimTop: f.y + top, sidebar, side, sheetRight, corner, windowRight: await ev("window.innerWidth") };
 };
+
+/** Every device column at the window's right edge that nothing paints, along a row: the run, from the
+ *  last column inward, of pixels in the page's own ground, which the second capture made UNPAINTED. */
+async function unpainted(png, y) {
+  const px = (await line(png, { y, x0: W - 12, x1: W })).reverse();
+  let n = 0;
+  while (n < px.length && px[n].every((v, i) => Math.abs(v - UNPAINTED[i]) <= 2)) n++;
+  return n;
+}
 
 /** Read and print the edges of the window as it stands, save it and its corner, and assert on them. */
 async function measure(look, view, extra = {}) {
@@ -137,6 +179,8 @@ async function measure(look, view, extra = {}) {
     sidebar: g.sidebar && g.sidebar.width > 40 ? g.x + Math.min(120, g.sidebar.width / 2) : null,
     middle: g.x + g.width / 2,
     right: g.side ? g.side.x + g.side.width / 2 : g.x + g.width - 60,
+    // Just short of where the right-hand sheet's corner begins, so a step into the corner shows.
+    corner: g.sheetRight - g.corner - 2,
     ...extra,
   };
   const top = {};
@@ -150,15 +194,34 @@ async function measure(look, view, extra = {}) {
   const leftPx = await line(png, { y, x0: g.x - 3, x1: g.x + 6 });
   const left = edgeOf(leftPx, 3 * DPR, 5 * DPR);
   console.log(`  ${look.name} ${view} left y=${Math.round(y)} cols ${g.x - 3}..${g.x + 6}: ${fmt(leftPx)}`);
-  const rightPx = (await line(png, { y, x0: g.x + g.width - 6, x1: g.x + g.width + 3 })).reverse();
+  // The right-hand line stands the gap in from the window's edge (12-24), so it is read where it runs:
+  // from 3 pt outside the sheet's edge in to 6 pt inside it.
+  const rightPx = (await line(png, { y, x0: g.sheetRight - 6, x1: g.sheetRight + 3 })).reverse();
   const right = edgeOf(rightPx, 3 * DPR, 5 * DPR);
-  console.log(`  ${look.name} ${view} right y=${Math.round(y)} cols (outside in): ${fmt(rightPx)}`);
+  console.log(`  ${look.name} ${view} right y=${Math.round(y)} sheet ends at ${g.sheetRight} cols (outside in): ${fmt(rightPx)}`);
+  const edgePx = await line(png, { y, x0: W - 12, x1: W });
+  console.log(`  ${look.name} ${view} window edge y=${Math.round(y)} last 12 pt: ${fmt(edgePx)}`);
+  // Again with the page's own ground UNPAINTED, for the window's last painted column, under the title row
+  // and below it, top to foot.
+  await ev(`(() => { document.getElementById("ground").textContent = "html { background: rgb(${UNPAINTED.join(" ")}) !important; }"; return true; })()`);
+  await sleep(250);
+  const bare = await shoot(`${look.name}-${view}-unpainted.png`);
+  await ev(`(() => { document.getElementById("ground").textContent = "html { background: var(--page) !important; }"; return true; })()`);
+  await sleep(250);
+  const ys = { title: g.rimTop / 2, rim: g.rimTop + 4, middle: g.rimTop + 220, foot: H - 3 };
+  const bareCols = {};
+  for (const [name, at] of Object.entries(ys)) bareCols[name] = await unpainted(bare, at);
+  const lastPainted = Math.min(...Object.values(bareCols).map((n) => W * DPR - 1 - n));
+  console.log(`  ${look.name} ${view} unpainted device columns at the right edge ${js(bareCols)}, last painted ${lastPainted} of ${W * DPR - 1}`);
   await shoot(`${look.name}-${view}-corner.png`, { x: g.x - 6, y: g.rimTop - 6, width: 34, height: 34 });
-  await shoot(`${look.name}-${view}-corner-right.png`, { x: g.x + g.width - 28, y: g.rimTop - 6, width: 34, height: 34 });
+  await shoot(`${look.name}-${view}-corner-right.png`, { x: g.windowRight - 34, y: g.rimTop - 6, width: 34, height: 34 });
   const pts = (v) => v.linePt;
-  const observed = { top: Object.fromEntries(Object.entries(top).map(([k, v]) => [k, pts(v)])), left: pts(left), right: pts(right), detail: { top, left, right } };
+  const gap = g.windowRight - g.sheetRight;
+  const observed = { top: Object.fromEntries(Object.entries(top).map(([k, v]) => [k, pts(v)])), left: pts(left), right: pts(right), gap, unpainted: bareCols, lastPainted, detail: { top, left, right } };
   row(`${look.name} ${view}: the rim's line is one point along the top wherever it runs, and down both sides`,
     [...Object.values(top), left, right].every((v) => v.linePx === DPR), observed);
+  row(`${look.name} ${view}: the right-hand line stands the pane gap in from the window's edge, and every column to the edge is painted`,
+    Math.abs(gap - 8) < 0.01 && Object.values(bareCols).every((n) => n === 0), { gap, unpainted: bareCols, lastPainted });
   return { png, g };
 }
 
@@ -172,9 +235,7 @@ try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await ev(`(async () => { try { await window.realm?.motion?.set?.("off"); } catch {} return true; })()`);
-  // The window's material is not in a capture, so the panes' see-through ground comes out clear; the
-  // theme's page stands in for it, so every pixel read is a colour.
-  await ev(`(() => { const st = document.createElement("style"); st.textContent = "html { background: var(--page) !important; }"; document.head.append(st); return true; })()`);
+  await ground();
 
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -197,17 +258,41 @@ try {
   const mate = await api.call("teammates.create", { spaceId, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
   await sleep(800);
 
-  const looks = [{ name: "rosepine-dark", mode: "dark", theme: "rosepine" }, { name: "one-light", mode: "light", theme: "one" }];
+  const looks = [{ name: "default-dark", mode: "dark" }, { name: "default-light", mode: "light" },
+    { name: "his-dark", mode: "dark", his: true }, { name: "his-light", mode: "light", his: true }];
   const sheets = [];
   for (const look of looks) {
-    await ev(`(async () => { const s = ${S}; await s.setThemeName(${js(look.mode)}, ${js(look.theme)}); await s.setThemePref(${js(look.mode)}); return true; })()`);
+    if (look.his && !(await ev(`${S}.background !== null && JSON.stringify(${S}.background).includes("sky-canyon")`))) {
+      fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+      fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+      for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+      await page.send("Page.reload");
+      await sleep(1000);
+      await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after the look's reload");
+      await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
+      await ground();
+      await ev(`(async () => { const s = ${S}; await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`).catch(() => {});
+      await sleep(600);
+      if (!(await rectOf(`document.querySelector("#side-panel")`))) await openSideTool(page, null, "New tab");
+      await until(() => rectOf(`document.querySelector("#side-panel")`), 15_000, "the side panel after the look's reload");
+    }
+    await api.call("settings.set", { key: "ui.theme", value: look.mode });
     await until(() => ev(`document.documentElement.dataset.mode === ${js(look.mode)}`), 10_000, look.name);
     await sleep(600);
     const shadow = await ev(`getComputedStyle(document.querySelector(".workspace-frame"), "::after").boxShadow`);
-    console.log(`${look.name}: --shadow-frame computes to ${shadow}`);
+    const names = await ev(`(() => { const s = ${S}; return { theme: s.themeNames, background: s.background, pane: s.paneAlpha }; })()`);
+    console.log(`${look.name}: ${js(names)}, --shadow-frame computes to ${shadow}`);
 
-    // ── A session with its side panel ──
+    // ── A session with its side panel, and with it closed ──
     const { g } = await measure(look, "session");
+    await ev(`(async () => { await ${S}.toggleSidePanes(); return true; })()`);
+    await until(async () => !(await rectOf(`document.querySelector("#side-panel")`)), 10_000, "the side panel closed");
+    await sleep(700);
+    await measure(look, "closed");
+    await ev(`(async () => { await ${S}.toggleSidePanes(); return true; })()`);
+    await until(() => rectOf(`document.querySelector("#side-panel")`), 10_000, "the side panel back");
+    await sleep(700);
 
     // ── The image viewer ──
     await ev(`(() => { const s = ${S}; s.openViewer({ files: [{ path: ${js(card)} }], spaceId: s.activeSpaceId }); return true; })()`);
@@ -247,7 +332,8 @@ try {
     await ev(`(async () => { const s = ${S}; await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`).catch(() => {});
     await sleep(600);
 
-    // ── The sidebar's edge at each strength, in one place ──
+    // ── The sidebar's edge at each strength, in one place: the dark faces only, where they differ ──
+    if (look.mode !== "dark") continue;
     const clip = { x: g.x - 58, y: g.rimTop - 34, width: 230, height: 300 };
     for (const [name, value] of Object.entries(STRENGTHS)) {
       await ev(`(() => { let st = document.getElementById("strength"); if (!st) { st = document.createElement("style"); st.id = "strength"; document.head.append(st); }
