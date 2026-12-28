@@ -6,9 +6,11 @@ import type { PdfAgentMark, PdfShow } from "@realm/contracts";
  * nowhere else: not in the file, not in the database. A tab closing drops its file's, and a restart
  * starts with none. Kept outside the viewer so an ask reaches a PDF whose tab is not mounted yet.
  *
- * `goto` is the last page asked for; `seq` tells a new ask from one a viewer already went to.
+ * `goto` is the last page asked for; `seq` tells a new ask from one a viewer already went to, and
+ * `quoteOf` names the mark whose quote it lands on once the viewer has found it.
  */
-export type PdfAgentState = { marks: readonly PdfAgentMark[]; goto: { page: number; at: number; seq: number } | null };
+export type PdfGoto = { page: number; at: number; seq: number; asked: number; quoteOf?: string };
+export type PdfAgentState = { marks: readonly PdfAgentMark[]; goto: PdfGoto | null };
 
 const EMPTY: PdfAgentState = { marks: [], goto: null };
 const states = new Map<string, PdfAgentState>();
@@ -30,7 +32,9 @@ export function applyPdfShow(documentsId: string, path: string, show: PdfShow): 
   let marks = cur.marks;
   if (show.clearBy) marks = marks.filter((m) => m.by !== show.clearBy);
   if (show.mark) marks = [...marks, show.mark];
-  const goto = show.page !== undefined ? { page: show.page, at: show.mark ? markTop(show.mark) : 0, seq: ++seq } : cur.goto;
+  const goto = show.page !== undefined
+    ? { page: show.page, at: show.mark ? markTop(show.mark) : 0, seq: ++seq, asked: performance.now(), ...(show.mark?.quote ? { quoteOf: show.mark.id } : {}) }
+    : cur.goto;
   set(key, { marks, goto });
 }
 
@@ -40,14 +44,17 @@ export function clearPdfMarks(documentsId: string, path: string): void {
   if (states.has(key)) set(key, EMPTY);
 }
 
-/** The page last asked for, once: a viewer that mounts later, or mounts again, does not go back to it. */
-const taken = new Map<string, number>();
-export function takePdfGoto(documentsId: string, path: string): PdfAgentState["goto"] {
+/** The page last asked for and not yet landed on. Only reads, so a render React throws away loses nothing. */
+const landed = new Map<string, number>();
+export function pendingPdfGoto(documentsId: string, path: string): PdfGoto | null {
   const key = keyOf(documentsId, path);
   const goto = states.get(key)?.goto ?? null;
-  if (!goto || taken.get(key) === goto.seq) return null;
-  taken.set(key, goto.seq);
-  return goto;
+  return goto && landed.get(key) !== goto.seq ? goto : null;
+}
+
+/** A viewer laid out and went there (or the reader moved first): a later mount does not go back. */
+export function landPdfGoto(documentsId: string, path: string, seq: number): void {
+  landed.set(keyOf(documentsId, path), seq);
 }
 
 export function readPdfAgent(documentsId: string, path: string): PdfAgentState {

@@ -87,7 +87,7 @@ const SHOWS_ELSEWHERE = "it shows what is outside this space";
  *
  * NEVER class `read` (without `asksFirst`) a tool that changes state, sends something, moves the
  * user's screen or reveals a secret value: such a name runs with no prompt from either engine. Classed
- * otherwise on purpose: `docs_open`, `docs_reveal`, `pane_show`, `session_open`, `space_switch`, `space_create` (each changes what is
+ * otherwise on purpose: `docs_open`, `docs_mark`, `docs_reveal`, `pane_show`, `session_open`, `space_switch`, `space_create` (each changes what is
  * on screen); `team_message`, `team_board_update` (each puts a turn in a teammate's chat); `team_set_access` (changes a teammate's mode); `teammate_create`, `teammate_update`, `teammate_archive`, `teammate_set_lead`, `teammate_reorder` (add or change a teammate);
  * `teammate_run_clock` (puts a turn in a teammate's chat).
  */
@@ -163,6 +163,7 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-docs__docs_list": readAsking("it makes the space's Documents workspace the first time"),
   "realm-docs__docs_progress": readAsking("it makes the space's Documents workspace the first time"),
   "realm-docs__docs_open": internal,
+  "realm-docs__docs_mark": internal,
   // Selects a file in a Finder window: what is on screen changes, nothing on disk does — `docs_open`'s
   // terms, so it goes ahead the way that one does rather than asking before every "here it is".
   "realm-docs__docs_reveal": internal,

@@ -19,7 +19,7 @@ import { usePdfMapOn } from "./pdf-map-choice";
 import { canOpenInPreview, openInPreview } from "./shown-file";
 import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfSource, type PdfTextLayer } from "./pdf-source";
 import { isOutsideTab } from "./home-model";
-import { clearPdfMarks, markTop, takePdfGoto, usePdfAgent } from "./pdf-agent";
+import { clearPdfMarks, landPdfGoto, markTop, pendingPdfGoto, usePdfAgent } from "./pdf-agent";
 import type { PdfAgentMark } from "@realm/contracts";
 import { prefersReducedMotion } from "../../reduced-motion";
 
@@ -127,8 +127,9 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
 
   // ---- zoom and layout ---------------------------------------------------------------------------
   const recalled = useMemo(() => recallPdfPlace(scrollKey), [scrollKey]);
-  /* An agent's docs_open with a page, or its docs_mark, asked before this view mounted: the file opens there. */
-  const [asked] = useState(() => takePdfGoto(documentsId, path));
+  /* An agent's docs_open with a page, or its docs_mark, asked before this view mounted: the page field
+     says it at once, and the landing below takes the pages there once they are laid out. */
+  const [asked] = useState(() => pendingPdfGoto(documentsId, path));
   const [zoom, setZoom] = useState<PdfZoom>(recalled?.zoom ?? "width");
   /* No dissolve on this scroller (styles.css, `.pdf-view`): over white paper the mask is a grey band. */
   const scroller = useRef<HTMLDivElement>(null);
@@ -149,7 +150,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   /* The place, kept as the reader scrolls and put back whenever the layout under it changes — a
      zoom, a page measured, the pane resized, a rewrite. `pending` is a zoom round a point. */
   /** Null until the reader moves: a file opened fresh starts at the top of the column, ground and all. */
-  const place = useRef<PdfPlace | null>(asked ? agentPlace(asked) : recalled?.place ?? null);
+  const place = useRef<PdfPlace | null>(asked ? null : recalled?.place ?? null);
   const pending = useRef<{ from: PdfLayout; at: { x: number; y: number }; scroll: { left: number; top: number } } | null>(null);
   /* What the render reads off the scroll: the page under the reading line and the pages in reach,
      read once a frame. A scroll that moves neither renders nothing; the column holds a box for every
@@ -203,7 +204,9 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
      they are on the page being left, so three quick presses of › moved one page; and the last pages of
      a file never reach the top of the view, so › stopped short of the end and stayed lit. */
   const [jumped, setJumped] = useState<number | null>(asked?.page ?? null);
-  const endJump = useCallback(() => setJumped(null), []);
+  /** When the reader last moved the pages themselves: an agent's ask from before then is not followed. */
+  const moved = useRef(-Infinity);
+  const endJump = useCallback(() => { moved.current = performance.now(); setJumped(null); }, []);
 
   const zoomTo = useCallback((to: PdfZoom, at?: { x: number; y: number }) => {
     const el = scroller.current;
@@ -260,37 +263,63 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
      there: in one step when it is far, so a long file mounts none of the pages in between. */
   const agent = usePdfAgent(documentsId, path);
   const laidOut = layout.tops.length > 0;
-  useEffect(() => {
-    const el = scroller.current;
-    if (!agent.goto || !laidOut || !el) return;
-    const g = takePdfGoto(documentsId, path);
-    if (!g) return;
-    const to = agentPlace(g);
-    // Kept as the place too: a restore while the file is still being measured lands here, not where it was.
-    place.current = to;
-    const near = Math.abs(scrollTopFor(layout, to) - el.scrollTop) < el.clientHeight * 2;
-    goTo(to, near);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new ask moves the view, a new layout does not
-  }, [agent.goto, laidOut]);
-  /* Each quote, found on its page by find's own rules; null where the page's text no longer has it. */
-  const [quoted, setQuoted] = useState<ReadonlyMap<string, PdfHit | null>>(new Map());
+  /* Each quote, found on its page by find's own rules, kept by mark id for this document; null where
+     the page's text does not have it. Only marks not yet looked up are looked up. */
+  const found = useRef<{ doc: PdfDocument | null; hits: Map<string, PdfHit | null> }>({ doc: null, hits: new Map() });
+  const [quoted, setQuoted] = useState<ReadonlyMap<string, PdfHit | null>>(found.current.hits);
   useEffect(() => {
     if (!doc) return;
+    if (found.current.doc !== doc) found.current = { doc, hits: new Map() };
+    const hits = found.current.hits;
+    const ids = new Set(agent.marks.map((m) => m.id));
+    let changed = false;
+    for (const id of hits.keys()) if (!ids.has(id)) { hits.delete(id); changed = true; }
+    const todo = agent.marks.filter((m) => m.quote && !hits.has(m.id));
+    if (changed || todo.length === 0) setQuoted(new Map(hits));
+    if (todo.length === 0) return;
     let live = true;
-    void Promise.all(agent.marks.filter((m) => m.quote).map(async (m) => {
+    void Promise.all(todo.map(async (m) => {
       const runs = m.page < doc.pages ? await doc.text(m.page).catch(() => []) : [];
       return [m.id, findInPage(m.page, runs, m.quote!)[0] ?? null] as const;
-    })).then((found) => { if (live) setQuoted(new Map(found)); });
+    })).then((results) => {
+      if (!live || found.current.doc !== doc) return;
+      for (const [id, hit] of results) hits.set(id, hit);
+      setQuoted(new Map(hits));
+    });
     return () => { live = false; };
   }, [doc, agent.marks]);
+  /* A page's list stays the same array while its marks and their hits do, so other pages do not render. */
+  const lastByPage = useRef(new Map<number, AgentMarkView[]>());
   const marksByPage = useMemo(() => {
     const m = new Map<number, AgentMarkView[]>();
     for (const mark of agent.marks) {
       const view = { mark, hit: quoted.get(mark.id) ?? null };
       const l = m.get(mark.page); if (l) l.push(view); else m.set(mark.page, [view]);
     }
+    for (const [page, views] of m) {
+      const was = lastByPage.current.get(page);
+      if (was && was.length === views.length && was.every((v, i) => v.mark === views[i]!.mark && v.hit === views[i]!.hit)) m.set(page, was);
+    }
+    lastByPage.current = m;
     return m;
   }, [agent.marks, quoted]);
+  /* The landing: once the pages are laid out and a quote asked for has been looked up, one move to it,
+     and the ask counts as done only then. An ask from before the reader last moved is dropped. */
+  const goto = pendingPdfGoto(documentsId, path);
+  const ready = goto !== null && laidOut && (!goto.quoteOf || quoted.has(goto.quoteOf));
+  useEffect(() => {
+    const el = scroller.current;
+    const g = pendingPdfGoto(documentsId, path);
+    if (!ready || !el || !g) return;
+    landPdfGoto(documentsId, path, g.seq);
+    if (moved.current > g.asked) return;
+    const hit = g.quoteOf ? quoted.get(g.quoteOf) : null;
+    const to = agentPlace({ page: g.page, at: hit?.at ?? g.at });
+    // Kept as the place too: a restore while the file is still being measured lands here, not where it was.
+    place.current = to;
+    goTo(to, Math.abs(scrollTopFor(layout, to) - el.scrollTop) < el.clientHeight * 2);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new ask moves the view, a new layout does not
+  }, [ready, goto?.seq]);
   const clearMarks = useCallback(() => clearPdfMarks(documentsId, path), [documentsId, path]);
 
   // ---- find --------------------------------------------------------------------------------------
