@@ -789,8 +789,10 @@ async function createWindow(info: { port: number; home: string; token: string },
     // Opened for an agent's pane (`paneSpace`): never over what the person is doing. It renders
     // unshown (`paintWhenInitiallyHidden`), and shows the first time its space is asked for.
     ...(o.behind ? { show: false } : {}),
-    // sandbox: false because electron-vite emits an ESM preload (.mjs), which Electron only loads unsandboxed.
-    webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false, nodeIntegrationInSubFrames: true,
+    // Sandboxed, with the preload built as one CommonJS file (electron.vite.config.ts): it runs in every
+    // frame (nodeIntegrationInSubFrames, so it can take WebRTC out of a view's children before their
+    // first script), and a sandboxed preload is loaded at once and gives no frame a Node environment.
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: windowArguments({ ...info, profileId, spaceId, land }) },
   });
@@ -926,7 +928,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
     // window material: macOS's is a rectangle, so the material is cut to each shape the page draws
     // (panel-material.ts) and the window round them stays clear.
     ...(process.platform === "darwin" ? { type: "panel" as const } : {}),
-    webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false, nodeIntegrationInSubFrames: true,
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: [...windowArguments({ ...info, profileId: null, spaceId: null, land: null }), `--realm-surface=${QUICK_CHAT_SURFACE}`] },
   });

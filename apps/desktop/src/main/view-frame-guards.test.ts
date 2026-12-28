@@ -38,5 +38,10 @@ describe("the guards on a window that draws views", () => {
     expect(panel).toContain("guardViewFrames(win.webContents)");
     // Each also runs the preload in every frame, which is what takes WebRTC out of a view's children.
     expect(src.split("nodeIntegrationInSubFrames: true").length - 1).toBe(loads);
+    // THE MUTANT: sandbox: false beside it, and every frame of a hostile view gets a Node environment in its isolated world.
+    for (const prefs of src.match(/webPreferences: \{[^\n]*nodeIntegrationInSubFrames: true[^\n]*/g) ?? []) {
+      expect(prefs).toContain("sandbox: true");
+      expect(prefs).toContain('preload: join(__dirname, "../preload/index.cjs")');
+    }
   });
 });
