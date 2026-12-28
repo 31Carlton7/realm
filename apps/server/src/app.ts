@@ -174,6 +174,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
+import { ASSISTANT_MODEL_SETTING, assistantModelOf } from "@realm/view";
 import { agentsAtOnce, newId, realmRuns, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type Session, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
@@ -2413,7 +2414,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const offIdleStop: (() => void)[] = [];
   const owner = opts.owner ?? "app";
   const quickChats = new QuickChatEngines({ sessions, settings, registered: Object.keys(adapterRegistry) as AgentKind[], ...(opts.quickChat?.warmMs ? { warmMs: opts.quickChat.warmMs } : {}) });
-  const liveAnswers = new LiveAnswers({ model: () => quickChats.model(), engine: opts.liveAnswers ?? null });
+  const liveAnswers = new LiveAnswers({ model: () => assistantModelOf(settings.get(ASSISTANT_MODEL_SETTING), quickChats.model()), engine: opts.liveAnswers ?? null });
   const meetingNotes = new MeetingNotesService({ documents, rpc, summarise: quickChatSummariser({
     adapters: adapterRegistry, model: () => quickChats.model(), probes: () => sessions.probeCached()?.rows ?? [],
     // One fixed folder for every summary turn: an agent CLI remembers each folder it is started in.
