@@ -240,7 +240,9 @@ try {
     await shot(`home-1440-${mode}`);
   }
   // The fade-in: the home taken away and put back, its opacity sampled on every frame as it arrives.
-  await ev(`window.realm?.motion?.set?.("on")`).catch(() => {});
+  await ev(`window.realm?.motion?.set?.("off")`).catch(() => {});
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
   await ev(`(() => { const s = ${STORE}; s.setState({ home: "greeting" }); return true; })()`);
   await sleep(400);
   const fade = await ev(`new Promise((done) => { ${STORE}.setState({ home: "plain" }); const seen = []; const t0 = performance.now();
