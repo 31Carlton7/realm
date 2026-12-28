@@ -126,13 +126,12 @@ let api;
 try {
   await setupLiveSpace(page, "Atlas");
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  // A runner may have Reduce motion on, which rightly holds the bars still.
-  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   const [space] = await api.call("spaces.list");
-  for (const [key, value] of Object.entries({ "ui.themeName.dark": "rosepine", "ui.themeName.light": "one", "ui.background": "off" })) await api.call("settings.set", { key, value });
+  // A runner may have Reduce motion on, which rightly holds the bars still, so the app is told not to follow it.
+  for (const [key, value] of Object.entries({ "ui.themeName.dark": "rosepine", "ui.themeName.light": "one", "ui.background": "off", "ui.reduceMotion": "off" })) await api.call("settings.set", { key, value });
 
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", permissionMode: "default", title: "Morning catch-up" });
   const events = async () => (await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 })).map((e) => e.event);
