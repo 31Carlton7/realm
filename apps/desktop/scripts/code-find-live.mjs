@@ -190,6 +190,7 @@ try {
   await page.eval(`(() => { const f = ${PANE}.querySelector('input[aria-label="Find"]'); f.select(); return true; })()`);
   await page.send("Input.insertText", { text: "zzzzqx" });
   b = await countIs("No matches");
+  await sleep(300);
   row("a query with no match says so and draws no ruler", b.count === "No matches" && !(await ruler()).shown, b);
   await shoot("light-one-no-matches");
   api.close();

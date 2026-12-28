@@ -89,7 +89,7 @@ function CodeFindBar({ view, state }: { view: EditorView; state: EditorState }) 
           onClick={() => closeSearchPanel(view)}><Icon name="close" size={14} /></button>
       </div>
       {editable && replacing && (
-        <div className="code-find-row">
+        <div className="code-find-row" data-replace>
           <label className="search-field code-find-replace">
             <input className="search-field-input" type="text" value={query.replace} placeholder="Replace" aria-label="Replace with"
               onChange={(e) => set({ replace: e.target.value })} onKeyDown={onReplaceKeyDown} />

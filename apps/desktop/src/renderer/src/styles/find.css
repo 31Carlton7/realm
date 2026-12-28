@@ -59,6 +59,8 @@
 .code-find-field .search-field { padding-right: calc(var(--sp-3) + 96px); }
 .code-find-field .search-field::-webkit-search-cancel-button, .code-find-field .search-field-input::-webkit-search-cancel-button { display: none; }
 .code-find-replace { flex: 1; }
+/* Under the field, not under the expander: the row is indented by the expander's own width and gap. */
+.code-find-row[data-replace] { padding-left: calc(var(--h-sm) + var(--sp-1)); }
 /* The three toggles are lit in the accent when on: the fill step alone would read as a button that was
    only pressed. */
 .code-find-toggle { font-size: var(--t-meta); font-weight: var(--t-weight-medium); line-height: 1; color: var(--ink-2); }
