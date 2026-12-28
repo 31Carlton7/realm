@@ -106,6 +106,7 @@ on:
           - open-turn-live.mjs
           - page-entrance-live.mjs
           - pane-top-band-live.mjs
+          - paper-connect-live.mjs
           - pdf-bar-click-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
