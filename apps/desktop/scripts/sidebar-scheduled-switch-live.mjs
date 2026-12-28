@@ -248,7 +248,7 @@ try {
   // A run left unread, so the Sessions side shows the mark on Scheduled in every shot.
   await runNow(tasks[1], atlas.id);
   // Three teammates, for the gap between the Team list and the switch.
-  for (const [name, shape, color] of [["Scout", "hexagon", "blue"], ["Ground", "circle", "green"], ["Relay", "square", "orange"]]) {
+  for (const [name, shape, color] of [["Scout", "hexagon", "blue"], ["Ground", "circle", "green"], ["Relay", "squircle", "orange"]]) {
     await api.call("teammates.create", { spaceId: atlas.id, agentKind: "fake", name, handle: name.toLowerCase(), icon: { shape, color }, brief: "" });
   }
   fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
