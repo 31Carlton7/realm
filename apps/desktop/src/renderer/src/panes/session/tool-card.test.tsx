@@ -912,6 +912,21 @@ describe("a generator call says what it is making in its own row", () => {
     expect(container.querySelector(".tool-row-meta .spinner")).not.toBeNull();
   });
 
+  it("under Reduce motion opens on the empty frame and the spinner, with no fill to wait for", () => {
+    // THE MUTANT: the row waits on a fill that `animation: none` never runs, so no spinner ever shows.
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+      ({ matches: q.includes("prefers-reduced-motion"), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+    try {
+      const { container } = render(<ToolCard sessionStatus="running"
+        block={tool("g5", "mcp__media__generate_image", { prompt: "a logo" }, Date.now(), false)} />);
+      expect(container.querySelector(".tool-card")).toHaveAttribute("data-gen", "held");
+      expect(container.querySelector(".tool-status .gen-frame")).not.toBeNull();
+      expect(container.querySelector(".tool-row-meta .spinner")).not.toBeNull();
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it("turns into \"Generated image\" in the same row when the call ends, and a failure is a failed row", () => {
     const block = tool("g4", "mcp__media__generate_image", { prompt: "a calm mountain lake at dawn" }, Date.now(), false);
     const { container, rerender } = render(<ToolCard sessionStatus="running" block={block} />);
