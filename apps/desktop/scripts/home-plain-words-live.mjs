@@ -231,9 +231,10 @@ try {
   // Under the group names, the picture was lowered until they read; the card did not move.
   const geometry = await ev(`(() => { const home = document.querySelector('.home-groups'); const groups = home.getBoundingClientRect();
     const card = home.closest('.composer-dock').querySelector('.composer').getBoundingClientRect(); const pane = home.closest('.session-pane').getBoundingClientRect();
-    return { cardL: card.left, cardR: card.right, groupsL: groups.left, groupsR: groups.right, groupsTop: groups.top, cardBottom: card.bottom, paneBottom: pane.bottom, groupsBottom: groups.bottom }; })()`);
+    const well = home.querySelector('.home-well').getBoundingClientRect();
+    return { wellL: well.left, wellR: well.right, bar: home.offsetWidth - home.clientWidth, cardL: card.left, cardR: card.right, groupsL: groups.left, groupsR: groups.right, groupsTop: groups.top, cardBottom: card.bottom, paneBottom: pane.bottom, groupsBottom: groups.bottom }; })()`);
   row("the groups stand edge for edge with the card, under it, inside the pane",
-    Math.abs(geometry.cardL - geometry.groupsL) < 1 && Math.abs(geometry.cardR - geometry.groupsR) < 1 && geometry.groupsTop > geometry.cardBottom && geometry.groupsBottom <= geometry.paneBottom + 0.5, geometry);
+    Math.abs(geometry.cardL - geometry.wellL) < 1 && Math.abs(geometry.cardR - geometry.wellR) < 1 && geometry.groupsTop > geometry.cardBottom && geometry.groupsBottom <= geometry.paneBottom + 0.5, geometry);
 
   for (const mode of ["light", "dark"]) {
     await face(mode);
