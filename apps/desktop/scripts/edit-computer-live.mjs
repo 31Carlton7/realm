@@ -9,7 +9,7 @@
  *
  *   running      a VM just renamed build-box and labelled in the window: up for, its price an hour with
  *                Usage, Realm on it, the fields its driver lets change and the line of what it does not.
- *   stopped      after Stop: stopped for, Start, and the price of its disk alone.
+ *   stopped      after Stop: stopped for, Start, and the price of its disk alone. Stop again changes nothing.
  *   refused      a machine type Google Cloud is not offered on, saved from the window: its refusal in a
  *                toast, the window and the machine as they were. Over the socket that refusal and a
  *                computer whose Realm cannot be asked keep their own codes, not INTERNAL.
@@ -180,6 +180,10 @@ async function main() {
   await until(async () => (await dialogText("build-box")).includes("Stopped for"), 15_000, "stopped");
   check("Stop stops the machine at its provider", (await api.call("computers.state", { id: vm.id })).status === "stopped");
   check("stopped: Start, and only the disk bills", await evalIn(`!!${button("Start", dialog("build-box"))}`) && (await dialogText("build-box")).includes("only its disk bills: about $10.00 a month"));
+  const stoppedAt = (await api.call("computers.state", { id: vm.id })).since;
+  await sleep(1_100);
+  const again = await api.call("computers.stop", { id: vm.id });
+  check("Stop on a machine already stopped leaves it stopped since it stopped", again.status === "stopped" && again.since === stoppedAt, { was: stoppedAt, now: again.since });
   await shots("stopped", "build-box");
   await press(button("Start", dialog("build-box")));
   await until(async () => (await dialogText("build-box")).includes("Up for"), 15_000, "running again");

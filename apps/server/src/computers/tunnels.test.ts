@@ -89,6 +89,16 @@ it("never redials a computer whose host key changed, until it is opened again", 
   expect(typeof (await manager.port("h1"))).toBe("number");
 });
 
+it("keeps a changed host key's refusal after the link that needed the tunnel gives up on it", async () => {
+  const ssh = fakeSsh(["changed", "up"]);
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, backoffMs: [10] });
+  const dial = () => manager!.dialThrough("h1", async () => ({ onClose: () => {}, close: () => {} }), { linger: false });
+  await expect(dial()).rejects.toMatchObject({ code: "HOST_IDENTITY_CHANGED" });
+  await sleep(80);
+  await expect(dial()).rejects.toMatchObject({ code: "HOST_IDENTITY_CHANGED" });
+  expect(ssh.spawned).toHaveLength(1);
+});
+
 it("closes a tunnel nothing holds once it has been idle, and keeps one that is held", async () => {
   const ssh = fakeSsh(["up"]);
   manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, idleMs: 200 });
@@ -205,4 +215,75 @@ it("logs each tunnel it dials again when the Mac wakes", async () => {
     "h1 tunnel up on 127.0.0.1:<port>",
   ]);
   expect(ssh.spawned).toHaveLength(2);
+});
+
+it("closes a tunnel nothing holds when it drops, rather than redialling it, and opens it again on the next need", async () => {
+  const ssh = fakeSsh(["up"]);
+  const lines: string[] = [];
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, backoffMs: [20], log: (hostId, line) => lines.push(`${hostId} ${line}`) });
+  await manager.port("h1");
+  ssh.spawned[0]!.drop();
+  await sleep(200);
+  expect(ssh.spawned).toHaveLength(1);
+  expect(lines.at(-1)).toBe("h1 tunnel closed: it is down and nothing holds it");
+  await manager.port("h1");
+  expect(ssh.spawned).toHaveLength(2);
+});
+
+it("stops redialling once the link that held a dropped tunnel drops too", async () => {
+  const ssh = fakeSsh(["up", "down"]);
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, backoffMs: [50] });
+  const closed: Array<() => void> = [];
+  await manager.dialThrough("h1", async () => ({ onClose: (listener: () => void) => { closed.push(listener); }, close: () => {} }));
+  ssh.spawned[0]!.drop();
+  await sleep(10);
+  for (const listener of closed) listener();
+  await sleep(300);
+  expect(ssh.spawned).toHaveLength(1);
+});
+
+it("closes the tunnel with a link that keeps its own idle wait, unless something else holds it", async () => {
+  const ssh = fakeSsh(["up"]);
+  const lines: string[] = [];
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, log: (hostId, line) => lines.push(`${hostId} ${line}`) });
+  const dropped: Array<() => void> = [];
+  const dialled = () => ({ onClose: (listener: () => void) => { dropped.push(listener); }, close: () => {} });
+  await manager.dialThrough("h1", async () => dialled(), { linger: false });
+  for (const listener of dropped) listener();
+  const a = await manager.dialThrough("h1", async () => dialled(), { linger: false });
+  manager.hold("h1");
+  a.close();
+  await manager.port("h1");
+  expect(ssh.spawned).toHaveLength(1);
+
+  manager.release("h1");
+  const b = await manager.dialThrough("h1", async () => dialled(), { linger: false });
+  b.close();
+  expect(lines.at(-1)).toBe("h1 tunnel closed with the link through it");
+  await manager.port("h1");
+  expect(ssh.spawned).toHaveLength(2);
+});
+
+it("leaves the next tunnel alone when a link through a closed one ends", async () => {
+  const ssh = fakeSsh(["up"]);
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, idleMs: 200 });
+  const closed: Array<() => void> = [];
+  await manager.dialThrough("h1", async () => ({ onClose: (listener: () => void) => { closed.push(listener); }, close: () => {} }));
+  manager.close("h1", "closed: the computer stopped");
+  await manager.dialThrough("h1", async () => ({ onClose: () => {}, close: () => {} }));
+  for (const listener of closed) listener();
+  await sleep(400);
+  await manager.port("h1");
+  expect(ssh.spawned).toHaveLength(2);
+});
+
+it("closes, rather than dials again, a tunnel nothing holds when the Mac wakes", async () => {
+  const ssh = fakeSsh(["up"]);
+  const lines: string[] = [];
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, log: (hostId, line) => lines.push(`${hostId} ${line}`) });
+  await manager.port("h1");
+  manager.wake();
+  expect(lines.at(-1)).toBe("h1 tunnel closed: the Mac woke and nothing holds it");
+  await sleep(100);
+  expect(ssh.spawned).toHaveLength(1);
 });

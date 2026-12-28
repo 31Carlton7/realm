@@ -10,7 +10,7 @@
  *   made-anyway   a create that threw: the row has the sandbox's ref, and the error says it was made anyway.
  *   orphan        Settings ▸ Devices lists the machine with no row, its price and its page there, and no delete.
  *   unfinished    Remove that the provider refused: the row stays, says it may still be billing, links to
- *                 the machine, and offers Try Remove again.
+ *                 the machine, and offers Try Remove again. Stop and Start on it leave all of that.
  *   stranded      setup failed on a running VM: Stop, Try again and Remove on its row, and on step 3
  *                 "Running, $0.10 an hour" with Stop first; Stop stops it.
  *   maybe-made    a failed add whose provider could not be asked by name reads "May have been made" and
@@ -191,6 +191,15 @@ async function main() {
   check("unfinished: Try Remove again", await evalIn(`!!${button("Try Remove again", rowOf("build-box"))}`));
   check("unfinished: the row is still on the server", (await api.call("cloud.status", {})).hosts.some((h) => h.id === vm.id && h.removeUnfinished));
   await shots("unfinished", rowOf("build-box"));
+  await api.call("computers.stop", { id: vm.id });
+  await api.call("computers.start", { id: vm.id });
+  await openSettings("general");
+  await openSettings("devices");
+  await until(() => evalIn(`!!${rowOf("build-box")}`), 10_000, "the unfinished row again");
+  const powered = await evalIn(`${rowOf("build-box")}.textContent`);
+  check("unfinished: Stop and Start keep it saying it may still be billing, with Try Remove again",
+    powered.includes("build-box may still be billing.") && await evalIn(`!!${button("Try Remove again", rowOf("build-box"))}`) && (await api.call("cloud.status", {})).hosts.some((h) => h.id === vm.id && h.removeUnfinished), powered);
+  await shots("unfinished-after-stop-start", rowOf("build-box"));
 
   // stranded
   const t = Date.now();
