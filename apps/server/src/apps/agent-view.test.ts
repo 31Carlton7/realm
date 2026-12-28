@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { request } from "node:http";
 import { runInNewContext } from "node:vm";
-import { AGENT_VIEW_CSP, AgentViewThemeSchema } from "@realm/contracts";
+import { AGENT_VIEW_CSP, AgentViewThemeSchema, agentViewCsp } from "@realm/contracts";
 import { AppViewServer } from "./server";
-import { agentViewDocument, stripReachingTags } from "./agent-view";
+import { agentViewDocument, agentViewPage, stripReachingTags, withNonce } from "./agent-view";
 
 const servers: AppViewServer[] = [];
 afterEach(async () => { for (const s of servers.splice(0)) await s.close(); });
@@ -32,7 +32,7 @@ const theme = AgentViewThemeSchema.parse({ mode: "dark", variables: { "--bg": "#
 describe("a view the agent wrote, as the listener serves it", () => {
   it("is on a host of its own under the agent suffix, and nowhere else", async () => {
     const { s, port } = await boot();
-    const { url, origin } = s.serveAgentView("<p>hi</p>");
+    const { url, origin } = s.serveAgentView({ html: "<p>hi</p>", csp: agentViewCsp("abcdefghijklmnopqrstuv") });
     expect(origin).toMatch(new RegExp(`^http://[0-9a-f]{16}\\.agent-view\\.localhost:${port}$`));
     const u = new URL(url);
     expect((await get(port, u.pathname, u.host)).status).toBe(200);
@@ -45,10 +45,12 @@ describe("a view the agent wrote, as the listener serves it", () => {
 
   it("carries Realm's fixed CSP as a header, and no DNS prefetching", async () => {
     const { s, port } = await boot();
-    const { url } = s.serveAgentView("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src *\"><p>hi</p>");
+    const page = agentViewPage("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src *\"><p>hi</p>", theme);
+    const { url } = s.serveAgentView(page);
     const u = new URL(url);
     const r = await get(port, u.pathname, u.host);
-    expect(r.headers["content-security-policy"]).toBe(AGENT_VIEW_CSP);
+    const nonce = /nonce-([^']+)'/.exec(page.csp)![1]!;
+    expect(r.headers["content-security-policy"]).toBe(agentViewCsp(nonce));
     expect(r.headers["x-dns-prefetch-control"]).toBe("off");
     expect(r.headers["referrer-policy"]).toBe("no-referrer");
   });
@@ -65,7 +67,10 @@ describe("the policy itself (DESIGN rule 2)", () => {
     }
     expect(d.get("default-src")).toEqual(["'none'"]);
     for (const name of ["connect-src", "frame-src", "child-src", "worker-src", "object-src", "base-uri", "form-action"]) expect(d.get(name), name).toEqual(["'none'"]);
-    expect(d.get("script-src")).toEqual(["'unsafe-inline'"]);
+    // THE MUTANT: 'unsafe-inline' back on script elements, and a javascript: child runs (CSP judges it by script-src-elem).
+    expect(d.get("script-src")).toEqual(["'nonce-NONCE'"]);
+    expect(d.get("script-src-elem")).toEqual(["'nonce-NONCE'"]);
+    expect(d.get("script-src-attr")).toEqual(["'unsafe-inline'"]);
     expect(d.get("style-src")).toEqual(["'unsafe-inline'"]);
     for (const name of ["img-src", "font-src", "media-src"]) expect(d.get(name), name).toEqual(["data:"]);
     expect(d.get("sandbox")).toEqual(["allow-scripts"]);
@@ -164,5 +169,25 @@ describe("a link clicked in the view", () => {
   it("still moves to a place in the same page", () => {
     expect(clicked({ href: "#totals" })).toBe(false);
     expect(clicked({})).toBe(false);
+  });
+});
+
+describe("the nonce a view's scripts run with", () => {
+  it("is on Realm's script and every script element in the markup, and new for each page", () => {
+    const a = agentViewPage('<p>x</p><script>1</script><SCRIPT type="module">2</SCRIPT><style>.a{content:"<script>"}</style>', theme);
+    const b = agentViewPage("<p>x</p>", theme);
+    const nonce = /nonce-([^']+)'/.exec(a.csp)![1]!;
+    expect(nonce).not.toBe(/nonce-([^']+)'/.exec(b.csp)![1]);
+    expect(a.html.split("<style>.a")[0]!.match(/<script\b[^>]*>/gi)).toEqual([`<script nonce="${nonce}">`, `<script nonce="${nonce}">`, `<script nonce="${nonce}" type="module">`]);
+    // Text inside a style that reads like a tag is left alone.
+    expect(a.html).toContain('.a{content:"<script>"}');
+  });
+
+  it("goes first, so a nonce the fragment wrote is the one ignored", () => {
+    expect(withNonce('<script nonce="mine">1</script>', "realm")).toBe('<script nonce="realm" nonce="mine">1</script>');
+  });
+
+  it("is refused when it is not one", () => {
+    expect(() => agentViewCsp("'; script-src *")).toThrow();
   });
 });

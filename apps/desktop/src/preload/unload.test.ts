@@ -21,7 +21,7 @@ type Windows = { onUnload: (save: () => Promise<string | null>, abort: () => voi
 describe("a page asked to write its view down before main unloads it", () => {
   beforeAll(async () => {
     // Electron's own process methods, which the preload reads as it loads.
-    Object.assign(process, { getSystemVersion: () => "26.0.0" });
+    Object.assign(process, { isMainFrame: true, getSystemVersion: () => "26.0.0" });
     await import("./index");
   });
 

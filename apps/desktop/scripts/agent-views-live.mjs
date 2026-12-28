@@ -302,7 +302,8 @@ const frames = (read = "null") => main(`(async () => {
     if (!f.url.includes(".agent-view.localhost")) continue;
     let data = null;
     try { data = await Promise.race([f.executeJavaScript(${js(read)}), new Promise((r) => setTimeout(() => r("timeout"), 3000))]); } catch (e) { data = "error: " + e.message; }
-    out.push({ url: f.url, origin: f.origin, pid: f.osProcessId, pagePid: wc.mainFrame.osProcessId, children: f.frames.map((c) => ({ url: c.url, origin: c.origin })), data });
+    // A frame can go while it is read (a view that leaves, a child taken away); it is then left out.
+    try { out.push({ url: f.url, origin: f.origin, pid: f.osProcessId, pagePid: wc.mainFrame.osProcessId, children: f.frames.map((c) => ({ url: c.url, origin: c.origin })), data }); } catch {}
   }
   return out;
 })()`);
@@ -633,7 +634,9 @@ const landed = (click) => click.arrived === "left before the count was read" || 
 
 async function leaving() {
   await send("link view");
-  await until(async () => (await reveal("Links")) && (await frames(`typeof out !== "undefined" ? "links" : null`)).some((f) => f.data === "links"), 20_000, "the links view");
+  let linksSeen = null;
+  await until(async () => (linksSeen = { section: await reveal("Links"), frames: await frames(`typeof out !== "undefined" ? "links" : null`) }).section && linksSeen.frames.some((f) => f.data === "links"), 20_000, "the links view")
+    .catch((e) => { throw new Error(`${e.message}; last seen: ${js(linksSeen)}`); });
   let fromHits = hits.http.length;
   const linkClick = await clickIn("Links", "out");
   await sleep(1500);

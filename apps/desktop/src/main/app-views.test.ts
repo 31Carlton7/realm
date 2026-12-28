@@ -40,7 +40,10 @@ describe("a view the agent wrote (DESIGN rule 3)", () => {
     }
   });
 
-  it("holds the frames inside it to a blank page", () => {
+  // What main answers when Chromium asks. Chromium does not ask for every child: a srcdoc child and a
+  // javascript: child of a view loaded live (agent-views-rtc-live.mjs, run 52302786155), so this is
+  // not a rule that a view has no children.
+  it("answers will-frame-navigate for the frames inside it with about:blank only", () => {
     expect(viewNavigationAllowed("about:blank", "about:blank", [AGENT])).toBe(true);
     for (const target of ["https://x.example/", "data:text/html,x", "blob:null/1", "about:srcdoc", AGENT]) {
       expect(viewNavigationAllowed("about:blank", target, [AGENT]), target).toBe(false);

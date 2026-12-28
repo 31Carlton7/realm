@@ -30,12 +30,22 @@ export function isAgentViewUrl(url: string): boolean {
 export const AGENT_VIEW_SANDBOX = "allow-scripts";
 
 /**
- * The response header every agent view is served under. Fixed: nothing in the fragment can add to it,
- * and there is no 'self', so the listener itself is out of reach too.
+ * The response header every agent view is served under, with `NONCE` replaced by a fresh nonce for
+ * each response (`agentViewCsp`). Fixed: nothing in the fragment can add to it, and there is no
+ * 'self', so the listener itself is out of reach too.
+ *
+ * Scripts: a script element runs only with the nonce, which Realm puts on its own script and on each
+ * <script> written in the fragment. That refuses javascript: URLs, which CSP judges by
+ * script-src-elem, while inline event handlers (onclick="…") still run under script-src-attr. The
+ * view can read the nonce, so this is no boundary for a srcdoc child it writes; the frame preload,
+ * which takes WebRTC out of every sub-frame, is (preload/index.ts). A script element the view makes
+ * itself needs the nonce too. No 'strict-dynamic': it is not needed for that.
  */
 export const AGENT_VIEW_CSP = [
   "default-src 'none'",
-  "script-src 'unsafe-inline'",
+  "script-src 'nonce-NONCE'",
+  "script-src-elem 'nonce-NONCE'",
+  "script-src-attr 'unsafe-inline'",
   "style-src 'unsafe-inline'",
   "img-src data:",
   "font-src data:",
@@ -52,6 +62,15 @@ export const AGENT_VIEW_CSP = [
   "webrtc 'block'",
   "sandbox allow-scripts",
 ].join("; ");
+
+export function agentViewCsp(nonce: string): string {
+  if (!/^[A-Za-z0-9+/_-]{16,}={0,2}$/.test(nonce)) throw new Error("not a nonce");
+  return AGENT_VIEW_CSP.replaceAll("NONCE", nonce);
+}
+
+/** What Realm takes out of the main world of every frame inside its windows (the frame preload),
+ *  before any page script: WebRTC, which no request guard or policy of this Chromium stops. */
+export const SUB_FRAME_REMOVED_GLOBALS = ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel"] as const;
 
 /** Past this a body is not drawn. A view that needs more is not a small view. */
 export const AGENT_VIEW_SOURCE_MAX = 60_000;

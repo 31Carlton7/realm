@@ -266,8 +266,11 @@ export function renderMarkdownWithPaths(text: string, cite: readonly string[] = 
  *
  *  §6's entrance is NOT this component's to carry: the rule reaches `.transcript-col`'s direct
  *  children, and the prose has a wrapper above it that owns the mark instead. */
-export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, arrive = false, streaming = false, files }: {
+export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, arrive = false, streaming = false, files, views = false }: {
   text: string; className?: string; cite?: readonly string[];
+  /** Draw ```realm-view fences as views. Only for the agent's own reply in a session's transcript:
+   *  anywhere else (a PR body, a comment, a skill, a memory) the fence is a stranger's, and stays code. */
+  views?: boolean;
   /** The text is still arriving: each frame re-renders only its open last block (`stream-blocks.ts`).
    *  The frame after it stops is a full render, so what stays on screen never depends on the split. */
   streaming?: boolean;
@@ -292,14 +295,17 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const checkpoint = useRef<StreamCheckpoint | null>(null);
   const viewStore = useAppStoreMaybe();
   const viewsOn = useSyncExternalStore(viewStore?.subscribe ?? noSubscribe, () => viewStore?.getState().agentViews ?? true);
+  const drawn = views && viewsOn;
   const html = useMemo(() => {
-    agentViews.on = viewsOn;
-    const render = (source: string) => markTeammates(withPaths ? renderMarkdownWithPaths(source, cite) : renderMarkdown(source, cite), handles);
-    if (!streaming) { checkpoint.current = null; return render(text); }
-    const out = renderStreaming(text, render, `${withPaths}|${libs}|${viewsOn}|${cite.join(" ")}|${[...handles.keys()].join(" ")}`, checkpoint.current);
-    checkpoint.current = out.checkpoint;
-    return out.html;
-  }, [text, cite, withPaths, libs, streaming, handles, viewsOn]);
+    agentViews.on = drawn;
+    try {
+      const render = (source: string) => markTeammates(withPaths ? renderMarkdownWithPaths(source, cite) : renderMarkdown(source, cite), handles);
+      if (!streaming) { checkpoint.current = null; return render(text); }
+      const out = renderStreaming(text, render, `${withPaths}|${libs}|${drawn}|${cite.join(" ")}|${[...handles.keys()].join(" ")}`, checkpoint.current);
+      checkpoint.current = out.checkpoint;
+      return out.html;
+    } finally { agentViews.on = false; }
+  }, [text, cite, withPaths, libs, streaming, handles, drawn]);
   const body = useRef<HTMLDivElement>(null);
   const media = useMediaPortals(body, html);
   const blocks = useUiBlockPortals(body, html);

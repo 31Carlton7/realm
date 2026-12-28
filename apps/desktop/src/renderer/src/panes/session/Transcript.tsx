@@ -346,7 +346,7 @@ const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter
       data-hover-actions={(!actions && hover) || undefined}
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
       <AgentViewMessage.Provider value={viewPlace}>
-        <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive streaming={streaming} files={streaming ? undefined : fileLinks} />
+        <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive streaming={streaming} files={streaming ? undefined : fileLinks} views />
       </AgentViewMessage.Provider>
       <MediaStrip files={files} />
       {actions ?? (hover && <MessageActions text={text} hover onQuote={quote && (() => quote(text))} />)}

@@ -47,7 +47,7 @@ import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
 import { sameOriginSimulatorInput } from "./simulator-origin";
 import { installedVoices, TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
-import { ancestorUrls, viewNavigationAllowed } from "./app-views";
+import { guardViewFrames } from "./view-frame-guards";
 import { guardAgentViewRequests } from "./agent-view-requests";
 import { blinkSettingsWithoutDnsPrefetch } from "./dns-prefetch";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
@@ -789,8 +789,10 @@ async function createWindow(info: { port: number; home: string; token: string },
     // Opened for an agent's pane (`paneSpace`): never over what the person is doing. It renders
     // unshown (`paintWhenInitiallyHidden`), and shows the first time its space is asked for.
     ...(o.behind ? { show: false } : {}),
-    // sandbox: false because electron-vite emits an ESM preload (.mjs), which Electron only loads unsandboxed.
-    webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
+    // Sandboxed, with the preload built as one CommonJS file (electron.vite.config.ts): it runs in every
+    // frame (nodeIntegrationInSubFrames, so it can take WebRTC out of a view's children before their
+    // first script), and a sandboxed preload is loaded at once and gives no frame a Node environment.
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: windowArguments({ ...info, profileId, spaceId, land }) },
   });
@@ -829,14 +831,8 @@ async function createWindow(info: { port: number; home: string; token: string },
     const inApp = devOrigin ? url === devOrigin || url.startsWith(`${devOrigin}/`) : url.startsWith("file://");
     if (!inApp) e.preventDefault();
   });
-  // …and keep a view an MCP server drew inside its own frame's origin (app-views.ts).
-  win.webContents.on("will-frame-navigate", (e) => {
-    if (!e.isMainFrame && !viewNavigationAllowed(e.frame?.url ?? "", e.url, ancestorUrls(e.frame))) e.preventDefault();
-  });
-  // Nothing on Realm's own page uses WebRTC, and a view the agent wrote must not reach a STUN or TURN
-  // server with it: the CSP does not cover peer connections in every Chromium. Browser panes are
-  // their own webContents and keep the default.
-  win.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+  // …and hold the frames views are drawn in (view-frame-guards.ts).
+  guardViewFrames(win.webContents);
   // The views go in before the page loads: a restored browser pane asks for its view as soon as the
   // renderer boots, and a window with no pane surface yet would have nowhere to put it.
   // Passkeys first, then the password menu: the passkey install is what gives the view a document
@@ -932,7 +928,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
     // window material: macOS's is a rectangle, so the material is cut to each shape the page draws
     // (panel-material.ts) and the window round them stays clear.
     ...(process.platform === "darwin" ? { type: "panel" as const } : {}),
-    webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: [...windowArguments({ ...info, profileId: null, spaceId: null, land: null }), `--realm-surface=${QUICK_CHAT_SURFACE}`] },
   });
@@ -958,6 +954,8 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
   });
   // The page's own <title> would name the window to anything listing windows.
   win.on("page-title-updated", (e) => e.preventDefault());
+  // It draws a transcript, so views too (view-frame-guards.ts).
+  guardViewFrames(win.webContents);
   win.webContents.setWindowOpenHandler((details) => {
     if (windowOpenTarget(details, "default", "other")) void shell.openExternal(details.url);
     return { action: "deny" };

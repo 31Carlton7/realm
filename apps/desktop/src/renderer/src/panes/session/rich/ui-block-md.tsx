@@ -28,10 +28,10 @@ export function blockFenceAttrs(lang: string, raw: string, info = lang): string 
   return kind && fenceClosed(raw) ? ` data-ui-block="${kind}" data-ui-mark="${BLOCK_MARK}"` : "";
 }
 
-/** Whether views the agent writes are drawn (Settings ▸ Appearance). Off, a ```realm-view fence is
- *  code, as it was before there were any. Read while the reply is rendered; `Markdown` renders again
- *  when it changes. */
-export const agentViews = { on: true };
+/** Whether ```realm-view fences are drawn in the Markdown being rendered now. Off unless `Markdown`
+ *  is rendering an agent's reply with views on (its `views` prop and Settings ▸ Appearance), and off
+ *  again once it has: anything else rendered meanwhile shows the fence as code. */
+export const agentViews = { on: false };
 
 const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

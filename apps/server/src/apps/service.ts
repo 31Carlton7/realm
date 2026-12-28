@@ -1,6 +1,6 @@
 import type { AgentViewPlace, AgentViewTheme, MethodResult } from "@realm/contracts";
 import type { AgentViewsStore } from "../store/agent-views";
-import { agentViewDocument } from "./agent-view";
+import { agentViewPage } from "./agent-view";
 import { RpcError } from "../store/rows";
 import type { McpGateway } from "../mcp/gateway";
 import type { McpHub } from "../mcp/hub";
@@ -60,7 +60,7 @@ export class AppViewService {
    *  policy. Nothing of the session goes with it. */
   agentView(html: string, theme: AgentViewTheme, place?: AgentViewPlace): { url: string; origin: string; kept: boolean } {
     const state = place ? this.d.agentViews.get(place)?.state ?? null : null;
-    return { ...this.d.server.serveAgentView(agentViewDocument(html, theme, state)), kept: state !== null };
+    return { ...this.d.server.serveAgentView(agentViewPage(html, theme, state)), kept: state !== null };
   }
 
   /** The kept views themselves (`store/agent-views.ts`). */

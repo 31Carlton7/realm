@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { randomBytes } from "node:crypto";
-import { AGENT_VIEW_CSP, AGENT_VIEW_HOST_SUFFIX, APP_VIEW_HOST_SUFFIX } from "@realm/contracts";
+import { AGENT_VIEW_HOST_SUFFIX, APP_VIEW_HOST_SUFFIX } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 
 /** Features a view is never given, whatever its frame is told: the header half of the frame's empty
@@ -53,9 +53,10 @@ export class AppViewServer {
     return this.add(APP_VIEW_HOST_SUFFIX, view.html, view.csp, false);
   }
 
-  /** Serve a view the agent wrote, on its own host suffix, under Realm's fixed policy and no other. */
-  serveAgentView(html: string): { url: string; origin: string } {
-    return this.add(AGENT_VIEW_HOST_SUFFIX, html, AGENT_VIEW_CSP, true);
+  /** Serve a view the agent wrote, on its own host suffix, under Realm's fixed policy (`agentViewCsp`)
+   *  with the nonce its page was written with, and no other. */
+  serveAgentView(page: { html: string; csp: string }): { url: string; origin: string } {
+    return this.add(AGENT_VIEW_HOST_SUFFIX, page.html, page.csp, true);
   }
 
   private add(suffix: string, html: string, csp: string, agent: boolean): { url: string; origin: string } {
