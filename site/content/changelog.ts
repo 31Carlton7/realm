@@ -8,9 +8,9 @@ import reviewFindings from "@/public/product/details/review-findings.webp"
 import sidebar from "@/public/product/details/sidebar.webp"
 import subAgents from "@/public/product/details/sub-agents.webp"
 import track from "@/public/product/details/track.webp"
-import library from "@/public/product/library-4320.webp"
-import schedules from "@/public/product/schedules-4320.webp"
-import splits from "@/public/product/splits-4320.webp"
+import library from "@/public/product/details/library.webp"
+import schedules from "@/public/product/details/schedules.webp"
+import splits from "@/public/product/details/splits.webp"
 
 /**
  * Every notable change to Realm, newest first.
