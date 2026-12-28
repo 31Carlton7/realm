@@ -3,7 +3,7 @@
  *
  *   node scripts/moving-cards.mjs                 # or: pnpm capture:moving; run it for every release
  *   node scripts/moving-cards.mjs home v3-2-1     # only these, or an older release
- *   MOVING_OUT=/tmp/cards node scripts/moving-cards.mjs home-sky   # somewhere else, the list left alone
+ *   MOVING_OUT=/tmp/cards node scripts/moving-cards.mjs home   # somewhere else, the list left alone
  *
  * Writes public/og/moving/<name>.mp4 and lists it in lib/og/moving.json, which is what puts it on its page
  * (lib/og/moving.ts). Commit both. Needs ffmpeg with libx264.
@@ -17,7 +17,7 @@ import path from "node:path"
 
 import "./site-modules.mjs"
 import { BAND, CARD, COLUMN, stripEdges } from "../lib/og/layout.ts"
-import { file, homeFace, HORIZON, lights, sharp, sky, uri } from "./home-face.mjs"
+import { file, homeFace, lights, sharp, uri } from "./home-face.mjs"
 
 // lib/og/card.tsx reads its fonts and art from the folder the build runs in.
 process.chdir(file("."))
@@ -180,30 +180,6 @@ async function home() {
   }
 }
 
-/** The other home card: the window holds still and the sky behind it streams. */
-async function homeSky() {
-  // The light in the whole sky (public/landing/sky-light-3840.avif) starts above the part the card shows.
-  const light = streaming(await pixels(sky), { x: 600, y: -269 }, 0.16)
-  const height = CARD.height - HORIZON
-  // The card on black and on white: the difference is how much of the sky each pixel lets through.
-  const [dark, bright] = await Promise.all(
-    ["#000", "#fff"].map(async (background) => {
-      const behind = await sharp({ create: { width: CARD.width, height, channels: 3, background } }).png().toBuffer()
-      return (await pixels(await homeFace({ ...HOME, picture: homeWindow("site"), behind }))).data
-    }),
-  )
-  const top = HORIZON * CARD.width * 3
-  return {
-    seconds: 5,
-    frame: async (t) => {
-      const frame = Buffer.from(dark)
-      const { data } = light(t)
-      for (let at = 0; at < data.length; at++) frame[top + at] = Math.round(dark[top + at] + ((bright[top + at] - dark[top + at]) * data[at]) / 255)
-      return frame
-    },
-  }
-}
-
 /** H.264 in yuv420p with its index at the front, which every app that plays a card reads. */
 async function encode({ seconds, quality = 15, frame }, target) {
   const count = seconds * FPS
@@ -224,7 +200,7 @@ async function encode({ seconds, quality = 15, frame }, target) {
 // A count in the name takes a loop off its page as soon as the still beside it counts one more.
 const indexName = `changelog-${releases.length}`
 const docsName = `docs-${docs.length}`
-const drawn = { home, "home-sky": homeSky, [indexName]: changelog, [docsName]: docsHome }
+const drawn = { home, [indexName]: changelog, [docsName]: docsHome }
 
 const asked = process.argv.slice(2)
 fs.mkdirSync(folder, { recursive: true })

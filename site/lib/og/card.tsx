@@ -388,7 +388,7 @@ export const indexAlt = () =>
   `Realm's changelog: the word Changelog over a band of ${releases.length} strips, one of each release's cover art since ${formatDate(releases.at(-1)!.date)}.`
 
 export const DOCS_ALT =
-  "A card from Realm's docs: the page's title on white, beside a white line drawing on a blue sky with Realm's mark in it."
+  "A card from Realm's docs: the page's title on white, beside a white line drawing on a blue sky."
 
 export const ARTICLE_ALT = "A card from Realm's blog: the article's title and first lines on a white page, lying on the article's cover art."
 

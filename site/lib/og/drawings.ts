@@ -1,6 +1,6 @@
 /**
  * The docs cards' line drawings, one per group of pages and one for the docs home: the landing page's
- * plates and wires (components/ruled/Drawings.tsx) in white on the sky, each with the mark in it once.
+ * plates and wires (components/ruled/Drawings.tsx) in white on the sky, all but the docs home's with the mark in it once.
  * Strings of SVG rather than components, because Satori sets an SVG as a picture.
  */
 import { DRAWING } from "@/lib/og/layout"
@@ -33,9 +33,9 @@ type Mark = (x: number, y: number, r: number) => string
 /** `lifts` raises the docs home's six plates, the lowest first, for its moving card (scripts/moving-cards.mjs). */
 const DRAWINGS: Record<DrawingName, (mark: Mark, lifts: readonly number[]) => string> = {
   // Six groups of pages, one plate each.
-  docs: (mark, lifts) => {
+  docs: (_mark, lifts) => {
     const height = (plate: number) => 480 - plate * 58 - (lifts[plate] ?? 0)
-    return [0, 1, 2, 3, 4].map((plate) => flat(MID, height(plate), 176)).join("") + flat(MID, height(5), 176, PAPER) + mark(MID, height(5), 62)
+    return [0, 1, 2, 3, 4].map((plate) => flat(MID, height(plate), 176)).join("") + flat(MID, height(5), 176, PAPER)
   },
 
   // The app coming down onto your computer.

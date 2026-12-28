@@ -26,7 +26,7 @@ const INK_2 = "#606163"
 const RULE = "rgba(26, 28, 31, 0.16)"
 
 /** Where the white ends and the sky begins. */
-export const HORIZON = 206
+const HORIZON = 206
 /** The window: as wide as the column less its insets, running off the foot of the card. */
 export const WINDOW = { left: COLUMN.left + PAD, top: HORIZON + 48, width: COLUMN.width - 2 * PAD }
 const RADIUS = 18
@@ -42,7 +42,7 @@ const mark = uri("svg+xml", fs.readFileSync(file("public/realm-mark.svg")))
 const node = uri("svg+xml", Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="16"><path fill="${INK}" d="M4.5 0H13.5L18 8L13.5 16H4.5L0 8Z"/></svg>`))
 
 /** The sky under the card, from its horizon down. */
-export const sky = await sharp(file("public/landing/sky-light-3840.avif"))
+const sky = await sharp(file("public/landing/sky-light-3840.avif"))
   .extract({ left: 0, top: 1500, width: 3840, height: Math.round((3840 * (CARD.height - HORIZON)) / CARD.width) })
   .resize(CARD.width, CARD.height - HORIZON)
   .png()
@@ -65,14 +65,14 @@ export const lights = ["#ff5f57", "#febc2e", "#28c840"].map((colour, index) => {
   return h("div", { key: colour, style: at((18 + index * 20) * point, 14 * point, 12 * point, 12 * point, { borderRadius: 6, backgroundColor: colour }) })
 })
 
-/** The card as a PNG. `behind` is the sky it stands on. */
-export async function homeFace({ words, aside, picture, over, behind = sky }) {
+/** The card as a PNG. */
+export async function homeFace({ words, aside, picture, over }) {
   const edges = [COLUMN.left, COLUMN.left + COLUMN.width]
   const height = CARD.height - WINDOW.top
   const card = h(
     "div",
     { style: { display: "flex", position: "relative", ...CARD, backgroundColor: "#fff", fontFamily: "Inter", color: INK } },
-    h("img", { src: uri("png", behind), style: at(0, HORIZON, CARD.width, CARD.height - HORIZON) }),
+    h("img", { src: uri("png", sky), style: at(0, HORIZON, CARD.width, CARD.height - HORIZON) }),
     ...edges.map((x) => h("div", { style: at(x - 1, 0, 2, HORIZON, { backgroundColor: RULE }) })),
     ...edges.map((x) => h("img", { src: node, style: at(x - 9, HORIZON - 8, 18, 16) })),
     h(
