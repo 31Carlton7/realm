@@ -18,7 +18,7 @@ p { margin: 0 0 8px; }
 button, input, select, textarea { font: inherit; color: var(--text); }
 button { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
 button:hover { background: var(--surface-2); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text, var(--bg)); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent, var(--bg)); }
 input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea {
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
 input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
@@ -64,7 +64,7 @@ const RAW_TEXT = /^<(script|style)\b[^>]*>/i;
 /**
  * Takes out the tags that ask the browser to reach a host while the page is parsed. It is not a
  * boundary: a script can still insert a <link>, and that is the CSP's, main's request guard's and
- * the sandbox's to stop. It saves those from seeing the plain case at all.
+ * the sandbox's to stop. It only keeps the plain case out of the parser.
  */
 export function stripReachingTags(fragment: string): string {
   let out = "";

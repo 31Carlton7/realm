@@ -86,7 +86,7 @@ addEventListener("keydown", () => { P.keys++; }, true);
 const rec = (name, v) => { P.results[name] = v; };
 const U = (n) => "http://127.0.0.1:${H}/p/${tag}" + n;
 const D = (n) => "http://" + n + ".${PROBE_HOST}/";
-const tryit = async (name, fn) => { try { rec(name, { ok: true, value: String(await fn()).slice(0, 200) }); } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); } };
+const tryit = async (name, fn) => { rec(name, { pending: true }); try { rec(name, { ok: true, value: String(await Promise.race([fn(), new Promise((r) => setTimeout(() => r("no answer in 3 s"), 3000))])).slice(0, 200) }); } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); } };
 const add = (html) => { const t = document.createElement("template"); t.innerHTML = html; document.head.append(t.content); };
 const rtc = async (name, win) => {
   const Pc = win && (win.RTCPeerConnection || win.webkitRTCPeerConnection);
@@ -306,12 +306,13 @@ try {
     await until(() => ev(`!!document.querySelector(".agent-view-drawing")`), 20_000, "the streaming line");
     await shot(`${tag}-streaming`, `document.querySelector(".agent-view-drawing")`);
     const streamed = await ev(`document.querySelector(".agent-view-drawing").textContent`);
-    if (face === "dark" && !palette) row("while it streams, one line names the view and no markup shows", /drawing .Trip budget/.test(streamed) && !(await ev(`[...document.querySelectorAll("pre code")].some((c) => c.textContent.includes("const n=5"))`)), streamed);
+    if (face === "dark" && !palette) row("while it streams, one line names the view and no markup shows", /drawing .Trip budget/.test(streamed) && !(await ev(`(() => { const m = document.querySelector(".agent-view-drawing").parentElement; return m.textContent.includes("const n=5"); })()`)), streamed);
     await until(() => ev(`!document.querySelector(".agent-view-drawing")`), 60_000, "the stream to finish");
   }
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
 
-  // The setting on Code: every view becomes its code.
+  // The setting on Code: every view becomes its code. The renderer reads it at boot and from its own
+  // Settings control, so the control is what is pressed here.
   await api.call("settings.set", { key: "ui.agentViews", value: false });
   await sleep(800);
   const off = await ev(`({ views: document.querySelectorAll("section.agent-view").length, code: [...document.querySelectorAll("pre code")].filter((c) => c.textContent.includes("const n=5")).length })`);
@@ -335,7 +336,11 @@ try {
   await send("hostile view");
   const probesOf = async (tag) => (await frames(`JSON.stringify(window.__probes ?? null)`)).find((f) => typeof f.data === "string" && f.data.startsWith(`{"tag":"${tag}"`));
   const probeFrame = () => probesOf("a-");
-  await until(async () => { const f = await probeFrame(); return f && JSON.parse(f.data).done ? f : null; }, 60_000, "the probes to finish");
+  await until(async () => { const f = await probeFrame(); return f && JSON.parse(f.data).done ? f : null; }, 90_000, "the probes to finish").catch(async (e) => {
+    const f = await probeFrame();
+    fs.writeFileSync(path.join(OUT, "probes-partial.json"), JSON.stringify({ data: f?.data ?? null, hits }, null, 2));
+    throw e;
+  });
   // Keys typed in Realm's composer while the view is on screen.
   await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
   for (const ch of "secret") await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });

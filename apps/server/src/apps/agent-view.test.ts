@@ -97,8 +97,8 @@ describe("the page a fragment is wrapped in", () => {
     expect(stripReachingTags(`${script}<link rel=preconnect href=//a>`)).toBe(script);
   });
 
-  it("paints a primary button in the accent's own text colour", () => {
-    expect(agentViewDocument("", theme)).toContain("button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text");
+  it("paints a primary button's text in the colour made for text on the accent", () => {
+    expect(agentViewDocument("", theme)).toContain("button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent");
   });
 
   it("lets no theme value end its declaration or its style element (DESIGN rule 6)", () => {

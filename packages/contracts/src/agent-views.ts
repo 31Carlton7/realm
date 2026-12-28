@@ -109,6 +109,7 @@ export const AGENT_VIEW_VARIABLES = {
   "--line": "--line",
   "--accent": "--accent",
   "--accent-text": "--accent-ink",
+  "--on-accent": "--on-accent",
   "--red": "--red",
   "--green": "--green",
   "--orange": "--orange",
