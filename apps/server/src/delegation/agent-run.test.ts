@@ -2003,6 +2003,20 @@ describe("agent_send / agent_stop — a lead talks to its running sub-agents", (
     expect(app.agentRuns.record(id)!.budgetMs).toBe(60_000);
   });
 
+  it("a revived child keeps its mode, held again to its lead's mode as it is now", async () => {
+    // THE MUTANT: revive without re-capping, and a child born in Accept edits keeps writing after the
+    // person put its lead in Plan.
+    const { spaceId, parentId } = await boot({ script: FOLLOW_UP, parentKind: "claude", parentMode: "acceptEdits" });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey" })));
+    await app.agentRuns.wait(ctx, { handles: [id] });
+    expect(app.sessions.get(id).permissionMode).toBe("acceptEdits");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    await app.agentRuns.send(ctx, { handle: id, message: "also check the iOS folder" });
+    expect(app.sessions.get(id).permissionMode).toBe("plan");
+    await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 20_000 });
+  });
+
   it("revives a finished child whose report was never collected, and says the old report is in its transcript", async () => {
     const { spaceId, parentId } = await boot({ script: FOLLOW_UP, delayMs: 5 });
     const ctx = { sessionId: parentId, spaceId };
