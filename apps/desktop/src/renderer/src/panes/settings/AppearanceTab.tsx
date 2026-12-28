@@ -652,7 +652,7 @@ export function AppearanceTab() {
           {tabs("Views the agent makes", "settings-agent-views", agentViews, [[true, "Drawn"], [false, "Code"]], setAgentViews)}
         </div>
         <div className="sp-row sp-set" data-setting="agent-views-send">
-          <div className="txt"><div className="lbl">Views can send messages</div><div className="cap">A button in a view can send its text as your message when you click it. Off puts the text in the prompter for you to send.</div></div>
+          <div className="txt"><div className="lbl">Views can send messages</div><div className="cap">A button you click in a view sends its text. Off, it fills the prompter.</div></div>
           {tabs("Views can send messages", "settings-agent-views-send", agentViewsSend, [[true, "On"], [false, "Off"]], setAgentViewsSend)}
         </div>
       </div>
