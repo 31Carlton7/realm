@@ -13,7 +13,8 @@
  *   held      after the three fills: the frame empty and the row's spinner at its end
  *   done      "Generated image" / "Generated video", at the running row's height
  *
- * Each as the transcript around the row and as a tight crop of the row at the device's own pixels.
+ * Each as the transcript around the row and as a tight crop of the row at the device's own pixels,
+ * plus the icon picker's pending tile in each look.
  * The rows measured: no generating canvas anywhere; the frame is 13 by 13 for an image and 16 by 10
  * for a video; no spinner while it fills and one once it holds; the held frame's fill at scaleY(0);
  * the fill runs 1.4s three times on transform and opacity alone; the row's height is the same running
@@ -150,6 +151,23 @@ async function shoot(base) {
   console.log(`SHOT ${base}`);
 }
 
+/** The icon picker's pending tile, staged on the page with the app's own stylesheet: making a real
+ *  icon needs an image model, and the tile is the same frame the row leads with. */
+async function shootTile(look) {
+  const b = await ev(`(() => { const host = document.createElement("div"); host.id = "gen-tile-stage";
+    host.className = "ip-grid"; host.style.cssText = "position:fixed;left:40px;top:40px;display:flex;gap:6px;padding:10px;background:var(--canvas);z-index:99999";
+    host.innerHTML = '<span class="icon-choice ip-pending" role="img" aria-label="Generating an icon"><span class="gen-frame" data-kind="image" aria-hidden="true"><i></i></span></span>';
+    document.body.appendChild(host);
+    const a = host.querySelector(".gen-frame > i").getAnimations()[0]; a.pause(); a.currentTime = 700;
+    const r = host.getBoundingClientRect(), f = host.querySelector(".gen-frame").getBoundingClientRect();
+    return { clip: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }, frame: { w: f.width, h: f.height } }; })()`);
+  row(`${look}: the picker's pending tile is the row's frame`, b.frame.w === 13 && b.frame.h === 13, b.frame);
+  await sleep(150);
+  await app.screenshot(path.join(OUT, `${look}-picker-tile.png`), b.clip);
+  await ev(`(() => { document.getElementById("gen-tile-stage")?.remove(); return true; })()`);
+  console.log(`SHOT ${look}-picker-tile`);
+}
+
 let api, session;
 const motion = async (pref) => {
   await api.call("settings.set", { key: "ui.reduceMotion", value: pref });
@@ -228,6 +246,7 @@ try {
     for (const mode of ["light", "dark"]) {
       await face(mode);
       for (const kind of ["image", "video"]) await runKind(`default-${mode}`, kind);
+      await shootTile(`default-${mode}`);
     }
   }
 
@@ -243,6 +262,7 @@ try {
     for (const mode of ["light", "dark"]) {
       await face(mode);
       for (const kind of ["image", "video"]) await runKind(`his-${mode}`, kind);
+      await shootTile(`his-${mode}`);
     }
   }
   if (PARTS.includes("frames")) {

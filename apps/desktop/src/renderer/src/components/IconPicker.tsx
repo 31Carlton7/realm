@@ -212,7 +212,7 @@ function IconPickerPopover({ icon, profileId, anchorRef, onClose, onPick, footer
           </button>
           {genError && <p className="ip-error">{genError}</p>}
           <div className="ip-grid" ref={grid}>
-            {/* Where the icon will land, turning the transcript's own ring for a picture on its way. */}
+            {/* Where the icon will land, filling the same frame a generating row leads with. */}
             {generating && <span className="icon-choice ip-pending" role="img" aria-label="Generating an icon"><GeneratingFrame /></span>}
             {generated.map((a) => (
               <button key={a.id} type="button" role="radio" aria-checked={icon === `asset:${a.id}`} aria-label={a.prompt ?? "Generated icon"}
