@@ -1969,7 +1969,9 @@ describe("agent_send / agent_stop — a lead talks to its running sub-agents", (
     const sent = await app.agentRuns.send(ctx, { handle: id, message: "also check the iOS folder" });
     expect(sent.isError).toBe(false);
     expect(text(sent)).toBe("Steered into Survey's running turn.");
-    await waitFor(() => fromLead(id, parentId, "also check the iOS folder"));
+    // In the transcript now, mid-turn. THE MUTANT: queue it, and it shows only once the turn ends.
+    expect(fromLead(id, parentId, "also check the iOS folder")).toBe(true);
+    expect(app.sessions.events(id, 0, 2000).some((e) => e.event.type === "assistant_text" && e.event.payload.text === "step 59")).toBe(false);
     await app.sessions.interrupt(parentId);
   });
 
