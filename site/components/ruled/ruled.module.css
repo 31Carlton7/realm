@@ -409,6 +409,11 @@
   .wayOn a + a { border-top: var(--hairline) solid var(--rule); }
 }
 
+/* The release link stands under the download here whatever the version's digits come to: 3.2.1 is just narrow enough to squeeze in beside it. */
+@media (max-width: 400px) {
+  .actions { flex-direction: column; }
+}
+
 @media (max-width: 345px) {
   .page > header { --in: 10px; }
 }
