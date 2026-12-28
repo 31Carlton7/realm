@@ -256,7 +256,7 @@ try {
     // The paragraph stops at its max-width, so its width is a number unless the page is narrower.
     const block = await inspector(`[value("Width"), value("Height"), value("Gap"), root.querySelector('input[aria-label="No layout"]').checked, !!root.querySelector(".dm-align")]`);
     assert.match(block[0], /^(520|Fill)$/);
-    assert.deepEqual(block.slice(1), ["Hug", undefined, true, false]);
+    assert.deepEqual(block.slice(1), ["Hug", null, true, false]);
     await sleep(300);
     await composite(`09-layout-block-${mode}`);
     await page.eval("document.querySelector('button[aria-label=Reload]').click()");
