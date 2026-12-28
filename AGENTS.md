@@ -14,3 +14,5 @@ or focus change in front of the person at the Mac. See `apps/desktop/scripts/REA
 Run live checks with `pnpm live <check>` while you work: it queues with everyone else on this Mac and
 rebuilds only when the source changed. Start `live-check.yml` on GitHub once, for the last run before a
 merge, or when `pnpm live` exits 75 and says this Mac has no room.
+
+Live checks of code that signals processes or deletes files stay on GitHub (`live-check.yml`), not `pnpm live`.

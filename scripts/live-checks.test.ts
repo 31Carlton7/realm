@@ -64,7 +64,8 @@ describe("planJobs", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32")("running checks", () => {
+// Every runCheck ends in killStartedBy, which SIGKILLs from a machine-wide process list, so these run on a runner only.
+describe.skipIf(process.platform === "win32" || !process.env.CI)("running checks", () => {
   const node = (code: string) => [process.execPath, "-e", code];
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const strays: number[] = [];
