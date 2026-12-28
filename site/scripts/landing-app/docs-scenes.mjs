@@ -373,8 +373,9 @@ export const DOCS = {
       await d.until(() => d.page.eval(`/Choose your agent/.test(document.querySelector(".onboarding").innerText)`), 10_000, "the agent step")
       await d.sleep(3000)
     },
-    radius: 24,
-    clip: (d) => box(d, holder("Choose your agent", "Continue")),
+    radius: 22,
+    // Inside the card's edge, where the first run's wallpaper shows through its rim.
+    clip: (d) => box(d, holder("Choose your agent", "Continue"), -2),
   },
   models: {
     width: 1120, height: 1100,

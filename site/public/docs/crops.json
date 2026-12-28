@@ -10,9 +10,9 @@
     "radius": 20
   },
   "onboarding-agents": {
-    "width": 520,
-    "height": 406,
-    "radius": 24
+    "width": 516,
+    "height": 402,
+    "radius": 22
   },
   "permission-card": {
     "width": 494,
