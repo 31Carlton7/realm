@@ -13,7 +13,7 @@
  *      the question.
  *   3. Settings ▸ General ▸ Sub-agents has the switch, on.
  *
- * Captures each, light and dark, to LIVE_OUT_DIR, unflattened (the window's material is not in the
+ * Captures each in One light and Rosé Pine dark, to LIVE_OUT_DIR, unflattened (the window's material is not in the
  * DOM), with each face's page colour in pages.json. Every port is a free one. Nothing is billed.
  */
 import { spawn } from "node:child_process";
@@ -23,6 +23,7 @@ import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-child-requests-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -62,11 +63,13 @@ await until(() => fetch(rendererUrl).then((r) => r.ok), 10_000, "the renderer ov
 const app = await launchLiveApp({ name: "child-requests", rendererUrl });
 const page = app.page;
 
-/** Each face, set through the theme setting, and the page colour a viewer lays the PNG over. */
+/** The owner's look in each face, and the page colour a viewer lays the PNG over. */
+const LOOKS = { light: "one", dark: "rosepine" };
 const faces = async (api, shoot) => {
-  for (const face of ["light", "dark"]) {
+  for (const [face, theme] of Object.entries(LOOKS)) {
+    await api.call("settings.set", { key: `ui.themeName.${face}`, value: theme });
     await api.call("settings.set", { key: "ui.theme", value: face });
-    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(face)}`), 5_000, face);
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(face)} && document.documentElement.dataset.theme === ${JSON.stringify(theme)}`), 5_000, face);
     await sleep(400);
     pages[face] = await page.eval(`(() => {
       const c = document.createElement("canvas").getContext("2d");
@@ -88,18 +91,16 @@ const boxOf = (selector, pad = 16) => page.eval(`(() => {
 const eventsOf = async (api, id) => (await api.call("sessions.events", { id, afterSeq: 0, limit: 2000 })).map((e) => e.event);
 
 try {
-  await until(() => page.eval(`!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await page.eval(`(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Realm");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => page.eval(`!!document.querySelector('.composer')`), 30_000, "composer");
+  await setupLiveSpace(page, "Realm");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
 
   const [space] = await api.call("spaces.list", {});
+  // Setup's first session runs a real engine; it goes before anything is typed, so nothing is billed.
+  for (const s of await api.call("sessions.list", { spaceId: space.id })) {
+    if (s.agentKind !== "fake") await api.call("sessions.delete", { id: s.id });
+  }
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: LEAD, permissionMode: "bypassPermissions" });
   const lead = session.id;
   await api.call("sessions.send", { id: lead, text: "Hand over a task that asks first.", attachments: [], mentions: [] });
