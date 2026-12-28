@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { latestTestRun, readTestOutput, testCommand, testRunner, type CommandRun } from "./live-tests";
 
-// Outputs written by hand from each runner's documented summary format (vitest's default reporter, jest's
-// summary, pytest's short test summary, cargo's libtest harness, XCTest's console log, Swift Testing's
-// console output, go test with and without -v). Not from anyone's sessions.
+// Recorded outputs, in fixtures/, named by tool and version: vitest 3.2.7 from this repo's public CI logs
+// (a failing and a passing shard, colour codes kept, excerpts with the summary whole), and go 1.24.1,
+// cargo 1.83.0 and swift 6.4 (XCTest and Swift Testing) run on a three-test sample. The outputs below are
+// written by hand from each runner's documented summary format: jest and pytest were not installed to record.
+const recorded = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
 const VITEST_FAIL = `
  RUN  v3.2.4 /work/app
 
@@ -117,6 +121,32 @@ describe("testRunner", () => {
 
   it.each(["grep vitest package.json", "cat test.log", "rg pytest", "echo go test", "ls tests", "git log --grep test", "xcodebuild -scheme App build", "pnpm build", "cat log | grep jest"])(
     "%s is not a test run", (command) => expect(testRunner(command)).toBeNull());
+});
+
+describe("recorded outputs", () => {
+  it("reads vitest 3.2.7 from CI, colour and project labels on", () => {
+    expect(readTestOutput(recorded("vitest-3.2.7-fail.txt"))).toEqual({ runner: "vitest", passed: 3089, failed: 1, skipped: 53, filesFailed: true,
+      failing: ["src/renderer/src/panes/browser/design/inspector.test.tsx > the design inspector > draws Text only for an element with no element children, since the page writes text to no other"] });
+    expect(readTestOutput(recorded("vitest-3.2.7-pass.txt"))).toEqual({ runner: "vitest", passed: 3402, failed: 0, skipped: 11, filesFailed: false, failing: [] });
+  });
+  it("reads go test 1.24.1 with and without -v", () => {
+    expect(readTestOutput(recorded("go-1.24.1-verbose.txt"))).toEqual({ runner: "go test", passed: 1, failed: 1, skipped: 1, failing: ["TestTaxTotal"], filesFailed: true });
+    expect(readTestOutput(recorded("go-1.24.1-quiet.txt"))).toEqual({ runner: "go test", passed: null, failed: 1, skipped: null, failing: ["TestTaxTotal"], filesFailed: true });
+  });
+  it("reads cargo test 1.83.0", () => {
+    expect(readTestOutput(recorded("cargo-1.83.0.txt"))).toEqual({ runner: "cargo test", passed: 1, failed: 1, skipped: 1, failing: ["cart::tax_total"] });
+  });
+  it("reads swift test 6.4, adding XCTest's summary to Swift Testing's", () => {
+    expect(readTestOutput(recorded("swift-6.4.txt"))).toEqual({ passed: 2, failed: 2, skipped: 1, filesFailed: false,
+      failing: ["CartTests.CartTests testTaxTotal", "taxTotal()"] });
+  });
+  it("calls each recorded run what it was", () => {
+    expect(latestTestRun([run("pnpm vitest run | tail -60", recorded("vitest-3.2.7-fail.txt"))]).state).toBe("failed");
+    expect(latestTestRun([run("pnpm vitest run | tail -60", recorded("vitest-3.2.7-pass.txt"))]).state).toBe("passed");
+    expect(latestTestRun([run("go test ./... | cat", recorded("go-1.24.1-quiet.txt"))]).state).toBe("failed");
+    expect(latestTestRun([run("cargo test 2>&1 | tail", recorded("cargo-1.83.0.txt"))]).state).toBe("failed");
+    expect(latestTestRun([run("swift test | tail", recorded("swift-6.4.txt"))]).state).toBe("failed");
+  });
 });
 
 describe("readTestOutput", () => {

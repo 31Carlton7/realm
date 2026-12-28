@@ -1,0 +1,11 @@
+=== RUN   TestAdds
+--- PASS: TestAdds (0.00s)
+=== RUN   TestTaxTotal
+    cart_test.go:6: got 10.8, want 10.7
+--- FAIL: TestTaxTotal (0.00s)
+=== RUN   TestEmpty
+    cart_test.go:7: later
+--- SKIP: TestEmpty (0.00s)
+FAIL
+FAIL	example.com/cart	0.013s
+FAIL

@@ -251,8 +251,9 @@ export function readTestOutput(output: string): Counts | null {
     const files = lines.findLast((l) => /^\s*Test Files {2,}\S/.test(l));
     return { runner: "vitest", passed: count(vitest, "passed"), failed: count(vitest, "failed"),
       skipped: count(vitest, "skipped") + count(vitest, "todo"), filesFailed: !!files && count(files, "failed") > 0,
-      // " FAIL  src/a.test.ts > adds > one", or with projects " FAIL  |desktop| src/a.test.ts > adds > one".
-      failing: names(/^\s*(?:FAIL|×|✗)\s+(?:\|[^|\s]+\|\s+)?(\S+\.\w+ > [^\n]+?)(?:\s+\d+m?s)?$/) };
+      // " FAIL  src/a.test.ts > adds > one". With projects the label comes first: "|desktop|" without
+      // colour, " desktop " on a coloured ground with it.
+      failing: names(/^\s*(?:FAIL|×|✗)\s+(?:\S+\s+)?(\S+\.\w+ > [^\n]+?)(?:\s+\d+m?s)?$/) };
   }
   // jest: "Tests:       1 failed, 2 skipped, 5 passed, 8 total", after "Test Suites: 1 failed, 1 passed, 2 total".
   const jest = lines.findLast((l) => /^Tests:\s+\S/.test(l) && /\d+ total\s*$/.test(l));
@@ -276,21 +277,22 @@ export function readTestOutput(output: string): Counts | null {
     return { runner: "cargo test", passed: sum("passed"), failed: sum("failed"), skipped: sum("ignored"),
       failing: names(/^test (\S+) \.\.\. FAILED$/) };
   }
-  // XCTest, from swift test or xcodebuild: "Executed 5 tests, with 1 test skipped and 1 failure (0 unexpected) in ..."
+  // swift test runs XCTest and then Swift Testing, and each prints its own summary; xcodebuild prints XCTest's.
+  // XCTest: "Executed 5 tests, with 1 test skipped and 1 failure (0 unexpected) in ..."
+  // Swift Testing: "✘ Test run with 2 tests in 0 suites failed after 0.001 seconds with 1 issue."
   const xc = lines.findLast((l) => /Executed \d+ tests?, with /.test(l));
-  if (xc) {
-    const total = Number(/Executed (\d+) test/.exec(xc)![1]);
-    const failed = count(xc, "failures?");
-    const skipped = count(xc, "tests? skipped");
-    return { passed: total - failed - skipped, failed, skipped, failing: names(/Test Case '(?:-\[)?([^'\]]+)\]?' failed/) };
-  }
-  // Swift Testing: "✔ Test run with 4 tests passed after 0.01 seconds." / "✘ Test run with 4 tests failed after ... with 2 issues."
-  const st = lines.findLast((l) => /Test run with \d+ tests? (passed|failed)/.test(l));
-  if (st) {
-    const total = Number(/with (\d+) tests?/.exec(st)![1]);
-    const failing = names(/✘ Test (\S+\(\)) (?:failed|recorded an issue)/);
-    const failed = /passed/.test(st) ? 0 : failing.length || null;
-    return { passed: failed === null ? null : total - failed, failed, skipped: null, failing, filesFailed: failed === null };
+  const st = lines.findLast((l) => /Test run with \d+ tests?(?: in \d+ suites?)? (passed|failed)/.test(l));
+  if (xc || st) {
+    const xcTotal = xc ? Number(/Executed (\d+) test/.exec(xc)![1]) : 0;
+    const xcFailed = xc ? count(xc, "failures?") : 0;
+    const xcSkipped = xc ? count(xc, "tests? skipped") : 0;
+    const stTotal = st ? Number(/with (\d+) tests?/.exec(st)![1]) : 0;
+    // Swift Testing's summary counts issues, not tests: the failed tests are the ones it names.
+    const stFailing = names(/✘ Test (\S+\(\)) (?:failed|recorded an issue)/);
+    const stFailed = !st || /passed/.test(st) ? 0 : stFailing.length || null;
+    const failed = stFailed === null ? null : xcFailed + stFailed;
+    return { passed: failed === null ? null : xcTotal + stTotal - failed - xcSkipped, failed, skipped: xc ? xcSkipped : null,
+      failing: [...names(/Test Case '(?:-\[)?([^'\]]+)\]?' failed/), ...stFailing], filesFailed: failed === null };
   }
   // go test: "--- FAIL: TestX (0.00s)"; with -v every test has a line, without it only failures do.
   const goFail = names(/^\s*--- FAIL: (\S+)/);

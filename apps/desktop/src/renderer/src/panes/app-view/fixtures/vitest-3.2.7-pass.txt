@@ -1,0 +1,11 @@
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90m/work/realm[39m
+
+ [32m✓[39m [30m[42m server [49m[39m src/sessions/turn-media-integration.test.ts [2m([22m[2m37 tests[22m[2m | [22m[33m2 skipped[39m[2m)[22m[33m 14911[2mms[22m[39m
+   [33m[2m✓[22m[39m the media a turn left on disk[2m > [22mleaves a picture to the session that already indexed it, and to the turn's own Write [33m 315[2mms[22m[39m
+   [33m[2m✓[22m[39m the media a turn left on disk[2m > [22mleaves out pictures another space's session is still writing into a folder this turn only named (#1259) [33m 461[2mms[22m[39m
+   [33m[2m✓[22m[39m the media a turn left on disk[2m > [22mkeeps a writer's screenshots when another session lists their folder mid-turn [33m 478[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m207 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (208)[39m
+[2m      Tests [22m [1m[32m3402 passed[39m[22m[2m | [22m[33m11 skipped[39m[90m (3413)[39m
+[2m   Start at [22m 23:28:30
+[2m   Duration [22m 315.92s[2m (transform 20.19s, setup 49.18s, collect 150.36s, tests 326.75s, environment 48.88s, prepare 19.46s)[22m

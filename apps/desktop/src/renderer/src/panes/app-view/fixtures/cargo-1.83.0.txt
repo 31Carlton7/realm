@@ -1,0 +1,25 @@
+   Compiling cart v0.1.0 (/work/cart)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
+     Running unittests src/lib.rs (target/debug/deps/cart-d7a7e4314925b316)
+
+running 3 tests
+test cart::empty ... ignored
+test cart::tax_total ... FAILED
+test cart::adds ... ok
+
+failures:
+
+---- cart::tax_total stdout ----
+thread 'cart::tax_total' panicked at src/lib.rs:4:30:
+assertion `left == right` failed
+  left: 10.8
+ right: 10.7
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cart::tax_total
+
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
