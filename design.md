@@ -2235,7 +2235,9 @@ state change.
   a look closed unsaved takes it away. The answer always lands on the surface it was asked from:
   going to the session is a button, never a jump (the owner, 12-04: "keeping us where we're at").
   A page of HTML is rendered, not photographed: a study guide fills the stage as the documents pane
-  frames it. Back and forward through the files sit in the head beside the name, on the row that
+  frames it, and in the window's theme: the pane hands the frame its tokens as the guide's own `--rg-*`
+  variables, live, so a guide is never the grey and purple of a page that knows no theme, and a guide
+  states no colour, font or corner of its own. Back and forward through the files sit in the head beside the name, on the row that
   holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
   reads as noise rather than context. A picture's dotted canvas, like the simulator's pane, is the theme's
   canvas, never the frame's grey (the owner, 12-05), and the middle button pans it at any zoom over any tool.
