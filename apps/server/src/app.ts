@@ -1123,6 +1123,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     guard: (c) => {
       if (cloud.hidden({ id: c.id, provider: c.driver, accountId: c.accountId })) throw disconnectedError(c.driver, c.account ?? c.driver);
     },
+    closeTunnel: (hostId) => tunnels.close(hostId, "closed: the computer stopped"),
   });
   const hostToken = async (hostId: string): Promise<string> => {
     const token = await hostTokens.get(hostId);
@@ -1833,7 +1834,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const host = cloudHosts.reach(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
       if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
-      return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)));
+      return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)), { linger: false });
     },
     knows: (id) => cloud.runsOn(id),
     exists: (id) => cloudHosts.reach(id) !== null,

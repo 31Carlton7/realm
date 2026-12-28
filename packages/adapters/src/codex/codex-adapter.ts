@@ -703,13 +703,16 @@ export class CodexAdapter implements AgentAdapter {
         }
         const p = obj(params);
         const requestId = String(id);
-        const input = approval.toolName === "exec_command"
-          ? { command: str(p.command), cwd: str(p.cwd) }
-          : { itemId: str(p.itemId), grantRoot: p.grantRoot ?? null };
+        const reason = str(p.reason);
+        const command = str(p.command);
+        const exec = approval.toolName === "exec_command";
+        const input = exec ? { command, cwd: str(p.cwd) } : { itemId: str(p.itemId), grantRoot: p.grantRoot ?? null };
+        // A command is titled by itself. `reason` is the model's own words about it, so it rides beside the title.
+        const title = exec ? command || approval.title : reason || approval.title;
         const decisions = Array.isArray(p.availableDecisions) ? p.availableDecisions : [];
         if (pending.size === 0) events.push(sessionEvent("status", { status: "waiting_permission" }));
         pending.set(requestId, { kind: "approval", id, decisions });
-        events.push(sessionEvent("permission_request", { requestId, toolName: approval.toolName, input, title: str(p.reason) || approval.title, suggestions: decisions }));
+        events.push(sessionEvent("permission_request", { requestId, toolName: approval.toolName, input, title, suggestions: decisions, ...(exec && reason ? { reason } : {}) }));
       },
       onGone: (reason, wasDisposed) => {
         // `wasDisposed` means Realm shut the process down (app quit, last session closed). Only an actual crash

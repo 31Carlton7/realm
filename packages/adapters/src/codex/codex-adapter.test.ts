@@ -523,6 +523,17 @@ describe("CodexAdapter", () => {
     await handle.dispose();
   });
 
+  it("titles a command approval with the command, and keeps Codex's reason beside it", async () => {
+    const { handle, evs } = await booted();
+    await handle.send({ text: "APPROVE", attachments: [] });
+    await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
+    const req = of(evs, "permission_request")[0]!.payload;
+    expect(req.title).toBe("/bin/zsh -lc 'echo hi'");
+    expect(req.input).toEqual({ command: "/bin/zsh -lc 'echo hi'", cwd: process.cwd() });
+    expect(req.reason).toBe("fake approval");
+    await handle.dispose();
+  });
+
   it("denies a command approval with a decision the server actually offers", async () => {
     const { handle, evs } = await booted();
     await handle.send({ text: "APPROVE", attachments: [] });

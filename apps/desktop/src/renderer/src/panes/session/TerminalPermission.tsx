@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, type Asker } from "@realm/contracts";
 import type { PermissionDecision } from "../../state/store";
 import { useOnScreenMark } from "../../state/requests-on-screen";
-import { optionsFor } from "./PermissionCard";
+import { optionsFor, requestCommand } from "./PermissionCard";
 import { isPlanDecision } from "./PlanCard";
 import { askCardFor, askerLine } from "./QuestionCard";
 import type { PendingPermission } from "./transcript-model";
@@ -30,7 +30,8 @@ export function inlineDecisionFor(p: PendingPermission, key: string): Permission
 }
 
 /**
- * A permission as a terminal agent prints it: the question in ink, then the keys that answer it.
+ * A permission as a terminal agent prints it: the command it would run (else the question) in ink,
+ * then the keys that answer it.
  * The prompter answers y, a or n while it is empty (`TerminalPrompter`); each choice is also a click.
  */
 export function TerminalPermission({ permission, choices, asker, onDecide }: {
@@ -43,7 +44,7 @@ export function TerminalPermission({ permission, choices, asker, onDecide }: {
     <div ref={onScreen} className="terminal-view t-permission" role="group" aria-label="Permission request" data-no-agent="permission request">
       <div className="t-block">
         <span className="g dot" data-state="wait" aria-hidden="true">●</span>
-        <div className="x">{asker && <span className="q">{askerLine(asker)} · </span>}{permission.title}</div>
+        <div className="x">{asker && <span className="q">{askerLine(asker)} · </span>}{requestCommand(permission) ?? permission.title}</div>
         <div className="out">
           <div className="l"><span className="elbow" aria-hidden="true">⎿</span>
             {choices.map((c, i) => (

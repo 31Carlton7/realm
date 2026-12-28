@@ -116,8 +116,10 @@ const P = {
    *  agent's arguments, which is what makes it safe to route the card on. Optional, so every request
    *  ever persisted still parses. */
   /** `toolUseId` is the call the request is about, when the agent's harness names one. */
+  /** `reason` is the agent's own account of why it asks, where its harness sends one apart from the
+   *  thing asked about (Codex's command approvals). The title stays the command itself. */
   permission_request: z.object({ requestId: z.string(), toolName: z.string(), input: z.record(z.unknown()), title: z.string(), suggestions: z.array(z.unknown()),
-    ask: AskCardSchema.optional(), toolUseId: z.string().optional() }),
+    ask: AskCardSchema.optional(), toolUseId: z.string().optional(), reason: z.string().optional() }),
   /** `answers` present only for a question: its id (Claude's: the question text) -> what was chosen or
    *  typed, several as a list. Persisted so a replayed transcript records what was actually answered,
    *  not just that it was allowed — and so a masked answer is only ever `HIDDEN_ANSWER` here.

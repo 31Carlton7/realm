@@ -91,6 +91,12 @@ describe("a tool call a sub-agent made", () => {
 });
 
 describe("transcript model", () => {
+  it("keeps an agent's reason on its pending request", () => {
+    const t = reduceTranscript(emptyTranscript(), sessionEvent("permission_request", { requestId: "r1", toolName: "exec_command",
+      input: { command: "ls", cwd: "/w" }, title: "ls", reason: "List the files", suggestions: [] }));
+    expect(t.pendingPermissions[0]).toMatchObject({ title: "ls", reason: "List the files" });
+  });
+
   it("builds blocks: user, assistant (deltas then final), tool with result, permission pending→resolved", () => {
     let t = emptyTranscript();
     t = reduceTranscript(t, sessionEvent("user_message", { text: "hi", attachments: [] }));
