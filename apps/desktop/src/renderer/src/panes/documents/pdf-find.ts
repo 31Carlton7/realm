@@ -5,8 +5,9 @@ import type { PdfTextRun } from "./pdf-source";
  * Find in a PDF, as numbers: where a query falls in a page's runs of text.
  *
  * The page's text is read as `findText` (packages/contracts) reads it, so a phrase that wraps is
- * still found, and a quote `docs_mark` accepted is one this finds. A hit is a list of pieces — a run and a span of its characters — because a phrase can
- * cross from one run into the next, and the text layer draws one span per run.
+ * still found, and a quote `docs_mark` accepted is one this finds. A hit is a list of pieces (a run
+ * and a span of its characters) because a phrase can cross from one run into the next, and the text
+ * layer draws one span per run.
  */
 export type HitPiece = { run: number; start: number; end: number };
 /** `at` is how far down its page the hit is, as a fraction, from the run it starts in; the middle of

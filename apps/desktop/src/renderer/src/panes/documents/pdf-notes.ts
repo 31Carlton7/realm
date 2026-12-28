@@ -7,8 +7,8 @@ const overlap = (a: Box, b: Box): number =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /**
- * Where an agent's note goes on its page: of right of the marked words, the right margin, the left
- * margin, below and above, the spot that covers the least of `cover` (the page's words, the other
+ * Where an agent's note goes on its page: of five spots (right of the marked words, the right margin,
+ * the left margin, below, above), the one that covers least of `cover` (the page's words, the other
  * marks and the notes already placed). `anchor` is what the note is about, `last` the line it ends
  * on; with neither, the note sits at the top of the page.
  */
