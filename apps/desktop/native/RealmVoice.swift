@@ -1,20 +1,27 @@
-// RealmVoice — dictation's speech to text, on this Mac.
+// RealmVoice — speech to text for dictation, and speech both ways for voice mode, on this Mac.
 //
-// The renderer owns the microphone: it captures with Chromium's echo cancellation on and sends
-// 16 kHz mono PCM here. This helper never opens an audio device. It turns that PCM into words with
-// SpeechAnalyzer, which macOS 26 brought; there is no older recogniser to fall back to.
+// The renderer owns the microphone and the speakers: it captures with Chromium's echo cancellation on
+// and sends 16 kHz mono PCM here, and plays what this helper says through Web Audio, so the canceller
+// has Realm's own voice as its reference. This helper never opens an audio device. It turns PCM into
+// words with SpeechAnalyzer, which macOS 26 brought; there is no older recogniser to fall back to. It
+// turns sentences into PCM with AVSpeechSynthesizer.
 //
 // Protocol: one JSON object per line. Commands on stdin:
 //   {"t":"listen","turn":N}                start transcribing a new utterance
 //   {"t":"audio","pcm":"<base64 Int16 LE>"} the utterance's next samples, 16 kHz mono
 //   {"t":"end"}                            the utterance is over: finalise it
 //   {"t":"cancel"}                         drop the utterance
+//   {"t":"warm"}                           get a voice ready, so the first sentence is not late
+//   {"t":"speak","id":"…","text":"…","voice":"<identifier>"?,"rate":1.0?}
+//   {"t":"hush"}                           stop speaking and drop everything queued
 // Events on stdout:
 //   {"t":"fetching","progress":0–1}       this Mac's speech model is being downloaded from Apple,
 //                                          before its first use; no progress while it is unknown
 //   {"t":"ready","stt":"analyzer"|"none"}
 //   {"t":"partial","turn":N,"text":"…","settled":K}   the first K UTF-16 units of text are final
 //   {"t":"final","turn":N,"text":"…"}
+//   {"t":"audio","id":"…","rate":22050,"pcm":"<base64 Int16 LE>"}   what a sentence sounds like
+//   {"t":"spoken","id":"…"}               that sentence is said in full
 //   {"t":"error","message":"…"}
 //
 // `realmvoice continuous` is a meeting's transcript instead: one long transcription of two sources,
@@ -358,6 +365,112 @@ final class Transcript {
   }
 }
 
+// MARK: - Text to speech
+
+func voiceRank(_ voice: AVSpeechSynthesisVoice) -> Int {
+  if voice.quality == .premium { return 4 }
+  if voice.identifier.contains("siri") { return 3 }
+  if voice.quality == .enhanced { return 2 }
+  // Among the voices every Mac has, the compact neural ones read as speech; the Eloquence set and the
+  // old MacinTalk voices read as a machine.
+  return voice.identifier.hasPrefix("com.apple.voice.") ? 1 : 0
+}
+
+func usableVoices(for locale: Locale) -> [AVSpeechSynthesisVoice] {
+  let language = locale.language.languageCode?.identifier ?? "en"
+  return AVSpeechSynthesisVoice.speechVoices()
+    .filter { $0.language.hasPrefix(language) && !$0.voiceTraits.contains(.isNoveltyVoice) }
+    .sorted { a, b in
+      let ra = voiceRank(a), rb = voiceRank(b)
+      if ra != rb { return ra > rb }
+      // The person's own region first: en-US before en-GB on a US Mac.
+      let ha = a.language == locale.identifier.replacingOccurrences(of: "_", with: "-")
+      let hb = b.language == locale.identifier.replacingOccurrences(of: "_", with: "-")
+      if ha != hb { return ha }
+      return a.name < b.name
+    }
+}
+
+/// Speaks one sentence at a time, in order, into PCM for the renderer to play. `hush` drops the
+/// queue and the sentence in progress, and a generation counter keeps a stopped sentence's late
+/// buffers from reaching the renderer.
+final class Speaker {
+  private let synthesizer = AVSpeechSynthesizer()
+  private var queue: [(id: String, utterance: AVSpeechUtterance)] = []
+  private var busy = false
+  private var generation = 0
+  let fallbackVoice: AVSpeechSynthesisVoice?
+
+  init(locale: Locale) { fallbackVoice = usableVoices(for: locale).first }
+
+  /// Main queue only.
+  func speak(id: String, text: String, voice: String?, rate: Double?) {
+    let utterance = AVSpeechUtterance(string: text)
+    utterance.voice = voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? fallbackVoice
+    let scale = min(max(rate ?? 1, 0.5), 2)
+    utterance.rate = min(AVSpeechUtteranceDefaultSpeechRate * Float(scale), AVSpeechUtteranceMaximumSpeechRate)
+    queue.append((id, utterance))
+    pump()
+  }
+
+  func hush() {
+    generation += 1
+    queue.removeAll()
+    synthesizer.stopSpeaking(at: .immediate)
+    busy = false
+  }
+
+  private func pump() {
+    guard !busy, !queue.isEmpty else { return }
+    let (id, utterance) = queue.removeFirst()
+    busy = true
+    let started = generation
+    // The synthesizer hands over a few milliseconds at a time; a line per buffer would be hundreds
+    // per sentence, so they go out in runs of about a fifth of a second.
+    var pending = Data()
+    var rate = 22_050.0
+    synthesizer.write(utterance) { [weak self] buffer in
+      guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+      let samples = int16Samples(pcm)
+      DispatchQueue.main.async {
+        guard let self, started == self.generation else { return }
+        if let samples { pending.append(samples); rate = pcm.format.sampleRate }
+        let done = pcm.frameLength == 0
+        if !pending.isEmpty, done || pending.count >= Int(rate / 5) * 2 {
+          emit(["t": "audio", "id": id, "rate": rate, "pcm": pending.base64EncodedString()])
+          pending.removeAll(keepingCapacity: true)
+        }
+        if done {
+          emit(["t": "spoken", "id": id])
+          self.busy = false
+          self.pump()
+        }
+      }
+    }
+  }
+
+  /// The first sentence a synthesizer speaks takes most of a second to start; this pays that before
+  /// anyone is waiting on it.
+  func warm() {
+    let utterance = AVSpeechUtterance(string: " ")
+    utterance.voice = fallbackVoice
+    synthesizer.write(utterance) { _ in }
+  }
+}
+
+func int16Samples(_ buffer: AVAudioPCMBuffer) -> Data? {
+  let frames = Int(buffer.frameLength)
+  guard frames > 0 else { return nil }
+  if let ints = buffer.int16ChannelData { return Data(bytes: ints[0], count: frames * 2) }
+  guard let floats = buffer.floatChannelData else { return nil }
+  var data = Data(count: frames * 2)
+  data.withUnsafeMutableBytes { raw in
+    let out = raw.bindMemory(to: Int16.self)
+    for i in 0..<frames { out[i] = Int16(max(-1, min(1, floats[0][i])) * Float(Int16.max)) }
+  }
+  return data
+}
+
 // MARK: - Main
 
 func transcriptionLocale() async -> Locale {
@@ -370,6 +483,14 @@ func transcriptionLocale() async -> Locale {
 
 var listener: Listener?
 var transcript: Transcript?
+/// Made by the first `warm` or `speak`: dictation never speaks, and a synthesizer is not free.
+var speaker: Speaker?
+func theSpeaker() -> Speaker {
+  if let speaker { return speaker }
+  let made = Speaker(locale: Locale.current)
+  speaker = made
+  return made
+}
 let continuous = CommandLine.arguments.dropFirst().first == "continuous"
 
 let setup = DispatchSemaphore(value: 0)
@@ -416,6 +537,12 @@ let reader = Thread {
         if let b64 = command["pcm"] as? String, let bytes = Data(base64Encoded: b64), let buffer = pcmBuffer(bytes) { listener?.feed(buffer) }
       case "end": listener?.end()
       case "cancel": listener?.cancel()
+      case "warm": theSpeaker().warm()
+      case "speak":
+        if let id = command["id"] as? String, let text = command["text"] as? String {
+          theSpeaker().speak(id: id, text: text, voice: command["voice"] as? String, rate: command["rate"] as? Double)
+        }
+      case "hush": speaker?.hush()
       default: break
       }
     }
