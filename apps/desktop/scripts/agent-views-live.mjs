@@ -553,7 +553,7 @@ try {
   };
   const leftNow = (title) => ev(`(() => { const s = ${sectionOf(title)}; return { frame: !!s?.querySelector("iframe"), line: s?.querySelector(".agent-view-left span")?.textContent ?? null }; })()`);
   await send("link view");
-  await until(async () => (await frames(`typeof out !== "undefined" ? "links" : null`)).some((f) => f.data === "links"), 20_000, "the links view");
+  await until(async () => (await reveal("Links")) && (await frames(`typeof out !== "undefined" ? "links" : null`)).some((f) => f.data === "links"), 20_000, "the links view");
   let fromHits = hits.http.length;
   await clickIn("Links", "out");
   await sleep(1500);
@@ -564,7 +564,7 @@ try {
   const scrolled = (await frames(`typeof down !== "undefined" ? location.hash : null`)).find((f) => f.data !== null)?.data ?? null;
   row("a link to a place in the same page still works", scrolled === "#end", scrolled);
   await send("leaving view");
-  await until(async () => (await frames(`typeof go !== "undefined" ? "leaves" : null`)).some((f) => f.data === "leaves"), 20_000, "the leaving view");
+  await until(async () => (await reveal("Leaves")) && (await frames(`typeof go !== "undefined" ? "leaves" : null`)).some((f) => f.data === "leaves"), 20_000, "the leaving view");
   fromHits = hits.http.length;
   await clickIn("Leaves", "go");
   const left = await until(async () => { const n = await leftNow("Leaves"); return !n.frame && n.line ? n : null; }, 10_000, "the quiet line").catch((e) => String(e.message));
@@ -577,7 +577,7 @@ try {
   }
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
   await ev(`(${sectionOf("Leaves")}).querySelector(".agent-view-left button").click()`);
-  const again = await until(async () => (await frames(`typeof go !== "undefined" ? "leaves" : null`)).some((f) => f.data === "leaves"), 10_000, "the view drawn again").then(() => true, (e) => String(e.message));
+  const again = await until(async () => (await reveal("Leaves")) && (await frames(`typeof go !== "undefined" ? "leaves" : null`)).some((f) => f.data === "leaves"), 10_000, "the view drawn again").then(() => true, (e) => String(e.message));
   row("Show it again draws the view anew", again === true && (await leftNow("Leaves")).frame, again);
   await shot("leaving-shown-again-dark", sectionOf("Leaves"));
 
