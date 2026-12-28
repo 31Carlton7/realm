@@ -278,10 +278,8 @@ function UpdateRow({ computer }: { computer: ComputerState }) {
   return row;
 }
 
-/** One key type's trusted and offered fingerprints, side by side. */
-type KeyPair = { type: string; trusted: string | null; offered: string | null };
-
-function pairs(check: HostKeyCheck): KeyPair[] {
+/** Each key type with its trusted and offered fingerprints, side by side. */
+function pairs(check: HostKeyCheck): { type: string; trusted: string | null; offered: string | null }[] {
   const types = [...new Set([...check.offered, ...check.trusted].map((k) => k.type))];
   const of = (keys: HostKey[], type: string) => keys.find((k) => k.type === type)?.fingerprint ?? null;
   return types.map((type) => ({ type, trusted: of(check.trusted, type), offered: of(check.offered, type) }));
@@ -292,7 +290,7 @@ function pairs(check: HostKeyCheck): KeyPair[] {
  * whole, and what a changed key can mean. Trusting is its own button, never the default and never
  * pressed by Return, and pins exactly the keys shown here; Cancel changes nothing.
  */
-export function HostKeyStep({ computer, onCancel, onTrusted }: { computer: ComputerState; onCancel: () => void; onTrusted: () => void }) {
+function HostKeyStep({ computer, onCancel, onTrusted }: { computer: ComputerState; onCancel: () => void; onTrusted: () => void }) {
   const checkHostKey = useApp((s) => s.checkHostKey);
   const trustHostKey = useApp((s) => s.trustHostKey);
   const [check, setCheck] = useState<HostKeyCheck | null>(null);

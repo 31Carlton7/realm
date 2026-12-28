@@ -77,6 +77,7 @@ on:
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - header-prompter-live.mjs
+          - host-key-live.mjs
           - hover-all-live.mjs
           - hover-audit-live.mjs
           - hover-fade-live.mjs
@@ -189,6 +190,7 @@ env:
     computers-section-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
+    host-key-live.mjs
     idle-stop-live.mjs
     incognito-live.mjs
     label-contrast-live.mjs

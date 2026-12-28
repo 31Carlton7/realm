@@ -1226,8 +1226,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // The tunnel keeps its refusal until it is closed, so closing it lets the next need dial with the new key.
     retry: (hostId) => {
       tunnels.close(hostId, "closed: a new host key was trusted");
-      const { state } = computerSetup.setup(hostId);
-      if (state === "failed") setupRunner.start(hostId, setupKind(hostId), "connect");
+      const { state, steps } = computerSetup.setup(hostId);
+      const updating = steps.some((s) => s.step === "idle");
+      if (state === "failed") setupRunner.start(hostId, updating ? "update" : setupKind(hostId), updating ? undefined : "connect");
       else if (realmRuns(state)) setupRunner.version(hostId).catch((e: Error) => computerLog.write(hostId, `check after the new host key: ${e.message}`));
     },
   });
