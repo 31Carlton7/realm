@@ -102,7 +102,7 @@ try {
   await ask("Rebuild the site");
 
   /** Reloads onto `session`'s transcript, its card on screen and the newest other request in the popup. */
-  async function open(session) {
+  async function open(session, head) {
     await page.send("Page.reload", {});
     await until(() => ev(`!!document.querySelector('.app')`), 30_000, "app after reload");
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -110,9 +110,10 @@ try {
     await ev(`window.realm?.motion?.set?.("off")`).catch(() => {});
     await until(() => ev(`[...document.querySelectorAll(".item-row")].some((r) => r.textContent.includes(${JSON.stringify(session.title)}))`), 20_000, "its row");
     await ev(`[...document.querySelectorAll(".item-row")].find((r) => r.textContent.includes(${JSON.stringify(session.title)})).click()`);
-    await until(() => ev(`!!${CARD}`), 20_000, "the card in the transcript");
+    // The reload restores the last transcript shown, whose card is on screen before the click lands.
+    await until(async () => (await textOf(`${CARD}?.querySelector(".permission-head")`))?.trim() === head, 20_000, "the card in the transcript");
   }
-  await open(here);
+  await open(here, "Run this command?");
 
   for (const mode of ["light", "dark"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
@@ -136,7 +137,7 @@ try {
 
   const docs = await ask("Update the docs", "CA patch");
   await ask("Update the changelog", "CA patch");
-  await open(docs);
+  await open(docs, "Edit README.md");
   for (const mode of ["light", "dark"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
