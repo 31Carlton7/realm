@@ -180,6 +180,16 @@ struct RowDrawingTests {
         #expect(words.contains("Deny") && words.contains("Allow"))
     }
 
+    /// Allow is under the whole command: a long one is not cut to its first lines on the dock.
+    @Test func theDockShowsAPermissionsWholeCommand() throws {
+        let command = "pnpm vitest run packages/adapters/src/codex/map-codex.test.ts packages/adapters/src/codex/codex-adapter.test.ts --maxWorkers=2 && echo finished"
+        let request = TranscriptRow.Request(requestId: "r1", tool: "Bash", title: "Allow Bash?", summary: command, state: .pending, questions: nil)
+        let model = modelWithSession(rows: [Self.row(.request(request), key: "r:r1")])
+        let pending = try #require(PendingRequest.first(in: model.store.transcript("s1"), outbox: model.store.outbox))
+        let words = try Drawing.words(WaitingDock(pending: pending, sessionId: "s1", fold: {}).environment(model))
+        #expect(words.contains("finished") && words.contains("Allow"), "\(words)")
+    }
+
     /// A plan is approved, not allowed: the dock opens it to be read, the sheet implements it.
     @Test func aPlanIsReviewedThenImplemented() throws {
         let request = TranscriptRow.Request(requestId: "p1", tool: "ExitPlanMode", title: "Exit plan mode?", summary: "Ship the mapper",
