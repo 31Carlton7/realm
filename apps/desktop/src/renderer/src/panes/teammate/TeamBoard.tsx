@@ -139,7 +139,8 @@ function Columns({ columns, members, now }: { columns: BoardColumn[]; members: r
   );
 }
 
-/** A column: its newest five, then "Show all" with how many more, which opens the rest in place. */
+/** A column: its newest five, then "Show all N" with the column's count, as the sidebar's lists say it, which
+ *  opens the rest in place. */
 function Column({ column, members, now }: { column: BoardColumn; members: readonly Teammate[]; now: number }) {
   const [expanded, setExpanded] = useState(false);
   const restId = useId();
@@ -155,7 +156,7 @@ function Column({ column, members, now }: { column: BoardColumn; members: readon
           <div className="fold-clip"><div className="tm-col-rest">{expanded && rest.map(card)}</div></div>
         </div>
         <button type="button" className="tm-more" aria-expanded={expanded} aria-controls={restId}
-          onClick={() => setExpanded((v) => !v)}>{expanded ? "Show fewer" : `Show all ${rest.length}`}</button>
+          onClick={() => setExpanded((v) => !v)}>{expanded ? "Show fewer" : `Show all ${column.rows.length}`}</button>
       </>}
     </div>
   );

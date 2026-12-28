@@ -217,12 +217,12 @@ describe("the board as columns", () => {
     expect(board().getByRole("radio", { name: "List" })).toBeChecked();
   });
 
-  it("shows a column's newest five, then Show all with how many more, which opens them in place", async () => {
+  it("shows a column's newest five, then Show all with the whole column's count, which opens the rest in place", async () => {
     const seven = Array.from({ length: 7 }, (_, i) => boardRow(20 + i, "s1", { title: `Task ${i + 1}`, movedAt: ago(70 - i * 10) }));
     await mount(seven, [lead, cto], null);
     const titles = () => column("Working").getAllByRole("button").map((b) => b.querySelector("b")?.textContent ?? b.textContent);
-    expect(titles()).toEqual(["Task 7", "Task 6", "Task 5", "Task 4", "Task 3", "Show all 2"]);
-    fireEvent.click(column("Working").getByRole("button", { name: "Show all 2" }));
+    expect(titles()).toEqual(["Task 7", "Task 6", "Task 5", "Task 4", "Task 3", "Show all 7"]);
+    fireEvent.click(column("Working").getByRole("button", { name: "Show all 7" }));
     expect(titles()).toEqual(["Task 7", "Task 6", "Task 5", "Task 4", "Task 3", "Task 2", "Task 1", "Show fewer"]);
     fireEvent.click(column("Working").getByRole("button", { name: "Show fewer" }));
     expect(titles()).toHaveLength(6);

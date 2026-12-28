@@ -205,7 +205,7 @@ try {
       const shown = seen.cols.map((c) => [c.label, c.count, c.cards]);
       const visible = seen.cols.filter((c) => c.left < seen.stripWidth);
       row(`${look} ${width}: five columns, Working folded at five`,
-        JSON.stringify(shown) === JSON.stringify(WANT) && seen.cols[0].more === "Show all 5" && seen.cols.slice(1).every((c) => c.more === null)
+        JSON.stringify(shown) === JSON.stringify(WANT) && seen.cols[0].more === "Show all 10" && seen.cols.slice(1).every((c) => c.more === null)
           && new Set(visible.map((c) => c.top)).size === 1 && seen.cols.every((c) => c.over <= 0 && c.titleLines <= 2 && c.gaps.length <= 1)
           && seen.pageOver <= 0, seen);
       row(`${look} ${width}: the empty column says so`, seen.cols[3].empty === "Nothing ready yet", seen.cols[3]);
