@@ -82,7 +82,7 @@ struct TeammateSheet: View {
                     TeammateForm(draft: binding, agents: model.agentList?.agents ?? [], failure: failure,
                                  note: "Its folder and group are changed in Realm on your Mac. Its check-in is under Scheduled.") {
                         LabeledContent("Handle") {
-                            Text("@\(teammate.handle)").mono(.subheadline).foregroundStyle(Palette.ink2)
+                            Text("@\(teammate.handle)").mono(.subheadline).foregroundStyle(Theme.secondary)
                         }
                     } place: {
                         EmptyView()
@@ -104,7 +104,7 @@ struct TeammateSheet: View {
                         ProgressView()
                     } else {
                         Button("Save") { save() }
-                            .foregroundStyle(canSave ? Palette.ink : Palette.ink3)
+                            .foregroundStyle(canSave ? Theme.label : Theme.tertiary)
                             .disabled(!canSave)
                             .accessibilityIdentifier("teammate-save")
                     }
@@ -190,7 +190,7 @@ struct NewTeammateSheet: View {
                         ProgressView()
                     } else {
                         Button("Create") { create() }
-                            .foregroundStyle(canCreate ? Palette.ink : Palette.ink3)
+                            .foregroundStyle(canCreate ? Theme.label : Theme.tertiary)
                             .disabled(!canCreate)
                             .accessibilityIdentifier("teammate-create")
                     }
@@ -244,8 +244,8 @@ private struct HandleField: View {
     var body: some View {
         LabeledContent {
             HStack(spacing: 0) {
-                Text("@").foregroundStyle(Palette.ink3)
-                TextField(derived, text: $handle, prompt: Text(derived).foregroundStyle(Palette.ink3))
+                Text("@").foregroundStyle(Theme.tertiary)
+                TextField(derived, text: $handle, prompt: Text(derived).foregroundStyle(Theme.tertiary))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
@@ -288,7 +288,7 @@ private struct TeammateForm<Handle: View, Place: View>: View {
                 .listRowBackground(Color.clear)
             }
             Section(head: "Name") {
-                TextField("e.g. CTO", text: $draft.name, prompt: Text("e.g. CTO").foregroundStyle(Palette.ink3))
+                TextField("e.g. CTO", text: $draft.name, prompt: Text("e.g. CTO").foregroundStyle(Theme.tertiary))
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("teammate-name")
@@ -296,7 +296,7 @@ private struct TeammateForm<Handle: View, Place: View>: View {
             }
             Section(head: "What it does") {
                 TextField("What it owns, how it works, and what it brings back.", text: $draft.brief,
-                          prompt: Text("What it owns, how it works, and what it brings back.").foregroundStyle(Palette.ink3), axis: .vertical)
+                          prompt: Text("What it owns, how it works, and what it brings back.").foregroundStyle(Theme.tertiary), axis: .vertical)
                     .lineLimit(3...8)
                     .accessibilityIdentifier("teammate-brief")
             }
@@ -329,9 +329,9 @@ private struct TeammateForm<Handle: View, Place: View>: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } header: {
-                Text("Permissions").foregroundStyle(Palette.ink2)
+                Text("Permissions").foregroundStyle(Theme.secondary)
             } footer: {
-                Text("The sessions it starts run this way.").foregroundStyle(Palette.ink2)
+                Text("The sessions it starts run this way.").foregroundStyle(Theme.secondary)
             }
             Section {
                 Toggle(isOn: $draft.lead) {
@@ -339,15 +339,15 @@ private struct TeammateForm<Handle: View, Place: View>: View {
                         Text("Make this the Lead")
                         Text("First in the list. Routes your asks to the right teammate.")
                             .font(.footnote)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
-                .tint(Palette.accent)
+                .tint(Theme.accent)
             } footer: {
                 if let failure {
                     Text(failure).foregroundStyle(Tone.failed.agentColor)
                 } else {
-                    Text(note).foregroundStyle(Palette.ink2)
+                    Text(note).foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -413,7 +413,7 @@ private struct ColorChoices: View {
                         .frame(width: 30, height: 30)
                         .padding(Spacing.four)
                         .overlay {
-                            if chosen { Circle().strokeBorder(Palette.ink, lineWidth: 2) }
+                            if chosen { Circle().strokeBorder(Theme.label, lineWidth: 2) }
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())

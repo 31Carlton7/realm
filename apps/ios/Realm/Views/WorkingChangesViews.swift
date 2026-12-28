@@ -111,7 +111,7 @@ struct WorkingChangesView: View {
             if tree.files.isEmpty {
                 Section {
                     Text("Nothing has changed in this checkout since the last commit.")
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .listRowBackground(Fill.card)
                 }
             }
@@ -124,7 +124,7 @@ struct WorkingChangesView: View {
             if tree.truncated {
                 Section {} footer: {
                     Text("Showing \(tree.files.count) of \(tree.totalFiles) changed files — too many to list at once.")
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -142,7 +142,7 @@ struct WorkingChangesView: View {
                         change([file.path], staged: !staged)
                     } label: {
                         Hugeicon(staged ? "checkCircle" : "circle", .title3)
-                            .foregroundStyle(staged ? Palette.accent : Palette.ink3)
+                            .foregroundStyle(staged ? Theme.accent : Theme.tertiary)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
@@ -156,18 +156,18 @@ struct WorkingChangesView: View {
                 .listRowBackground(Fill.card)
                 .swipeActions(edge: .trailing) {
                     Button(staged ? "Unstage" : "Stage") { change([file.path], staged: !staged) }
-                        .tint(Palette.ink2)
+                        .tint(Theme.secondary)
                 }
             }
         } header: {
             HStack {
                 Text(title)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 Spacer()
                 Button(all) { change(files.map(\.path), staged: !staged) }
                     .font(.footnote.weight(.medium))
                     .textCase(nil)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .disabled(flow.working != nil)
             }
         }
@@ -181,10 +181,10 @@ struct WorkingChangesView: View {
             if let working = flow.working {
                 ProgressView().controlSize(.small)
                 Text(working.call.push ? "Pushing…" : "Committing…")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             } else {
                 Text(toPush ? "\(CheckoutWords.plural(tree.ahead, "commit")) to push" : CheckoutWords.staged(tree))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 8)
             if toPush {
@@ -253,25 +253,25 @@ struct ShipLineRow: View {
         Label {
             VStack(alignment: .leading, spacing: 6) {
                 Text(line.text)
-                    .foregroundStyle(line.bad ? Tone.failed.agentColor : Palette.ink)
+                    .foregroundStyle(line.bad ? Tone.failed.agentColor : Theme.label)
                 if let url = line.link {
                     // A link takes the accent, as the app keeps it for links.
                     Link(line.linkTitle ?? url.absoluteString, destination: url)
                         .font(.footnote)
-                        .foregroundStyle(Palette.accentInk)
+                        .foregroundStyle(Theme.accentText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 if let step = line.retry {
                     Button(step.title) { retry(step) }
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .buttonStyle(.borderless)
                 }
             }
         } icon: {
             Hugeicon(line.bad ? "alertCircle" : line.id == "pr" ? "pullRequest" : line.id == "push" ? "arrowUp" : "checkCircle")
-                .foregroundStyle(line.bad ? Tone.failed.agentColor : Palette.ink2)
+                .foregroundStyle(line.bad ? Tone.failed.agentColor : Theme.secondary)
         }
         .font(.subheadline)
         .padding(.vertical, 2)
@@ -304,7 +304,7 @@ struct CommitSheet: View {
                         .overlay(alignment: .topLeading) {
                             if flow.message.isEmpty {
                                 Text("Describe the change…")
-                                    .foregroundStyle(Palette.ink3)
+                                    .foregroundStyle(Theme.tertiary)
                                     .padding(.top, 8)
                                     .padding(.leading, Spacing.four)
                                     .allowsHitTesting(false)
@@ -315,17 +315,17 @@ struct CommitSheet: View {
                 } footer: {
                     if let tree {
                         Text("\(CheckoutWords.staged(tree)) on \(tree.branch ?? "a detached HEAD").")
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
                 Section(head: "Pull request") {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(draft.title)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(flow.message.isEmpty ? Palette.ink3 : Palette.ink)
+                            .foregroundStyle(flow.message.isEmpty ? Theme.tertiary : Theme.label)
                         Text(draft.body.isEmpty ? "The first line is its title; what follows it, its description." : draft.body)
                             .font(.footnote)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .lineLimit(4)
                     }
                     .padding(.vertical, 2)

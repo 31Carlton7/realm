@@ -112,10 +112,10 @@ describe("Realm's menu", () => {
   it("draws the chosen row's check in the row's own ink, not the accent", () => {
     const choice = menu.slice(menu.indexOf("private struct MenuToggleRow"), menu.indexOf("private struct MenuRowLook"));
     expect(choice).toContain('Hugeicon("check"');
-    expect(choice).not.toMatch(/foregroundStyle|\.tint\(|Palette\./);
+    expect(choice).not.toMatch(/foregroundStyle|\.tint\(|(?:Palette|Theme)\./);
   });
 
   it("draws each section's head in the secondary ink", () => {
-    expect(panel).toMatch(/section\.header[\s\S]*?\.foregroundStyle\(Palette\.ink2\)/);
+    expect(panel).toMatch(/section\.header[\s\S]*?\.foregroundStyle\(Theme\.secondary\)/);
   });
 });

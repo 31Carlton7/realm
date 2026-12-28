@@ -23,11 +23,11 @@ struct BlockPanel<Content: View, Accessory: View>: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 if let sub {
                     Text(sub)
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                 }
             }
             .lineLimit(2)
@@ -47,7 +47,7 @@ struct BlockPanel<Content: View, Accessory: View>: View {
                     copied = true
                 } label: {
                     Hugeicon(copied ? "check" : "copy", .footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .touchTarget()
                 }
                 .buttonStyle(.plain)
@@ -95,7 +95,7 @@ struct MathBlockView: View {
                 // Until it is drawn, or if it never parses, the TeX as written.
                 Text("$$\(tex)$$")
                     .mono(.footnote)
-                    .foregroundStyle(drawing == nil ? Palette.ink3 : Tone.failed.agentColor)
+                    .foregroundStyle(drawing == nil ? Theme.tertiary : Tone.failed.agentColor)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -110,7 +110,7 @@ struct MathBlockView: View {
 
     private func formula(_ image: UIImage) -> some View {
         Image(uiImage: image)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(Theme.label)
             .fixedSize()
     }
 }
@@ -151,7 +151,7 @@ struct MathProseText: View {
                 case .formula(let image):
                     ScrollView(.horizontal) {
                         Image(uiImage: image)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                             .fixedSize()
                     }
                     .scrollIndicators(.hidden)
@@ -199,7 +199,7 @@ struct MathProseText: View {
                 let fitted = Self.fitted(drawing.image, depth: drawing.depth, within: width)
                 piece = Text(Image(uiImage: fitted.image)).baselineOffset(-fitted.depth)
             } else if tex != nil {
-                piece = Text(AttributedString(text[range])).foregroundStyle(Palette.ink2)
+                piece = Text(AttributedString(text[range])).foregroundStyle(Theme.secondary)
             } else {
                 var words = AttributedString(text[range])
                 // The space or line break on either side of a broken-out formula would leave a gap.
@@ -332,7 +332,7 @@ struct ChartBlockView: View {
                 asTable.toggle()
             } label: {
                 Hugeicon(asTable ? "report" : "table", .footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .touchTarget()
             }
             .buttonStyle(.plain)
@@ -430,7 +430,7 @@ private struct ChartPlot: View {
                     Text(unit.exact(point.value))
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
         }
         .chartXAxis(.hidden)
@@ -438,7 +438,7 @@ private struct ChartPlot: View {
             AxisMarks(position: .leading) { _ in
                 AxisValueLabel()
                     .font(.caption)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .chartXScale(range: .plotDimension(endPadding: 56))
@@ -452,7 +452,7 @@ private struct ChartPlot: View {
                 HStack(spacing: 12) {
                     Text(series.label)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                         .frame(maxWidth: 110, alignment: .leading)
                     Chart(Array(seen.enumerated()), id: \.offset) { i, value in
@@ -467,7 +467,7 @@ private struct ChartPlot: View {
                     Text(seen.last.map(unit.exact) ?? "—")
                         .font(.subheadline)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                 }
             }
         }
@@ -491,7 +491,7 @@ private struct ChartChrome: ViewModifier {
                             Text(unit.short(number))
                                 .font(.caption)
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.ink3)
+                                .foregroundStyle(Theme.tertiary)
                         }
                     }
                 }
@@ -500,7 +500,7 @@ private struct ChartChrome: ViewModifier {
                 AxisMarks { _ in
                     AxisValueLabel()
                         .font(.caption)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             // The labels in the order written: a series with a gap would otherwise move the label it
@@ -533,24 +533,24 @@ private struct ChartValuesTable: View {
                             Text(series.label)
                         }
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                     }
                     if stacked {
-                        Text("Total").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
+                        Text("Total").font(.footnote.weight(.semibold)).foregroundStyle(Theme.label)
                     }
                 }
                 ForEach(Array(chart.labels.enumerated()), id: \.offset) { i, label in
                     GridRow {
                         Text(label)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .gridColumnAlignment(.leading)
                         ForEach(Array(chart.series.enumerated()), id: \.offset) { _, series in
                             Text(series.values[i].map(unit.exact) ?? "—")
-                                .foregroundStyle(series.values[i] == nil ? Palette.ink3 : Palette.ink)
+                                .foregroundStyle(series.values[i] == nil ? Theme.tertiary : Theme.label)
                         }
                         if stacked {
                             Text(unit.exact(chart.series.reduce(0) { $0 + ($1.values[i] ?? 0) }))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(Theme.label)
                         }
                     }
                     .font(.footnote)
@@ -598,11 +598,11 @@ struct CompareBlockView: View {
                                 if i == pick {
                                     Text("Recommended")
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(Palette.ink2)
+                                        .foregroundStyle(Theme.secondary)
                                 }
                                 Text(option)
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(Theme.label)
                             }
                             .cell(picked: i == pick, edge: .top)
                         }
@@ -611,7 +611,7 @@ struct CompareBlockView: View {
                         GridRow {
                             Text(row.label)
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                                 .frame(minWidth: 84, maxWidth: 140, alignment: .leading)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(.vertical, Spacing.eight)
@@ -619,7 +619,7 @@ struct CompareBlockView: View {
                             ForEach(Array(row.values.enumerated()), id: \.offset) { i, value in
                                 Text(value ?? "—")
                                     .font(.subheadline)
-                                    .foregroundStyle(value == nil ? Palette.ink3 : Palette.ink)
+                                    .foregroundStyle(value == nil ? Theme.tertiary : Theme.label)
                                     .cell(picked: i == pick, edge: r == last ? .bottom : nil)
                             }
                         }
@@ -640,19 +640,19 @@ struct CompareBlockView: View {
                         if picked {
                             Text("Recommended")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                         }
                         Text(option)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                     }
                     ForEach(Array(compare.rows.enumerated()), id: \.offset) { _, row in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(row.label)
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text(row.values[i] ?? "—")
-                                .foregroundStyle(row.values[i] == nil ? Palette.ink3 : Palette.ink)
+                                .foregroundStyle(row.values[i] == nil ? Theme.tertiary : Theme.label)
                                 .multilineTextAlignment(.trailing)
                                 .monospacedDigit()
                         }

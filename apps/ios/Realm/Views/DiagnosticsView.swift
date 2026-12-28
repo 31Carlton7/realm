@@ -17,7 +17,7 @@ struct DiagnosticsView: View {
                 Stepper("Echoes: \(diagnostics.echoes)", value: $diagnostics.echoes, in: 1...20)
             } footer: {
                 Text("Pings your Mac \(diagnostics.pings) times, opens the session, then sends it \(diagnostics.echoes) short messages and times each one's echo. Use it with a session whose agent you do not mind receiving them.")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
 
             Section(head: "Connection") {
@@ -41,14 +41,14 @@ struct DiagnosticsView: View {
                     Task { await diagnostics.run(using: model, sendReport: false) }
                 }
                 .disabled(diagnostics.running || !model.isConnected)
-                .tint(Palette.accentInk)
+                .tint(Theme.accentText)
                 Button("Send to Mac") {
                     Task { await diagnostics.send(using: model) }
                 }
                 .disabled(diagnostics.report == nil || diagnostics.running)
-                .tint(Palette.accentInk)
+                .tint(Theme.accentText)
             } footer: {
-                if let status = diagnostics.status { Text(status).foregroundStyle(Palette.ink2) }
+                if let status = diagnostics.status { Text(status).foregroundStyle(Theme.secondary) }
             }
 
             if !diagnostics.problems.isEmpty {

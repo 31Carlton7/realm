@@ -40,7 +40,7 @@ struct SearchHitsSection: View {
                 }
             } header: {
                 SectionHead(title: found.hits.count == 1 ? "1 session" : "\(found.hits.count) sessions") {
-                    Hugeicon("search").foregroundStyle(Palette.ink2)
+                    Hugeicon("search").foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -95,27 +95,27 @@ struct SearchHitRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Group {
                     if let title = hit.title {
-                        Text(Snippet.marked(title, ink: Palette.ink))
+                        Text(Snippet.marked(title, ink: Theme.label))
                     } else {
                         Text(row.displayTitle)
                     }
                 }
                 .font(.body.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(Ago.text(row.lastActivity, now: context.date))
                         .font(.footnote)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                 }
                 .fixedSize()
             }
             if let message = hit.message {
-                Text(Snippet.marked(message.snippet, ink: Palette.ink))
+                Text(Snippet.marked(message.snippet, ink: Theme.label))
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(2)
             }
             HStack(spacing: 6) {
@@ -136,7 +136,7 @@ struct SearchHitRow: View {
                 }
             }
             .font(.footnote)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -193,7 +193,7 @@ struct FindMark: Equatable {
     }
 
     static func tint(current: Bool) -> Color {
-        Palette.ink.opacity(current ? 0.2 : 0.09)
+        Theme.label.opacity(current ? 0.2 : 0.09)
     }
 
     /// The text with every place the words appear tinted, case and accents ignored as the find's
@@ -233,11 +233,11 @@ struct FindBar: View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 Hugeicon("search")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .padding(.trailing, 6)
                     .accessibilityHidden(true)
                 TextField("Find in session", text: $query,
-                          prompt: Text("Find in session").foregroundStyle(Palette.ink3))
+                          prompt: Text("Find in session").foregroundStyle(Theme.tertiary))
                     .focused($focused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -247,13 +247,13 @@ struct FindBar: View {
                         if place.hasOlder { older() }
                         focused = true
                     }
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .accessibilityIdentifier("find-field")
                 if typed {
                     Text(place.words)
                         .font(.subheadline)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.leading, 6)
@@ -275,7 +275,7 @@ struct FindBar: View {
                 }
             }
             .font(.body)
-            .tint(Palette.ink)
+            .tint(Theme.label)
             .padding(.leading, Spacing.sixteen)
             .padding(.trailing, typed ? Spacing.two : Spacing.sixteen)
             .frame(minHeight: 48)
@@ -283,7 +283,7 @@ struct FindBar: View {
             .floatingLift()
             Button("Done", action: done)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .frame(minHeight: 48)
                 .padding(.horizontal, 16)
                 .background(Fill.floating, in: Capsule())

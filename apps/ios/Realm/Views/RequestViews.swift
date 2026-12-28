@@ -51,7 +51,7 @@ struct RequestCard: View {
             if let title = Self.title(request) {
                 Text(title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -59,7 +59,7 @@ struct RequestCard: View {
             if let answered = Self.answered(request) {
                 Text(answered)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -75,7 +75,7 @@ struct RequestCard: View {
             Text("\(Asker.name(request, agent: session?.agent ?? "")) asks")
         }
         .font(.subheadline.weight(.medium))
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Theme.secondary)
         .accessibilityElement(children: .combine)
     }
 
@@ -160,11 +160,11 @@ private struct RequestSubject: View {
                     if !request.tool.isEmpty, !(RequestCard.title(request) ?? "").contains(request.tool) {
                         Text(request.tool)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                     Text(request.summary)
                         .mono(.footnote)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(6)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -188,7 +188,7 @@ private struct RequestSubject: View {
                 if let message = request.message, !message.isEmpty {
                     Text(message)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(questions, id: \.answerKey) { question in
@@ -196,11 +196,11 @@ private struct RequestSubject: View {
                         if !question.header.isEmpty {
                             Text(question.header)
                                 .font(.footnote.weight(.medium))
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                         }
                         Text(question.question)
                             .font(.body)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .combine)
@@ -267,13 +267,13 @@ struct WaitingDock: View {
                     AgentMark(kind: session?.agent ?? "", mark: session?.agentMark, colored: true, size: 14, relativeTo: .footnote)
                     Text("\(Asker.name(request, agent: session?.agent ?? "")) asks")
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 8)
                 Button(action: fold) {
                     Hugeicon("chevronDown", .footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -286,13 +286,13 @@ struct WaitingDock: View {
             // accessibility ones, where three lines hold a few words.
             Text(headline)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
             if case .permission = request.kind, !request.summary.isEmpty, request.summary != request.tool {
                 Text(request.summary)
                     .mono(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -375,7 +375,7 @@ struct WaitingDock: View {
         Button(action: action) {
             Text(title)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
@@ -389,14 +389,14 @@ struct WaitingDock: View {
             if case .answer(_, let decision, let answers) = item.payload {
                 Text(RequestCard.describe(decision, answers: answers, kind: pending.request.kind))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
             }
             OutgoingStatusView(item: item, alignment: .leading)
             if item.state == .waiting {
                 Button("Don't send") { model.discard(item) }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
-                    .tint(Palette.ink)
+                    .tint(Theme.label)
             }
         }
     }
@@ -545,7 +545,7 @@ struct QuestionSheet: View {
                     Section {
                         Text(message)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .listRowBackground(Color.clear)
                     }
                 }
@@ -608,7 +608,7 @@ private struct QuestionSection: View {
                 }
             } else {
                 Label("Answer this one on your Mac", hugeicon: "laptop")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .listRowBackground(Fill.card)
             }
         } header: {
@@ -616,16 +616,16 @@ private struct QuestionSection: View {
                 if !question.header.isEmpty {
                     Text(question.header)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 Text(question.question)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = question.detail, !detail.isEmpty {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -635,11 +635,11 @@ private struct QuestionSection: View {
             .accessibilityAddTraits(.isHeader)
         } footer: {
             if !question.isAnswerableHere {
-                Text(MacOnlyKind.words(question.kind)).foregroundStyle(Palette.ink2)
+                Text(MacOnlyKind.words(question.kind)).foregroundStyle(Theme.secondary)
             } else if question.secret {
                 Label("Your Mac keeps only a mark of this answer.", hugeicon: "padlock")
             } else if question.multiSelect {
-                Text("Choose any that apply.").foregroundStyle(Palette.ink2)
+                Text("Choose any that apply.").foregroundStyle(Theme.secondary)
             }
         }
     }
@@ -654,22 +654,22 @@ private struct QuestionSection: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 if question.multiSelect {
                     Hugeicon(chosen ? "checkCircle" : "circle", .title3)
-                        .foregroundStyle(chosen ? Palette.accent : Palette.ink3)
+                        .foregroundStyle(chosen ? Theme.accent : Theme.tertiary)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.label)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                     if let description = option.description {
                         Text(description)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
                 Spacer(minLength: 8)
                 if !question.multiSelect {
                     Hugeicon("check", .body)
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Theme.accent)
                         .opacity(chosen ? 1 : 0)
                 }
             }
@@ -691,30 +691,30 @@ private struct QuestionSection: View {
         return HStack(spacing: 12) {
             if question.secret {
                 Hugeicon("key")
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .accessibilityHidden(true)
                 SecureField(placeholder, text: other)
-                    .tint(Palette.accent)
+                    .tint(Theme.accent)
                     .textContentType(.password)
                     .focused($typing)
                     .accessibilityLabel(fieldLabel)
             } else {
                 TextField(placeholder, text: other,
-                          prompt: Text(placeholder).foregroundStyle(Palette.ink3), axis: .vertical)
-                    .tint(Palette.accent)
+                          prompt: Text(placeholder).foregroundStyle(Theme.tertiary), axis: .vertical)
+                    .tint(Theme.accent)
                     .lineLimit(1...5)
                     .focused($typing)
                     .accessibilityLabel(fieldLabel)
             }
             if !question.options.isEmpty, !question.multiSelect {
                 Hugeicon("check", .body)
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Theme.accent)
                     .opacity(own ? 1 : 0)
                     .accessibilityHidden(true)
             }
         }
         .font(.body)
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(Theme.label)
         .frame(minHeight: 44)
         .listRowBackground(Fill.card)
     }
@@ -744,7 +744,7 @@ struct PlanSheet: View {
                         VStack(alignment: .leading, spacing: Spacing.eight) {
                             Text(PlanSteps.progress(steps))
                                 .font(.footnote)
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                             PlanSteps(steps: steps)
                         }
                         .padding(Spacing.sixteen)

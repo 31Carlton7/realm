@@ -290,7 +290,7 @@ struct RealmMenuPanel<Content: View>: View {
         }
         .background(Fill.floating, in: shape)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Palette.lineStrong, lineWidth: 1 / displayScale))
+        .overlay(shape.strokeBorder(Theme.separatorStrong, lineWidth: 1 / displayScale))
         .floatingLift()
         .buttonStyle(RealmMenuButtonStyle())
         .toggleStyle(RealmMenuToggleStyle())
@@ -319,7 +319,7 @@ struct RealmMenuPanel<Content: View>: View {
                     if !section.header.isEmpty {
                         section.header
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 12)
                             .padding(.top, 8)
@@ -448,7 +448,7 @@ private struct MenuRowFace: View {
     var body: some View {
         configuration.label
             .font(.body)
-            .foregroundStyle(destructive ? DestructiveInk.color : Palette.ink)
+            .foregroundStyle(destructive ? DestructiveInk.color : Theme.label)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 12)
@@ -496,7 +496,7 @@ struct MenuRowWords: View {
             if let line {
                 Text(line)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .padding(.vertical, line == nil ? 0 : 6)
@@ -524,7 +524,7 @@ struct MenuDisclosure<Rows: View>: View {
                         Text(title)
                         Spacer(minLength: 8)
                         Hugeicon("chevronRight", .footnote)
-                            .foregroundStyle(Palette.ink3)
+                            .foregroundStyle(Theme.tertiary)
                             .rotationEffect(.degrees(open ? 90 : 0))
                     }
                 } icon: {
@@ -571,7 +571,7 @@ struct BarMenuLabel: View {
         Label(title, hugeicon: icon)
             .labelStyle(.iconOnly)
             .font(.body.weight(.medium))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(Theme.label)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }

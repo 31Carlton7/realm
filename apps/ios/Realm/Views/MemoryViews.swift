@@ -205,16 +205,16 @@ struct MemoryLine: View {
         VStack(alignment: .leading, spacing: Spacing.four) {
             Text(row.title)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(MemoryWords.line(row) ?? "Empty")
                 .font(.subheadline)
-                .foregroundStyle(MemoryWords.line(row) == nil ? Palette.ink3 : Palette.ink2)
+                .foregroundStyle(MemoryWords.line(row) == nil ? Theme.tertiary : Theme.secondary)
                 .lineLimit(2)
             Text(place.isEmpty ? Ago.text(row.updatedAt, now: .now) : "\(place) · \(Ago.text(row.updatedAt, now: .now))")
                 .font(.footnote)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -345,7 +345,7 @@ struct MemoryView: View {
         if let space = model.store.home?.spaces.first(where: { $0.id == place.spaceId }) {
             SpaceGlyph(space: space)
         } else {
-            Hugeicon(place.kind == .every ? "layout" : "userCircle").foregroundStyle(Palette.ink2)
+            Hugeicon(place.kind == .every ? "layout" : "userCircle").foregroundStyle(Theme.secondary)
         }
     }
 
@@ -357,13 +357,13 @@ struct MemoryView: View {
                     VStack(alignment: .leading, spacing: Spacing.four) {
                         Text(memories.count > 1 ? "Learn from sessions · \(names[memory.profileId] ?? "")" : "Learn from sessions")
                             .font(.body)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                         Text("After a session goes quiet, Realm saves what it learned and keeps this memory tidy, using the same frontier model as your sessions, on your account.")
                             .font(.footnote)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
-                .tint(Palette.accent)
+                .tint(Theme.accent)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .accessibilityIdentifier("memory-learning")

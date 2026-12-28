@@ -25,7 +25,7 @@ struct ChangesSheet: View {
                         } footer: {
                             if changes.totalFiles > changes.files.count {
                                 Text("\(changes.totalFiles - changes.files.count) more on your Mac.")
-                                    .foregroundStyle(Palette.ink2)
+                                    .foregroundStyle(Theme.secondary)
                             }
                         }
                         Section {
@@ -35,7 +35,7 @@ struct ChangesSheet: View {
                             .listRowBackground(Fill.card)
                         } footer: {
                             Text("The checkout as it is now, to stage, commit and push.")
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                         }
                     }
                     .listStyle(.insetGrouped)
@@ -102,13 +102,13 @@ struct ChangedFileRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ChangesWords.name(file.path))
                     .mono(.subheadline, medium: true)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(ax ? 3 : 1)
                     .truncationMode(.middle)
                 if let folder = ChangesWords.folder(file.path) {
                     Text(folder)
                         .mono(.caption)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .lineLimit(ax ? 2 : 1)
                         .truncationMode(.head)
                 }
@@ -147,7 +147,7 @@ struct ChangedFileRow: View {
         case "added", "untracked": DiffInk.added
         case "deleted": DiffInk.removed
         case "conflicted": Tone.waiting.agentColor
-        default: Palette.ink2
+        default: Theme.secondary
         }
     }
 
@@ -275,7 +275,7 @@ struct DiffView: View {
                         } else if page?.truncated == true {
                             Label(page?.truncatedReason ?? "The rest of this diff is on your Mac.", hugeicon: "info")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                                 .padding(16)
                         }
                     }
@@ -354,7 +354,7 @@ struct DiffLines: View {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text((line.new ?? line.old).map(String.init) ?? "")
                     .mono(.caption)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .frame(width: gutter, alignment: .trailing)
                     .padding(.trailing, Spacing.eight)
                 Text(Self.body(line))
@@ -378,8 +378,8 @@ struct DiffLines: View {
 
     static func ink(_ kind: DiffPage.LineKind) -> Color {
         switch kind {
-        case .added, .removed, .context: Palette.ink
-        case .hunkHeader, .fileHeader, .note: Palette.ink2
+        case .added, .removed, .context: Theme.label
+        case .hunkHeader, .fileHeader, .note: Theme.secondary
         }
     }
 
@@ -387,7 +387,7 @@ struct DiffLines: View {
         switch kind {
         case .added: DiffInk.addedWash
         case .removed: DiffInk.removedWash
-        case .hunkHeader: Palette.accentTint
+        case .hunkHeader: Theme.accentTint
         case .context, .fileHeader, .note: .clear
         }
     }
@@ -424,10 +424,10 @@ struct InlineDiff: View {
                 if file.additions == nil {
                     Text("A binary file: it can only be compared on your Mac.")
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 } else if lines.isEmpty {
                     if let problem {
-                        Text(problem).font(.footnote).foregroundStyle(Palette.ink2)
+                        Text(problem).font(.footnote).foregroundStyle(Theme.secondary)
                     } else {
                         ProgressView().controlSize(.small)
                     }
@@ -455,7 +455,7 @@ struct InlineDiff: View {
             } else if model.turnChanges[checkpointId] != nil {
                 Text("This turn's changes do not list this file.")
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             } else {
                 ProgressView().controlSize(.small)
             }
@@ -532,13 +532,13 @@ struct FilePreviewSheet: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(text)
                                     .mono(.caption)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(Theme.label)
                                     .textSelection(.enabled)
                                     .fixedSize()
                                 if truncated {
                                     Text("The rest of this file is on your Mac.")
                                         .font(.footnote)
-                                        .foregroundStyle(Palette.ink2)
+                                        .foregroundStyle(Theme.secondary)
                                 }
                             }
                             .padding(16)

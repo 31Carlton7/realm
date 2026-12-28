@@ -19,17 +19,17 @@ struct EmptyState<Actions: View>: View {
     var body: some View {
         VStack(spacing: 6) {
             Hugeicon(icon, .title)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
                 .padding(.bottom, 6)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .accessibilityAddTraits(.isHeader)
             if let description {
                 Text(description)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             actions
                 .padding(.top, 12)

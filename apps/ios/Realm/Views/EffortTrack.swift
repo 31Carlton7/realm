@@ -70,7 +70,7 @@ struct EffortWord: View {
         case .max:
             Text(text).fontWeight(.semibold).foregroundStyle(EffortInk.maxWord)
         default:
-            Text(text).foregroundStyle(Palette.ink2)
+            Text(text).foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -108,7 +108,7 @@ struct EffortTrack: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Effort").font(.subheadline).foregroundStyle(Palette.ink2)
+                Text("Effort").font(.subheadline).foregroundStyle(Theme.secondary)
                 Spacer()
                 if levels.indices.contains(index) {
                     let label = levels[index].label
@@ -116,7 +116,7 @@ struct EffortTrack: View {
                         Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(EffortInk.run)
                     } else {
                         Text(label).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(level == .max ? EffortInk.maxWord : Palette.ink)
+                            .foregroundStyle(level == .max ? EffortInk.maxWord : Theme.label)
                     }
                 }
             }
@@ -161,12 +161,12 @@ struct EffortTrack: View {
         let at = knobX + Self.inset
         let ultra = level == .ultra, max = level == .max
         return ZStack(alignment: .topLeading) {
-            Capsule().fill(Palette.fill3)
+            Capsule().fill(Theme.pressed)
             glow(at: at)
             fill(at: at)
             ForEach(levels.indices, id: \.self) { i in
                 Circle()
-                    .fill(i < index ? Color.white.opacity(0.8) : Palette.ink.opacity(0.26))
+                    .fill(i < index ? Color.white.opacity(0.8) : Theme.label.opacity(0.26))
                     .frame(width: 5, height: 5)
                     .position(x: stop(i, width: width), y: Self.height / 2)
                     .opacity(i == index ? 0 : 1)
@@ -201,7 +201,7 @@ struct EffortTrack: View {
                                                  .init(color: EffortInk.neon3, location: 0.62), .init(color: EffortInk.neon2, location: 0.88),
                                                  .init(color: EffortInk.neon1, location: 1)], startPoint: .leading, endPoint: .trailing))
         case .ultra: AnyShapeStyle(EffortInk.run)
-        default: AnyShapeStyle(Palette.accent)
+        default: AnyShapeStyle(Theme.accent)
         }
     }
 
@@ -209,7 +209,7 @@ struct EffortTrack: View {
         switch level {
         case .max: AnyShapeStyle(LinearGradient(colors: [EffortInk.neon4, EffortInk.neon3, EffortInk.neon1], startPoint: .leading, endPoint: .trailing))
         case .ultra: AnyShapeStyle(EffortInk.run)
-        default: AnyShapeStyle(Palette.accent)
+        default: AnyShapeStyle(Theme.accent)
         }
     }
 
@@ -250,7 +250,7 @@ struct EffortTrack: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(points.indices, id: \.self) { i in
                         let (x, y, size) = points[i]
-                        let colour: Color = level == .ultra ? EffortInk.rainbow[i % 8] : level == .max ? (i % 2 == 0 ? EffortInk.neon1 : EffortInk.neon2) : Palette.accent
+                        let colour: Color = level == .ultra ? EffortInk.rainbow[i % 8] : level == .max ? (i % 2 == 0 ? EffortInk.neon1 : EffortInk.neon2) : Theme.accent
                         Circle().fill(colour).frame(width: size, height: size)
                             .shadow(color: colour, radius: 6)
                             .opacity(reduceMotion ? 1 : 0.62 + 0.38 * sin(t * 2.2 + Double(i) * 1.7))

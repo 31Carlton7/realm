@@ -49,6 +49,7 @@ enum DeviceInfo {
 /// `-openSession <id>` opens a session once connected; `-unattended 1` asks for no permission, so no
 /// alert is left over the screen. In a debug build, `-stagePhoto <path>` puts that picture in the
 /// composer of the first session opened, as the camera would hand it over.
+/// In a debug build, `-demo 1` shows a made-up Mac's Home with no pairing or network (`Demo`).
 enum LaunchOptions {
     static var pairLink: String? { UserDefaults.standard.string(forKey: "pairLink") }
     static var openSession: String? { UserDefaults.standard.string(forKey: "openSession") }

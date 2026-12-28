@@ -74,7 +74,7 @@ struct HomeView: View {
                             .homeRow()
                     }
                     if let workProblem {
-                        Text(workProblem).font(.footnote).foregroundStyle(Palette.ink2).homeRow()
+                        Text(workProblem).font(.footnote).foregroundStyle(Theme.secondary).homeRow()
                     }
                 } else if order == .forYou {
                     let previews = home.workPreviews(choice: choice)
@@ -305,7 +305,7 @@ struct HomeView: View {
                 }
             } header: {
                 SectionHead(title: "Pinned") {
-                    Hugeicon("pin").foregroundStyle(Palette.ink2)
+                    Hugeicon("pin").foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -316,7 +316,7 @@ struct HomeView: View {
                 }
             } header: {
                 SectionHead(title: "Unsent") {
-                    Hugeicon("arrowUp").foregroundStyle(Palette.ink2)
+                    Hugeicon("arrowUp").foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -489,12 +489,12 @@ struct SectionHead<Glyph: View>: View {
                 .accessibilityAddTraits(.isHeader)
             if opens {
                 Hugeicon("chevronRight", .footnote)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .accessibilityHidden(true)
             }
         }
         .font(.subheadline.weight(.semibold))
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(Theme.label)
         .textCase(nil)
         .padding(.horizontal, 16)
         .padding(.top, Spacing.sixteen)
@@ -531,11 +531,11 @@ struct ListSectionHead: View {
         case .day(let day):
             // A glyph like every other head's, so the heads' words start together.
             SectionHead(title: day.title) {
-                Hugeicon("calendar").foregroundStyle(Palette.ink2)
+                Hugeicon("calendar").foregroundStyle(Theme.secondary)
             }
         case .recent:
             SectionHead(title: "Recent") {
-                Hugeicon("clock").foregroundStyle(Palette.ink2)
+                Hugeicon("clock").foregroundStyle(Theme.secondary)
             }
         }
     }
@@ -573,13 +573,13 @@ private struct SpaceFooterRow: View {
                 NavigationLink(value: Route.space(spaceId)) {
                     Text(footer.words)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 .accessibilityLabel("Show all \(count) sessions in \(spaceName)")
             case .more:
                 Text(footer.words)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .listRowBackground(Color.clear)
@@ -720,7 +720,7 @@ struct ViewOptionsMenu: View {
             }
         } label: {
             Hugeicon("filter", .subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -804,19 +804,19 @@ struct SessionRowView: View {
                 line {
                     Text(row.displayTitle)
                         .font(.body.weight(row.unread ? .semibold : .medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 1)
                         .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? nil : .infinity, alignment: .leading)
                     HStack(spacing: 4) {
                         if row.pinned == true {
                             Hugeicon("pin", .caption)
-                                .foregroundStyle(Palette.ink3)
+                                .foregroundStyle(Theme.tertiary)
                         }
                         TimelineView(.periodic(from: .now, by: 30)) { context in
                             Text(Ago.text(row.lastActivity, now: context.date))
                                 .font(.footnote)
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.ink3)
+                                .foregroundStyle(Theme.tertiary)
                         }
                     }
                     .fixedSize()
@@ -927,7 +927,7 @@ private struct RowAbout: View {
             .layoutPriority(1)
         }
         .font(.footnote)
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Theme.secondary)
         .accessibilityHidden(true)
     }
 }
@@ -950,7 +950,7 @@ struct ComputerName: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Theme.secondary)
         .layoutPriority(1)
         .accessibilityHidden(true)
     }
@@ -972,7 +972,7 @@ private struct ScheduledRunMark: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Theme.secondary)
         // On a line of its own at the accessibility sizes, it wraps rather than run past the row's edge.
         .fixedSize(horizontal: dotted, vertical: true)
         .accessibilityHidden(true)
@@ -995,7 +995,7 @@ private struct SubagentCount: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Theme.secondary)
         .fixedSize()
         .layoutPriority(3)
         .accessibilityHidden(true)
@@ -1065,16 +1065,16 @@ private struct UnsentRow: View {
         NavigationLink(value: Route.session(session.id)) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Hugeicon(refused == nil ? "timer" : "alertCircle")
-                    .foregroundStyle(refused == nil ? Palette.ink2 : Tone.failed.agentColor)
+                    .foregroundStyle(refused == nil ? Theme.secondary : Tone.failed.agentColor)
                     .frame(width: 9)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.title)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(2)
                     Text(detail(refused))
                         .font(.footnote)
-                        .foregroundStyle(refused == nil ? Palette.ink2 : Tone.failed.agentColor)
+                        .foregroundStyle(refused == nil ? Theme.secondary : Tone.failed.agentColor)
                         .lineLimit(2)
                 }
             }
@@ -1108,7 +1108,7 @@ private struct LoadingSections: View {
                 Text("A space")
                     .font(.subheadline.weight(.semibold))
                     .textCase(nil)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .redacted(reason: .placeholder)

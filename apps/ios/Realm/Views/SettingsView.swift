@@ -69,6 +69,7 @@ struct SettingsView: View {
     @AppStorage(ListOptions.Key.spaceOrder) private var spaceOrder = ListOptions().spaceOrder
     @AppStorage(ListOptions.Key.needsYouFirst) private var needsYouFirst = ListOptions().needsYouFirst
     @AppStorage(WorkActivities.enabledKey) private var showOnLockScreen = true
+    @AppStorage(ThemeStore.classicKey) private var classicLook = false
 
     var body: some View {
         Form {
@@ -85,7 +86,7 @@ struct SettingsView: View {
                     }
                     .settingsRow()
                 } header: {
-                    Text("This Mac").foregroundStyle(Palette.ink2)
+                    Text("This Mac").foregroundStyle(Theme.secondary)
                 }
             }
 
@@ -100,7 +101,7 @@ struct SettingsView: View {
                         .settingsRow()
                     }
                 } header: {
-                    Text("Activity").foregroundStyle(Palette.ink2)
+                    Text("Activity").foregroundStyle(Theme.secondary)
                 }
             }
 
@@ -128,18 +129,18 @@ struct SettingsView: View {
                 Toggle(isOn: $needsYouFirst) {
                     Label("Needs you first", hugeicon: "alertCircle")
                 }
-                .tint(Palette.accent)
+                .tint(Theme.accent)
                 .settingsRow()
             } header: {
-                Text("Session list").foregroundStyle(Palette.ink2)
+                Text("Session list").foregroundStyle(Theme.secondary)
             } footer: {
-                Text(style.explanation).foregroundStyle(Palette.ink2)
+                Text(style.explanation).foregroundStyle(Theme.secondary)
             }
 
             Section {
                 LabeledContent {
                     Text(notificationWords)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 } label: {
                     Label("Notifications", hugeicon: "bell")
                 }
@@ -147,13 +148,13 @@ struct SettingsView: View {
                 switch model.notificationStatus {
                 case .notDetermined:
                     Button("Allow notifications") { model.allowNotifications() }
-                        .tint(Palette.accentInk)
+                        .tint(Theme.accentText)
                         .settingsRow()
                 case .denied:
                     Button("Turn them on in Settings") {
                         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                     }
-                    .tint(Palette.accentInk)
+                    .tint(Theme.accentText)
                     .settingsRow()
                 default:
                     EmptyView()
@@ -161,16 +162,21 @@ struct SettingsView: View {
                 Toggle(isOn: $showOnLockScreen) {
                     Label("Show on Lock Screen", hugeicon: "bell")
                 }
-                .tint(Palette.accent)
+                .tint(Theme.accent)
                 .settingsRow()
                 .onChange(of: showOnLockScreen) { _, on in
                     if !on { model.activities.endAll() }
                 }
+                Toggle(isOn: $classicLook) {
+                    Label("Classic look", hugeicon: "layout")
+                }
+                .tint(Theme.accent)
+                .settingsRow()
             } header: {
-                Text("Preferences").foregroundStyle(Palette.ink2)
+                Text("Preferences").foregroundStyle(Theme.secondary)
             } footer: {
                 Text("Your Mac sends a notification when a session waits on you, finishes or fails, and holds it back while you are at the Mac. A session you start here stays on the Lock Screen while it works, for as long as Realm is open or was just closed.")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
 
             Section {
@@ -189,13 +195,13 @@ struct SettingsView: View {
                 }
                 .settingsRow()
             } header: {
-                Text("Support").foregroundStyle(Palette.ink2)
+                Text("Support").foregroundStyle(Theme.secondary)
             } footer: {
                 Text("Realm \(DeviceInfo.appVersion)")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity)
                     .padding(.top, Spacing.twelve)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .settingsForm()
@@ -238,10 +244,10 @@ private struct PairedMacPage: View {
                         LabeledContent {
                             RelayHost(host: relayAddress)
                         } label: {
-                            Text("Relay").foregroundStyle(Palette.ink2)
+                            Text("Relay").foregroundStyle(Theme.secondary)
                         }
                         Text("Paired \(mac.pairedAt.formatted(date: .abbreviated, time: .shortened))")
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                     .font(.subheadline)
                 }
@@ -254,7 +260,7 @@ private struct PairedMacPage: View {
                 }
                 .settingsRow()
             } header: {
-                Text("Connection").foregroundStyle(Palette.ink2)
+                Text("Connection").foregroundStyle(Theme.secondary)
             }
             Section {
                 Button(role: .destructive) {
@@ -266,7 +272,7 @@ private struct PairedMacPage: View {
                 .settingsRow()
             } footer: {
                 Text("Your Mac still lists this iPhone until you remove it in Settings ▸ Devices.")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .settingsForm()
@@ -303,11 +309,11 @@ private struct ForgetMacSheet: View {
             VStack(alignment: .leading, spacing: Spacing.four) {
                 Text("Forget \(name)?")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .accessibilityAddTraits(.isHeader)
                 Text("This removes the pairing and cached sessions from this iPhone. Your work stays on your Mac.")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: Spacing.eight))
@@ -316,7 +322,7 @@ private struct ForgetMacSheet: View {
                 Button("Cancel") { dismiss() }
                     .buttonStyle(DeviceSheetButtonStyle())
                 Button("Forget Mac", role: .destructive, action: forget)
-                    .buttonStyle(DeviceSheetButtonStyle(fill: Palette.dangerFill, ink: .white))
+                    .buttonStyle(DeviceSheetButtonStyle(fill: Theme.destructiveFill, ink: .white))
             }
         }
         .fittedSheet(systemBackground: true)
@@ -351,23 +357,23 @@ struct SettingsPageRow: View {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(page.title)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                     if large, let note {
                         Text(note)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
             } icon: {
                 Hugeicon(page.symbol)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
             }
             Spacer(minLength: 8)
             if !large, let note {
                 Text(note)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             Hugeicon("chevronRight", .footnote)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
         }
     }
 }
@@ -400,19 +406,19 @@ private struct MacHeader: View {
             : AnyLayout(HStackLayout(spacing: Spacing.twelve))
         layout {
             Hugeicon("laptop", .body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .frame(width: isTitle ? 40 : 24, height: isTitle ? 40 : 24)
                 .surface(isTitle ? Fill.card : .clear, radius: Radius.small)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.four) {
                 Text(name)
                     .font(isTitle ? .title.weight(.semibold) : .body.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 HStack(spacing: Spacing.four) {
                     Hugeicon(status.symbol)
                         .foregroundStyle(status.kind.tone.agentColor)
                     Text(status.words)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 .font(.footnote)
             }
@@ -431,7 +437,7 @@ struct RelayHost: View {
     var body: some View {
         Text(host)
             .mono(.subheadline)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             .truncationMode(.middle)
     }
@@ -444,14 +450,14 @@ struct LicencesView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("JetBrains Mono")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .accessibilityAddTraits(.isHeader)
                 Text("Code, paths and models are set in it.")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 Text(Self.text("JetBrainsMono-OFL"))
                     .mono(.caption)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .textSelection(.enabled)
             }
             .padding(20)
