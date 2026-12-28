@@ -87,6 +87,7 @@ public enum Envelope {
         case "session.saved": return payload(SessionSavedEvent.self).map(MobileEvent.sessionSaved) ?? .unknown(name: name)
         case "home.changed": return .homeChanged
         case "work.changed": return .workChanged
+        case "theme.changed": return payload(MacTheme.self).map(MobileEvent.themeChanged) ?? .unknown(name: name)
         case "pair.result": return payload(PairResult.self).map(MobileEvent.pairResult) ?? .unknown(name: name)
         default: return .unknown(name: name)
         }

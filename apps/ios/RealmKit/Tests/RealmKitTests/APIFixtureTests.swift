@@ -316,4 +316,19 @@ struct APIFixtureTests {
         #expect(draft.isComplete)
         #expect(draft.values == (try Self.decode([String: AnswerValue].self, "answer", "values")))
     }
+
+    @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
+    func theMacsThemeDecodesFromTheCallAndTheEvent() throws {
+        let theme = try Self.decode(MacTheme.self, "calls", "theme.get")
+        #expect(theme.light.name == "one")
+        #expect(theme.dark.name == "gruvbox")
+        #expect(theme.dark.tokens["--ink"] == "#ebdbb2")
+        let payload = try JSONSerialization.jsonObject(with: Self.part(["events", "theme.changed"])) as? [Any] ?? []
+        let message = try JSONSerialization.data(withJSONObject: ["event": "theme.changed", "payload": try #require(payload.first)])
+        guard case .event(.themeChanged(let changed)) = Envelope.classify(message) else {
+            Issue.record("theme.changed did not decode")
+            return
+        }
+        #expect(changed == theme)
+    }
 }

@@ -15,6 +15,12 @@ enum Demo {
         model.store.showHome(home)
         model.store.connection = .connected(ConnectedMac(name: "MacBook Pro", server: "demo", handshake: .zero, connect: .zero))
         model.work.stageDemo(teammates: teammates)
+        if UserDefaults.standard.bool(forKey: "demoMacTheme") {
+            ThemeStore.shared.receive(gruvbox)
+        } else {
+            ThemeStore.shared.forgetMacTheme()
+        }
+        if UserDefaults.standard.bool(forKey: "demoSettings") { model.settingsShown = true }
         // The receipts' to-do list, as `session.todos` sends it: Today says how far it has got.
         model.store.beginOpening(receipts.id)
         model.store.finishOpening(OpenedSession(session: receipts, rows: [], hasMore: false, todos: receiptTodos))
@@ -34,6 +40,23 @@ enum Demo {
                                                        summary: "", state: .pending, questions: [priceQuestion]),
                         in: price.id)
     }
+
+    /// `-demoMacTheme 1`: the Mac wears Gruvbox, light and dark, as `theme.get` sends it.
+    static let gruvbox = MacTheme(
+        light: MacTheme.Face(name: "gruvbox", label: "Gruvbox", tokens: [
+            "--page": "#f6ecc0", "--canvas": "#fbf1c7", "--prompter-ground": "#fffbd2",
+            "--fill-1": "#3c38360a", "--fill-3": "#3c38361a", "--line": "#3c383614", "--line-strong": "#3c383624",
+            "--ink": "#3c3836", "--ink-2": "#696563", "--ink-3": "#7b7775",
+            "--accent": "#076678", "--accent-ink": "#035e6e", "--accent-tint": "#ebf3f5", "--on-accent": "#ffffff",
+            "--accent-fill": "#076678", "--danger-fill": "#9d0006", "--on-danger": "#ffffff", "--yellow": "#8b5f00", "--red": "#9d0006",
+        ]),
+        dark: MacTheme.Face(name: "gruvbox", label: "Gruvbox", tokens: [
+            "--page": "#282828", "--canvas": "#2d2d2d", "--prompter-ground": "#363435",
+            "--fill-1": "#ebdbb20d", "--fill-3": "#ebdbb21f", "--line": "#ebdbb214", "--line-strong": "#ebdbb229",
+            "--ink": "#ebdbb2", "--ink-2": "#b0a17a", "--ink-3": "#7f714b",
+            "--accent": "#83a598", "--accent-ink": "#a4bab1", "--accent-tint": "#83a59826", "--on-accent": "#ffffff",
+            "--accent-fill": "#55766a", "--danger-fill": "#d9210d", "--on-danger": "#ffffff", "--yellow": "#d4a000", "--red": "#fb4934",
+        ]))
 
     /// `-demoSearch <words>`: Home opens with search showing those words.
     static var searchWords: String? { on ? UserDefaults.standard.string(forKey: "demoSearch") : nil }

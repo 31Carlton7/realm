@@ -458,6 +458,11 @@ public struct MobileAPI: Sendable {
         try await connection.call("home.get", as: Home.self)
     }
 
+    /// The Mac's theme in light and dark. A Mac before it answers `METHOD_NOT_FOUND`.
+    public func theme() async throws -> MacTheme {
+        try await connection.call("theme.get", as: MacTheme.self)
+    }
+
     /// Home, with `recent` gathered for one profile; nil gathers it for every profile.
     public func home(profileId: String?) async throws -> Home {
         struct Params: Encodable, Sendable { let profileId: String? }

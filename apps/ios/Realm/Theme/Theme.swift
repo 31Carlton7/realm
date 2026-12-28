@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import RealmKit
 import Synchronization
 import SwiftUI
 import UIKit
@@ -112,6 +113,29 @@ struct ThemeColor: Sendable, Equatable {
         self.alpha = alpha
     }
 
+    /// `#rrggbb` or `#rrggbbaa`, as the Mac sends its theme.
+    init?(hex: String) {
+        let digits = hex.hasPrefix("#") ? hex.dropFirst() : Substring(hex)
+        guard digits.count == 6 || digits.count == 8, let value = UInt32(digits, radix: 16) else { return nil }
+        let channels = digits.count == 8 ? value : value << 8 | 0xff
+        func channel(_ shift: UInt32) -> Double { Double(channels >> shift & 0xff) / 255 }
+        self.init(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
+    }
+
+    /// WCAG's relative luminance, of the colour laid over `ground` when it is see-through.
+    func luminance(over ground: ThemeColor) -> Double {
+        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        func mixed(_ c: Double, _ g: Double) -> Double { linear(min(1, max(0, c * alpha + g * (1 - alpha)))) }
+        return 0.2126 * mixed(red, ground.red) + 0.7152 * mixed(green, ground.green) + 0.0722 * mixed(blue, ground.blue)
+    }
+
+    /// WCAG's contrast ratio of this colour drawn on `ground`, from 1 to 21.
+    func contrast(on ground: ThemeColor) -> Double {
+        let opaque = ThemeColor(red: ground.red, green: ground.green, blue: ground.blue, alpha: 1)
+        let a = luminance(over: opaque), b = opaque.luminance(over: opaque)
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
     init(red: Double, green: Double, blue: Double, alpha: Double) {
         self.red = red
         self.green = green
@@ -130,7 +154,7 @@ struct ThemeFace: Sendable, Equatable {
     init(tokens: [String: String], glassOpacity: Double = 0.62) {
         var colors: [ThemeRole: ThemeColor] = [:]
         for role in ThemeRole.allCases {
-            if let token = role.token, let css = tokens[token], let color = ThemeColor(css: css) {
+            if let token = role.token, let value = tokens[token], let color = ThemeColor(css: value) ?? ThemeColor(hex: value) {
                 colors[role] = color
             }
         }
@@ -139,6 +163,31 @@ struct ThemeFace: Sendable, Equatable {
     }
 
     subscript(role: ThemeRole) -> ThemeColor? { colors[role] }
+
+    /// Text and the ground it is read on, and the least contrast that keeps it readable: body text at
+    /// WCAG's 4.5, the rest at 3.
+    static let readablePairs: [(text: ThemeRole, ground: ThemeRole, least: Double)] = [
+        (.label, .background, 4.5), (.label, .raised, 4.5), (.secondary, .background, 3),
+        (.accentText, .background, 3), (.onAccentFill, .accentFill, 3), (.onDestructive, .destructiveFill, 3),
+    ]
+
+    /// The Mac's face over `fallback`: a role the Mac left out is the fallback's, and where the Mac's text
+    /// would be unreadable on its ground the text is the fallback's, and its ground too if that is still
+    /// unreadable.
+    func over(_ fallback: ThemeFace, glassOpacity: Double) -> ThemeFace {
+        var face = self
+        for role in ThemeRole.allCases where face.colors[role] == nil { face.colors[role] = fallback.colors[role] }
+        for pair in Self.readablePairs {
+            guard let text = face.colors[pair.text], let ground = face.colors[pair.ground],
+                  text.contrast(on: ground) < pair.least else { continue }
+            face.colors[pair.text] = fallback.colors[pair.text]
+            if let text = face.colors[pair.text], text.contrast(on: ground) < pair.least {
+                face.colors[pair.ground] = fallback.colors[pair.ground]
+            }
+        }
+        face.colors[.glass] = face.colors[.raised]?.opacity(glassOpacity)
+        return face
+    }
 }
 
 /// A theme's two faces.
@@ -147,6 +196,25 @@ struct ThemeSet: Sendable, Equatable {
     var dark: ThemeFace
 
     func face(_ style: UIUserInterfaceStyle) -> ThemeFace { style == .dark ? dark : light }
+
+    /// The Mac's theme, each face over his.
+    init(mac: MacTheme) {
+        light = ThemeFace(tokens: mac.light.tokens).over(ThemeSet.standard.light, glassOpacity: 0.62)
+        dark = ThemeFace(tokens: mac.dark.tokens).over(ThemeSet.standard.dark, glassOpacity: 0.58)
+    }
+
+    init(light: ThemeFace, dark: ThemeFace) {
+        self.light = light
+        self.dark = dark
+    }
+}
+
+/// Which theme the 4.0 look wears. The Classic look is its own setting, `ThemeStore.classicKey`.
+enum ThemeChoice: String, Sendable {
+    /// The Mac's, as it last arrived; his until one has.
+    case mac
+    /// His, One in light and Atomize in dark, whatever the Mac wears.
+    case standard
 }
 
 /// The theme the app paints with now. Colours resolve from it whenever iOS draws them, on any thread, so
@@ -156,11 +224,35 @@ struct ThemeSet: Sendable, Equatable {
 final class ThemeStore {
     static let shared = ThemeStore()
     nonisolated static let classicKey = "look.classic"
+    nonisolated static let choiceKey = "look.theme"
+    /// The Mac's theme as it last arrived, as JSON.
+    nonisolated static let macThemeKey = "look.macTheme"
     /// Home as it was before Today, in the 4.0 look.
     nonisolated static let classicHomeKey = "home.classic"
 
+    /// Where the look is kept: the app group, so the share sheet wears what the app does. An extension
+    /// outside the group reads its own, empty, and wears his theme.
+    nonisolated(unsafe) static let defaults: UserDefaults = {
+        let group = UserDefaults(suiteName: ShareInbox.appGroup) ?? .standard
+        // Before 4.0 the Classic look was the app's own setting. Only what was saved moves, not a launch
+        // argument.
+        if group.object(forKey: classicKey) == nil, let id = Bundle.main.bundleIdentifier,
+           let saved = UserDefaults.standard.persistentDomain(forName: id)?[classicKey] as? Bool {
+            group.set(saved, forKey: classicKey)
+        }
+        return group
+    }()
+
     /// What the colour providers read.
-    nonisolated static let resolved = Mutex(Resolved(set: .standard, classic: UserDefaults.standard.bool(forKey: classicKey)))
+    nonisolated static let resolved = Mutex(Resolved(set: worn(in: defaults), classic: defaults.bool(forKey: classicKey)))
+
+    /// The theme the saved choice and the Mac's last theme make.
+    nonisolated static func worn(in defaults: UserDefaults) -> ThemeSet {
+        let choice = defaults.string(forKey: choiceKey).flatMap(ThemeChoice.init(rawValue:)) ?? .mac
+        guard choice == .mac, let saved = defaults.data(forKey: macThemeKey),
+              let mac = try? JSONDecoder().decode(MacTheme.self, from: saved) else { return .standard }
+        return ThemeSet(mac: mac)
+    }
 
     struct Resolved: Sendable {
         var set: ThemeSet
@@ -175,12 +267,29 @@ final class ThemeStore {
         set {
             guard newValue != classic else { return }
             Self.resolved.withLock { $0.classic = newValue }
-            UserDefaults.standard.set(newValue, forKey: Self.classicKey)
+            Self.defaults.set(newValue, forKey: Self.classicKey)
             revision += 1
         }
     }
 
-    /// Wears another theme, such as one the Mac sends.
+    /// Keeps the Mac's theme, and wears it if that is the choice.
+    func receive(_ mac: MacTheme) {
+        Self.defaults.set(try? JSONEncoder().encode(mac), forKey: Self.macThemeKey)
+        reload()
+    }
+
+    /// The Mac has no theme to send, being older: his theme again.
+    func forgetMacTheme() {
+        Self.defaults.removeObject(forKey: Self.macThemeKey)
+        reload()
+    }
+
+    /// Wears what the saved choice and the Mac's last theme make.
+    func reload() {
+        apply(Self.worn(in: Self.defaults))
+    }
+
+    /// Wears another theme.
     func apply(_ set: ThemeSet) {
         guard set != Self.resolved.withLock({ $0.set }) else { return }
         Self.resolved.withLock { $0.set = set }
@@ -268,11 +377,13 @@ extension View {
 /// Draws the app again when the theme or the look changes: the colours resolve as they draw, and a view
 /// that has drawn keeps what it resolved until something asks it to draw again.
 struct FollowsTheme: ViewModifier {
-    @AppStorage(ThemeStore.classicKey) private var classic = false
+    @AppStorage(ThemeStore.classicKey, store: ThemeStore.defaults) private var classic = false
+    @AppStorage(ThemeStore.choiceKey, store: ThemeStore.defaults) private var choice = ThemeChoice.mac
 
     func body(content: Content) -> some View {
         content
             .id(ThemeStore.shared.revision)
             .onChange(of: classic, initial: true) { ThemeStore.shared.classic = classic }
+            .onChange(of: choice) { ThemeStore.shared.reload() }
     }
 }

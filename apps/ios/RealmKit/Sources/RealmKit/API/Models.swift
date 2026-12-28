@@ -2202,6 +2202,8 @@ public enum MobileEvent: Sendable {
     case homeChanged
     /// Reviews or scheduled tasks changed somewhere: they are read again.
     case workChanged
+    /// The Mac's theme changed: both faces, as `theme.get` answers.
+    case themeChanged(MacTheme)
     case pairResult(PairResult)
     /// An event this phone does not know, or one whose payload did not parse.
     case unknown(name: String)

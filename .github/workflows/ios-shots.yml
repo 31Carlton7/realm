@@ -2,7 +2,7 @@
 # a made-up Mac and its Home, with no pairing, no network and no secrets, so an outside contributor's
 # PR runs it too and the artifact holds nothing but the fixture in apps/ios/Realm/Demo.swift.
 #
-# It builds for an iOS simulator on the xcode-27 runner, runs the theme's, Today's and session files' unit tests, boots one
+# It builds for an iOS simulator on the xcode-27 runner, runs the theme's, the Mac theme's, Today's and session files' unit tests, boots one
 # iPhone, and for each screen in SCREENS launches the app with that screen's arguments and takes a
 # screenshot in each appearance. The PNGs are the artifact `ios-shots`.
 name: iOS screenshots
@@ -25,6 +25,9 @@ env:
   # One screen per line: its file name, then the launch arguments that open it.
   SCREENS: |
     home -demo 1
+    home-mac-theme -demo 1 -demoMacTheme 1
+    settings -demo 1 -demoSettings 1
+    settings-mac-theme -demo 1 -demoMacTheme 1 -demoSettings 1
     home-tabbed-classic -demo 1 -home.classic <true/>
     home-classic -demo 1 -look.classic <true/>
     spaces -demo 1 -demoTab spaces
@@ -72,6 +75,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             -only-testing:RealmTests/ThemeTests \
+            -only-testing:RealmTests/MacThemeTests \
             -only-testing:RealmTests/TodayAnswerTests \
             -only-testing:RealmTests/SessionFilesTests
         working-directory: apps/ios
