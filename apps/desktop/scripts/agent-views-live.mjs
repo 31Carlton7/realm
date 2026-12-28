@@ -1287,10 +1287,13 @@ async function messages() {
   const heard = events.filter((e) => e.event.type === "assistant_text").map((e) => e.event.payload.text);
   return { said, queued, heard, cards: events.filter((e) => e.event.type === "permission_request").length };
 }
-/** Waits for the session to settle after an act: a moment for a send to land, then idle with an empty queue. */
+/** Waits for the session to settle after an act: a moment for a send to land, then idle with an empty
+ *  queue on two reads a second apart. A queued message leaves the queue just before its turn starts, so
+ *  one read can fall between the two. */
 async function settle(ms = 1500) {
   await sleep(ms);
-  await until(async () => { const s = await api.call("sessions.get", { id: sessionId }); const { queued } = await api.call("sessions.queued", { id: sessionId }); return (s.status === "idle" || s.status === "waiting_permission") && queued.length === 0; }, 20_000, "the session to settle").catch(() => {});
+  const quiet = async () => { const s = await api.call("sessions.get", { id: sessionId }); const { queued } = await api.call("sessions.queued", { id: sessionId }); return (s.status === "idle" || s.status === "waiting_permission") && queued.length === 0; };
+  await until(async () => (await quiet()) && (await sleep(1000), await quiet()), 25_000, "the session to settle").catch(() => {});
 }
 /** What one act added to the session: messages taken or queued since `before`, with the view's mark. */
 async function since(before) {
@@ -1390,6 +1393,7 @@ async function controls() {
   click = await pressIn("Trip actions", "later");
   await sleep(700);
   const whileRunning = await api.call("sessions.queued", { id: sessionId });
+  await until(async () => (await messages()).said.some((m) => m.text === "Then the 10am back"), 30_000, "the queued message to go").catch(() => {});
   await settle();
   got = await since(before);
   row("controls: send with a turn running waits in the queue like a typed message, then goes once with its mark",
