@@ -47,6 +47,12 @@ describe("Terminal view's inline permission", () => {
     expect(document.querySelector(".t-permission .x")).toHaveTextContent(/^Fetch the docs$/);
   });
 
+  it("prints the folder a file change's Allow can write to beside its title", () => {
+    render(<Transcript face="terminal" sessionStatus="waiting_permission" onDecide={() => {}}
+      transcript={waiting({ requestId: "f1", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", writeRoot: "/repo" })} />);
+    expect(document.querySelector(".t-permission .x")).toHaveTextContent(/^Edit a\.ts · Can write anywhere in \/repo for this session$/);
+  });
+
   it("keeps the card in Chat view, and for a question or a plan in Terminal view", () => {
     render(<Transcript sessionStatus="waiting_permission" onDecide={() => {}} transcript={waiting(bash)} />);
     expect(document.querySelector(".permission-card")).toBeTruthy();

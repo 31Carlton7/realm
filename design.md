@@ -779,6 +779,10 @@ and the prompter (`--shadow-frame` and `--shadow-raised`); a popover
   corner, and it is the same line over every full view, the image viewer included, which used to
   paint its head across it. `frame-lift.test.ts` holds the frame to its own value in both faces and
   the prompter to its own, and `frame-edge-live.mjs` measures the line on the screen.
+  Every point of the window is somebody's ground: a box that keeps room for the rim grounds that room
+  itself rather than trusting whatever stands beside it to reach over. The frame's last point on the
+  right showed the window's material beside the floating panel for that reason (12-26), and
+  `frame-edge-live.mjs` reads the last painted column against a ground no theme has.
   What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet

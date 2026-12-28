@@ -483,7 +483,9 @@ export class AcpAdapter implements AgentAdapter {
       const requestId = String(id);
       if (pending.size === 0 && questions.size === 0) events.push(sessionEvent("status", { status: "waiting_permission" }));
       pending.set(requestId, { id, options });
-      events.push(sessionEvent("permission_request", { requestId, toolName, input, title: toolName, suggestions: options }));
+      // The title is the agent's own words; a call that says it runs a command names the command too.
+      const command = (str(patch.kind) || merged?.kind) === "execute" ? str(input.command).trim() : "";
+      events.push(sessionEvent("permission_request", { requestId, toolName, input, title: toolName, suggestions: options, ...(command ? { command } : {}) }));
     };
 
     const boot = (async () => {

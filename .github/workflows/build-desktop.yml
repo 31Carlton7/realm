@@ -5,7 +5,8 @@
 #
 # The work is split into jobs that run side by side, so a run takes as long as its slowest job rather
 # than the sum of them. A pull request that changes only the website, the docs or the repo's prose
-# (scripts/ci-changes.mjs) skips everything but Lint.
+# (scripts/ci-changes.mjs) skips everything but Lint, and a change to a site capture script also runs its
+# guard test.
 #
 # What runs where:
 #   - every run: Lint, Typecheck, the whole suite on Linux in six shards, and a build on Linux and
@@ -82,6 +83,7 @@ jobs:
       actions: read
     outputs:
       desktop: ${{ steps.changes.outputs.desktop }}
+      site-scripts: ${{ steps.changes.outputs.siteScripts }}
       scope: ${{ github.event_name == 'workflow_dispatch' && inputs.scope || 'everything' }}
     steps:
       # The whole history without file contents (blobless), so the pull request's merge base is here to
@@ -104,6 +106,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-main-range.mjs
+
+  # A website-only pull request skips the suite, but a capture script under site/scripts boots the built
+  # app, and this test is what makes it start through the live-app helper.
+  site-scripts:
+    name: Site capture scripts
+    needs: changes
+    if: needs.changes.outputs.desktop != 'true' && needs.changes.outputs.site-scripts == 'true' && needs.changes.outputs.scope == 'everything'
+    runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - run: pnpm vitest run apps/desktop/scripts/live-app.test.ts --maxWorkers=2
 
   lint:
     name: Lint

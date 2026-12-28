@@ -1,4 +1,4 @@
-import { AGENT_META, AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, prKey, sessionDoneWhen, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type PrRef, type Session, type SessionEvent } from "@realm/contracts";
+import { AGENT_META, AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, permissionCommand, prKey, sessionDoneWhen, writeAccessLine, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type PrRef, type Session, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
 import type { ProbeResult } from "@realm/adapters";
 import type { RpcServer } from "../rpc/server";
 import type { SettingsStore } from "../store/settings";
@@ -12,15 +12,13 @@ export const LAST_PROBE_KEY = "notifications.lastProbe";
 /** Permission requests a notification's Allow and Deny cannot answer. */
 const IN_APP_ONLY: ReadonlySet<string> = new Set(["ExitPlanMode", AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD]);
 
-/** Tools whose request runs `input.command`. Their notification says the command, since its Allow
- *  answers from the notification alone. */
-const COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "exec_command"]);
-
-/** What a permission's notification says: the command it would run, else the request's title. */
-function permissionBody(p: { toolName: string; input: Record<string, unknown>; title: string }): string {
-  const command = p.input.command;
-  if (COMMAND_TOOLS.has(p.toolName) && typeof command === "string" && command.trim()) return command.trim();
-  return p.title || p.toolName;
+/** What a permission's notification says, since its Allow answers from the notification alone: the
+ *  command it would run, else the request's title and any folder the Allow lets the agent write to. */
+function permissionBody(p: SessionEventPayload<"permission_request">): string {
+  const command = permissionCommand(p);
+  if (command) return command.trim();
+  const title = p.title || p.toolName;
+  return p.writeRoot ? `${title} · ${writeAccessLine(p.writeRoot)}` : title;
 }
 
 /** Session-status transitions that count as a turn SETTLING. `waiting_permission` is in the from-set

