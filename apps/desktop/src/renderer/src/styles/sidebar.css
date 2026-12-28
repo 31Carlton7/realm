@@ -446,9 +446,11 @@ input.sb-space-name { flex: 1; }
 /* The profile's spaces (RailSpaces), under a divider: a tile each in the space's own colour, the one
    the column shows lit as a destination is, with a mark at the rail's edge as Slack marks its
    workspace. The group scrolls on its own when there are more spaces than the window has room for,
-   so the foot never moves. */
+   so the foot never moves. `no-drag` because the rail is a window-drag region: over a gap between
+   tiles macOS hands the wheel to the window, not the page, and the strip stops whenever a gap sits
+   under a still pointer. */
 .rail-spaces { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
-  width: 100%; margin-block: -3px; padding-block: 3px; overflow-y: auto; scrollbar-width: none; }
+  width: 100%; margin-block: -3px; padding-block: 3px; overflow-y: auto; scrollbar-width: none; -webkit-app-region: no-drag; }
 .rail-divider { flex: none; width: 20px; height: 1px; margin: 2px 0; background: var(--line); }
 .rail-btn { flex: none; }
 .rail-space > .sb-badge { top: -3px; right: -3px; color: var(--on-media); background: var(--orange); box-shadow: none;
