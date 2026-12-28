@@ -10,7 +10,6 @@
   --ob-dialog-scrim: rgb(0 0 0 / 0.28);
   --ob-return-fill: rgb(255 255 255 / 0.16);
   --swatch: currentColor;
-  --action-blue: #1764cd;
   --outline-focus: var(--focus-width) solid var(--accent);
 
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
@@ -19,10 +18,6 @@
   letter-spacing: normal;
   text-rendering: auto;
   color: var(--ink);
-}
-
-:root[data-mode="dark"] :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) {
-  --action-blue: var(--accent-fill);
 }
 
 .onboarding-shell, .onboarding-ready-shell {
@@ -163,8 +158,8 @@
   outline-offset: 2px;
 }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.lg { gap: var(--sp-2); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.primary { background: var(--action-blue); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.primary:is([data-pressed], :active:focus-visible) { background: oklch(from var(--action-blue) calc(l - 0.07) c h); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.primary { background: var(--accent-fill); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.primary:is([data-pressed], :active:focus-visible) { background: var(--accent-fill-press); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.secondary:is([data-pressed], :active:focus-visible), :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .return { background: var(--ob-return-fill); color: var(--on-media); min-width: 19px; height: 19px; margin-left: var(--sp-1); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-stage { height: 100%; min-height: 0; padding: var(--sp-12); overflow: auto; }
