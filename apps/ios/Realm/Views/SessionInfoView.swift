@@ -11,10 +11,17 @@ struct SessionInfoSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var previewing: SessionFile?
+    @State private var gallery: GalleryShown?
     @State private var moveShown = false
     @State private var expandedSubagents: Set<String> = []
     @State private var openPane: PaneOpening?
+
+    /// The demo's info shot opens at full height, so its whole Files list is in the picture.
+    #if DEBUG
+    private static var demoFull: Bool { Demo.showsInfo }
+    #else
+    private static let demoFull = false
+    #endif
 
     var body: some View {
         let transcript = model.store.transcript(sessionId)
@@ -73,7 +80,9 @@ struct SessionInfoSheet: View {
                     Section(head: "Files") {
                         ForEach(files) { file in
                             Button {
-                                previewing = file
+                                // Words to read open in the session's stack, as a sub-agent does; the gallery over this sheet.
+                                if file.opening != .gallery { dismiss() }
+                                openFile(file, among: files, from: .session(sessionId), model: model, gallery: &gallery)
                             } label: {
                                 SessionFileRow(file: file)
                             }
@@ -114,11 +123,11 @@ struct SessionInfoSheet: View {
             }
         }
         // At the accessibility sizes half the screen holds less than the first section.
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize || Self.demoFull ? [.large] : [.medium, .large])
         // Pulled up to full height the system's sheet turns opaque white, and the cards go with it.
         .presentationBackground(Ground.grouped)
-        .sheet(item: $previewing) { file in
-            FilePreviewSheet(path: file.path, name: file.name, sessionId: sessionId, size: file.size)
+        .fullScreenCover(item: $gallery) { shown in
+            AttachmentGallery(pages: shown.pages, source: shown.source, page: shown.page)
         }
         .paneViewers(sessionId: sessionId, opening: $openPane)
         .sheet(isPresented: $moveShown) {
@@ -220,7 +229,7 @@ private struct SessionFileRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(file.name), \(SessionInfoWords.fileLine(file))")
-        .accessibilityHint("Opens a preview")
+        .accessibilityHint("Opens it")
     }
 }
 

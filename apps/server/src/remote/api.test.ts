@@ -408,6 +408,20 @@ describe("session.file", () => {
     expect(await attempt(a, rpc, "session.file", { id: "other", path: join(dir, "made.md") })).toMatchObject({ ok: false });
   });
 
+  it("opens a report and a PDF the desktop lists under the turn, and still nothing beside them", async () => {
+    const dir = tempDir("realm-made-");
+    writeFileSync(join(dir, "report.md"), "# Report\n");
+    writeFileSync(join(dir, "a.pdf"), "%PDF-1.4\n");
+    writeFileSync(join(dir, "beside.md"), "not made by the turn\n");
+    const made = (name: string, kind: "document" | "pdf") => ({ path: join(dir, name), kind, size: 9, change: "made" as const });
+    const log = [stored("s1", sessionEvent("turn_deliverables", { settledAt: 1, startedAfterSeq: null, files: [made("report.md", "document"), made("a.pdf", "pdf")], totalFiles: 2 }))];
+    const rpc = fakeRpc({ sessions: [], items: [] }, { "sessions.events": eventsOf(log) as never });
+    // THE MUTANT: check only against `files_made`, and the phone lists the report but cannot open it.
+    expect(await attempt(api(), rpc, "session.file", { id: "s1", path: join(dir, "report.md") })).toMatchObject({ ok: true, result: { name: "report.md", preview: { kind: "text", text: "# Report\n" } } });
+    expect(await attempt(api(), rpc, "session.fileData", { id: "s1", path: join(dir, "a.pdf") })).toMatchObject({ ok: true, result: { name: "a.pdf", next: null } });
+    expect(await attempt(api(), rpc, "session.file", { id: "s1", path: join(dir, "beside.md") })).toMatchObject({ ok: false, code: "FORBIDDEN" });
+  });
+
   it("refuses a listed path that has become a link, which could point anywhere", async () => {
     const dir = tempDir("realm-made-");
     writeFileSync(join(dir, "secret.txt"), "the key\n");
@@ -1274,6 +1288,17 @@ describe("session.info", () => {
       { path: "/w/brief.pdf", name: "brief.pdf", size: null, sent: true, at: 200 },
       { path: "/w/notes.md", name: "notes.md", size: 10, sent: false, at: 100 },
     ]);
+  });
+
+  it("lists a report and a PDF a turn made, which the desktop shows under it, not only its pictures", async () => {
+    const made = (path: string, kind: "document" | "pdf" | "image") => ({ path, kind, size: 512, change: "made" as const });
+    const log = [
+      stored("s1", sessionEvent("files_made", { settledAt: 1, files: [{ path: "/w/shot.png", size: 512 }], totalFiles: 1 }, 100)),
+      stored("s1", sessionEvent("turn_deliverables", { settledAt: 1, startedAfterSeq: null, files: [made("/w/report.md", "document"), made("/w/a.pdf", "pdf"), made("/w/shot.png", "image")], totalFiles: 3 }, 101)),
+    ];
+    const { files } = await info(rig([], log).rpc);
+    // THE MUTANT: read only `files_made`, and the sheet's Files list has the picture alone.
+    expect(files?.map((f) => f.name).sort()).toEqual(["a.pdf", "report.md", "shot.png"]);
   });
 
   it("refuses a session the Mac does not have", async () => {

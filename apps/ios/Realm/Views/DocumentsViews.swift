@@ -27,6 +27,17 @@ protocol OpenableFile {
 extension DocumentRow: OpenableFile {}
 extension LibraryFile: OpenableFile {}
 
+/// A file a session's turn made, known by its path alone: its kind and type go by its extension.
+extension MadeFile: OpenableFile {
+    var kind: String { FileKind.documentKind(path) }
+    var mime: String { FilePrep.mime(of: path) }
+}
+
+extension SessionFile: OpenableFile {
+    var kind: String { FileKind.documentKind(path) }
+    var mime: String { FilePrep.mime(of: path) }
+}
+
 extension OpenableFile {
     var opening: FileOpening { FileOpening(kind: kind, mime: mime) }
 

@@ -314,7 +314,8 @@ export const RowSchema = z.discriminatedUnion("kind", [
     ...rowBase, kind: z.literal("notice"), text: z.string(),
     /** A turn's changes: `session.changes` opens them by this. */
     checkpointId: z.string().optional(),
-    /** A turn's files made, which `session.file` previews: each by its path on the Mac. */
+    /** A turn's files made, which `session.file` previews: each by its path on the Mac. Every file the
+     *  desktop's "Made in this turn" shows, a report or a PDF as well as pictures. */
     files: z.array(z.object({ path: z.string(), size: z.number() })).optional(),
     /** A notice about moving the session: `moving` while it goes (the same row then says how it
      *  ended), `moved` once it runs in the new place, `failed` when it stayed where it was. */
@@ -1243,7 +1244,7 @@ export const MobileCalls = {
   /** The pull request for the branch the session's checkout is on, or null and why. */
   "session.pr": { params: z.object({ id: Id }), result: z.object({ pr: PullRequestSchema.nullable(), reason: z.string().nullable() }) },
   /** A bounded preview of a file the session's turns made, or of one sent with a message: only a file a
-   *  `files_made` or a `user_message` of this session listed. */
+   *  `files_made`, a `turn_deliverables` or a `user_message` of this session listed. */
   "session.file": { params: z.object({ id: Id, path: z.string().min(1).max(4096) }), result: FilePreviewSchema },
   /** The file itself, a piece at a time, for a phone that plays, shares or saves it: the same files
    *  `session.file` previews, and only those. */

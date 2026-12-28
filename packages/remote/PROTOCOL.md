@@ -456,7 +456,10 @@ Question {
   latest plan), and the latest plan's steps.
 
 A **notice** may lead somewhere. A turn's changes carry `checkpointId`, which `session.changes`
-opens. A turn's files made carry `files`, each of which `session.file` previews.
+opens. A turn's files made carry `files`, each of which `session.file` previews. They are every file
+the desktop's "Made in this turn" shows (the turn's `turn_deliverables`): a report, a PDF or a page as
+well as its pictures and movies. A Mac from before this lists only the media (`files_made`), under the
+same `m:<settledAt>` key, which the fuller list replaces once the turn has settled.
 
 A **move** is one notice, keyed `mv:<moveId>`. While it goes it carries `move: "moving"` and the step
 it has reached, as the desktop's progress row names it ("Moving · Setting up the checkout"); the same

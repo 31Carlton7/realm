@@ -19,6 +19,11 @@ enum Demo {
         model.store.beginOpening(receipts.id)
         model.store.finishOpening(OpenedSession(session: receipts, rows: [], hasMore: false, todos: receiptTodos))
         if let tab = UserDefaults.standard.string(forKey: "demoTab").flatMap(MainTab.init(rawValue:)) { model.tab = tab }
+        // The phone plans session made a report and a PDF, which its turn and its info sheet list.
+        model.store.beginOpening(plans.id)
+        model.store.finishOpening(OpenedSession(session: plans, rows: plansRows, hasMore: false))
+        model.work.stageDemo(info: SessionInfo(runsOn: nil, usage: nil, files: plansFiles), for: plans.id)
+        if UserDefaults.standard.string(forKey: "demoSession") == plans.id { model.path = [.session(plans.id)] }
         UserDefaults.standard.set("hotel prices\nreceipts December", forKey: RecentSearches.key)
         if searchWords != nil { model.todaySearching = true }
         model.stageDemo(request: TranscriptRow.Request(requestId: "r-hotels", tool: "Bash", title: "Send emails",
@@ -32,6 +37,9 @@ enum Demo {
 
     /// `-demoSearch <words>`: Home opens with search showing those words.
     static var searchWords: String? { on ? UserDefaults.standard.string(forKey: "demoSearch") : nil }
+
+    /// `-demoInfo 1`, with `-demoSession`: the session opens with its info sheet up.
+    static var showsInfo: Bool { on && UserDefaults.standard.bool(forKey: "demoInfo") }
 
     static let priceQuestion = Question(question: "Price per night for the hotel?", header: "Price", multiSelect: false,
                                         options: [QuestionOption(label: "Under €120", description: nil),
@@ -61,6 +69,19 @@ enum Demo {
     static let letter = row("letter", "Your cover letter is ready", space: "writer", "Writer", unread: true, minutes: 40)
     static let plans = row("plans", "3 phone plans under $30", space: "money", "Money helper", unread: true, minutes: 90)
     static let notes = row("notes", "Notes from Monday's call", space: "writer", "Writer", minutes: 60 * 30)
+
+    static let plansRows = [
+        TranscriptRow(key: "u:1", seq: 1, content: .user(text: "Find me phone plans under $30 a month and write it up")),
+        TranscriptRow(key: "m:a1", seq: 2, content: .assistant(text: "I found 3 plans under $30 with at least 15 GB. The report compares them side by side, and the PDF is the same thing to print or send.", streaming: false)),
+        TranscriptRow(key: "m:7", seq: 3, content: .notice(text: "Made 2 files: report.md, phone-plans.pdf"),
+                      madeFiles: [MadeFile(path: "/Users/demo/Money/report.md", size: 4_200), MadeFile(path: "/Users/demo/Money/phone-plans.pdf", size: 182_000)]),
+    ]
+
+    static let plansFiles = [
+        SessionFile(path: "/Users/demo/Money/report.md", name: "report.md", size: 4_200, sent: false, at: minutesAgo(90)),
+        SessionFile(path: "/Users/demo/Money/phone-plans.pdf", name: "phone-plans.pdf", size: 182_000, sent: false, at: minutesAgo(90)),
+        SessionFile(path: "/Users/demo/Money/current-bill.png", name: "current-bill.png", size: 96_000, sent: true, at: minutesAgo(95)),
+    ]
 
     static let receiptTodos = (1...48).map {
         TodoItem(content: "File receipt \($0)", status: $0 <= 31 ? .completed : $0 == 32 ? .inProgress : .pending)

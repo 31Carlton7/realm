@@ -1,6 +1,7 @@
 import RealmKit
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// One row of a transcript, by its kind, each in a shape of its own: what was said, the work done, a
 /// decision, what a turn changed or made, a notice. A kind this version cannot draw says so, never
@@ -1183,13 +1184,14 @@ extension TurnChanges {
     }
 }
 
-/// The files a turn made — a picture rendered, a file written for the person — as tiles that open a
-/// preview the Mac makes of each.
+/// The files a turn made — a picture rendered, a report or a PDF written for the person — as tiles
+/// that open each one where Documents would: words in the reader, a PDF or a picture in the gallery.
 struct MadeFilesRow: View {
     let files: [MadeFile]
     let sessionId: String
     let summary: String
-    @State private var previewing: MadeFile?
+    @Environment(AppModel.self) private var model
+    @State private var gallery: GalleryShown?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1200,7 +1202,7 @@ struct MadeFilesRow: View {
                 HStack(spacing: Spacing.eight) {
                     ForEach(files, id: \.path) { file in
                         Button {
-                            previewing = file
+                            openFile(file, among: files, from: .session(sessionId), model: model, gallery: &gallery)
                         } label: {
                             FileTile(file: file, sessionId: sessionId)
                         }
@@ -1210,14 +1212,10 @@ struct MadeFilesRow: View {
             }
             .scrollIndicators(.hidden)
         }
-        .sheet(item: $previewing) { file in
-            FilePreviewSheet(path: file.path, name: file.name, sessionId: sessionId, size: file.size)
+        .fullScreenCover(item: $gallery) { shown in
+            AttachmentGallery(pages: shown.pages, source: shown.source, page: shown.page)
         }
     }
-}
-
-extension MadeFile: @retroactive Identifiable {
-    public var id: String { path }
 }
 
 /// A file as a square tile with its name under it, as Files shows one: a picture as itself, once the
@@ -1268,12 +1266,21 @@ private struct FileTile: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(file.name)
-        .accessibilityHint("Opens a preview")
+        .accessibilityHint("Opens it")
     }
 }
 
 /// A file's kind by its extension, as the glyph that says it.
 enum FileKind {
+    /// The desktop's kind for a file known only by its path, which decides where it opens: Markdown to
+    /// read, a PDF in the gallery, a text in monospace, and anything else for Quick Look.
+    static func documentKind(_ path: String) -> String {
+        let ext = (path as NSString).pathExtension.lowercased()
+        if ["md", "markdown", "mdx"].contains(ext) { return "doc" }
+        if ext == "pdf" { return "pdf" }
+        return UTType(filenameExtension: ext)?.conforms(to: .text) == true ? "code" : "preview"
+    }
+
     /// A picture the Mac can make a small copy of.
     static func isPicture(_ path: String) -> Bool {
         ["png", "jpg", "jpeg", "gif", "heic", "webp", "tiff"].contains((path as NSString).pathExtension.lowercased())

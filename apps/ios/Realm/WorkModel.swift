@@ -30,6 +30,7 @@ final class WorkModel {
     #if DEBUG
     /// The demo's team (`Demo`), as if the Mac had listed it.
     func stageDemo(teammates: [Teammate]) { self.teammates = teammates }
+    func stageDemo(info: SessionInfo, for sessionId: String) { self.info[sessionId] = info }
     #endif
     /// The Mac is older than teammates: Home has no Team, and nothing asks again.
     private(set) var teamUnsupported = false

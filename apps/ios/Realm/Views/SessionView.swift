@@ -215,6 +215,9 @@ struct SessionView: View {
         .sheet(isPresented: $showsInfo) {
             SessionInfoSheet(sessionId: sessionId)
         }
+        #if DEBUG
+        .onAppear { if Demo.showsInfo { showsInfo = true } }
+        #endif
         .task(id: model.channelGeneration) { await model.open(sessionId) }
         .task(id: model.channelGeneration) { await model.loadSaved(sessionId) }
         // Where it runs changes as a move ends, whichever device asked for it.
