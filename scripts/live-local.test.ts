@@ -2,7 +2,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { checkFile, cleanEnv, ensureBuild, failedLines, gitHubCommand, noRoom, sourceKey, takeTurn } from "./live-local.mjs";
 
@@ -79,19 +79,18 @@ describe.skipIf(process.platform === "win32")("takeTurn", () => {
   it("clears what a killed run left going, and nobody else's", async () => {
     const { take, hold } = place();
     const pid = gonePid();
-    const start = (id: string) => spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", env: { ...process.env, LIVE_CHECK_ID: id } });
+    const start = (id: string) => {
+      const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", env: { ...process.env, LIVE_CHECK_ID: id } });
+      onTestFinished(() => { child.kill("SIGKILL"); });
+      return child;
+    };
     const left = start(`${pid}-a`);
     const peer = start(`${pid}1-a`);
-    try {
-      const ended = new Promise((r) => { left.once("exit", (_code, signal) => r(signal)); });
-      hold(pid);
-      (await take("next"))!();
-      expect(await ended).toBe("SIGKILL");
-      expect(peer.exitCode ?? peer.signalCode).toBeNull();
-    } finally {
-      left.kill("SIGKILL");
-      peer.kill("SIGKILL");
-    }
+    const ended = new Promise((r) => { left.once("exit", (_code, signal) => r(signal)); });
+    hold(pid);
+    (await take("next"))!();
+    expect(await ended).toBe("SIGKILL");
+    expect(peer.exitCode ?? peer.signalCode).toBeNull();
   });
 
   it("never takes over from a holder that left no pid", async () => {

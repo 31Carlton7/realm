@@ -151,8 +151,8 @@ export async function ensureBuild(root, stamp, build) {
   return true;
 }
 
-/** Runs a command with its output in `log`, and shows the end of it only when it fails. */
-async function step(command, { cwd, log, signal }) {
+/** Runs a command, and shows the end of its output only when it fails. */
+async function step(command, { cwd, signal }) {
   const child = spawn(command[0], command.slice(1), { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { out += chunk; });
@@ -160,7 +160,6 @@ async function step(command, { cwd, log, signal }) {
   signal.addEventListener("abort", stop, { once: true });
   const code = await new Promise((resolve, reject) => { child.once("close", resolve); child.once("error", reject); });
   signal.removeEventListener("abort", stop);
-  writeFileSync(log, out);
   if (code !== 0 && !signal.aborted) throw new Error(`${command.join(" ")} failed\n${out.trim().split("\n").slice(-40).join("\n")}`);
 }
 
@@ -249,11 +248,9 @@ async function main() {
     const start = Date.now();
     // Under node_modules, which every branch ignores and no package ships.
     const home = join(root, "node_modules/.cache/realm-live");
-    const install = join(tmpdir(), `realm-live-install-${process.pid}.txt`);
-    await step(["pnpm", "install", "--frozen-lockfile", "--prefer-offline"], { cwd: root, log: install, signal });
-    rmSync(install, { force: true });
+    await step(["pnpm", "install", "--frozen-lockfile", "--prefer-offline"], { cwd: root, signal });
     mkdirSync(home, { recursive: true });
-    const built = !signal.aborted && await ensureBuild(root, join(home, "build.json"), () => step(["nice", "pnpm", "build"], { cwd: root, log: join(home, "build.txt"), signal }));
+    const built = !signal.aborted && await ensureBuild(root, join(home, "build.json"), () => step(["nice", "pnpm", "build"], { cwd: root, signal }));
     if (signal.aborted) return 130;
     console.log(built ? `Built in ${Math.round((Date.now() - start) / 1000)} s` : "Nothing the build reads has changed; using the last build");
 

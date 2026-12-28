@@ -101,7 +101,8 @@ export async function killStartedBy(id) {
 
 /** Run `command` with a temp folder of its own, its output in `<out>/console.txt` as well as here, and
  *  nothing it started left behind. `base` is the environment it starts from, `quiet` keeps its
- *  output to the file, and `signal` stops it early. Resolves to { result: "passed" | "failed" | "timed out" | "stopped", seconds }. */
+ *  output to the file, and `signal` stops it early.
+ *  Resolves to { result: "passed" | "failed" | "timed out" | "stopped", seconds }. */
 export async function runCheck(command, { out, env = {}, base = process.env, limitMs, graceMs = 5000, signal, quiet = false }) {
   const unique = randomUUID();
   // Led by this process's pid, so another run can find what it left if it is killed.
