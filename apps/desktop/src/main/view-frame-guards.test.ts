@@ -36,5 +36,7 @@ describe("the guards on a window that draws views", () => {
     expect(src.split("guardViewFrames(win.webContents)").length - 1).toBe(loads);
     const panel = src.slice(src.indexOf("function createQuickChatPanelWindow"), src.indexOf("const quickChatPanel = new QuickChatPanel"));
     expect(panel).toContain("guardViewFrames(win.webContents)");
+    // Each also runs the preload in every frame, which is what takes WebRTC out of a view's children.
+    expect(src.split("nodeIntegrationInSubFrames: true").length - 1).toBe(loads);
   });
 });
