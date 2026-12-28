@@ -876,6 +876,8 @@ async function pictures() {
     // With no drawn budget read, every frame as it answered, and what the budget's section holds.
     const missed = inTheme.length ? undefined : { read: read.map((f) => ({ url: f.url, data: f.data })), scroll: await scrollRecord(sectionOf("Trip budget")) };
     row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d.startsWith(`${face}|${canvas}|`)), { canvas, frames: inTheme, missed });
+    // Drawn again, the list keeps its room while it builds, so its box holds still before its page is done.
+    await until(async () => (await reveal("Packing list")) && (await frames(`document.getElementById("l")?.children.length ?? null`)).some((f) => f.data === 40), 15_000, "the packing list built");
     const tall = await ev(`(() => { const s = ${sectionOf("Packing list")}; s.scrollIntoView({ block: "center" }); return s.getBoundingClientRect().height > s.closest(".transcript").clientHeight; })()`);
     if (tall) { await shotTall(`${tag}-expanded-head`, sectionOf("Packing list"), false); await shotTall(`${tag}-expanded-end`, sectionOf("Packing list"), true); }
     else await shot(`${tag}-expanded`, sectionOf("Packing list"));
