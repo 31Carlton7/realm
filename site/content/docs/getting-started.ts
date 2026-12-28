@@ -43,19 +43,22 @@ export default page({
     ),
     ul(
       "**Install Codex** when Codex isn't installed yet. Claude needs no install: Realm carries the copy its sessions run.",
-      "**Sign in with Claude** or **Sign in with ChatGPT** when it's installed but signed out. Your browser opens the provider's sign-in page. If that page shows you a code, paste it into the field on the card and press **Continue**.",
+      "**Connect** when it's installed but signed out. Your browser opens the provider's sign-in page. If that page shows you a code, paste it into the field on the card and press **Continue**.",
       "**Signed in** or **Ready** once it can run. Pick the card you want your first session to use.",
     ),
     p(
-      "Eleven more agents are folded under **More agents**: Cursor, Gemini, OpenCode, GitHub Copilot, goose, Qwen Code, Grok, fx, DeepSeek, OpenHands and Hermes. Each of them installs and signs in from its first session, or from **Settings ▸ Engines**.",
+      "Twelve more agents are folded under **More agents**: Cursor, Antigravity, Gemini, OpenCode, GitHub Copilot, goose, Qwen Code, Grok, fx, DeepSeek, OpenHands and Hermes. Each of them installs and signs in from its first session, or from **Settings ▸ Engines**.",
     ),
 
-    h2("Name your first space"),
-    p("The next step, **Name your space**, makes your first space. A space keeps one project's sessions, files and memory together."),
+    h2("Set up your first space"),
+    p("The next step, **Set up your space**, makes your first space. A space keeps one project's sessions, files and memory together."),
     steps(
-      "Type a **Name**. The tile beside it and the swatches under it set the space's icon and colour.",
-      "Under **Folder**, press **Choose folder…** or drop a repository onto it. The folder is optional: without one, the page shows the folder Realm will make for the space under `~/Realm`, and sessions run there.",
-      "Press **Start**, or [[↩]].",
+      "Under **Project folder**, press **Choose…** or drop a repository onto it. The folder is optional: it reads **Use a new Realm folder** until you pick one, and Realm then makes a folder for the space on your Mac, where its sessions run.",
+      "Under **Space name**, type a name, or keep the one it suggests: the folder's name, or Home. The tile beside it sets the space's icon, and the swatches under it its colour.",
+      "Press **Continue**, or [[↩]].",
+    ),
+    p(
+      "Two more steps follow, and you can skip either. **Appearance** picks System, Light or Dark. **Extras** offers to pair an iPhone and to import past sessions from Claude Code, Codex or Cursor; both are in Settings later too. **Continue** on Extras makes the space.",
     ),
     p(
       "Realm opens the space on a new session with the keyboard in the prompter, so the next thing to do is type. [Spaces and worktrees](/docs/spaces-and-worktrees) covers adding more spaces, and [Sessions and the prompter](/docs/sessions) covers what you can do from that box.",
@@ -84,6 +87,7 @@ export default page({
       ["Claude", "`claude auth login`"],
       ["Codex", "`codex login`"],
       ["Cursor", "`cursor-agent login`"],
+      ["Antigravity", "`agy`"],
       ["Gemini", "An API key, Vertex or a gateway, set up in Gemini's own configuration"],
       ["OpenCode", "`opencode auth login`"],
       ["GitHub Copilot", "`copilot login`"],

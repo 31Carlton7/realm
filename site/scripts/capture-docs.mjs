@@ -95,9 +95,7 @@ async function shootFirstRun({ build, scratch, web, into, name, scene }) {
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] })
     await page.send("Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: DENSITY, mobile: false })
     await scene.set(d)
-    const [x, y, width, height] = await scene.clip(d)
-    const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x, y, width, height, scale: 1 } })
-    fs.writeFileSync(path.join(into, `${name}.png`), Buffer.from(data, "base64"))
+    fs.writeFileSync(path.join(into, `${name}.png`), await scene.shoot(d))
     console.log(`  ✓ ${name}`)
   } finally {
     await app.stop()

@@ -286,10 +286,23 @@ export const DOCS = {
       const tick = await d.until(() => d.page.eval(`(() => { const r = [...document.querySelectorAll(".track-tick")].find((e) => e.offsetParent)?.getBoundingClientRect(); return r?.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })()`), 10_000, "the ticks")
       await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: tick.x, y: tick.y - 30 })
       await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: tick.x, y: tick.y })
+      // The track fades out whenever the page loses the pointer for a moment, as it can while it is photographed: hold its hover.
+      const { result } = await d.page.send("Runtime.evaluate", { expression: `[...document.querySelectorAll(".panehost .scroll-track")].find((e) => e.offsetParent)` })
+      await d.page.send("DOM.getDocument")
+      const { nodeId } = await d.page.send("DOM.requestNode", { objectId: result.objectId })
+      await d.page.send("CSS.enable")
+      await d.page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] })
       await d.sleep(1500)
+      const lit = async (when) => {
+        const opacity = await d.page.eval(`[".scroll-track", ".track-card"].map((s) => getComputedStyle([...document.querySelectorAll(".panehost " + s)].find((e) => e.offsetParent)).opacity)`)
+        if (opacity.some((o) => o !== "1")) throw new Error(`the track is faded ${when} its picture: ${opacity}`)
+      }
+      await lit("before")
       const [x, y, width, height] = sides(d, await d.page.eval(`(() => { const t = [...document.querySelectorAll(".track-tick")].find((e) => e.offsetParent).getBoundingClientRect(), c = [...document.querySelectorAll(".track-card")].find((e) => e.offsetParent).getBoundingClientRect(); return [t.left - 6, c.top - 14, c.right + 20, c.bottom + 14] })()`))
       // At the window's own scale: under a larger one the page draws the card half faded. The clip's scale makes up the rest.
       const { data } = await d.page.send("Page.captureScreenshot", { format: "png", clip: { x, y, width, height, scale: density / 2 } })
+      await lit("after")
+      await d.page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] })
       return Buffer.from(data, "base64")
     },
   },
@@ -374,8 +387,39 @@ export const DOCS = {
       await d.sleep(3000)
     },
     radius: 22,
-    // Inside the card's edge, where the first run's wallpaper shows through its rim.
-    clip: (d) => box(d, holder("Choose your agent", "Continue"), -2),
+    /**
+     * Inside the card's edge, where the first run's wallpaper shows through its rim. The card's squircle corners
+     * curve deeper than any rounded box the docs can clip to, so they are cut out: shot once on black and once on
+     * white, how far each pixel moves is how much of the card covers it.
+     */
+    async shoot(d) {
+      const onboarding = holder("Choose your agent", "Continue")
+      const [x, y, width, height] = await box(d, onboarding, -2)
+      await d.page.eval(`(() => {
+        let e = ${onboarding}
+        e.style.boxShadow = "none"
+        for (; e.parentElement !== document.documentElement; e = e.parentElement) {
+          e.parentElement.dataset.cutHolder = ""
+          for (const other of e.parentElement.children) if (other !== e) other.dataset.cutAway = ""
+        }
+      })()`)
+      const on = async (ground) => {
+        await d.page.eval(`{ const s = document.getElementById("cutout") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "cutout" })); s.textContent = "html { background: ${ground} !important } [data-cut-holder] { background: transparent !important; box-shadow: none !important } [data-cut-holder]::before, [data-cut-holder]::after { display: none !important } [data-cut-away] { visibility: hidden !important }" }`)
+        await d.sleep(500)
+        const { data } = await d.page.send("Page.captureScreenshot", { format: "png", clip: { x, y, width, height, scale: 1 } })
+        return sharp(Buffer.from(data, "base64")).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      }
+      const black = await on("#000"), white = await on("#fff")
+      const { width: w, height: h } = black.info
+      const out = Buffer.alloc(w * h * 4)
+      for (let p = 0; p < w * h; p++) {
+        const moved = (white.data[p * 3] - black.data[p * 3] + white.data[p * 3 + 1] - black.data[p * 3 + 1] + white.data[p * 3 + 2] - black.data[p * 3 + 2]) / 3
+        const alpha = Math.max(0, Math.min(255, Math.round(255 - moved)))
+        for (let c = 0; c < 3; c++) out[p * 4 + c] = alpha ? Math.min(255, Math.round((black.data[p * 3 + c] * 255) / alpha)) : 0
+        out[p * 4 + 3] = alpha
+      }
+      return sharp(out, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer()
+    },
   },
   models: {
     width: 1120, height: 1100,
