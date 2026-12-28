@@ -442,10 +442,10 @@ describe("the space's sessions", () => {
     }));
     await act(() => store.getState().hydrateSidebarPrefs());
     await waitFor(() => expect(rowsIn("Versed")).toEqual(["Nightly"]));
-    expect(screen.queryByRole("radio")).not.toBeNull();
+    expect(screen.queryAllByRole("radio")).toHaveLength(2);
     fireEvent.click(within(section("Versed")).getByRole("button", { name: "Archive Nightly" }));
     await waitFor(() => expect(rowsIn("Versed")).toEqual(["Alpha"]));
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryAllByRole("radio")).toEqual([]);
     expect(within(section("Versed")).getByText("Sessions")).toBeInTheDocument();
     expect(store.getState().sidebarSides).toEqual({ s1: "scheduled" });
   });

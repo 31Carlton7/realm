@@ -187,6 +187,7 @@ describe("the Schedule a task modal", () => {
     const { store } = await mount();
     act(() => store.getState().scheduleTaskIn("s2"));
     const dialog = await screen.findByRole("dialog", { name: "Schedule a task" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advanced" }));
     expect(within(dialog).getByLabelText("Space")).toHaveValue("s2");
     expect(store.getState().scheduleTaskFor).toBeNull();
   });

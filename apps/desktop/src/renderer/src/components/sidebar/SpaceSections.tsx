@@ -126,6 +126,12 @@ function SideHead({ space, side, switcher, label }: { space: Space; side: Sessio
   );
 }
 
+/** The switch's two sides, and what its name adds while the side wears the dot. */
+const SIDES: readonly { side: SessionSide; label: string; fresh: string }[] = [
+  { side: "sessions", label: "Sessions", fresh: "unread" },
+  { side: "scheduled", label: "Scheduled", fresh: "new runs" },
+];
+
 /**
  * Sessions | Scheduled: the one segmented control, in the caption's place, so the list under it does
  * not move. The side not showing wears the unread dot while something on it is new and resting, and
@@ -135,14 +141,10 @@ function SideSwitch({ space, side, news }: { space: Space; side: SessionSide; ne
   const setSidebarSide = useApp((s) => s.setSidebarSide);
   const run = useApp((s) => s.run);
   const name = useId();
-  const options: readonly { side: SessionSide; label: string; fresh: string }[] = [
-    { side: "sessions", label: "Sessions", fresh: "unread" },
-    { side: "scheduled", label: "Scheduled", fresh: "new runs" },
-  ];
   return (
     <fieldset className="seg sb-side-seg">
       <legend className="visually-hidden">Show in {space.name}</legend>
-      {options.map((o) => (
+      {SIDES.map((o) => (
         <label key={o.side} className="seg-opt" data-selected={side === o.side || undefined}>
           <input type="radio" name={name} value={o.side} checked={side === o.side}
             aria-label={news[o.side] ? `${o.label}, ${o.fresh}` : o.label}

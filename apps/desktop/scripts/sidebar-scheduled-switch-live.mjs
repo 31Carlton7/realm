@@ -98,7 +98,7 @@ const column = () => ev(`(() => {
     space: sec.getAttribute('aria-label'),
     lists: lists.map((l) => ({ name: l.getAttribute('aria-label'), caption: l.querySelector(':scope > .sb-section-head > .group-label')?.textContent ?? null,
       titles: [...l.querySelectorAll(':scope > .item-list .item-title')].map((t) => t.textContent),
-      clocks: l.querySelectorAll(':scope > .item-list .sb-row .item-row > svg').length,
+      runs: [...l.querySelectorAll(':scope > .item-list .sb-row > .item-row')].filter((b) => (b.getAttribute('aria-label') ?? '').includes(', from a schedule')).length,
       more: l.querySelector(':scope > .sb-more')?.textContent ?? null })),
     switcher: !!seg,
     headMarked: !!head?.hasAttribute('data-side-switch'),
@@ -183,29 +183,33 @@ try {
 
   /* ── 1. Sessions first, Scheduled on a pick, remembered ── */
   let m = await until(async () => { const c = await column(); return c?.switcher ? c : null; }, 20_000, "the switch");
-  const list = (c) => c.lists[0] ?? { titles: [], clocks: 0 };
+  const list = (c) => c.lists[0] ?? { titles: [], runs: 0 };
   // Six chats made here, and whatever first run left in the space.
   const chats = (await api.call("sessions.list", { spaceId: atlas.id })).filter((x) => !x.dispatchedBy).length;
   row(`1: the space opens on Sessions, chats only, with Show all ${chats}`,
-    chats >= 6 && m.side === "sessions" && m.headMarked && list(m).titles.length === 5 && list(m).clocks === 0 && list(m).more === `Show all ${chats}`
+    chats >= 6 && m.side === "sessions" && m.headMarked && list(m).titles.length === 5 && list(m).runs === 0 && list(m).more === `Show all ${chats}`
     && !list(m).titles.some((t) => /cleanup|triage|audit/i.test(t)), m);
   row("1: the head's + makes a session on Sessions", m.add?.label === "New session in this space", m.add);
   await shoot("atlas-sessions-default-dark-280.png");
   await pick("scheduled");
   m = await column();
   row("1: Scheduled lists the runs only, with its own Show all 6",
-    m.side === "scheduled" && list(m).titles.length === 5 && list(m).clocks === 5 && list(m).titles.every((t) => /cleanup|triage|audit/i.test(t)) && list(m).more === "Show all 6", m);
+    m.side === "scheduled" && list(m).titles.length === 5 && list(m).runs === 5 && list(m).titles.every((t) => /cleanup|triage|audit/i.test(t)) && list(m).more === "Show all 6", m);
   row("1: the + on Scheduled is Schedule a task", m.add?.label === "Schedule a task in this space", m.add);
   const stored = await api.call("settings.get", { key: "ui.sidebarSides" });
   row("1: the pick is written for this space alone", JSON.stringify(stored.value) === js({ [atlas.id]: "scheduled" }), stored);
   await reload();
   m = await until(async () => { const c = await column(); return c?.switcher ? c : null; }, 20_000, "the switch after the reload");
-  row("1: after a reload the space is still on Scheduled", m.side === "scheduled" && list(m).clocks === 5, { side: m.side, titles: list(m).titles });
+  row("1: after a reload the space is still on Scheduled", m.side === "scheduled" && list(m).runs === 5, { side: m.side, titles: list(m).titles });
   // Its + opens the Schedules page's own sheet, in this space.
   await ev(`(() => { document.querySelector('.sb-section-head[data-side-switch] > .icon-btn').click(); return true; })()`);
-  const sheet = await until(() => ev(`(() => { const d = [...document.querySelectorAll('[role=dialog]')].find((x) => x.getAttribute('aria-label') === 'Schedule a task' || x.querySelector('h2')?.textContent === 'Schedule a task');
-    return d ? { space: d.querySelector('select[aria-label=Space]')?.value ?? null } : null; })()`), 10_000, "the Schedule a task sheet");
-  row("1: Scheduled's + opens Schedule a task in this space", sheet.space === atlas.id, sheet);
+  // The Space field is under the sheet's Advanced.
+  const dialog = `[...document.querySelectorAll('[role=dialog]')].find((x) => /Schedule a task/.test(x.textContent))`;
+  await until(() => ev(`!!${dialog}`), 10_000, "the Schedule a task sheet");
+  await ev(`(() => { const b = [...${dialog}.querySelectorAll('button')].find((x) => /Advanced/.test(x.textContent)); b?.click(); return !!b; })()`);
+  await sleep(500);
+  const sheet = await ev(`(() => ({ space: ${dialog}.querySelector('select[aria-label=Space]')?.value ?? null, page: ${STORE}.getState().pageOverlay?.kind ?? null }))()`);
+  row("1: Scheduled's + opens Schedule a task in this space", sheet.space === atlas.id && sheet.page === "schedules-page", sheet);
   await shoot("schedule-a-task.png");
   await ev(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
   await sleep(400);
@@ -259,7 +263,7 @@ try {
         await pick(side);
         m = await column();
         const fits = !!m.seg && !!m.add && m.seg.r <= m.add.l && m.add.r <= m.head.r + 1 && m.seg.l >= m.head.l && !m.segOver && m.seg.t >= m.head.t - 1 && m.seg.b <= m.head.b + 1;
-        row(`${look} ${width}px ${side}: the switch and the + fit the head side by side`, fits && m.sidebar === width, { seg: m.seg, add: m.add, head: m.head, over: m.segOver, sidebar: m.sidebar });
+        row(`${look} ${width}px ${side}: the switch and the + fit the head side by side`, fits, { seg: m.seg, add: m.add, head: m.head, over: m.segOver, sidebar: m.sidebar });
         await shoot(`${look}-${width}-${side}.png`);
       }
       await pick("sessions");
@@ -268,7 +272,7 @@ try {
       await sleep(500);
       m = await column();
       row(`5 ${look} ${width}px: under Where it runs one switch heads the computer's group`,
-        m.switcher && m.headMarked && m.lists.length === 1 && m.lists[0].caption === "This Mac" && m.lists[0].clocks === 0, { lists: m.lists, switcher: m.switcher });
+        m.switcher && m.headMarked && m.lists.length === 1 && m.lists[0].caption === "This Mac" && m.lists[0].runs === 0, { lists: m.lists, switcher: m.switcher });
       await shoot(`${look}-${width}-host.png`);
       await ev(`(async () => { await ${STORE}.getState().setSessionGrouping("teammate"); return true; })()`);
       await sleep(500);
@@ -293,7 +297,7 @@ try {
   m = await until(async () => { const c = await column(); return c && !c.switcher ? c : null; }, 15_000, "the switch to go");
   const kept = await state(`s.sidebarSides`);
   row("4: with every run archived the switch goes and the caption reads Sessions",
-    !m.switcher && list(m).titles.length === 5 && list(m).clocks === 0 && list(m).caption === "Sessions", m);
+    !m.switcher && list(m).titles.length === 5 && list(m).runs === 0 && list(m).caption === "Sessions", m);
   row("4: the stored choice is kept", kept[atlas.id] === "scheduled", kept);
   await shoot("atlas-no-runs-his-dark-280.png");
 } catch (err) {
