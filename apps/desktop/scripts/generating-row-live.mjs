@@ -236,7 +236,7 @@ try {
       const b = await ev(`(() => { const r = ${CARD}.querySelector(".tool-row").getBoundingClientRect();
         return { x: Math.round(r.left - 6), y: Math.round(r.top - 6), width: Math.round(Math.min(r.width + 12, 560)), height: Math.round(r.height + 12) }; })()`);
       for (let t = 0; t <= 1400; t += 50) {
-        await ev(`(() => { ${FILL}.getAnimations()[0].currentTime = ${t}; return true; })()`);
+        await ev(`(() => { const a = ${FILL}.getAnimations()[0]; a.currentTime = ${t}; return true; })()`);
         await sleep(40);
         await app.screenshot(path.join(OUT, "frames", `${kind}-${String(t).padStart(4, "0")}.png`), b);
       }
