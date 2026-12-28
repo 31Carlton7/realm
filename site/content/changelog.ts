@@ -21,6 +21,34 @@ import splits from "@/public/product/details/splits.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-2-2",
+    title: "Realm v3.2.2",
+    date: "2026-12-28",
+    version: "v3.2.2",
+    area: "Release",
+    summary:
+      "Approvals now show exactly what you're allowing, along with fixes for readability, tabs, teammates and cloud computers.",
+    short: "Approvals show exactly what you're allowing, plus readability and tab fixes",
+    body: [
+      { kind: "p", text: "Approvals now show exactly what you're allowing, along with fixes for readability, tabs, teammates and cloud computers." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "A command approval is titled with the command it would run, on the card, the popup, the terminal line and the Mac and phone notifications. The agent's reason is still shown under it.",
+        "A file-change approval from Codex names the files it changes. When allowing it also lets the agent write to a folder, every place the approval shows up says which folder.",
+        "Section labels and timestamps were hard to read in dark mode, and in some themes imported from VS Code. They now have enough contrast in every theme.",
+        "Show all tabs works from the keyboard: Tab reaches a row's close button, and Delete or Backspace closes the row. A tab strip you scrolled by hand stays put when a tab opens or closes.",
+        "With \"Tell me\" set to \"When the work is done\", asking a teammate that was already busy with someone else's work told you it was done straight away. Now Realm waits until that work actually finishes.",
+        "A page opened while Realm was still switching spaces could vanish once the switch finished.",
+        "Stopping a cloud computer that was already stopped no longer resets its \"stopped since\" time, and a computer that may still be billing keeps its warning through Stop and Start.",
+        "Choosing a computer size that isn't on the list is refused before anything is asked of the cloud provider.",
+        "A sub-agent's Report row no longer shows a raw tag from the Claude CLI.",
+        "The captions in Settings show in full.",
+        "Choosing a run on a space's Tasks page no longer fades out the previous one, and a folder you visited that has since been deleted says so.",
+        "The window's top-right corner is no longer left unpainted when the side panel is open.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-2-1",
     title: "Realm v3.2.1",
     date: "2026-12-27",
