@@ -93,7 +93,8 @@ export default page({
       "Archive a session from its row in the sidebar; **Settings ▸ Archived** restores or deletes it for good.",
       "**Delete space…** on a space's General tab deletes the space and its sessions.",
       "Remove a worktree from the space's Worktrees tab, which says first what would be lost.",
-      "To remove everything, quit with **Quit Realm & stop agents** in the menu bar, then delete `~/Realm` and `~/Library/Application Support/@realm/desktop`. In Keychain Access, delete `@realm/desktop Safe Storage`, `Realm unlock policy` if it is there, and the items whose names start with `realm-`. On another computer you ran sessions on, delete `~/Realm` and `~/.realm` there too.",
+      "To remove everything, quit with **Quit Realm & stop agents** in the menu bar, then delete `~/Realm` and `~/Library/Application Support/@realm/desktop`. In Keychain Access, delete `@realm/desktop Safe Storage`, `Realm unlock policy` if it is there, and the items whose names start with `realm-`.",
+      "On another computer you ran sessions on, run `~/.realm/app/current/bin/realm service uninstall` there first, or Realm keeps running. Then delete `~/Realm` and `~/.realm`, and take Realm's line out of `~/.ssh/authorized_keys` if it is there: it ends in `realm-` and an id.",
     ),
   ],
 })
