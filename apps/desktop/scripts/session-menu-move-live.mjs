@@ -154,7 +154,7 @@ try {
   await sleep(1000);
   await layout();
   await sleep(600);
-  const chipGone = await until(() => ev(`!document.querySelector(".session-pane .composer-settings .composer-settings-where")`), 15_000, "the chip to go").then(() => true, () => false);
+  const chipGone = await until(() => ev(`(() => { const s = [...document.querySelectorAll(".session-pane .composer-settings")].find((e) => e.getBoundingClientRect().width > 0); return !!s && !s.textContent.includes("Atlas"); })()`), 15_000, "the chip to go").then(() => true, () => false);
   row("a started session has no checkout chip in One row, under", chipGone, { chipGone });
 
   for (const look of ["default", "his"]) {
