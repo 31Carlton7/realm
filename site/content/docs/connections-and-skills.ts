@@ -12,7 +12,7 @@ export default page({
     ),
     p("So one connection works for every agent you run in the space: Claude, Codex, Cursor and the rest all see the same tools."),
 
-    h2("Connect an app"),
+    h2("Add a connection"),
     figure(
       { crop: "connections" },
       "The Add a connection sheet. A field to search apps or paste a server address. Under Popular, cards for Linear, Notion, Slack, GitHub, Jira & Confluence, Figma, Figma desktop and Sentry, each saying what it covers. Under Something else, Your own server and From your other tools. At the foot, Add it to, with Every space or Harbor API.",
