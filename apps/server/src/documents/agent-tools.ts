@@ -282,7 +282,7 @@ const HANDLERS: Record<string, Handler> = {
     const place = d.placeOf(ctx.sessionId);
     await d.openPath({ spaceId: ctx.spaceId, ...(place ? { environmentId: place.environmentId, base: place.cwd } : {}), path: abs, openedBy: ctx.sessionId, pdf: { page, mark } });
     const what = [quote && "the quote highlighted", box && "a box", note && "your note"].filter(Boolean).join(", ");
-    return ok(`Page ${a.page} of ${path} is on screen with ${what}. The mark is temporary; docs_mark with clear: true removes yours.`);
+    return ok(`Marked page ${a.page} of ${path} with ${what}, in the Documents pane beside your session (shown when your session is). The mark is temporary; docs_mark with clear: true removes yours.`);
   },
   async docs_reveal(d, ctx, a) {
     const path = str(a.path).trim();

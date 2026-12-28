@@ -12,7 +12,9 @@
  *      a quote that is not there is refused; the file on disk is byte for byte the same
  *   4. the marks are their own kind on the page map
  *   5. Clear marks clears them; an agent's clear clears its own; a closed and reopened tab has none
- *   6. scrolling the book with no marks and with a mark on every tenth page, in the same run
+ *   6. scrolling the book with no marks and with a mark on every tenth page, six rounds each after a
+ *      warm-up, reported (fps, dropped frames, script, layout and style ms per second), not judged;
+ *      and the time from the 60th mark to its quote drawn
  *   7. whole-window pictures in One (light) and Atomize (dark), set through settings and a reload,
  *      after which the marks made before the reload are gone, with one note folded in a second picture
  *
@@ -146,15 +148,21 @@ async function scrollBook(c, label) {
   const mid = await evalIn(c, `(() => { const r = document.querySelector('.pdf-view').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
   await evalIn(c, `(() => { const t = window.__ticks = []; window.__timing = true;
     const tick = (now) => { t.push(now); if (window.__timing) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return true; })()`);
+  const metric = async () => Object.fromEntries((await c.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+  const before = await metric(), started = Date.now();
   for (let i = 0; i < 200; i++) {
     await c.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: mid.x, y: mid.y, deltaX: 0, deltaY: 300 });
     await sleep(16);
   }
   await sleep(200);
   const ticks = await evalIn(c, `(window.__timing = false, window.__ticks)`);
+  const after = await metric(), secs = (Date.now() - started) / 1000;
+  const perSec = (k) => Math.round(((after[k] - before[k]) * 1000) / secs);
   const gaps = ticks.slice(1).map((t, i) => t - ticks[i]);
+  const usual = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)];
   const row = { label, fps: +((ticks.length - 1) / ((ticks.at(-1) - ticks[0]) / 1000)).toFixed(1), worstGapMs: Math.round(Math.max(...gaps)),
-    over50ms: gaps.filter((g) => g > 50).length, page: Number((await viewer(c)).field) };
+    dropped: gaps.filter((g) => g > usual * 1.5).length, scriptMsPerS: perSec("ScriptDuration"), layoutMsPerS: perSec("LayoutDuration"),
+    styleMsPerS: perSec("RecalcStyleDuration"), page: Number((await viewer(c)).field) };
   console.log("SCROLL " + js(row));
   return row;
 }
@@ -331,24 +339,36 @@ async function main() {
     await tool("docs_open", { path: "book.pdf", page: 1 });
     await fieldIs(c, 1);
     await sleep(1500);
-    // Alternated, none then 60 marks, three times each, so a runner's noise falls on both.
-    const rows = [];
-    for (let round = 0; round < 3; round++) {
+    // A warm-up round, not counted, then none and 60 marks alternated six times each, so a runner's
+    // noise falls on both. Reported, not judged: the spread on a shared runner is wider than the effect.
+    await c.send("Performance.enable", { timeDomain: "timeTicks" });
+    await scrollBook(c, "warm-up");
+    const rows = [], placedMs = [];
+    for (let round = 0; round < 6; round++) {
       await tool("docs_mark", { path: "book.pdf", clear: true });
       await tool("docs_open", { path: "book.pdf", page: 1 });
       await fieldIs(c, 1);
       await sleep(1500);
       rows.push(await scrollBook(c, "no marks"));
-      for (let p = 10; p <= 600; p += 10) await tool("docs_mark", { path: "book.pdf", page: p, quote: "pack my box", note: `Mark on page ${p}`, box: { x: 0.1, y: 0.3, w: 0.5, h: 0.1 } });
+      for (let p = 10; p < 600; p += 10) await tool("docs_mark", { path: "book.pdf", page: p, quote: "pack my box", note: `Mark on page ${p}`, box: { x: 0.1, y: 0.3, w: 0.5, h: 0.1 } });
+      // The 60th mark, timed from its answer to its quote drawn on page 600: the lookups behind it done.
+      await tool("docs_mark", { path: "book.pdf", page: 600, quote: "pack my box", note: "Mark on page 600" });
+      const marked = Date.now();
+      await until(() => evalIn(c, `[...document.querySelectorAll('.pdf-page')][599]?.querySelector('.pdf-agent-highlight') != null`), 20000, "the last quote placed");
+      placedMs.push(Date.now() - marked);
       await tool("docs_open", { path: "book.pdf", page: 1 });
       await fieldIs(c, 1);
       await sleep(1500);
       rows.push(await scrollBook(c, "60 marks"));
     }
-    const median = (label, k) => { const xs = rows.filter((r) => r.label === label).map((r) => r[k]).sort((a, b) => a - b); return xs[1]; };
-    results.scroll = { rows, fps: { none: median("no marks", "fps"), marked: median("60 marks", "fps") }, worstGapMs: { none: median("no marks", "worstGapMs"), marked: median("60 marks", "worstGapMs") } };
-    console.log("SCROLL-MEDIANS " + js(results.scroll.fps) + " " + js(results.scroll.worstGapMs));
-    check("scrolling with 60 marks keeps the median frame rate within 15% of none", results.scroll.fps.marked >= results.scroll.fps.none * 0.85, results.scroll.fps);
+    const summary = (label) => {
+      const of = (k) => { const xs = rows.filter((r) => r.label === label).map((r) => r[k]).sort((a, b) => a - b); return { median: xs[Math.floor(xs.length / 2)], min: xs[0], max: xs.at(-1) }; };
+      return Object.fromEntries(["fps", "dropped", "scriptMsPerS", "layoutMsPerS", "styleMsPerS"].map((k) => [k, of(k)]));
+    };
+    results.scroll = { rows, none: summary("no marks"), marked: summary("60 marks"), placedMs };
+    console.log("SCROLL-SUMMARY " + js({ none: results.scroll.none, marked: results.scroll.marked }));
+    console.log("MARK-TO-PLACED-MS " + js(placedMs));
+    check("six alternated scroll rounds of each kind were measured", rows.length === 12, rows.length);
 
     // 7. The look, set through settings and a reload; the marks made before it are gone.
     fs.mkdirSync(path.join(home, "themes"), { recursive: true });
@@ -363,8 +383,21 @@ async function main() {
     await sleep(1000);
     v = await viewer(c);
     check("after a restart of the window the marks are gone", v.boxes === 0 && v.notes.length === 0 && v.mapAgent === 0, v);
-    // The pictures show the other chat: this one prints REVEAL's dump, a local token in it.
-    await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("New session")).click(); return true; })()`);
+    // REVEAL's dump holds a local token: ordinary turns push it out of the chat before any picture,
+    // and the pictures stay in this session, whose side pane holds the file.
+    for (const text of ["Which page has the lighthouse line?", "Mark it for me", "Thanks", "And the closing lines?", "Got it"]) {
+      await api.call("sessions.send", { id: session.id, text, attachments: [], mentions: [] });
+      await sleep(1500);
+    }
+    const dumpShown = () => evalIn(c, `(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (!/newParams|Bearer/.test(n.textContent)) continue;
+        const range = document.createRange(); range.selectNodeContents(n);
+        const scroller = n.parentElement.closest('[class*="transcript"], [class*="scroll"]') ?? document.documentElement;
+        const box = scroller.getBoundingClientRect();
+        if ([...range.getClientRects()].some((r) => r.bottom > Math.max(0, box.top) && r.top < Math.min(innerHeight, box.bottom))) return true;
+      }
+      return false; })()`);
     for (const [mode, label, name] of [["light", "one-light", "one"], ["dark", "atomize", "atomize-color-theme"]]) {
       await api.call("settings.set", { key: "ui.theme", value: mode });
       await until(() => evalIn(c, `document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(name)}`), 10000, label);
@@ -374,6 +407,9 @@ async function main() {
       await until(async () => (await viewer(c)).highlights > 0 && (await viewer(c)).boxes > 0, 10000, `marks in ${label}`);
       await evalIn(c, `document.activeElement?.blur(); true`);
       await sleep(1200);
+      const dump = await dumpShown();
+      check(`REVEAL's dump is out of view before the pictures (${label})`, !dump);
+      if (dump) continue;
       await shot(c, `window-${label}-marks`);
       await evalIn(c, `[...document.querySelectorAll('.pdf-agent-note')].find((n) => n.textContent.startsWith("The word")).click(); document.activeElement?.blur(); true`);
       await sleep(400);

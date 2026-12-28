@@ -125,6 +125,9 @@ describe("realm-docs provider", () => {
     const before = readFileSync(file);
     const r = await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "fixes  DATA hazards", note: "<b>see here</b>", box: { x: 0.1, y: 0.2, w: 0.5, h: 0.1 } });
     expect(r.isError).toBe(false);
+    // Kept beside the calling session, which may not be the one on screen: the answer claims no more.
+    expect(r.text).toContain("in the Documents pane beside your session");
+    expect(r.text).not.toContain("is on screen");
     const show = h.shows.at(-1)!;
     expect(show.page).toBe(0);
     expect(show.mark).toMatchObject({ by: "sess", page: 0, quote: "fixes  DATA hazards", note: "<b>see here</b>", box: { x: 0.1, y: 0.2, w: 0.5, h: 0.1 } });
