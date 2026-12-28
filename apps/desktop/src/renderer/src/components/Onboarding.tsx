@@ -1,7 +1,7 @@
-import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState } from "@realm/contracts";
+import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState, type CliStatus } from "@realm/contracts";
 import { Icon, tileGlyph } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FALLBACK_AGENT, folderName, useApp } from "../state/store";
+import { FALLBACK_AGENT, folderName, useApp, type AgentProbe } from "../state/store";
 import { LEAD_AGENTS, LEAD_COPY, agentAvailability, isLead, type AgentAvailability, type LeadAgent } from "../state/agent-availability";
 import { capabilities } from "../platform";
 import { signInLive } from "./AccountSignIn";
@@ -54,8 +54,8 @@ function shortState(a: AgentAvailability, loggedIn: boolean | null | undefined):
 }
 
 const SETUP_STEPS = [
-  { label: "Welcome", icon: "Home09", title: "Welcome to Realm", detail: "Run coding agents in spaces that keep your projects together." },
-  { label: "Agent", icon: "Cpu", title: "Choose your agent", detail: "Use an account you already have." },
+  { label: "Welcome", icon: "Home09", title: "Welcome to Realm", detail: "Work with AI agents like Claude and Codex, one space for each project." },
+  { label: "Agent", icon: "Cpu", title: "Choose your agent", detail: "Realm installs it and signs you in. No terminal needed." },
   { label: "Space", icon: "Cube", title: "Set up your space", detail: "A space keeps a project’s sessions, files and memory together." },
   { label: "Appearance", icon: "Sun03", title: "Make Realm feel at home", detail: "Choose how Realm looks on this Mac." },
   { label: "Extras", icon: "SmartPhone01", title: "Bring more with you", detail: "Both are available later in Settings." },
@@ -63,6 +63,10 @@ const SETUP_STEPS = [
 ] as const;
 
 const STEP_ART = [welcomeArt, agentArt, spaceArt, extrasArt, extrasArt];
+const READY_STEP = SETUP_STEPS.length - 1;
+/** Get started walks the steps a first space needs; Set up myself walks every one, as first run always has. */
+const GUIDED_STEPS = [0, 1, 2, READY_STEP];
+const ALL_STEPS = SETUP_STEPS.map((_, i) => i);
 const THEME_CHOICES = { system: "System", light: "Light", dark: "Dark" } as const;
 
 type SpaceIdentity = { name: string; icon: string; color: string };
@@ -73,15 +77,16 @@ function SpaceTile({ space, size, glyph }: { space: SpaceIdentity; size: number;
   </span>;
 }
 
-function OnboardingProgress({ step }: { step: number }) {
+function OnboardingProgress({ step, path }: { step: number; path: readonly number[] }) {
   return <div className="sidebar-setup">
     <div className="ob-sidebar-label">Setup</div>
     <ol className="onboarding-progress" aria-label="Setup progress">
-      {SETUP_STEPS.map(({ label, icon }, i) => (
-        <li key={label} className={i === step ? "sb-row on" : "sb-row quiet"} aria-current={i === step ? "step" : undefined}>
+      {path.map((i) => {
+        const { label, icon } = SETUP_STEPS[i]!;
+        return <li key={label} className={i === step ? "sb-row on" : "sb-row quiet"} aria-current={i === step ? "step" : undefined}>
           <Glyph name={i < step ? "Tick02" : icon} size={15} className={i < step ? "complete" : ""} /><span className="t">{label}</span>
-        </li>
-      ))}
+        </li>;
+      })}
     </ol>
   </div>;
 }
@@ -113,10 +118,10 @@ export function OnboardingChrome({ space, ready, back, animate }: {
   </>;
 }
 
-export function OnboardingSidebar({ step = SETUP_STEPS.length - 1, space, agent, folder }: {
-  step?: number; space: SpaceIdentity | null; agent?: AgentKind; folder?: string | null;
+export function OnboardingSidebar({ step = READY_STEP, path = ALL_STEPS, space, agent, folder }: {
+  step?: number; path?: readonly number[]; space: SpaceIdentity | null; agent?: AgentKind; folder?: string | null;
 }) {
-  const ready = step === SETUP_STEPS.length - 1;
+  const ready = step === READY_STEP;
   const sidebar = useRef<HTMLElement>(null);
   useDissolve(sidebar);
   return <aside ref={sidebar} className="ob-sidebar" aria-label="Setup">
@@ -130,7 +135,7 @@ export function OnboardingSidebar({ step = SETUP_STEPS.length - 1, space, agent,
       <div className="ob-sidebar-label">Default agent</div>
       <div className="sb-row"><OnboardingAgentMark kind={agent} /><span className="t">{isLead(agent) ? LEAD_COPY[agent].name : AGENT_META[agent].label}</span></div>
     </>}
-    <OnboardingProgress step={step} />
+    <OnboardingProgress step={step} path={path} />
     {space && !ready && <div className="sidebar-folder" title={folder ?? undefined}>
       <Glyph name="Folder01" size={15} /><span>{folder ? tildePath(folder) : "Realm folder"}</span>
     </div>}
@@ -152,8 +157,10 @@ export function Onboarding() {
   const setTheme = useApp((s) => s.setThemePref);
   const profileId = useApp((s) => s.activeProfileId ?? s.profiles[0]?.id ?? "");
   const [step, setStep] = useState(0);
+  const [guided, setGuided] = useState(true);
+  const path = guided ? GUIDED_STEPS : ALL_STEPS;
   const [backwards, setBackwards] = useState(false);
-  const back = () => { setBackwards(true); setStep(step - 1); };
+  const back = () => { setBackwards(true); setStep(path[path.indexOf(step) - 1] ?? 0); };
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<AgentKind | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
@@ -202,9 +209,10 @@ export function Onboarding() {
   const advance = (openLibrary = false) => {
     if (busy || signingIn) return;
     if (step === 1) setPicked(agent);
-    if (step < 4) {
+    const following = path[path.indexOf(step) + 1] ?? READY_STEP;
+    if (following !== READY_STEP) {
       setBackwards(false);
-      setStep(step + 1);
+      setStep(following);
       return;
     }
     setBusy(true);
@@ -220,12 +228,12 @@ export function Onboarding() {
     <div className="onboarding-shell">
       <OnboardingChrome space={step >= 3 ? space : null} back={step > 0 && !busy && !signingIn ? back : undefined} animate={step === 3 && !backwards} />
       <div className="ob-frame">
-        <OnboardingSidebar step={step} space={step >= 3 ? space : null} agent={step >= 2 ? agent : undefined} folder={folder} />
+        <OnboardingSidebar step={step} path={path} space={step >= 3 ? space : null} agent={step >= 2 ? agent : undefined} folder={folder} />
         <section className="ob-main" aria-labelledby="onboarding-title">
           <div ref={stage} className="ob-stage">
             <OnboardingArt src={STEP_ART[step]!} />
             <form className="onboarding" data-step={signingIn ? "sign-in" : page.label.toLowerCase()} aria-labelledby="onboarding-title"
-              onSubmit={(e) => { e.preventDefault(); advance(); }}
+              onSubmit={(e) => { e.preventDefault(); if (step === 0) setGuided(true); advance(); }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.nativeEvent.isComposing && e.target === heading.current) {
                   e.preventDefault();
@@ -291,6 +299,8 @@ export function Onboarding() {
                   <Glyph name="ArrowLeft01" size={15} />Back
                 </button>}
                 <span className="control-gap" />
+                {step === 0 && <button type="button" className="ob-btn lg ghost" title="Every step: agent, space, appearance, iPhone and past sessions."
+                  onClick={() => { setGuided(false); advance(); }}>Set up myself</button>}
                 {(step === 1 || step >= 3) && <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={() => advance()}>Skip</button>}
                 <button type="submit" className="ob-btn lg primary" disabled={busy}>
                   {busy ? "Opening space…" : step === 0 ? "Get started" : "Continue"}
@@ -369,6 +379,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   const a = standing(kind, probe, probedAll);
   const loggedIn = probe.find((p) => p.kind === kind)?.loggedIn ?? null;
   const signInNow = () => { onPick(); run(() => startAgentSignIn(kind)); };
+  const [details, setDetails] = useState(false);
 
   let foot: ReactNode;
   if (job?.state === "running") {
@@ -390,7 +401,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   } else if (a.state === "logged_out") {
     foot = (
       <>
-        <span className="ob-status" data-error={signIn?.state === "failed" || undefined} title={signIn?.detail ?? undefined}>{signIn?.state === "failed" ? "The sign-in didn't finish. Try again." : "Detected"}</span>
+        <span className="ob-status" data-error={signIn?.state === "failed" || undefined} title={signIn?.detail ?? undefined}>{signIn?.state === "failed" ? "The sign-in didn't finish. Try again." : "Installed, not signed in"}</span>
         <button type="button" className="ob-btn lg secondary" aria-label={copy.signIn} onClick={signInNow}>Connect</button>
       </>
     );
@@ -426,8 +437,33 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
         <RadioMark on={selected} />
       </label>
       {foot}
+      {a.state !== "unknown" && <button type="button" className="ob-btn icon ghost agent-card-more" aria-expanded={details}
+        aria-label={`${copy.name} details`} title="Version and where it is" onClick={() => setDetails(!details)}>
+        <Glyph name="ArrowDown01" size={14} />
+      </button>}
+      {details && a.state !== "unknown" && <AgentDetails kind={kind} availability={a} cli={cli} probe={probe.find((p) => p.kind === kind) ?? null} />}
     </div>
   );
+}
+
+/**
+ * What a card's plain words leave out: the version, where the command was found, and the command Realm
+ * runs for the step the card offers. One fold under the card, for whoever wants to check it themselves.
+ */
+function AgentDetails({ kind, availability, cli, probe }: {
+  kind: LeadAgent; availability: AgentAvailability; cli: CliStatus | null; probe: AgentProbe | null;
+}) {
+  const missing = availability.state === "missing";
+  const found = cli?.binPath ? tildePath(cli.binPath) : missing ? `Not on this ${capabilities().machine}` : kind === "claude" ? "Realm’s own copy" : null;
+  const rows: [string, string | null | undefined][] = [
+    ["Version", cli?.version ?? probe?.version],
+    ["Found at", found],
+    ["Installs with", missing ? cli?.command : null],
+    ["Signs in with", availability.state === "logged_out" ? AGENT_CLI_COMMANDS[kind].login : null],
+  ];
+  return <dl className="agent-card-signin agent-card-details" data-selectable>
+    {rows.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+  </dl>;
 }
 
 function AgentSignIn({ kind, signIn: live }: { kind: LeadAgent; signIn: SignInState }) {

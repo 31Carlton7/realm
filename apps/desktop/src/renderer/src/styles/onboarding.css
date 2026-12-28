@@ -608,7 +608,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   .onboarding-shell .ob-frame { left: 0; }
   .onboarding-shell .ob-stage { justify-items: center; padding: var(--sp-4); }
   .onboarding-shell .onboarding { padding: var(--sp-4); }
-  .agent-card:has(.ob-btn) .ob-status:not([data-error]) { display: none; }
+  .agent-card:has(.ob-btn:not(.agent-card-more)) .ob-status:not([data-error]) { display: none; }
 }
 @media (max-height: 560px) {
   :is(.onboarding-shell, .onboarding-ready-shell) .ob-sidebar { overflow: auto; }
@@ -622,6 +622,14 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
    shrink to nothing, was drawn under it. */
 .agent-card:has(> .agent-card-signin) { flex-wrap: wrap; row-gap: 0; padding-bottom: var(--sp-3); }
 .agent-card > .agent-card-signin { padding-left: calc(var(--sp-3) * 3 + 18px + 34px); }
+/* The details chevron ends the head row whatever the foot is, and the fold opens under everything. */
+.agent-card > .agent-card-signin { order: 2; }
+.agent-card > .agent-card-details { order: 3; padding-top: var(--sp-1); }
+.agent-card-more[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.agent-card-details { margin: 0; }
+.agent-card-details > div { display: flex; gap: var(--sp-3); min-width: 0; max-width: 100%; }
+.agent-card-details dt { flex: none; width: 92px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.agent-card-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); color: var(--ink); }
 .agent-card-status { display: inline-flex; align-items: center; gap: var(--sp-1-5); font-size: var(--t-small); color: var(--ink-2); }
 .agent-card-status[data-tone="ready"] > svg { color: var(--green); }
 .agent-card-action { gap: 8px; }
