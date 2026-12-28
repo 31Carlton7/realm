@@ -1770,7 +1770,12 @@ state change.
 - Home is the way back to the work, not a page: it puts away whatever page is up and lands on the
   session that was in front, in its space — or on a fresh prompter when nothing was, as closing the
   last pane does. A control that only ever returns is not a toggle, so it is never lit and carries no
-  count.
+  count. The fresh prompter is the home itself: the ask box first, then what needs your OK, what is
+  working and what finished unread, across the profile's spaces, each row in the words a person would
+  use ("wants to run a command", "finished at 9:12") and opening its session, where the engineering
+  detail stays. Someone who never opens the sidebar still finds what waits on them at the place they
+  start; a group with nothing in it is not drawn, so a quiet day is the plain landing. A row that
+  offers Allow names the command or file it would let happen, never the agent's own reason for asking.
 - The sidebar answers where the user is and what else is available. Keep primary destinations,
   spaces, open items, and contextual actions visually separate.
 - Closing the sidebar closes whatever its column holds, a page's own sections included, and the
