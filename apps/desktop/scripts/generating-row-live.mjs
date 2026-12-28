@@ -4,7 +4,7 @@
  *   pnpm build && node apps/desktop/scripts/generating-row-live.mjs
  *
  * The built app, hidden, on a scratch home with the scripted agent. Each turn calls an MCP generator
- * tool (`mcp__media__generate_image`, `mcp__media__generate_video`) and holds it for nine seconds, so
+ * tool (`mcp__media__generate_image`, `mcp__media__generate_video`) and holds it for twenty seconds, so
  * nothing is billed and the row is seen running, holding and done. In default light, default dark and
  * the owner's look (One by day, Atomize by night, Sky Canyon, the pane at 0), for the image and the
  * video, the row is shot:
@@ -63,7 +63,7 @@ function rpc(port, token) {
   };
 }
 
-const HOLD_MS = 9_000;
+const HOLD_MS = 20_000;
 const KINDS = {
   image: { ask: "make the cover image", tool: "mcp__media__generate_image", size: "1024 × 1024", frame: { w: 13, h: 13 },
     input: { prompt: "A calm blue lake at dawn, for the launch post", size: "1024x1024" },
@@ -187,7 +187,7 @@ async function runKind(look, kind) {
   await shoot(`${look}-${kind}-running`);
   await ev(`(() => { ${FILL}.getAnimations()[0].play(); return true; })()`);
 
-  await until(() => ev(`${CARD}?.dataset.gen === "held"`), 8_000, `${tag}: the held row`);
+  await until(() => ev(`${CARD}?.dataset.gen === "held"`), 15_000, `${tag}: the held row`);
   await sleep(300);
   const held = await read();
   row(`${tag}: after three fills the frame stands empty and the row's spinner shows`,
