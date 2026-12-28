@@ -322,6 +322,12 @@ export const AGENT_SESSION_RESUME = {
  */
 export const PERMISSION_MODES = [{ id: "default", label: "Ask each time" }, { id: "acceptEdits", label: "Accept edits" }, { id: "bypassPermissions", label: "Full access" }] as const;
 
+/** How much a mode lets an agent do without asking, lowest first: the read-only modes, then the
+ *  permission rungs in order. An unknown mode ranks as `default`. A sub-agent is never above its lead
+ *  on this scale (the server's `aboveLead`). */
+export const PERMISSION_RANK: Readonly<Record<string, number>> = { plan: 0, ask: 0, default: 1, acceptEdits: 2, bypassPermissions: 3 };
+export const permissionRank = (mode: string): number => PERMISSION_RANK[mode] ?? 1;
+
 /**
  * Settings key for the permission mode NEW sessions start in (Plan 12 W6) — consumed server-side by
  * `sessions.create` whenever the caller does not name a mode (which is every instant-create path:

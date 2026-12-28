@@ -4,6 +4,9 @@ import { useApp } from "../../state/store";
 import { useTranscriptHold } from "../../state/use-transcript-hold";
 import { PendingRequest, sessionAsker } from "./PendingRequest";
 import { emptyTranscript } from "./transcript-model";
+import { askCardFor } from "./QuestionCard";
+import { isPlanDecision } from "./PlanCard";
+import { RaiseToLead } from "../agents-tab/lead-access";
 
 const NO_REQUESTS = emptyTranscript().pendingPermissions;
 
@@ -37,12 +40,16 @@ export function AnswerHere({ id, session, asker, onLeave }: {
     onLeave();
   };
   if (pending.length === 0) return null;
+  // A sub-agent asking about each command can be given its lead's access from here, which answers
+  // its first plain request too. A question or a plan is not a matter of access, so it never offers.
+  const plain = pending.find((p) => !askCardFor(p) && !isPlanDecision(p));
   return (
     <div className="sb-need-answer" id={id} role="group" aria-label={`Waiting in ${asker ?? session.title}`} onKeyDownCapture={onKeyDownCapture}>
       {pending.map((p) => (
         <PendingRequest key={p.requestId} permission={p} asker={sessionAsker(session, teammates)} ownsEscape={false}
           onDecide={(...decision) => run(() => respondPermission(session.id, p.requestId, ...decision))} />
       ))}
+      {plain && <RaiseToLead childId={session.id} requestId={plain.requestId} />}
     </div>
   );
 }

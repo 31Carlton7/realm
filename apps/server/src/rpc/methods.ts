@@ -1346,6 +1346,15 @@ export function registerMethods(d: Deps): void {
     if (!d.teammates) throw new RpcError("UNAVAILABLE", "this Realm cannot dismiss sub-agents");
     return { dismissed: d.teammates.dismiss(p.sessionId, p.id) };
   });
+  // Raising a sub-agent's mode is a grant, so only the person at a window or their phone makes it:
+  // never Realm's own code (no client), and never an agent driving the window, which could otherwise
+  // give its siblings, or itself, a mode where nothing is asked again. Its controls carry
+  // `data-no-agent` as well; this is the check that does not depend on the page.
+  reg("delegation.raiseToLead", async (p, ctx) => {
+    const fromPerson = (ctx.client !== null || ctx.principal.startsWith("phone:")) && senderOf(p.drivenBy, ctx).byPerson === true;
+    if (!fromPerson) throw new RpcError("FORBIDDEN", "only the person at Realm can give a sub-agent its lead's access");
+    return { raised: await d.agentRuns.raiseToLead(p.ids, p.to, p.allow) };
+  });
   reg("delegation.models", (p) => d.agentRuns.catalogFor(p.sessionId));
   reg("delegation.tab", (p) => d.children.tab(p.sessionId));
 

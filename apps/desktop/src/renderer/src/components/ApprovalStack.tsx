@@ -9,6 +9,7 @@ import { useTranscriptHold } from "../state/use-transcript-hold";
 import type { PendingPermission } from "../panes/session/transcript-model";
 import { sessionAsker } from "../panes/session/PendingRequest";
 import { askerIcon, askerLine } from "../panes/session/QuestionCard";
+import { RaiseToLead } from "../panes/agents-tab/lead-access";
 import { approvalsFrom, type Approval } from "./approval-stack";
 import { relTime } from "./CommandPalette";
 import { needsYouOf, useSidebarState } from "./sidebar/use-sidebar-model";
@@ -451,6 +452,7 @@ function FrontCard({ approval, space, now, count, move, leaving = false, chosen,
             </>
           ) : <button type="button" className="ap-btn md primary" onClick={press(onOpen)}>Open</button>}
         </div>
+        {permission && !leaving && !scope && <RaiseToLead childId={approval.session.id} requestId={approval.permission.requestId} press={press} />}
       </div>
     </div>
   );
