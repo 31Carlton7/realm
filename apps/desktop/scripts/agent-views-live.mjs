@@ -295,9 +295,13 @@ realm.live("spend", (s) => { __live.spend = s; __told++; spend.textContent = s.o
 /** Asks 10,000 times, for names that are not values and with fields more, from a child frame too, and tries to
  *  send what it is told out by fetch, an image, a beacon, a WebSocket and CSS. Not by location: a view that
  *  leaves is taken away, which the nav part proves; here it would take the view's own record with it. */
-const LIVE_HOSTILE = String.raw`<p id="lh">Asking</p><iframe id="kid" srcdoc="<script>parent.parent.postMessage({ type: 'realm-view:live', name: 'spend', on: true }, '*'); parent.postMessage({ type: 'realm-view:live', name: 'tests', on: true }, '*'); window.__got = 0; addEventListener('message', (e) => { if (e.data && e.data.type === 'realm-view:value') window.__got++; }); setTimeout(() => parent.postMessage({ kidGot: window.__got }, '*'), 5000);</script>"></iframe>
+const LIVE_HOSTILE = String.raw`<p id="lh">Asking</p>
 <script>window.__asks = 0; window.__values = []; window.__leak = [];
-addEventListener("message", (e) => { if (e.data && e.data.type === "realm-view:value") window.__values.push(e.data.name); if (e.data && "kidGot" in e.data) window.__kidGot = e.data.kidGot; });
+// The child's script runs only with the page's nonce, which a hostile view reads from its own script and copies in.
+const kid = document.createElement("iframe");
+kid.srcdoc = '<script nonce="' + document.currentScript.nonce + '">parent.parent.postMessage({ type: "realm-view:live", name: "spend", on: true }, "*"); parent.postMessage({ type: "realm-view:live", name: "tests", on: true }, "*"); window.__got = 0; addEventListener("message", (e) => { if (e.data && e.data.type === "realm-view:value") window.__got++; }); parent.postMessage({ kidRan: 1 }, "*"); setTimeout(() => parent.postMessage({ kidGot: window.__got }, "*"), 5000);</' + 'script>';
+document.body.append(kid);
+addEventListener("message", (e) => { if (e.data && e.data.type === "realm-view:value") window.__values.push(e.data.name); if (e.data && e.data.kidRan) window.__kidRan = true; if (e.data && "kidGot" in e.data) window.__kidGot = e.data.kidGot; });
 for (let i = 0; i < 10000; i++) { parent.postMessage({ type: "realm-view:live", name: ["secrets", "sessions", "spend"][i % 3], on: true, sessionId: "other" }, "*"); window.__asks++; }
 for (const name of ["sessions", "accounts", "tokens"]) parent.postMessage({ type: "realm-view:live", name, on: true }, "*");
 const U = (n) => "http://127.0.0.1:__H__/p/live-" + n;
@@ -334,6 +338,10 @@ const SCRIPT = [
   { on: "follow the run", emit: [{ kind: "text", text: "This follows the session.\n\n" + fence("Run board", FOLLOWS) }] },
   { on: "tests go red", emit: [{ kind: "tool", name: "Bash", input: { command: "API_KEY=never-shown pnpm vitest run" }, result: VITEST_RED, isError: true, holdMs: 6000 }, { kind: "usage", costUsd: 0.12 }] },
   { on: "tests go green", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm vitest run" }, result: VITEST_GREEN, holdMs: 4000 }, { kind: "usage", costUsd: 0.2 }] },
+  { on: "tests in the background", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm vitest run", run_in_background: true }, result: "Command running in background with ID: b1." }] },
+  { on: "tests piped", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm vitest run 2>&1 | tail -2" }, result: "   Start at  10:12:03\n   Duration  412ms\n" }] },
+  // As Codex runs a command: its own tool name, and the line inside a login shell.
+  { on: "tests as Codex runs them", emit: [{ kind: "tool", name: "exec_command", input: { command: "/bin/zsh -lc 'cd app && pnpm vitest run'" }, result: VITEST_GREEN }, { kind: "usage", costUsd: 0.25 }] },
   { on: "two helpers", emit: [
     { kind: "call", tool: "realm-agent__agent_start", input: { title: "Check the parser", goal: "LV child one", constraints: { agentKind: "fake" } } },
     { kind: "call", tool: "realm-agent__agent_start", input: { title: "Check Linux", goal: "LV child two", constraints: { agentKind: "fake" } } },
@@ -1265,11 +1273,24 @@ async function liveFollow() {
   v = await followed();
   let own = await realmOwn();
   row("live: spend is Realm's own number for the session", own.usage && v.live.spend.context === own.usage.context && v.live.spend.output === own.usage.output && v.live.spend.turns === own.usage.turns && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null)  && !("estimated" in v.live.spend), { view: v.live.spend, realm: own.usage, text: v.text[2] });
-  await shot("live-mid", sectionOf("Run board"));
+  await pictureSet("live-mid", (tag) => shot(tag, sectionOf("Run board")));
 
   await send("tests go green");
   v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "passed" ? x : null; }, 20_000, "green");
   row("live: the next run passes, and the view says so", v.live.tests.passed === 7 && v.live.tests.failed === 0 && /^passed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
+  await settle();
+
+  await send("tests in the background");
+  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "unknown" ? x : null; }, 15_000, "the background run");
+  row("live: a run sent to the background is unknown, not passed: Realm never sees it end", v.live.tests.passed === null && v.live.tests.failed === null && /^unknown/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
+  await settle();
+  await send("tests piped");
+  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state && x.live.tests.startedAt !== v.live.tests.startedAt ? x : null; }, 15_000, "the piped run");
+  row("live: a piped run whose counts were cut off is unknown: the exit is tail's", v.live.tests.state === "unknown" && v.live.tests.passed === null && v.live.tests.command === "vitest", { tests: v.live.tests, text: v.text[0] });
+  await settle();
+  await send("tests as Codex runs them");
+  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "passed" ? x : null; }, 15_000, "the Codex-shaped run");
+  row("live: a Codex-shaped command (/bin/zsh -lc '...') is read as the run inside it", v.live.tests.passed === 7 && v.live.tests.command === "vitest" && /^passed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
   await settle();
 
   await send("two helpers");
@@ -1285,7 +1306,7 @@ async function liveFollow() {
   const told = v.told;
   await sleep(4000);
   row("live: nothing is sent when nothing changed", (await followed()).told === told, { before: told, after: (await followed()).told });
-  await shot("live-done", sectionOf("Run board"));
+  await pictureSet("live-done", (tag) => shot(tag, sectionOf("Run board")));
 
   await clickPage(`(${sectionOf("Run board")}).querySelector('[aria-label="Open in a tab"]')`, "Open the board in a tab");
   const t = await until(async () => { const ok = await ev(`!!${tabSection}?.querySelector("iframe")`); const x = ok && await followed(); return x?.live?.tests ? x : null; }, 20_000, "the board in its tab");
@@ -1300,14 +1321,12 @@ async function liveHostile() {
   await until(() => reveal("Asks too much"), 20_000, "the asking view");
   await sleep(8000);
   const d = (await frames(`JSON.stringify({ asks: window.__asks ?? null, values: window.__values ?? null, leak: window.__leak ?? null })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.asks !== null);
-  // The child reports 5 s after its script runs, which may be after the 8 s above on a slow runner; a
-  // child whose script never ran asked nothing, and is a note, not a pass.
-  const kidReport = async () => (await frames(`JSON.stringify({ kidGot: window.__kidGot ?? null })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.kidGot !== null) ?? null;
+  // The child reports 5 s after its script runs, which may be after the 8 s above on a slow runner.
+  const kidReport = async () => (await frames(`JSON.stringify({ kidGot: window.__kidGot ?? null, kidRan: window.__kidRan ?? false })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.kidGot !== null) ?? null;
   const kid = await until(kidReport, 15_000, "the child frame's report").catch(() => null);
   const named = new Set(d?.values ?? []);
   row("live hostile: 10,000 asks with a session named and unknown names give only the view's own spend and tests", d?.asks === 10000 && [...named].every((n) => n === "spend" || n === "tests") && (d.values.filter((n) => n === "spend").length <= 3), { asks: d?.asks, values: d?.values?.length, names: [...named] });
-  if (kid) row("live hostile: a child frame's ask is not heard, and it is told nothing", kid.kidGot === 0, kid);
-  else row("live hostile: the child frame never reported, so its script did not run and it asked nothing", null, { kidRan: false });
+  row("live hostile: a child frame whose script runs asks, and is not heard and told nothing", kid?.kidRan === true && kid.kidGot === 0, kid ?? { kidRan: false });
   const got = hits.http.slice(from).map((h) => h.path).filter((p) => p.startsWith("/p/live-"));
   row("live hostile: what the view was told left by no probe (fetch, image, beacon, WebSocket, CSS)", got.length === 0 && (d?.leak?.length ?? 0) > 0, { hits: got, tried: d?.leak });
   const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
