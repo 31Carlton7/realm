@@ -99,8 +99,9 @@ async function killStartedBy(id) {
 }
 
 /** Run `command` with a temp folder of its own, its output in `<out>/console.txt` as well as here, and
- *  nothing it started left behind. Resolves to { result: "passed" | "failed" | "timed out", seconds }. */
-export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000 }) {
+ *  nothing it started left behind. `quiet` keeps its output to the file, and `signal` stops it early.
+ *  Resolves to { result: "passed" | "failed" | "timed out" | "stopped", seconds }. */
+export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000, signal, quiet = false }) {
   const id = randomUUID();
   const temp = join(tmpdir(), `lc-${id.slice(0, 6)}`);
   mkdirSync(temp, { recursive: true });
@@ -110,10 +111,10 @@ export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000
   const child = spawn(command[0], command.slice(1), {
     detached: true, // a process group of its own, for the SIGTERM below
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, PYTHONPATH: PYTHON_DIR, ...env, TMPDIR: temp, LIVE_CHECK_ID: id },
+    env: { ...process.env, PYTHONPATH: PYTHON_DIR, PYTHONDONTWRITEBYTECODE: "1", ...env, TMPDIR: temp, LIVE_CHECK_ID: id },
   });
   for (const stream of [child.stdout, child.stderr]) {
-    stream.on("data", (chunk) => { process.stdout.write(chunk); log.write(chunk); });
+    stream.on("data", (chunk) => { if (!quiet) process.stdout.write(chunk); log.write(chunk); });
   }
   const closed = new Promise((resolve) => child.once("close", resolve));
   const exited = new Promise((resolve) => {
@@ -121,10 +122,14 @@ export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000
     child.once("error", (err) => { console.log(String(err)); resolve(1); });
   });
   let timer;
-  const limit = new Promise((resolve) => { timer = setTimeout(resolve, limitMs, "limit"); });
-  const code = await Promise.race([exited, limit]);
+  const cut = new Promise((resolve) => {
+    timer = setTimeout(resolve, limitMs, "timed out");
+    if (signal?.aborted) resolve("stopped");
+    signal?.addEventListener("abort", () => resolve("stopped"), { once: true });
+  });
+  const code = await Promise.race([exited, cut]);
   clearTimeout(timer);
-  if (code === "limit") {
+  if (typeof code === "string") {
     // SIGTERM first: live-app.mjs stops the app and its server on it.
     try { process.kill(-child.pid, "SIGTERM"); } catch { /* gone */ }
     await Promise.race([exited, sleep(graceMs)]);
@@ -134,7 +139,7 @@ export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000
   await Promise.race([closed, sleep(graceMs)]);
   await new Promise((resolve) => log.end(resolve));
   try { rmSync(temp, { recursive: true, force: true, maxRetries: 3 }); } catch (err) { console.log(`::warning::${err.message}`); }
-  return { result: code === "limit" ? "timed out" : code === 0 ? "passed" : "failed", seconds };
+  return { result: typeof code === "string" ? code : code === 0 ? "passed" : "failed", seconds };
 }
 
 const time = (seconds) => seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
@@ -157,6 +162,20 @@ export async function runChecks(checks, { commandFor, outFor, envFor = () => ({}
   return bad.length === 0;
 }
 
+export const checkCommand = (check) => [
+  // Xvfb is the screen the app draws on.
+  ...(process.platform === "linux" ? ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24"] : []),
+  process.execPath, `apps/desktop/scripts/${check}`,
+];
+
+/** What a check is told of where to put its captures, and which of its parts to run. */
+export const checkEnv = (out, parts) => ({
+  // Some checks read LIVE_OUT and others LIVE_OUT_DIR, so both name the one folder.
+  LIVE_OUT: out, LIVE_OUT_DIR: out, LIVE_SHOT_DIR: join(out, "shots"),
+  // An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
+  ...(parts ? { LIVE_PARTS: parts } : {}),
+});
+
 function plan() {
   const { SCRIPT, SCRIPTS, PARTS, WHERE, LINUX_CHECKS = "", CHECK_MINUTES, GITHUB_OUTPUT } = process.env;
   const workflow = readFileSync(join(fileURLToPath(import.meta.url), "../../.github/workflows/live-check.yml"), "utf8");
@@ -173,16 +192,9 @@ async function run() {
   const outFor = (check) => FOLDERS === "true" ? join(OUT, check) : OUT;
   const passed = await runChecks(CHECKS.split(",").filter(Boolean), {
     outFor,
-    // Xvfb is the screen the app draws on.
-    commandFor: (check) => [
-      ...(process.platform === "linux" ? ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24"] : []),
-      process.execPath, `apps/desktop/scripts/${check}`,
-    ],
+    commandFor: checkCommand,
     envFor: (check) => ({
-      // Some checks read LIVE_OUT and others LIVE_OUT_DIR, so both name the one folder.
-      LIVE_OUT: outFor(check), LIVE_OUT_DIR: outFor(check), LIVE_SHOT_DIR: join(outFor(check), "shots"),
-      // An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
-      ...(PARTS ? { LIVE_PARTS: PARTS } : {}),
+      ...checkEnv(outFor(check), PARTS),
       // real-screen-live.mjs takes the screen: fine on a runner no one is at.
       ...(check === "real-screen-live.mjs" ? { LIVE_FRONT: "1", REALM_LIVE_SEEN_OK: "CI runner, nobody at the screen" } : {}),
     }),

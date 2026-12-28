@@ -1,13 +1,27 @@
 # Live checks
 
-A live check boots the BUILT app on a scratch home and drives it over CDP. Build first, then run it:
+A live check boots the BUILT app on a scratch home and drives it over CDP. Run one from any worktree, with
+whatever is uncommitted in it:
 
 ```sh
-pnpm build
-node apps/desktop/scripts/<name>-live.mjs
+pnpm live icon-row
+pnpm live icon-row web-loading
 ```
 
-That is quiet already. Nothing reaches the screen: no window, no Dock icon, no focus taken, no
+It installs, builds and runs, and builds again only when something the build reads has changed, so a second
+try at a check takes seconds. One run goes at a time across every worktree, first come, first served. It
+prints the rows that failed (`--verbose` prints them all) and the folder with the console and the captures.
+
+**Use this while you work, and GitHub's runners for the last run before a merge.** A run on GitHub waits for a
+Mac, builds from nothing, and emails the person whose account started it when it fails. Exit code 75 means
+this Mac had no room: no turn in 10 minutes (`--max-wait`), too little disk or too little memory. It prints
+the command that runs the same checks on GitHub.
+
+To share the turn with other heavy work, name the folder that work takes as its lock, once for the repo:
+`git config realm.heavyLock <folder>`.
+
+To run one without the queue, build first, then `node apps/desktop/scripts/<name>-live.mjs`. That is quiet
+already. Nothing reaches the screen: no window, no Dock icon, no focus taken, no
 sound, notification or dialog. And whatever the check started is reaped when it ends, including
 the server that outlives a killed Electron. The window still paints and lays out, so screenshots
 and measurements are real.
