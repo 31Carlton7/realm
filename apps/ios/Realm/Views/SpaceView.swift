@@ -40,7 +40,7 @@ struct SpaceView: View {
                 } header: {
                     // The button over the head rather than beside it, so the head's ground runs edge to edge.
                     SectionHead(title: "Team") {
-                        Hugeicon("team").foregroundStyle(Palette.ink2)
+                        Hugeicon("team").foregroundStyle(Theme.secondary)
                     }
                     .overlay(alignment: .trailing) {
                         NewTeammateButton(spaceId: spaceId)
@@ -57,7 +57,7 @@ struct SpaceView: View {
             } header: {
                 if !narrowed, !team.isEmpty {
                     SectionHead(title: "Sessions") {
-                        Hugeicon("chat").foregroundStyle(Palette.ink2)
+                        Hugeicon("chat").foregroundStyle(Theme.secondary)
                     }
                 }
             }
@@ -72,7 +72,7 @@ struct SpaceView: View {
                 } else if !model.isConnected, let rest = pages.rest(beyond: space) {
                     Text(rest)
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden, edges: .bottom)
                 }
@@ -143,7 +143,7 @@ private struct SpaceTitle: View {
             SpaceGlyph(space: space, size: 18, relativeTo: .body)
             Text(space.name)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(1)
         }
         .accessibilityElement(children: .combine)

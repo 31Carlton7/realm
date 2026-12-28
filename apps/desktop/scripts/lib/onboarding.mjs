@@ -8,6 +8,12 @@ export async function advanceSetup(page, step) {
   await page.eval(`document.querySelector('.onboarding[data-step="${step}"]').requestSubmit()`);
 }
 
+/** Welcome's second way on: every step, Appearance and Extras included, where Get started skips them. */
+export async function setUpMyself(page) {
+  await waitForSetup(page, "welcome");
+  await page.eval(`[...document.querySelectorAll('.onboarding .ob-controls button')].find((b) => b.textContent.trim() === "Set up myself").click()`);
+}
+
 export async function setupLiveSpace(page, name) {
   await advanceSetup(page, "welcome");
   await advanceSetup(page, "agent");
@@ -18,7 +24,5 @@ export async function setupLiveSpace(page, name) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   })()`);
   await advanceSetup(page, "space");
-  await advanceSetup(page, "appearance");
-  await advanceSetup(page, "extras");
   await until(() => page.eval(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer");
 }

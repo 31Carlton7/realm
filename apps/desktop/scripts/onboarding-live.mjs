@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
-import { advanceSetup, waitForSetup } from "./lib/onboarding.mjs";
+import { advanceSetup, setUpMyself, waitForSetup } from "./lib/onboarding.mjs";
 
 const app = await launchLiveApp({ name: "onboarding", env: {
   REALM_FAKE_STANDS_IN: "claude,codex", REALM_NO_LAYA_AUTO_INSTALL: "1",
@@ -63,7 +63,8 @@ try {
     if (step === "space") {
       await page.send("Input.insertText", { text: "W".repeat(52) });
     }
-    await advanceSetup(page, step);
+    if (step === "welcome") await setUpMyself(page);
+    else await advanceSetup(page, step);
   }
   await until(() => page.eval(`!!document.querySelector("[data-onboarding-ready] textarea")`), 30_000, "first composer");
   assert.match(await page.eval(`document.querySelector("[data-onboarding-ready] textarea").value`), /first task/);

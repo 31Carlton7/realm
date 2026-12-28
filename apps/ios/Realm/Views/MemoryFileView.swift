@@ -80,12 +80,12 @@ struct MemoryFileView: View {
                 if let note = file.note {
                     Text(note)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 if blocks.isEmpty {
                     Text("Nothing written below the properties.")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                 } else {
                     MarkdownView(blocks: blocks, lazily: true)
                         .environment(\.openURL, OpenURLAction { url in follow(url, in: file) })
@@ -101,15 +101,15 @@ struct MemoryFileView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(file.title)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .accessibilityAddTraits(.isHeader)
             Text("\(MemoryWords.place(source: file.source, folder: file.folder, index: file.index)) · Edited \(Ago.text(file.updatedAt, now: .now))")
                 .font(.footnote)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
             if let lede = file.frontmatter.first(where: { $0.key == "description" })?.value {
                 Text(lede)
                     .font(.body)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .padding(.top, 4)
             }
         }
@@ -136,7 +136,7 @@ struct MemoryFileView: View {
                 propertyName("File")
                 Text(file.displayPath)
                     .mono(.caption)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
@@ -158,14 +158,14 @@ struct MemoryFileView: View {
     private func propertyValue(_ value: String) -> some View {
         Text(value)
             .font(.subheadline)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func propertyName(_ label: String) -> some View {
         Text(label)
             .font(.subheadline)
-            .foregroundStyle(Palette.ink3)
+            .foregroundStyle(Theme.tertiary)
             .frame(width: 68, alignment: .leading)
     }
 
@@ -236,15 +236,15 @@ private struct MemoryConfirm: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(question)
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Button(stay, action: onStay)
                     .buttonStyle(.bordered)
-                    .tint(Palette.ink)
+                    .tint(Theme.label)
                 Button(go, action: onGo)
                     .buttonStyle(.bordered)
-                    .tint(destructive ? DestructiveInk.color : Palette.accent)
+                    .tint(destructive ? DestructiveInk.color : Theme.accent)
                     .accessibilityIdentifier("memory-confirm-go")
             }
         }
@@ -299,12 +299,12 @@ struct MemoryEditor: View {
                 }
                 Text(failure ?? status)
                     .font(.footnote)
-                    .foregroundStyle(failure == nil ? Palette.ink3 : Tone.failed.agentColor)
+                    .foregroundStyle(failure == nil ? Theme.tertiary : Tone.failed.agentColor)
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("memory-editor-status")
                 TextEditor(text: $draft)
                     .font(RealmType.mono(.body))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .scrollContentBackground(.hidden)
@@ -329,7 +329,7 @@ struct MemoryEditor: View {
                         Button("Save") {
                             if file.external { asking = true } else { Task { await save(confirmExternal: false) } }
                         }
-                        .foregroundStyle(dirty ? Palette.ink : Palette.ink3)
+                        .foregroundStyle(dirty ? Theme.label : Theme.tertiary)
                         .disabled(!dirty)
                         .accessibilityIdentifier("memory-save")
                     }
@@ -421,7 +421,7 @@ struct NewMemorySheet: View {
                         ProgressView()
                     } else {
                         Button("Save") { Task { await save() } }
-                            .foregroundStyle(ready ? Palette.ink : Palette.ink3)
+                            .foregroundStyle(ready ? Theme.label : Theme.tertiary)
                             .disabled(!ready)
                             .accessibilityIdentifier("memory-create")
                     }
@@ -437,17 +437,17 @@ struct NewMemorySheet: View {
     private var form: some View {
         Form {
             Section {
-                TextField("Name", text: $name, prompt: Text("Spring creator campaign").foregroundStyle(Palette.ink3))
+                TextField("Name", text: $name, prompt: Text("Spring creator campaign").foregroundStyle(Theme.tertiary))
                     .listRowBackground(Fill.card)
                     .accessibilityIdentifier("memory-new-name")
                 TextField("Description", text: $description,
-                          prompt: Text("One line: what it is, so an agent knows when to read it").foregroundStyle(Palette.ink3), axis: .vertical)
+                          prompt: Text("One line: what it is, so an agent knows when to read it").foregroundStyle(Theme.tertiary), axis: .vertical)
                     .lineLimit(1...4)
                     .listRowBackground(Fill.card)
                     .accessibilityIdentifier("memory-new-description")
             } footer: {
                 Text(failure ?? "Saved as one commit, and listed in MEMORY.md")
-                    .foregroundStyle(failure == nil ? Palette.ink3 : Tone.failed.agentColor)
+                    .foregroundStyle(failure == nil ? Theme.tertiary : Tone.failed.agentColor)
             }
             Section {
                 Picker("Where", selection: $whereTo) {

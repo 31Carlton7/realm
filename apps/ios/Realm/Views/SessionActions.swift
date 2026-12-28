@@ -183,9 +183,9 @@ enum RowAction: Hashable, Identifiable {
     /// A swipe button's fill: the accent for the one each edge leads with, the composer's ink for Stop.
     var tint: Color {
         switch self {
-        case .pin, .unpin, .archive: Palette.accentFill
-        case .rename, .subagents, .fork, .moveToSpace, .switchAgent: Palette.ink2
-        case .stop, .delete: Palette.ink
+        case .pin, .unpin, .archive: Theme.accentFill
+        case .rename, .subagents, .fork, .moveToSpace, .switchAgent: Theme.secondary
+        case .stop, .delete: Theme.label
         }
     }
 }

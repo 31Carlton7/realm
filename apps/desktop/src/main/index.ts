@@ -46,7 +46,7 @@ import { clearBrowserPartition, clearServiceWorkers, coverJpeg, createBrowserPan
 import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
 import { sameOriginSimulatorInput } from "./simulator-origin";
-import { TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
+import { installedVoices, TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { ancestorUrls, viewNavigationAllowed } from "./app-views";
 import { guardAgentViewRequests } from "./agent-view-requests";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
@@ -2001,6 +2001,7 @@ ipcMain.handle("voice:start", (e) => {
 ipcMain.on("voice:command", (e, command: unknown) => voice.command(e.sender, command));
 ipcMain.on("voice:audio", (e, pcm: unknown) => { if (pcm instanceof Uint8Array) voice.audio(e.sender, pcm); });
 ipcMain.on("voice:stop", (e) => voice.stop(e.sender));
+ipcMain.handle("voice:voices", () => installedVoices(voiceHelperPath(app.getAppPath(), process.resourcesPath)));
 app.on("will-quit", () => voice.stop());
 
 // ── Meetings ─────────────────────────────────────────────────────────────────────────────────────

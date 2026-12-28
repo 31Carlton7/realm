@@ -112,20 +112,20 @@ struct PaneRow: View {
                         .clipShape(RoundedRectangle(cornerRadius: icon * Radius.appIconScale, style: .continuous))
                 } else {
                     Hugeicon(glyph)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             .frame(width: icon)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if !line.isEmpty {
                     Group {
                         if mono { Text(line).mono(.footnote) } else { Text(line).font(.footnote) }
                     }
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 }
@@ -134,10 +134,10 @@ struct PaneRow: View {
             if let state {
                 Text(state)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
             }
             Hugeicon("chevronRight", .footnote)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -154,14 +154,14 @@ private struct ViewOnlyNote: View {
     var body: some View {
         HStack(spacing: Spacing.eight) {
             Hugeicon("laptop")
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Open on your Mac to use it")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 Text("This view is read only.")
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 8)
             if let trouble {
@@ -171,7 +171,7 @@ private struct ViewOnlyNote: View {
             } else if let state {
                 Text(state)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .padding(.horizontal, 16)
@@ -186,7 +186,7 @@ private struct PaneStatusLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 6) {
             configuration.icon.font(.caption).imageScale(.small)
-            configuration.title.font(.footnote).foregroundStyle(Palette.ink).lineLimit(2)
+            configuration.title.font(.footnote).foregroundStyle(Theme.label).lineLimit(2)
         }
     }
 }
@@ -240,10 +240,10 @@ struct BrowserViewer: View {
                     VStack(spacing: Spacing.two) {
                         Text(pane.name)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                         Text(PaneWords.browserLine(pane))
                             .font(.caption)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                     .lineLimit(1)
                     .frame(maxWidth: 240)
@@ -390,11 +390,11 @@ struct TerminalViewer: View {
                     VStack(spacing: Spacing.two) {
                         Text(pane.name)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                         Text(pane.detail)
                             .mono(.caption)
                             .truncationMode(.middle)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                     .lineLimit(1)
                     .frame(maxWidth: 240)
@@ -509,10 +509,10 @@ enum TerminalColors {
             var foreground = style.foreground.map { color($0, dark: dark) }
             var background = style.background.map { color($0, dark: dark) }
             if style.inverse {
-                (foreground, background) = (background ?? Fill.well, foreground ?? Palette.ink)
+                (foreground, background) = (background ?? Fill.well, foreground ?? Theme.label)
             }
             if let foreground { piece.foregroundColor = style.dim ? foreground.opacity(dim(dark: dark)) : foreground }
-            else if style.dim { piece.foregroundColor = Palette.ink2 }
+            else if style.dim { piece.foregroundColor = Theme.secondary }
             if let background { piece.backgroundColor = background }
             if style.bold { piece.font = RealmType.mono(.caption, medium: true) }
             if style.underline { piece.underlineStyle = .single }

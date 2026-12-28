@@ -14,9 +14,9 @@ struct GlassSearchBar<Actions: View>: View {
             HStack(spacing: Spacing.eight) {
                 HStack(spacing: Spacing.eight) {
                     Hugeicon("search")
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .accessibilityHidden(true)
-                    TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Palette.ink3))
+                    TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Theme.tertiary))
                         .focused($focused)
                         .submitLabel(.search)
                         .autocorrectionDisabled()
@@ -37,7 +37,7 @@ struct GlassSearchBar<Actions: View>: View {
                         .touchTarget()
                         .padding(.trailing, -Spacing.eight)
                         .buttonStyle(.plain)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                     }
                 }
                 .padding(.horizontal, Spacing.twelve)
@@ -97,7 +97,7 @@ struct SearchFilterSection<Rows: View>: View {
         }
         Text(title)
             .font(.subheadline)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .accessibilityAddTraits(.isHeader)
             .padding(.horizontal, Spacing.twelve)
             .padding(.top, Spacing.four)
@@ -117,7 +117,7 @@ struct SearchFilterRow<Glyph: View>: View {
             HStack(spacing: Spacing.twelve) {
                 glyph
                     .frame(width: 24)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .accessibilityHidden(true)
                 Text(title)
                     .lineLimit(1)
@@ -126,10 +126,10 @@ struct SearchFilterRow<Glyph: View>: View {
                     Text("\(count)")
                         .font(.subheadline)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 Hugeicon("check")
-                    .foregroundStyle(Palette.accentInk)
+                    .foregroundStyle(Theme.accentText)
                     .opacity(selected ? 1 : 0)
                     .accessibilityHidden(true)
             }
@@ -158,11 +158,11 @@ private struct SearchControlIcon: View {
 
     var body: some View {
         Hugeicon(symbol, .body)
-            .foregroundStyle(active ? Palette.accentInk : Palette.ink)
+            .foregroundStyle(active ? Theme.accentText : Theme.label)
             .frame(width: Spacing.fortyEight, height: Spacing.fortyEight)
             .overlay(alignment: .topTrailing) {
                 if marked {
-                    Circle().fill(Palette.accent).frame(width: 8, height: 8).padding(Spacing.eight)
+                    Circle().fill(Theme.accent).frame(width: 8, height: 8).padding(Spacing.eight)
                 }
             }
             .glassEffect(.regular.interactive())

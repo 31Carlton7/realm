@@ -63,7 +63,7 @@ struct SessionView: View {
                             Hugeicon("chevronUp", .caption)
                         }
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                     }
@@ -71,7 +71,7 @@ struct SessionView: View {
                 } else if transcript.hasMore {
                     Label("Earlier messages are on your Mac", hugeicon: "laptop")
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity)
                 }
                 if transcript.rows.isEmpty && outgoing.isEmpty {
@@ -319,10 +319,10 @@ private struct SessionTitle: View {
         VStack(spacing: Spacing.two) {
             Text(title)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
             Text(subtitle)
                 .font(.caption)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
         }
         .lineLimit(1)
         .contentShape(Rectangle())
@@ -428,7 +428,7 @@ private struct SessionPill: View {
                         // The dot keeps to the words before it, so a second line starts on Retry.
                         Text(PillWords.away(away, reconnecting: model.linkTroubled).replacingOccurrences(of: " · ", with: "\u{00A0}· "))
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                             .multilineTextAlignment(.center)
                     }
                     .padding(.horizontal, Spacing.sixteen)
@@ -449,7 +449,7 @@ private struct SessionPill: View {
             if showsLatest {
                 Button(action: toLatest) {
                     Hugeicon("arrowDown", .body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
@@ -566,11 +566,11 @@ struct FoldedRequest: View {
                     .foregroundStyle(Tone.waiting.agentColor)
                 Text("\(Asker.name(pending.request, agent: session?.agent ?? "")) is waiting on you")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 Spacer(minLength: 4)
                 Hugeicon("chevronUp", .footnote)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 48)
@@ -661,7 +661,7 @@ private struct EmptyTranscript: View {
                     ProgressView()
                     Text(status.kind == .connected ? "Opening…" : status.words)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)

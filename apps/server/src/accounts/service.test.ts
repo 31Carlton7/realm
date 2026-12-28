@@ -9,7 +9,7 @@ import type { SignInAccount } from "../agents/signin-service";
 import { AccountsService, accountsRoot, undoRehome } from "./service";
 import { codexIdentity, type AccountProbe } from "./probe";
 
-function fresh(o: { probe?: (kind: AccountKind, dir: string | null) => AccountProbe; busy?: boolean } = {}) {
+function fresh(o: { probe?: (kind: AccountKind, dir: string | null) => AccountProbe | Promise<AccountProbe>; busy?: boolean } = {}) {
   const home = tempDir("realm-accounts-");
   const db = openDatabase(join(home, "realm.db"));
   const store = new AccountsStore(db);
@@ -63,6 +63,43 @@ describe("AccountsService", () => {
     expect(asked).toEqual([account.configDir]);
     await svc.list({ refresh: true });
     expect((await svc.list()).find((a) => a.id === account.id)).toMatchObject({ signedIn: true, email: "work@example.com", plan: "max" });
+  });
+
+  it("asks again the moment a sign-in finishes, not after the last signed-out answer goes stale", async () => {
+    let now: AccountProbe = { signedIn: false, email: null, plan: null };
+    // A CLI takes a while to answer, so a list asked for meanwhile has to choose whether to wait.
+    const { svc } = fresh({ probe: async () => { const said = now; await new Promise((r) => setTimeout(r, 20)); return said; } });
+    await svc.list({ refresh: true });
+    expect((await svc.list()).find((a) => a.id === "default-claude")).toMatchObject({ signedIn: false, email: null });
+    now = { signedIn: true, email: "stub@example.com", plan: "pro" };
+    // Inside the TTL a refresh keeps the cached answer…
+    await svc.list({ refresh: true });
+    expect((await svc.list()).find((a) => a.id === "default-claude")).toMatchObject({ signedIn: false });
+    // …until a sign-in to that account finishes.
+    svc.signedIn("default-claude");
+    const after = (await svc.list({ refresh: true })).find((a) => a.id === "default-claude");
+    expect(after).toMatchObject({ signedIn: true, email: "stub@example.com", plan: "pro" });
+  });
+
+  it("lets a fresh ask win over an older one still out", async () => {
+    const answers: ((p: AccountProbe) => void)[] = [];
+    const home = tempDir("realm-accounts-");
+    const store = new AccountsStore(openDatabase(join(home, "realm.db")));
+    const svc = new AccountsService({
+      home, store, rpc: { broadcast: () => {} },
+      signIn: { start: async () => { throw new Error("unused"); } },
+      probe: () => new Promise((resolve) => { answers.push(resolve); }),
+      sessions: { busy: () => false, stopOn: async () => {} },
+    });
+    const listing = svc.list({ refresh: true });
+    svc.signedIn("default-claude");
+    // default-claude, default-codex, then the fresh default-claude ask.
+    expect(answers).toHaveLength(3);
+    answers[2]!({ signedIn: true, email: "stub@example.com", plan: null });
+    answers[1]!({ signedIn: null, email: null, plan: null });
+    answers[0]!({ signedIn: false, email: null, plan: null });
+    await listing;
+    expect((await svc.list()).find((a) => a.id === "default-claude")).toMatchObject({ signedIn: true, email: "stub@example.com" });
   });
 
   it("refuses an agent whose CLI keeps one login", async () => {

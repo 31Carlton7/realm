@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 /** design.md: quiet text is text. What a person must read sits on an ink that clears 4.5:1 on every
- *  ground it appears on, in both faces. On the phone that ink is `Palette.ink2`, and the system's own
+ *  ground it appears on, in both faces. On the phone that ink is `Theme.secondary`, and the system's own
  *  grey — a list's heads and footers, a value beside its label, a bar's subtitle,
- *  `ContentUnavailableView`'s line, all 3.3:1 on the light ground — is drawn in it instead. `Palette.ink3`
+ *  `ContentUnavailableView`'s line, all 3.3:1 on the light ground — is drawn in it instead. `Theme.tertiary`
  *  is left to what a reader may skip: an age, a count, a placeholder, as on the Mac. */
 const app = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, app), "utf8");
@@ -33,7 +33,10 @@ const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b
 
 /** Every ground text is drawn on: the page and canvas, a card, a well, a pressed row, a field. */
 const grounds = ["Page", "Canvas", "Surface", "Inset", "Hover", "Hover2", "Field"];
-const colourSet: Record<string, string> = { ink: "Ink", ink2: "Ink2", ink3: "Ink3" };
+/** The Classic look's colour set for each ink: Palette's names, and the theme roles that fall back to them. */
+const colourSet: Record<string, string> = {
+  ink: "Ink", ink2: "Ink2", ink3: "Ink3", label: "Ink", secondary: "Ink2", tertiary: "Ink3",
+};
 
 /** Each face and ground where an ink falls under 4.5:1, as "dark Surface 3.08". */
 function below(ink: string): string[] {
@@ -46,12 +49,12 @@ function below(ink: string): string[] {
   );
 }
 
-/** The `Palette` ink the first `foregroundStyle` after `anchor` sets. */
+/** The `Palette` or `Theme` ink the first `foregroundStyle` after `anchor` sets. */
 function inkAfter(path: string, anchor: string): string {
   const text = read(path);
   const at = text.indexOf(anchor);
   expect(at, `${path} no longer has ${anchor}`).toBeGreaterThanOrEqual(0);
-  return text.slice(at).match(/\.foregroundStyle\(Palette\.(\w+)\)/)![1];
+  return text.slice(at).match(/\.foregroundStyle\((?:Palette|Theme)\.(\w+)\)/)![1];
 }
 
 /** Whether a `Text(…)` call and the modifier lines under it set a `foregroundStyle`. */
@@ -79,7 +82,7 @@ describe("quiet text on the phone", () => {
     expect(below(inkAfter("Realm/Theme/Surfaces.swift", "init(head: String"))).toEqual([]);
     expect(below(inkAfter("Realm/Theme/Surfaces.swift", "struct ValueInk"))).toEqual([]);
     expect(read("Realm/Views/RootView.swift")).toMatch(/\.labeledContentStyle\(ValueInk\(\)\)/);
-    const subtitle = read("Realm/RealmApp.swift").match(/subtitleTextAttributes = \[\.foregroundColor: UIColor\(Palette\.(\w+)\)\]/);
+    const subtitle = read("Realm/RealmApp.swift").match(/subtitleTextAttributes = \[\.foregroundColor: UIColor\((?:Palette|Theme)\.(\w+)\)\]/);
     expect(subtitle, "RealmApp sets no subtitle ink").not.toBeNull();
     expect(below(subtitle![1])).toEqual([]);
   });
@@ -95,7 +98,7 @@ describe("quiet text on the phone", () => {
         const body = text.slice(m.index + m[0].length, end);
         if (/SectionHead/.test(body)) return [];
         const indent = body.match(/\n( *)[^ \n/]/)?.[1] ?? "";
-        const inkedWhole = new RegExp(`\\n${indent}\\.foregroundStyle\\(Palette\\.ink2\\)`).test(body);
+        const inkedWhole = new RegExp(`\\n${indent}\\.foregroundStyle\\(Theme\\.secondary\\)`).test(body);
         const bareText = [...body.matchAll(/\bText\(/g)].some((t) => !inkedChain(body.slice(t.index)));
         return inkedWhole || !bareText ? [] : [`${path}:${text.slice(0, m.index).split("\n").length} ${m[1]}`];
       }));
@@ -106,7 +109,7 @@ describe("quiet text on the phone", () => {
     const bare = sources.flatMap(({ path, text }) =>
       [...text.matchAll(/\bTextField\(/g)].flatMap((m) => {
         const call = text.slice(m.index, text.indexOf("\n", text.indexOf("\n", m.index) + 1));
-        return /prompt: Text\([^\n]*\)\.foregroundStyle\(Palette\.ink3\)/.test(call) ? [] : [`${path}: ${call.split("\n")[0].trim()}`];
+        return /prompt: Text\([^\n]*\)\.foregroundStyle\(Theme\.tertiary\)/.test(call) ? [] : [`${path}: ${call.split("\n")[0].trim()}`];
       }));
     expect(bare).toEqual([]);
   });

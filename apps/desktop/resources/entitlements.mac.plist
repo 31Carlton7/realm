@@ -17,7 +17,7 @@
      any prompt, and a real phone's picture stays a screenshot a second. It is the only camera Realm
      opens: nothing in it opens this Mac's own camera.
 
-     `device.audio-input` is the same for the microphone, which dictation listens through.
+     `device.audio-input` is the same for the microphone, which dictation and voice mode listen through.
 
      `personal-information.calendars` (Calendar and Reminders) and `personal-information.addressbook`
      (Contacts) are the same gate for EventKit and Contacts. The `mac` CLI asks for them, but TCC

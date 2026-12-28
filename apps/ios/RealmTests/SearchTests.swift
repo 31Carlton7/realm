@@ -121,7 +121,7 @@ struct SearchViewTests {
         #expect(current == [FindMark.tint(current: true)])
         #expect(other == [FindMark.tint(current: false)])
         #expect(FindMark.tint(current: true) != FindMark.tint(current: false))
-        #expect(FindMark.tint(current: false) != Palette.accentTint)
+        #expect(FindMark.tint(current: false) != Theme.accentTint)
     }
 }
 

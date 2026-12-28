@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         setvbuf(stdout, nil, _IOLBF, 0)
         // A bar's subtitle in the secondary ink, where iOS draws it in its own grey at 3.4:1 on the light ground.
         let bar = UINavigationBarAppearance()
-        bar.subtitleTextAttributes = [.foregroundColor: UIColor(Palette.ink2)]
+        bar.subtitleTextAttributes = [.foregroundColor: UIColor(Theme.secondary)]
         UINavigationBar.appearance().standardAppearance = bar
         RealmMenuHost.shared.watchKeyboard()
         if !RealmType.isInstalled { model.log.error("JetBrains Mono did not register; the system's mono stands in.") }

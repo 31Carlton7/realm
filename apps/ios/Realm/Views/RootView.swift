@@ -92,8 +92,9 @@ struct RootView: View {
         // Chrome is monochrome, as iOS draws its own bars: a bar's glyphs and a menu's icons in ink, and
         // the accent kept for what it means — a selection, a link, a switch that is on, the one primary
         // action, the caret — each of which asks for it where it is drawn.
-        .tint(Palette.ink)
+        .tint(Theme.label)
         .labeledContentStyle(ValueInk())
+        .modifier(FollowsTheme())
         .overlay(alignment: .top) { ToastView() }
         // Over the top, the pairing sheet asks it instead: one sheet cannot present over another from here.
         .pairConfirmation(shown: !model.settingsShown && !pairingOverTheTop.wrappedValue)
@@ -159,7 +160,7 @@ struct ToastView: View {
             HStack(spacing: 16) {
                 Text(toast.text)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .multilineTextAlignment(toast.undo == nil ? .center : .leading)
                     .accessibilityAddTraits(.isStaticText)
                 if let undo = toast.undo {
@@ -168,7 +169,7 @@ struct ToastView: View {
                         undo()
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.accentInk)
+                    .foregroundStyle(Theme.accentText)
                     .touchTarget()
                 }
             }

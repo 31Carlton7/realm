@@ -364,6 +364,7 @@ contextBridge.exposeInMainWorld("realm", {
     command: (command: Record<string, unknown>): void => ipcRenderer.send("voice:command", command),
     audio: (pcm: Uint8Array): void => ipcRenderer.send("voice:audio", pcm),
     stop: (): void => ipcRenderer.send("voice:stop"),
+    voices: (): Promise<{ id: string; name: string; language: string }[]> => ipcRenderer.invoke("voice:voices"),
     onEvent: (cb: (event: unknown) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, event: unknown) => cb(event);
       ipcRenderer.on("realm:voice", handler);

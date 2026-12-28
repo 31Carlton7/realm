@@ -66,12 +66,12 @@ struct HomeChips: View {
             } label: {
                 Text(chip.words(count: counts[chip]))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(chosen ? Palette.canvas : Palette.ink2)
+                    .foregroundStyle(chosen ? Theme.background : Theme.secondary)
                     .multilineTextAlignment(.leading)
                     .padding(.horizontal, Spacing.sixteen)
                     .padding(.vertical, Spacing.eight)
                     .frame(minHeight: 34)
-                    .background(chosen ? Palette.ink : Fill.pill, in: shape)
+                    .background(chosen ? Theme.label : Fill.pill, in: shape)
                     .contentShape(shape)
             }
             .buttonStyle(.plain)
@@ -103,11 +103,11 @@ struct NewSessionButton: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(Palette.accentFill).interactive(), in: Capsule())
+        .glassEffect(.regular.tint(Theme.accentFill).interactive(), in: Capsule())
         .background {
             if running {
                 Capsule()
-                    .fill(Palette.accent)
+                    .fill(Theme.accent)
                     .blur(radius: 12)
                     .opacity(0.6)
                     .breathing(when: true)

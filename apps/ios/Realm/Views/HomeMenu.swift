@@ -123,7 +123,7 @@ struct PlaceLabel: View {
     var body: some View {
         VStack(spacing: 4) {
             Hugeicon(page.symbol, .body)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(page.title)
@@ -136,7 +136,7 @@ struct PlaceLabel: View {
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(Theme.label)
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 64)
@@ -160,7 +160,7 @@ struct WorkHeadLines: View {
 
     var body: some View {
         ForEach(WorkHead.lines(reviews: model.work.reviews, searching: searching)) { line in
-            HeadLine(symbol: line.page.symbol, tone: Palette.ink2, words: line.words) {
+            HeadLine(symbol: line.page.symbol, tone: Theme.secondary, words: line.words) {
                 model.path.append(line.page.route)
             }
             .accessibilityHint("Opens \(line.page.title)")
@@ -190,7 +190,7 @@ struct HeadLine: View {
 /// What a head line says: its glyph, its words and its chevron.
 struct HeadLabel: View {
     let symbol: String
-    var tone: Color = Palette.ink2
+    var tone: Color = Theme.secondary
     let words: String
     @ScaledMetric(relativeTo: .subheadline) private var glyph: CGFloat = 22
 
@@ -203,10 +203,10 @@ struct HeadLabel: View {
                 .frame(width: min(glyph, 40))
                 .accessibilityHidden(true)
             Text(words)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Hugeicon("chevronRight", .footnote)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
                 .accessibilityHidden(true)
         }
         .font(.subheadline.weight(.medium))

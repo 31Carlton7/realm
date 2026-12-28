@@ -12,7 +12,7 @@ import type { DictationEvents } from "./dictation";
 import type { VoiceAudio } from "./audio-io";
 import type { HelperEvent, HelperStart, SpeechHelper } from "./protocol";
 import type { DictationPort } from "./use-dictation";
-import { VOICE_PREFS_KEY, readVoicePrefs } from "./voice-prefs";
+import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs } from "./voice-prefs";
 
 /** The recogniser, held by the test: what it hears is whatever the test says it heard. */
 const mic = vi.hoisted(() => ({
@@ -109,7 +109,7 @@ describe("on a Mac whose macOS the speech helper cannot run on", () => {
     await mount();
     expect(screen.getByRole("button", { name: "Dictate" })).toBeTruthy();
     expect(dictationTab()).toBe(true);
-    expect(searchSettings("dictation").map((e) => e.id)).toEqual(["dictation-microphone"]);
+    expect(searchSettings("dictation").map((e) => e.id)).toContain("dictation-microphone");
   });
 });
 
@@ -364,12 +364,12 @@ describe("dictating into the prompter", () => {
   });
 
   it("keeps no Clean up dictation switch: a saved one is dropped on the next write", async () => {
-    expect(readVoicePrefs({ cleanUp: true, microphone: "usb-mic" })).toEqual({ microphone: "usb-mic" });
+    expect(readVoicePrefs({ cleanUp: true, microphone: "usb-mic" })).toEqual({ ...DEFAULT_VOICE_PREFS, microphone: "usb-mic" });
     const { api, store } = await mount();
     api.data.settings[VOICE_PREFS_KEY] = { cleanUp: true };
     await store.getState().loadVoicePrefs();
     await store.getState().setVoicePrefs({ microphone: "usb-mic" });
-    expect(api.data.settings[VOICE_PREFS_KEY]).toEqual({ microphone: "usb-mic" });
+    expect(api.data.settings[VOICE_PREFS_KEY]).toEqual({ ...DEFAULT_VOICE_PREFS, microphone: "usb-mic" });
   });
 
   it("marks the prompter as listening from the click until the words land", async () => {
@@ -478,14 +478,12 @@ describe("dictating into the prompter", () => {
     expect(mic.stops).toBe(1);
   });
 
-  it("offers the mic and nothing that opens a conversation", async () => {
-    const { store } = await mount();
+  it("offers the mic and nothing that opens a conversation until voice mode is turned on", async () => {
+    await mount();
     const actions = [...document.querySelectorAll(".composer button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
     expect(actions).toContain("Dictate");
-    // THE MUTANT: the wave button back beside the mic.
+    // THE MUTANT: the wave button beside the mic for someone who never asked for it.
     expect(actions.filter((a) => a && /voice|talk|conversation/i.test(a))).toEqual([]);
     expect(document.querySelector(".composer-voice, .voice-view")).toBeNull();
-    const state = store.getState() as unknown as Record<string, unknown>;
-    for (const key of ["voice", "openVoice", "closeVoice", "sendSpoken"]) expect(state[key], key).toBeUndefined();
   });
 });

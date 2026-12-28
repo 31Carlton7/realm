@@ -342,7 +342,7 @@ struct SubagentRow: View {
                             .frame(width: glyph)
                         Text(title)
                             .font(.body)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if state.isLive {
@@ -388,7 +388,7 @@ struct SubagentRow: View {
             .font(.footnote)
         }
         .font(.subheadline)
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Theme.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -399,7 +399,7 @@ struct SubagentRow: View {
             withAnimation(.snappy) { expanded.toggle() }
         } label: {
             Hugeicon("chevronDown", .footnote)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
                 .rotationEffect(.degrees(expanded ? 180 : 0))
                 .frame(width: 24)
                 .contentShape(Rectangle().inset(by: -10))
@@ -416,7 +416,7 @@ struct SubagentRow: View {
         Text(PillWords.elapsed(SubagentWords.ran(subagent, state: state, now: now)))
             .font(.subheadline)
             .monospacedDigit()
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .fixedSize()
     }
 }
