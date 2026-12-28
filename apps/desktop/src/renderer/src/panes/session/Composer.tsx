@@ -2073,16 +2073,16 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       {!compact && hostNote}
       {oneRow ? prompterLayout === "one-row-below" && settingsRow : onboardingReady ? (
         <>
-        <div className="composer-understrip">
-          <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
-        </div>
-        {!onboardingInstall && <div className="onboarding-asks" role="group" aria-label="First asks">
-          {FIRST_ASKS.map((ask) => (
-            <button key={ask} type="button" className="ob-btn lg ghost" aria-pressed={draft === ask}
-              onClick={() => { onDraftChange(ask); ta.current?.focus(); }}>{ask}</button>
-          ))}
-        </div>}
-      </>
+          <div className="composer-understrip">
+            <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
+          </div>
+          {!onboardingInstall && <div className="onboarding-asks" role="group" aria-label="First asks">
+            {FIRST_ASKS.map((ask) => (
+              <button key={ask} type="button" className="ob-btn lg ghost" aria-pressed={draft === ask}
+                onClick={() => { onDraftChange(ask); ta.current?.focus(); }}>{ask}</button>
+            ))}
+          </div>}
+        </>
       ) : !compact && (
       <div className="composer-understrip">
         {machineChip}
