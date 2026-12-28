@@ -292,8 +292,9 @@ export function agentViewTitleRefusal(title: string): string | null {
  * The view asks by name over the bridge (`realm.live(name, callback)`), Realm answers that frame's own
  * window with `AGENT_VIEW_VALUE_MESSAGE`, at most once a second and only when the value changed. A view
  * names no session: the values are always its own session's. Nothing in them names a session, item or
- * agent by id, a path, a token, an account or a plan: titles and states, counts, the test runner's name,
- * and money. They cannot leave the view by any way the policy and main's request guard leave open, and
+ * agent by id, a token, an account or a plan: titles and states, counts, the test runner's name, money,
+ * and failing tests' names as the runner prints them, which often begin with the test file's path inside
+ * the project (an absolute path is cut to the file's name). They cannot leave the view by any way the policy and main's request guard leave open, and
  * the one way out a view has, `realm.send` and `realm.fill` on a real press, shows its text to the person.
  */
 export const AGENT_VIEW_LIVE_MESSAGE = "realm-view:live";
@@ -314,9 +315,13 @@ export const AgentViewLiveAskSchema = z.object({
 
 export type AgentViewLiveAgentState = "waiting" | "running" | "needs you" | "done" | "failed" | "stopped";
 export type AgentViewLiveAgents = { title: string; state: AgentViewLiveAgentState; startedAt: number; endedAt: number | null }[];
-export type AgentViewLiveSpend = { tokens: number; costUsd: number | null; estimated: boolean };
+/** The numbers the session panel shows, by its names: Context, Output and Turns, and Cost when the agent
+ *  reported one (Claude's cost is its list-price figure for the tokens, whatever the plan; null if none). */
+export type AgentViewLiveSpend = { context: number; output: number; turns: number; costUsd: number | null };
 export type AgentViewLiveTests = {
-  state: "running" | "passed" | "failed" | "none";
+  /** "unknown" when Realm cannot tell: the output says nothing it reads and the exit is not the test
+   *  command's own (a pipe, `;`, `||`), or the run was refused, cut short or sent to the background. */
+  state: "running" | "passed" | "failed" | "unknown" | "none";
   passed: number | null; failed: number | null; skipped: number | null;
   /** The test runner's name ("vitest", "pytest", "go test"), never the command line: a command can hold
    *  a secret in an environment assignment or an argument, and the runner is what a view needs. */

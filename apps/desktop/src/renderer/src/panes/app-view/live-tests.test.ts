@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { latestTestRun, readTestOutput, testRunner, type CommandRun } from "./live-tests";
+import { latestTestRun, readTestOutput, testCommand, testRunner, type CommandRun } from "./live-tests";
 
 // Outputs written by hand from each runner's documented summary format (vitest's default reporter, jest's
 // summary, pytest's short test summary, cargo's libtest harness, XCTest's console log, Swift Testing's
@@ -105,7 +105,7 @@ FAIL	example.com/cart	0.004s
 `;
 const GO_QUIET_PASS = "ok  \texample.com/cart\t0.004s\n";
 
-const run = (command: string, output: string | null, isError = false): CommandRun => ({ command, output, isError, startedAt: 100, endedAt: output === null ? null : 200 });
+const run = (command: string, output: string | null, isError = false, background = false): CommandRun => ({ command, output, isError, startedAt: 100, endedAt: output === null ? null : 200, background });
 
 describe("testRunner", () => {
   it.each([
@@ -121,21 +121,21 @@ describe("testRunner", () => {
 
 describe("readTestOutput", () => {
   it("reads vitest", () => {
-    expect(readTestOutput(VITEST_FAIL)).toEqual({ runner: "vitest", passed: 5, failed: 1, skipped: 1, failing: ["src/cart.test.ts > cart > totals with tax"] });
+    expect(readTestOutput(VITEST_FAIL)).toMatchObject({ runner: "vitest", passed: 5, failed: 1, skipped: 1, failing: ["src/cart.test.ts > cart > totals with tax"] });
     expect(readTestOutput(VITEST_PASS)).toMatchObject({ passed: 7, failed: 0, skipped: 0, failing: [] });
   });
   it("reads vitest through colour codes", () => {
     expect(readTestOutput("\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m3 passed\u001b[39m\u001b[22m\u001b[90m (5)\u001b[39m"))
       .toMatchObject({ passed: 3, failed: 2 });
   });
-  it("reads jest", () => expect(readTestOutput(JEST_FAIL)).toEqual({ runner: "jest", passed: 5, failed: 1, skipped: 1, failing: ["cart › totals with tax"] }));
-  it("reads pytest", () => expect(readTestOutput(PYTEST_FAIL)).toEqual({ runner: "pytest", passed: 4, failed: 1, skipped: 1, failing: ["tests/test_cart.py::test_tax_total"] }));
-  it("reads cargo test, summed over its binaries", () => expect(readTestOutput(CARGO_FAIL)).toEqual({ runner: "cargo test", passed: 3, failed: 1, skipped: 1, failing: ["cart::tax_total"] }));
-  it("reads XCTest from swift test or xcodebuild", () => expect(readTestOutput(XCTEST_FAIL)).toEqual({ passed: 2, failed: 1, skipped: 1, failing: ["CartTests.CartTests testTaxTotal"] }));
-  it("reads Swift Testing", () => expect(readTestOutput(SWIFT_TESTING_FAIL)).toEqual({ passed: 2, failed: 1, skipped: null, failing: ["taxTotal()"] }));
+  it("reads jest", () => expect(readTestOutput(JEST_FAIL)).toMatchObject({ runner: "jest", passed: 5, failed: 1, skipped: 1, failing: ["cart › totals with tax"] }));
+  it("reads pytest", () => expect(readTestOutput(PYTEST_FAIL)).toMatchObject({ runner: "pytest", passed: 4, failed: 1, skipped: 1, failing: ["tests/test_cart.py::test_tax_total"] }));
+  it("reads cargo test, summed over its binaries", () => expect(readTestOutput(CARGO_FAIL)).toMatchObject({ runner: "cargo test", passed: 3, failed: 1, skipped: 1, failing: ["cart::tax_total"] }));
+  it("reads XCTest from swift test or xcodebuild", () => expect(readTestOutput(XCTEST_FAIL)).toMatchObject({ passed: 2, failed: 1, skipped: 1, failing: ["CartTests.CartTests testTaxTotal"] }));
+  it("reads Swift Testing", () => expect(readTestOutput(SWIFT_TESTING_FAIL)).toMatchObject({ passed: 2, failed: 1, skipped: null, failing: ["taxTotal()"] }));
   it("reads go test -v, and only failures without -v", () => {
-    expect(readTestOutput(GO_VERBOSE)).toEqual({ runner: "go test", passed: 1, failed: 1, skipped: 1, failing: ["TestTaxTotal"] });
-    expect(readTestOutput(GO_QUIET_PASS)).toEqual({ runner: "go test", passed: null, failed: 0, skipped: null, failing: [] });
+    expect(readTestOutput(GO_VERBOSE)).toMatchObject({ runner: "go test", passed: 1, failed: 1, skipped: 1, failing: ["TestTaxTotal"] });
+    expect(readTestOutput(GO_QUIET_PASS)).toMatchObject({ runner: "go test", passed: null, failed: 0, skipped: null, failing: [] });
   });
   it("reads nothing from an output it does not know", () => {
     expect(readTestOutput("Segmentation fault (core dumped)")).toBeNull();
@@ -174,4 +174,81 @@ describe("latestTestRun", () => {
     expect(value.failing.every((n) => n.length <= 200 && !n.includes("\u202E"))).toBe(true);
     expect(value.failed).toBe(80);
   });
+});
+
+
+describe("a run is called passed or failed only when something said so", () => {
+  it("is unknown when the exit is not the test command's own and the output has no summary", () => {
+    expect(latestTestRun([run("pnpm vitest run | tail -2", "   Start at  10:00:00\n   Duration  3.2s")]).state).toBe("unknown");
+    expect(latestTestRun([run("pnpm vitest run; git status", "nonsense")]).state).toBe("unknown");
+    expect(latestTestRun([run("pnpm vitest run || true", "nonsense")]).state).toBe("unknown");
+    expect(latestTestRun([run("pnpm vitest run &", "")]).state).toBe("unknown");
+  });
+  it("takes the exit when the test command is alone or last in an && chain", () => {
+    expect(latestTestRun([run("pnpm vitest run", "nonsense")]).state).toBe("passed");
+    expect(latestTestRun([run("cd app && pnpm vitest run", "nonsense", true)]).state).toBe("failed");
+    expect(latestTestRun([run("pnpm vitest run && echo ok", "nonsense")]).state).toBe("unknown");
+  });
+  it("is unknown when the run went to the background, or was refused, interrupted or timed out", () => {
+    expect(latestTestRun([run("pnpm vitest run", "Command running in background with ID: b1.", false, true)]).state).toBe("unknown");
+    expect(latestTestRun([run("pnpm vitest run", "The user doesn't want to proceed with this tool use.", true)]).state).toBe("unknown");
+    expect(latestTestRun([run("pnpm vitest run", "[Request interrupted by user for tool use]", true)]).state).toBe("unknown");
+    expect(latestTestRun([run("pnpm vitest run", "Command timed out after 2m 0s", true)]).state).toBe("unknown");
+  });
+  it("calls a run failed when a test file or suite failed to load, whatever the test counts say", () => {
+    expect(latestTestRun([run("pnpm vitest run | tail -5", " Test Files  1 failed | 2 passed (3)\n      Tests  10 passed (10)")])).toMatchObject({ state: "failed", passed: 10, failed: 0 });
+    expect(latestTestRun([run("npx jest | tail", "Test Suites: 1 failed, 2 passed, 3 total\nTests:       4 passed, 4 total")])).toMatchObject({ state: "failed" });
+  });
+  it("calls a piped run passed when its summary says so", () => {
+    expect(latestTestRun([run("pnpm vitest run | tail -3", " Test Files  2 passed (2)\n      Tests  7 passed (7)")]).state).toBe("passed");
+  });
+});
+
+describe("commands", () => {
+  it("unwraps a shell's -c script, as Codex runs commands", () => {
+    expect(testCommand("/bin/zsh -lc 'pnpm vitest run'")).toEqual({ runner: "vitest", ownExit: true });
+    expect(testCommand("bash -c 'cd app && cargo test'")).toEqual({ runner: "cargo test", ownExit: true });
+    expect(testCommand("bash -lc 'pnpm vitest run | tail'")).toEqual({ runner: "vitest", ownExit: false });
+  });
+  it("reads past launchers that take a value, and a subshell", () => {
+    expect(testRunner("timeout 60 pnpm vitest run")).toBe("vitest");
+    expect(testRunner("timeout -k 5 60 go test ./...")).toBe("go test");
+    expect(testRunner("nice -n 5 pytest -q")).toBe("pytest");
+    expect(testRunner("npx -y jest")).toBe("jest");
+    expect(testRunner("env -u CI FOO=1 cargo test")).toBe("cargo test");
+    expect(testCommand("(cd x && pnpm vitest run)")).toEqual({ runner: "vitest", ownExit: true });
+  });
+  it("does not read quoted text as a command", () => {
+    expect(testRunner('git commit -m "x; pnpm test"')).toBeNull();
+    expect(testRunner('echo "a && vitest"')).toBeNull();
+    expect(testRunner("echo 'run | pytest'")).toBeNull();
+    expect(testRunner("pnpm vitest run 2>&1")).toBe("vitest");
+  });
+  it("keeps a failing name with vitest's project label", () => {
+    expect(readTestOutput(" FAIL  |desktop| src/a.test.ts > adds > one\n      Tests  1 failed | 2 passed (3)")?.failing).toEqual(["src/a.test.ts > adds > one"]);
+  });
+  it("cuts an absolute path in a failing name to the file's name", () => {
+    expect(latestTestRun([run("pytest", "FAILED /home/runner/work/app/tests/test_a.py::test_b - x\n==== 1 failed in 0.1s ====", true)]).failing).toEqual(["test_a.py::test_b"]);
+    expect(latestTestRun([run("pnpm vitest run", " FAIL  src/a.test.ts > adds\n      Tests  1 failed (1)", true)]).failing).toEqual(["src/a.test.ts > adds"]);
+  });
+});
+
+describe("hostile output", () => {
+  // A hostile output is read in well under a second; the bound is loose so a slow runner does not flake.
+  const MB = 1_000_000;
+  const outputs: [string, string][] = [
+    ["one long pytest-like line", "= " + "passed in 1s ".repeat(MB / 13)],
+    ["jest bullets and spaces", "● " + " ".repeat(MB / 2) + "x " + " ".repeat(MB / 2)],
+    ["vitest brackets", "Tests  " + "(1".repeat(MB / 2)],
+    ["many short pytest lines", ("= 1 passed passed passed in 1s " + "= ".repeat(400) + "\n").repeat(MB / 1_000)],
+    ["many FAIL lines", (" FAIL  a.b > " + "x ".repeat(400) + "\n").repeat(MB / 1_000)],
+    ["go lines", ("--- FAIL: " + "T".repeat(900) + "\n").repeat(MB / 1_000)],
+  ];
+  for (const [name, output] of outputs) {
+    it(`reads 1 MB of ${name} quickly`, () => {
+      const t = performance.now();
+      latestTestRun([run("pnpm vitest run", output)]);
+      expect(performance.now() - t).toBeLessThan(2_000);
+    });
+  }
 });
