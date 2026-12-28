@@ -27,6 +27,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
 if (outs.length === 0) outs.push(path.join(os.tmpdir(), "realm-agent-views-live"));
@@ -223,11 +224,7 @@ const send = (text) => api.call("sessions.send", { id: sessionId, text });
 let sessionId = null;
 
 try {
-  await until(() => ev(`!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await ev(`(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Trips"); input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => ev(`!!document.querySelector('.composer')`), 30_000, "composer");
+  await setupLiveSpace(app.page, "Trips");
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   const [first] = await until(async () => { const all = await api.call("sessions.listAllFull", {}); return all.length ? all : null; }, 15_000, "onboarding session");
@@ -334,13 +331,13 @@ try {
 
   const budgetHeight = () => ev(`(${sectionOf("Trip budget")}).querySelector("iframe").getBoundingClientRect().height`);
   const budgetBefore = await budgetHeight();
-  await ev(`document.querySelector(".composer textarea, .composer [contenteditable]")?.focus()`);
+  await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
   await send("hostile view");
   const probesOf = async (tag) => (await frames(`JSON.stringify(window.__probes ?? null)`)).find((f) => typeof f.data === "string" && f.data.startsWith(`{"tag":"${tag}"`));
   const probeFrame = () => probesOf("a-");
   await until(async () => { const f = await probeFrame(); return f && JSON.parse(f.data).done ? f : null; }, 60_000, "the probes to finish");
   // Keys typed in Realm's composer while the view is on screen.
-  await ev(`document.querySelector(".composer textarea, .composer [contenteditable]")?.focus()`);
+  await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
   for (const ch of "secret") await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
   await sleep(4000);
   const pf = await probeFrame();
@@ -388,7 +385,7 @@ try {
   await until(() => ev(`!!(${sectionOf("Spins")})?.querySelector("iframe")`), 20_000, "the spinning view");
   await sleep(4000);
   const t0 = Date.now();
-  const answered = await Promise.race([ev(`(document.querySelector(".composer") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
+  const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
   row("Realm's window still answers while a view spins", answered === "yes", { answered, ms: Date.now() - t0 });
   const spins = (await frames(`document.title`)).find((f) => f.data === "timeout" || f.data?.startsWith?.("error"));
   row("the spinning frame's process", null, spins ? { frame: spins.pid, page: spins.pagePid } : "not found");
