@@ -46,6 +46,7 @@ import { MediaSessionContext } from "../../components/viewer/open";
 import { capabilities } from "../../platform";
 import { visibleAgentsSession } from "../../state/view-room";
 import { FindBar } from "../../find/FindBar";
+import { HomeGroups } from "../../components/home/HomeGroups";
 
 /** Stable empty array: a fresh `[]` from the selector on every render makes useSyncExternalStore
  *  re-render (and warn) forever. */
@@ -1012,6 +1013,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             mentions={mentionSources} refs={draftRefs} tabs={draftTabs} onRemoveTab={(itemId) => removeDraftTab(id, itemId)} selectInRealm={selectInRealm}
             queued={queued ?? []} queueTurn={queueTurn} midTurnMode={midTurnMode} planLimits={planLimits}
             queueActions={queueActions}
+            home={hero && !peek ? <HomeGroups /> : null}
             hostNote={heldForHost?.stopped ? <StoppedComputer name={heldHostName} onStart={() => { const started = powerComputer(heldForHost.hostId, "start"); run(() => started); return started; }} /> : null} />}
       {/* Last child and BELOW the prompter's dock, so the glow passes under the card exactly as the
           transcript does — an affordance that blurred across the prompter would be the fade band's

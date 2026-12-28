@@ -1060,6 +1060,13 @@ const SETTING_PROMPTER_LAYOUT = "ui.prompterLayout";
 export const PROMPTER_LAYOUTS = ["classic", "one-row", "one-row-below"] as const;
 export type PrompterLayout = (typeof PROMPTER_LAYOUTS)[number];
 const isPrompterLayout = (v: unknown): v is PrompterLayout => PROMPTER_LAYOUTS.includes(v as PrompterLayout);
+/** What a fresh prompter shows under the ask box. See `home`. */
+const SETTING_HOME = "ui.home";
+/** Plain: the ask box, then what waits on you, what is working and what finished unread. Greeting:
+ *  the greeting and the ask box alone, the landing as it was before 4.0. */
+export const HOME_CHOICES = ["plain", "greeting"] as const;
+export type HomeChoice = (typeof HOME_CHOICES)[number];
+const isHomeChoice = (v: unknown): v is HomeChoice => HOME_CHOICES.includes(v as HomeChoice);
 /** Whether the playful bits are allowed to run at all. Off unless the stored value is exactly
  *  `true`: a key nobody could read is not a request to be surprised. */
 const SETTING_EASTER_EGGS = "ui.easterEggs";
@@ -1293,6 +1300,8 @@ export type AppState = TeammatesSlice & {
   themeBubble: boolean;
   /** The session prompter's layout (`ui.prompterLayout`). Classic unless the row names another. */
   prompterLayout: PrompterLayout;
+  /** What a fresh prompter shows under the ask box (`ui.home`). Plain unless the row names another. */
+  home: HomeChoice;
   /**
    * Whether the window has the user's attention right now.
    *
@@ -2222,6 +2231,7 @@ export type AppState = TeammatesSlice & {
   setBackgroundMotion(v: boolean): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
   setPrompterLayout(v: PrompterLayout): Promise<void>;
+  setHome(v: HomeChoice): Promise<void>;
   setSidebarActivityOrder(v: boolean): Promise<void>;
   setConfirmDelete(v: boolean): Promise<void>;
   /** The window gained or lost focus. Called by App's own listeners; nothing else writes it. */
@@ -5578,7 +5588,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: "classic", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: "classic", home: "plain", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5606,7 +5616,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending, prompterLayout] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending, prompterLayout, home] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5626,6 +5636,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(SETTING_ONBOARDING_PENDING),
           api.getSetting(SETTING_PROMPTER_LAYOUT),
+          api.getSetting(SETTING_HOME),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5656,6 +5667,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
           themeBubble: themeBubble === true,
           prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : "classic",
+          home: isHomeChoice(home) ? home : "plain",
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
@@ -6272,6 +6284,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setPrompterLayout(v) {
         set({ prompterLayout: v });
         await api.setSetting(SETTING_PROMPTER_LAYOUT, v);
+      },
+      async setHome(v) {
+        set({ home: v });
+        await api.setSetting(SETTING_HOME, v);
       },
       setWindowActive(v) {
         // Guarded: focus and blur both fire more than once for one switch (the window, then the
