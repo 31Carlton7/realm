@@ -95,6 +95,8 @@ export const AGENT_VIEW_HEIGHT_MAX = 100_000;
 export const AgentViewHeightSchema = z.object({
   type: z.literal("realm-view:height"),
   height: z.number().finite().min(0).max(AGENT_VIEW_HEIGHT_MAX),
+  /** Sent from the page's load listener, which Realm's script adds before the fragment runs. */
+  loaded: z.literal(true).optional(),
 }).strict();
 
 /** The names a view paints with, and the Realm token each is read from. Few, and the same in every

@@ -9,7 +9,9 @@ describe("the agent view's bridge (DESIGN rule 4)", () => {
     const onHeight = vi.fn();
     const receive = agentViewReceiver({ target: () => frame, onHeight });
     expect(receive({ source: frame, data: { type: "realm-view:height", height: 240 } })).toBe(true);
-    expect(onHeight).toHaveBeenCalledWith(240);
+    expect(onHeight).toHaveBeenCalledWith(240, false);
+    receive({ source: frame, data: { type: "realm-view:height", height: 240, loaded: true } });
+    expect(onHeight).toHaveBeenLastCalledWith(240, true);
   });
 
   it("takes nothing from another window, however it is dressed", () => {
@@ -32,7 +34,7 @@ describe("the agent view's bridge (DESIGN rule 4)", () => {
   it("drops what is not a height (DESIGN rule 5)", () => {
     const onHeight = vi.fn();
     const receive = agentViewReceiver({ target: () => frame, onHeight });
-    for (const data of [{ type: "realm-view:height", height: "10" }, { jsonrpc: "2.0", method: "ui/message", params: {} }, { type: "realm-view:height", height: 10, send: "x" }]) {
+    for (const data of [{ type: "realm-view:height", height: "10" }, { jsonrpc: "2.0", method: "ui/message", params: {} }, { type: "realm-view:height", height: 10, send: "x" }, { type: "realm-view:height", height: 10, loaded: "yes" }]) {
       receive({ source: frame, data });
     }
     expect(onHeight).not.toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AGENT_VIEW_THEME_MESSAGE } from "@realm/contracts";
 import { AgentView } from "./AgentView";
@@ -7,7 +7,7 @@ const call = vi.hoisted(() => vi.fn(async (method: string) => (method === "apps.
 vi.mock("../../rpc/client", () => ({ rpc: () => ({ call }) }));
 // Without an IntersectionObserver the view counts as near the screen and starts at once.
 vi.stubGlobal("IntersectionObserver", undefined);
-afterEach(() => { cleanup(); document.documentElement.removeAttribute("data-mode"); });
+afterEach(() => { cleanup(); vi.useRealTimers(); document.documentElement.removeAttribute("data-mode"); });
 
 describe("an agent view's theme", () => {
   it("is told the theme as it stands when its page loads, so a change before then is not lost", async () => {
@@ -41,5 +41,50 @@ describe("an agent view that leaves its page", () => {
     // A fresh frame counts its own loads: its first is the view's document again, not a second leave.
     fireEvent.load(again!);
     expect(container.querySelector("iframe")).toBe(again);
+  });
+});
+
+describe("an agent view that leaves before its own page has loaded", () => {
+  const LINE = "This view tried to open another page, so Realm stopped it.";
+  const drawn = async () => {
+    const view = render(<AgentView title="Fares" source="<p>hi</p>" onFailed={() => {}} />);
+    const frame = await waitFor(() => { const f = view.container.querySelector("iframe"); expect(f).not.toBeNull(); return f!; });
+    vi.useFakeTimers();
+    const post = (data: unknown) => act(() => { window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data })); });
+    return { ...view, frame, post };
+  };
+
+  it("is taken away when the frame's first load comes with no mark from the page, height or not", async () => {
+    // The page committed and sent its height, then left before its load: the frame's first load is the error page's.
+    const { container, frame, post, queryByText } = await drawn();
+    post({ type: "realm-view:height", height: 80 });
+    fireEvent.load(frame);
+    act(() => { vi.advanceTimersByTime(999); });
+    expect(container.querySelector("iframe")).toBe(frame);
+    // THE MUTANT: count loads alone, or take any height as the mark, and the error page stays as a white box.
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(queryByText(LINE)).not.toBeNull();
+  });
+
+  it("stays when the page marks its own load, before or just after the frame's", async () => {
+    for (const markFirst of [true, false]) {
+      const { container, frame, post, unmount } = await drawn();
+      if (markFirst) post({ type: "realm-view:height", height: 80, loaded: true });
+      fireEvent.load(frame);
+      if (!markFirst) { act(() => { vi.advanceTimersByTime(500); }); post({ type: "realm-view:height", height: 80, loaded: true }); }
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(container.querySelector("iframe"), `mark first: ${markFirst}`).toBe(frame);
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not take the mark from another window", async () => {
+    const { container, frame } = await drawn();
+    act(() => { window.dispatchEvent(new MessageEvent("message", { source: window, data: { type: "realm-view:height", height: 80, loaded: true } })); });
+    fireEvent.load(frame);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(container.querySelector("iframe")).toBeNull();
   });
 });

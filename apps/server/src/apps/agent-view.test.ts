@@ -108,6 +108,34 @@ describe("the page a fragment is wrapped in", () => {
   });
 });
 
+describe("the page's height and its load", () => {
+  /** Realm's prelude from the served page, run against a stand-in window; returns what it posts and its listeners. */
+  function prelude(height: () => number) {
+    const script = /<script>([\s\S]*?)<\/script><\/head>/.exec(agentViewDocument("<p>hi</p>", theme))![1]!;
+    const posted: unknown[] = [];
+    const listeners: Record<string, (e?: unknown) => void> = {};
+    let resized: (entries: unknown[]) => void = () => {};
+    runInNewContext(script, {
+      URL, Element: class {}, parent: { postMessage: (m: unknown) => posted.push(m) }, location: { href: "http://0123456789abcdef.agent-view.localhost:1/v/tok" },
+      document: { documentElement: { getBoundingClientRect: () => ({ height: height() }), setAttribute() {}, style: {} } },
+      ResizeObserver: class { constructor(fn: (entries: unknown[]) => void) { resized = fn; } observe() {} },
+      addEventListener: (type: string, fn: (e?: unknown) => void) => { listeners[type] = fn; },
+    });
+    return { posted, load: () => listeners.load!({}), resize: () => resized([{}]) };
+  }
+
+  it("marks the page's own load, even when the height has not changed", () => {
+    const p = prelude(() => 120);
+    p.resize();
+    p.resize();
+    expect(p.posted).toEqual([{ type: "realm-view:height", height: 120 }]);
+    // THE MUTANT: skip an unchanged height on load and a view that drew before its load never marks it,
+    // so Realm takes a view that stayed for one that left.
+    p.load();
+    expect(p.posted.at(-1)).toEqual({ type: "realm-view:height", height: 120, loaded: true });
+  });
+});
+
 describe("a link clicked in the view", () => {
   class Element { constructor(private readonly attrs: Record<string, string>) {} closest() { return this; } getAttribute(n: string) { return this.attrs[n] ?? null; } }
 

@@ -26,7 +26,9 @@ describe("agent views", () => {
 
   it("send Realm their height and nothing else (DESIGN rules 4, 5)", () => {
     expect(AgentViewHeightSchema.safeParse({ type: "realm-view:height", height: 120 }).success).toBe(true);
+    expect(AgentViewHeightSchema.safeParse({ type: "realm-view:height", height: 120, loaded: true }).success).toBe(true);
     for (const m of [{ type: "realm-view:height", height: 120, extra: 1 }, { type: "realm-view:height", height: -1 }, { type: "realm-view:height", height: Infinity },
+      { type: "realm-view:height", height: 120, loaded: false }, { type: "realm-view:height", height: 120, loaded: "yes" },
       { type: "ui/message", text: "hi" }, { jsonrpc: "2.0", method: "tools/call" }, "realm-view:height", null]) {
       expect(AgentViewHeightSchema.safeParse(m).success, JSON.stringify(m)).toBe(false);
     }

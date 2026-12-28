@@ -96,21 +96,33 @@ export function AgentView({ title, source, onFailed }: { title: string; source: 
   );
 }
 
+/** How long after the frame's load Realm waits to hear the page's own load. */
+const LOADED_WAIT_MS = 1000;
+
 /**
  * The frame loads one document, the view's own. A second load means it went somewhere else: main's
  * request guard refused that, so what the frame holds now is an error page, and it is taken away.
+ * A view that leaves before its own load has fired never gets a second load: the frame's first is
+ * the error page's. Realm's script in the page marks the page's own load, so a first load with no
+ * mark behind it is a leave too. The mark can be forged by the view; it only decides what Realm
+ * shows in the card, so that is no hole.
  */
 function AgentViewFrame({ url, title, remembered, onLeft }: { url: string; title: string; remembered: { current: number | null }; onLeft: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const loads = useRef(0);
+  const loaded = useRef(false);
+  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [asked, setAsked] = useState<number | null>(remembered.current);
   const [expanded, setExpanded] = useState(false);
 
   useLayoutEffect(() => {
-    const receive = agentViewReceiver({ target: () => frame.current?.contentWindow ?? null, onHeight: (h) => { remembered.current = h; setAsked(h); } });
+    const receive = agentViewReceiver({
+      target: () => frame.current?.contentWindow ?? null,
+      onHeight: (h, mark) => { if (mark) loaded.current = true; remembered.current = h; setAsked(h); },
+    });
     window.addEventListener("message", receive);
     const stop = onThemeChange(() => sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme()));
-    return () => { window.removeEventListener("message", receive); stop(); };
+    return () => { window.removeEventListener("message", receive); stop(); clearTimeout(wait.current); };
   }, [remembered]);
 
   const overflows = asked !== null && asked > INLINE_COMPACT_MAX;
@@ -124,6 +136,7 @@ function AgentViewFrame({ url, title, remembered, onLeft }: { url: string; title
         onLoad={() => {
           if (++loads.current > 1) { onLeft(); return; }
           sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme());
+          wait.current = setTimeout(() => { if (!loaded.current) onLeft(); }, LOADED_WAIT_MS);
         }} />
       {overflows && (
         <button type="button" className="btn-quiet agent-view-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>

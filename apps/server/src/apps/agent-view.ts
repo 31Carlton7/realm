@@ -29,7 +29,8 @@ th { color: var(--text-2); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 `;
 
-/** Realm's own script, run before the fragment: theme changes in, height out, and a click on a link
+/** Realm's own script, run before the fragment: theme changes in, height out (marked `loaded` once
+ *  the page's own load has fired, see AgentView), and a click on a link
  *  that would leave the page does nothing, so the view stays (a link to a place in the page still
  *  works). The link part is for comfort, not a boundary: a script can still set location, and main's
  *  request guard refuses that. It runs first so a fragment that never closes its own <script> or
@@ -45,14 +46,14 @@ const PRELUDE = `(() => {
     for (const [k, v] of Object.entries(m.variables)) if (/^--[a-z][a-z0-9-]*$/.test(k) && typeof v === "string") root.style.setProperty(k, v);
   });
   let last = -1;
-  const tell = () => {
+  const tell = (loaded) => {
     const h = Math.ceil(root.getBoundingClientRect().height);
-    if (h === last) return;
+    if (h === last && !loaded) return;
     last = h;
-    parent.postMessage({ type: "realm-view:height", height: h }, "*");
+    parent.postMessage(loaded ? { type: "realm-view:height", height: h, loaded: true } : { type: "realm-view:height", height: h }, "*");
   };
-  new ResizeObserver(tell).observe(root);
-  addEventListener("load", tell);
+  new ResizeObserver(() => tell(false)).observe(root);
+  addEventListener("load", () => tell(true));
   addEventListener("click", (e) => {
     const a = e.target instanceof Element ? e.target.closest("a, area") : null;
     const href = a && (a.getAttribute("href") ?? a.getAttribute("xlink:href"));
