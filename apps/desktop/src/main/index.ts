@@ -47,7 +47,7 @@ import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
 import { sameOriginSimulatorInput } from "./simulator-origin";
 import { installedVoices, TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
-import { ancestorUrls, viewNavigationAllowed } from "./app-views";
+import { guardViewFrames } from "./view-frame-guards";
 import { guardAgentViewRequests } from "./agent-view-requests";
 import { blinkSettingsWithoutDnsPrefetch } from "./dns-prefetch";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
@@ -829,14 +829,8 @@ async function createWindow(info: { port: number; home: string; token: string },
     const inApp = devOrigin ? url === devOrigin || url.startsWith(`${devOrigin}/`) : url.startsWith("file://");
     if (!inApp) e.preventDefault();
   });
-  // …and keep a view an MCP server drew inside its own frame's origin (app-views.ts).
-  win.webContents.on("will-frame-navigate", (e) => {
-    if (!e.isMainFrame && !viewNavigationAllowed(e.frame?.url ?? "", e.url, ancestorUrls(e.frame))) e.preventDefault();
-  });
-  // Nothing on Realm's own page uses WebRTC, and a view the agent wrote must not reach a STUN or TURN
-  // server with it: the CSP does not cover peer connections in every Chromium. Browser panes are
-  // their own webContents and keep the default.
-  win.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+  // …and hold the frames views are drawn in (view-frame-guards.ts).
+  guardViewFrames(win.webContents);
   // The views go in before the page loads: a restored browser pane asks for its view as soon as the
   // renderer boots, and a window with no pane surface yet would have nowhere to put it.
   // Passkeys first, then the password menu: the passkey install is what gives the view a document
@@ -958,6 +952,8 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
   });
   // The page's own <title> would name the window to anything listing windows.
   win.on("page-title-updated", (e) => e.preventDefault());
+  // It draws a transcript, so views too (view-frame-guards.ts).
+  guardViewFrames(win.webContents);
   win.webContents.setWindowOpenHandler((details) => {
     if (windowOpenTarget(details, "default", "other")) void shell.openExternal(details.url);
     return { action: "deny" };
