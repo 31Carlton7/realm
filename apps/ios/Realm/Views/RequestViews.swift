@@ -162,12 +162,18 @@ private struct RequestSubject: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.ink2)
                     }
-                    Text(request.summary)
-                        .mono(.footnote)
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(6)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // Whole, as it would run: a long command scrolls in the well rather than being cut.
+                    ScrollView {
+                        Text(request.summary)
+                            .mono(.footnote)
+                            .foregroundStyle(Palette.ink)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: 240)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)

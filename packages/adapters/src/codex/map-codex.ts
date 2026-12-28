@@ -1,4 +1,5 @@
 import { sessionEvent, windowLabelForMinutes, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
+import { basename } from "node:path";
 import { obj, str, type Bag } from "../bag";
 
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
@@ -14,6 +15,17 @@ function toolNameFor(item: Bag): string | null {
     case "dynamicToolCall": case "collabAgentToolCall": return str(item.type);
     default: return null;
   }
+}
+
+const FILE_CHANGE_VERBS: Record<string, string> = { add: "Create", delete: "Delete" };
+
+/** A file-change approval's title from the files it touches: "Edit a.ts", "Create b.md", "Change 3 files". */
+export function fileChangeTitle(changes: unknown): string | null {
+  const list = Array.isArray(changes) ? changes.map(obj) : [];
+  if (list.length > 1) return `Change ${list.length} files`;
+  const path = str(list[0]?.path);
+  if (!path) return null;
+  return `${FILE_CHANGE_VERBS[str(obj(list[0]!.kind).type)] ?? "Edit"} ${basename(path)}`;
 }
 
 function toolInputFor(item: Bag): Record<string, unknown> {

@@ -97,6 +97,12 @@ describe("transcript model", () => {
     expect(t.pendingPermissions[0]).toMatchObject({ title: "ls", reason: "List the files" });
   });
 
+  it("keeps the folder a file change's Allow can write to on its pending request", () => {
+    const t = reduceTranscript(emptyTranscript(), sessionEvent("permission_request", { requestId: "r1", toolName: "apply_patch",
+      input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", writeRoot: "/repo", suggestions: [] }));
+    expect(t.pendingPermissions[0]).toMatchObject({ writeRoot: "/repo" });
+  });
+
   it("builds blocks: user, assistant (deltas then final), tool with result, permission pending→resolved", () => {
     let t = emptyTranscript();
     t = reduceTranscript(t, sessionEvent("user_message", { text: "hi", attachments: [] }));

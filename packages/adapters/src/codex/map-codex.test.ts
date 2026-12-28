@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createCodexMapper } from "./map-codex";
+import { createCodexMapper, fileChangeTitle } from "./map-codex";
 import type { SessionEvent } from "@realm/contracts";
 
 const types = (evs: SessionEvent[]) => evs.map((e) => e.type);
@@ -477,5 +477,17 @@ describe("Codex's built-in web search", () => {
     m.map("item/started", { item: started });
     const end = m.map("turn/completed", { turn: { status: "interrupted" } });
     expect(end).toContainEqual(expect.objectContaining({ type: "tool_result", payload: expect.objectContaining({ toolUseId: "ws_1", isError: true }) }));
+  });
+});
+
+describe("a file change's approval title", () => {
+  it("names the one file it touches by what happens to it, and counts several", () => {
+    const change = (path: string, type: string) => ({ path, kind: { type }, diff: "" });
+    expect(fileChangeTitle([change("/repo/src/a.ts", "update")])).toBe("Edit a.ts");
+    expect(fileChangeTitle([change("/repo/new.md", "add")])).toBe("Create new.md");
+    expect(fileChangeTitle([change("/repo/old.md", "delete")])).toBe("Delete old.md");
+    expect(fileChangeTitle([change("/repo/a.ts", "update"), change("/repo/b.ts", "add")])).toBe("Change 2 files");
+    expect(fileChangeTitle(undefined)).toBeNull();
+    expect(fileChangeTitle([])).toBeNull();
   });
 });

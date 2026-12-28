@@ -485,14 +485,16 @@ describe("CodexAdapter", () => {
     await handle.dispose();
   });
 
-  it("bridges a fileChange approval as apply_patch with the itemId and grantRoot", async () => {
+  it("bridges a fileChange approval as apply_patch, titled by the file it changes, naming the folder it can write to", async () => {
     const { handle, evs } = await booted();
     await handle.send({ text: "PATCH", attachments: [] });
     await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
     const req = of(evs, "permission_request")[0]!.payload;
     expect(req.toolName).toBe("apply_patch");
     expect(req.input).toEqual({ itemId: of(evs, "tool_call")[0]!.payload.toolUseId, grantRoot: "/repo" });
-    expect(req.title).toBe("Apply 1 edit to a.ts");
+    expect(req.title).toBe("Edit a.ts");
+    expect(req.reason).toBe("Apply 1 edit to a.ts");
+    expect(req.writeRoot).toBe("/repo");
     expect(req.suggestions).toEqual(["accept", "acceptForSession", "decline", "cancel"]);
 
     handle.respondPermission(req.requestId, "allow");
