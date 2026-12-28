@@ -8,6 +8,8 @@ import { OnThisPage } from "@/components/docs/OnThisPage"
 import { PrevNext } from "@/components/docs/PrevNext"
 import { Nodes } from "@/components/ruled/Parts"
 import { allDocs, docBySlug, groupOf, headings, isUnlisted, neighbours } from "@/lib/docs"
+import { DOCS_ALT } from "@/lib/og/card"
+import { CARD } from "@/lib/og/layout"
 
 type Params = { params: Promise<{ slug: string }> }
 
@@ -17,6 +19,9 @@ export function generateStaticParams() {
 
 export const dynamicParams = false
 
+/** The page's share card. Its files stand in `docs/[slug]`, outside this group: inside it, Next adds a hash to their address. */
+const card = (slug: string, network: "opengraph" | "twitter") => ({ url: `/docs/${slug}/${network}-image`, ...CARD, alt: DOCS_ALT, type: "image/png" })
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
   const doc = docBySlug(slug)
@@ -25,8 +30,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     title: doc.title,
     description: doc.summary,
     alternates: { canonical: `/docs/${doc.slug}` },
-    openGraph: { type: "article", title: `${doc.title} · Realm docs`, description: doc.summary, url: `/docs/${doc.slug}` },
-    twitter: { card: "summary_large_image", title: `${doc.title} · Realm docs`, description: doc.summary },
+    openGraph: { type: "article", title: `${doc.title} · Realm docs`, description: doc.summary, url: `/docs/${doc.slug}`, images: [card(doc.slug, "opengraph")] },
+    twitter: { card: "summary_large_image", title: `${doc.title} · Realm docs`, description: doc.summary, images: [card(doc.slug, "twitter")] },
     // A page not yet in the nav is not ready to be found either.
     ...(isUnlisted(doc.slug) ? { robots: { index: false, follow: false } } : {}),
   }
