@@ -2706,7 +2706,18 @@ export const Methods = {
    *  change agents by hand, and it is coherent there for the same reason failover's handoff is: the
    *  provider conversation is not moved, it is carried across as written text. */
   "sessions.fork": { params: z.object({ checkpointId: IdSchema, agentKind: AgentKindSchema.optional() }), result: z.object({ session: SessionSchema, itemId: IdSchema, environment: EnvironmentSchema }) },
-  "sessions.delete":  { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** A fork of the session as its files stand now: a checkpoint taken this moment, then `sessions.fork`
+   *  from it. The fork records `forkedFrom`. With `prompt`, the fork starts on it; without, nothing
+   *  runs until someone writes to it. Refused where the checkout is not a git repository. */
+  "sessions.forkNow": { params: z.object({ id: IdSchema, title: z.string().trim().min(1).max(40).optional(), prompt: z.string().trim().min(1).max(8_000).optional(), agentKind: AgentKindSchema.optional() }), result: z.object({ session: SessionSchema, itemId: IdSchema, environment: EnvironmentSchema }) },
+  /** A side chat: a session in the SAME checkout as `id`, in Plan, carrying its conversation so far as
+   *  text. No checkpoint and no worktree. `dispatchedBy: { kind: "side_chat", sessionId: id }`. */
+  "sessions.sideChat": { params: z.object({ id: IdSchema }), result: z.object({ session: SessionSchema, itemId: IdSchema }) },
+  /** A fork's or side chat's result, queued into the session it came from as the fork's words. Code is
+   *  not merged. Refused for a session that is no fork (NOT_A_FORK) and when the source was deleted
+   *  (FORK_SESSION_GONE). Answers with the source's id. */
+  "sessions.mergeBack": { params: z.object({ id: IdSchema, summary: z.string().trim().min(1).max(8_000) }), result: z.object({ sessionId: IdSchema }) },
+  "sessions.delete": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
 } as const;
 
 export type MethodName = keyof typeof Methods;
