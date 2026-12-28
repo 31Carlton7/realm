@@ -5,19 +5,15 @@ type Frame = { url: string; parent: Frame | null };
 
 /**
  * DESIGN rule 11: main's half of a view the agent wrote having no network. Every request made by such
- * a view, or by any frame inside it, is cancelled, apart from the view's own document, which Realm's
- * page asks for. MCP Apps views, browser panes and Realm's own page are none of this rule's business.
- *
- * The view's own document is a sub frame load of an agent view address into a frame whose parents
- * hold no agent view: Realm's page framing it. The same address asked for from inside a view is not.
+ * a view, or by any frame inside it, is cancelled, and so is every navigation of the view's own frame:
+ * main's will-frame-navigate leaves those to this guard (app-views.ts). The view's own document is
+ * asked for by Realm's page while the frame is still blank, so it is not the view's request. MCP Apps
+ * views, browser panes and Realm's own page are none of this rule's business.
  */
 export function agentViewRequestAllowed(details: { url: string; resourceType: string; frame: Frame | null }): boolean {
   const frame = details.frame;
   if (!frame) return true;
-  const parents = ancestorUrls(frame);
-  const inView = isAgentViewUrl(frame.url) || parents.some(isAgentViewUrl);
-  if (!inView) return true;
-  return details.resourceType === "subFrame" && isAgentViewUrl(details.url) && !parents.some(isAgentViewUrl);
+  return !isAgentViewUrl(frame.url) && !ancestorUrls(frame).some(isAgentViewUrl);
 }
 
 /** The frame a request came from, or null when Electron has none or it is already gone. */

@@ -105,6 +105,9 @@ const NAV_RUNS = ["idle", "keys", ...NAV_PROBES.map(([n]) => n), "meta-refresh-b
   "window-open+anchor-target-ping+form-submit+top-location", "blank-child-to-data+blank-child-to-blob+location-data+location-blob", "all"];
 /** LIVE_PARTS=diag: each on a fresh app. `listen` is which of the check's own listeners main has while the view runs. */
 const DIAG_RUNS = [
+  { name: "all", listen: "none" },
+  { name: "all", listen: "sync" },
+  { name: "location-data+location-http", listen: "none" },
   { name: "location-data+location-http", listen: "none", handler: "read" },
   { name: "location-data+location-http", listen: "none", handler: "prevent-http" },
   { name: "location-data+location-http", listen: "none", handler: "prevent-data" },

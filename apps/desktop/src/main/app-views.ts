@@ -17,10 +17,12 @@ import { isAgentViewUrl, isAppViewUrl } from "@realm/contracts";
  * Any frame that is not showing a view is none of this rule's business.
  */
 export function viewNavigationAllowed(frameUrl: string, target: string, ancestors: readonly string[] = []): boolean {
-  // A view the agent wrote, and any frame it made inside itself, goes nowhere at all: not to another
-  // page, not to a data:, blob: or srcdoc document, not even to itself. Only a blank child is left,
-  // which shares the view's policy and process.
-  if (isAgentViewUrl(frameUrl)) return false;
+  // A view the agent wrote goes nowhere either, but main does not cancel its frame's navigations:
+  // with a data: navigation refused by the page's frame-src in the same tick, cancelling a cross-site
+  // one here crashed Electron's main process (SIGTRAP). Realm's page refuses every scheme but http,
+  // and the request guard cancels every http navigation of the frame (agent-view-requests.ts).
+  if (isAgentViewUrl(frameUrl)) return true;
+  // A frame the view made inside itself is held to a blank page, which shares the view's policy and process.
   if (ancestors.some(isAgentViewUrl)) return target === "about:blank";
   if (!isAppViewUrl(frameUrl)) return true;
   try { return new URL(target).origin === new URL(frameUrl).origin; } catch { return false; }

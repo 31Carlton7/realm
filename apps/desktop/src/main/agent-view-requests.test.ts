@@ -7,8 +7,16 @@ const MCP = "http://3f9a1c2b4d5e6f70.mcp-view.localhost:51234/v/tok";
 
 describe("requests from a view the agent wrote (DESIGN rule 11)", () => {
   it("lets Realm's page load the view's own document", () => {
-    expect(agentViewRequestAllowed({ url: AGENT, resourceType: "subFrame", frame: { url: AGENT, parent: PAGE } })).toBe(true);
     expect(agentViewRequestAllowed({ url: AGENT, resourceType: "subFrame", frame: { url: "about:blank", parent: PAGE } })).toBe(true);
+  });
+
+  it("cancels every navigation of the view's own frame, which main does not cancel", () => {
+    // THE MUTANT: let a view frame's sub frame load through and `location = "http://…"` reaches the
+    // network, since will-frame-navigate leaves the view's frame alone (app-views.ts).
+    const view = { url: AGENT, parent: PAGE };
+    for (const url of ["http://127.0.0.1:9/location", AGENT, "http://other.agent-view.localhost:51234/v/x", MCP]) {
+      expect(agentViewRequestAllowed({ url, resourceType: "subFrame", frame: view }), url).toBe(false);
+    }
   });
 
   it("cancels everything the view or a frame inside it asks for", () => {
