@@ -66,7 +66,7 @@ export default page({
     ul(
       "Releases are cut by hand and published on [GitHub](https://github.com/31Carlton7/realm/releases). A Mac release is a disk image and a zip for the updater, signed with a Developer ID and notarized by Apple. The Linux and Windows builds come from CI runs on each system and aren't signed.",
       "A release starts its packaged agent server once, to check it runs, before it's published.",
-      "On a Mac, Realm checks for a new version when it opens and every four hours while it runs, downloads it in the background, and asks before restarting into it. Your agents keep working through the restart.",
+      "On a Mac, Realm checks for a new version when it opens and every four hours while it runs, downloads it in the background, and asks before restarting into it. Sessions that are working stop for the restart and pick up where they left off after it.",
       "Every release is in the [changelog](/changelog), and the first window after an update shows that version's notes. When an update can't be undone, the changelog says so: 2.1.0's storage change was one, since an older Realm can't read history it wrote.",
     ),
     p("Found something that isn't here? Open an issue on [GitHub](https://github.com/31Carlton7/realm/issues)."),

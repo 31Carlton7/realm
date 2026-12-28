@@ -29,7 +29,7 @@ export default page({
       "On Windows, run `Realm-Setup-<version>.exe` from the same release. The installer isn't signed yet, so SmartScreen may stop it; choose **More info**, then **Run anyway**. On Linux, make the `.AppImage` executable (`chmod +x`) and run it, or install the `.deb` with `sudo apt install ./realm_<version>_amd64.deb`.",
     ),
     p(
-      "On a Mac, Realm checks for a new version when it opens and every few hours while it runs, and downloads it in the background. When one is ready, a button at the foot of the rail restarts Realm into it, and your agents keep working through the restart. You can check by hand in **Settings ▸ General**, under Updates, with **Check for updates**. On Windows and Linux, install a new version from the releases page.",
+      "On a Mac, Realm checks for a new version when it opens and every few hours while it runs, and downloads it in the background. When one is ready, a button at the foot of the rail restarts Realm into it. Sessions that are working stop for the restart and pick up where they left off after it. You can check by hand in **Settings ▸ General**, under Updates, with **Check for updates**. On Windows and Linux, install a new version from the releases page.",
     ),
 
     h2("Choose your agent"),
