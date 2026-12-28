@@ -38,7 +38,8 @@ struct TodayView: View {
         .listSectionSpacing(Spacing.twentyFour)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
-        .softEdges(ground: Ground.transcript)
+        // The foot only: a fade at the top lay over the large title the bar draws above the list.
+        .softEdges(.bottom, ground: Ground.transcript)
         .task(id: sections.needsYou.map(\.id)) {
             await model.peekRequests(sections.needsYou.map(\.id))
         }

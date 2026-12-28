@@ -28,10 +28,18 @@ struct MainTabs: View {
     static let bottomInset: CGFloat = 72
 
     init() {
-        // Home's badge counts what needs the person: the theme's Needs you, not the system's red.
-        let item = UITabBarItem.appearance()
-        item.badgeColor = UIColor { ThemeStore.color(.needsYou, traits: $0) }
-        item.setBadgeTextAttributes([.foregroundColor: UIColor { ThemeStore.color(.onNeedsYou, traits: $0) }], for: .normal)
+        // Home's badge counts what needs the person: the theme's Needs you, not the system's red. The
+        // bar's own appearance draws it; the item proxy's badge colour does not reach SwiftUI's tabs.
+        let bar = UITabBarAppearance()
+        bar.configureWithDefaultBackground()
+        for item in [bar.stackedLayoutAppearance, bar.inlineLayoutAppearance, bar.compactInlineLayoutAppearance] {
+            for state in [item.normal, item.selected] {
+                state.badgeBackgroundColor = UIColor { ThemeStore.color(.needsYou, traits: $0) }
+                state.badgeTextAttributes = [.foregroundColor: UIColor { ThemeStore.color(.onNeedsYou, traits: $0) }]
+            }
+        }
+        UITabBar.appearance().standardAppearance = bar
+        UITabBar.appearance().scrollEdgeAppearance = bar
     }
 
     /// Today, unless the person keeps the Home before it, or is searching from it.
