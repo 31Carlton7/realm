@@ -56,6 +56,7 @@ on:
           - cloud-disconnect-live.mjs
           - cloud-left-billing-live.mjs
           - close-tab-live.mjs
+          - code-find-live.mjs
           - code-review-button-live.mjs
           - codex-approval-live.mjs
           - cloud-machines-live.mjs
