@@ -337,7 +337,7 @@ async function shot(name, selector) {
     if (!(await ev(`(() => { const el = ${selector}; el?.scrollIntoView({ block: "center" }); return !!el; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
     let prev = null;
     const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
-    if (!still?.inside || !still.under) { tries.push({ before: still }); continue; }
+    if (!still?.inside || !still.under) { tries.push({ before: still, scroll: await scrollRecord(selector) }); continue; }
     const { x, y, width, height } = still;
     const file = await app.screenshot(path.join(OUT, `${name}.png`), { x, y, width, height });
     const after = await ev(place);
@@ -362,6 +362,18 @@ const STORE = `(() => { const el = document.querySelector('.app'); const k = el 
   for (let f = el?.[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
 /** Brings a view on screen, so its frame is started (AgentView starts one only near the visible part). */
 const reveal = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return false; s.scrollIntoView({ block: "center" }); return true; })()`);
+/** What a reveal did, for a row that failed or timed out: the transcript's scroll before scrollIntoView,
+ *  right after it, a frame later and 250 ms later, its size, whether a prompt is landing, and what the
+ *  section holds then. */
+const scrollRecord = (selector) => ev(`(async () => { const s = ${selector}; if (!s) return { section: false };
+  const t = s.closest(".transcript"); const top = () => t?.scrollTop ?? null;
+  const before = top(); s.scrollIntoView({ block: "center" }); const now = top();
+  await new Promise((r) => requestAnimationFrame(() => r())); const frame = top();
+  await new Promise((r) => setTimeout(r, 250)); const later = top();
+  const r = s.getBoundingClientRect();
+  return { before, now, frame, later, scrollHeight: t?.scrollHeight ?? null, clientHeight: t?.clientHeight ?? null, landing: t?.getAttribute("data-landing") ?? null,
+    rect: { y: Math.round(r.y), height: Math.round(r.height), bottom: Math.round(r.bottom) }, innerHeight, state: s.dataset.state ?? null,
+    iframe: !!s.querySelector("iframe"), line: !!s.querySelector(".agent-view-left") }; })()`);
 const frameHeight = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return null; s.scrollIntoView({ block: "center" }); return s.querySelector("iframe")?.getBoundingClientRect().height ?? null; })()`);
 
 /**
@@ -1083,8 +1095,9 @@ const PARTS = {
       await until(() => ev(`(() => { const s = ${sectionOf("Packing list")}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector(".agent-view-more"); })()`), 20_000, "Show all on the long view");
       await ev(`(${sectionOf("Packing list")}).querySelector(".agent-view-more").click()`);
       await drawnView("leaves at once", "Leaves at once");
-      const left = await until(async () => { await reveal("Leaves at once"); const n = await leftNow("Leaves at once"); return !n.frame && n.line ? n : null; }, 10_000, "the quiet line").catch((e) => String(e.message));
-      row("a view that leaves before its own load ends in the quiet line", typeof left === "object", left);
+      const left = await until(async () => { await reveal("Leaves at once"); const n = await leftNow("Leaves at once"); return !n.frame && n.line ? n : null; }, 10_000, "the quiet line")
+        .catch(async (e) => ({ timedOut: String(e.message), scroll: await scrollRecord(sectionOf("Leaves at once")) }));
+      row("a view that leaves before its own load ends in the quiet line", typeof left === "object" && !left.timedOut, left);
     });
     await section("pictures", pictures);
   },
