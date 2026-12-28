@@ -18,8 +18,10 @@ describe("the setup screens follow the chosen theme", () => {
     expect(restated).toEqual([]);
   });
 
-  it("fills its primary button with the theme's accent", () => {
-    const primary = rules.find((r) => r.selector.endsWith(".ob-btn.primary"));
-    expect(primary?.body).toMatch(/background:\s*var\(--accent-fill\)/);
+  it("fills its primary button with the theme's accent, and writes on it in the theme's ink for it", () => {
+    const primary = rules.filter((r) => r.selector.endsWith(".ob-btn.primary")).map((r) => r.body).join(";");
+    expect(primary).toMatch(/background:\s*var\(--accent-fill\)/);
+    // A light accent (Rosé Pine's lavender) needs dark ink; white on it is unreadable.
+    expect(primary).toMatch(/(?:^|;)\s*color:\s*var\(--on-accent\)/);
   });
 });

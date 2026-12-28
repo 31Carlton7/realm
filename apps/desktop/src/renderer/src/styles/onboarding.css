@@ -8,7 +8,7 @@
   --ob-import-tick: 110ms;
   --ob-rail-selection: inset 0 0 0 1px var(--line-strong);
   --ob-dialog-scrim: rgb(0 0 0 / 0.28);
-  --ob-return-fill: rgb(255 255 255 / 0.16);
+  --ob-return-fill: color-mix(in srgb, var(--on-accent) 16%, transparent);
   --swatch: currentColor;
   --outline-focus: var(--focus-width) solid var(--accent);
 
@@ -130,7 +130,7 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.lg { height: var(--h-lg); padding: 0 var(--sp-4); border-radius: var(--sq-md); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.icon { padding: 0; width: var(--h-md); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.icon.sm { width: var(--h-sm); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.primary { background: var(--accent-fill); color: var(--on-media); box-shadow: var(--shadow-control-fill); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.primary { background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost { color: var(--ink-2); }
 
@@ -158,10 +158,9 @@
   outline-offset: 2px;
 }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.lg { gap: var(--sp-2); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.primary { background: var(--accent-fill); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.primary:is([data-pressed], :active:focus-visible) { background: var(--accent-fill-press); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.secondary:is([data-pressed], :active:focus-visible), :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .return { background: var(--ob-return-fill); color: var(--on-media); min-width: 19px; height: 19px; margin-left: var(--sp-1); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .return { background: var(--ob-return-fill); color: var(--on-accent); min-width: 19px; height: 19px; margin-left: var(--sp-1); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-stage { height: 100%; min-height: 0; padding: var(--sp-12); overflow: auto; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .onboarding { width: min(100%, var(--ob-width)); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .onboarding-hero { margin-bottom: var(--sp-6); }
