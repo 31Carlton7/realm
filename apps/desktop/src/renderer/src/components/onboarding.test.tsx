@@ -25,9 +25,11 @@ vi.mock("../rpc/client", async (original) => ({
   rpc: () => rpc,
 }));
 
+/* Every step, as first run always ran: the path most of these tests walk. Get started is the shorter one. */
+const setUpMyself = () => fireEvent.click(screen.getByRole("button", { name: "Set up myself" }));
 const getStarted = () => fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 const next = () => fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-const toSpace = () => { getStarted(); next(); };
+const toSpace = () => { setUpMyself(); next(); };
 const toExtras = () => { toSpace(); next(); next(); };
 const finishFromSpace = () => { next(); next(); next(); };
 const setupStep = () => within(screen.getByRole("list", { name: "Setup progress" }))
@@ -44,7 +46,7 @@ describe("first-run onboarding", () => {
     /* A first run is a decision, not an inventory. THE mutants: thirteen equal rows again, or a card
        that says a state without offering the thing that state needs. */
     await mountFresh({ cliStatus: [codexInstall] });
-    getStarted();
+    setUpMyself();
     await waitFor(() => expect(within(card("Claude")).getByText("Signed in")).toBeInTheDocument());
     expect(within(card("Codex")).getByRole("button", { name: "Install Codex" })).toBeInTheDocument();
     // The rest are one line until asked for — and every one is there when they are.
@@ -54,6 +56,35 @@ describe("first-run onboarding", () => {
     fireEvent.click(more);
     for (const k of SELECTABLE_AGENT_KINDS) expect(screen.getAllByText(new RegExp(`^${k === "claude" ? "Claude Code" : k === "codex" ? "Codex" : AGENT_META[k].label}$`)).length).toBeGreaterThan(0);
     expect(within(radio("Cursor").closest("label") as HTMLElement).getByText("Signed out")).toBeInTheDocument();
+  });
+
+  it("says each card's state in words, with the version, place and command one fold under it", async () => {
+    /* Plain words on top, the engineering one level down and never gone. THE mutants: a fold that is
+       open from the start, or one that drops where the command lives or what Realm would run. */
+    const codexFound = { ...codexInstall, installed: true, version: "codex-cli 0.154.0", binPath: "/opt/homebrew/bin/codex", action: "none" as const, command: null };
+    await mountFresh({ agentProbe: [claudeReady, codexSignedOut], cliStatus: [codexFound] });
+    getStarted();
+    const codex = await waitFor(() => { const c = card("Codex"); within(c).getByText("Installed, not signed in"); return c; });
+    expect(codex.querySelector("dl")).toBeNull();
+    const more = within(codex).getByRole("button", { name: "Codex details" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    const details = codex.querySelector("dl")!;
+    expect(within(details).getByText("codex-cli 0.154.0")).toBeInTheDocument();
+    expect(within(details).getByText("/opt/homebrew/bin/codex")).toBeInTheDocument();
+    expect(within(details).getByText("codex login")).toBeInTheDocument();
+    fireEvent.click(more);
+    expect(codex.querySelector("dl")).toBeNull();
+  });
+
+  it("names the install command under a missing agent's fold", async () => {
+    await mountFresh({ cliStatus: [codexInstall] });
+    getStarted();
+    fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Codex details" }));
+    const details = card("Codex").querySelector("dl")!;
+    expect(within(details).getByText("npm install -g @openai/codex")).toBeInTheDocument();
+    expect(within(details).getByText("Not on this Mac")).toBeInTheDocument();
   });
 
   it("opens on Realm's three-plane mark, decorative beside the welcome", async () => {
@@ -74,7 +105,7 @@ describe("first-run onboarding", () => {
     (window as { realm?: unknown }).realm = { platform, capabilities: platformCapabilities(platform) };
     try {
       await mountFresh();
-      getStarted();
+      setUpMyself();
       expect(await within(card("Codex")).findByText(`Codex isn't on this ${machine} yet.`)).toBeInTheDocument();
     } finally { delete (window as { realm?: unknown }).realm; }
   });
@@ -85,7 +116,7 @@ describe("first-run onboarding", () => {
     api.delays["probeAgent"] = 50;
     const store = createAppStore(api); await store.getState().boot();
     const { container } = render(<StoreContext.Provider value={store}><Onboarding /></StoreContext.Provider>);
-    getStarted();
+    setUpMyself();
     expect(within(card("Claude")).getByText("Checking…")).toBeInTheDocument();
     expect(within(card("Codex")).getByText("Checking…")).toBeInTheDocument();
     const step = () => container.querySelector("fieldset.onboarding-step");
@@ -103,7 +134,7 @@ describe("first-run onboarding", () => {
     api.delays["probeAgents"] = 1500; // longer than waitFor's own second, so only the lead probes can answer in it
     const store = createAppStore(api); await store.getState().boot();
     const { container } = render(<StoreContext.Provider value={store}><Onboarding /></StoreContext.Provider>);
-    getStarted();
+    setUpMyself();
     await waitFor(() => expect(within(card("Claude")).getByText("Signed in")).toBeInTheDocument());
     expect(api.calls).toEqual(expect.arrayContaining(["probeAgent:claude", "probeAgent:codex"]));
     expect(store.getState().agentsProbed).toBe(false);
@@ -120,7 +151,7 @@ describe("first-run onboarding", () => {
     /* THE mutants: a sign-in that needs a space first (there is none on a first run), or a card that
        forgets the sign-in once the page is up. */
     const { api, store } = await mountFresh({ agentProbe: [claudeReady, codexSignedOut] });
-    getStarted();
+    setUpMyself();
     const signIn = await within(card("Codex")).findByRole("button", { name: "Sign in with ChatGPT" });
     fireEvent.click(signIn);
     await waitFor(() => expect(api.calls).toContain("agentSignInStart:codex"));
@@ -147,7 +178,7 @@ describe("first-run onboarding", () => {
 
   it("a sign-in that did not finish says so and offers it again; Cancel stops one in flight", async () => {
     const { api, store } = await mountFresh({ agentProbe: [claudeReady, codexSignedOut] });
-    getStarted();
+    setUpMyself();
     fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Sign in with ChatGPT" }));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(api.calls).toContain("agentSignInCancel:si-codex"));
@@ -158,7 +189,7 @@ describe("first-run onboarding", () => {
 
   it("Install runs the install the server offers, and the card shows it running", async () => {
     const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
-    getStarted();
+    setUpMyself();
     fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Install Codex" }));
     await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
     expect(api.calls.some((c) => c.startsWith("runCli:codex:install") || c === "runCli:codex:install")).toBe(true);
@@ -170,7 +201,7 @@ describe("first-run onboarding", () => {
     // THE mutant: an Install button that can only fail with `spawn npm ENOENT`.
     await mountFresh({ cliStatus: [{ ...codexInstall, action: "none", command: null,
       refusal: "Codex installs with npm, which comes with Node.js — and Node.js isn't on this Mac yet." }] });
-    getStarted();
+    setUpMyself();
     expect(await within(card("Codex")).findByText(/Node.js isn't on this Mac yet/)).toBeInTheDocument();
     expect(within(card("Codex")).queryByRole("button", { name: "Install Codex" })).toBeNull();
     expect(within(card("Codex")).getByRole("button", { name: "Get Node.js" })).toBeInTheDocument();
@@ -178,7 +209,7 @@ describe("first-run onboarding", () => {
 
   it("defaults to the first agent that actually works, and persists an explicit pick to ui.lastAgentKind", async () => {
     const { api, store } = await mountFresh();
-    getStarted();
+    setUpMyself();
     await waitFor(() => expect(within(card("Claude")).getByText("Signed in")).toBeInTheDocument());
     expect(radio("Claude")).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: /More agents/i }));
@@ -189,7 +220,7 @@ describe("first-run onboarding", () => {
 
   it("honours a remembered agent from the fold — and opens the fold, so the pick is never hidden", async () => {
     const { store } = await mountFresh({ settings: { [SETTING_LAST_AGENT]: "acp:cursor" } });
-    getStarted();
+    setUpMyself();
     await waitFor(() => expect(store.getState().lastAgentKind).toBe("acp:cursor"));
     expect(radio("Cursor")).toBeChecked();
     expect(screen.getByRole("button", { name: /Fewer agents/ })).toHaveAttribute("aria-expanded", "true");
@@ -284,11 +315,24 @@ describe("first-run onboarding", () => {
     expect(store.getState().spaces[0]!.profileId).toBe(store.getState().profiles[0]!.id);
   });
 
-  it("runs Welcome, Agent, Space, Appearance, Extras and Ready without a permissions step", async () => {
+  it("Get started walks Welcome, Agent, Space and Ready, and lands in the space", async () => {
+    /* THE mutants: the short path still stopping on Appearance and Extras, or a sidebar that lists steps
+       the path never visits. */
     const { store } = await mountFresh();
-    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Welcome", "Agent", "Space", "Appearance", "Extras", "Ready"]);
-    expect(setupStep()).toHaveTextContent("Welcome");
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Welcome", "Agent", "Space", "Ready"]);
     getStarted();
+    expect(setupStep()).toHaveTextContent("Agent");
+    next();
+    expect(setupStep()).toHaveTextContent("Space");
+    next();
+    await waitFor(() => expect(store.getState().onboardingPending).toBe(false));
+  });
+
+  it("Set up myself runs Welcome, Agent, Space, Appearance, Extras and Ready without a permissions step", async () => {
+    const { store } = await mountFresh();
+    expect(setupStep()).toHaveTextContent("Welcome");
+    setUpMyself();
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Welcome", "Agent", "Space", "Appearance", "Extras", "Ready"]);
     for (const step of ["Agent", "Space", "Appearance", "Extras"]) {
       expect(setupStep()).toHaveTextContent(step);
       next();
@@ -407,7 +451,7 @@ describe("first-run onboarding", () => {
 
   it("the session onboarding opens uses the agent just chosen", async () => {
     const { api } = await mountFresh();
-    getStarted();
+    setUpMyself();
     await waitFor(() => expect(screen.getByText("Signed in")).toBeInTheDocument());
     fireEvent.click(radio("Codex"));
     next();

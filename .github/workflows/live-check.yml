@@ -94,6 +94,7 @@ on:
           - modal-over-web-live.mjs
           - notebook-viewer-live.mjs
           - notify-done-live.mjs
+          - onboarding-plain-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
           - open-turn-live.mjs
