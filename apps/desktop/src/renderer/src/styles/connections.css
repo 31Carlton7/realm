@@ -480,7 +480,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-side .sb-row .n { margin-left: auto; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .cx-side .sb-row .dot.needs { width: 6px; height: 6px; margin-right: 4px; border-radius: var(--r-pill); background: var(--orange); }
 .cx-side .sb-row .dot.needs + .n { margin-left: 0; }
-.cx-side .sb-label { display: flex; align-items: flex-end; height: 28px; padding: 0 10px 6px; flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-3); }
+.cx-side .sb-label { display: flex; align-items: flex-end; height: 28px; padding: 0 10px 6px; flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 
 /* In the sidebar's column the column's own inset is the margin (`.sb-page-nav`), and the rows take the
    8px the other pages' rows do, so their icons stand under the column's title. */
@@ -520,7 +520,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .dt-head h1 { margin: 0; font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: var(--t-tracking-title); }
 .dt-head .a { display: flex; align-items: center; gap: 6px; margin-top: 2px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .dt-head .a .dot { width: 6px; height: 6px; border-radius: var(--r-pill); }
-.dt-head .a .when { color: var(--ink-3); }
+.dt-head .a .when { color: var(--ink-2); }
 .dt-head .end { margin-left: auto; display: flex; gap: 8px; }
 .cx-detail .row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; }
 .cx-detail .row .l { flex: 1; min-width: 0; }
