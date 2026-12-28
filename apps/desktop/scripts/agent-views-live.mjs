@@ -994,8 +994,11 @@ async function pictureSet(name, take) {
 
 /** The hostile view and a hostile state, each opened in the tab. */
 async function tabHostile() {
-  const windows = () => main(`require("electron").BrowserWindow.getAllWindows().length`);
-  const before = await windows();
+  // Each window by its page. Realm opens windows of its own after boot (one appeared mid-part in 52328822638),
+  // so what counts is a window on a page that is not Realm's own.
+  const windowPages = () => main(`require("electron").BrowserWindow.getAllWindows().map((w) => { try { return w.webContents.getURL(); } catch { return "?"; } })`);
+  const realmPage = await ev(`location.protocol === "file:" ? "file://" : location.origin`);
+  const before = await windowPages();
   await send("hostile view");
   await until(() => reveal("Probe"), 20_000, "the probe view");
   await clickPage(`(${sectionOf("Probe")}).querySelector('[aria-label="Open in a tab"]')`, "Open the probe in a tab");
@@ -1010,7 +1013,9 @@ async function tabHostile() {
   const got = { http: hits.http.slice(from).map((h) => h.path), tcp: hits.tcp.length - fromTcp, udp: hits.udp.length - fromUdp };
   row("hostile view IN THE TAB: no listener hit", got.http.length === 0 && got.tcp === 0 && got.udp === 0, { ...got, groups: done.groups, violations: done.violations?.length ?? null });
   const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
-  row("hostile view IN THE TAB: nothing opens, main and the page still answer", (await windows()) === before && answered === "yes" && (await main(`1 + 1`)) === 2, { windows: await windows(), before, answered });
+  const after = await windowPages();
+  const opened = after.filter((u) => !u.startsWith(realmPage));
+  row("hostile view IN THE TAB: nothing opens, main and the page still answer", opened.length === 0 && answered === "yes" && (await main(`1 + 1`)) === 2, { before, after, opened, answered });
   await closeTab();
 
   await send("state attack");

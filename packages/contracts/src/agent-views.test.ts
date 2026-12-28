@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
+import { describe, expect, it, vi } from "vitest";
+import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewStateJson, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
 import { isAppViewUrl } from "./mcp-apps";
 
 describe("agent views", () => {
@@ -69,5 +69,23 @@ describe("the preload's part of this file", () => {
   it("imports zod alone: the preload imports this file and may require nothing but electron", () => {
     const source = readFileSync(new URL("./agent-views.ts", import.meta.url), "utf8");
     expect([...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1])).toEqual(["zod"]);
+  });
+});
+
+describe("the size of a state", () => {
+  it("turns a huge state away without writing it out", () => {
+    const stringify = vi.spyOn(JSON, "stringify");
+    // THE MUTANT: write every state out to measure it, and 10 MB is copied twice a second.
+    expect(agentViewStateJson({ own: "x".repeat(10_000_000) })).toBeNull();
+    expect(stringify).not.toHaveBeenCalled();
+    stringify.mockRestore();
+  });
+
+  it("still measures what is near the limit by its JSON", () => {
+    expect(agentViewStateJson({ own: "x".repeat(AGENT_VIEW_STATE_MAX - 20) })).toBe(JSON.stringify({ own: "x".repeat(AGENT_VIEW_STATE_MAX - 20) }));
+    expect(agentViewStateJson({ own: Array.from({ length: AGENT_VIEW_STATE_MAX }, () => 1) })).toBeNull();
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    expect(agentViewStateJson({ own: loop })).toBeNull();
   });
 });

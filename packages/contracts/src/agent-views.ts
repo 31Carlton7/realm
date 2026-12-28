@@ -157,8 +157,25 @@ export const AGENT_VIEW_STATE_MAX = 16_384;
 export const AGENT_VIEWS_PER_SESSION = 200;
 export const AGENT_VIEW_STATE_MESSAGE = "realm-view:state";
 
+/** Whether the characters of `value`'s strings and keys alone pass `max`. Each is in its JSON, so this
+ *  never says yes for a value whose JSON is within it; it stops as soon as it passes, so a state of many
+ *  megabytes is turned away without writing it out. */
+function surelyOver(value: unknown, max: number): boolean {
+  let n = 0;
+  const seen = new Set<object>();
+  const walk = (v: unknown): boolean => {
+    if (typeof v === "string") return (n += v.length) > max;
+    if (!v || typeof v !== "object" || seen.has(v)) return false;
+    seen.add(v);
+    for (const [k, c] of Object.entries(v)) if ((n += k.length) > max || walk(c)) return true;
+    return false;
+  };
+  return walk(value);
+}
+
 /** The JSON a state is stored as, or null when it is not JSON or is over the limit. */
 export function agentViewStateJson(state: unknown): string | null {
+  if (surelyOver(state, AGENT_VIEW_STATE_MAX)) return null;
   let json: string | undefined;
   try { json = JSON.stringify(state); } catch { return null; }
   return json !== undefined && json.length <= AGENT_VIEW_STATE_MAX ? json : null;
