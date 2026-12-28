@@ -142,7 +142,7 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .cc-keys > div { display: flex; flex-direction: column; gap: var(--sp-1); padding: 10px 0; }
 .cc-keys > div + div { border-top: var(--hairline-w) solid var(--line); }
-.cc-keyrow { display: grid; grid-template-columns: 88px 1fr; align-items: baseline; gap: var(--sp-2); }
+.cc-keyrow { display: grid; grid-template-columns: 76px 1fr; align-items: baseline; gap: var(--sp-2); }
 .cc-keyrow code { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink); overflow-wrap: anywhere; user-select: text; cursor: text; }
 .cc-keyrow code { letter-spacing: normal; }
 /* Tabular figures space out the hyphens in names like build-box and e2-standard-4. */

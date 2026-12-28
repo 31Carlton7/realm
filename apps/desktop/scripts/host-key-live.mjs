@@ -191,6 +191,8 @@ async function main() {
   check("it says a changed key can mean a rebuild or something else at the address", /rebuilt or reinstalled, or something else may be answering at its address/.test(shown));
   check("Trust this key is not the default, carries data-no-agent and does not hold focus",
     await evalIn(`(() => { const b = ${button("Trust this key", dialog("Check the new key"))}; return !b.classList.contains("primary") && b.hasAttribute("data-no-agent") && document.activeElement !== b; })()`));
+  const lines = await evalIn(`[...${dialog("Check the new key")}.querySelectorAll(".cc-keyrow code")].map((c) => { const r = document.createRange(); r.selectNodeContents(c); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })`);
+  check("each fingerprint is on one line", lines.length > 0 && lines.every((n) => n === 1), lines);
   await shots("2-shown", dialog("Check the new key"));
 
   for (const type of ["keyDown", "keyUp"]) await app.page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
