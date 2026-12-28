@@ -4,6 +4,7 @@ import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 
+import { zone } from "./app.mjs"
 import { SCENES } from "./scenes.mjs"
 import { SPACES } from "./work.mjs"
 
@@ -78,6 +79,58 @@ async function turned(d) {
   await d.sleep(3000)
   return session.id
 }
+
+/** A file for vim to show in the terminal picture. */
+const SESSION_TS = `import { randomBytes } from "node:crypto";
+import type { Request, Response } from "express";
+import { db } from "../db";
+
+export const TOKEN_TTL = 12 * 60 * 60 * 1000;
+export const REFRESH_TTL = 30 * 24 * 60 * 60 * 1000;
+const COOKIE = "harbor_session";
+
+export interface Session {
+  token: string;
+  userId: string;
+  expiresAt: number;
+}
+
+export function readSessionCookie(req: Request): string | undefined {
+  return req.cookies?.[COOKIE];
+}
+
+export function setSessionCookie(res: Response, token: string) {
+  res.cookie(COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: TOKEN_TTL,
+  });
+}
+
+export const sessions = {
+  async create(userId: string): Promise<Session> {
+    const token = randomBytes(32).toString("base64url");
+    const session = { token, userId, expiresAt: Date.now() + TOKEN_TTL };
+    await db.sessions.insert(session);
+    return session;
+  },
+
+  async rotate(old: string): Promise<Session> {
+    const current = await db.sessions.find(old);
+    if (!current || current.expiresAt < Date.now()) throw new Error("expired");
+    await db.sessions.delete(old);
+    return this.create(current.userId);
+  },
+};
+`
+
+/** Three scheduled tasks in Harbor API: what each asks, when (cron, on this Mac's clock) and on which model. */
+const TASKS = [
+  ["Dependency sweep", "Check for outdated dependencies and open one pull request with the safe updates.", "0 9 * * 1", { agentKind: "claude", model: "claude-sonnet-5-6" }],
+  ["Morning triage", "Read new issues and sort them by area and how urgent they are.", "0 9 * * 1-5", { agentKind: "codex", model: "GPT-6.2 Sol" }],
+  ["Weekly numbers", "Sum up this week's numbers: sign-ups, requests and errors, against last week.", "0 16 * * 5", { agentKind: "claude", model: "claude-opus-5-6" }],
+]
 
 export const DOCS = {
   "keys-list": {
@@ -239,6 +292,60 @@ export const DOCS = {
       const { data } = await d.page.send("Page.captureScreenshot", { format: "png", clip: { x, y, width, height, scale: density / 2 } })
       return Buffer.from(data, "base64")
     },
+  },
+  "terminal-panel": {
+    width: 1320, height: 560,
+    async set(d) {
+      const folder = d.staged.harbor.folder
+      fs.mkdirSync(path.join(folder, "src/auth"), { recursive: true })
+      fs.writeFileSync(path.join(folder, "src/auth/session.ts"), SESSION_TS)
+      const { terminalId, itemId } = await d.api.call("terminals.create", { spaceId: harbor(d), cwd: folder, command: "vim -n -c 'syntax on' -c 'set number' +20 src/auth/session.ts" })
+      await d.open("harbor", guide.title)
+      await d.beside(d.session("harbor", guide.title).id, itemId)
+      await d.sleep(4000)
+      // vim drew for the size it started at: have it draw again for the pane's.
+      await d.api.call("terminals.write", { terminalId, data: ":redraw!\r" })
+      await d.sleep(1500)
+    },
+    clip: (d) => box(d, `document.querySelector(".panehost .panel[data-tabbed]")`),
+    async after(d) {
+      for (const { terminalId, running } of await d.api.call("terminals.list")) if (running) await d.api.call("terminals.close", { terminalId })
+    },
+  },
+  schedules: {
+    width: 1240, height: 820,
+    async set(d) {
+      // The window tells the time in a zone where it is mid-morning, and a task's clock is this Mac's: here they agree.
+      await d.page.send("Emulation.setTimezoneOverride", { timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone })
+      fs.rmSync(path.join(d.staged.harbor.folder, "src/auth"), { recursive: true, force: true })
+      execFileSync("git", ["checkout", "--", "src/server.ts"], { cwd: d.staged.harbor.folder })
+      const listed = await d.api.call("schedules.list", { spaceId: harbor(d) })
+      for (const { id, title } of Array.isArray(listed) ? listed : listed.schedules) if (TASKS.some(([name]) => name === title)) await d.api.call("schedules.delete", { id })
+      let weekly
+      for (const [title, goal, cron, constraints] of TASKS) {
+        const made = await d.api.call("schedules.create", { spaceId: harbor(d), title, goal, cron, constraints, permissionMode: "default" })
+        if (title === "Weekly numbers") weekly = made
+      }
+      await d.api.call("schedules.runNow", { id: weekly.id })
+      await d.sleep(8000)
+      await d.fresh()
+      await d.app(`app.openDestinationPage("schedules-page")`)
+      await d.sleep(2500)
+      // The task in the page's own list, not a session of the same name in the space's sidebar.
+      await d.page.eval(`[...document.querySelectorAll("body *")].find((e) => !e.childElementCount && e.offsetParent && e.textContent.trim() === "Weekly numbers" && !e.closest(".sb-row, .panel-bar")).click()`)
+      await d.sleep(2500)
+      // The run from its start: this page's transcript is not in the pane host `read` looks in.
+      await d.page.eval(`[...document.querySelectorAll(".transcript")].filter((e) => e.offsetParent).forEach((e) => (e.scrollTop = 0))`)
+      await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: d.width - 5, y: d.height - 5 })
+      await d.sleep(800)
+    },
+    async clip(d) {
+      // The page: its list and the pane beside it, without the rail.
+      const [, , rail] = await edges(d, `document.querySelector(".app-rail")`)
+      const [, t] = await edges(d, `document.querySelector(".panehost")`)
+      return sides(d, [rail, t, d.width, d.height])
+    },
+    after: (d) => d.page.send("Emulation.setTimezoneOverride", { timezoneId: `Etc/GMT${zone() > 0 ? "-" : "+"}${Math.abs(zone())}` }),
   },
   models: {
     width: 1120, height: 1100,

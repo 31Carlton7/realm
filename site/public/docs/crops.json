@@ -35,8 +35,8 @@
     "radius": 12
   },
   "terminal-panel": {
-    "width": 553,
-    "height": 456,
+    "width": 511,
+    "height": 560,
     "radius": 12
   },
   "scripts": {
@@ -72,6 +72,11 @@
   "track": {
     "width": 370,
     "height": 149,
+    "radius": 12
+  },
+  "schedules": {
+    "width": 1188,
+    "height": 820,
     "radius": 12
   }
 }

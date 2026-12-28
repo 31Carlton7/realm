@@ -8,7 +8,7 @@ export default page({
   body: [
     figure(
       { crop: "terminal-panel" },
-      "A terminal tab in the side panel, titled vim · dashboard, showing vim with a TypeScript file open at lines 62 to 80.",
+      "A terminal tab in the side panel, titled vim · harbor-api, showing vim with a TypeScript file open at lines 4 to 25.",
       "vim, running in a terminal tab in the side panel.",
     ),
 
