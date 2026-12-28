@@ -11,11 +11,17 @@
  *      a row's × closes its tab with the list left up, Escape puts it away. A page's tab is muted from
  *      birth under quiet mode, so its row wears the muted mark (an audible page needs sound, which
  *      quiet mode's --mute-audio refuses; audio-indicators-live.mjs proves the strip's speaker).
+ *      Then the list by keyboard, on the Documents row: Tab reaches the lit row's ×, Return on it and
+ *      Delete on a row each close one tab, and once closing has taken Show all tabs away the keyboard
+ *      is on the tab showing. Return held on a × closes one tab, or only asks where the × asks. And on
+ *      both strips, one scrolled by hand stays there as a tab closes.
  *   3. The blue ring: which of a click, a right-click menu closed by the mouse or by Escape (on both
  *      strips), a pick from the list, and Tab leave a tab's label at :focus-visible.
  *   4. The two strips shot at each count and width in dark and light, and a clip in each face of the
  *      Documents row filling until Show all tabs comes in, the list opened, a file closed from it and
  *      another picked (LIVE_OUT/clips).
+ *
+ * LIVE_PARTS=keys fills the strips once and runs only the list by keyboard and the blue ring.
  *
  * On a build without the even split (main, for the "before" shots) the rows are printed and do not
  * fail the run. Quiet window, scratch REALM_HOME and HOME, the scripted agent, free ports.
@@ -39,6 +45,7 @@ const SHOTS = process.env.LIVE_SHOT_DIR ?? path.join(OUT, "shots");
 const WIDE = { width: 1600, height: 900 }, NARROW = { width: 1040, height: 900 };
 const SIDE = `[...document.querySelectorAll('.panehost .panel[data-tabbed]')].find((p) => p.getBoundingClientRect().width > 0)`;
 const PANE = `[...document.querySelectorAll('.documents-pane')].find((p) => p.getBoundingClientRect().width > 0)`;
+const KEYS_ONLY = process.env.LIVE_PARTS === "keys";
 let TAG = "after";
 let passed = 0, total = 0;
 
@@ -149,7 +156,7 @@ try {
     await ev(`(() => { const p = [...document.querySelectorAll('.panehost .panel')].find((x) => !x.hasAttribute('data-tabbed') && x.getBoundingClientRect().width > 0);
       p?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.activeElement?.blur(); return true; })()`);
     await sleep(150);
-    for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, modifiers: 12, key: "B", code: "KeyB", windowsVirtualKeyCode: 66 });
+    for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, modifiers: process.platform === "darwin" ? 12 : 10, key: "B", code: "KeyB", windowsVirtualKeyCode: 66 });
     await until(() => ev(`(${SIDE}?.querySelectorAll('.pane-tab').length ?? 0) > ${before}`), 10_000, "a new tab");
     if (url) {
       await until(() => ev(`document.activeElement?.getAttribute('aria-label') === 'Address'`), 5_000, "the address field");
@@ -249,7 +256,7 @@ try {
   };
 
   // 1. Counts and widths. The side panel holds Documents and pages; the row holds files.
-  const COUNTS = [1, 2, 4, 8, 20];
+  const COUNTS = KEYS_ONLY ? [20] : [1, 2, 4, 8, 20];
   let pages = 1, files = 0;
   for (const n of COUNTS) {
     while (files < n) await openFile(FILES[files++]);
@@ -257,6 +264,7 @@ try {
     while (pages < n) { await newTab(pages === 1 ? SITE : null); pages++; }
     await showDocs();
     await sleep(500);
+    if (KEYS_ONLY) break;
     for (const [label, s] of [["wide", WIDE], ["narrow", NARROW]]) {
       await size(s);
       await sleep(600);
@@ -293,7 +301,7 @@ try {
       sound: o.querySelector('.tabs-list-sound')?.getAttribute('aria-label') ?? null })); })()`);
   const openList = (which) => ev(`(() => { const b = ${STRIPS[which].host}?.querySelector('.tabs-show-all'); if (!b) return false; if (b.getAttribute('aria-expanded') !== 'true') b.click(); return true; })()`);
   const key = async (k, code, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }); };
-  for (const which of ["pane", "docs"]) {
+  for (const which of KEYS_ONLY ? [] : ["pane", "docs"]) {
     await showDocs();
     // The button follows the row's own measure, a frame after the pane is back in front.
     await until(() => ev(`!!${STRIPS[which].host}?.querySelector('.tabs-show-all')`), 3000, "Show all tabs").catch(() => null);
@@ -334,6 +342,104 @@ try {
     await sleep(300);
     check(`${which}: Escape puts the list away`, !(await list()));
   }
+
+  /** A strip scrolled to its start by hand while its last tab shows, then another tab closed. */
+  const closeBehind = async (which) => {
+    const st = STRIPS[which], tabs = `[...${st.host}.querySelectorAll('${st.scroller} > ${st.tab}')]`;
+    await ev(`(() => { ${tabs}.at(-1).querySelector('${st.tab}-label').click(); return true; })()`);
+    await sleep(700);
+    const before = await ev(`(() => { const sc = ${st.host}.querySelector('${st.scroller}'); const at = sc.scrollLeft; sc.scrollLeft = 0; return { at, n: ${tabs}.length }; })()`);
+    await sleep(500);
+    await ev(`(() => { ${tabs}[2].querySelector('${st.tab}-close').click(); return true; })()`);
+    await sleep(200);
+    await ev(`(() => { ${st.host}.querySelector('.pane-tab-confirm')?.click(); return true; })()`);
+    await until(() => ev(`${tabs}.length === ${before.n - 1}`), 5000, `${which}: a tab closed behind the one showing`);
+    await sleep(700);
+    const left = await ev(`${st.host}.querySelector('${st.scroller}').scrollLeft`);
+    check(`${which}: a strip scrolled by hand stays there as another tab closes`, before.at > 0 && left === 0, { shownAt: before.at, left });
+  };
+  await closeBehind("pane");
+  await showDocs();
+  await sleep(400);
+  await closeBehind("docs");
+
+  // The list by keyboard. Return needs its character, or no button takes it as a press.
+  const press = async (k, vk, text) => {
+    await page.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key: k, code: k, windowsVirtualKeyCode: vk, text });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: vk });
+    await sleep(250);
+  };
+  const holdReturn = async () => {
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    for (const autoRepeat of [false, true, true, true]) {
+      await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...enter, text: "\r", autoRepeat });
+      await sleep(100);
+    }
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...enter });
+    await sleep(500);
+  };
+  const button = `${PANE}.querySelector('.tabs-show-all')`;
+  const keyboard = () => ev(`(() => { const a = document.activeElement, row = a?.closest('.tabs-list-row');
+    return { on: a?.className?.toString?.() || a?.nodeName, label: a?.getAttribute('aria-label') ?? a?.title ?? null, inLitRow: !!row?.hasAttribute('data-active'), visible: !!a?.matches(':focus-visible') }; })()`);
+  const openByKey = async () => {
+    await ev(`(${button}.focus(), true)`);
+    await press("Enter", 13, "\r");
+    await until(list, 3000, "the list by keyboard");
+    await sleep(200);
+  };
+  check("Show all tabs says it opens a dialog", (await ev(`${button}.getAttribute('aria-haspopup')`)) === "dialog");
+  for (const face of ["dark", "light"]) {
+    await theme(face);
+    await openByKey();
+    await press("Tab", 9);
+    const at = await keyboard();
+    check(`${face}: Tab from the list reaches the lit row's ×`, at.on === "tabs-list-close" && at.inLitRow && at.visible, at);
+    const box = await ev(`(() => { const l = document.querySelector('.tabs-list').getBoundingClientRect(); return { x: l.left - 8, y: l.top - 40, width: l.width + 16, height: l.height + 48 }; })()`);
+    await app.screenshot(path.join(SHOTS, `${TAG}-list-keyboard-${face}.png`), box);
+    await press("Escape", 27);
+  }
+  await theme("dark");
+  await openByKey();
+  let count = (await list()).length;
+  await press("Tab", 9);
+  await press("Enter", 13, "\r");
+  await sleep(300);
+  const pressed = await list();
+  check("Return on a row's × closes its tab, with the list up and the keyboard in it", pressed?.length === count - 1 && (await keyboard()).label === "Tabs", { was: count, now: pressed?.length, keyboard: await keyboard() });
+  if (!pressed) await openByKey();
+  count = (await list()).length;
+  await press("Delete", 46);
+  await sleep(300);
+  check("Delete closes the lit row", (await list())?.length === count - 1, { was: count, now: (await list())?.length });
+  count = (await list()).length;
+  await press("Tab", 9);
+  await holdReturn();
+  check("Return held on a row's × closes that tab alone, with the list left up", (await list())?.length === count - 1, { was: count, now: (await list())?.length });
+  if (await list()) await press("Escape", 27);
+  await openList("pane");
+  await until(list, 3000, "the side panel's list");
+  await sleep(300);
+  await press("End", 35);
+  await press("Tab", 9);
+  count = (await list()).length;
+  await holdReturn();
+  const held = await keyboard();
+  check("Return held on a × that asks leaves it asking, with its tab still there", (await list())?.length === count && held.on.includes("tabs-list-confirm"), { was: count, now: (await list())?.length, keyboard: held });
+  if (await list()) await press("Escape", 27);
+  await openByKey();
+  const runsOver = () => ev(`(() => { const sc = ${PANE}.querySelector('.documents-tabs-scroll'); return sc.scrollWidth - sc.clientWidth > 1; })()`);
+  for (let i = 0; i < 20 && (await runsOver()); i++) {
+    await ev(`(() => { [...document.querySelectorAll('.tabs-list-row:not([aria-selected=true]) .tabs-list-close')].at(-1).click(); return true; })()`);
+    await sleep(300);
+  }
+  check("the list stays up while closing makes the strip fit", !!(await list()) && !(await runsOver()), { left: (await list())?.length });
+  await press("Escape", 27);
+  await sleep(300);
+  const landed = await ev(`(() => { const a = document.activeElement; return { on: a?.className?.toString?.() || a?.nodeName, title: a?.title ?? null, showing: !!a?.closest('.documents-tab')?.hasAttribute('data-active'), button: !!${button} }; })()`);
+  check("with Show all tabs gone, the keyboard is on the tab showing", landed.showing && !landed.button, landed);
+  // The tab in focus lends its title to its tooltip, and openFile finds a file by that title.
+  await ev(`(document.activeElement.blur(), true)`);
+  for (const f of FILES.slice(0, 12)) await openFile(f);
 
   // 3. The blue ring. Real input through CDP, so the browser's own focus-visible heuristics run.
   await size(WIDE);
@@ -405,7 +511,7 @@ try {
 
   // 4. The clips: the Documents row filling one file at a time until Show all tabs comes in, the list
   // opened, a file closed from it and another picked. A runner without ffmpeg gets it from Homebrew.
-  if (TAG === "after") {
+  if (TAG === "after" && !KEYS_ONLY) {
     if (spawnSync("ffmpeg", ["-version"]).status !== 0) {
       const got = spawnSync("brew", ["install", "ffmpeg"], { stdio: "inherit", env: { ...process.env, HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_INSTALL_CLEANUP: "1" } });
       console.log("BREW ffmpeg", got.status);
