@@ -41,7 +41,9 @@ static void countScrolls(NSString *name) {
   IMP inherited = method_getImplementation(m);
   originals[name] = [NSValue valueWithPointer:inherited];
   IMP mine = imp_implementationWithBlock(^(id self, NSEvent *e) {
-    NSString *key = [NSString stringWithFormat:@"%@<-%@", name, NSStringFromClass([self class])];
+    // "current": the event is NSApp.currentEvent, which is what BridgedContentView's hitTest reads to
+    // hand a scroll over a drag region to itself rather than to nothing.
+    NSString *key = [NSString stringWithFormat:@"%@<-%@%@", name, NSStringFromClass([self class]), NSApp.currentEvent == e ? @" current" : @""];
     received[key] = @(received[key].intValue + 1);
     ((void (*)(id, SEL, NSEvent *))inherited)(self, sel, e);
   });
@@ -70,8 +72,8 @@ static NSString *chain(NSView *v) {
 // post(handle, x, y, dy, phase, momentum, via, lines): (x, y) in CSS px from the content view's top left;
 // dy in px (or in lines when `lines` is 1, as a mouse's wheel sends), negative scrolls the content up as a
 // finger moving up does. phase/momentum are CGScrollPhase / CGMomentumScrollPhase values, 0 for neither.
-// via: 1 [NSApp postEvent:atStart:], which AppKit's run loop then dispatches with the event current, as a
-// real one is; 0 [NSApp sendEvent:] at once, with whatever event the loop last took still current.
+// via: 0 [NSApp sendEvent:], what the run loop calls with each event it takes; 1 [NSApp postEvent:atStart:];
+// 2 [NSWindow sendEvent:], skipping NSApp; 3 CGEventPostToPid to this process, through the window server.
 static napi_value Post(napi_env env, napi_callback_info info) {
   size_t argc = 8;
   napi_value argv[8];
@@ -113,13 +115,13 @@ static napi_value Post(napi_env env, napi_callback_info info) {
   NSView *frame = win.contentView.superview;
   NSString *hit = @"";
   NSString *how = @"none";
-  if (ev.window == win) {
-    if (via == 1) { [NSApp postEvent:ev atStart:NO]; how = @"postEvent"; }
-    else { [NSApp sendEvent:ev]; how = @"NSApp.sendEvent"; }
-  } else {
-    [win sendEvent:ev];
-    how = @"NSWindow.sendEvent";
-  }
+  if (via == 1) { [NSApp postEvent:ev atStart:YES]; how = @"postEvent"; }
+  else if (via == 2) { [win sendEvent:ev]; how = @"NSWindow.sendEvent"; }
+  else if (via == 3) {
+    CGEventRef again = [[NSEvent eventWithCGEvent:ev.CGEvent] CGEvent];
+    CGEventPostToPid(getpid(), again);
+    how = CGPreflightPostEventAccess() ? @"CGEventPostToPid" : @"CGEventPostToPid(no access)";
+  } else { [NSApp sendEvent:ev]; how = @"NSApp.sendEvent"; }
   hit = chain([frame hitTest:inWin]);
   NSDictionary *out = @{
     @"how" : how, @"bound" : bound, @"windowNumber" : @(ev.windowNumber), @"eventWindow" : @(ev.window == win), @"inWin" : @[ @(inWin.x), @(inWin.y) ], @"evInWin" : @[ @(ev.locationInWindow.x), @(ev.locationInWindow.y) ],
