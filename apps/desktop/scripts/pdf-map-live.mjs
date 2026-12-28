@@ -9,7 +9,8 @@
  *      that hold the word, at the word's height
  *   2. a 600-page file merges into bands; a press near the foot goes near the end
  *   3. a one-page file draws no map; a narrow pane draws none
- *   4. pictures in Dark, Light, One (both faces) and Rosé Pine (both faces)
+ *   4. cropped pictures in Realm's dark (the first window is still in the first-run shell, which keeps
+ *      Realm's own palette, so other themes are taken in 5 after a reload)
  *   5. whole-window pictures in an owner-like look, set as a user sets it (settings, then a reload):
  *      One by day, Atomize by night (the seed frame-edge-live.mjs carries), Sky Canyon, the pane at 0
  *
@@ -418,16 +419,6 @@ async function checks() {
     const rings = await evalIn(c, `(() => { const a = document.activeElement; return { active: a?.className ?? null, ring: [...document.querySelectorAll('.pdf-map, .pdf-view')].filter((e) => e.matches(':focus-visible')).map((e) => e.className) }; })()`);
     check("a mouse press on the map leaves it the keyboard and draws no focus ring", rings.active === "pdf-map" && rings.ring.length === 0, rings);
 
-    // Themes, with find up.
-    const grounds = new Set();
-    for (const [mode, name, label] of [["light", "realm", "light"], ["dark", "one", "one-dark"], ["light", "one", "one-light"], ["dark", "rosepine", "rosepine-dark"], ["light", "rosepine", "rosepine-dawn"], ["dark", "realm", "dark"]]) {
-      const worn = await theme(c, mode, name);
-      grounds.add(await evalIn(c, `getComputedStyle(document.querySelector('.pdf-body')).backgroundColor + " " + getComputedStyle(document.querySelector('.pdf-map-pages')).fill`));
-      const b = (await mapState(c)).box;
-      await shot(c, `map-${label}`, { x: b.x - 760, y: b.y - 52, width: 800, height: b.h + 52 });
-      console.log("THEME", label, worn);
-    }
-    check("each of the six faces paints the map differently", grounds.size === 6, [...grounds]);
     await evalIn(c, `(() => { const f = document.querySelector('.pdf-find-field'); f?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
 
     // 2. Six hundred pages merge.
