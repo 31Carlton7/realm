@@ -20,6 +20,14 @@ struct SoftEdgesTests {
         #expect(stops.last?.location == 1 && stops.last?.opacity == 0)
     }
 
+    /// Under new chat the foot's fade rises past the button by v4's 40 points, and is gone at its top.
+    @Test func theFadeUnderNewChatRisesPastIt() {
+        #expect(EdgeFade.depth(bar: 88, floating: MainTabs.bottomInset) == 88 + MainTabs.bottomInset + 40)
+        #expect(EdgeFade.depth(bar: 0, floating: MainTabs.bottomInset) == 0)
+        #expect(EdgeFade.floatingStops.first?.opacity == 0.85)
+        #expect(EdgeFade.floatingStops.last?.location == 1 && EdgeFade.floatingStops.last?.opacity == 0)
+    }
+
     /// Under a session's bar, nothing past its edge and a short feather is dimmed, whichever way the
     /// keyboard is; at the foot, nothing above the composer's card is, so the chips and the transcript
     /// over them stay crisp.

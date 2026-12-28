@@ -202,6 +202,7 @@ enum Marks {
         "list",
         "machine",
         "merged",
+        "mic",
         "minus",
         "moon",
         "more",

@@ -94,6 +94,7 @@ export const APP_ICONS = [
   "list",
   "machine",
   "merged",
+  "mic",
   "minus",
   "moon",
   "more",

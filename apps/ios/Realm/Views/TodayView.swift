@@ -38,8 +38,9 @@ struct TodayView: View {
         .listSectionSpacing(Spacing.twentyFour)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
-        // The foot only: a fade at the top lay over the large title the bar draws above the list.
-        .softEdges(.bottom, ground: Ground.transcript)
+        // The foot only: a fade at the top lay over the large title the bar draws above the list. It
+        // rises over new chat too, so the row passing under the button fades, as v4 draws it.
+        .softEdges(.bottom, ground: Ground.transcript, floating: MainTabs.bottomInset)
         .task(id: sections.needsYou.map(\.id)) {
             await model.peekRequests(sections.needsYou.map(\.id))
         }
@@ -61,7 +62,9 @@ struct TodayView: View {
     }
 
     private func workingRow(_ row: SessionRow, home: Home) -> some View {
-        TodayRow(row: row, space: home.space(of: row), detail: row.spaceName, trailing: .working) { EmptyView() }
+        let progress = TodaySections.progress(row, todos: model.store.transcript(row.id).todos)
+        return TodayRow(row: row, space: home.space(of: row), detail: [row.spaceName, progress].compactMap { $0 }.joined(separator: " · "),
+                        trailing: .working) { EmptyView() }
     }
 
     private func readyRow(_ row: SessionRow, home: Home) -> some View {
@@ -141,6 +144,15 @@ struct TodaySections {
             }
         }
     }
+
+    /// How far a working row has got, from what the Mac has sent: its to-do list ("31 of 48 done"), else
+    /// the computer it runs on where that is not the Mac. Nil when it has sent neither.
+    static func progress(_ row: SessionRow, todos: [TodoItem]) -> String? {
+        if !todos.isEmpty {
+            return "\(todos.filter { $0.status == .completed }.count) of \(todos.count) done"
+        }
+        return row.elsewhere.map { "on \($0.name)" }
+    }
 }
 
 /// "Needs your OK 2": the name in semibold, its count beside it in the secondary ink.
@@ -165,14 +177,15 @@ private struct AskField: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Spacing.twelve) {
+            HStack(spacing: Spacing.eight) {
                 Text("What can I help with?")
                     .typeScale(.body)
                     .foregroundStyle(Theme.tertiary)
                 Spacer(minLength: 0)
-                Hugeicon("sparkles", .body).foregroundStyle(Theme.secondary)
+                Hugeicon("mic", size: 24).foregroundStyle(Theme.secondary)
             }
-            .padding(.horizontal, Spacing.sixteen)
+            .padding(.leading, Spacing.sixteen)
+            .padding(.trailing, Spacing.twelve)
             .frame(minHeight: 48)
             .background(Theme.raised, in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.separatorStrong, lineWidth: 0.5))
@@ -260,12 +273,24 @@ private struct TodayRow<Answers: View>: View {
                 .accessibilityLabel("Working")
         case .time(let date):
             HStack(spacing: Spacing.eight) {
-                Text(date, format: .dateTime.hour().minute())
+                Text(TodayTrailing.when(date, now: .now, calendar: .current))
                     .typeScale(.subheadline)
+                    .monospacedDigit()
                     .foregroundStyle(Theme.secondary)
                 Hugeicon("chevronRight", .footnote).foregroundStyle(Theme.tertiary)
             }
         }
+    }
+}
+
+extension TodayTrailing {
+    /// When a ready row finished: the time today, "Yesterday", then the date.
+    static func when(_ date: Date, now: Date, calendar: Calendar) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(.dateTime.hour().minute()) }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return "Yesterday"
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day())
     }
 }
 

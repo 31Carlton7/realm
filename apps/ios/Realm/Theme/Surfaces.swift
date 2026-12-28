@@ -158,9 +158,11 @@ extension View {
     /// fades into the ground toward the screen's edge, so the bar's words stay legible with no band of
     /// glass or material behind them and no line where the content stops. Applied to the scroll view,
     /// inside any `safeAreaBar`, so the fade covers the bars' whole height. An edge left out shows
-    /// neither: a foot whose bar is a card takes `softFoot` on the card instead.
-    func softEdges(_ edges: Edge.Set = [.top, .bottom], ground: Color) -> some View {
-        modifier(SoftEdges(edges: edges, ground: ground))
+    /// neither: a foot whose bar is a card takes `softFoot` on the card instead. `floating` is how far a
+    /// button floating over the bottom bar stands above it: the foot's fade rises past that and softens,
+    /// so a row passing under the button fades too.
+    func softEdges(_ edges: Edge.Set = [.top, .bottom], ground: Color, floating: CGFloat = 0) -> some View {
+        modifier(SoftEdges(edges: edges, ground: ground, floating: floating))
     }
 
     /// The foot of a screen whose bottom bar is a card over the content, the composer or a request in
@@ -195,6 +197,7 @@ extension View {
 private struct SoftEdges: ViewModifier {
     let edges: Edge.Set
     let ground: Color
+    let floating: CGFloat
     @State private var bars = EdgeInsets()
 
     func body(content: Content) -> some View {
@@ -209,7 +212,8 @@ private struct SoftEdges: ViewModifier {
                     }
                     Spacer(minLength: 0)
                     if edges.contains(.bottom) {
-                        EdgeFade(edge: .bottom, ground: ground).frame(height: EdgeFade.depth(bar: bars.bottom))
+                        EdgeFade(edge: .bottom, ground: ground, floating: floating > 0)
+                            .frame(height: floating > 0 ? EdgeFade.depth(bar: bars.bottom, floating: floating) : EdgeFade.depth(bar: bars.bottom))
                     }
                 }
                 .ignoresSafeArea()
@@ -225,6 +229,8 @@ private struct SoftEdges: ViewModifier {
 struct EdgeFade: View {
     let edge: VerticalEdge
     let ground: Color
+    /// Under a button floating over the bar: taller and gentler.
+    var floating = false
 
     /// How far past a bar the fade runs out. Any further and it dims the line that has just cleared
     /// the bar.
@@ -235,6 +241,18 @@ struct EdgeFade: View {
         bar > 0 ? bar + feather : 0
     }
 
+    /// How far past a floating button its fade runs out, as v4 draws it: 40 over the button's top.
+    static let floatingFeather: CGFloat = 40
+
+    /// The fade's height over a bar `bar` points deep with a button standing `floating` points above it.
+    static func depth(bar: CGFloat, floating: CGFloat) -> CGFloat {
+        bar > 0 ? bar + floating + floatingFeather : 0
+    }
+
+    /// The stops of the fade under a floating button, from v4's: 85% at the screen's edge, 60% a fifth
+    /// of the way up, 35% halfway, and nothing at the top.
+    static let floatingStops: [(opacity: Double, location: CGFloat)] = [(0.85, 0), (0.6, 0.22), (0.35, 0.5), (0, 1)]
+
     /// Each stop's opacity and where it falls, from the screen's edge (0) to the fade's end (1), in a
     /// fade `height` points tall.
     static func stops(height: CGFloat) -> [(opacity: Double, location: CGFloat)] {
@@ -244,7 +262,7 @@ struct EdgeFade: View {
 
     var body: some View {
         GeometryReader { proxy in
-            LinearGradient(stops: Self.stops(height: proxy.size.height).map {
+            LinearGradient(stops: (floating ? Self.floatingStops : Self.stops(height: proxy.size.height)).map {
                 .init(color: ground.opacity($0.opacity), location: $0.location)
             }, startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
         }

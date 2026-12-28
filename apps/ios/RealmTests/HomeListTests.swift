@@ -121,6 +121,7 @@ struct ProfileChoiceTests {
         // Nothing to switch, or not known yet: what Home was called before profiles.
         #expect(ProfileChoice.all.title(in: Staged.olderHome) == "Sessions")
         #expect(ProfileChoice.profile("work").title(in: nil) == "Sessions")
+        #expect(ProfileChoice.profile("work").title(in: nil, plain: "Home") == "Home")
         #expect(ProfileChoice.profile("work").title(in: Staged.with(profiles: .some([Staged.profiles[0]]))) == "Sessions")
     }
 

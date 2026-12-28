@@ -438,6 +438,12 @@ struct MacLine: View {
         }
         return words
     }
+
+    /// Today's line under its title: "Your Mac is on" while it is, else the Mac's name and where it is.
+    @MainActor
+    static func todayWords(model: AppModel) -> String {
+        model.shownLinkStatus.isConnected ? "Your Mac is on" : words(model: model, compact: false)
+    }
 }
 
 extension SessionRow {
