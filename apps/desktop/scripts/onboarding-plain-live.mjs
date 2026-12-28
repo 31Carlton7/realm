@@ -48,7 +48,8 @@ const pendingCodex = stub("pending-codex", `case "$1 $2" in
   "login status") if [ -f "$M" ]; then echo "Logged in using ChatGPT"; else echo "Not logged in"; exit 1; fi;;
   "login ") echo "Starting local login server on http://localhost:1455."; echo "If your browser did not open, navigate to this URL to authenticate:"; echo ""
     echo "https://auth.openai.com/oauth/authorize?response_type=code&client_id=stub-live&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&state=live"
-    for i in $(seq 1 600); do [ -f "${stubs}/login-go" ] && break; sleep 0.1; done; touch "$M"; echo "Successfully logged in"; exit 0;;
+    for i in $(seq 1 600); do [ -f "${stubs}/login-go" ] && break; sleep 0.1; done; touch "$M"
+    echo '{"tokens":{"id_token":"eyJhbGciOiJub25lIn0.eyJlbWFpbCI6InJpbGV5QGV4YW1wbGUuY29tIiwiaHR0cHM6Ly9hcGkub3BlbmFpLmNvbS9hdXRoIjp7ImNoYXRncHRfcGxhbl90eXBlIjoicGx1cyJ9fQ.stub"}}' > "$CODEX_HOME/auth.json"; echo "Successfully logged in"; exit 0;;
   *) echo "stub codex: $*"; exit 1;;
 esac`);
 fs.mkdirSync(path.join(stubs, "bin"));
@@ -110,7 +111,12 @@ try {
   row("Get started lists only the steps it walks", js(steps) === js(["Welcome", "Agent", "Space", "Ready"]), steps);
   const ways = await ev(`[...document.querySelectorAll('.ob-controls button')].map((b) => b.textContent.trim())`);
   row("Welcome offers Set up myself beside Get started", ways.includes("Set up myself") && ways.some((w) => w.startsWith("Get started")), ways);
-  for (const look of LOOKS) { await setLook(look); await shoot(`welcome-${look.name}`); }
+  for (const look of LOOKS) {
+    await setLook(look);
+    const page = await ev(`[document.documentElement.style.getPropertyValue("--page"), getComputedStyle(document.querySelector(".onboarding-shell")).getPropertyValue("--page")]`);
+    row(`setup draws in the chosen theme (${look.name})`, !!page[0] && page[0].trim() === page[1].trim(), page);
+    await shoot(`welcome-${look.name}`);
+  }
 
   await advanceSetup(page, "welcome");
   await waitForSetup(page, "agent");
@@ -127,6 +133,8 @@ try {
   await ev(`(${card("Codex")}).querySelector('.agent-card-more').click()`);
   const log = await until(() => ev(`(() => { const t = (${card("Codex")}).querySelector('.cli-job-output')?.textContent ?? ""; return t.includes("deprecated") ? t : null; })()`), 30_000, "npm's first line in the fold").catch(() => null);
   row("Install runs, and what npm prints is in the fold as it arrives", !!log && (await cardText("Codex")).includes("Installing Codex"), { log, ran: fs.existsSync(path.join(stubs, "npm-ran")) });
+  const tail = await ev(`(${card("Codex")}).querySelector('.agent-card-tail')?.textContent ?? null`);
+  row("with the log open, its line is not repeated above it", tail === null, tail);
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-installing-${look.name}`); }
   fs.writeFileSync(go, "");
 
@@ -144,12 +152,20 @@ try {
   fs.writeFileSync(path.join(stubs, "login-go"), "");
   const signedIn = await until(async () => { const t = await cardText("Codex"); return t?.includes("Signed in") ? t : null; }, 30_000, "Codex signed in").catch(() => null);
   row("when the login finishes, Codex's card says Signed in", !!signedIn, signedIn ?? await cardText("Codex"));
+  const named = await until(async () => { const t = await cardText("Codex"); return t?.includes("Signed in as riley@example.com") ? t : null; }, 8_000, "Codex's account").catch(() => null);
+  row("Codex names its account right after the sign-in, not after the old answer expires", !!named, named ?? await cardText("Codex"));
   await ev(`(() => { const c = ${card("Codex")}; const m = c.querySelector('.agent-card-more'); if (m.getAttribute('aria-expanded') === 'true') m.click(); return true; })()`);
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-signed-in-${look.name}`); }
 
   await advanceSetup(page, "agent");
   await waitForSetup(page, "space");
+  const plain = await ev(`({ swatches: !!document.querySelector('.ob-swatches'), fold: document.querySelector('.more-looks')?.getAttribute('aria-expanded') ?? null, hint: document.querySelector('.space-fields .ob-hint')?.textContent ?? null })`);
+  row("Get started's space is a folder and a name, icon and colour one fold down", !plain.swatches && plain.fold === "false" && !!plain.hint, plain);
   for (const look of LOOKS) { await setLook(look); await shoot(`space-${look.name}`); }
+  await ev(`document.querySelector('.more-looks').click()`);
+  const open = await until(() => ev(`!!document.querySelector('.ob-swatches') && !!document.querySelector('.identity button')`), 5_000, "icon and colour").catch(() => false);
+  row("the fold opens onto the icon and colour pickers", open === true, open);
+  for (const look of LOOKS) { await setLook(look); await shoot(`space-looks-${look.name}`); }
   await advanceSetup(page, "space");
   const landed = await until(() => ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer").catch(() => false);
   row("Get started goes from Space straight into the new space", landed === true, landed);

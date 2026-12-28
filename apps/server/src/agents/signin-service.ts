@@ -52,6 +52,9 @@ export type AgentSignInDeps = {
   /** `SessionService.probeAgent` — a fresh probe of the one agent whose login just exited, which
    *  also puts its answer in the cache every other probe caller rides. */
   probe: (kind: AgentKind) => Promise<ProbeResult | undefined>;
+  /** A login finished and took: what was remembered about who is signed in to it is out of date.
+   *  Called before `done` is broadcast, so whatever that answer prompts reads the new account. */
+  onDone?: (kind: AgentKind, accountId: string | null) => void;
   /** What to spawn for `kind`'s login, or null when it is not on this Mac. `loginCommand` unless a
    *  suite hands in a fake login program — which is the only way a suite may run one. */
   command?: (kind: AgentKind) => Promise<LoginCommand | null>;
@@ -290,6 +293,7 @@ export class AgentSignInService {
     run.deadline = null;
     const slot = run.account?.id ?? run.kind;
     if (this.live.get(slot) === run) this.live.delete(slot);
+    if (state === "done") this.d.onDone?.(run.kind, run.account?.id ?? null);
     if (run.term && !run.exited) {
       const term = run.term;
       term.kill();

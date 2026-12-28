@@ -278,7 +278,7 @@ export function Onboarding() {
                   </fieldset>
                 )}
                 {step === 2 && <SpaceFields folder={folder} onFolder={setFolder} profileId={profileId} nameRef={nameRef} name={name} onName={setName} suggested={suggested}
-                  space={space} onIcon={setIcon} onColor={setColor} />}
+                  space={space} onIcon={setIcon} onColor={setColor} guided={guided} />}
                 {step === 3 && <>
                   <fieldset className="theme-choices" aria-label="Appearance">
                     {(Object.keys(THEME_CHOICES) as ThemePref[]).map((pref) => (
@@ -318,11 +318,14 @@ export function Onboarding() {
   );
 }
 
-function SpaceFields({ folder, onFolder, profileId, nameRef, name, onName, suggested, space, onIcon, onColor }: {
+/** Folder and name. Get started keeps the icon and colour one fold down, on their defaults until
+ *  asked for; Set up myself shows them up front. */
+function SpaceFields({ folder, onFolder, profileId, nameRef, name, onName, suggested, space, onIcon, onColor, guided }: {
   folder: string | null; onFolder: (folder: string | null) => void; profileId: string;
   nameRef: React.Ref<HTMLInputElement>; name: string; onName: (name: string) => void; suggested: string;
-  space: SpaceIdentity; onIcon: (icon: string) => void; onColor: (color: string) => void;
+  space: SpaceIdentity; onIcon: (icon: string) => void; onColor: (color: string) => void; guided: boolean;
 }) {
+  const [looks, setLooks] = useState(!guided);
   const pickFolder = useApp((s) => s.pickFolder);
   const pathForFile = useApp((s) => s.pathForFile);
   const run = useApp((s) => s.run);
@@ -347,18 +350,21 @@ function SpaceFields({ folder, onFolder, profileId, nameRef, name, onName, sugge
     <div className="name-field">
       <label className="field-label" htmlFor="onboarding-space-name">Space name</label>
       <div className="identity">
-        <IconPicker variant="tile" tint={space.color} icon={space.icon} profileId={profileId} onPick={onIcon}
-          tile={<SpaceTile space={space} size={44} glyph={22} />} />
+        {looks ? <IconPicker variant="tile" tint={space.color} icon={space.icon} profileId={profileId} onPick={onIcon}
+          tile={<SpaceTile space={space} size={44} glyph={22} />} /> : <SpaceTile space={space} size={44} glyph={22} />}
         <input ref={nameRef} id="onboarding-space-name" className="ob-field" value={name} placeholder={suggested}
           maxLength={52} spellCheck={false} autoComplete="off" onChange={(e) => onName(e.target.value)} />
       </div>
     </div>
-    <fieldset className="ob-swatches" aria-label="Space color">{SPACE_COLORS.map((color, i) =>
+    {guided && <button type="button" className="ob-btn ghost more-looks" aria-expanded={looks} onClick={() => setLooks(!looks)}>
+      <Glyph name="ArrowDown01" size={14} />Icon and colour
+    </button>}
+    {looks && <fieldset className="ob-swatches" aria-label="Space color">{SPACE_COLORS.map((color, i) =>
       <label key={color} aria-label={COLOR_NAMES[i]}>
         <input type="radio" name="space-color" value={color} checked={space.color === color} onChange={() => onColor(color)} />
         <span style={{ "--swatch": color } as CSSProperties} />
       </label>)}
-    </fieldset>
+    </fieldset>}
     {!folder && <p className="ob-hint" title={made ?? undefined}>Realm creates a folder for this space on your Mac.</p>}
   </div>;
 }
@@ -392,7 +398,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
     foot = (
       <div className="agent-card-signin">
         <span className="agent-card-status" data-busy><Spinner size={12} />Installing {copy.name}…</span>
-        {tail && <span className="agent-card-tail" title={job.command}>{tail}</span>}
+        {tail && !details && <span className="agent-card-tail" title={job.command}>{tail}</span>}
       </div>
     );
   } else if (a.state === "unknown") {

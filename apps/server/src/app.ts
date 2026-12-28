@@ -54,7 +54,7 @@ import { homedir } from "node:os";
 import { MachinesStore } from "./store/machines";
 import { SimulatorsStore } from "./store/simulators";
 import { ImageStore } from "./machines/images";
-import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, defaultAccountId, goalToolWireName, isReadOnlyMode, type GuestSpec } from "@realm/contracts";
+import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, defaultAccountId, goalToolWireName, hasAccounts, isReadOnlyMode, type GuestSpec } from "@realm/contracts";
 import { QemuManager } from "./machines/qemu-manager";
 import { createDocsAgentProvider } from "./documents/agent-tools";
 import { TextExtractor } from "./documents/text-extract";
@@ -2250,7 +2250,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      A clean exit is confirmed by a fresh probe of that one agent. The CLI manager's env too,
      for the reason the installer takes it: a suite's PATH must be the one the test built, so no
      `createApp` in a suite can find — let alone start — the developer's real `codex login`. */
-  const agentSignIn = new AgentSignInService({ rpc, probe: (kind) => sessions.probeAgent(kind), env: opts.cli?.env });
+  const agentSignIn = new AgentSignInService({
+    rpc, probe: (kind) => sessions.probeAgent(kind), env: opts.cli?.env,
+    // An added account's sign-in already asked that account fresh; the CLI's own account did not.
+    onDone: (kind, accountId) => { if (!accountId && hasAccounts(kind)) accounts.signedIn(defaultAccountId(kind)); },
+  });
   /* The accounts each agent CLI runs on: folders under this home, signed in by the sign-in above, and
      the folder variable a session's engine starts under (read back through the hook the sessions hold). */
   const accounts: AccountsService = new AccountsService({

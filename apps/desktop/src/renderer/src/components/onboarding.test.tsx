@@ -204,8 +204,11 @@ describe("first-run onboarding", () => {
     // Everything npm prints is one fold down, as it arrives; the card's own words stay on top.
     const id = store.getState().cliJobs.codex!.id;
     act(() => store.getState().applyCliOutput({ id, kind: "codex", chunk: "added 1 package in 3s\n" }));
+    expect(within(card("Codex")).getByText("added 1 package in 3s")).toBeInTheDocument();
     fireEvent.click(within(card("Codex")).getByRole("button", { name: "Codex details" }));
     expect(within(card("Codex")).getByLabelText("Install log")).toHaveTextContent("added 1 package in 3s");
+    // With the log open, its last line is not said twice above it.
+    expect(within(card("Codex")).getAllByText(/added 1 package in 3s/)).toHaveLength(1);
     expect(within(card("Codex")).getByText("npm install -g @openai/codex")).toBeInTheDocument();
     // A failed install keeps its log there, under the plain sentence and the way to try again.
     act(() => store.getState().applyCliDone({ id, kind: "codex", ok: false, code: 1, error: "npm exited with 1" }));
@@ -269,6 +272,9 @@ describe("first-run onboarding", () => {
     next();
     next();
     await waitFor(() => expect(setupStep()).toHaveTextContent("Ready"));
+    // Set up myself's Ready keeps every step it walked; Get started's lists only its four (below).
+    expect(within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem").map((row) => row.textContent))
+      .toEqual(["Welcome", "Agent", "Space", "Appearance", "Extras", "Ready"]);
     expect(container.querySelector(".onboarding-ready-art img")).toBe(art);
     expect(art).toHaveAttribute("src", expect.stringContaining("ready"));
     expect(container.querySelector(".onboarding-ready-shell .model-chip > svg.hi")).toHaveAttribute("width", "14");
@@ -292,7 +298,9 @@ describe("first-run onboarding", () => {
     next();
     next();
     const asks = await screen.findByRole("group", { name: "First asks" }, { timeout: 4000 });
-    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Welcome", "Agent", "Space", "Ready"]);
+    expect(within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem").map((row) => row.textContent))
+      .toEqual(["Welcome", "Agent", "Space", "Ready"]);
+    expect(setupStep()).toHaveTextContent("Ready");
     const buttons = within(asks).getAllByRole("button");
     expect(buttons).toHaveLength(3);
     const id = store.getState().onboardingSessionId!;
@@ -442,6 +450,32 @@ describe("first-run onboarding", () => {
     await waitFor(() => expect(store.getState().spaces).toHaveLength(1));
     expect(store.getState().spaces[0]!.color).toBe(DEFAULT_SPACE_COLOR);
     expect(store.getState().spaces[0]!.icon).toBe("package");
+  });
+
+  it("Get started asks only for the folder and name, with the icon and colour one fold down", async () => {
+    /* THE mutants: the pickers up front again on the short path, or a fold whose choice is lost. */
+    const { store, container } = await mountFresh();
+    getStarted();
+    next();
+    expect(setupStep()).toHaveTextContent("Space");
+    expect(screen.queryByRole("group", { name: "Space color" })).toBeNull();
+    expect(within(container.querySelector(".identity") as HTMLElement).queryByRole("button")).toBeNull();
+    const fold = screen.getByRole("button", { name: "Icon and colour" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    expect(within(container.querySelector(".identity") as HTMLElement).getByRole("button")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Terracotta" }));
+    next();
+    await waitFor(() => expect(store.getState().spaces).toHaveLength(1));
+    expect(store.getState().spaces[0]).toMatchObject({ name: "Home", color: "#c75f43", icon: "package" });
+  });
+
+  it("Set up myself shows the icon and colour up front, with no fold", async () => {
+    await mountFresh();
+    toSpace();
+    expect(screen.getByRole("group", { name: "Space color" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Icon and colour" })).toBeNull();
   });
 
   it("marks exactly one colour as chosen", async () => {
