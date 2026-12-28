@@ -1,4 +1,4 @@
-// RealmVoice — speech to text for dictation, and speech both ways for voice mode, on this Mac.
+// RealmVoice: speech to text for dictation, and speech both ways for voice mode, on this Mac.
 //
 // The renderer owns the microphone and the speakers: it captures with Chromium's echo cancellation on
 // and sends 16 kHz mono PCM here, and plays what this helper says through Web Audio, so the canceller
