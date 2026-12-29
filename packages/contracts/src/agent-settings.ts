@@ -15,6 +15,11 @@ export const SETTING_THEME_OVERRIDES = "ui.themeOverrides";
 /** Which key sends a message: Return, or ⌘Return (and Return makes a new line). */
 export const SETTING_SUBMIT_KEY = "ui.submitKey";
 
+/** Whether a lead may answer the cards its own sub-agents raise (`agent_reply`). Off unless the person
+ *  turned it on; off, every card waits for the person, as before leads could answer. Not on
+ *  `AGENT_SETTINGS` below: it decides what an agent may do. */
+export const SETTING_LEADS_ANSWER_SUB_AGENTS = "agents.leadsAnswerSubAgents";
+
 type AgentSetting = { key: string; values: readonly (string | boolean)[]; fallback: string | boolean; about: string };
 
 /**

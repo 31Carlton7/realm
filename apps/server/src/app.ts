@@ -85,7 +85,7 @@ import { fakeCloudProviders, fakeProvider } from "./cloud/fake";
 import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
 import { ComputerEdits } from "./computers/edit";
 import { checkExisting, fingerprint, remoteSuggestions, scannedKeys, sshConfigHosts } from "./computers/existing";
-import { waitForMachine } from "./computers/machine-wait";
+import { waitForMachine, waitForSandbox } from "./computers/machine-wait";
 import { KnownHosts } from "./computers/known-hosts";
 import type { SecretStore } from "./computers/secrets";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
@@ -98,7 +98,7 @@ import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { IDENTITY_CHANGED, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
+import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox } from "./computers/setup";
 import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
@@ -110,7 +110,7 @@ import { HostSessionsStore } from "./store/host-sessions";
 import { HostDeliveries } from "./hosts/deliveries";
 import { HostRouter } from "./hosts/router";
 import { HostTokens, TokenFile } from "./hosts/tokens";
-import { cloudHostTarget } from "./hosts/dial";
+import { cloudHostTarget, dialPreview, previewHeaders } from "./hosts/dial";
 import { connect as connectHost } from "./ctl/client";
 import { LayaShadow } from "./laya/shadow";
 import { createLayaAssist, harnessEvalOverride, type LayaAssist } from "./laya/assist";
@@ -154,6 +154,7 @@ import { GhClient, ghRunner } from "./code-review/gh";
 import { createPrTools, type PrTools } from "./code-review/agent-tools";
 import { PrWatcher, SHIP_WATCH_MS } from "./code-review/watch";
 import { AskService } from "./delegation/ask";
+import { ChildRequests } from "./delegation/requests";
 import { SessionsStore, SessionEventsStore } from "./store/sessions";
 import { EnvironmentsStore } from "./store/environments";
 import { QueueStore } from "./sessions/queue-store";
@@ -263,7 +264,7 @@ import { CrossSpaceTeamTools } from "./teammates/cross-space";
 /** `gateway` is exposed for tests and live checks that must speak MCP AS a given session (the
  *  per-session toolset shapes are wired in this file's closures — only a real list/call through the
  *  gateway proves them). Production callers use it via sessions, never directly. */
-export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; idleStop: IdleStop | null; close(): Promise<void> };
+export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; childRequests: ChildRequests; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; idleStop: IdleStop | null; close(): Promise<void> };
 declare const __REALM_VERSION__: string | undefined;
 /** The Realm release this server belongs to, as `system.info` and a paired phone report it: the desktop
  *  app's version, which tsup.config.ts bakes into the bundle. Unbundled (the suite, tsx scripts) there is no
@@ -832,6 +833,23 @@ export function defaultAdapters(): AdapterRegistry {
       { kind: "tool", name: "Bash", input: { command: "cd ../versed/content/decks && node compose.mjs deck v1", description: "Compose the slides" }, needsPermission: true, result: "deck/v1/01.png 1080x1920" },
       { kind: "text", paceMs: 30, text: "Composed the first slide of the deck." },
     ],
+  }, {
+    // A sub-agent that asks before it acts, so its cards reach its lead (`agent_reply`). It runs in
+    // Ask each time under its lead, and asks for a command and a choice of folder.
+    on: "Hand over a task that asks first", emit: [
+      { kind: "call", tool: "realm-agent__agent_start", input: { title: "List the repo", goal: "List the repo, asking first.", constraints: { permissionMode: "default" } } },
+      { kind: "text", text: "Started it. It asks before it lists." },
+    ],
+  }, {
+    on: "List the repo, asking first.", emit: [
+      { kind: "tool", name: "Bash", input: { command: "ls", description: "List the repo" }, needsPermission: true, result: "README.md\ndocs\nsrc" },
+      { kind: "tool", name: "AskUserQuestion", needsPermission: true, result: "src",
+        input: { questions: [{ question: "Which folder should I start in?", header: "Folder", options: [{ label: "src", description: "The code" }, { label: "docs", description: "The pages" }], multiSelect: false }] } },
+      { kind: "text", text: "Listed the repo, starting in src." },
+    ],
+  }, {
+    // The live check hands the card's ids in the message, as `{"handle": …, "requestId": …}`.
+    on: "Answer the sub-agent's card", emit: [{ kind: "call", tool: "realm-agent__agent_reply", input: {}, argsFromMessage: true }],
   }] });
   /* The fake behind real agents' NAMES, for a live check that has to show work handed across
      harnesses — a sub-agent on the real Codex would be a billed turn. Named kinds only, and only with
@@ -896,6 +914,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** Plan 13 W1: the same knobs for `agent_run`. `fallbackKind` falls back to `browserAgent`'s when
    *  unset (test harnesses configure the fake once); `timeouts` shrinks the settle budget. */
   agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; atOnce?: number };
+  /** How long a sub-agent's cards are gathered before an idle lead is told (2 s), shortened by suites. */
+  childRequests?: { batchMs?: number };
   /** How long a teammate's clock turn may run before it is stopped (`TEAMMATE_CLOCK_TURN_MS`), shortened by suites. */
   teammates?: { clockTurnMs?: number; idleCompactMs?: number; boardGatherMs?: number };
   /** How long the quick chat's spare engine waits before it is stopped (`QUICK_CHAT_WARM_MS`), shortened by suites. */
@@ -1145,12 +1165,44 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
     return token;
   };
-  /** One call to realm serve on a computer: straight to its tailnet name where it has one, as
-   *  `HostRouter` dials it, and through its tunnel otherwise. */
+  /** Whether a computer is a sandbox Realm reaches through its provider's exec API, not SSH. */
+  const isSandbox = (hostId: string) => cloudProviders.driver(computerSetup.driver(hostId) ?? "")?.capabilities.shell === "exec";
+  const sandboxShell = async (host: { provider: string; accountId: string | null; providerRef: string }): Promise<Shell> => {
+    const provider = cloudProviders.get(host.provider, host.accountId);
+    if (!provider.exec) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot run commands on ${host.provider} through its API`);
+    return provider.exec(host.providerRef);
+  };
+  /** Starts realm serve again in a set-up sandbox where it is not running. True when it had to. */
+  const reviveSandbox = async (hostId: string): Promise<boolean> => {
+    const host = cloudHosts.get(hostId);
+    if (!host?.providerRef || !isSandbox(hostId) || !realmRuns(computerSetup.setup(hostId).state)) return false;
+    const shell = await sandboxShell({ ...host, providerRef: host.providerRef });
+    try {
+      if (!shell.running || await shell.running(SERVE_PROCESS)) return false;
+      computerLog.write(hostId, `dial: ${SERVE_PROCESS} was not running there, so Realm starts it again`);
+      await serveInSandbox(shell, AbortSignal.timeout(STEP_TIMEOUT_MS.start));
+      return true;
+    } catch (e) {
+      // The dial reports its own failure, so the log is where this one is said.
+      computerLog.write(hostId, `dial: ${SERVE_PROCESS} could not be started: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    } finally {
+      await shell.close();
+    }
+  };
+  /** A computer's realm serve straight on its tailnet name or preview URL. A preview's refusal and a
+   *  sandbox's stopped realm serve each get one more try (`dialPreview`). */
+  const dialDirect = (host: ReturnType<typeof cloudHosts.reach>, hostId: string, token: string | null) => {
+    const dial = (headers: Record<string, string> | null) => connectHost(cloudHostTarget(host, hostId, token, null, headers));
+    if (host?.endpoint?.kind !== "preview") return dial(null);
+    return dialPreview(dial, { headers: (renew) => previewHeaders(host, cloudProviders, renew), revive: () => reviveSandbox(hostId) });
+  };
+  /** One call to realm serve on a computer: straight to its tailnet name or preview URL where it has
+   *  one, as `HostRouter` dials it, and through its tunnel otherwise. */
   const callComputer = async <T>(hostId: string, method: string, params?: unknown): Promise<T> => {
     const host = cloudHosts.reach(hostId);
-    if (host?.endpoint?.kind !== "tailnet") return callThrough<T>(tunnels, hostId, await hostToken(hostId), method, params);
-    const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId)));
+    if (host?.endpoint?.kind !== "tailnet" && host?.endpoint?.kind !== "preview") return callThrough<T>(tunnels, hostId, await hostToken(hostId), method, params);
+    const client = await dialDirect(host, hostId, await hostToken(hostId));
     try {
       return await client.call<T>(method, params);
     } finally {
@@ -1159,7 +1211,13 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   };
   const setupRunner = new SetupRunner({
     store: computerSetup,
+    sandbox: isSandbox,
     shell: async (hostId) => {
+      if (isSandbox(hostId)) {
+        const host = cloudHosts.get(hostId);
+        if (!host?.providerRef) throw new SetupError("This sandbox was never made", "Remove it and add a new one.");
+        return sandboxShell({ ...host, providerRef: host.providerRef });
+      }
       if (opts.ssh) return opts.ssh.shell(hostId);
       const target = cloudHosts.sshTarget(hostId);
       if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer yet");
@@ -1175,6 +1233,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       wait: async (hostId, signal) => {
         const host = cloudHosts.get(hostId);
         if (!host?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");
+        if (isSandbox(hostId)) {
+          await waitForSandbox({ provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal });
+          return "the sandbox's own API answers";
+        }
         const up = await waitForMachine({
           provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal,
           scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }),
@@ -1574,6 +1636,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   let agentRuns: AgentRunService | null = null;
   let reviews: ReviewService | null = null;
   let asks: AskService | null = null;
+  let childRequestsLate: ChildRequests | null = null;
   let teammates: Teammates | null = null;
   let codeReview: CodeReviewService | null = null;
   let prTools: PrTools | null = null;
@@ -1898,7 +1961,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     dial: async (hostId) => {
       const host = cloudHosts.reach(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
-      if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
+      if (host?.endpoint?.kind !== "ssh-tunnel") return dialDirect(host, hostId, await hostTokens.get(hostId));
       return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)), { linger: false });
     },
     knows: (id) => cloud.runsOn(id),
@@ -1956,6 +2019,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     backgroundShells: () => resourcesLate?.backgroundShells() ?? Promise.resolve(new Set<string>()),
     teammates: { joinedNote: (id) => teammates?.joinedNote(id) ?? "" },
     uncollectedNote: (id) => agentRuns?.uncollectedNote(id) ?? "",
+    childRequests: { opened: (id, card) => childRequestsLate?.opened(id, card), closed: (response) => childRequestsLate?.closed(response) },
     deferred, liveDelegatedRuns: (id) => delegationEngine.liveRuns(id),
     passMentions: async (id, text, refs) => {
       const woken = team && refs.some((r) => r.kind === "role") ? await team.passMentioned(id, text, refs) : refs;
@@ -2003,6 +2067,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       modeSet: async (id, mode) => { await agentRuns?.cascadeMode(id, mode); },
     } });
   sessionService = sessions;
+  // A sub-agent's cards, carried to the session that started it (`agent_reply`).
+  const childRequests = new ChildRequests({ settings, sessions, events: sessionEvents, broker: browserBroker, batchMs: opts.childRequests?.batchMs,
+    leadOf: (id) => agentRuns?.record(id)?.parentSessionId ?? null });
+  childRequestsLate = childRequests;
   // The delegation stack (Plan 11 W5 + Plan 13 W1): ONE engine (settle/drain + one-run-per-parent,
   // shared across both tools), the browser-agent registry, the agent_run registry, and the
   // `realm-agent` provider serving `browser_agent_run` + `agent_run`. A delegated child is a REAL
@@ -2022,7 +2090,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // an unforced read would hand back those same rows and refresh behind the refusal.
     models: { known: () => sessions.probeCached(), refresh: () => sessions.probe({ force: true }), kinds: Object.keys(adapterRegistry) as AgentKind[] },
     // A teammate's task runs in the teammate's mode and is listed under it (teammates/service.ts).
-    teammates: { childOf: (parentId) => team?.childOf(parentId) ?? null } });
+    teammates: { childOf: (parentId) => team?.childOf(parentId) ?? null },
+    childRequests });
   // Children named before they were named by their task wear "Agent: <first line>"; renamed once,
   // here, wherever that string is still exactly what both rows say.
   agentRuns.retitleLegacyChildren();
@@ -2084,7 +2153,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     permissions: browserBroker,
     timeouts: opts.ask?.timeouts,
   });
-  mcpGateway.registerProvider(createRealmAgentProvider(browserAgents, mcp, agentRuns, reviews, asks));
+  mcpGateway.registerProvider(createRealmAgentProvider(browserAgents, mcp, agentRuns, reviews, asks, childRequests));
   /* The Code Review page's server side: `gh` behind a cache, and the reviewer a person runs from the
      page on the same engine as every other delegated run — read-only, depth-1 (the toolset closure
      above takes the delegation tools off it), and with no path from its findings to a posted review. */
@@ -2515,7 +2584,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state, identityRefused),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
-    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
+    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren, requests: childRequests }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, latex, canvas, cloud, hostProjects: (id) => hostRouter.projects(id),
     held: { of: (id) => hostRouter.heldOf(id), started: (id) => hostRouter.started(id), removed: (id) => hostRouter.removed(id) },
     computerWork: { clone: (id, spaceId, url, branch) => hostRouter.clone(id, spaceId, url, branch), agents: (id) => hostRouter.agents(id), signIn: signInTerminal }, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
@@ -2782,7 +2851,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }
 
   return {
-    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway, idleStop,
+    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, childRequests, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway, idleStop,
     close: closeApp,
   };
 }
