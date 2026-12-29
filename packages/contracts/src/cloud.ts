@@ -151,8 +151,9 @@ export function blaxelKernelProblem(kernel: readonly BlaxelKernelOption[]): stri
 export const BLAXEL_GRACE_MAX_SECONDS = 300;
 const graceSeconds = z.number().int().min(0).max(BLAXEL_GRACE_MAX_SECONDS).default(0);
 
-/** Hosts a sandbox reaches while Realm sets it up and runs its agents. A proxy allowlist that leaves
- *  one out stops that step, so the sheet warns about it. */
+/** Hosts a sandbox reaches while Realm sets it up and runs its agents, so the sheet warns about a proxy
+ *  allowlist that leaves one out. Setup's downloads fall back to the Mac's copy; an agent's API has no
+ *  fallback. */
 export const BLAXEL_REALM_HOSTS = [
   // Realm's server tarball: computers/downloads.json, a GitHub release, which redirects to its file host.
   "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",

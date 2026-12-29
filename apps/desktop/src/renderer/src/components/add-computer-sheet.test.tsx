@@ -170,8 +170,11 @@ describe("Add a computer sheet", () => {
     fireEvent.click(network.getByRole("button", { name: "Add a proxy rule" }));
     fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 domains" }), { target: { value: "api.example.com" } });
     fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 header" }), { target: { value: "Authorization: Bearer {{SECRET:key-one}}" } });
-    fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 secret name" }), { target: { value: "key-one" } });
+    expect(network.getByText(/keeps a rule's domains and header as typed/)).toBeInTheDocument();
     fireEvent.change(network.getByLabelText("Proxy rule 1 secret value"), { target: { value: "pr0xy-v4lue" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("Network: up to 64 letters, digits, dashes and underscores.");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+    fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 secret name" }), { target: { value: "key-one" } });
     expect(network.getByText(/Realm keeps only the names/)).toBeInTheDocument();
     fireEvent.click(network.getByRole("checkbox", { name: /only through the proxy/ }));
     expect(sheet.queryByRole("alert")).toBeNull();
@@ -193,7 +196,7 @@ describe("Add a computer sheet", () => {
     const group = sheet.getByRole("group", { name: "Network" });
     expect(within(group).queryByRole("status")).toBeNull();
     fireEvent.change(within(group).getByRole("textbox", { name: "Allowed domains" }), { target: { value: "api.example.com, *.githubusercontent.com, github.com" } });
-    expect(within(group).getByRole("status")).toHaveTextContent("The allowed domains leave out registry.npmjs.org, api.anthropic.com, which Realm needs");
+    expect(within(group).getByRole("status")).toHaveTextContent("The allowed domains leave out registry.npmjs.org, api.anthropic.com, which Realm and its agents use");
     expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeEnabled();
     fireEvent.change(within(group).getByRole("textbox", { name: "Allowed domains" }), { target: { value: "*" } });
     expect(within(group).queryByRole("status")).toBeNull();

@@ -38,12 +38,13 @@ type Rule = { destinations: string; header: string; secretName: string; secretVa
 const words = (list: readonly string[]) => list.join(", ");
 const listOf = (text: string) => text.split(",").map((p) => p.trim()).filter(Boolean);
 
-/** A typed rule as Blaxel takes it, or null when every field is empty. */
+/** A typed rule as Blaxel takes it, or null when every field is empty. A value with no name keeps its
+ *  empty name, for the schema to refuse. */
 function ruleOf(r: Rule): BlaxelNetwork["routing"][number] | null {
   if (!r.destinations.trim() && !r.header.trim() && !r.secretName.trim() && !r.secretValue) return null;
   const colon = r.header.indexOf(":");
   const headers = r.header.trim() === "" ? {} : colon < 0 ? { [r.header.trim()]: "" } : { [r.header.slice(0, colon).trim()]: r.header.slice(colon + 1).trim() };
-  return { destinations: listOf(r.destinations), headers, body: {}, secrets: r.secretName.trim() ? [{ name: r.secretName.trim(), value: r.secretValue }] : [] };
+  return { destinations: listOf(r.destinations), headers, body: {}, secrets: r.secretName.trim() || r.secretValue ? [{ name: r.secretName.trim(), value: r.secretValue }] : [] };
 }
 
 function draftOf(spec: CloudHostSpec): Draft {
@@ -351,25 +352,32 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
                   </div>
                   {leftOut.length > 0 && (
                     <p className="blaxel-note" role="status">
-                      The allowed domains leave out {words(leftOut)}, which Realm needs to set this sandbox up and its agents need to work. Add them, or setup will stop.
+                      The allowed domains leave out {words(leftOut)}, which Realm and its agents use. Without them setup is slower, and agents may not work.
                     </p>
                   )}
                   {d.rules.map((r, i) => (
-                    <div key={i} className="blaxel-pair">
-                      <input aria-label={`Proxy rule ${i + 1} domains`} value={r.destinations} placeholder="api.example.com" spellCheck={false}
-                        onChange={(e) => setRule(i, { destinations: e.target.value })} />
-                      <input aria-label={`Proxy rule ${i + 1} header`} value={r.header} placeholder="Authorization: Bearer {{SECRET:key}}" spellCheck={false}
-                        onChange={(e) => setRule(i, { header: e.target.value })} />
-                      <input aria-label={`Proxy rule ${i + 1} secret name`} value={r.secretName} placeholder="key" spellCheck={false}
-                        onChange={(e) => setRule(i, { secretName: e.target.value })} />
-                      <input aria-label={`Proxy rule ${i + 1} secret value`} type="password" value={r.secretValue} placeholder="value" spellCheck={false}
-                        onChange={(e) => setRule(i, { secretValue: e.target.value })} />
-                      <button type="button" className="icon-btn" aria-label={`Remove proxy rule ${i + 1}`} title="Remove"
-                        onClick={() => set({ rules: d.rules.filter((_, j) => j !== i) })}><Icon name="close" size={12} /></button>
+                    <div key={i} className="form" role="group" aria-label={`Proxy rule ${i + 1}`}>
+                      <div className="blaxel-pair">
+                        <input aria-label={`Proxy rule ${i + 1} domains`} value={r.destinations} placeholder="api.example.com" spellCheck={false}
+                          onChange={(e) => setRule(i, { destinations: e.target.value })} />
+                        <input aria-label={`Proxy rule ${i + 1} header`} value={r.header} placeholder="Authorization: Bearer {{SECRET:key}}" spellCheck={false}
+                          onChange={(e) => setRule(i, { header: e.target.value })} />
+                      </div>
+                      <div className="blaxel-pair">
+                        <input aria-label={`Proxy rule ${i + 1} secret name`} value={r.secretName} placeholder="Secret name" spellCheck={false}
+                          onChange={(e) => setRule(i, { secretName: e.target.value })} />
+                        <input aria-label={`Proxy rule ${i + 1} secret value`} type="password" value={r.secretValue} placeholder="Secret value" spellCheck={false}
+                          onChange={(e) => setRule(i, { secretValue: e.target.value })} />
+                        <button type="button" className="icon-btn" aria-label={`Remove proxy rule ${i + 1}`} title="Remove"
+                          onClick={() => set({ rules: d.rules.filter((_, j) => j !== i) })}><Icon name="close" size={12} /></button>
+                      </div>
                     </div>
                   ))}
                   <button type="button" className="profile-add-link"
                     onClick={() => set({ rules: [...d.rules, { destinations: "", header: "", secretName: "", secretValue: "" }] })}>Add a proxy rule</button>
+                  {d.rules.length > 0 && (
+                    <p className="blaxel-note">{"Realm keeps a rule's domains and header as typed. Put a key in the secret, and name it in the header as {{SECRET:name}}."}</p>
+                  )}
                   {d.rules.some((r) => r.secretName.trim() !== "") && (
                     <p className="blaxel-note">Secret values go to Blaxel when the sandbox is made. Realm keeps only the names, so a sandbox with secrets cannot be changed in Edit, only grown.</p>
                   )}
