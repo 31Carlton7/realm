@@ -13,6 +13,8 @@ const INLINE_BYTES = 60 * 1024;
 /** Blaxel's proxy refuses a body over 8 MiB, so a file goes up in parts of the size its SDKs use. */
 export const PART_BYTES = 5 * 1024 * 1024;
 const STDIN_BYTES = 4 * 1024 * 1024;
+/** How long cleaning up after a failure may take before the failure itself is reported. */
+const CLEANUP_MS = 10_000;
 
 type Process = { status: string; exitCode?: number; stdout?: string; stderr?: string };
 
@@ -37,6 +39,8 @@ export function blaxelShell(base: string, headers: Record<string, string>, http:
         headers: { ...headers, ...(o.json !== undefined && { "content-type": "application/json" }), ...(o.accept && { accept: o.accept }) },
         body: o.json === undefined ? o.body : JSON.stringify(o.json),
         signal: o.signal,
+        // Followed, a 307 or 308 would send the command, its stdin or a file on to another host.
+        redirect: "manual",
       });
     } catch {
       if (o.signal?.aborted) throw stopped();
@@ -60,7 +64,7 @@ export function blaxelShell(base: string, headers: Record<string, string>, http:
 
   /** Stops a command that is still going. One already over, or never started, is fine. */
   async function kill(name: string): Promise<void> {
-    await request("DELETE", `/process/${name}/kill`).catch(() => {});
+    await request("DELETE", `/process/${name}/kill`, { signal: AbortSignal.timeout(CLEANUP_MS) }).catch(() => {});
   }
 
   async function run(cmd: string, o: { stdin?: string; signal?: AbortSignal } = {}): Promise<ShellResult> {
@@ -143,8 +147,8 @@ export function blaxelShell(base: string, headers: Record<string, string>, http:
         const r = await run(`[ $(wc -c < ${part}) -eq ${shellQuote(String(total))} ] && mv ${part} ${dest} || { rm -f ${part}; exit 1; }`, { signal: o.signal });
         if (r.code !== 0) throw failed(r.stderr.trim() || `exit ${r.code}`);
       } catch (e) {
-        await request("DELETE", `/filesystem-multipart/${uploadId}/abort`).catch(() => {});
-        await run(`rm -f ${part}`).catch(() => {});
+        await request("DELETE", `/filesystem-multipart/${uploadId}/abort`, { signal: AbortSignal.timeout(CLEANUP_MS) }).catch(() => {});
+        await run(`rm -f ${part}`, { signal: AbortSignal.timeout(CLEANUP_MS) }).catch(() => {});
         throw e;
       } finally {
         await file.close();
