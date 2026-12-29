@@ -154,16 +154,17 @@ async function checkMany(look) {
   row(`${look} many: all ten are in one strip on one row`, seen.pics.length === 10 && seen.pics.every((p) => near(p.top, seen.pics[0]?.top)) && seen.scroll?.wrap === "nowrap", { count: seen.pics.length, wrap: seen.scroll?.wrap });
   row(`${look} many: the row runs past the column and scrolls rather than widening it`,
     !!seen.scroll && seen.scroll.width > seen.scroll.client && seen.scroll.right <= seen.column.right + 0.5, { scroll: seen.scroll, column: seen.column });
-  const moved = await ev(`(() => { const s = ${REPLY}.querySelector(".fc-strip"); s.scrollLeft = 400; return s.scrollLeft; })()`);
+  const moved = await ev(`(() => { const s = ${REPLY}.querySelector(".fc-strip"); if (!s) return 0; s.scrollLeft = 400; return s.scrollLeft; })()`);
   await sleep(500);
   row(`${look} many: the strip scrolls sideways`, moved > 0, { scrollLeft: moved });
   await shot(`${look}-many-scrolled`);
-  await ev(`(() => { ${REPLY}.querySelector(".fc-strip").scrollLeft = 0; return true; })()`);
+  await ev(`(() => { const s = ${REPLY}.querySelector(".fc-strip"); if (s) s.scrollLeft = 0; return true; })()`);
 }
 
 async function checkOpens(look) {
   await openSession("Three shapes and a PDF");
-  const at = await ev(`(() => { const b = ${REPLY}.querySelector(".fc-strip .fc-pic"); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  // The first picture, as a strip's thumbnail or, on a build without one, as its card.
+  const at = await ev(`(() => { const b = ${REPLY}.querySelector(".fc-strip .fc-pic, .fcs .fc-open"); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
   const opened = await until(() => ev(`(() => { const img = [...document.querySelectorAll("img.media-viewer-img")].find((i) => i.checkVisibility());
     return img && img.naturalWidth > 0 ? { viewer: !!img.closest(".media-viewer"), src: img.src.slice(0, 40) } : null; })()`), 10_000, "viewer").catch(() => null);
