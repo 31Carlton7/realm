@@ -409,6 +409,7 @@ interface Window {
       pickElement(id: string, accent?: string, design?: import("@realm/contracts").DesignTheme, model?: string): Promise<import("@realm/contracts").BrowserPickedElement | null>;
       cancelPick(id: string): Promise<void>;
       setDesignPending(id: string, pending: import("@realm/contracts").DesignPending | null): Promise<void>;
+      setDesignDots(id: string, selectors: string[]): Promise<void>;
       waitDesignAsk(id: string): Promise<import("@realm/contracts").DesignAsk | null>;
       designEdit(id: string, selector: string, edits: import("@realm/contracts").DesignEdit[]): Promise<boolean>;
       /** Plan 26 W7d: annotate — pending until Send in the page's toolbar, or the session ends. */

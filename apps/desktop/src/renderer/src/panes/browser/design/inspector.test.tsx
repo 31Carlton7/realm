@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { DesignElement } from "@realm/contracts";
+import type { BrowserPickedElement, DesignElement } from "@realm/contracts";
 import { Inspector } from "./Inspector";
+import type { DesignGroup } from "./use-design-mode";
 
 const element: DesignElement = {
   selector: "main > div > a", url: "http://localhost:3000/", text: "Start free trial", rect: { x: 0, y: 0, w: 168, h: 44 }, parents: ["body"],
@@ -59,12 +60,13 @@ describe("the design inspector", () => {
     expect(onEdit).toHaveBeenLastCalledWith("fill", expect.objectContaining({ edits: [{ prop: "background-color", value: "#1D4ED8" }] }));
   });
   it("sends a local page's edits to the prompter, and only copies another site's", () => {
-    const change = { label: "Corner radius", from: "10", to: "Full", edits: [] };
+    const groups = [{ element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] } } }];
     const onSend = vi.fn(), onCopy = vi.fn();
-    const { rerender } = render(<Inspector element={element} changes={[change]} local onSend={onSend} onCopy={onCopy} />);
+    const { rerender } = render(<Inspector element={element} groups={groups} local onSend={onSend} onCopy={onCopy} />);
+    expect(screen.getByText("1 edit").parentElement!.textContent).toBe("1 edit to Hero.tsx");
     fireEvent.click(screen.getByRole("button", { name: "Send to prompter" }));
     expect(onSend).toHaveBeenCalledTimes(1);
-    rerender(<Inspector element={element} changes={[change]} local={false} onSend={onSend} onCopy={onCopy} />);
+    rerender(<Inspector element={element} groups={groups} local={false} onSend={onSend} onCopy={onCopy} />);
     expect(screen.queryByRole("button", { name: "Send to prompter" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy changes" }));
     expect(onCopy).toHaveBeenCalledTimes(1);
@@ -111,7 +113,7 @@ describe("the design inspector", () => {
     expect(screen.getByRole("radio", { name: "Top right" }).getAttribute("aria-checked")).toBe("true");
   });
   it("shows an edited layout field in the accent ink", () => {
-    render(<Inspector element={element} edited={new Set(["width"])} />);
+    render(<Inspector element={element} pending={{ width: { label: "Width", from: "Hug", to: "200", edits: [] } }} />);
     expect(screen.getByLabelText("Width").closest(".dm-field")!.hasAttribute("data-edited")).toBe(true);
     expect(screen.getByLabelText("Height").closest(".dm-field")!.hasAttribute("data-edited")).toBe(false);
   });
@@ -163,5 +165,39 @@ describe("the design inspector", () => {
     expect(container.textContent).toContain(shadow);
     fireEvent.click(screen.getByRole("button", { name: "Copy shadow" }));
     expect(writeText).toHaveBeenCalledWith(shadow);
+  });
+  it("shows a re-picked element's edited values, and keeps what it was before as the edit's from", () => {
+    const onEdit = vi.fn();
+    render(<Inspector element={{ ...element, styles: { ...element.styles, shape: { ...element.styles.shape, radius: "9999px" } } }} onEdit={onEdit}
+      pending={{ radius: { label: "Corner radius", from: "10", to: "Full", edits: [{ prop: "border-radius", value: "9999px" }] } }} />);
+    expect(value("Corner radius")).toBe("Full");
+    expect(screen.getByLabelText("Corner radius").closest(".dm-field")!.hasAttribute("data-edited")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "16" } });
+    expect(onEdit).toHaveBeenLastCalledWith("radius", expect.objectContaining({ from: "10", to: "16" }));
+  });
+  it("heads the column with Element and Changes, the count of pending edits riding Changes", () => {
+    const onTab = vi.fn();
+    const groups = [{ element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] }, size: { label: "Font size", from: "15", to: "18", edits: [] } } }];
+    render(<Inspector element={element} groups={groups} onTab={onTab} />);
+    expect(screen.getByRole("radio", { name: "Element" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Changes 2" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 2" }));
+    expect(onTab).toHaveBeenCalledWith("changes");
+  });
+  it("lists every element's edits on Changes, newest first, and drops one with its ×", () => {
+    const onDrop = vi.fn();
+    const heading: DesignElement = { ...element, selector: "main > h1", tag: "h1", source: { file: "src/Hero.tsx", line: 38, column: null } };
+    const groups: DesignGroup[] = [
+      { element: heading, picked: {} as BrowserPickedElement, changes: { size: { label: "Font size", from: "40", to: "44", edits: [] } } },
+      { element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] } } },
+    ];
+    const { container } = render(<Inspector element={element} tab="changes" groups={groups} onDrop={onDrop} local versions={<div className="dm-sec">Versions</div>} />);
+    expect([...container.querySelectorAll(".dm-group-h")].map((h) => h.textContent)).toEqual(["Headingh1Hero.tsx:38", "LinkaHero.tsx:42"]);
+    expect([...container.querySelectorAll(".dm-change")].map((r) => r.textContent)).toEqual(["Font size4044", "Corner radius10Full"]);
+    expect(container.querySelector(".dm-change .was")!.textContent).toBe("40");
+    expect(container.querySelector(".dm-scroll > .dm-group:last-of-type + .dm-sec")!.textContent).toBe("Versions");
+    expect(screen.getByText("2 edits").parentElement!.textContent).toBe("2 edits to Hero.tsx");
+    fireEvent.click(screen.getByRole("button", { name: "Drop the corner radius edit" }));
+    expect(onDrop).toHaveBeenCalledWith("main > div > a", "radius");
   });
 });

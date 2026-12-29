@@ -1,4 +1,5 @@
 import type { BlockedDownload, BrowserAnnotateResult, BrowserHistoryPage, BrowserMenuState, DesignAsk, PasskeyNotice, PasswordSaveAnswer, PasswordSaveOffer } from "@realm/contracts";
+import { MAX_ELEMENT_CHIPS } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
@@ -11,7 +12,7 @@ import { forgetStartUrl, incognitoStartUrl, noteBrowserRow } from "./incognito";
 import { BrowserConnecting, BrowserErrorPage } from "./BrowserErrorPage";
 import { PageIcon } from "../../components/PageIcon";
 import { browserMenuItems, type BrowserMenuChoice } from "./browser-menu";
-import { Inspector } from "./design/Inspector";
+import { Inspector, type DesignTab } from "./design/Inspector";
 import { Versions } from "./design/Versions";
 import { changeRequest, changesCss, isLocalPage } from "./design/changes";
 import { elementName } from "./design/read-styles";
@@ -501,7 +502,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     void rpc().call("browsers.designAsk", { browserId, sessionId: selection.sessionId, element: selection.element, prompt: ask.prompt, ...(ask.drivenBy !== undefined ? { drivenBy: ask.drivenBy } : {}) })
       .then(() => designRefresh.current()).catch(sayError);
   }, [store, browserId, toast, sayError]);
-  const designMode = useDesignMode(browserId, store, toast.say, onDesignAsk);
+  const designMode = useDesignMode(browserId, url, store, toast.say, onDesignAsk);
+  const [designTab, setDesignTab] = useState<DesignTab>("element");
   const design = designMode.selection;
   const designRuns = useDesignRuns(store, designMode.on);
   designRefresh.current = designRuns.refresh;
@@ -513,18 +515,33 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     if (designSelector === undefined) return;
     void getBrowserBridges().host.setDesignPending(browserId, JSON.parse(designPendingKey) as typeof designPending).catch(() => {});
   }, [browserId, designSelector, designPendingKey]);
-  /** A local page's edits, as a change request in the main prompter with the element's chip. */
+  // A load (a reload too) takes the page's live edits with it, so the list of them goes as well.
+  const designClear = designMode.clear;
+  const pageLoading = state?.loading === true;
+  useEffect(() => { if (pageLoading) designClear(); }, [pageLoading, designClear]);
+  // Elements with pending edits keep a dot on the page once they are no longer the selection (the page leaves the selection's off).
+  const designDots = JSON.stringify(designMode.groups.map((g) => g.element.selector));
+  useEffect(() => {
+    if (designSelector === undefined) return;
+    void getBrowserBridges().host.setDesignDots(browserId, JSON.parse(designDots) as string[]).catch(() => {});
+  }, [browserId, designSelector, designDots]);
+  /** A local page's edits, every element's, as one change request in the main prompter with a chip per element. */
   const sendDesignChanges = () => {
     const st = store?.getState();
-    if (!st || !design) return;
-    const title = st.items.find((i) => i.kind === "session" && i.refId === design.sessionId)?.title ?? "the session";
-    if (st.addElementChip(design.sessionId, design.picked) === null) { toast.say(`${title} is already carrying as many picked elements as one message can.`); return; }
-    st.setDraft(design.sessionId, `${store!.getState().drafts[design.sessionId] ?? ""}\n${changeRequest(designMode.changes)}`);
-    toast.say(`Added the ${elementName(design.element.selector, design.element.tag).name.toLowerCase()}’s edits to ${title}’s prompter.`, "designPick");
+    const sessionId = design?.sessionId ?? (st ? sessionForPick(st.items, st.layout, st.focusedLeafId)?.refId : undefined);
+    const { groups } = designMode;
+    if (!st || !sessionId || groups.length === 0) return;
+    const title = st.items.find((i) => i.kind === "session" && i.refId === sessionId)?.title ?? "the session";
+    if ((st.draftElements[sessionId]?.length ?? 0) + groups.length > MAX_ELEMENT_CHIPS) { toast.say(`${title} is already carrying as many picked elements as one message can.`); return; }
+    const chips = groups.map((g) => ({ chip: st.addElementChip(sessionId, g.picked) ?? "", changes: Object.values(g.changes) }));
+    st.setDraft(sessionId, `${store!.getState().drafts[sessionId] ?? ""}\n${changeRequest(chips)}`);
+    designMode.clear();
+    const what = groups.length === 1 ? `the ${elementName(groups[0]!.element.selector, groups[0]!.element.tag).name.toLowerCase()}’s edits` : `edits to ${groups.length} elements`;
+    toast.say(`Added ${what} to ${title}’s prompter.`, "designPick");
   };
   const copyDesignChanges = () => {
-    if (!design) return;
-    void navigator.clipboard.writeText(changesCss(design.element.selector, designMode.changes))
+    const css = designMode.groups.map((g) => changesCss(g.element.selector, Object.values(g.changes))).join("\n\n");
+    void navigator.clipboard.writeText(css)
       .then(() => toast.say("Copied the changes as CSS.", "copy")).catch(sayError);
   };
   const annotate = useAnnotate(browserId, item.spaceId, store, toast.say);
@@ -1155,10 +1172,11 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       )}
       </div>
       {designMode.on && (design && design.element.url === url
-        ? <Inspector key={design.element.selector} element={design.element} runs={designRuns.runs} sessionId={design.sessionId}
-          changes={designMode.changes} edited={designMode.edited} local={isLocalPage(url)} onEdit={designMode.edit} onSend={sendDesignChanges} onCopy={copyDesignChanges}
+        ? <Inspector key={design.element.selector} element={design.element} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} sessionId={design.sessionId}
+          pending={designMode.current} groups={designMode.groups} local={isLocalPage(url)} onEdit={designMode.edit} onDrop={designMode.drop} onSend={sendDesignChanges} onCopy={copyDesignChanges}
           versions={<Versions sessionId={design.sessionId} applying={designRun !== null} onRestore={() => nav("reload")} onError={sayError} />} />
-        : <Inspector element={null} runs={designRuns.runs} onPin={() => { designMode.end(); void annotate.toggle(); }} />)}
+        : <Inspector element={null} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} groups={designMode.groups} local={isLocalPage(url)} onDrop={designMode.drop}
+          onSend={sendDesignChanges} onCopy={copyDesignChanges} onPin={() => { designMode.end(); void annotate.toggle(); }} />)}
       </div>
     </div>
   );

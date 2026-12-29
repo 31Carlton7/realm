@@ -2547,6 +2547,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     ".chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;margin-left:4px;font:400 12px/16px " + UI + ";color:" + T.ink2 + ";background:" + T.fill2 + ";border-radius:9.6px;" + SQ + "}",
     ".said{padding:2px 14px 12px;font:400 13px/18px " + UI + ";color:" + T.ink + "}",
     ".ask[data-pending] .compose,.ask:not([data-pending]) .run{display:none}",
+    ".dot{position:absolute;left:0;top:0;width:8px;height:8px;border-radius:999px;background:" + T.accent + ";box-shadow:0 0 0 2px #fff}",
   ].join("");
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
   const icon = (name, size) => { const t = document.createElement("template"); t.innerHTML = '<svg viewBox="0 0 24 24" style="--s:' + size + 'px">' + ICONS[name] + "</svg>"; return t.content.firstChild; };
@@ -2630,7 +2631,20 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   toPrompter.addEventListener("click", () => submit("prompter"));
   stop.addEventListener("click", () => call({ action: "stop" }));
 
-  root.append(style, sel, bar, ask);
+  /* Elements with pending edits, other than this one, keep a dot at their top right (host.__realmDots). */
+  const dots = make("div", "dots");
+  dots.setAttribute("aria-hidden", "true");
+  let dotted = [];
+  const placeDots = () => {
+    for (const [n, s] of dotted) {
+      let t = null;
+      try { t = document.querySelector(s); } catch (e) {}
+      const r = t && t.getBoundingClientRect();
+      n.style.display = r && r.width + r.height > 0 ? "" : "none";
+      if (r) n.style.transform = "translate(" + (r.right - 2) + "px," + (r.top - 6) + "px)";
+    }
+  };
+  root.append(style, sel, bar, dots, ask);
   document.documentElement.appendChild(host);
   /* The outline and its handles hold 3:1 against what is under them (mark-contrast.ts). */
   const mark = ${markLineScript(spec.accent)}((n) => n === host);
@@ -2640,6 +2654,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     for (const n of [sel, ...handles]) n.style.borderColor = line;
   };
   const place = (lazy) => {
+    placeDots();
     if (!el.isConnected) { try { el = document.querySelector(spec.selector) || el; } catch (e) {} }
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -2674,6 +2689,11 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     if (state) { what.textContent = "Editing " + state.file; took.textContent = state.elapsed; chip.textContent = state.model; said.textContent = state.said; }
     place();
   };
+  host.__realmDots = (selectors) => {
+    dotted = selectors.filter((s) => s !== spec.selector).map((s) => [make("span", "dot"), s]);
+    dots.replaceChildren(...dotted.map(([n]) => n));
+    placeDots();
+  };
 })()`;
 }
 
@@ -2681,15 +2701,22 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
  *  and the Ask box saying what is being edited and for how long. Null puts the box back to asking. */
 export const designPendingScript = (pending: DesignPending | null): string => `(() => { const h = document.querySelector(${JSON.stringify(DESIGN_SELECTION_HOST)}); if (h && h.__realmPending) h.__realmPending(${JSON.stringify(pending)}); })()`;
 
-/** An inspector edit, applied to the live page: inline on the element, so it shows at once and goes with a reload. */
+/** The pending dots: one at the top right of each element (by selector) whose edits wait in the change list. */
+export const designDotsScript = (selectors: string[]): string => `(() => { const h = document.querySelector(${JSON.stringify(DESIGN_SELECTION_HOST)}); if (h && h.__realmDots) h.__realmDots(${JSON.stringify(selectors)}); })()`;
+
+/** An inspector edit, applied to the live page: inline on the element, so it shows at once and goes with a reload.
+ *  An empty value puts back the inline style the element had before its first edit (a dropped edit). */
 export function designEditScript(selector: string, edits: DesignEdit[]): string {
   return `(() => {
   let el = null;
   try { el = document.querySelector(${JSON.stringify(selector)}); } catch (e) {}
   if (!el) return false;
+  const was = el.__realmDesignWas || (el.__realmDesignWas = {});
   for (const { prop, value } of ${JSON.stringify(edits)}) {
-    if (prop === "text") { if (el.children.length === 0) el.textContent = value; }
-    else if (value) el.style.setProperty(prop, value, "important");
+    if (prop === "text") { if (el.children.length === 0) el.textContent = value; continue; }
+    if (!(prop in was)) was[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    if (value) el.style.setProperty(prop, value, "important");
+    else if (was[prop][0]) el.style.setProperty(prop, was[prop][0], was[prop][1]);
     else el.style.removeProperty(prop);
   }
   return true;
