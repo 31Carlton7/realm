@@ -13,7 +13,8 @@
  * Canyon, panes at 0) it presses Install uv and, once the kernel is up, runs cells from the page: a
  * print, a slow cell (the kernel chip busy), an error, a display updated in place, a clear with wait,
  * Interrupt and Restart. Each is a row checked against the page; the same stills are taken again in
- * the other three looks.
+ * the other three looks. The first run is read back from the file on disk, which holds its count and
+ * output with every other cell's bytes as they were, and typing in a cell's code is read back the same way.
  *
  * On a build without the run controls (the base this lands on) it shoots the tab in each look and
  * checks nothing: those are the before pictures. Shots go to LIVE_OUT_DIR / LIVE_OUT, named
@@ -146,6 +147,8 @@ const settled = (id, ms = 60_000) => until(async () => /^\[\d+\]$/.test((await c
 
 let api;
 let spaceId;
+let nbPath;
+const SAVED = JSON.stringify(NOTEBOOK, null, 1) + "\n";
 async function openNotebook() {
   await api.call("documents.openPath", { spaceId, path: "warm-up.ipynb" });
   await until(() => ev(`!!${PANE}?.querySelector('.nb-page .nb-cell')`), 20_000, "the notebook's page");
@@ -177,7 +180,8 @@ try {
 
   const space = (await api.call("spaces.list", {})).find((s) => s.name === "Notebooks");
   spaceId = space.id;
-  fs.writeFileSync(path.join(space.folderPath, "warm-up.ipynb"), JSON.stringify(NOTEBOOK, null, 1) + "\n");
+  nbPath = path.join(space.folderPath, "warm-up.ipynb");
+  fs.writeFileSync(nbPath, SAVED);
   await openSideTool(page, null, "Documents");
   await wear(LOOKS[0]);
   await openNotebook();
@@ -223,6 +227,12 @@ try {
     await settled("hello");
     row("Install uv puts uv in, starts the kernel and runs the waiting cell", (await count("hello")) === "[1]" && (await text("hello")) === "hello from the kernel\n",
       { count: await count("hello"), uv: fs.existsSync(path.join(fakeHome, ".local", "bin", "uv")), card: await ev(`!!${PANE}?.querySelector('.nb-setup')`) });
+    const disk = await until(async () => { const t = fs.readFileSync(nbPath, "utf8"); return JSON.parse(t).cells[1].execution_count === 1 && t; }, 15_000, "the run in the file").catch(() => fs.readFileSync(nbPath, "utf8"));
+    const hello = JSON.parse(disk).cells[1];
+    const head = SAVED.indexOf('"execution_count": 3'), tail = (t) => t.slice(t.indexOf('"id": "slow"'));
+    row("the run is saved into the file as Jupyter writes it, and the other cells keep their bytes",
+      hello.execution_count === 1 && JSON.stringify(hello.outputs) === JSON.stringify([{ name: "stdout", output_type: "stream", text: ["hello from the kernel\n"] }])
+        && disk.slice(0, head) === SAVED.slice(0, head) && tail(disk) === tail(SAVED), { count: hello.execution_count, outputs: hello.outputs });
     await until(async () => (await chip()) === "Idle", 20_000, "the chip to read Idle");
     row("the kernel chip reads Idle once the cell is done", (await chip()) === "Idle", { chip: await chip() });
 
@@ -285,6 +295,17 @@ try {
     await until(async () => (await count("hello")) === "[1]", 60_000, "the run after Restart").catch(() => null);
     row("Restart reads Restarting, and a run pressed during it starts the count again", restarting && (await count("hello")) === "[1]",
       { restarting, count: await count("hello"), chip: await chip() });
+
+    // A click past the end of the first cell's line opens its editor there; what is typed goes to the file.
+    await toTop();
+    const at = await ev(`(() => { const r = ${CELL("hello")}?.querySelector('.nb-source pre')?.getBoundingClientRect(); return r && { x: Math.round(r.right - 12), y: Math.round(r.y + r.height / 2) }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+    await until(() => ev(`!!${CELL("hello")}?.querySelector('.nb-source[data-editing] .cm-content')`), 10_000, "the cell's editor");
+    await page.send("Input.insertText", { text: "  # edited" });
+    await until(async () => fs.readFileSync(nbPath, "utf8").includes("# edited"), 10_000, "the edit in the file").catch(() => null);
+    const source = JSON.parse(fs.readFileSync(nbPath, "utf8")).cells[1].source;
+    row("typing in a cell's code writes it to the file, at the end of the line clicked", source.join("") === "print(\"hello from the kernel\")  # edited", { source });
+    await shot("cell-editor");
   }
 } catch (e) {
   row("the check ran to the end", false, { error: e instanceof Error ? e.message : String(e) });

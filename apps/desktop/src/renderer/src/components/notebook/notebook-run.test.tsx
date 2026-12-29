@@ -186,6 +186,31 @@ describe("without a store", () => {
     expect(container.querySelector(".nb-run, .nb-runbar")).toBeNull();
     expect(container.querySelector("[data-cell=\"a\"] .nb-count")!.textContent).toBe("[4]");
   });
+
+  it("edits no code where it is not handed a way to write the file: the viewer's page, and an nbformat 3 notebook", () => {
+    // THE MUTANT: the editor offered on every page, whose typing would go nowhere.
+    const { container, rerender } = render(<NotebookView text={notebook} path={PATH} />);
+    fireEvent.click(container.querySelector<HTMLElement>("[data-cell=\"a\"] .nb-source pre")!);
+    expect(container.querySelector(".nb-source[data-editing], pre[data-editable]")).toBeNull();
+    const v3 = JSON.stringify({ nbformat: 3, metadata: {}, worksheets: [{ cells: [{ cell_type: "code", input: "1", outputs: [] }] }] });
+    rerender(<NotebookView text={v3} path={PATH} onChange={() => {}} />);
+    expect(container.querySelector(".nb-source pre")).not.toBeNull();
+    expect(container.querySelector("pre[data-editable]")).toBeNull();
+  });
+});
+
+describe("forgetting a run the file has", () => {
+  it("forgets the run it was asked about, and keeps a newer one", () => {
+    // THE MUTANT: forgetting whatever run the cell has now, which drops a run started since the write.
+    const { store } = setUp();
+    const old: CellRun = { state: "done", count: 1, outputs: [], clearOnNext: false };
+    const newer: CellRun = { state: "queued", count: null, outputs: [], clearOnNext: false };
+    const run = { kernel: null, starting: false, setup: null, waiting: [], error: null, cells: { a: newer, b: old } };
+    act(() => store.setState({ notebookRuns: { [PATH]: run } }));
+    act(() => store.getState().forgetNotebookCellRun(PATH, "a", old));
+    act(() => store.getState().forgetNotebookCellRun(PATH, "b", old));
+    expect(store.getState().notebookRuns[PATH]!.cells).toEqual({ a: newer });
+  });
 });
 
 describe("a run's outputs", () => {

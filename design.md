@@ -2203,7 +2203,10 @@ state change.
   a reader's page shows no tools until there is a selection to act on.
 - A notebook is read as a page: cells in one column, code in the document's fenced panel with its run
   count in the quiet ink beside it, outputs as content under it. An error is the status row with its
-  traceback folded; colour in an output comes from the terminal's authored sixteen.
+  traceback folded; colour in an output comes from the terminal's authored sixteen. In the space's
+  folder a cell's code edits where it is read, in the same panel, and a run is written back into the
+  file as Jupyter writes it, through the documents pane's lost-update guard: what nobody changed keeps
+  its bytes, so the file's diff is the edit and the outputs.
 - In the prompter and in the message it was sent with, a file is one square at one size. A picture
   or a video fills it, a document's first page fills it under a small type label, and a file with no
   picture is its mark with its name under it, cut in the middle so the extension stays. A picture's
