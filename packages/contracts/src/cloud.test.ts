@@ -19,10 +19,10 @@ describe("cloud contracts", () => {
     }
   });
 
-  it("gives a new sandbox 30 s to flush before standby and before delete, and keeps a row written before the options parsing", () => {
+  it("asks Blaxel for no standby or delete signal unless the person does, since realm serve handles neither, and keeps a row written before the options parsing", () => {
     expect(BlaxelSandboxOptionsSchema.parse({})).toEqual({
       image: "blaxel/base-image:latest", displayName: null, labels: {}, ports: [], envs: [],
-      maxAge: null, idleDelete: null, deleteAt: null, standbyGraceSeconds: 30, terminationGraceSeconds: 30,
+      maxAge: null, idleDelete: null, deleteAt: null, standbyGraceSeconds: 0, terminationGraceSeconds: 0,
     });
     expect(CloudHostSpecSchema.parse(DEFAULT_CLOUD_HOST_SPECS.blaxel).blaxel).toBeUndefined();
   });

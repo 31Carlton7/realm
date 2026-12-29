@@ -310,12 +310,12 @@ describe("ComputerEdits", () => {
     expect(askedBusy).toEqual([]);
   });
 
-  it("keeps a sandbox made before the graces at 0 through an Edit", async () => {
+  it("keeps the graces a sandbox was made with through an Edit", async () => {
     const { hosts, edits } = setup();
-    const old = { ...BlaxelSandboxOptionsSchema.parse({}), standbyGraceSeconds: 0, terminationGraceSeconds: 0 };
+    const old = { ...BlaxelSandboxOptionsSchema.parse({}), standbyGraceSeconds: 12, terminationGraceSeconds: 45 };
     const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: old });
     await edits.edit(made.id, { options: { size: "16384", displayName: "Web" } });
-    expect(hosts.get(made.id)!.spec.blaxel).toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 0 });
+    expect(hosts.get(made.id)!.spec.blaxel).toMatchObject({ standbyGraceSeconds: 12, terminationGraceSeconds: 45 });
     await expect(edits.edit(made.id, { options: { standbyGraceSeconds: 30 } })).rejects.toThrow(/can only be chosen when/);
   });
 

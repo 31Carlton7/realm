@@ -216,7 +216,7 @@ async function wearHisLook() {
 /** A sandbox made with a port and a secret variable, under a made-up name. */
 async function addSandbox(space) {
   const spec = { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false,
-    blaxel: { ports: [{ target: 3000, protocol: "HTTP" }], envs: [{ name: "API_TOKEN", value: "stub-value", secret: true }] } };
+    blaxel: { ports: [{ target: 3000, protocol: "HTTP" }], envs: [{ name: "API_TOKEN", value: "stub-value", secret: true }], standbyGraceSeconds: 30, terminationGraceSeconds: 30 } };
   const { hosts } = await api.call("cloud.hosts.add", { provider: "blaxel", spaceId: space.id, spec });
   const made = hosts.filter((h) => h.provider === "blaxel").at(-1);
   sql(`UPDATE cloud_hosts SET name = 'web-sbx' WHERE id = '${made.id}';`);

@@ -157,9 +157,11 @@ export class BlaxelProvider implements CloudProvider {
    * labels and expiry. Blaxel's PUT replaces the whole spec (a field left out is emptied, the image
    * included), so the sandbox is sent again in full, from Realm's own record of it and never from a
    * read, which adds Blaxel's own fields (the sandbox API's port, the resolved image). Variables are
-   * left out when none changed, and Blaxel keeps the ones it has. When one did, the list goes whole:
-   * a variable given no new value is sent as `****`, which keeps the value Blaxel has, and Realm's
-   * logging variable always goes with it. Memory, image and variables restart the sandbox.
+   * left out when none changed, and Blaxel keeps every one it has, secrets and Realm's logging
+   * variable included (seen on a real sandbox, Dec 6 2026). When one did, the list goes whole: a
+   * variable given no new value is sent as `****`, which keeps the value Blaxel has, and Realm's
+   * logging variable always goes with it. Memory, image and variables restart the sandbox, and
+   * `serveInSandbox` checks the logging variable again after that.
    */
   async update(ref: string, spec: CloudHostSpec, was: CloudHostSpec): Promise<void> {
     const body = sandboxBody(ref, spec);

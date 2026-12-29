@@ -1179,6 +1179,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       computerLog.write(hostId, `dial: ${SERVE_PROCESS} was not running there, so Realm starts it again`);
       await serveInSandbox(shell, AbortSignal.timeout(STEP_TIMEOUT_MS.start));
       return true;
+    } catch (e) {
+      // The dial reports its own failure, so the log is where this one is said.
+      computerLog.write(hostId, `dial: ${SERVE_PROCESS} could not be started: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
     } finally {
       await shell.close();
     }
