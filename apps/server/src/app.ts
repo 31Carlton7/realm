@@ -226,6 +226,7 @@ import { PortAllocator } from "./workspace/ports";
 import { WorktreeService, listBranches } from "./workspace/worktrees";
 import { EnvironmentService } from "./environments/service";
 import { createEnvironmentTools } from "./environments/agent-tools";
+import { createNotifyTools } from "./notifications/agent-tools";
 import { CheckpointsStore } from "./store/checkpoints";
 import { CheckpointGit } from "./workspace/checkpoints";
 import { CheckpointService } from "./checkpoints/service";
@@ -2278,6 +2279,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       environments: envService, sessions, broker: browserBroker, rpc,
       turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
     }),
+    createNotifyTools({ notifications, sessions: sessionsStore, settings }),
   ]));
   /* Any goal that was running when Realm last closed is parked rather than resumed. A desktop app is
      relaunched by someone opening it, sometimes days later and usually to do something else — see

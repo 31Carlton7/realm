@@ -235,6 +235,9 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-workspace__worktree_status": read,
   "realm-workspace__worktree_create": internal,
   "realm-workspace__worktree_remove": internal,
+
+  // `notify_user` raises a notification on the user's screen, so it is never a promptless read.
+  "realm-workspace__notify_user": internal,
 };
 
 /* ─────────────────────────────── names and verbs ─────────────────────────────── */
