@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { checkListen, classifyAddress, listenFromEnv, listenUrl, parseListenAddress, type ListenConfig } from "./listen";
+import { afterEach, describe, expect, it } from "vitest";
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PROCESS_LOGGING_OFF } from "../cloud/blaxel";
+import { checkListen, classifyAddress, listenFromEnv, listenUrl, parseListenAddress, SANDBOX_GRANT_FILE, SANDBOX_GRANT_MS, sandboxGrant, type ListenConfig } from "./listen";
 
 const at = (host: string, over: Partial<ListenConfig> = {}): ListenConfig => ({ host, port: 7420, tls: null, allowPlaintext: false, ...over });
 const tls = { cert: "/c.pem", key: "/k.pem" };
@@ -75,5 +79,89 @@ describe("the listener main.ts is handed", () => {
   it("names the URL a client dials", () => {
     expect(listenUrl({ host: "0.0.0.0", tls }, 9242)).toBe("wss://0.0.0.0:9242");
     expect(listenUrl({ host: "::1", tls: null }, 7420)).toBe("ws://[::1]:7420");
+  });
+});
+
+describe("a plain listener on a Blaxel sandbox's own address", () => {
+  const V6 = "2001:db8:1::5";
+  const sandbox = { [PROCESS_LOGGING_OFF.name]: PROCESS_LOGGING_OFF.value };
+  const plain = (host = V6, port = 8787): ListenConfig => ({ host, port, tls: null, allowPlaintext: true });
+  const homes: string[] = [];
+  afterEach(() => { for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true }); });
+  /** A home holding the grant setup writes: `{ host, port }`, 0600. */
+  const granted = (said: unknown = { host: V6, port: 8787 }, mode = 0o600) => {
+    const home = mkdtempSync(join(tmpdir(), "realm-grant-"));
+    homes.push(home);
+    writeFileSync(join(home, SANDBOX_GRANT_FILE), JSON.stringify(said), { mode });
+    chmodSync(join(home, SANDBOX_GRANT_FILE), mode);
+    return home;
+  };
+  const take = (home: string, c: ListenConfig | null = plain(), env: NodeJS.ProcessEnv = sandbox, now?: number) => sandboxGrant(home, c, env, { take: true, now });
+
+  it("is refused by hand: --allow-plaintext on a public IPv6 address is not enough", () => {
+    expect(() => checkListen(plain())).toThrow(/public address 2001:db8:1::5 without TLS/);
+  });
+
+  it("is allowed once, from setup's grant, and the grant is gone after", () => {
+    const home = granted();
+    expect(take(home)).toBe(true);
+    expect(checkListen({ ...plain(), sandboxGrant: true })).toBe("public");
+    expect(existsSync(join(home, SANDBOX_GRANT_FILE))).toBe(false);
+    expect(take(home)).toBe(false);
+  });
+
+  it("is only looked at by realm serve's own check, which leaves it for the server", () => {
+    const home = granted();
+    expect(sandboxGrant(home, plain(), sandbox, { take: false })).toBe(true);
+    expect(take(home)).toBe(true);
+  });
+
+  it("refuses a grant written more than a minute ago", () => {
+    const home = granted();
+    const written = statSync(join(home, SANDBOX_GRANT_FILE)).mtimeMs;
+    expect(take(home, plain(), sandbox, written + SANDBOX_GRANT_MS + 1)).toBe(false);
+  });
+
+  it.each([
+    ["another address", plain("2001:db8:1::6")],
+    ["another port", plain(V6, 8788)],
+    ["TLS asked for instead", { ...plain(), tls: { cert: "/c.pem", key: "/k.pem" } }],
+    ["no --allow-plaintext", { ...plain(), allowPlaintext: false }],
+  ])("refuses a grant for %s", (_what, c) => {
+    expect(take(granted(), c)).toBe(false);
+  });
+
+  it.each([["every IPv6 address", "::"], ["every IPv4 address", "0.0.0.0"], ["a public IPv4 address", "203.0.113.9"], ["an IPv4 address written as IPv6", "::ffff:203.0.113.9"]])("refuses %s even when the grant names it", (_what, host) => {
+    expect(take(granted({ host, port: 8787 }), plain(host))).toBe(false);
+    expect(() => checkListen({ ...plain(host), sandboxGrant: true })).toThrow(/without TLS/);
+  });
+
+  it("refuses it on a machine that is not one of Realm's Blaxel sandboxes", () => {
+    expect(take(granted(), plain(), {})).toBe(false);
+    expect(take(granted(), plain(), { [PROCESS_LOGGING_OFF.name]: "false" })).toBe(false);
+  });
+
+  it("refuses a grant others can read, or one that is a link, and still removes it", () => {
+    const open = granted(undefined, 0o644);
+    expect(take(open)).toBe(false);
+    expect(existsSync(join(open, SANDBOX_GRANT_FILE))).toBe(false);
+    const linked = granted();
+    const target = join(linked, "elsewhere.json");
+    writeFileSync(target, JSON.stringify({ host: V6, port: 8787 }), { mode: 0o600 });
+    rmSync(join(linked, SANDBOX_GRANT_FILE));
+    symlinkSync(target, join(linked, SANDBOX_GRANT_FILE));
+    expect(take(linked)).toBe(false);
+  });
+
+  it("takes the grant on a start with no listener at all, so a later one cannot use it", () => {
+    const home = granted();
+    expect(take(home, null)).toBe(false);
+    expect(existsSync(join(home, SANDBOX_GRANT_FILE))).toBe(false);
+  });
+
+  it("leaves the private and loopback rules as they were", () => {
+    expect(checkListen(at("10.0.0.5", { allowPlaintext: true, sandboxGrant: false }))).toBe("private");
+    expect(() => checkListen(at("10.0.0.5", { sandboxGrant: true }))).toThrow(/--allow-plaintext/);
+    expect(checkListen(at("::1", { sandboxGrant: false }))).toBe("loopback");
   });
 });

@@ -1,6 +1,6 @@
 import { COMPUTER_IDLE_STOP_KEY, DAEMON_PROTOCOL, realmFit, type ComputerRealm, type ComputerSetup, type SetupState, type SetupStep, type SetupStepId } from "@realm/contracts";
 import { isIP, isIPv6 } from "node:net";
-import { classifyAddress } from "../access/listen";
+import { classifyAddress, globalV6, SANDBOX_GRANT_FILE } from "../access/listen";
 import { PROCESS_LOGGING_OFF } from "../cloud/blaxel";
 import { connect } from "../ctl/client";
 import { CtlError } from "../ctl/errors";
@@ -126,6 +126,8 @@ export const SERVE_PROCESS = "realm-serve";
 /** sh that prints the sandbox's own address: the first `hostname -I` gives, else the first non-loopback
  *  local address the kernel lists, for an image without `hostname`. */
 const OWN_ADDRESS = `a=$(hostname -I 2>/dev/null | cut -d' ' -f1); [ -n "$a" ] || a=$(awk '/32 host/ { print f } { f = $2 }' /proc/net/fib_trie 2>/dev/null | grep -v '^127[.]' | head -1); printf %s "$a"`;
+/** sh that writes its stdin to the sandbox grant in realm serve's home, readable only by its owner. */
+const WRITE_GRANT = `umask 077 && h="\${REALM_HOME:-$HOME/Realm}" && mkdir -p "$h" && cat > "$h/${SANDBOX_GRANT_FILE}.part" && mv -f "$h/${SANDBOX_GRANT_FILE}.part" "$h/${SANDBOX_GRANT_FILE}"`;
 const tokenName = (hostId: string) => `mac-${hostId}`;
 const lastLines = (text: string, n: number) => text.trim().split("\n").slice(-n).join("\n");
 
@@ -321,17 +323,24 @@ async function startService(d: SetupDeps, run: Run): Promise<number> {
 
 /**
  * Starts realm serve in a sandbox as the process `realm-serve`, in place of one running, and waits for
- * it to answer. It has no keep-alive, so the sandbox still goes to standby. It listens on the sandbox's
- * own address, which the private preview reaches it on, in plaintext, so an address that is not a
- * private one is refused before anything listens: the token would cross a network in the clear. An
- * Edit may have changed the sandbox since setup, so its process logging is checked again here.
+ * it to answer. It has no keep-alive, so the sandbox still goes to standby. It listens in plaintext on
+ * the sandbox's own address, which the private preview reaches it on. A private address is taken as it
+ * is. A Blaxel sandbox's is a global IPv6 one, which realm serve refuses in plaintext unless a grant
+ * written just now says this start asked for it (`sandboxGrant`); it goes over stdin, so it is in no
+ * command line. Anything else is refused before anything listens. An Edit may have changed the sandbox
+ * since setup, so its process logging is checked again here.
  */
 export async function serveInSandbox(shell: Shell, signal: AbortSignal): Promise<number> {
   if (!shell.spawn) throw new SetupError("Realm cannot start a process of its own on this computer");
   await processLoggingOff(shell, signal);
   const address = (await must(shell, OWN_ADDRESS, signal, "Could not read the sandbox's own address")).stdout.trim();
-  if (isIP(address) === 0 || classifyAddress(address) !== "private") {
-    throw new SetupError(`The sandbox's address ${address || "(none)"} is not a private one, so Realm will not listen on it without TLS`);
+  const granted = globalV6(address);
+  if (!granted && (isIP(address) === 0 || classifyAddress(address) !== "private")) {
+    throw new SetupError(`The sandbox's address ${address || "(none)"} is not a private one or its own IPv6 one, so Realm will not listen on it without TLS`);
+  }
+  if (granted) {
+    const grant = await shell.run(WRITE_GRANT, { stdin: JSON.stringify({ host: address, port: REMOTE_PORT }), signal });
+    if (grant.code !== 0) throw new SetupError(`Could not write the start's grant: ${lastLines(grant.stderr, 4) || `exit ${grant.code}`}`);
   }
   const listen = isIPv6(address) ? `[${address}]:${REMOTE_PORT}` : `${address}:${REMOTE_PORT}`;
   await shell.spawn(SERVE_PROCESS, `PATH="$HOME/.realm/bin:$PATH" exec ${realm} serve --listen ${listen} --allow-plaintext`, { signal });
