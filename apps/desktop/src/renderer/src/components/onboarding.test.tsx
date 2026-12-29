@@ -86,6 +86,18 @@ describe("first-run onboarding", () => {
     expect(codex.querySelector("dl")).toBeNull();
   });
 
+  it("says a signed-out agent's state under its name, so the name keeps the head's width", async () => {
+    /* On the 520px sheet a pill beside Connect left "Claude Code" about 60px and drew it "Claude ...".
+       THE mutant: the words back in a pill on the head row, beside the button. */
+    const codexFound = { ...codexInstall, installed: true, version: "codex-cli 0.154.0", binPath: "/opt/homebrew/bin/codex", action: "none" as const, command: null };
+    await mountFresh({ agentProbe: [claudeReady, codexSignedOut], cliStatus: [codexFound] });
+    getStarted();
+    const codex = await waitFor(() => { const c = card("Codex"); within(c).getByText("Installed, not signed in"); return c; });
+    expect(within(codex).getByText("Installed, not signed in").closest(".row-copy")).not.toBeNull();
+    expect(codex.querySelector(".ob-status")).toBeNull();
+    expect(within(codex).getByRole("button", { name: /sign in/i })).toHaveTextContent("Connect");
+  });
+
   it("names the install command under a missing agent's fold", async () => {
     await mountFresh({ cliStatus: [codexInstall] });
     getStarted();
