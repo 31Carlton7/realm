@@ -135,22 +135,25 @@ const mathItalicCMap = [
 /** A formula sheet's worth of text on one Letter page: `runs` short runs in tiny type, read as math
  *  italics, each in a different font or size from the one before, so pdf.js lays every one out as its
  *  own span, the way a LaTeX math sheet comes out. Laid out in the page's box, this many runs froze
- *  the window (#1129). */
-export function denseTextPdf(runs = 6000) {
+ *  the window (#1129). `pages` of it make a dense file long enough to scroll; they share one stream. */
+export function denseTextPdf(runs = 6000, pages = 1) {
   const perLine = 60, lines = Math.ceil(runs / perLine), lead = 700 / lines;
   const ops = [];
   for (let k = 0; k < runs; k++) {
     const row = Math.floor(k / perLine), col = k % perLine;
     ops.push(`BT /F${1 + (k % 2)} ${4 + (k % 3)} Tf ${(36 + col * 9).toFixed(1)} ${(756 - row * lead).toFixed(1)} Td (${k % 7 === 0 ? "=" : "x"}) Tj ET`);
   }
+  const page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>";
+  const more = Array.from({ length: pages - 1 }, () => page);
   return writePdf([
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>",
+    `<< /Type /Pages /Kids [${["3 0 R", ...more.map((_, i) => `${8 + i} 0 R`)].join(" ")}] /Count ${pages} >>`,
+    page,
     { dict: "", stream: ops.join("\n") },
     "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /ToUnicode 7 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /ToUnicode 7 0 R >>",
     { dict: "", stream: mathItalicCMap },
+    ...more,
   ]);
 }
 
