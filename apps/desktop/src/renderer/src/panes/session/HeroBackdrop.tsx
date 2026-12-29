@@ -260,7 +260,7 @@ function poleInks(line: Element): { ink: TextRun["color"]; flip: TextRun["color"
 /** Text directly over the picture, measured in the pane's CSS pixels: every run outside the
  *  composer, the home's group names (`data-on-picture`, hung from the dock), and the greeting, which
  *  stands on the picture with no surface of its own. The greeting's words are one group and are measured at rest, at full ink, because they fade in after the dock
- *  lifts and a draw taken mid-fade would hold them to nothing. A group name is a group of its own,
+ *  lifts and a draw taken mid-fade would hold them to nothing. The greeting and the group names stand on a veil in a light face. A group name is a group of its own,
  *  `picture:<n>` in the order the pane holds them, with a veil to stand on and, in a light face, its
  *  other pole to flip to. */
 function textRuns(pane: Element): TextRun[] {
@@ -292,7 +292,7 @@ function textRuns(pane: Element): TextRun[] {
     for (const rect of range.getClientRects()) {
       if (rect.width < 1 || rect.height < 1) continue;
       runs.push({ rect: { x: rect.left - box.left, y: rect.top - box.top, w: rect.width, h: rect.height }, color, need, group,
-        ...(flip ? { flip } : {}), ...(name >= 0 ? { veil: true } : {}) });
+        ...(flip ? { flip } : {}), ...(words || name >= 0 ? { veil: true } : {}) });
     }
   }
   return runs;

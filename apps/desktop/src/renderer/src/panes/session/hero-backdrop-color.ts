@@ -8,7 +8,8 @@
  * The picture fills the pane to its bottom edge and runs behind the greeting and under the prompter,
  * whose ground is this picture blurred (styles.css, `--picture-ground`), so nothing is cleared round
  * the card. Under each run of text a contrast guard lowers the picture there, and only there, until
- * the words still read; under the home's group names a light face blurs and darkens it instead. A
+ * the words still read; under the greeting and the home's group names a light face blurs and darkens
+ * it instead. A
  * person's own picture shown as it is takes the same path with no screen, so the guard is the same
  * for it.
  */
@@ -223,7 +224,7 @@ function mask(alpha: (x: number, y: number) => number, w: number, h: number) {
 /** A run of text the picture could sit behind. Runs that share a `group` (the greeting's words) are
  *  lowered together, under one box, so the picture thins evenly behind the whole line. `flip` is the
  *  ink the run may take instead (the theme's other pole), when the picture would otherwise have to
- *  come down under it. A run that takes a `veil` (the home's group names) stands, in a light face, on
+ *  come down under it. A run that takes a `veil` (the greeting and the home's group names) stands, in a light face, on
  *  the picture blurred and a shade darker rather than on the picture lowered toward the ground; in a
  *  dark face the veil is not drawn. */
 export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"]; veil?: boolean };

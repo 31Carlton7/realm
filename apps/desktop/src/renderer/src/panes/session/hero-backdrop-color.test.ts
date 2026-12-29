@@ -274,4 +274,12 @@ describe("the veil under a group name", () => {
     expect(r.veils).toEqual([]);
     expect(r.hushes).toHaveLength(1);
   });
+
+  it("lays the same veil under the greeting in a light face", () => {
+    const pic = striped([250, 250, 250], [100, 100, 100]);
+    const greeting: TextRun = { ...name, color: [0.1, 0.1, 0.12, 1], need: 3, group: "greeting" };
+    const r = guard([greeting], pic.under, light);
+    expect(r.veils.map((v) => v.dim)).toEqual([VEIL_DIM.min]);
+    expect(r.hushes).toEqual([]);
+  });
 });

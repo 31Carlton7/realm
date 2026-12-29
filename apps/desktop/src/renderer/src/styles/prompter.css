@@ -996,7 +996,8 @@
    here"). The backdrop's contrast guard reads the picture under the line: where the theme's ink reads
    it keeps that ink; where it would need the picture brought down and the ground's own colour reads in
    full instead (a bright sky in the dark face, a night in the light one), the line takes the ground's
-   colour (`data-ink-flip`, HeroBackdrop.tsx), and only failing both does the picture come down. */
+   colour (`data-ink-flip`, HeroBackdrop.tsx), and only failing both does the picture come down. In the
+   light face it stands on the picture's own blur a shade darker first, as the home's group names do. */
 .session-pane[data-composer="hero"] .hero-greeting[data-ink-flip] { color: rgb(from var(--canvas) r g b); }
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
 /* Over a picture the strip is a capsule, so its chips are capsules seated one gap in from its ends,
