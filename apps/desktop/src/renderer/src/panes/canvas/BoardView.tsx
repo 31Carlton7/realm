@@ -220,5 +220,5 @@ function usePictureBase(documentsId: string): string | null {
 }
 
 /** A picture card's file, under the board's own path; `version` changes when the file does. */
-export const pictureUrl = (base: string, board: string, file: string, version: number): string =>
+const pictureUrl = (base: string, board: string, file: string, version: number): string =>
   `${base}${`${board}/${file}`.split("/").map(encodeURIComponent).join("/")}?v=${version}`;
