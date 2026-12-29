@@ -18,7 +18,7 @@ struct TodayView: View {
 
         List {
             Section {
-                AskField { model.newChatShown = true }
+                AskField(type: { model.newChatShown = true }, talk: { model.voiceAsk = .newChat })
                     .listRowInsets(EdgeInsets(top: 0, leading: Spacing.sixteen, bottom: 0, trailing: Spacing.sixteen))
                     .listRowBackground(Color.clear)
             }
@@ -178,30 +178,40 @@ private struct TodayHead: View {
     }
 }
 
-/// The ask field: what starts a chat, first on Today.
+/// The ask field: what starts a chat, first on Today. Its words open typed chat; its mic starts the
+/// chat by voice.
 private struct AskField: View {
-    let action: () -> Void
+    let type: () -> Void
+    let talk: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: Spacing.eight) {
+        HStack(spacing: Spacing.eight) {
+            Button(action: type) {
                 Text("What can I help with?")
                     .typeScale(.body)
                     .foregroundStyle(Theme.tertiary)
-                Spacer(minLength: 0)
-                Hugeicon("mic", size: 24).foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .padding(.leading, Spacing.sixteen)
+                    .contentShape(Rectangle())
             }
-            .padding(.leading, Spacing.sixteen)
-            .padding(.trailing, Spacing.twelve)
-            .frame(minHeight: 48)
-            .background(Theme.raised, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.separatorStrong, lineWidth: 0.5))
-            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ask")
+            .accessibilityHint("Starts a new chat")
+            .accessibilityIdentifier("ask")
+            Button(action: talk) {
+                Hugeicon("mic", size: 24)
+                    .foregroundStyle(Theme.secondary)
+                    .frame(width: 44, height: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, Spacing.four)
+            .accessibilityLabel("Talk")
+            .accessibilityHint("Starts a new chat by voice")
+            .accessibilityIdentifier("ask-mic")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Ask")
-        .accessibilityHint("Starts a new chat")
-        .accessibilityIdentifier("ask")
+        .background(Theme.raised, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.separatorStrong, lineWidth: 0.5))
     }
 }
 
