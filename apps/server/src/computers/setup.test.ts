@@ -580,19 +580,27 @@ describe("setting Realm up on another Mac", () => {
 
   it("checks the release's zip against the hash this build was given when this Mac runs no Realm.app", async () => {
     const good = Buffer.from("the release's zip");
-    const install = { ...setup().deps.install, macApp: undefined, files: { ...files, sha256: { [macAppFileName(VERSION)]: createHash("sha256").update(good).digest("hex") } } };
-    const tampered = setup(onAnotherMac([computerFetch]), { macFiles: { tar: Buffer.from("something else") }, deps: { install } });
-    tampered.runner.start("h1", "attach");
-    await tampered.runner.settled("h1");
+    const fromRelease = (body: Buffer) => {
+      const fetched: string[] = [];
+      const install = {
+        ...setup().deps.install, macApp: undefined, files: { ...files, sha256: { [macAppFileName(VERSION)]: createHash("sha256").update(good).digest("hex") } },
+        fetch: (async (url: string) => { fetched.push(url); return new Response(new Uint8Array(body)); }) as unknown as typeof fetch,
+      };
+      return { fetched, run: setup(onAnotherMac([computerFetch]), { deps: { install } }) };
+    };
+    const tampered = fromRelease(Buffer.from("something else"));
+    tampered.run.runner.start("h1", "attach");
+    await tampered.run.runner.settled("h1");
     expect(tampered.fetched).toEqual([`https://downloads.invalid/realm/v${VERSION}/${macAppFileName(VERSION)}`]);
-    expect(tampered.store.rows.get("install")).toMatchObject({ state: "failed", error: DOWNLOAD_PAUSED });
-    expect(ran(tampered.ran, /ditto -x/)).toEqual([]);
+    expect(ran(tampered.run.ran, /curl -fsSL/)[0]).toContain("shasum -a 256 -c --status");
+    expect(tampered.run.store.rows.get("install")).toMatchObject({ state: "failed", error: DOWNLOAD_PAUSED });
+    expect(ran(tampered.run.ran, /ditto -x/)).toEqual([]);
 
-    const whole = setup(onAnotherMac([computerFetch]), { macFiles: { tar: good }, deps: { install } });
-    whole.runner.start("h1", "attach");
-    await whole.runner.settled("h1");
-    expect(whole.store.rows.get("install")).toMatchObject({ state: "done" });
-    expect(ran(whole.ran, /ditto -x/)).toHaveLength(1);
+    const whole = fromRelease(good);
+    whole.run.runner.start("h1", "attach");
+    await whole.run.runner.settled("h1");
+    expect(whole.run.store.rows.get("install")).toMatchObject({ state: "done" });
+    expect(ran(whole.run.ran, /ditto -x/)).toHaveLength(1);
   });
 
   it("refuses the release's zip when this build has no hash for it", async () => {
