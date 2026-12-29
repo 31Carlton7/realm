@@ -1,5 +1,5 @@
 import {
-  BLAXEL_IMAGES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, DEFAULT_CLOUD_HOST_SPECS, type Capabilities, type DriverMeta, type DriverOption,
+  BLAXEL_GRACE_MAX_SECONDS, BLAXEL_IMAGES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, DEFAULT_CLOUD_HOST_SPECS, type Capabilities, type DriverMeta, type DriverOption,
 } from "@realm/contracts";
 import type { CloudProvider } from "../cloud/provider";
 import { CtlError } from "../ctl/errors";
@@ -123,7 +123,7 @@ export const BLAXEL_DRIVER: DriverMeta = {
     { key: "maxAge", label: "Delete after", type: "duration", group: "advanced", mutable: "live" },
     { key: "idleDelete", label: "Delete when idle for", type: "duration", group: "advanced", mutable: "live" },
     { key: "deleteAt", label: "Delete at", type: "string", group: "advanced", mutable: "live" },
-    { key: "standbyGraceSeconds", label: "Standby grace", type: "number", group: "advanced", mutable: "no", min: 0 },
+    { key: "standbyGraceSeconds", label: "Standby grace", type: "number", group: "advanced", mutable: "no", min: 0, max: BLAXEL_GRACE_MAX_SECONDS },
   ],
   presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.blaxel, 4, 8)],
   capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },

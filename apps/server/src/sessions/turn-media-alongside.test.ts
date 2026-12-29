@@ -161,16 +161,16 @@ describe("the turns alongside a settle", () => {
     expect(card).toEqual([]);
   });
 
-  it("are read with the server answering requests between one session and the next", async () => {
-    let answered = false;
-    await settle(["read", "read"], ({ read, c }) => {
-      if (read === 0) {
-        app.rpc.takeActivity(100);
-        void c.call("system.info", {}).catch(() => {});
-      } else {
-        answered = app.rpc.takeActivity(100).some((line) => line.startsWith("system.info"));
-      }
+  it("are read with the event loop turning between one session and the next", async () => {
+    // A macrotask queued during the first read runs before the sweep's own yield for the second one
+    // does, and only if the sweep yielded at all. Unlike a request over the socket, it does not wait
+    // on the runner's speed.
+    let turned = false;
+    let turnedBeforeSecondRead = false;
+    await settle(["read", "read"], ({ read }) => {
+      if (read === 0) setImmediate(() => { turned = true; });
+      else if (read === 1) turnedBeforeSecondRead = turned;
     });
-    expect(answered).toBe(true);
+    expect(turnedBeforeSecondRead).toBe(true);
   });
 });

@@ -46,5 +46,9 @@ export function openDatabase(path: string): Db {
       db.exec("COMMIT");
     } catch (e) { db.exec("ROLLBACK"); throw e; }
   }
+  // A new home's migrations leave about 2.4 MB in the WAL, under the 4 MB auto-checkpoint, so the
+  // quit's `db.close()` would copy and fsync all of it on the way out. Done here instead,
+  // where a slow disk delays a boot rather than the exit. PASSIVE never waits on another connection.
+  if (row.v < migrations.length) db.exec("PRAGMA wal_checkpoint(PASSIVE)");
   return db;
 }

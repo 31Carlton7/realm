@@ -20,6 +20,7 @@ function setup(gcp = new FakeCloudProvider("gcp"), blaxel?: FakeCloudProvider, r
 class KeyedFake extends FakeCloudProvider {
   readonly given: (CreateAccess | undefined)[] = [];
   target?: CloudProvider["target"];
+  exec?: CloudProvider["exec"];
   override create(name: string, spec: CloudHostSpec, access?: CreateAccess) {
     this.given.push(access);
     return super.create(name, spec);
@@ -77,6 +78,15 @@ describe("CloudHostService", () => {
     await hosts.add("gcp", null);
     expect(gcp.given).toEqual([undefined]);
     expect(made).toEqual([]);
+  });
+
+  it("sets up a machine Realm reaches through its provider's exec API, with no key made for it", async () => {
+    const sandbox = new KeyedFake("gcp");
+    sandbox.exec = async () => { throw new Error("not run here"); };
+    const { hosts, made } = withBringUp(sandbox, async () => { throw new Error("no key wanted"); });
+    const host = await hosts.add("gcp", null);
+    expect(sandbox.given).toEqual([undefined]);
+    expect(made).toEqual([host.id]);
   });
 
   it("keeps the row of a create that failed, so nothing that may bill goes unrecorded", async () => {
@@ -269,6 +279,25 @@ describe("CloudHostService", () => {
     expect(made.spec.blaxel!.ports).toEqual([{ target: 3000, protocol: "HTTP" }]);
   });
 
+  it("writes down every option a sandbox was made with, defaults included, so a later default cannot change it", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { store, hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null);
+    expect(JSON.parse(JSON.stringify(store.get(made.id)!.spec)).blaxel).toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 0 });
+    expect([...blaxel.machines.values()][0]!.spec.blaxel).toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 0 });
+  });
+
+  it("keeps a sandbox made before the graces without them through a change, so Blaxel is never sent one it was not made with", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { store, hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null);
+    store.setSpec(made.id, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: { labels: { team: "web" } } } as unknown as CloudHostSpec);
+    const was = hosts.get(made.id)!.spec;
+    expect(was.blaxel).toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 0, labels: { team: "web" } });
+    await hosts.update(made.id, { ...was, size: "16384" });
+    expect(blaxel.machines.get(made.providerRef!)!.spec.blaxel).toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 0 });
+  });
+
   it("refuses a shape made for another provider before writing anything", async () => {
     const { hosts } = setup();
     await expect(hosts.add("gcp", null, DEFAULT_CLOUD_HOST_SPECS.blaxel)).rejects.toThrow(/blaxel shape cannot make a gcp machine/);
@@ -300,6 +329,7 @@ describe("CloudHostService", () => {
       [{ ...made.spec, blaxel: { ...o, ports: [] } }, "ports"],
       [{ ...made.spec, blaxel: { ...o, envs: [{ name: "OTHER", secret: false }] } }, "variables"],
       [{ ...made.spec, blaxel: { ...o, standbyGraceSeconds: 5 } }, "standby grace"],
+      [{ ...made.spec, blaxel: { ...o, terminationGraceSeconds: 5 } }, "termination grace"],
     ];
     for (const [next, what] of changes) {
       await expect(hosts.update(made.id, next)).rejects.toThrow(new RegExp(`sandbox's ${what} can only be chosen when it is made`));
