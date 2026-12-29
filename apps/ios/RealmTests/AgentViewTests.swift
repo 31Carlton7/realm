@@ -34,7 +34,7 @@ struct AgentViewTests {
     }
 
     @Test func aClosedFenceIsAViewWithItsTitleAndPlace() throws {
-        let found = Self.views("""
+        let markdown = """
         Here it is.
 
         ```realm-view title="Trip budget"
@@ -46,8 +46,9 @@ struct AgentViewTests {
           ```realm-view
           <p>two</p>
           ```
-        """)
-        #expect(found.map(\.title) == ["Trip budget", "Untitled view"])
+        """
+        let found = Self.views(markdown)
+        #expect(found.map(\.title) == ["Trip budget", "Untitled view"], "\(Self.blocks(markdown))")
         #expect(found.map(\.index) == [0, 1], "counted in the order written, nested ones too")
         #expect(found.first?.source == "<p>one</p>", "the body without the fence's own newline")
     }
@@ -182,6 +183,26 @@ struct AgentViewTests {
     static func own(_ heard: Heard) -> [String: JSONValue]? {
         guard case .object(let state)? = heard.states.last, case .object(let own)? = state["own"] else { return nil }
         return own
+    }
+
+    /// What the page and the bridge see once loaded, said in the failure when a hostile case hears nothing.
+    static func seen(_ web: WKWebView) async -> String {
+        let page = try? await web.callAsyncJavaScript(
+            "return JSON.stringify({ url: location.href, origin: self.origin, body: document.body ? document.body.innerHTML.length : -1, ws: typeof WebSocket })",
+            arguments: [:], contentWorld: .page)
+        let bridge = try? await web.callAsyncJavaScript(
+            "return JSON.stringify({ door: typeof (window.webkit && webkit.messageHandlers && webkit.messageHandlers.realmView), flush: typeof realmViewFlush })",
+            arguments: [:], contentWorld: AgentViewPolicy.bridgeWorld)
+        return "page \(String(describing: page)) bridge \(String(describing: bridge)) url \(String(describing: web.url)) loading \(web.isLoading)"
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aLoadedViewIsHeard() async throws {
+        let (web, heard, _) = try await Self.host(#"<script>parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#)
+        defer { web.removeFromSuperview() }
+        let ok = await Self.until(5) { heard.heights.contains(42) }
+        let seen = await Self.seen(web)
+        #expect(ok, "\(seen) heights \(heard.heights) left \(heard.left) stopped \(heard.stopped)")
     }
 
     @Test(.timeLimit(.minutes(1)))

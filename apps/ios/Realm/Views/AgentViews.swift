@@ -371,7 +371,7 @@ enum AgentViewThemes {
             "--bg": role(.background), "--surface": role(.surface), "--surface-2": role(.pressed),
             "--text": role(.label), "--text-2": role(.secondary), "--text-3": role(.tertiary), "--line": role(.separator),
             "--accent": role(.accent), "--accent-text": role(.accentText), "--on-accent": role(.onAccentFill),
-            "--red": role(.destructive), "--green": css(UIColor.systemGreen.resolvedColor(with: traits)), "--orange": role(.needsYou),
+            "--red": role(.destructive), "--green": css((UIColor(named: "Green") ?? .clear).resolvedColor(with: traits)), "--orange": role(.needsYou),
             "--font": "-apple-system, system-ui, sans-serif", "--mono": "ui-monospace, Menlo, monospace",
         ])
     }
