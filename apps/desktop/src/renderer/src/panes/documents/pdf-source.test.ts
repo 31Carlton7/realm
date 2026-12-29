@@ -96,6 +96,12 @@ describe("drawing pages", () => {
 
 describe("a new PDF put in beside typing", () => {
   const boxes = (n: number) => Array.from({ length: n }, () => { const b = document.createElement("div"); document.body.append(b); return b; });
+  const key = (name = "a", tag = "textarea") => {
+    const el = document.createElement(tag);
+    document.body.append(el);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+    el.remove();
+  };
   const filled = (bs: HTMLElement[]) => bs.filter((b) => b.childElementCount > 0).length;
 
   /* THE mutant: every page's text layer built and put in at once, one long stretch on the thread that
@@ -134,7 +140,6 @@ describe("a new PDF put in beside typing", () => {
   it("starts nothing while keys are arriving, and catches up once they rest", async () => {
     const doc = await openPdf("http://127.0.0.1/p/t/d/c.pdf").promise;
     const [box] = boxes(1);
-    const key = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
     key();
     void doc.textLayer(0, box!, 1, new AbortController().signal);
     void doc.render(1, document.createElement("canvas"), 1, new AbortController().signal);
@@ -148,9 +153,19 @@ describe("a new PDF put in beside typing", () => {
     expect(seen.drawing).toHaveLength(1);
   });
 
+  /* THE mutant: every key taken for typing, so a held Page Down draws one piece each 400 ms and the
+     pages go by blank. */
+  it("does not wait on the keys that move through the PDF", async () => {
+    const doc = await openPdf("http://127.0.0.1/p/t/d/f.pdf").promise;
+    key("PageDown", "div");
+    key("Enter", "input");
+    void doc.render(0, document.createElement("canvas"), 1, new AbortController().signal);
+    await settle();
+    expect(seen.drawing).toHaveLength(1);
+  });
+
   it("does not starve while the typing never rests", async () => {
     const doc = await openPdf("http://127.0.0.1/p/t/d/d.pdf").promise;
-    const key = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
     key();
     void doc.render(0, document.createElement("canvas"), 1, new AbortController().signal);
     for (let t = 0; t < 600 && seen.drawing.length === 0; t += 40) { key(); await vi.advanceTimersByTimeAsync(40); }

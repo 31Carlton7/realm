@@ -402,6 +402,30 @@ describe("Realm's own PDF viewer", () => {
     expect(document.querySelector(".pdf-page .textLayer")?.textContent).toContain("a needle here");
   });
 
+  /* THE mutant: the search run afresh on each new PDF, which drops the count and takes the reader back
+     to the first hit after their page. */
+  it("a find left open over a rewrite stays on its hit, and counts the new text", async () => {
+    next = { pages: 6, text: (i) => [{ str: i % 2 === 0 ? "a needle here" : "hay", eol: true }] };
+    renderPdf();
+    await waitFor(() => expect(field().value).toBe("1"));
+    act(() => { scroller().focus(); });
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    const find = await screen.findByRole("textbox", { name: "Find in PDF" });
+    fireEvent.change(find, { target: { value: "needle" } });
+    await waitFor(() => expect(screen.getByText("1 of 3")).toBeInTheDocument(), { timeout: 2000 });
+    fireEvent.keyDown(find, { key: "Enter" });
+    await waitFor(() => expect(screen.getByText("2 of 3")).toBeInTheDocument());
+    const counts: string[] = [];
+    const label = screen.getByText("2 of 3");
+    const watch = new MutationObserver(() => counts.push(label.textContent ?? ""));
+    watch.observe(label, { characterData: true, childList: true, subtree: true });
+    next = { pages: 6, text: () => [{ str: "a needle here", eol: true }] };
+    fire("documents.fileChanged", { environmentId: ENV, path: "slides/l4.pdf", hash: "h2" });
+    await waitFor(() => expect(screen.getByText("2 of 6")).toBeInTheDocument(), { timeout: 2000 });
+    watch.disconnect();
+    expect(counts.filter((c) => !c.startsWith("2 of"))).toEqual([]);
+  });
+
   /* THE mutant: a field two digits wide, which showed page 589 of 600 as "58". */
   it("makes the page field as wide as the page count's digits", async () => {
     for (const [pages, width] of [[1, "1ch"], [120, "3ch"], [1200, "4ch"]] as const) {

@@ -3,6 +3,7 @@ import {
   type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { isField } from "../../components/tab-strip";
 import { PT_TO_PX, type PageSize, type PdfPlace } from "./pdf-layout";
 import { rangeAnswerer } from "./range-reads";
 
@@ -179,15 +180,19 @@ function openError(e: unknown): PdfOpenError {
 
 type TextContent = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
 
-/** How long after a key the PDF holds its next piece of work, so a key never waits behind one. */
+/** How long after a typed key the PDF holds its next piece of work, so a key never waits behind one. */
 const QUIET_MS = 120;
 /** The longest a held piece waits for the typing to rest: past it, one goes anyway. */
 const STARVE_MS = 400;
 /** Runs of a page's text laid out in one piece. */
 const TEXT_BATCH = 400;
 
+// Only typing holds the PDF back. An arrow or Page Down on the pages, and Return in the find or page
+// field, ask for the very page being drawn.
 let lastKey = -Infinity;
-window.addEventListener("keydown", () => { lastKey = Date.now(); }, true);
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && isField(e.target as Element | null)) lastKey = Date.now();
+}, true);
 const held: (() => void)[] = [];
 let heldSince = 0;
 let pumping: ReturnType<typeof setTimeout> | null = null;
