@@ -1,13 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Shell } from "../computers/driver";
 import { blaxelShell, PART_BYTES, WAIT_SECONDS } from "./blaxel-shell";
 
 const BASE = "https://sbx-realm-h1.us-pdx-1.bl.run";
 const SIGN_IN = { authorization: "Bearer bl-secret", "x-blaxel-workspace": "ws-one" };
 
-type Call = { method: string; path: string; json?: Record<string, unknown>; body?: BodyInit | null; headers: Record<string, string> };
+type Call = { method: string; path: string; json?: Record<string, unknown>; body?: BodyInit | null; headers: Record<string, string>; redirect?: RequestRedirect };
 type Answer = Response | Record<string, unknown> | number;
 
 /** A sandbox API that answers each request from `answer`, and keeps every request it was sent. A number
@@ -15,7 +16,7 @@ type Answer = Response | Record<string, unknown> | number;
 function fakeSandbox(answer: (call: Call, calls: Call[]) => Answer | Promise<Answer>) {
   const calls: Call[] = [];
   const http = (async (url: string, init: RequestInit) => {
-    const call: Call = { method: init.method!, path: url.slice(BASE.length), headers: init.headers as Record<string, string> };
+    const call: Call = { method: init.method!, path: url.slice(BASE.length), headers: init.headers as Record<string, string>, redirect: init.redirect };
     if (typeof init.body === "string") call.json = JSON.parse(init.body); else call.body = init.body;
     calls.push(call);
     if (init.signal?.aborted) throw new DOMException("aborted", "AbortError");
@@ -75,6 +76,12 @@ describe("running a command in a Blaxel sandbox", () => {
     for (const e of [err, unreachable]) expect((e as Error).message).not.toMatch(/sk-live|bl-secret|ws-one/);
   });
 
+  it("follows no redirect, which would send the command and its stdin on to another host", async () => {
+    const s = fakeSandbox((c) => (c.path.endsWith("/stdin") ? new Response(null, { status: 307, headers: { location: "https://elsewhere.example/" } }) : {}));
+    await expect(blaxelShell(BASE, SIGN_IN, s.http).run("cat", { stdin: "sk-live-123" })).rejects.toMatchObject({ code: "CLOUD_PROVIDER_FAILED", message: expect.stringMatching(/: 307$/) });
+    expect(s.calls.map((c) => c.redirect)).toEqual(s.calls.map(() => "manual"));
+  });
+
   it("feeds stdin through a pipe it closes after, in writes Blaxel accepts", async () => {
     const s = runsAtOnce(done({ stdout: "read" }));
     const stdin = "x".repeat(9 * 1024 * 1024);
@@ -124,6 +131,8 @@ describe("running a command in a Blaxel sandbox", () => {
 });
 
 describe("a Blaxel command that fails part way", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it.each([
     ["its stdin write", (c: { path: string; method: string }) => c.path.endsWith("/stdin") && c.method === "POST"],
     ["its wait", (c: { path: string }) => c.path.includes("/wait")],
@@ -138,6 +147,25 @@ describe("a Blaxel command that fails part way", () => {
     expect(err).toMatchObject({ code: "CLOUD_PROVIDER_FAILED", message: expect.stringMatching(/: 502 BROKEN$/) });
     expect(s.said().at(-1)).toBe("DELETE /process/<name>/kill");
     expect(s.calls.at(-1)!.path).toBe(`/process/${s.calls[0]!.json!.name}/kill`);
+  });
+
+  it.each([
+    ["a command's kill", /\/kill$/, (shell: Shell) => shell.run("sleep 600")],
+    ["an upload's abort", /\/abort$/, (shell: Shell, file: string) => shell.put(file, "/home/realm/it.bin")],
+    ["the .part's removal", /\/wait/, (shell: Shell, file: string) => shell.put(file, "/home/realm/it.bin")],
+  ])("reports the failure even when %s never answers", async (_what, silent, fail) => {
+    const soon = AbortSignal.timeout(20);
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(soon);
+    let broken = false;
+    const s = fakeSandbox((c) => {
+      if (broken && silent.test(c.path)) return new Promise<never>(() => {});
+      if (c.path.includes("/initiate/")) return { uploadId: "up-1" };
+      if (c.path.includes("partNumber") || (c.path.includes("/wait") && silent.source.includes("kill"))) { broken = true; return Response.json({ code: "BROKEN" }, { status: 502 }); }
+      return c.path.includes("/wait") ? done() : {};
+    });
+    const file = join(tempDir("realm-blaxel-put-"), "it.bin");
+    writeFileSync(file, "it");
+    await expect(fail(blaxelShell(BASE, SIGN_IN, s.http), file)).rejects.toMatchObject({ message: expect.stringMatching(/: 502 BROKEN$/) });
   });
 });
 

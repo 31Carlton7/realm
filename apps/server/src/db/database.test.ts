@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DatabaseSync } from "node:sqlite";
+import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { openDatabase } from "./database";
@@ -111,6 +112,17 @@ function stubTeamSources(db: DatabaseSync): void {
 }
 
 describe("database", () => {
+
+  it("leaves the migrations in the database file, not the WAL, so the quit does not checkpoint them", () => {
+    const dir = tempDir("realm-db-");
+    const db = openDatabase(join(dir, "realm.db"));
+    // The bare file, without its -wal, holds only what has been checkpointed into it.
+    copyFileSync(join(dir, "realm.db"), join(dir, "bare.db"));
+    const bare = new DatabaseSync(join(dir, "bare.db"));
+    expect((bare.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(migrations.length);
+    bare.close();
+    db.close();
+  });
 
   it("migrates a populated v3 database to v4, adding sessions.terminal_item_id (NULL) without touching its rows", () => {
     const p = join(tempDir("realm-db-"), "realm.db");
