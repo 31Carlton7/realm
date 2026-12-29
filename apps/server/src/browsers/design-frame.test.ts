@@ -33,7 +33,9 @@ beforeEach(() => {
 function figma(opts: StubServerOptions = {}, row: Partial<McpServer> = {}) {
   const calls: { tool: string; args: unknown }[] = [];
   const stub = makeStubServer({ tools: TOOLS, results: FIGMA, onCall: (tool, args) => calls.push({ tool, args }), ...opts });
-  const r = servers.create({ name: connectorServerName(connectorById("figma-desktop")!), transport: "http", command: "", args: [], url: "http://127.0.0.1:3845/mcp", secrets: {} });
+  const name = connectorServerName(connectorById("figma-desktop")!);
+  // One row per test; each call gets its own hub, so its own stub answers.
+  const r = servers.list().find((s) => s.name === name) ?? servers.create({ name, transport: "http", command: "", args: [], url: "http://127.0.0.1:3845/mcp", secrets: {} });
   const hub = new McpHub({ servers, onStatus: () => {}, authHeaders: async () => ({}), makeTransport: async () => stub.connectInMemory() });
   const listed = { id: r.id, name: r.name, enabled: true, allowedTools: null, ...row } as McpServer;
   return { calls, stub, deps: { servers: [listed], call: (id: string, tool: string, args: unknown) => hub.call(id, tool, args), home } };
