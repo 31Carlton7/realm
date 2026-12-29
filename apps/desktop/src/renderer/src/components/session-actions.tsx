@@ -1,9 +1,10 @@
-import { useState, type RefObject } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import { Icon } from "@realm/ui";
 import type { Block } from "../panes/session/transcript-model";
-import type { Item } from "@realm/contracts";
+import { SECTION_NAME_MAX, type Item } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { Menu, type MenuItem } from "./Menu";
+import { sectionNames } from "./sidebar/model";
 
 /**
  * What can be done to a session, as menu rows: the session title's menu and the sidebar row's
@@ -29,7 +30,7 @@ export type SessionActionsInput = {
 
 export type SessionActionRows = {
   pin: MenuItem; rename: MenuItem; share: MenuItem; copy: MenuItem;
-  moveToProject: MenuItem; fork: MenuItem; archive: MenuItem; delete: MenuItem;
+  moveToProject: MenuItem; moveToSection: MenuItem; fork: MenuItem; archive: MenuItem; delete: MenuItem;
 };
 
 const PEEK_REASON = "Open the session to change it; a peek is for reading";
@@ -65,7 +66,10 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const projects = useApp((s) => s.projects);
   const environments = useApp((s) => s.environments);
   const spaces = useApp((s) => s.spaces);
+  const items = useApp((s) => s.items);
+  const setItemSection = useApp((s) => s.setItemSection);
   const [sharing, setSharing] = useState(false);
+  const [namingSection, setNamingSection] = useState(false);
   const write = (fn: () => Promise<unknown>) => run(async () => { await fn(); onChanged?.(); });
   const off = peek ? { disabled: true, title: PEEK_REASON } : {};
 
@@ -138,6 +142,26 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     ],
   };
 
+  /* The space's sections with the one it is in ticked, then a new one named in place, then the way
+     back to the plain list while it is in one. */
+  const sections = useMemo(() => sectionNames(items, item.spaceId), [items, item.spaceId]);
+  const fileUnder = (section: string | null) => write(() => setItemSection(item.id, section));
+  const moveToSection: MenuItem = {
+    kind: "submenu", label: "Move to section", icon: <Icon name="section" size={16} />,
+    items: [
+      ...sections.map((name): MenuItem => ({
+        label: name, checked: item.section === name, ...off, onSelect: () => { if (item.section !== name) fileUnder(name); },
+      })),
+      ...(sections.length > 0 ? [{ kind: "separator" as const }] : []),
+      peek ? { label: "New section…", ...off, onSelect: () => {} }
+      : namingSection
+        ? { kind: "field", label: "New section name", placeholder: "Section name", maxLength: SECTION_NAME_MAX,
+            onSubmit: (name: string) => { setNamingSection(false); fileUnder(name); }, onCancel: () => setNamingSection(false) }
+        : { label: "New section…", keepOpen: true, onSelect: () => setNamingSection(true) },
+      ...(item.section ? [{ label: "No section", ...off, onSelect: () => fileUnder(null) }] : []),
+    ],
+  };
+
   const fork: MenuItem = {
     label: "Fork", icon: <Icon name="fork" size={16} />,
     disabled: !started || peek || undefined,
@@ -161,7 +185,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
       : confirmDelete
         ? { label: "Delete", icon: trash, danger: true, keepOpen: true, onSelect: () => setConfirmingDelete(true) }
         : { label: "Delete", icon: trash, danger: true, onSelect: () => write(() => deleteItem(item.id)) };
-  return { pin, rename: renameRow, share, copy: copyRow, moveToProject, fork, archive, delete: del };
+  return { pin, rename: renameRow, share, copy: copyRow, moveToProject, moveToSection, fork, archive, delete: del };
 }
 
 /** The title menu's rows in the reference's order and groups. A group whose rows are not built yet
@@ -169,7 +193,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
 export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
   const groups: MenuItem[][] = [
     [rows.pin, rows.rename, rows.share, rows.copy],
-    [rows.moveToProject],
+    [rows.moveToProject, rows.moveToSection],
     [rows.fork],
     [rows.archive, rows.delete],
   ];

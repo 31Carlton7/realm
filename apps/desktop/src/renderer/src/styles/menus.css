@@ -67,6 +67,9 @@
 .menu-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .menu-label > svg { flex: none; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }
+/* A name typed in a menu ("New section…") stands where its row stood, at the row's height and on its
+   rung, so the rows round it hold still. */
+.menu .menu-field { flex: none; height: var(--h-md); border-radius: var(--r-md); corner-shape: var(--corner-md); }
 /* The shortcut chip. It used to be bare text held off the label by 18px of padding, which put the
    glyphs on the same plane as the words and left every row's binding at a different x — the eye had
    to re-find the column on each line. A filled chip gives the column an edge to hang on and says the

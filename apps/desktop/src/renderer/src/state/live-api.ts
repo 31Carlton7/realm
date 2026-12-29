@@ -85,6 +85,8 @@ export const liveApi = (): Api => ({
   plynnList: () => rpc().call("plynn.list", {}),
   plynnImport: (spaceId, files) => rpc().call("plynn.import", { spaceId, files }),
   updateItem: (input) => rpc().call("items.update", input),
+  setItemSection: (id, section) => rpc().call("items.setSection", { id, section }),
+  renameItemSection: async (spaceId, from, to) => (await rpc().call("items.renameSection", { spaceId, from, to })).count,
   deleteItem: async (id) => { await rpc().call("items.delete", { id }); },
   getSetting: async (key) => (await rpc().call("settings.get", { key })).value,
   setSetting: async (key, value) => { await rpc().call("settings.set", { key, value }); },

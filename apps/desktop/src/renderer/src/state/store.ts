@@ -293,6 +293,10 @@ export type Api = TeammatesApi & {
   plynnList(): Promise<{ available: boolean; folder: string; meetings: PlynnMeeting[] }>;
   plynnImport(spaceId: string, files: string[]): Promise<PlynnImportResult>;
   updateItem(input: UpdateItemInput): Promise<Item>;
+  /** File a session's row under a sidebar section, or back in the plain list with null. */
+  setItemSection(id: string, section: string | null): Promise<Item>;
+  /** Every row of the space under `from` to `to`, or to the plain list with null. How many moved. */
+  renameItemSection(spaceId: string, from: string, to: string | null): Promise<number>;
   /** Deleting a terminal item closes its pty server-side. */
   deleteItem(id: string): Promise<void>;
   getSetting(key: string): Promise<unknown>;
@@ -960,6 +964,8 @@ export type MemoryRepoOwner = { scope: MemoryRepoScope; id: string };
 /** A new memory for `memory.library.create`: into a Realm repo's root, or a space's folder of it. */
 export type MemoryLibraryNew = { sourceId: string; spaceId?: string; name: string; description: string; type: MemoryLibraryType; body: string };
 /** One owner's key in the per-repo maps (`memoryRepoLog`). */
+/** A session section's key in `sectionsFolded`: its space and its name. */
+export const sectionKey = (spaceId: string, name: string) => `${spaceId}/${name}`;
 export const memoryRepoKey = (o: MemoryRepoOwner): string => `${o.scope}:${o.id}`;
 
 /** One Realm-native gateway toolset as `mcp.providers.list` reports it for a space (W4). `enabled` is
@@ -1384,6 +1390,15 @@ export type AppState = TeammatesSlice & {
    *  Only Scheduled is written down; a space with no entry shows Sessions. */
   sidebarSides: Readonly<Record<string, "scheduled">>;
   setSidebarSide(spaceId: string, side: "sessions" | "scheduled"): Promise<void>;
+  /** The session sections folded in the sidebar, as `<spaceId>/<name>` (`ui.sidebarSectionsFolded`),
+   *  as a teammate group's fold is kept. */
+  sectionsFolded: readonly string[];
+  setSectionFolded(spaceId: string, name: string, folded: boolean): Promise<void>;
+  /** File a session's row under a section of its space, or back in the plain list with null. */
+  setItemSection(itemId: string, section: string | null): Promise<void>;
+  /** Rename a section across its space, or remove it with null: its sessions go back to the plain
+   *  list and none is deleted. A fold follows the name. */
+  renameSection(spaceId: string, from: string, to: string | null): Promise<void>;
   /** A space whose Schedule a task sheet the Schedules page opens on next, from the sidebar's "+"
    *  on its Scheduled side. The page takes it and clears it. */
   scheduleTaskFor: string | null;
@@ -6266,8 +6281,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const before = get().sidebarLens;
         const beforeGrouping = get().sessionGrouping;
         const beforeSides = get().sidebarSides;
-        const [lens, grouping, sides] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy"),
-          api.getSetting("ui.sidebarSides")]);
+        const beforeFolds = get().sectionsFolded;
+        const [lens, grouping, sides, folds] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy"),
+          api.getSetting("ui.sidebarSides"), api.getSetting("ui.sidebarSectionsFolded")]);
         // Anything but the words it knows reads as the resting state. A choice made while the setting
         // was being read wins over what it said.
         if (get().sidebarLens === before) set({ sidebarLens: lens === "recent" ? "recent" : "spaces" });
@@ -6275,6 +6291,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (get().sidebarSides === beforeSides) {
           const read = sides && typeof sides === "object" ? Object.entries(sides).filter(([, side]) => side === "scheduled") : [];
           set({ sidebarSides: Object.fromEntries(read) as Record<string, "scheduled"> });
+        }
+        if (get().sectionsFolded === beforeFolds) {
+          set({ sectionsFolded: Array.isArray(folds) ? folds.filter((x): x is string => typeof x === "string") : [] });
         }
       },
       async setSidebarLens(lens) {
@@ -6291,6 +6310,29 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (side === "scheduled") sides[spaceId] = side; else delete sides[spaceId];
         set({ sidebarSides: sides });
         await api.setSetting("ui.sidebarSides", sides);
+      },
+      sectionsFolded: [],
+      async setSectionFolded(spaceId, name, folded) {
+        const key = sectionKey(spaceId, name);
+        // A fold of a space that is gone is dropped on the next write, as a teammate group's is.
+        const known = new Set(get().spaces.map((sp) => sp.id));
+        const kept = get().sectionsFolded.filter((k) => k !== key && known.has(k.slice(0, k.indexOf("/"))));
+        const next = folded ? [...kept, key] : kept;
+        set({ sectionsFolded: next });
+        await api.setSetting("ui.sidebarSectionsFolded", next);
+      },
+      async setItemSection(itemId, section) {
+        const it = await api.setItemSection(itemId, section);
+        const swap = (list: readonly Item[]) => list.map((x) => (x.id === it.id ? it : x));
+        set({ items: swap(get().items), allItems: swap(get().allItems) });
+      },
+      async renameSection(spaceId, from, to) {
+        await api.renameItemSection(spaceId, from, to);
+        if (get().sectionsFolded.includes(sectionKey(spaceId, from))) {
+          await get().setSectionFolded(spaceId, from, false);
+          if (to) await get().setSectionFolded(spaceId, to, true);
+        }
+        await Promise.all([get().refreshItems(spaceId), get().refreshAllItems()]);
       },
       scheduleTaskFor: null,
       scheduleTaskIn(spaceId) {

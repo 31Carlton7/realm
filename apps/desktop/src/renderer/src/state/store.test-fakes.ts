@@ -1289,6 +1289,26 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       }
       throw new Error(`no item ${input.id}`);
     },
+    setItemSection: async (id, section) => {
+      calls.push(`setItemSection:${id}=${section}`);
+      for (const list of Object.values(data.items)) {
+        const i = list.findIndex((x) => x.id === id);
+        if (i >= 0) { const { section: _old, ...rest } = list[i]!; const it = section ? { ...rest, section } : rest; list[i] = it; return it; }
+      }
+      throw new Error(`no item ${id}`);
+    },
+    renameItemSection: async (spaceId, from, to) => {
+      calls.push(`renameItemSection:${spaceId}:${from}=${to}`);
+      let count = 0;
+      const list = data.items[spaceId] ?? [];
+      list.forEach((x, i) => {
+        if (x.section !== from) return;
+        const { section: _old, ...rest } = x;
+        list[i] = to ? { ...rest, section: to } : rest;
+        count++;
+      });
+      return count;
+    },
     deleteItem: async (id) => {
       calls.push(`deleteItem:${id}`);
       // Mirrors the server: a session's item takes its session with it.

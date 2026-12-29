@@ -970,6 +970,16 @@ export function registerMethods(d: Deps): void {
     rpc.broadcast("items.changed", { spaceId: r.spaceId });
     return r;
   });
+  reg("items.setSection", (p) => {
+    const r = d.items.setSection(p.id, p.section);
+    rpc.broadcast("items.changed", { spaceId: r.spaceId });
+    return r;
+  });
+  reg("items.renameSection", (p) => {
+    const count = d.items.renameSection(p.spaceId, p.from, p.to);
+    if (count > 0) rpc.broadcast("items.changed", { spaceId: p.spaceId });
+    return { count };
+  });
   reg("items.delete", async (p) => {
     const it = d.items.get(p.id);
     if (it?.kind === "terminal") { d.terminals.close(it.refId); return { ok: true as const }; } // closes pty + row + item, broadcasts
