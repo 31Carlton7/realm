@@ -63,3 +63,38 @@ describe("agent view gestures: one real click allows one action, soon after", ()
     expect(g.spend(1, VIEW)).toBe(false);
   });
 });
+
+describe("agent view gestures: Enter and Space count only in a view the person put focus in", () => {
+  const g = () => agentViewGestures(() => 0);
+
+  it("drops a key press in a view nobody armed, the one a view that focuses itself would catch", () => {
+    const b = g();
+    // THE MUTANT: record keys unarmed, and a view that steals focus sends on the person's Space.
+    expect(b.record(1, VIEW, "key")).toBe(false);
+    expect(b.spend(1, VIEW)).toBe(false);
+  });
+
+  it("keeps a key press once armed, and a pointer press always", () => {
+    const b = g();
+    expect(b.record(1, VIEW, "pointer")).toBe(true);
+    expect(b.spend(1, VIEW)).toBe(true);
+    b.arm(1, VIEW, true);
+    expect(b.armed(1, VIEW)).toBe(true);
+    expect(b.record(1, VIEW, "key")).toBe(true);
+    expect(b.spend(1, VIEW)).toBe(true);
+  });
+
+  it("disarms, per window and per view, and forgets a window's arming when it goes", () => {
+    const b = g();
+    b.arm(1, VIEW, true);
+    expect(b.armed(1, OTHER)).toBe(false);
+    expect(b.armed(2, VIEW)).toBe(false);
+    b.arm(1, `${VIEW}#x`, false);
+    // THE MUTANT: ignore a disarm, and a view stays armed after the person left it.
+    expect(b.record(1, VIEW, "key")).toBe(false);
+    b.arm(1, VIEW, true);
+    b.forget(1);
+    expect(b.armed(1, VIEW)).toBe(false);
+    expect(b.arm(1, "about:srcdoc", true)).toBe(false);
+  });
+});

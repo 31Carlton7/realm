@@ -1,5 +1,5 @@
 import { logUncaught } from "./uncaught";
-import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
+import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
 import { BrowserCredentialInputSchema, DesignThemeSchema, type DesignEdit, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
@@ -2513,19 +2513,41 @@ ipcMain.on("daemon:token", (e) => { e.returnValue = serverEndpoint()?.token ?? n
  *  only when it came from an agent view's own frame directly inside a Realm window, and not while an
  *  agent's act is driving the window (app_act's input is trusted too). Answered at once: the frame
  *  waits on it, so the gesture is in the book before the page's own handler can ask to spend it. */
-ipcMain.on("agent-view:gesture", (e) => {
-  e.returnValue = null;
+function viewFrameOf(e: IpcMainEvent): string | null {
   const frame = e.senderFrame;
-  if (!frame || frame.parent === null || frame.parent.parent !== null || appDriveHost.acting) return;
+  if (!frame || frame.parent === null || frame.parent.parent !== null || appDriveHost.acting) return null;
   const windowId = e.sender.id;
-  if (agentViewGestureBook.record(windowId, frame.url) && !gestureWindows.has(windowId)) {
+  if (!gestureWindows.has(windowId)) {
     gestureWindows.add(windowId);
     e.sender.once("destroyed", () => { gestureWindows.delete(windowId); agentViewGestureBook.forget(windowId); });
   }
+  return frame.url;
+}
+ipcMain.on("agent-view:gesture", (e, by: unknown) => {
+  e.returnValue = null;
+  const url = viewFrameOf(e);
+  if (url) agentViewGestureBook.record(e.sender.id, url, by === "key" ? "key" : "pointer");
+});
+/** The person pressed in a view (arm) or focus left its frame (disarm), as the frame preload heard it.
+ *  A disarm is kept even while an agent acts. */
+ipcMain.on("agent-view:arm", (e, on: unknown) => {
+  e.returnValue = null;
+  if (on !== true) { const frame = e.senderFrame; if (frame) agentViewGestureBook.arm(e.sender.id, frame.url, false); return; }
+  const url = viewFrameOf(e);
+  if (url) agentViewGestureBook.arm(e.sender.id, url, true);
+});
+const fromPage = (e: IpcMainEvent | IpcMainInvokeEvent) => e.senderFrame === e.sender.mainFrame;
+/** Realm's page heard the person's Tab move focus into the view at `url`, which arms it. */
+ipcMain.on("agent-view:tabbed-in", (e, url: unknown) => {
+  e.returnValue = null;
+  if (fromPage(e) && typeof url === "string" && !appDriveHost.acting) agentViewGestureBook.arm(e.sender.id, url, true);
+});
+ipcMain.on("agent-view:armed", (e, url: unknown) => {
+  e.returnValue = fromPage(e) && typeof url === "string" && agentViewGestureBook.armed(e.sender.id, url);
 });
 /** Realm's page spends a view's gesture on one fill or send. Only a window's own page may. */
 ipcMain.handle("agent-view:spend", (e, url: unknown) =>
-  e.senderFrame === e.sender.mainFrame && typeof url === "string" && agentViewGestureBook.spend(e.sender.id, url));
+  fromPage(e) && typeof url === "string" && agentViewGestureBook.spend(e.sender.id, url));
 ipcMain.handle("daemon:restart", () => restartRealmServer());
 ipcMain.handle("daemon:state-now", () => lastDaemonState);
 ipcMain.handle("notify:show", (_e, input: DesktopNotificationInput) => desktopNotifier.show(input));
