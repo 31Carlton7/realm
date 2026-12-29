@@ -91,7 +91,10 @@ const dialog = (name) => `document.querySelector('[role="dialog"][aria-label=${j
 const dialogText = (name) => evalIn(`${dialog(name)}?.textContent ?? ""`);
 
 async function press(find) {
-  const b = await evalIn(`(() => { const n = ${find}; if (!n) return null; n.scrollIntoView({ block: 'center' }); return __live.box(n); })()`);
+  const place = () => evalIn(`(() => { const n = ${find}; if (!n) return null; n.scrollIntoView({ block: 'center' }); return __live.box(n); })()`);
+  // A window that just gained a line is still moving, and a click sent to where the button was misses it.
+  let b = await place();
+  await until(async () => { const was = js(b); await sleep(100); b = await place(); return js(b) === was; }, 5_000, `${find} to stop moving`);
   if (!b) throw new Error(`nothing to press: ${find}`);
   const at = { x: b.x + b.w / 2, y: b.y + b.h / 2, button: "left", clickCount: 1 };
   await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
@@ -180,7 +183,8 @@ const ATOMIZE = {
 /** Loads the window again on the space, focused, at a fixed size, with the scratch banner held off. */
 async function reloadWindow() {
   await app.page.send("Page.reload");
-  await until(() => evalIn(`document.readyState === "complete" && document.body.innerText.includes("Computers check")`), 30_000, "the window on its space");
+  // A reload puts Settings back over the space when it was open, and Settings does not name the space.
+  await until(() => evalIn(`document.readyState === "complete" && (document.body.innerText.includes("Computers check") || !!document.querySelector('input[name="settings-page-tab"]'))`), 30_000, "the window on its space or Settings");
   await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 2, mobile: false });
   await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await evalIn(`(() => { const r = document.documentElement; const hold = () => r.removeAttribute('data-window-inactive'); hold();
