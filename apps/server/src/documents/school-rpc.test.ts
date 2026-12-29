@@ -265,6 +265,77 @@ describe("an outside page's own folder (#1233)", () => {
   });
 });
 
+describe("an outside Markdown file's pictures (#1621)", () => {
+  async function outsideNote() {
+    const s = await setup();
+    const info = (await s.c.call("documents.previewInfo", {})).result;
+    const parent = tempDir("realm-notes-");
+    const dir = join(parent, "notes");
+    await mkdir(join(dir, "img"), { recursive: true });
+    await writeFile(join(dir, "note.md"), "![x](shot.png)");
+    await writeFile(join(dir, "shot.png"), "png");
+    await writeFile(join(dir, "img", "deep.webp"), "webp");
+    await writeFile(join(dir, "notes.txt"), "text");
+    await writeFile(join(dir, "data.json"), "{}");
+    await writeFile(join(dir, ".env"), "KEY=1");
+    await writeFile(join(parent, "up.png"), "png");
+    const at = (abs: string) => `http://127.0.0.1:${info.port}/p/${info.token}/${s.documentsId}/${abs}`;
+    return { ...s, parent, dir, at };
+  }
+
+  it("serves a picture beside the open file, and in a folder under it", async () => {
+    // THE MUTANT: grant a folder from an open .html page only. Every picture in the note is broken.
+    const { c, space, dir, at } = await outsideNote();
+    expect((await fetch(at(join(dir, "shot.png")))).status).toBe(404);
+    await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "note.md") });
+    const shot = await fetch(at(join(dir, "shot.png")));
+    expect(shot.status).toBe(200);
+    expect(shot.headers.get("content-type")).toBe("image/png");
+    expect(await shot.text()).toBe("png");
+    expect((await fetch(at(join(dir, "img", "deep.webp")))).status).toBe(200);
+    c.close();
+  });
+
+  it("serves nothing but pictures from the file's folder", async () => {
+    const { c, space, dir, at } = await outsideNote();
+    await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "note.md") });
+    for (const name of ["notes.txt", "data.json", ".env"]) expect((await fetch(at(join(dir, name)))).status, name).toBe(404);
+    c.close();
+  });
+
+  it("serves no picture above the folder or elsewhere on disk", async () => {
+    const { c, space, parent, dir, at } = await outsideNote();
+    await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "note.md") });
+    expect((await fetch(at(`${dir}/%2E%2E/up.png`))).status).toBe(404);
+    expect((await fetch(at(join(parent, "up.png")))).status).toBe(404);
+    expect((await fetch(at("/etc/passwd"))).status).toBe(404);
+    expect((await fetch(at(`${dir}/%2E%2E/%2E%2E/%2E%2E/%2E%2E/%2E%2E/%2E%2E/etc/passwd`))).status).toBe(404);
+    c.close();
+  });
+
+  it("serves no symlink in the folder that points out of it, or at a file that is not a picture", async () => {
+    const { c, space, dir, at } = await outsideNote();
+    const elsewhere = tempDir("realm-elsewhere-");
+    await writeFile(join(elsewhere, "other.png"), "png");
+    await symlink(join(elsewhere, "other.png"), join(dir, "out.png"));
+    await symlink(join(dir, "notes.txt"), join(dir, "text.png"));
+    await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "note.md") });
+    expect((await fetch(at(join(dir, "shot.png")))).status).toBe(200);
+    expect((await fetch(at(join(dir, "out.png")))).status).toBe(404);
+    expect((await fetch(at(join(dir, "text.png")))).status).toBe(404);
+    c.close();
+  });
+
+  it("stops serving the pictures once the file's tab is closed", async () => {
+    const { c, space, documentsId, dir, at } = await outsideNote();
+    await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "note.md") });
+    expect((await fetch(at(join(dir, "shot.png")))).status).toBe(200);
+    await c.call("documents.setTabs", { documentsId, openPaths: [], activePath: null });
+    expect((await fetch(at(join(dir, "shot.png")))).status).toBe(404);
+    c.close();
+  });
+});
+
 describe("documents.progressRead / progressRecord", () => {
   it("starts empty, folds attempts into a hidden sidecar beside the guide, and survives a bad sidecar", async () => {
     const { c, documentsId, root } = await setup();

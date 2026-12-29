@@ -18,6 +18,7 @@ import { ItemsStore } from "../store/items";
 import { SessionsStore } from "../store/sessions";
 import { waitFor } from "../test-utils";
 import { createRealmAgentProvider, RUN_TOOL_NAME } from "../browsers/browser-agent";
+import { SUBAGENTS_NEST_KEY } from "@realm/contracts";
 import { AGENT_RUN_FAMILY, AGENT_RUN_TOOL_NAME, AGENT_SEND_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_STOP_TOOL_NAME, AGENT_WAIT_TOOL_NAME, legacyTitle } from "./agent-run";
 
 /**
@@ -107,6 +108,9 @@ async function boot(opts: {
   const parent = app.sessions.create({ spaceId: space.id, agentKind: opts.parentKind ?? "fake", projectId: null, model: null, effort: null, permissionMode: opts.parentMode ?? "default" });
   return { home, fake, spacesStore, profileId: profile.id, spaceId: space.id, folder: space.folderPath, parentId: parent.session.id };
 }
+
+/** Settings ▸ Agents ▸ Sub-agents can start their own, turned off: the one-level rule. */
+const nestOff = () => new SettingsStore(app.db).set(SUBAGENTS_NEST_KEY, false);
 
 const text = (r: CallToolResult): string =>
   r.content.filter((c): c is { type: "text"; text: string } => c.type === "text").map((c) => c.text).join("\n");
@@ -242,8 +246,17 @@ describe("agent_run — the delegated session", () => {
     expect(fake.seen[0]!.systemContext).not.toContain("This session runs in Realm");
   });
 
-  it("tells a child at the production depth it cannot delegate, and that it shares the lead's mode", async () => {
+  it("tells a child it may start sub-agents of its own, with no depth stated, and to prefer doing the work", async () => {
     const { fake, spaceId, parentId } = await boot({ parentKind: "claude" });
+    await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "Refactor the parser" });
+    expect(fake.seen[0]!.systemContext).toContain("You may start sub-agents of your own. Prefer doing the work yourself: every level is another agent the user has to follow.");
+    expect(fake.seen[0]!.systemContext).not.toContain("Infinity");
+    expect(fake.seen[0]!.systemContext).not.toContain("You cannot delegate");
+  });
+
+  it("with Sub-agents can start their own off, tells a child it cannot delegate, and that it shares the lead's mode", async () => {
+    const { fake, spaceId, parentId } = await boot({ parentKind: "claude" });
+    nestOff();
     await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "Refactor the parser" });
     // THE MUTANT: hard-code the "you may delegate" branch and a depth-1 child is told it may spawn
     // agents that every server-side guard will then refuse.
@@ -251,6 +264,142 @@ describe("agent_run — the delegated session", () => {
     expect(fake.seen[0]!.systemContext).not.toContain("levels deeper");
     expect(fake.seen[0]!.systemContext).toContain("same permission mode as the session that started you");
   });
+});
+
+describe("sub-agents of sub-agents — on by default, warned about, never capped", () => {
+  const descriptions = async (sessionId: string, spaceId: string) =>
+    (await createRealmAgentProvider(app.browserAgents, { providerEnabled: () => true }, app.agentRuns).tools({ sessionId, spaceId }))
+      .filter((t) => t.name === AGENT_RUN_TOOL_NAME || t.name === AGENT_START_TOOL_NAME).map((t) => t.description ?? "");
+  const newest = (spaceId: string, known: Set<string>) => {
+    const s = app.sessions.list(spaceId).find((x) => !known.has(x.id))!;
+    known.add(s.id);
+    return s;
+  };
+
+  it("lets a child's child's child start its own, with no depth limit", async () => {
+    // THE MUTANT: the default back at one level, or any fixed depth.
+    const { spaceId, parentId } = await boot();
+    const known = new Set([parentId]);
+    let caller = parentId;
+    for (let depth = 1; depth <= 5; depth++) {
+      const r = await app.agentRuns.run({ sessionId: caller, spaceId }, { goal: `level ${depth}` });
+      expect(r.isError).toBe(false);
+      const child = newest(spaceId, known);
+      expect(child.dispatchedBy).toEqual({ sessionId: caller, kind: "agent_run" });
+      expect(app.agentRuns.depthOf(child.id)).toBe(depth);
+      expect(app.agentRuns.canDelegate(child.id)).toBe(true);
+      caller = child.id;
+    }
+  });
+
+  it("the tool text says so while it is on, and says the old rule while it is off", async () => {
+    const { spaceId, parentId } = await boot();
+    for (const d of await descriptions(parentId, spaceId)) {
+      expect(d).toContain("A sub-agent may start sub-agents of its own. Prefer doing the work yourself");
+      expect(d).not.toContain("cannot start sub-agents of its own");
+    }
+    nestOff();
+    for (const d of await descriptions(parentId, spaceId)) {
+      expect(d).toContain("A sub-agent cannot start sub-agents of its own");
+      expect(d).not.toContain("may start sub-agents of its own");
+    }
+  });
+
+  it("a browser-agent child still cannot start sub-agents, setting or not", async () => {
+    const { spaceId, parentId } = await boot({ script: [{ on: "delegated browser agent", emit: [{ kind: "text", text: "FINAL: browsed" }] }] });
+    await app.browserAgents.run({ sessionId: parentId, spaceId }, { goal: "browse" });
+    const browserChild = childOf(spaceId, parentId);
+    const refused = await app.agentRuns.start({ sessionId: browserChild.id, spaceId }, { goal: "escalate" });
+    expect(refused.isError).toBe(true);
+    expect(app.sessions.list(spaceId)).toHaveLength(2);
+  });
+
+  it("warns three levels down, in the result the caller reads, and still starts it", async () => {
+    // THE MUTANT: drop the warning from the spawn result, or refuse instead of warning.
+    const { spaceId, parentId } = await boot();
+    const known = new Set([parentId]);
+    let caller = parentId;
+    for (let depth = 1; depth <= 2; depth++) {
+      const r = text(await app.agentRuns.run({ sessionId: caller, spaceId }, { goal: `level ${depth}` }));
+      expect(r).not.toContain("levels below");
+      caller = newest(spaceId, known).id;
+    }
+    const third = await app.agentRuns.start({ sessionId: caller, spaceId }, { goal: "level 3" });
+    expect(third.isError).toBe(false);
+    expect(text(third)).toContain("This agent is 3 levels below the session the user is in.");
+    expect(app.agentRuns.depthOf(newest(spaceId, known).id)).toBe(3);
+  });
+
+  it("counts the whole tree, from the session the user is in, in the warning", async () => {
+    // THE MUTANT: count only the caller's own sub-agents, or only one level of the tree.
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    for (let i = 0; i < 5; i++) await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: `lead's part ${i}` });
+    const child = app.sessions.list(spaceId).find((x) => x.id !== parentId)!;
+    for (let i = 0; i < 5; i++) await app.agentRuns.start({ sessionId: child.id, spaceId }, { goal: `child's part ${i}` });
+    const grandchild = app.sessions.list(spaceId).find((x) => x.dispatchedBy?.sessionId === child.id)!;
+    const tenRunning = await app.agentRuns.start({ sessionId: grandchild.id, spaceId }, { goal: "one more" });
+    expect(text(tenRunning)).not.toContain("running in this tree");
+    const elevenRunning = await app.agentRuns.start({ sessionId: grandchild.id, spaceId }, { goal: "and another" });
+    expect(elevenRunning.isError).toBe(false);
+    expect(text(elevenRunning)).toContain("11 sub-agents are running in this tree.");
+    await app.sessions.interrupt(parentId, { subAgents: "too" });
+  }, 20_000);
+
+  it("a grandchild never gets a mode above its parent's, whatever it asks for", async () => {
+    // THE MUTANT: cap a grandchild at the LEAD's mode instead of its own parent's.
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions" });
+    await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "go", constraints: { permissionMode: "default" } });
+    const child = childOf(spaceId, parentId);
+    expect(child.permissionMode).toBe("default");
+    await app.agentRuns.run({ sessionId: child.id, spaceId }, { goal: "deeper", constraints: { permissionMode: "bypassPermissions" } });
+    const grandchild = app.sessions.list(spaceId).find((x) => x.id !== parentId && x.id !== child.id)!;
+    expect(grandchild.permissionMode).toBe("default");
+  });
+
+  it("lowering the lead lowers a running grandchild too", async () => {
+    // THE MUTANT: cascade one level only.
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script: longScript(60), delayMs: 50 });
+    await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "lead's part" });
+    const child = childOf(spaceId, parentId);
+    await app.agentRuns.start({ sessionId: child.id, spaceId }, { goal: "child's part" });
+    const grandchild = app.sessions.list(spaceId).find((x) => x.id !== parentId && x.id !== child.id)!;
+    expect(grandchild.permissionMode).toBe("bypassPermissions");
+    await app.sessions.setOptions(parentId, { permissionMode: "default" });
+    expect(app.sessions.get(child.id).permissionMode).toBe("default");
+    expect(app.sessions.get(grandchild.id).permissionMode).toBe("default");
+    await app.sessions.interrupt(parentId, { subAgents: "too" });
+  }, 20_000);
+
+  it("a lead may stop and message only its own sub-agents, not theirs", async () => {
+    // THE MUTANT: ownership by tree rather than by parent — a lead reaches past its child.
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "lead's part" });
+    const child = childOf(spaceId, parentId);
+    await app.agentRuns.start({ sessionId: child.id, spaceId }, { goal: "child's part" });
+    const grandchild = app.sessions.list(spaceId).find((x) => x.id !== parentId && x.id !== child.id)!;
+    const stop = await app.agentRuns.stop({ sessionId: parentId, spaceId }, { handle: grandchild.id });
+    expect(stop.isError).toBe(true);
+    expect(text(stop)).toContain("is not one of your sub-agents");
+    const send = await app.agentRuns.send({ sessionId: parentId, spaceId }, { handle: grandchild.id, message: "hi" });
+    expect(send.isError).toBe(true);
+    // Its own child may.
+    const own = await app.agentRuns.stop({ sessionId: child.id, spaceId }, { handle: grandchild.id });
+    expect(own.isError).toBe(false);
+    await app.sessions.interrupt(parentId, { subAgents: "too" });
+  }, 20_000);
+
+  it("Stop all stops the whole tree under a lead and leaves the lead be", async () => {
+    // The existing `sessions.interrupt(lead, { subAgents: "only" })`, reaching a grandchild.
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "lead's part" });
+    const child = childOf(spaceId, parentId);
+    await app.agentRuns.start({ sessionId: child.id, spaceId }, { goal: "child's part" });
+    const grandchild = app.sessions.list(spaceId).find((x) => x.id !== parentId && x.id !== child.id)!;
+    await waitFor(() => app.sessions.get(grandchild.id).status === "running");
+    await app.sessions.interrupt(parentId, { subAgents: "only" });
+    await waitFor(() => app.sessions.get(child.id).status === "idle" && app.sessions.get(grandchild.id).status === "idle");
+    expect(text(app.agentRuns.status({ sessionId: child.id, spaceId }))).toMatch(/^0 running/);
+  }, 20_000);
 });
 
 describe("a child that ends in a plan — the plan is its report", () => {
@@ -344,9 +493,10 @@ describe("the child's mode — min(parent, requested), Full access included", ()
 });
 
 describe("the depth budget — a wall replaced by a countdown, enforced server-side", () => {
-  it("at the production depth, a child cannot start sub-agents — only the main session orchestrates", async () => {
-    // THE MUTANT: MAX_DELEGATION_DEPTH back at 2 — every child keeps the agent_run family.
+  it("with Sub-agents can start their own off, a child cannot start sub-agents — the old one level", async () => {
+    // THE MUTANT: ignore the setting — every child keeps the agent_run family.
     const { spaceId, parentId } = await boot();
+    nestOff();
     await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "go" });
     const child = childOf(spaceId, parentId);
     expect(app.agentRuns.canDelegate(child.id)).toBe(false);
@@ -1630,15 +1780,15 @@ describe("a message to a lead with agents not yet collected names them", () => {
   }, 40_000);
 });
 
-describe("the lead's mode reaches its running children", () => {
+describe("the lead's mode reaches every sub-agent under it", () => {
   const script: FakeScript = [
     { on: "quick job", emit: [{ kind: "text", text: "FINAL: quick" }] },
     ...longScript(60),
   ];
 
-  it("lowering the lead lowers a running child above the new mode, and nothing else", async () => {
-    // THE MUTANTS: no cascade; cascading a settled child; cascading upward (raising the lead raises
-    // a child it had lowered).
+  it("lowering the lead lowers a child above the new mode, settled or running, and nothing else", async () => {
+    // THE MUTANTS: no cascade; cascading only a running child; cascading upward (raising the lead
+    // raises a child it had lowered).
     const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
     const ctx = { sessionId: parentId, spaceId };
     // Settled but not yet collected: still in the registry, holding a report rather than a process.
@@ -1653,11 +1803,77 @@ describe("the lead's mode reaches its running children", () => {
     await app.sessions.setOptions(parentId, { permissionMode: "default" });
     expect(app.sessions.get(working.id).permissionMode).toBe("default");
     expect(app.sessions.get(planning.id).permissionMode).toBe("plan");
-    expect(app.sessions.get(settled.id).permissionMode).toBe("bypassPermissions");
+    expect(app.sessions.get(settled.id).permissionMode).toBe("default");
 
     await app.sessions.setOptions(parentId, { permissionMode: "bypassPermissions" });
     expect(app.sessions.get(working.id).permissionMode).toBe("default");
     await app.sessions.interrupt(parentId);
+  }, 20_000);
+
+  /** A lead in Full access whose child has finished its turn after starting a grandchild of its own,
+   *  and handed it to `agent_wait` deferred: the child is settled, the grandchild still running. */
+  async function settledChildWithGrandchild(opts: { child?: "acp:gemini"; grandchild?: "acp:gemini" } = {}) {
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    await app.agentRuns.start(ctx, { goal: "quick job", ...(opts.child ? { constraints: { agentKind: opts.child } } : {}) });
+    const child = childOf(spaceId, parentId);
+    await waitFor(() => text(app.agentRuns.status(ctx)).includes("finished (done)"));
+    const childCtx = { sessionId: child.id, spaceId };
+    await app.agentRuns.start(childCtx, { goal: "long work", ...(opts.grandchild ? { constraints: { agentKind: opts.grandchild } } : {}) });
+    const grandchildId = app.sessions.list(spaceId).find((s) => s.id !== parentId && s.id !== child.id)!.id;
+    await app.agentRuns.wait(childCtx, { deferred: true });
+    await waitFor(() => app.sessions.get(grandchildId).status === "running");
+    expect(app.agentRuns.working(app.agentRuns.record(child.id)!, child.id)).toBeNull();
+    return { parentId, childId: child.id, grandchildId };
+  }
+
+  it("a child that has ended its turn comes down with its lead, so it wakes to its grandchild's report in the lower mode", async () => {
+    // THE MUTANT: walk only the lead's running runs — the settled child keeps Full access and wakes in it.
+    const { parentId, childId } = await settledChildWithGrandchild();
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(childId).permissionMode).toBe("plan");
+    await app.sessions.setOptions(parentId, { permissionMode: "bypassPermissions" });
+    expect(app.sessions.get(childId).permissionMode).toBe("plan");
+    await app.sessions.interrupt(childId);
+  }, 20_000);
+
+  it("the grandchild a settled child left running comes down too", async () => {
+    // THE MUTANT: walk only running runs — the grandchild keeps Full access under a lead in Plan.
+    const { parentId, grandchildId } = await settledChildWithGrandchild();
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("bypassPermissions");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("plan");
+    await app.sessions.interrupt(grandchildId);
+  }, 20_000);
+
+  it("a grandchild Realm cannot hold to read-only is stopped, and says why, though the child between them has settled", async () => {
+    // THE MUTANT: walk only running runs — the grandchild keeps editing under a lead the person made read-only.
+    const { parentId, childId, grandchildId } = await settledChildWithGrandchild({ grandchild: "acp:gemini" });
+    expect(app.sessions.get(grandchildId).agentKind).toBe("acp:gemini");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.agentRuns.record(grandchildId)?.stopNote).toBe("Stopped when the session that started it went to Plan: Realm cannot hold Gemini to a read-only mode.");
+    await waitFor(() => app.agentRuns.record(grandchildId)?.outcome === "stopped");
+    expect(app.sessions.get(childId).permissionMode).toBe("plan");
+  }, 20_000);
+
+  it("the grandchild under a settled child Realm cannot hold still comes down", async () => {
+    // THE MUTANT: recurse only through `setOptions` — a child left at its mode hides everything under it.
+    const { parentId, grandchildId } = await settledChildWithGrandchild({ child: "acp:gemini" });
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("default");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("plan");
+    await app.sessions.interrupt(grandchildId);
+  }, 20_000);
+
+  it("a finished child Realm cannot hold is not marked stopped: there was nothing to stop", async () => {
+    // THE MUTANT: stop every unheld child — a finished one's card would read "Stopped when …".
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    await app.agentRuns.start(ctx, { goal: "quick job", constraints: { agentKind: "acp:gemini" } });
+    const child = childOf(spaceId, parentId);
+    await waitFor(() => text(app.agentRuns.status(ctx)).includes("finished (done)"));
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.agentRuns.record(child.id)?.stopNote).toBeUndefined();
   }, 20_000);
 });
 

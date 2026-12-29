@@ -735,6 +735,22 @@ input.sb-space-name { flex: 1; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2);
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .sb-more::before { content: ""; width: 16px; flex: none; }
+/* Sessions | Scheduled: the one segmented control (controls.css) in the caption's place, inside the
+   head's 28px, so the list under it does not move. This family states only its size. The side not
+   showing wears the unread dot, a size down to sit beside a word. */
+.sb-section-head[data-side-switch] { align-items: center; container: sb-side-head / inline-size; }
+/* Under the Team list the head sits a spacing step clear of the last teammate, in the one list and in
+   the "Where it runs" group, where the head is the section's own child. */
+.sb-team + .sb-sessions > .sb-section-head[data-side-switch], .sb-team + .sb-section-head[data-side-switch] { margin-top: var(--sp-2); }
+.sb-side-seg { --seg-h: 26px; }
+.sb-side-seg > .seg-opt { display: inline-flex; align-items: center; gap: var(--sp-1-5); padding: 3px 10px;
+  font-size: var(--t-small); line-height: var(--t-small-line); }
+.sb-side-seg .status-dot[data-status="unseen"] { width: 6px; height: 6px; }
+/* Toward the column's narrowest the switch steps down to the meta rung, so it and the "+" still fit
+   side by side rather than running past the column's edge. */
+@container sb-side-head (max-width: 210px) {
+  .sb-side-seg > .seg-opt { gap: var(--sp-1); padding: 3px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); }
+}
 .sb-start { color: var(--ink-3); }
 /* How long ago a row last moved, in the slot its state takes while it has one: quiet, and in figures
    that line up down the column. */

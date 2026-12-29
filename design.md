@@ -1785,6 +1785,13 @@ state change.
   it now lists the rest of the space's own sessions in place, and Activity keeps its own toggle. For
   the same reason a Needs you row drops the name of the space on screen — the column's head already
   says it, and the title needs the width — and keeps it in its accessible name.
+- A space's own sessions and the runs its schedules started are two sides of one list, Sessions |
+  Scheduled, on the one segmented control in the caption's place, so the list does not move down.
+  Each side keeps its own five and its own "Show all", and the "+" makes what that side lists: a
+  session, or a task in the Schedules page's own sheet. A space with no runs shows no switch, only
+  the caption. The side not showing wears the unread dot while something new rests there, so a run
+  that landed is seen without the list being changed for it (the owner: "tab switcher between
+  scheduled and regular messages").
 - A long list of choices folds after three rows (the owner, 11-17, on Appearance's themes and
   backgrounds: "there's just so many lists of items and there's a lot to scroll through"). Under the
   rows a "Show all <n>" names the whole list's count, as the sidebar's does, and opens the rest IN
@@ -1857,6 +1864,12 @@ state change.
 - Provider, model, mode, workspace, and connector context belong near the composer because they
   change what the next send means.
 - Keep raw logs and exhaustive tool detail available without making them compete with the result.
+- A picture or video being made is said in its generator's own row, not in a card under it (the
+  owner: "could we do something different?"). The row reads "Generating image" with the prompt
+  and any stated size, and leads with a frame in the shape of what is coming that fills with the
+  accent a few times, then stands empty beside the spinner every running row has: a frame left full
+  reads as done while the picture is a minute away. Done, it reads "Generated image" at the same
+  height, so nothing below it moves.
 - The files a reply names are one set, and a set lines up: every row the same tile, so every name
   starts at one x, and a picture fills that tile, cropped to its top, rather than widening it or
   shrinking to a strip inside it. A fact every row shares is said once or not at all; the session's
@@ -2059,6 +2072,20 @@ state change.
 - The Lead stands first in the Team list and wears a small star, and is otherwise one of the team.
   What a teammate needs from you is said on its row and in Needs you, as for any session; a question
   it asks is Realm's one question card, which already says who asks.
+- A group in the Team list can be ruled off (the owner, 12-25: "an option to turn on separators"):
+  Show dividers, off until chosen, draws one hairline above each group and none between teammates,
+  since a short list ruled row by row reads as a table. The Lead stays above the first line even when
+  it has a group. A group is made from a teammate's Move to group as well as by dragging, because a
+  feature reached only by a drag onto something that does not exist yet is hidden.
+- A space's team board is columns by stage by default (the owner, 12-28: "can we make it kanban
+  style?"): Working, In review, Needs fixes, Ready to merge, Done this week, every column drawn and an
+  empty one saying so in a quiet line. The list under whoever acts next stays one switch away, and the
+  choice is one setting for every space. Cards are flat fills and are never dragged, since checks and
+  reviews move them. What waits on the person says so first in orange on its card. A column shows its
+  newest five and a "Show all" with the whole column's count, opening the rest in place, so Working
+  never runs the page long. As columns the page takes the pane's width, and every section on it takes
+  the same width and edges: a Team list left at the reading measure under a full-width board reads as
+  a second page.
 - A teammate wears an icon made as Grok's bots are (the owner, 11-02: "very simple static single
   color icons… clean and professional but still cool and cute"): one flat shape in one colour and two
   short slanted eye strokes, and nothing else — no outline, gradient, shading, motion or mood. A
@@ -2235,7 +2262,9 @@ state change.
   a look closed unsaved takes it away. The answer always lands on the surface it was asked from:
   going to the session is a button, never a jump (the owner, 12-04: "keeping us where we're at").
   A page of HTML is rendered, not photographed: a study guide fills the stage as the documents pane
-  frames it. Back and forward through the files sit in the head beside the name, on the row that
+  frames it, and in the window's theme: the pane hands the frame its tokens as the guide's own `--rg-*`
+  variables, live, so a guide is never the grey and purple of a page that knows no theme, and a guide
+  states no colour, font or corner of its own. Back and forward through the files sit in the head beside the name, on the row that
   holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
   reads as noise rather than context. A picture's dotted canvas, like the simulator's pane, is the theme's
   canvas, never the frame's grey (the owner, 12-05), and the middle button pans it at any zoom over any tool.

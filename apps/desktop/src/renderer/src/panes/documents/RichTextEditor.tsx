@@ -38,13 +38,16 @@ const HeadingClass = Extension.create({
  * (measured at 72% of lines on this repo's own docs). Replacing the document with the parsed nodes
  * themselves keeps identity intact, so only edited blocks are ever re-serialized.
  */
-export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = false, root = null, path = "", toolbar = "bar" }: {
+export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = false, root = null, path = "", outside = null, toolbar = "bar" }: {
   text: string; onChange: (markdown: string) => void;
   /** The pane's formatting bar over the page, or a small bar floating over selected text for a page
    *  that is read first and edited second (the media viewer's Markdown). */
   toolbar?: "bar" | "floating";
   /** The space folder and the document's path under it, which a relative picture is drawn from. */
   root?: string | null; path?: string;
+  /** For a file outside the space, the preview listener's address its pictures are asked of
+   *  (`documentImageSrc`). */
+  outside?: string | null;
   /** Drawn the same, taking no edits and offering no toolbar: a file outside the space. */
   readOnly?: boolean;
   /** What this column is, for the scroll memory that survives a space switch (scroll-memory.ts).
@@ -66,7 +69,7 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
     // The same code block the schema has (`docSchema`), with a view that draws the block fences an
     // agent writes — a chart, a diagram, a comparison — rather than showing their source. Tables are
     // drawn as the transcript's (`TableCard`).
-    extensions: [StarterKit.configure({ codeBlock: false }), HeadingClass, UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), TableWords, RawBlock, MathInline, MathBlock, BareUrls, TaskItems],
+    extensions: [StarterKit.configure({ codeBlock: false }), HeadingClass, UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root, outside) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), TableWords, RawBlock, MathInline, MathBlock, BareUrls, TaskItems],
     editorProps: {
       attributes: { class: "documents-rich-surface", "aria-label": "Rich text editor" },
       handleDOMEvents: {

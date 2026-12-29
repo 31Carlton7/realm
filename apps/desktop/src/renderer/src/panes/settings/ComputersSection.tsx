@@ -55,16 +55,18 @@ export function ComputersSection() {
           const setup = setups[h.id]?.state ?? h.setup ?? null;
           const unfinished = busy === h.id ? null : made?.removeUnfinished ?? null;
           const neverMade = made !== undefined && made.lastState === "failed" && made.providerRef === null;
-          const notSetUp = setup === "failed" && !neverMade;
+          const keyChanged = h.identityChanged === true && busy !== h.id;
+          const notSetUp = setup === "failed" && !neverMade && !keyChanged;
           // It bills while it runs and nothing uses it, so Stop comes first.
           const billing = notSetUp && h.state === "running" && h.pauseKind === "stop";
           const state = busy === h.id ? "Removing…" : busy === `stop-${h.id}` ? "Stopping…"
             : unfinished ? "Removing may not have finished"
             : neverMade ? (made.neverMade ? "Never made" : "May have been made")
+            : keyChanged ? "Its host key changed"
             : notSetUp ? "Not set up"
             : setup === "setting-up" ? "Setting up"
             : null;
-          const warn = unfinished !== null || neverMade || notSetUp;
+          const warn = unfinished !== null || neverMade || notSetUp || keyChanged;
           return (
             <li key={h.id} className="settings-row cloud-row" aria-label={h.name}>
               <span className="sp-tile32" aria-hidden="true"><Icon name={h.driver?.logo ?? "machine"} size={16} colored /></span>
@@ -77,6 +79,9 @@ export function ComputersSection() {
                     Creating {h.name} failed, and Realm couldn't check whether {h.driver?.name ?? "its provider"} made it anyway. Check there before you remove it, because it may be billing.
                   </span>
                 )}
+                {keyChanged && !unfinished && !neverMade && (
+                  <span className="settings-row-desc">Realm won't connect to {h.name} until you check the key it offers now.</span>
+                )}
                 {unfinished && (
                   <span className="settings-row-desc">
                     <StillBilling name={h.name} provider={h.driver?.name ?? "its provider"} consoleUrl={unfinished.consoleUrl} />
@@ -85,6 +90,9 @@ export function ComputersSection() {
               </div>
               {unfinished ? (
                 <button type="button" className="sf-btn secondary sm" disabled={busy !== null} onClick={() => act(h.id, () => removeComputer(h.id))}>Try Remove again</button>
+              ) : keyChanged && !neverMade ? (
+                <button type="button" className="sf-btn secondary sm" disabled={busy !== null}
+                  onClick={() => openSheet({ kind: "edit-computer", hostId: h.id, hostKey: true })}>Check the new key</button>
               ) : notSetUp ? (
                 <>
                   {billing && (

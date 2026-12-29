@@ -6,12 +6,15 @@ import b from "@/components/blog/blog.module.css"
 import { Subpage } from "@/components/landing/Subpage"
 import u from "@/components/site/site.module.css"
 import { releases, unreleased } from "@/lib/changelog"
+import { movingCard } from "@/lib/og/moving"
+import { siteOpenGraph } from "@/lib/site"
 
 const DESCRIPTION = "Every release of Realm, newest first, with the changes that shipped in each."
 
 export const metadata: Metadata = {
   title: "Changelog",
   description: DESCRIPTION,
+  openGraph: { ...siteOpenGraph, ...movingCard(`changelog-${releases.length}`) },
   twitter: { card: "summary_large_image", title: "Realm changelog", description: DESCRIPTION },
 }
 

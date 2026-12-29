@@ -61,6 +61,7 @@ export * from "./theme-seed";
 export * from "./vscode-theme";
 export * from "./delegation";
 export * from "./delegation-report";
+export * from "./fork-tools";
 export * from "./search";
 export * from "./import";
 export * from "./models";

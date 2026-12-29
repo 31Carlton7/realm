@@ -1,4 +1,4 @@
-import { BOARD_PERSON, boardActor, boardState, verdictStale, type BoardRow, type Teammate } from "@realm/contracts";
+import { BOARD_KEPT_MS, BOARD_PERSON, boardActor, boardState, verdictStale, type BoardRow, type Teammate } from "@realm/contracts";
 
 /** The open rows that wait on one teammate, on the person (`BOARD_PERSON`), or on nobody (null). */
 export type BoardGroup = { next: string | null; label: string; rows: BoardRow[] };
@@ -49,3 +49,41 @@ export function staleVerdict(row: BoardRow): string | null {
   if (row.state !== "open" || !verdictStale(row)) return null;
   return `“${sentence(row.verdict!)}”${row.verdictBy ? ` from ${row.verdictBy}` : ""} is out of date`;
 }
+
+/** One column of the board laid out by stage: its rows, and what it says when it holds none. */
+export type BoardColumn = { id: string; label: string; empty: string; rows: BoardRow[]; done?: boolean };
+
+/** Which stage an open row is at, from the one state `boardState` gives it. */
+export function boardStage(row: BoardRow): "working" | "review" | "fixes" | "ready" {
+  switch (boardState(row)) {
+    case "checks failed": case "conflicts": case "needs fixes": return "fixes";
+    case "checks passed": return "review";
+    case "ready to merge": case "ready": return "ready";
+    // Draft, checks running, and open: a request with no checks and no verdict, or work with no request.
+    default: return "working";
+  }
+}
+
+const STAGES = [
+  { id: "working", label: "Working", empty: "Nothing in progress" },
+  { id: "review", label: "In review", empty: "Nothing waiting for review" },
+  { id: "fixes", label: "Needs fixes", empty: "Nothing to fix" },
+  { id: "ready", label: "Ready to merge", empty: "Nothing ready yet" },
+] as const;
+
+/**
+ * The board by stage: every column always drawn, so an empty stage says so, each the newest move
+ * first. Done this week holds what closed in the last seven days, though the server may still hold
+ * an older row until it next sweeps.
+ */
+export function boardByStage(rows: readonly BoardRow[], now: number): BoardColumn[] {
+  const open = rows.filter((r) => r.state === "open").sort((a, b) => b.movedAt - a.movedAt || b.id - a.id);
+  const done = boardClosed(rows).filter((r) => (r.closedAt ?? 0) > now - BOARD_KEPT_MS);
+  return [
+    ...STAGES.map((s) => ({ ...s, rows: open.filter((r) => boardStage(r) === s.id) })),
+    { id: "done", label: "Done this week", empty: "Nothing finished this week", rows: done, done: true },
+  ];
+}
+
+/** Whether the row waits on the person. */
+export const waitsOnPerson = (row: BoardRow): boolean => boardActor(row) === BOARD_PERSON;

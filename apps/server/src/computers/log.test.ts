@@ -37,6 +37,13 @@ describe("redact", () => {
     expect(redact("exit 0 on debian x64, Realm 3.2.0")).toBe("exit 0 on debian x64, Realm 3.2.0");
   });
 
+  it("keeps a host key's whole fingerprint, and still takes out a token beside it", () => {
+    const fp = "SHA256:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+    expect(redact(`was ${fp}, now ${fp} ${TOKEN}`)).toBe(`was ${fp}, now ${fp} [redacted]`);
+    expect(redact(`SHA256:${"a".repeat(40)}`)).toBe("SHA256:[redacted]");
+    expect(redact(`SHA256:${"a".repeat(60)}`)).toBe("SHA256:[redacted]");
+  });
+
   it("takes out a private key whose end was cut off, to the end of the text", () => {
     // Short runs with + and / in them, so the token rule alone would leave every line of it.
     const cut = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow+IBAAK/CAQEA\nq9+Zx/3kLm+Wd";

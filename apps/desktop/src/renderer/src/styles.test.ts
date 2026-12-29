@@ -2798,7 +2798,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        invisible for as long as the window stays unfocused; a transcript an agent was talking into
        went blank. So every selector the quiet rules pause must name an animation that never ends —
        or the shimmer, which ends on purpose (three sweeps, the 2026-10-12 power audit) and has no invisible frame:
-       paused mid-sweep it is the words with the band standing on them. */
+       paused mid-sweep it is the words with the band standing on them. A generating frame's fill is the
+       same: three fills, and paused mid-fill it is the frame partly filled, its outline always drawn. */
     const shimmer = new Set(RULES.find((r) => r.selectors.includes(".shimmer-text"))!.selectors);
     for (const part of paused.flatMap(partsOf)) {
       if (!part.startsWith(":root[data-quiet] ")) continue;
@@ -2809,6 +2810,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
       expect(declaring.length, `${target} is paused when quiet but declares no animation`).toBeGreaterThan(0);
       for (const b of declaring) {
         if (shimmer.has(target)) { expect(b, target).toContain("animation: shimmer-text"); continue; }
+        if (target === ".gen-frame > i") { expect(b, target).toContain("animation: gen-fill"); continue; }
         expect(b, `${target} is paused when quiet but its animation ends`).toContain("infinite");
       }
     }
@@ -5078,28 +5080,23 @@ describe("§6 do-NOT-animate list", () => {
     expect(reduced).toContain(".spinner-cell:nth-child(7) { opacity: .36; }");
   });
 
-  it("the generating canvas turns one compositor ring round a still glyph, and stills to the glyph", () => {
-    /* The owner's ask (10-23): the dotted lattice was busy, so the canvas is a quiet well with the
-       kind's glyph and one slow ring. The ring turns by `rotate`, which the compositor takes — a
-       wandering mask or a moving `background-position` repaints the box every frame. */
-    const spin = bodiesFor(".gen-spin").join(" ");
-    expect(spin).toMatch(/animation: gen-turn var\(--gen-turn\) linear infinite/);
-    expect(css).toMatch(/@keyframes gen-turn \{\s*to \{ rotate: 1turn; \}\s*\}/);
-    // On the mark, not the canvas: the icon picker's tile turns the same ring with no canvas round it.
-    expect(bodiesFor(".gen-mark").join(" ")).toMatch(/--gen-turn: 1\.8s/);
-    // The arc's head is one custom property, a rung brighter on the dark face so the turn is seen.
-    expect(spin).toContain("var(--gen-arc) 360deg");
-    expect(bodiesFor(".gen-mark").join(" ")).toContain("--gen-arc: var(--ink)");
-    expect(bodiesFor(':root[data-mode="light"] .gen-mark').join(" ")).toContain("--gen-arc: var(--ink-2)");
-    // Nothing of the lattice is left to repaint.
-    expect(css).not.toMatch(/\.gen-(dots|glow)\b|gen-morph/);
-    // Under Reduce motion the ring goes rather than freezing mid-turn, and the glyph stays.
-    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
-    expect(reduced).toContain(".gen-spin { display: none; }");
-    expect(reduced).not.toContain(".gen-glyph");
-    // A loop that cannot rest pauses when nobody is looking.
-    expect(RULES.flatMap(partsOf)).toContain(":root[data-quiet] .gen-spin");
+  it("a picture on its way fills its frame three times on the compositor, and never rests full", () => {
+    const fill = bodiesFor(".gen-frame > i").join(" ");
+    // Three fills and no fill-mode, so the last one ends on the empty frame: a full frame reads as done.
+    expect(fill).toMatch(/animation: gen-fill 1\.4s var\(--ease-in-out-strong\) 3;/);
+    expect(fill).toContain("transform: scaleY(0)");
+    const frames = blockAfter("@keyframes gen-fill");
+    expect(frames.match(/[a-z-]+(?=:)/g)!.every((p) => p === "transform" || p === "opacity")).toBe(true);
+    expect(frames).toMatch(/100% \{ transform: scaleY\(1\); opacity: 0; \}/);
+    // The shape of what is coming: a square for an image, 16 by 10 for a video.
+    expect(bodiesFor(".gen-frame").join(" ")).toMatch(/width: 13px; height: 13px/);
+    expect(bodiesFor('.gen-frame[data-kind="video"]').join(" ")).toMatch(/width: 16px; height: 10px/);
+    // The ring it replaced is gone, not hidden.
+    expect(css).not.toMatch(/\.gen-(spin|mark|canvas|wrap|glyph)\b|gen-turn/);
+    // A window nobody is looking at pauses it where it stands.
+    expect(RULES.flatMap(partsOf)).toContain(":root[data-quiet] .gen-frame > i");
   });
+
 });
 
 /** The three layout regressions the space page and the icon picker shipped with. All of them are
@@ -5256,6 +5253,19 @@ describe("row and control layout", () => {
     expect(bodiesFor(`${lists} .item:not(.sb-card) ${waiting}`).join(" ")).toContain("anchor-name: --item-trail");
     expect(bodiesFor(`${lists} .item:not(.sb-card):has(.item-trail .item-status[data-status="waiting_permission"])`).join(" ")).toContain("--item-waiting: 1");
     expect(blockAfter("@container style(--item-waiting: 1)")).toContain(".item > .item-actions { right: calc(anchor(--item-trail left) + 4px); }");
+  });
+
+  it("rules a Team group off with a hairline from the line ramp, a heavier step in light, never under the pointer", () => {
+    /* Show dividers: one line above each group, drawn from the theme's line tokens so every look keeps
+       its own weight. THE MUTANTS: a hand-picked grey; light on the dark step, too faint on near-white;
+       the line drawn as a hover edge or always on. */
+    const line = bodiesFor(".sb-team[data-dividers] > .sb-team-group::after").join(" ");
+    expect(line).toContain("background: var(--line)");
+    expect(line).toContain("height: 1px");
+    expect(line).toContain("pointer-events: none");
+    expect(line).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|oklch\(/i);
+    expect(bodiesFor(':root[data-mode="light"] .sb-team[data-dividers] > .sb-team-group::after').join(" ")).toContain("background: var(--line-strong)");
+    expect(RULES.flatMap((r) => r.selectors).filter((sel) => sel.includes("sb-team-group::after") && (sel.includes(":hover") || !sel.includes("[data-dividers]")))).toEqual([]);
   });
 
   it("the sidebar's list is headed by a caption and a switch, not a segmented control across the column", () => {
