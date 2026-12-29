@@ -444,11 +444,23 @@ async function main() {
   await partSave("his", failing, 90);
 }
 
+/** For a failed run: what the window had on it, as text and as a picture. */
+async function sayWhatTheWindowShows() {
+  const giveUp = sleep(10_000).then(() => { throw new Error("no answer in 10 s"); });
+  const read = async () => {
+    console.error(`the window: ${js(await app.page.eval(`({ ready: document.readyState, url: location.pathname, text: document.body.innerText.slice(0, 800) })`))}`);
+    const { data } = await app.page.send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(path.join(OUT_DIR, "failed.png"), Buffer.from(data, "base64"));
+  };
+  await Promise.race([read(), giveUp]);
+}
+
 try {
   await main();
 } catch (e) {
   process.exitCode = 1;
   console.error(`FAIL ${e instanceof Error ? e.stack : String(e)}`);
+  await sayWhatTheWindowShows().catch((err) => console.error(`the window could not be read: ${err.message}`));
 } finally {
   fs.writeFileSync(path.join(OUT_DIR, "results.json"), JSON.stringify({ pass: process.exitCode !== 1 && rows.length > 0, rows }, null, 2));
   await teardown();
