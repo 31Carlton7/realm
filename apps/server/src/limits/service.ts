@@ -49,8 +49,8 @@ export class PlanLimitsService {
 
   constructor(private d: {
     rpc: RpcServer; settings?: SettingsStore; codexHomes?: () => CodexHome[];
-    /** Asks Antigravity's CLI for its limits (`readAntigravityLimits`). Absent: never asked. */
-    antigravityLimits?: () => Promise<SessionEventPayload<"rate_limit">>;
+    /** Asks Antigravity's CLI for its limits (`readAntigravityLimits`): null when it is not installed. Absent: never asked. */
+    antigravityLimits?: () => Promise<SessionEventPayload<"rate_limit"> | null>;
     now?: () => number;
   }) {
     for (const row of restore(d.settings?.get(PLAN_LIMITS_KEY))) this.rows.set(rowKey(row.agentKind as AgentKind, row.account), row);
@@ -112,7 +112,9 @@ export class PlanLimitsService {
         if (reading && reading.windows.length > 0) this.apply("codex", reading, { now: found.ts, account });
       }
     }
-    await this.askAntigravity();
+    /* Not waited for: agy can take seconds, and the other plans are ready now. Its answer goes out on
+       `limits.changed`. One that lands during shutdown has nowhere to be stored, which is fine. */
+    void this.askAntigravity().catch(() => {});
   }
 
   /**

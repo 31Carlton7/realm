@@ -47,16 +47,17 @@ export function antigravityLimitsReading(stdout: string): Reading | null {
   };
 }
 
-/** Asks agy for its plan limits. A run that fails, times out or answers something else is
+/** Asks agy for its plan limits, or null when agy is not installed. A run that fails, times out or answers something else is
  *  `unreadable`, with the CLI's own first line where it printed one. */
-export async function readAntigravityLimits(bin: string, env: NodeJS.ProcessEnv = process.env, timeoutMs = ANTIGRAVITY_USAGE_TIMEOUT_MS): Promise<Reading> {
+export async function readAntigravityLimits(bin: string, env: NodeJS.ProcessEnv = process.env, timeoutMs = ANTIGRAVITY_USAGE_TIMEOUT_MS): Promise<Reading | null> {
   const t = spawnTarget(bin, ["-p", "/usage", "--output-format", "json"], { env });
   let out = "";
   let said = "";
   try {
     out = (await execProbe(t.command, t.args, { timeout: timeoutMs, env, ...t.options })).stdout;
   } catch (e) {
-    const { stdout, stderr } = e as { stdout?: unknown; stderr?: unknown };
+    const { code, stdout, stderr } = e as { code?: unknown; stdout?: unknown; stderr?: unknown };
+    if (code === "ENOENT") return null;
     out = typeof stdout === "string" ? stdout : "";
     said = typeof stderr === "string" ? stderr : "";
   }
