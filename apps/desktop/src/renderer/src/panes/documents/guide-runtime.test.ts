@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
 import { GUIDE_STATE_MARK, type GuideState } from "@realm/contracts";
 
 /**
@@ -15,7 +16,7 @@ import { GUIDE_STATE_MARK, type GuideState } from "@realm/contracts";
 
 /* Imported by path rather than by name: the runtime belongs to the server package, and a literal
    specifier would pull a server file into the renderer's type-checked project. */
-const RUNTIME = new URL("../../../../../../server/src/documents/guide-runtime.ts", import.meta.url).pathname;
+const RUNTIME = fileURLToPath(new URL("../../../../../../server/src/documents/guide-runtime.ts", import.meta.url));
 let GUIDE_BOOT = "", GUIDE_JS = "";
 beforeAll(async () => {
   ({ GUIDE_BOOT, GUIDE_JS } = (await import(/* @vite-ignore */ RUNTIME)) as { GUIDE_BOOT: string; GUIDE_JS: string });

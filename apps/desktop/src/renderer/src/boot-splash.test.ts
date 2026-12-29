@@ -1,10 +1,11 @@
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { dismissBootSplash, resetBootSplashForTests } from "./boot-splash";
 import { MARK_FACES, SHINE_STOPS } from "./components/LoadingMark";
 
-const html = readFileSync(join(dirname(new URL(import.meta.url).pathname), "../index.html"), "utf8");
+const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../index.html"), "utf8");
 
 describe("the boot mark's markup", () => {
   /* It exists to cover the window between the frame appearing and Realm having anything in it. Every
@@ -60,7 +61,7 @@ describe("the boot mark's markup", () => {
     const shapes = (svg: string) => [...svg.matchAll(/<path (?:[a-z-]+="[^"]*" )*d="([^"]+)"/g)].map((m) => m[1]!);
     const fills = (svg: string) => [...svg.matchAll(/<path fill="(#[0-9a-f]{6})"/g)].map((m) => m[1]!);
     const boot = html.slice(html.indexOf('<svg class="boot-mark"'), html.indexOf("</svg>", html.indexOf('<svg class="boot-mark"')));
-    const here = dirname(new URL(import.meta.url).pathname);
+    const here = dirname(fileURLToPath(import.meta.url));
     const mark = readFileSync(join(here, "../../../../../resources/icon-src/mark.svg"), "utf8");
     const flat = readFileSync(join(here, "../../../../../resources/icon-src/mark-flat.svg"), "utf8");
     const asset = readFileSync(join(here, "assets/realm-mark.svg"), "utf8");
@@ -84,14 +85,14 @@ describe("the boot mark's markup", () => {
     const gradient = html.slice(html.indexOf('<linearGradient id="b-shine"'), html.indexOf("</linearGradient>", html.indexOf('id="b-shine"')));
     const stops = [...gradient.matchAll(/<stop offset="([^"]+)" stop-color="#fff" stop-opacity="([^"]+)"\/>/g)].map((m) => ({ offset: m[1], opacity: m[2] }));
     expect(stops).toEqual(SHINE_STOPS);
-    const css = readFileSync(join(dirname(new URL(import.meta.url).pathname), "styles/library.css"), "utf8");
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "styles/library.css"), "utf8");
     const glow = (source: string, selector: string) => source.match(new RegExp(`\\.${selector}\\s*\\{\\s*filter:\\s*([^;]+);`))?.[1];
     expect(glow(html, "boot-glow")).toBeDefined();
     expect(glow(html, "boot-glow")).toBe(glow(css, "loading-mark-glow"));
   });
 
   it("is the flat mark, not the old shaded one: no graded faces and no lit doorway", () => {
-    const asset = readFileSync(join(dirname(new URL(import.meta.url).pathname), "assets/realm-mark.svg"), "utf8");
+    const asset = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "assets/realm-mark.svg"), "utf8");
     for (const svg of [html, asset]) {
       expect(svg).not.toMatch(/id="(?:b|realm)-(?:top|left|right|lit|jamb|floor)"/);
     }
