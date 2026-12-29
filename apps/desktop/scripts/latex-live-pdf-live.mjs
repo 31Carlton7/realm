@@ -488,7 +488,11 @@ async function main() {
       // PDF side comes back.
       await pick(c, "Source");
       if (part !== "source") await pick(c, "Both");
-      if (part !== "source") await until(async () => { const p = await pdfSide(c); return p.pages > 0 && p.state === "Saved · PDF up to date" ? p : null; }, 120000, "the long PDF");
+      if (part !== "source") await until(async () => { const p = await pdfSide(c); return p.pages > 0 && p.state === "Saved · PDF up to date" ? p : null; }, 60000, "the long PDF").catch(async (e) => {
+        console.log(`STUCK before ${part} ` + js({ side: await pdfSide(c), conflict: await evalIn(c, `document.querySelector('.documents-pane [role=alert]')?.textContent ?? null`), compiles: api.events.filter((x) => x.event === "latex.compiled").slice(-4).map((x) => [x.payload.main, x.payload.state, x.payload.errors?.[0]?.plainMessage]) }));
+        await paneShot(c, "stuck");
+        throw e;
+      });
       await evalIn(c, `(() => { const v = ${VIEW}(${js(SOURCE)}); const at = v.state.doc.line(1002).to; v.dispatch({ selection: { anchor: at }, scrollIntoView: true }); v.focus(); return true; })()`);
       await sleep(800);
       await evalIn(c, `(window.__compileMode = ${js(part === "held" || part === "noswap" ? part : null)}, window.__lat = [], window.__sends0 = window.__compileSends, true)`);

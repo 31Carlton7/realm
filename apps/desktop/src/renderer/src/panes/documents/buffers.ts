@@ -51,6 +51,18 @@ export function saved(b: Buffer, hash: string): Buffer {
 }
 
 /**
+ * The pane's write of `text` landed. Typing that went in while it was being written is still unsaved,
+ * but disk now holds that write: kept on the old hash, the next save would be refused and the reader
+ * asked to choose between their text and an earlier copy of it. A buffer nobody has typed in took its
+ * text from disk since, and keeps it.
+ */
+export function writeLanded(b: Buffer, text: string, hash: string): Buffer {
+  if (b.text === text) return saved(b, hash);
+  if (!b.dirty) return b;
+  return { ...b, baseHash: hash, conflict: b.conflict?.theirHash === hash ? null : b.conflict, missing: false };
+}
+
+/**
  * The file changed on disk underneath us. `text` is null when it was deleted.
  *
  * The clean case reloads silently — that is the whole point of the live-reload story, and a prompt on
