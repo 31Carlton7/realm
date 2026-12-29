@@ -427,6 +427,24 @@ describe("removing an AWS host", () => {
     expect(a.calls.map((c) => c[1])).toContain("cancel-spot-instance-requests");
   });
 
+  it("keeps the row of an instance that is gone when its request cannot be read", async () => {
+    const a = spotEc2({ gone: true });
+    const unread: Aws = async (args) => args[1] === "describe-spot-instance-requests" ? Promise.reject(denied) : a.run(args);
+    const hosts = madeHost(signedInTo(unread));
+    await expect(hosts.remove("h1")).rejects.toThrow(/^Removing may not have finished\. .*UnauthorizedOperation/);
+    expect(hosts.list()).toMatchObject([{ id: "h1", lastState: "destroying" }]);
+  });
+
+  it("keeps the row when the request cannot be read back after the terminate", async () => {
+    const a = spotEc2();
+    let reads = 0;
+    const unread: Aws = async (args) => args[1] === "describe-spot-instance-requests" && ++reads > 1 ? Promise.reject(denied) : a.run(args);
+    const hosts = madeHost(signedInTo(unread));
+    await expect(hosts.remove("h1")).rejects.toThrow(/^Removing may not have finished\. .*UnauthorizedOperation/);
+    expect(a.calls.map((c) => c[1])).toContain("terminate-instances");
+    expect(hosts.list()).toMatchObject([{ id: "h1", lastState: "destroying" }]);
+  });
+
   it("stops before cancelling or terminating anything when a read fails", async () => {
     const a = fakeAws({ "ec2 describe-instances": denied, "ec2": null });
     await expect(new AwsProvider(a.run).destroy(REF)).rejects.toThrow(/UnauthorizedOperation/);

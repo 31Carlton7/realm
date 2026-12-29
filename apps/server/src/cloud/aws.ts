@@ -216,9 +216,18 @@ export class AwsProvider implements CloudProvider {
    * place, so the request goes first and is read back after: it has to say it is cancelled, and no
    * instance may still carry its id. The instance's volumes are read back too. Anything left throws
    * CLOUD_REMOVE_UNFINISHED. An instance EC2 no longer knows is gone, but its request is still looked
-   * up by the instance's id. Nothing without Realm's tag is cancelled or terminated.
+   * up by the instance's id. Nothing without Realm's tag is cancelled or terminated. A call that fails
+   * throws the same code: the instance can be gone while its request was never read.
    */
   async destroy(ref: string): Promise<void> {
+    try {
+      await this.removeWithRequest(ref);
+    } catch (e) {
+      throw new CtlError("CLOUD_REMOVE_UNFINISHED", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  private async removeWithRequest(ref: string): Promise<void> {
     const { region, instanceId } = parseRef(ref);
     const instance = await this.instance(region, instanceId);
     if (instance && !madeByRealm(instance.Tags)) {
@@ -241,7 +250,7 @@ export class AwsProvider implements CloudProvider {
       if (asked) await this.run(["ec2", "wait", "instance-terminated", "--instance-ids", instanceId, "--region", region]);
     }
     left.push(...await this.leftOf(region, requests.flatMap((r) => r.SpotInstanceRequestId ?? []), instance));
-    if (left.length > 0) throw new CtlError("CLOUD_REMOVE_UNFINISHED", `EC2 still has ${left.join("; ")}`);
+    if (left.length > 0) throw new CtlError("CLOUD_PROVIDER_FAILED", `EC2 still has ${left.join("; ")}`);
   }
 
   /** EC2 lists a terminated instance for about an hour after; to Realm it is already gone. */
