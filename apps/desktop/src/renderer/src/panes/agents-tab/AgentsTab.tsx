@@ -1,4 +1,4 @@
-import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Session } from "@realm/contracts";
+import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type DelegatedRun, type Session, type SessionStatus } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Status } from "../../components/AddComputerSheet";
@@ -136,7 +136,8 @@ export function AgentsTab({ item, visible }: PaneProps) {
 
 function SubagentList({ leadId, children, loaded }: { leadId: string; children: readonly DelegatedChild[]; loaded: boolean }) {
   const sessionStatus = useApp((s) => s.sessionStatus);
-  const runs = useApp((s) => s.delegatedRuns[leadId]);
+  const delegatedRuns = useApp((s) => s.delegatedRuns);
+  const runs = delegatedRuns[leadId];
   const older = useApp((s) => (s.subagentsBefore[leadId] ?? null) !== null);
   const unheld = useUnheldSubagents(leadId);
   const loadOlderSubagents = useApp((s) => s.loadOlderSubagents);
@@ -168,6 +169,9 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   const entries: Entry[] = [...children.map((c) => ({ startedAt: c.startedAt, child: c })), ...own.map((h) => ({ startedAt: h.startedAt, harness: h }))];
   const ordered = orchestratorOrder(entries, stateOf);
   const states = ordered.map(stateOf);
+  // The head counts the whole tree, as the strain line does: each nested card's state reads the runs of
+  // the sub-agent that started it.
+  const treeStates = [...states, ...ordered.flatMap((e) => e.child ? nestedStates(e.child, sessionStatus, delegatedRuns) : [])];
   const live = ordered.filter((_, i) => isLive(states[i]!));
   const stopSubagents = useApp((s) => s.stopSubagents);
   const strain = useApp((s) => s.delegationStrain[leadId]?.words ?? null);
@@ -181,7 +185,7 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   return (
     <section className="subagents-section" aria-label="Sub-agents">
       <header className="subagents-head">
-        <h2>Sub-agents <span className="subagents-count">{rollup(states)}{unheld ? ` · ${unheld} older` : ""}</span></h2>
+        <h2>Sub-agents <span className="subagents-count">{rollup(treeStates)}{unheld ? ` · ${unheld} older` : ""}</span></h2>
         <span className="subagents-head-actions">
           {/* Under a warning, its line carries Stop all. */}
           {stoppable && !strain && <button type="button" className="subagent-ghost" onClick={stopAll}>
@@ -203,6 +207,14 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
       {older && <button type="button" className="agents-more" onClick={showOlder}>Show older</button>}
     </section>
   );
+}
+
+/** The state of every sub-agent below `child`, at any depth. */
+function nestedStates(child: DelegatedChild, status: Record<string, SessionStatus>, runs: Record<string, DelegatedRun[]>): SubagentState[] {
+  return (child.children ?? []).flatMap((g) => [
+    subagentState(g, status[g.session.id], runs[child.session.id]?.find((r) => r.sessionId === g.session.id)),
+    ...nestedStates(g, status, runs),
+  ]);
 }
 
 /**

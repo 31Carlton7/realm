@@ -586,6 +586,17 @@ describe("the orchestrator", () => {
     expect(await card(/^Write the migration\./)).not.toHaveTextContent("levels down");
   });
 
+  it("counts every sub-agent in the tree in its head, at any depth, the way the strain line counts them", async () => {
+    const grand = session("se5", "s1", { title: "Check the copy", dispatchedBy: { sessionId: "se3", kind: "agent_run" } });
+    const great = session("se6", "s1", { title: "Read the style guide", dispatchedBy: { sessionId: "se5", kind: "agent_run" } });
+    const deep = { session: great, goal: "Read it", startedAt: NOW - 190_000, settledAt: null, outcome: null, report: null, activity: null };
+    const mid = { session: grand, goal: "Check the copy", startedAt: NOW - 200_000, settledAt: null, outcome: null, report: null, activity: null, children: [deep] };
+    await mount({ children: [CHILDREN[0]!, { ...CHILDREN[1]!, children: [mid] }], runs: ["se2", "se5", "se6"], status: { se5: "running", se6: "running" } });
+    await card(/^Write the tests\./);
+    // The lead holds one running card of its own; two more run beneath the finished one.
+    expect(screen.getByRole("heading", { name: /^Sub-agents/ })).toHaveTextContent("3 running · 1 done");
+  });
+
   it("titles a card by the child's session title, and not by an old 'Agent: …' clip of its goal", async () => {
     await mount({ children: [asking()], runs: ["se4"], status: { se4: "waiting_permission" }, transcripts: { se4: ASK_EVENTS } });
     // The goal opens with boilerplate; the session's own title is the task's name.

@@ -1,4 +1,4 @@
-import { connectorById, realmToolSummary } from "@realm/contracts";
+import { bareToolName, connectorById, realmToolSummary } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
 import { isRealmServer, mcpServerMark } from "../../components/mcp-mark";
 import { fileDiffsFor, isUnifiedDiff, parseUnifiedDiff } from "./rich/diff";
@@ -36,6 +36,20 @@ export function toolSummary(name: string, input: Record<string, unknown>): strin
       return "";
     }
   }
+}
+
+/** Realm's sub-agent tools in words, by their bare name. A call to one is named by a handle, a ULID
+ *  that means nothing on a card, so these stand in for the raw tool id wherever a line needs one. */
+const AGENT_TOOL_WORDS: Record<string, string> = {
+  agent_run: "Running a sub-agent", agent_start: "Starting a sub-agent", agent_wait: "Waiting on its sub-agents",
+  agent_status: "Checking on its sub-agents", agent_send: "Messaging a sub-agent", agent_stop: "Stopping a sub-agent",
+  agent_review: "Asking for a review", agent_ask: "Asking another agent", agent_answer: "Answering another agent",
+  agent_peers: "Looking up the other agents",
+};
+/** The words a call to one of Realm's sub-agent tools reads as, however the harness names it
+ *  (`mcp__realm__realm-agent__agent_wait`, Codex's `realm.realm-agent__agent_wait`, or bare), else null. */
+export function agentToolWords(name: string): string | null {
+  return AGENT_TOOL_WORDS[bareToolName(name.replace(/^realm\./, ""))] ?? null;
 }
 
 export function toolIcon(name: string): IconName {
