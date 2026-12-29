@@ -16,6 +16,7 @@ describe("REALM_READ_ONLY_TOOLS", () => {
       "realm-memory__memory_index", "realm-memory__memory_read", "realm-memory__memory_search",
       "realm-goal__goal_status",
       "realm-schedule__run_list",
+      "realm-workspace__environment_list", "realm-workspace__worktree_status",
     ]);
   });
 
@@ -31,6 +32,7 @@ describe("REALM_READ_ONLY_TOOLS", () => {
       "realm-team__team_message", "realm-team__team_board_update", "realm-team__team_set_access",
       "realm-memory__memory_save", "realm-memory__memory_remove", "realm-memory__memory_write_file",
       "realm-schedule__run_cancel", "realm-schedule__run_retry",
+      "realm-workspace__worktree_create", "realm-workspace__worktree_remove",
     ]) expect(REALM_READ_ONLY_TOOLS).not.toContain(changes);
   });
 

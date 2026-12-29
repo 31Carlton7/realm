@@ -229,6 +229,12 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-schedule__run_list": read,
   "realm-schedule__run_cancel": internal,
   "realm-schedule__run_retry": internal,
+
+  // `environment_list` and `worktree_status` read this space's checkouts and what removing one would lose.
+  "realm-workspace__environment_list": read,
+  "realm-workspace__worktree_status": read,
+  "realm-workspace__worktree_create": internal,
+  "realm-workspace__worktree_remove": internal,
 };
 
 /* ─────────────────────────────── names and verbs ─────────────────────────────── */
