@@ -404,4 +404,18 @@ describe("documents RPC — live reload", () => {
     expect((await c.call("documents.get", { documentsId })).result.openPaths).toEqual(["a.md"]);
     c.close();
   });
+
+  it("a pane mounting again after a detach hears outside edits again", async () => {
+    const { c, documentsId, root } = await setup();
+    await writeFile(join(root, "a.md"), "v1");
+    await c.call("documents.setTabs", { documentsId, openPaths: ["a.md"], activePath: "a.md" });
+    // A window reload: the first mount's detach lands after the strip was set, then the pane mounts again.
+    await c.call("documents.detach", { documentsId });
+    await c.call("documents.get", { documentsId });
+
+    await writeFile(join(root, "a.md"), "changed after the remount");
+    await waitFor(() => c.events.some((e) => e.event === "documents.fileChanged"));
+    expect(c.events.filter((e) => e.event === "documents.fileChanged").map((e) => e.payload.path)).toEqual(["a.md"]);
+    c.close();
+  });
 });

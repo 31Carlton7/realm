@@ -1157,7 +1157,7 @@ export function registerMethods(d: Deps): void {
   // the server is the only process that reads and writes documents, which is what lets an agent edit
   // one with its ordinary Write/Edit tools and have the open pane show it.
   reg("documents.create", (p) => d.documents.open(p));
-  reg("documents.get", (p) => d.documents.get(p.documentsId));
+  reg("documents.get", (p) => d.documents.attach(p.documentsId));
   reg("documents.setTabs", (p) => d.documents.setTabs(p.documentsId, p.openPaths, p.activePath, p.pinnedPaths));
   reg("documents.close", (p) => { d.documents.close(p.documentsId); return { ok: true as const }; });
   reg("documents.detach", (p) => { d.documents.detach(p.documentsId); return { ok: true as const }; });
