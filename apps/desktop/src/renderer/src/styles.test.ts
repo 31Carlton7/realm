@@ -5343,15 +5343,16 @@ describe("row and control layout", () => {
  *  page shape is capped at what that shape's own parts add up to, read from the rules that state
  *  those parts, so a drift in either place fails. */
 describe("no header is pinned", () => {
-  it("nothing is sticky but a long table's column heads and a code block's line numbers", () => {
+  it("nothing is sticky but a long table's column heads, a code block's line numbers and a fenced block's head", () => {
     /* The owner, 10-05: "the header shouldn't be sticky at all". A page's head is in its column and
        scrolls with it (page-heads.test.tsx mounts every page to hold that). Two pins stay, each a
        thing read ACROSS while it scrolls rather than a header over a page: a markdown table's heads,
        which name the columns of the rows passing under them, and a code block's numbers, which stay
-       beside the lines they count while the code scrolls sideways. THE mutant: `position: sticky` on
-       anything else. */
+       beside the lines they count while the code scrolls sideways. A fenced block's head joined them
+       (12-29): its Copy is used on the block the reader is in, however far down it they are. THE
+       mutant: `position: sticky` on anything else. */
     const pinned = RULES.filter((r) => /position:\s*sticky/.test(r.body)).flatMap(partsOf).sort();
-    expect(pinned).toEqual([".code-gutter", ".md-table th"]);
+    expect(pinned).toEqual([".code-gutter", ".md-code-head", ".md-table th"]);
   });
 });
 

@@ -37,6 +37,18 @@ const TITLE = "Survey notes";
 const PARTS = (process.env.LIVE_PARTS ?? "").split(",").map((p) => p.trim());
 const CODE_BLOCKS = PARTS.includes("code-blocks");
 
+/* ── code-blocks: the fenced code head and inline code, in chat and in the document ──────────── */
+
+const ATOMIZE = { id: "atomize-color-theme", label: "Atomize", mode: "dark", seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+  syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } }, source: { file: "Atomize-color-theme.json", derived: [] } };
+const SURFACES = {
+  chat: { pane: ".session-pane", root: ".session-pane .transcript-col", scroller: ".session-pane .transcript" },
+  doc: { pane: ".documents-pane", root: ".documents-pane .documents-rich-surface", scroller: ".documents-pane .documents-rich-scroll" },
+};
+const PICK = `const pick = (sel) => [...document.querySelectorAll(sel)].find((e) => e.getBoundingClientRect().width > 0) ?? null;
+  const langOf = (b) => /language-(\\S+)/.exec(b.querySelector("pre code")?.className ?? "")?.[1] ?? "";`;
+const block = (surface, lang) => `[...pick(${JSON.stringify(SURFACES[surface].root)}).querySelectorAll(".md-code")].find((b) => langOf(b) === ${JSON.stringify(lang)})`;
+
 const rows = [];
 const row = (name, pass, observed) => {
   rows.push({ name, pass, observed });
@@ -191,18 +203,6 @@ try {
 } finally {
   await app.stop();
 }
-
-/* ── code-blocks: the fenced code head and inline code, in chat and in the document ──────────── */
-
-const ATOMIZE = { id: "atomize-color-theme", label: "Atomize", mode: "dark", seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
-  syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } }, source: { file: "Atomize-color-theme.json", derived: [] } };
-const SURFACES = {
-  chat: { pane: ".session-pane", root: ".session-pane .transcript-col", scroller: ".session-pane .transcript" },
-  doc: { pane: ".documents-pane", root: ".documents-pane .documents-rich-surface", scroller: ".documents-pane .documents-rich-scroll" },
-};
-const PICK = `const pick = (sel) => [...document.querySelectorAll(sel)].find((e) => e.getBoundingClientRect().width > 0) ?? null;
-  const langOf = (b) => /language-(\\S+)/.exec(b.querySelector("pre code")?.className ?? "")?.[1] ?? "";`;
-const block = (surface, lang) => `[...pick(${JSON.stringify(SURFACES[surface].root)}).querySelectorAll(".md-code")].find((b) => langOf(b) === ${JSON.stringify(lang)})`;
 
 async function codeBlocks(api, space) {
   const ev = (expr) => page.eval(expr);

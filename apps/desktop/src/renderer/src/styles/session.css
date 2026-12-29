@@ -620,7 +620,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    view, and only while it is stuck does its bar take the block's face, solid, so the code passing
    under it never shows through. The bar's own corner keeps it inside the block's curve when the
    block's foot pushes it up. */
-.md-code-head { position: sticky; top: 0; z-index: 1; container-type: scroll-state; padding: var(--sp-2) var(--sp-2) 0; }
+.md-code-head { position: sticky; top: 0; z-index: var(--z-local-overlay); container-type: scroll-state; padding: var(--sp-2) var(--sp-2) 0; }
 :where([data-dissolve]) .md-code-head { top: var(--fade-top-h); }
 .md-code-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-sm); padding-left: calc(var(--md-code-inset) - var(--sp-2));
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
