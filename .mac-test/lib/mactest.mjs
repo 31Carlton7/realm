@@ -475,6 +475,8 @@ async function run() {
     const t0 = Date.now();
     makeDir(state, seed.live);
     for (const d of ["home", "userdata", "fakehome"]) cloneDir(path.join(seed.seed, d), path.join(seed.live, d));
+    // The seed's own launch left its token: this launch writes a new one, which is the one to wait for.
+    fs.rmSync(path.join(seed.live, "home/live-app-token"), { force: true });
     note("launch", { li, build, recorded });
     app = await launch(state, { build, live: seed.live, scratch, logDir: OUT, visible: true, log });
     live();

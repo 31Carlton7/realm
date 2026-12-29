@@ -44,13 +44,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
-      # The builds go into a public artifact: no token kept, and no Pro icons in them (the free pack, same names).
-      - name: Free icon pack only
-        run: |
-          sed -i.bak '/_authToken/d' ~/.npmrc && rm ~/.npmrc.bak
-          rm -rf packages/ui/node_modules/@hugeicons-pro
       - name: Same dependencies on both
         run: |
+          sed -i.bak '/_authToken/d' ~/.npmrc && rm ~/.npmrc.bak
           git diff --quiet "$BEFORE" "$AFTER" -- pnpm-lock.yaml '**/package.json' && echo "lockfile and package.json files identical"
           git diff --stat "$BEFORE" "$AFTER"
       - name: Tests covering the change, and typecheck (after)
@@ -61,6 +57,10 @@ jobs:
           echo "$files"
           pnpm vitest run --maxWorkers=2 $files
           pnpm -r typecheck
+      # The builds go into a public artifact: no token kept, and no Pro icons in them (the free pack, same names).
+      - name: Free icon pack only (the tests ran with what main's cache has)
+        run: |
+          rm -rf packages/ui/node_modules/@hugeicons-pro
       - name: Build after
         run: pnpm build 2>&1 | tee build-after.log | tail -20; grep -q "Pro pack is not installed" build-after.log
       - name: Stage after, and the server's modules
