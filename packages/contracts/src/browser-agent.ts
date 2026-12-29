@@ -666,6 +666,8 @@ export const SCREENSHOT_DIRNAME = "screenshots";
  */
 export type BrowserPickedElement = {
   inspection?: BrowserInspection;
+  /** Design mode: the click held Shift, so the element joins the selection instead of replacing it. */
+  adds?: boolean;
   ref: number;
   url: string;
   title: string;

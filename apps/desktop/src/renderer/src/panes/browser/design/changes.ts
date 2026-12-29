@@ -11,13 +11,24 @@ export function isLocalPage(url: string): boolean {
   }
 }
 
-const requestLines = (changes: DesignChange[]) => changes.map((c) => `- ${c.label}: ${c.from} → ${c.to}`);
+type RequestElement = { chip: string; changes: DesignChange[]; comments?: string[] };
 
-/** The edits as the change request a local page's Send to prompter writes. One element's reads as it
- *  always has; several are each headed by the chip that carries the element, in the order given. */
-export function changeRequest(elements: { chip: string; changes: DesignChange[] }[]): string {
-  if (elements.length === 1) return ["Make these design changes to it in the source:", ...requestLines(elements[0]!.changes)].join("\n");
-  return ["Make these design changes to them in the source:", ...elements.flatMap((e) => [`${e.chip}:`, ...requestLines(e.changes)])].join("\n");
+const requestLines = ({ changes, comments = [] }: RequestElement) => [...changes.map((c) => `- ${c.label}: ${c.from} → ${c.to}`), ...comments.map((c) => `- Comment: ${c}`)];
+
+/** The edits and comments as one change request: what a local page's Send to prompter writes, and what
+ *  Apply sends the agent. One element's reads as it always has; several are each headed by the chip
+ *  (or, for Apply, the name) that carries the element, in the order given. */
+export function changeRequest(elements: RequestElement[]): string {
+  if (elements.length === 1) return ["Make these design changes to it in the source:", ...requestLines(elements[0]!)].join("\n");
+  return ["Make these design changes to them in the source:", ...elements.flatMap((e) => [`${e.chip}:`, ...requestLines(e)])].join("\n");
+}
+
+/** "6 edits and 1 comment", "1 edit", "2 comments". */
+export function changesCount(edits: number, comments: number): string {
+  const part = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  if (comments === 0) return part(edits, "edit");
+  if (edits === 0) return part(comments, "comment");
+  return `${part(edits, "edit")} and ${part(comments, "comment")}`;
 }
 
 /** "to Hero.tsx", "to Hero.tsx and Features.tsx", "to 3 files", or nothing when no file is known. */

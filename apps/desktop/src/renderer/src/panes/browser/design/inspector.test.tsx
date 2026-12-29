@@ -60,7 +60,7 @@ describe("the design inspector", () => {
     expect(onEdit).toHaveBeenLastCalledWith("fill", expect.objectContaining({ edits: [{ prop: "background-color", value: "#1D4ED8" }] }));
   });
   it("sends a local page's edits to the prompter, and only copies another site's", () => {
-    const groups = [{ element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] } } }];
+    const groups = [{ element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] } }, comments: [] }];
     const onSend = vi.fn(), onCopy = vi.fn();
     const { rerender } = render(<Inspector element={element} groups={groups} local onSend={onSend} onCopy={onCopy} />);
     expect(screen.getByText("1 edit").parentElement!.textContent).toBe("1 edit to Hero.tsx");
@@ -70,6 +70,24 @@ describe("the design inspector", () => {
     expect(screen.queryByRole("button", { name: "Send to prompter" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy changes" }));
     expect(onCopy).toHaveBeenCalledTimes(1);
+  });
+  it("applies a local page's edits and comments with the session's model, beside a plain Send to prompter", () => {
+    const groups: DesignGroup[] = [{ element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Radius", from: "10", to: "Full", edits: [] } }, comments: ["Too loud"] }];
+    const onApply = vi.fn();
+    render(<Inspector element={element} groups={groups} local model="Opus 5.6" onApply={onApply} />);
+    expect(screen.getByText("1 edit and 1 comment").parentElement!.textContent).toBe("1 edit and 1 comment to Hero.tsx");
+    const buttons = [...document.querySelectorAll(".dm-foot-btns .btn")];
+    expect(buttons.map((b) => [b.textContent, b.classList.contains("primary")])).toEqual([["Send to prompter", false], ["Apply with Opus 5.6", true]]);
+    fireEvent.click(screen.getByRole("button", { name: "Apply with Opus 5.6" }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+  });
+  it("names size, tracking and radius edits the short way in Changes", () => {
+    const onEdit = vi.fn();
+    render(<Inspector element={element} onEdit={onEdit} />);
+    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "18" } });
+    expect(onEdit).toHaveBeenLastCalledWith("size", expect.objectContaining({ label: "Size" }));
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "4" } });
+    expect(onEdit).toHaveBeenLastCalledWith("radius", expect.objectContaining({ label: "Radius" }));
   });
   it("reads the layout: size, direction, gap, the chosen alignment dot, and margin under a fold", () => {
     const { container } = render(<Inspector element={element} />);
@@ -130,7 +148,7 @@ describe("the design inspector", () => {
     expect(value("Letter spacing")).toBe("0");
     expect((screen.getByRole("radio", { name: "Align left" }) as HTMLInputElement).checked).toBe(true);
     fireEvent.change(screen.getByLabelText("Letter spacing"), { target: { value: "-0.5" } });
-    expect(onEdit).toHaveBeenLastCalledWith("tracking", { label: "Letter spacing", from: "0", to: "-0.5", edits: [{ prop: "letter-spacing", value: "-0.5px" }] });
+    expect(onEdit).toHaveBeenLastCalledWith("tracking", { label: "Tracking", from: "0", to: "-0.5", edits: [{ prop: "letter-spacing", value: "-0.5px" }] });
     fireEvent.click(screen.getByRole("radio", { name: "Align centre" }));
     expect(onEdit).toHaveBeenLastCalledWith("textAlign", { label: "Text alignment", from: "Left", to: "Centre", edits: [{ prop: "text-align", value: "center" }] });
     expect((screen.getByRole("radio", { name: "Align centre" }) as HTMLInputElement).checked).toBe(true);
@@ -177,7 +195,7 @@ describe("the design inspector", () => {
   });
   it("heads the column with Element and Changes, the count of pending edits riding Changes", () => {
     const onTab = vi.fn();
-    const groups = [{ element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] }, size: { label: "Font size", from: "15", to: "18", edits: [] } } }];
+    const groups = [{ element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] }, size: { label: "Font size", from: "15", to: "18", edits: [] } }, comments: [] }];
     render(<Inspector element={element} groups={groups} onTab={onTab} />);
     expect(screen.getByRole("radio", { name: "Element" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Changes 2" })).not.toBeChecked();
@@ -188,8 +206,8 @@ describe("the design inspector", () => {
     const onDrop = vi.fn();
     const heading: DesignElement = { ...element, selector: "main > h1", tag: "h1", source: { file: "src/Hero.tsx", line: 38, column: null } };
     const groups: DesignGroup[] = [
-      { element: heading, picked: {} as BrowserPickedElement, changes: { size: { label: "Font size", from: "40", to: "44", edits: [] } } },
-      { element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] } } },
+      { element: heading, picked: {} as BrowserPickedElement, changes: { size: { label: "Font size", from: "40", to: "44", edits: [] } }, comments: [] },
+      { element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] } }, comments: [] },
     ];
     const { container } = render(<Inspector element={element} tab="changes" groups={groups} onDrop={onDrop} local versions={<div className="dm-sec">Versions</div>} />);
     expect([...container.querySelectorAll(".dm-group-h")].map((h) => h.textContent)).toEqual(["Headingh1Hero.tsx:38", "LinkaHero.tsx:42"]);
@@ -199,5 +217,14 @@ describe("the design inspector", () => {
     expect(screen.getByText("2 edits").parentElement!.textContent).toBe("2 edits to Hero.tsx");
     fireEvent.click(screen.getByRole("button", { name: "Drop the corner radius edit" }));
     expect(onDrop).toHaveBeenCalledWith("main > div > a", "radius");
+  });
+  it("lists a comment under its element's edits, with the pin glyph, and drops it with its ×", () => {
+    const onDropComment = vi.fn();
+    const groups: DesignGroup[] = [{ element, picked: {} as BrowserPickedElement, changes: { size: { label: "Size", from: "40", to: "44", edits: [] } }, comments: ["Feels heavy next to the lede. Try semibold."] }];
+    const { container } = render(<Inspector element={element} tab="changes" groups={groups} onDropComment={onDropComment} local />);
+    expect([...container.querySelectorAll(".dm-change")].map((r) => r.textContent)).toEqual(["Size4044", "Feels heavy next to the lede. Try semibold."]);
+    expect(screen.getByRole("radio", { name: "Changes 1" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Drop this comment" }));
+    expect(onDropComment).toHaveBeenCalledWith("main > div > a", 0);
   });
 });

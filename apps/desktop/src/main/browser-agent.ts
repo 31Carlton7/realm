@@ -2417,7 +2417,8 @@ const PICKER_SCRIPT = `(() => {
     if (el !== current) show(el);
     stop(true);
     el.setAttribute(PICK_ATTR_NAME, "1");
-    window[BINDING_NAME](JSON.stringify({ x: nx, y: ny, surface }));
+    /* Shift adds the element to design mode's selection instead of replacing it. */
+    window[BINDING_NAME](JSON.stringify({ x: nx, y: ny, surface, adds: !!DESIGN && e.shiftKey }));
   };
   const onKey = (e) => { if (e.key === "Escape" && !passes(e)) { swallow(e); stop(false); window[BINDING_NAME](""); } };
   const onPageHide = () => stop(false);
@@ -2480,6 +2481,7 @@ export const DESIGN_ASK_BINDING = "__realmDesignAsk";
 const DESIGN_ICONS = {
   pick: '<path d="M6 4.93 3.68 4.03c-.4-.15-.8.24-.64.64l6.54 17.01c.17.43.79.42.93-.02l2.46-7.38a.6.6 0 0 1 .31-.31l7.38-2.46c.44-.15.45-.77.02-.93L17.5 9.35"/><path d="M11.5 4a6 6 0 0 0 3.5 3.5A6 6 0 0 0 11.5 11 6 6 0 0 0 8 7.5 6 6 0 0 0 11.5 4Z"/>',
   up: '<path d="M18 11 12 5l-6 6M12 5.5V19"/>',
+  comment: '<path d="M8 13.5H16M8 8.5H12"/><path d="M6.09881 19C4.7987 18.8721 3.82475 18.4816 3.17157 17.8284C2 16.6569 2 14.7712 2 11V10.5C2 6.72876 2 4.84315 3.17157 3.67157C4.34315 2.5 6.22876 2.5 10 2.5H14C17.7712 2.5 19.6569 2.5 20.8284 3.67157C22 4.84315 22 6.72876 22 10.5V11C22 14.7712 22 16.6569 20.8284 17.8284C19.6569 19 17.7712 19 14 19C13.4395 19.0125 12.9931 19.0551 12.5546 19.155C11.3562 19.4309 10.2465 20.0441 9.14987 20.5789C7.58729 21.3408 6.806 21.7218 6.31569 21.3651C5.37769 20.6665 6.29454 18.5019 6.5 17.5"/>',
   prompter: '<path d="M12.5 3a40 40 0 0 0-2.67.07C5.65 3.35 2.31 6.73 2.04 10.97a20 20 0 0 0 0 2.52c.1 1.55.78 2.98 1.59 4.18.47.85.16 1.9-.33 2.83-.35.66-.53 1-.39 1.24.14.24.46.25 1.09.26 1.24.03 2.08-.32 2.75-.81.38-.28.57-.42.7-.43.13-.02.39.09.9.3.46.19.99.3 1.48.34 1.42.09 2.91.09 4.34 0 4.18-.28 7.52-3.66 7.79-7.9.04-.65.05-1.33.03-1.99"/><path d="M8.5 15h7m-7-5H12m3-4.5h7M18.5 2v7"/>',
 };
 
@@ -2490,9 +2492,10 @@ const DESIGN_ICONS = {
  * view composites over anything Realm draws beside it; what is typed there reaches main through
  * `DESIGN_ASK_BINDING`. Its own host element, so `STOP_PICKER_JS` (the hover picker's) never takes it
  * down by accident; `CLEAR_DESIGN_SELECTION_JS` does. It finds the element again by its selector so it
- * follows a scroll, and re-measures it when a live edit resizes it.
+ * follows a scroll, and re-measures it when a live edit resizes it. `others` are the elements shift-click
+ * added before this one: each keeps its own outline, and the Ask box's chip counts them all.
  */
-export function designSelectionScript(spec: { selector: string; name: string; parents: string[]; accent: string; theme: DesignTheme; model?: string }): string {
+export function designSelectionScript(spec: { selector: string; name: string; parents: string[]; accent: string; theme: DesignTheme; model?: string; others?: string[] }): string {
   return `(() => {
   const spec = ${JSON.stringify(spec)};
   const ICONS = ${JSON.stringify(DESIGN_ICONS)};
@@ -2509,6 +2512,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   style.textContent = [
     ".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid " + MARK + "}",
     ".sel[data-pending]{border-style:dashed}",
+    ".also{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid " + MARK + ";border-radius:4px}",
     ".sweep{display:none;position:absolute;inset:2.5px;overflow:hidden;pointer-events:none}",
     ".sel[data-pending] .sweep{display:block}",
     ".sweep::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgb(255 255 255/.55) 45%,transparent 70%);animation:sweep 1.4s cubic-bezier(.4,0,.2,1) infinite}",
@@ -2536,6 +2540,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     ".ghost{height:28px;padding:0 8px;gap:6px;color:" + T.ink2 + ";font:400 13px/18px " + UI + ";border-radius:9.6px;" + SQ + "}",
     ".ghost.icon{width:28px;padding:0}",
     ".ghost:hover{color:" + T.ink + ";background:" + T.fill2 + "}",
+    ".ghost[aria-pressed=true]{color:" + T.accentInk + ";background:" + T.accentTint + "}",
     ".model{display:inline-flex;align-items:center;height:28px;padding:0 8px;color:" + T.ink2 + ";font:400 13px/18px " + UI + "}",
     ".send{width:28px;height:28px;border-radius:999px;color:" + T.onAccent + ";background:" + T.accent + "}",
     ".send:disabled{opacity:.4}",
@@ -2583,7 +2588,15 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   const ctl = make("div", "ctl");
   const target = make("span", "target");
   target.title = spec.parents.concat(spec.selector).join(" › ");
-  target.append(icon("pick", 12), spec.name);
+  const others = (spec.others || []).filter((s) => s !== spec.selector);
+  target.append(icon("pick", 12), others.length ? others.length + 1 + " elements" : spec.name);
+  /* Comment on: what is typed is kept in the change list, pinned to the element, and goes with the next send. */
+  const comment = make("button", "ghost icon");
+  comment.type = "button";
+  comment.title = "Keep it as a comment";
+  comment.setAttribute("aria-label", "Keep it as a comment");
+  comment.setAttribute("aria-pressed", "false");
+  comment.append(icon("comment", 16));
   const toPrompter = make("button", "ghost icon");
   toPrompter.type = "button";
   toPrompter.title = "Send to the main prompter";
@@ -2594,7 +2607,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   send.setAttribute("aria-label", "Apply design edit");
   send.append(icon("up", 14));
   ctl.append(target, make("span", "sp"));
-  ctl.append(toPrompter);
+  ctl.append(comment, toPrompter);
   if (spec.model) ctl.append(make("span", "model", spec.model));
   ctl.append(send);
   compose.append(input, ctl);
@@ -2610,6 +2623,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   run.append(working, said);
   ask.append(compose, run);
 
+  const commenting = () => comment.getAttribute("aria-pressed") === "true";
   const call = (payload) => { try { window[${JSON.stringify(DESIGN_ASK_BINDING)}](JSON.stringify(payload)); } catch (e) {} };
   const sync = () => { send.disabled = !input.value.trim(); };
   sync();
@@ -2624,10 +2638,15 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   /* The page's own shortcuts do not see what is typed here. */
   for (const t of ["keydown", "keyup", "keypress"]) ask.addEventListener(t, (e) => e.stopPropagation());
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit("apply"); }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(commenting() ? "comment" : "apply"); }
     if (e.key === "Escape") input.blur();
   });
-  ask.addEventListener("submit", (e) => { e.preventDefault(); submit("apply"); });
+  ask.addEventListener("submit", (e) => { e.preventDefault(); submit(commenting() ? "comment" : "apply"); });
+  comment.addEventListener("click", () => {
+    comment.setAttribute("aria-pressed", String(!commenting()));
+    input.placeholder = commenting() ? "Comment on this element" : "Ask about this element";
+    input.focus();
+  });
   toPrompter.addEventListener("click", () => submit("prompter"));
   stop.addEventListener("click", () => call({ action: "stop" }));
 
@@ -2644,7 +2663,9 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
       if (r) n.style.transform = "translate(" + (r.right - 2) + "px," + (r.top - 6) + "px)";
     }
   };
-  root.append(style, sel, bar, dots, ask);
+  const also = others.map((s) => { let t = null; try { t = document.querySelector(s); } catch (e) {} return t && [make("div", "also"), t]; }).filter(Boolean);
+  for (const [n] of also) n.setAttribute("aria-hidden", "true");
+  root.append(style, ...also.map(([n]) => n), sel, bar, dots, ask);
   document.documentElement.appendChild(host);
   /* The outline and its handles hold 3:1 against what is under them (mark-contrast.ts). */
   const mark = ${markLineScript(spec.accent)}((n) => n === host);
@@ -2655,6 +2676,12 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   };
   const place = (lazy) => {
     placeDots();
+    for (const [n, t] of also) {
+      const r = t.getBoundingClientRect();
+      n.style.transform = "translate(" + (r.left - 4) + "px," + (r.top - 4) + "px)";
+      n.style.width = r.width + 8 + "px";
+      n.style.height = r.height + 8 + "px";
+    }
     if (!el.isConnected) { try { el = document.querySelector(spec.selector) || el; } catch (e) {} }
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -2682,7 +2709,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   window.addEventListener("pagehide", () => host.remove());
   const seen = mark.watch(() => { if (host.isConnected) place(); else seen.stop(); });
   seen.soon();
-  if (typeof ResizeObserver === "function") new ResizeObserver(place).observe(el);
+  if (typeof ResizeObserver === "function") { const ro = new ResizeObserver(place); ro.observe(el); for (const [, t] of also) ro.observe(t); }
   host.__realmPending = (state) => {
     sel.toggleAttribute("data-pending", !!state);
     ask.toggleAttribute("data-pending", !!state);
@@ -2690,7 +2717,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     place();
   };
   host.__realmDots = (selectors) => {
-    dotted = selectors.filter((s) => s !== spec.selector).map((s) => [make("span", "dot"), s]);
+    dotted = selectors.filter((s) => s !== spec.selector && !others.includes(s)).map((s) => [make("span", "dot"), s]);
     dots.replaceChildren(...dotted.map(([n]) => n));
     placeDots();
   };
@@ -2902,7 +2929,20 @@ const NO_DETAIL: PickDetail = { selector: "", text: "", html: "", rect: { x: 0, 
 async function pickDetail(send: CdpSend, backendNodeId: number): Promise<PickDetail> {
   const resolved = (await send("DOM.resolveNode", { backendNodeId })) as { object?: { objectId?: string } };
   const objectId = resolved.object?.objectId;
-  if (!objectId) return NO_DETAIL;
+  return objectId ? detailOf(send, objectId) : NO_DETAIL;
+}
+
+/** The element `selector` finds, read again the way a pick reads it: design mode's Element fields
+ *  after a dropped edit has put the page's own values back. Null when the selector finds nothing. */
+export async function inspectSelector(send: CdpSend, selector: string): Promise<Pick<PickDetail, "inspection" | "text" | "rect"> | null> {
+  const found = (await send("Runtime.evaluate", { expression: `(() => { try { return document.querySelector(${JSON.stringify(selector)}); } catch (e) { return null; } })()` })) as { result?: { objectId?: string } };
+  const objectId = found.result?.objectId;
+  if (!objectId) return null;
+  const { inspection, text, rect } = await detailOf(send, objectId);
+  return inspection ? { inspection, text, rect } : null;
+}
+
+async function detailOf(send: CdpSend, objectId: string): Promise<PickDetail> {
   try {
     const result = (await send("Runtime.callFunctionOn", {
       objectId, functionDeclaration: PICK_DETAIL_JS, returnByValue: true,

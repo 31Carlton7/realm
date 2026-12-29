@@ -290,6 +290,9 @@
 .dm-change b { font-weight: var(--t-weight-medium); color: var(--ink); }
 .dm-change .was { color: var(--ink-3); text-decoration: line-through; }
 .dm-change .dm-change-x { margin-left: auto; color: var(--ink-3); }
+/* A comment pinned to the element: its words in full ink, wrapping under the glyph's first line. */
+.dm-change.dm-comment { align-items: flex-start; padding-top: 4px; color: var(--ink); }
+.dm-change.dm-comment > svg { margin-top: 2px; }
 .dm-v-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .dm-v-pill[data-on] { color: var(--ink); background: var(--fill-3); font-weight: var(--t-weight-medium); }

@@ -1023,7 +1023,7 @@ export function registerMethods(d: Deps): void {
   reg("browsers.profile", (p) => d.browsers.profileOf(p.browserId, d.profiles));
   reg("browsers.update", (p) => { d.browsers.update(p.browserId, p); return { ok: true as const }; });
   reg("browsers.designAsk", async (p, ctx) => {
-    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element, p.prompt, senderOf(p.drivenBy, ctx));
+    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element, p.prompt, senderOf(p.drivenBy, ctx), p.others);
     return { ok: true as const };
   });
   reg("browsers.designVersions", (p) => d.checkpoints.designVersions(d.sessions.get(p.sessionId)));
