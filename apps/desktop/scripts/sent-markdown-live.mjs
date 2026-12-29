@@ -45,7 +45,7 @@ paste this into the config:
 ${FENCE}ts
 export const trails = loadTrails({ region: "north", since: "2026-12-01" });
 ${FENCE}`;
-const LINKS = "Compare https://github.com/acme/trails/pull/42 with https://example.com/maps/north and ask @ridge to check the legend.";
+const LINKS = "Compare https://github.com/acme/trails/pull/42 with https://example.com/maps/north and ask @ridge to check the legend in @[tiles/__init__.py].";
 const REPLY = (sessionId) => `@ridge has the legend, and @atlas will sign off. I also [started the tile cleanup](realm://session/${sessionId}).`;
 
 const rows = [];
@@ -165,6 +165,8 @@ try {
           teammate: mate ? { text: mate.textContent, mark: getComputedStyle(mate.querySelector(".msg-token-sigil"), "::before").backgroundImage.slice(0, 30) } : null }; })()`);
       row("a bare GitHub URL is its token with the GitHub mark, another URL a plain link, and a typed @teammate its token",
         !!links.github?.mark && !/https?:/.test(links.github.label) && links.plain?.token === false && /^url\(/.test(links.teammate?.mark ?? ""), links);
+      const named = await ev(`(() => { const b = ${BUBBLE(2)}; return { tokens: [...b.querySelectorAll("[data-chip]")].map((t) => t.dataset.chip), bold: b.querySelectorAll("strong").length }; })()`);
+      row("a named file whose name holds __ is one token, with nothing in it bold", named.tokens.includes("@[tiles/__init__.py]") && named.bold === 0, named);
       const reply = await ev(`(() => { const r = ${REPLY_EL}, gap = ${GAP};
         const mates = [...r.querySelectorAll("[data-teammate]")].map((t) => ({ text: t.textContent, mark: getComputedStyle(t.querySelector(".msg-token-sigil"), "::before").backgroundImage.slice(0, 30), gap: gap(t) }));
         const session = r.querySelector('a.msg-token[data-kind="session"]');

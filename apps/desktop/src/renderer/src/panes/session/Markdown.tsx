@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { brandMarks, iconSvg, type BrandName } from "@realm/ui";
-import { LINK_SERVICE_META, SESSION_LINK_PREFIX, describeLink, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
-import { marked } from "marked";
+import { LINK_SERVICE_META, SESSION_LINK_PREFIX, describeLink, scanElementChips, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
+import { marked, type TokenizerExtensionFunction } from "marked";
 import markedFootnote from "marked-footnote";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
@@ -270,13 +270,28 @@ function decorate(html: string, cite: readonly string[]): string {
 
 const escapeHtml = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** `@[src/__init__.py]` is one word to markdown, so `markUserTokens` finds it whole: its underscores
+ *  read as bold otherwise. One with a `(…)` after it is a link the person wrote. */
+const elementChip: TokenizerExtensionFunction = (src) => {
+  if (!src.startsWith("@[")) return undefined;
+  const chip = scanElementChips(src)[0];
+  if (chip?.start !== 0 || src[chip.end] === "(") return undefined;
+  const raw = src.slice(0, chip.end);
+  return { type: "text", raw, text: raw };
+};
+
 /** What a person typed is shown as typed: a tag in it is the characters they wrote, not markup for the
- *  sanitizer to strip, and a line they broke stays broken. Marked's per-call `walkTokens` replaces the
- *  extensions' own, so theirs runs after. */
+ *  sanitizer to strip, and a line they broke stays broken. Marked's per-call `walkTokens` and
+ *  `extensions` replace the registered ones, so those are carried along. */
 function typedOptions() {
-  const own = marked.defaults.walkTokens;
+  const { walkTokens: own, extensions } = marked.defaults;
   return {
     breaks: true,
+    extensions: {
+      ...extensions!,
+      inline: [elementChip, ...(extensions?.inline ?? [])],
+      startInline: [(src: string) => src.indexOf("@["), ...(extensions?.startInline ?? [])],
+    },
     walkTokens(this: unknown, t: Parameters<NonNullable<typeof own>>[0]) {
       if (t.type === "html") {
         const text = escapeHtml(t.raw);

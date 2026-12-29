@@ -75,6 +75,21 @@ describe("your own message, drawn as markdown", () => {
     expect(bubble.querySelector("pre")?.textContent).toBe("@mac\n");
   });
 
+  it("keeps a named file whole when its name holds markdown's own marks", () => {
+    const bubble = send("Read @[src/__init__.py] & <b>, **then** @[a*b.ts] and @[c*d.ts]");
+    expect([...bubble.querySelectorAll(".msg-token-name")].map((t) => t.textContent)).toEqual(["src/__init__.py", "a*b.ts", "c*d.ts"]);
+    expect([...bubble.querySelectorAll("strong")].map((b) => b.textContent)).toEqual(["then"]);
+    expect(bubble.querySelector("em, b")).toBeNull();
+    expect(bubble.textContent).toContain("& <b>, then");
+  });
+
+  it("leaves a link after an @ a link, and a name in code the characters typed", () => {
+    const bubble = send("Ask @[docs](https://example.com/docs) about `@[src/__init__.py]`");
+    expect(bubble.querySelector("a")?.getAttribute("href")).toBe("https://example.com/docs");
+    expect(bubble.querySelector(".msg-token")).toBeNull();
+    expect(bubble.querySelector("p code")?.textContent).toBe("@[src/__init__.py]");
+  });
+
   it("copies and quotes the text as typed, markers and all", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
