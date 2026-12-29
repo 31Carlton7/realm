@@ -3,6 +3,7 @@
  * to count how often it happens and print where it stopped (lib/latex-stall.mjs).
  *   A. main.tex broken and shown; write it mended, at once open sections/data.tex and then main.tex.
  *   B. reload the window, open main.tex, write it broken.
+ *   C. as A, with " more" typed on line 10 and compiled before the mended write, as latex-errors-live does.
  * 30 rounds of A and 15 of B (a reload is slow and a check has 12 minutes); LIVE_PARTS=a or b for one.
  */
 import { connect } from "node:net";
@@ -226,7 +227,7 @@ const errorState = (c) => evalIn(c, `(() => {
 async function main() {
   const { c, api, space, window, stop } = await boot();
   const parts = (process.env.LIVE_PARTS || "a,b").split(",");
-  const results = { a: [], b: [] };
+  const results = { a: [], b: [], c: [] };
   const dir = path.join(space.folderPath, "paper");
   const main = path.join(dir, "main.tex");
   const data = path.join(dir, "sections", "data.tex");
@@ -268,21 +269,30 @@ async function main() {
     await pick(c, "Both");
     await upToDate(120000);
 
-    if (parts.includes("a")) for (let n = 1; n <= 30; n++) {
+    for (const part of ["a", "c"]) if (parts.includes(part)) for (let n = 1; n <= 30; n++) {
       fs.writeFileSync(main, BROKEN);
-      await failing(60000).catch(async (e) => { console.log(`SETUP a round ${n}`); await stall(); throw e; });
+      await failing(60000).catch(async (e) => { console.log(`SETUP ${part} round ${n}`); await stall(); throw e; });
+      if (part === "c") {
+        const before = api.events.length;
+        await evalIn(c, `(() => { const v = ${VIEW}(${js(SOURCE)}); const at = v.state.doc.line(10).to; v.dispatch({ selection: { anchor: at } }); v.focus(); return true; })()`);
+        await typeText(c, " more");
+        await until(() => api.events.slice(before).find((e) => e.event === "latex.compiled"), 60000, "the recompile");
+        await sleep(800);
+        await failing(60000);
+        await evalIn(c, `(() => { document.activeElement?.blur(); return true; })()`);
+      }
       const since = api.events.length;
       const t = Date.now();
       fs.writeFileSync(main, GOOD);
       await open(data);
       await open(main);
-      const ok = await round("a", n, upToDate, async () => {
+      const ok = await round(part, n, upToDate, async () => {
         // Back to a known place: a new text, so every link has something new to carry.
         fs.writeFileSync(main, `${GOOD}% round ${n}\n`);
         await upToDate(120000).catch(async (e) => { console.log("NO RECOVERY"); await stall(); throw e; });
       });
-      results.a.push({ n, ok, seenMs: seen(since, t) });
-      console.log(`ROUND a ${n} ${ok ? "ok" : "STALLED"} seen ${seen(since, t)} ms`);
+      results[part].push({ n, ok, seenMs: seen(since, t) });
+      console.log(`ROUND ${part} ${n} ${ok ? "ok" : "STALLED"} seen ${seen(since, t)} ms`);
       await evalIn(c, `(() => { document.querySelector('[aria-label="Close data.tex"]')?.click(); return true; })()`);
       await sleep(300);
     }
