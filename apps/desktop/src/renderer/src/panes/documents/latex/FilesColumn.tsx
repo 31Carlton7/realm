@@ -164,3 +164,14 @@ export const FilesColumn = memo(function FilesColumn({ spaceId, project, main, f
 
 /** 8 at the top, as the mockup's rows; a folder's files 26, and each folder further 18 more. */
 const indent = (depth: number) => (depth === 0 ? 8 : 26 + (depth - 1) * 18);
+
+/** The head's switch for the column (mockup 5a: after the view switch, lit while the column is out). */
+export function LatexFilesToggle() {
+  const { open } = useFilesColumn();
+  return (
+    <button type="button" className="icon-btn latex-files-toggle" aria-pressed={open} aria-label="Files and outline" title="Files and outline"
+      onClick={toggleFilesColumn}>
+      <Icon name="sidebar" size={16} />
+    </button>
+  );
+}
