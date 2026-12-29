@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { texFacts, type LatexPaperFiles, type LatexPaperFilesParams } from "@realm/contracts";
 
+vi.mock("../../../rpc/client", () => ({ rpc: () => ({ on: () => () => {} }) }));
 const listed = vi.fn();
-vi.mock("../../../rpc/client", () => ({
-  rpc: () => ({ on: () => () => {}, call: (method: string, p: unknown) => listed(method, p) }),
-}));
 
 import { setLatexClient, type LatexClient } from "./engine";
 import { FilesColumn } from "./FilesColumn";
@@ -129,14 +127,14 @@ describe("the files and outline column", () => {
 describe("New LaTeX document", () => {
   function renderDialog(onClose = vi.fn()) {
     const store = createAppStore(fakeApi({}));
-    store.setState({ spaces: [{ id: "s1", name: "Diff Eq" } as never] });
+    store.setState({ spaces: [{ id: "s1", name: "Diff Eq" } as never], listDocumentEntries: (id: string, dir: string) => listed(id, dir) });
     render(<StoreContext.Provider value={store}><NewLatexDialog spaceId="s1" documentsId="d1" onClose={onClose} /></StoreContext.Provider>);
     return onClose;
   }
 
   it("names the new folder past the ones there, following the template until a name is typed (mockup 5b)", async () => {
     fakeLatex();
-    listed.mockResolvedValue({ entries: [{ name: "problem-set-1" }, { name: "problem-set-2" }, { name: "Problem-set-3" }] });
+    listed.mockResolvedValue([{ name: "problem-set-1" }, { name: "problem-set-2" }, { name: "Problem-set-3" }]);
     renderDialog();
     expect(screen.getByText("Makes a folder with main.tex in Diff Eq.")).toBeTruthy();
     const field = screen.getByLabelText("Name") as HTMLInputElement;
@@ -151,7 +149,7 @@ describe("New LaTeX document", () => {
 
   it("moves the choice with the arrow keys, three to a row", () => {
     fakeLatex();
-    listed.mockResolvedValue({ entries: [] });
+    listed.mockResolvedValue([]);
     renderDialog();
     const blank = screen.getByRole("radio", { name: /Blank/ });
     fireEvent.keyDown(blank, { key: "ArrowDown" });
@@ -163,7 +161,7 @@ describe("New LaTeX document", () => {
   it("makes the document with the choice and the name, then closes; says why when it could not", async () => {
     const newDocument = vi.fn().mockRejectedValueOnce(new Error("disk full")).mockResolvedValue({ path: "paper/main.tex" });
     fakeLatex({ newDocument });
-    listed.mockResolvedValue({ entries: [] });
+    listed.mockResolvedValue([]);
     const onClose = renderDialog();
     fireEvent.click(screen.getByRole("radio", { name: /Paper/ }));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
