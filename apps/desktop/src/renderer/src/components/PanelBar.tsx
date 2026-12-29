@@ -14,7 +14,7 @@ import { useItemTitle } from "./ProgramMark";
 import { ShellGlyph } from "./ShellGlyph";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "./SpaceIcon";
 import { useOpenSpacePage } from "./sidebar/use-sidebar-model";
-import { titleMenuItems, useSessionActionRows } from "./session-actions";
+import { SessionTitleMenu } from "./session-actions";
 
 /** Slim per-panel header: item icon + click-to-rename title, per-kind meta (right), the kind's own
  *  actions, ⋯ menu — and a close for the kinds that have one. A session has none: it is left from the
@@ -91,11 +91,8 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
      ⋯ keeps what is done with the pane. Rename is its R, and the bar's input is still what it starts. */
   const titleMenuBtn = useRef<HTMLButtonElement>(null);
   const [titleMenuOpen, setTitleMenuOpen] = useState(false);
-  const [titleConfirming, setTitleConfirming] = useState(false);
-  const titleRows = useSessionActionRows({ item, peek, rename: () => setRenaming(true),
-    confirmingDelete: titleConfirming, setConfirmingDelete: setTitleConfirming });
-  const closeTitleMenu = () => { setTitleMenuOpen(false); setTitleConfirming(false); };
-  const openTitleMenu = () => { setTitleConfirming(false); setTitleMenuOpen(true); };
+  const closeTitleMenu = () => setTitleMenuOpen(false);
+  const openTitleMenu = () => setTitleMenuOpen(true);
   // Asked while the bar renders, which is every time the room or the split changes.
   const whyRow = onSplit ? splitRefusal?.("row") ?? null : null;
   const whyCol = onSplit ? splitRefusal?.("col") ?? null : null;
@@ -228,8 +225,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
         )}
       </span>
       {titleMenuOpen && (
-        <Menu anchorRef={titleMenuBtn} label={`Actions for ${item.title}`} className="session-title-menu"
-          onClose={closeTitleMenu} items={titleMenuItems(titleRows)} />
+        <SessionTitleMenu item={item} anchorRef={titleMenuBtn} peek={peek} onClose={closeTitleMenu} rename={() => setRenaming(true)} />
       )}
       {!isBrowser && menuOpen && (
         <Menu anchorRef={menuBtn} align="right" label={`Actions for ${item.title}`} onClose={closeMenu} items={[
