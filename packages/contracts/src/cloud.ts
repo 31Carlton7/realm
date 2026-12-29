@@ -252,6 +252,17 @@ export function blaxelNetworkProblem(n: BlaxelNetwork, kernel: readonly BlaxelKe
   return null;
 }
 
+/** The absolute path a mount really lands on, so `/home//realm` and `/home/x/../realm` are seen as
+ *  `/home/realm`. By hand because the renderer has no `node:path`. */
+function resolvedPath(path: string): string {
+  const parts: string[] = [];
+  for (const part of path.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== "" && part !== ".") parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+}
+
 /**
  * Everything about a Blaxel sandbox besides its region, memory and volume size, which are the spec's
  * own `region`, `size` and `diskGb`. Each field defaults to what Realm made before the options
@@ -320,8 +331,8 @@ export const BlaxelSandboxOptionsSchema = z.object({
   if ((o.scratchGb === null) !== (o.scratchPath === null)) {
     ctx.addIssue({ code: "custom", path: [o.scratchGb === null ? "scratchGb" : "scratchPath"], message: "A scratch disk needs both a size and a path" });
   }
-  const path = o.scratchPath?.replace(/\/+$/, "");
-  if (path !== undefined && (path === "" || `${BLAXEL_HOME}/`.startsWith(`${path}/`) || path.startsWith(`${BLAXEL_HOME}/`))) {
+  const path = o.scratchPath === null ? null : resolvedPath(o.scratchPath);
+  if (path !== null && (path === "/" || `${BLAXEL_HOME}/`.startsWith(`${path}/`) || path.startsWith(`${BLAXEL_HOME}/`))) {
     ctx.addIssue({ code: "custom", path: ["scratchPath"], message: `The scratch disk cannot go at ${o.scratchPath}: Realm's volume is mounted at ${BLAXEL_HOME}` });
   }
 });
