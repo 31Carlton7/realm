@@ -1,4 +1,4 @@
-import { ms } from "../../components/edge-blur";
+import { ms } from "./edge-blur";
 
 /**
  * A reordered list moving into its new order (FLIP): note where each item stands before the order
