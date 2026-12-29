@@ -152,6 +152,6 @@ try {
   console.log("FAIL", e.message);
   process.exitCode = 1;
 } finally {
-  await app.close?.();
+  await app.stop();
   console.log("pictures in", OUT);
 }
