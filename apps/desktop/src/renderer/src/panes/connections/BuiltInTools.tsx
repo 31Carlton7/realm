@@ -10,6 +10,7 @@ const TOOLSETS: Record<string, { name: string; line: string }> = {
   "realm-ui": { name: "Questions", line: "Asks you on a card and waits for the answer." },
   "realm-browser": { name: "Browser", line: "Opens and drives browser panes in this space." },
   "realm-docs": { name: "Documents", line: "Searches, reads and opens this space's files." },
+  "realm-canvas": { name: "Boards", line: "Reads boards and adds, changes and comments on cards." },
   "realm-schedule": { name: "Schedules", line: "Starts work later, once or on a repeat." },
   "realm-team": { name: "Team", line: "Reads and messages this space's teammates." },
   "realm-terminal": { name: "Terminal", line: "Opens terminal panes for logins and prompts." },

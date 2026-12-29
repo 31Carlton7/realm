@@ -249,6 +249,8 @@ import { ExecutionSandboxService } from "./sandbox/service";
 import { LatexService } from "./latex/service";
 import { latexBuildsDir } from "./latex/engine";
 import { BoardService } from "./canvas/board-service";
+import { createCanvasAgentProvider } from "./canvas/agent-tools";
+import { BOARD_SUFFIX } from "@realm/contracts";
 import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
@@ -2147,6 +2149,19 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return [{ title: i.title, root: documents.rootOfWorkspace(i.refId), openPaths: ws.openPaths, activePath: ws.activePath }];
       } catch { return []; }
     }),
+  }));
+  // Boards: the agent's side of BoardService, which stays the one writer of every board.
+  mcpGateway.registerProvider(createCanvasAgentProvider({
+    mcp, boards: canvas,
+    folders: (spaceId) => ({ primary: documents.rootForSpace(spaceId), all: environments.list(spaceId).map((e) => e.path) }),
+    openBoards: (spaceId) => items.list(spaceId).filter((i) => i.kind === "documents" && !i.archived).flatMap((i) => {
+      try {
+        const ws = documents.get(i.refId);
+        const root = documents.rootOfWorkspace(i.refId);
+        return ws.openPaths.filter((p) => p.endsWith(BOARD_SUFFIX) && (root || isAbsolute(p))).map((p) => ({ path: resolve(root ?? "/", p), showing: p === ws.activePath }));
+      } catch { return []; }
+    }),
+    authorOf: (sessionId) => { const kind = sessionsStore.get(sessionId)?.agentKind ?? "agent"; return kind.charAt(0).toUpperCase() + kind.slice(1); },
   }));
   // Plan 25 W4, on the same terms: off until a space asks for it, a card per MACHINE rather than per
   // tool, and the card kept in bypassPermissions. Registered here and not conditionally — the

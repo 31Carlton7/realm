@@ -2,7 +2,7 @@ import { mkdir, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import {
-  documentTemplate, isImageMime, isSecretPath, MEETINGS_DIR, mimeForPath, newId, progressSidecarPath, recordGuideAttempt,
+  BOARD_SUFFIX, documentTemplate, isImageMime, isSecretPath, MEETINGS_DIR, mimeForPath, newId, progressSidecarPath, recordGuideAttempt,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace, type GuideProgress,
 } from "@realm/contracts";
 import type { DocumentPreviewServer } from "./preview";
@@ -102,7 +102,8 @@ export class DocumentService {
     const root = this.rootOf(ws);
     const found = await namedFile(p.path, p.base && isAbsolute(p.base) ? p.base : root);
     if (!found) throw new RpcError("NOT_FOUND", `no such file: ${p.path}`);
-    if (!found.isFile) throw new RpcError("BAD_PATH", `${p.path} is not a file`);
+    // A board is a folder shown as one document (`canvas.ts`).
+    if (!found.isFile && !found.abs.endsWith(BOARD_SUFFIX)) throw new RpcError("BAD_PATH", `${p.path} is not a file`);
     const inside = relInRoot(root, found.abs);
     if (inside === null && isSecretPath(found.abs)) throw new RpcError("BAD_PATH", `${p.path} holds a secret, so Realm does not open it outside the space's folder`);
     const tab = inside ?? found.abs;
