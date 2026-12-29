@@ -18,7 +18,7 @@ export interface DesignGroup { element: DesignElement; picked: BrowserPickedElem
 
 /** What puts the page's own value back: an empty value restores the element's inline style as it was
  *  (`designEditScript`), and the text goes back to what the pick read. */
-export function revertEdits(group: DesignGroup, key: string): DesignEdit[] {
+function revertEdits(group: DesignGroup, key: string): DesignEdit[] {
   const reverts = (group.changes[key]?.edits ?? []).map((e): DesignEdit => ({ prop: e.prop, value: e.prop === "text" ? group.element.text ?? "" : "" }));
   // Two fields can set one property (direction and alignment both write `display`), so what is left re-applies after.
   const kept = Object.entries(group.changes).filter(([k]) => k !== key).flatMap(([, c]) => c.edits);
@@ -50,7 +50,7 @@ function readTheme(): DesignTheme {
  * the page's Ask box, reaches the page instead. The selection stays drawn on the page with its Ask box
  * under it (main owns both); what is typed there comes back through `onAsk`. Inspector edits apply to
  * the live page as they are made and are kept per element, across picks, until they are sent, dropped,
- * or the page goes to another address.
+ * or the page goes to another address (the pane also clears them when a load starts).
  */
 export function useDesignMode(browserId: string, url: string, store: StoreApi<AppState> | null, say: (text: string, icon?: IconName) => void,
   onAsk: (ask: DesignAsk, selection: DesignSelection) => void) {
@@ -148,7 +148,8 @@ export function useDesignMode(browserId: string, url: string, store: StoreApi<Ap
     void getBrowserBridges().host.designEdit(browserId, selector, revertEdits(group, key)).catch(() => false);
   }, [browserId, groups]);
 
-  /** Sent: the list empties, and the page keeps showing the edits until the agent's land. */
+  /** Empty the list: after a send, where the page keeps showing the edits until the agent's land, or
+   *  when a load has taken them off the page. */
   const clear = useCallback(() => setKept({ url, groups: {} }), [url]);
 
   // A group is added when its element's first edit is, so the newest element is the last key.
