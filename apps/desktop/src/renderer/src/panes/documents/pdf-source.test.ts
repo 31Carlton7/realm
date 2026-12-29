@@ -189,10 +189,11 @@ describe("a new PDF put in beside typing", () => {
 function viewport(view: number[], rotation: 0 | 90 | 180 | 270) {
   const [x0, y0, x1, y1] = view as [number, number, number, number];
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  const [a, b, c, d] = { 0: [1, 0, 0, -1], 90: [0, 1, 1, 0], 180: [-1, 0, 0, 1], 270: [0, -1, -1, 0] }[rotation];
+  const turns: Record<number, [number, number, number, number]> = { 0: [1, 0, 0, -1], 90: [0, 1, 1, 0], 180: [-1, 0, 0, 1], 270: [0, -1, -1, 0] };
+  const [a, b, c, d] = turns[rotation]!;
   const turned = a === 0;
   const ox = turned ? Math.abs(cy - y0) : Math.abs(cx - x0), oy = turned ? Math.abs(cx - x0) : Math.abs(cy - y0);
-  const m = [a, b, c, d, ox - a * cx - c * cy, oy - b * cx - d * cy] as const;
+  const m: [number, number, number, number, number, number] = [a, b, c, d, ox - a * cx - c * cy, oy - b * cx - d * cy];
   const det = m[0] * m[3] - m[1] * m[2];
   return {
     width: turned ? y1 - y0 : x1 - x0, height: turned ? x1 - x0 : y1 - y0,
