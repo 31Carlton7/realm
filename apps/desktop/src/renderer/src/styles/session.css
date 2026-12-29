@@ -414,6 +414,10 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
    one paragraph's gap apart, and the quote, the code and the lists take the reply's rules on the
    bubble's ground. */
 .msg-user.md { white-space: normal; }
+/* The pane's own margin on a code block outranks the rule that takes the first and last block's margins
+   off, so it is restated here: the room round a message is the bubble's padding, whatever it ends in. */
+.session-pane .msg-user.md > div > :first-child { margin-top: 0; }
+.session-pane .msg-user.md > div > :last-child { margin-bottom: 0; }
 /* Plan 20: a message another SESSION delivered. An attribution line plus a muted accent ring, so it
    reads as "an agent asked this" rather than as something the user typed. */
 .msg-user-row[data-from] { gap: 3px; }

@@ -154,9 +154,11 @@ try {
         quote.quote && quote.items === 3 && quote.bold.length === 4 && /How useful/.test(quote.after ?? "") && !quote.raw, quote);
       const code = await ev(`(() => { const b = ${BUBBLE(1)}, c = b.querySelector("p code"), block = b.querySelector(".md-code");
         return { inline: c?.textContent ?? null, breaks: b.querySelectorAll("p br").length, lang: block?.querySelector(".md-code-lang")?.textContent ?? null,
-          copy: !!block?.querySelector(".md-copy"), whiteSpace: getComputedStyle(b).whiteSpace }; })()`);
+          copy: !!block?.querySelector(".md-copy"), whiteSpace: getComputedStyle(b).whiteSpace,
+          below: block ? b.getBoundingClientRect().bottom - block.getBoundingClientRect().bottom : null, pad: parseFloat(getComputedStyle(b).paddingBottom) }; })()`);
       row("inline code and a fence with its head and Copy, and the person's line break kept",
         code.inline === "pnpm map:import --dry" && code.lang === "TypeScript" && code.copy && code.breaks >= 1 && code.whiteSpace === "normal", code);
+      row("a fence that ends the message stands the bubble's own padding from its edge", Math.abs(code.below - code.pad) <= 0.5, { below: code.below, pad: code.pad });
       const links = await ev(`(() => { const b = ${BUBBLE(2)}, gh = b.querySelector('a.msg-token[data-service="github"]'), plain = [...b.querySelectorAll("a")].find((a) => a.href.startsWith("https://example.com"));
         const mate = b.querySelector('[data-teammate]');
         return { github: gh ? { label: gh.textContent, mark: !!gh.querySelector("svg.msg-token-mark") } : null, plain: plain ? { token: plain.classList.contains("msg-token"), text: plain.textContent } : null,
