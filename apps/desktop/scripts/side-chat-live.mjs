@@ -14,7 +14,7 @@
  *   - the merged note not drawn as one line, "From fork Theme try 2: <first line>", that unfolds
  *
  * Captures, each taken once what its action draws is on screen: the merged line folded and unfolded, the
- * menu open, the side chat in the side panel, Add to chat before and after it is pressed. Two captures that
+ * menu open, the side chat in the side panel with Add to chat not yet pressed, and Add to chat pressed. Two captures that
  * are the same file fail the run. Rows go to results.json beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
@@ -187,15 +187,14 @@ async function pass(l) {
       const panel = document.querySelector(".panehost")?.dataset.panel ?? null;
       return { text: h.textContent, panel }; })()`);
     row(`${l.name}: Side chat opens a tab of the side panel headed "Side chat of <title>"`, !!head && head.text.includes(`Side chat of ${title}`) && head.panel === "beside", { ...head, title });
-    await shoot(`${l.name}-side-chat.png`);
-
-    // Add to chat: the side chat as a chip in the session's prompter. First as it stands, then once pressed.
+    // Add to chat: the side chat as a chip in the session's prompter. The capture of the side chat is also
+    // Add to chat before it is pressed, so it is taken here, once the button reads so.
     await ev(`(() => { ${S}.removeSessionRef(${js(source)}, ${js(side)}); return true; })()`);
     const buttonText = () => ev(`[...document.querySelectorAll(".side-chat-head button")].map((b) => b.textContent).find((t) => t === "Add to chat" || t === "Added") ?? null`);
     await until(async () => (await buttonText()) === "Add to chat", 5_000, "Add to chat before it is pressed");
+    await shoot(`${l.name}-side-chat.png`);
     const before = await ev(`${S}.draftSessionRefs[${js(source)}] ?? []`);
     row(`${l.name}: before it is pressed, Add to chat has put nothing in the prompter`, !before.some((r) => r.sessionId === side), { before });
-    await shoot(`${l.name}-before-add.png`);
     await ev(`(() => { [...document.querySelectorAll(".side-chat-head button")].find((b) => b.textContent === "Add to chat").click(); return true; })()`);
     await until(async () => (await buttonText()) === "Added", 5_000, "Added after the press");
     const refs = await ev(`${S}.draftSessionRefs[${js(source)}] ?? []`);
