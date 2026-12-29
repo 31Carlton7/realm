@@ -103,6 +103,7 @@ import { WindowIdle, busySpaces, canBeSeen, pageFailed, pageLoaded, paneSpace, s
 import { endRenderer } from "./pane-health";
 import { registerFileActions } from "./file-actions";
 import { registerPdfExport } from "./print-pdf";
+import { registerSharePdf } from "./share-pdf";
 import { AppIconStore, registerAppIcon } from "./app-icon";
 import { registerAppearance, savedAppearance } from "./appearance";
 import { registerPageAccent } from "./page-accent";
@@ -2776,6 +2777,8 @@ ipcMain.handle("files:resolve", (_e, path: unknown, base?: unknown): Promise<str
 registerFileActions({ gate: existingPath });
 /** Download as PDF for the text files the documents pane opens (print-pdf.ts). */
 registerPdfExport();
+/** Share from a session's title menu: the chat as a PDF on the share sheet (share-pdf.ts). */
+registerSharePdf();
 /** The Dock icon chosen in Settings ▸ App (app-icon.ts). Only macOS has a Dock to put it on. */
 const appIcons = new AppIconStore(app.getPath("userData"));
 const dock = process.platform === "darwin" && app.dock
