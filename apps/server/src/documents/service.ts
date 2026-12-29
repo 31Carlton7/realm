@@ -266,23 +266,6 @@ export class DocumentService {
     return updated;
   }
 
-  /**
-   * The workspace as a pane mounting reads it, with its tabs watched again. A pane that unmounts and
-   * mounts again (a window reload does this once) sends `detach` from the first mount after the strip
-   * was last set, and nothing else would watch its tabs until the strip next changes: the pane would
-   * stop hearing about edits made outside it. A tab that can no longer be read is left unwatched.
-   */
-  async attach(documentsId: string): Promise<DocumentWorkspace> {
-    const ws = this.get(documentsId);
-    const root = this.rootOf(ws);
-    const abs = new Set<string>();
-    for (const p of ws.openPaths) {
-      try { abs.add(this.resolveReadable(root, p, ws)); } catch { /* refused now: not watched */ }
-    }
-    await this.syncWatches(documentsId, abs);
-    return ws;
-  }
-
   /** Drop this workspace's watches, leaving its persisted tabs alone (pane unmount). */
   detach(documentsId: string): void {
     void this.syncWatches(documentsId, new Set());
