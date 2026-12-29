@@ -1812,14 +1812,14 @@ describe("the lead's mode reaches every sub-agent under it", () => {
 
   /** A lead in Full access whose child has finished its turn after starting a grandchild of its own,
    *  and handed it to `agent_wait` deferred: the child is settled, the grandchild still running. */
-  async function settledChildWithGrandchild(grandchild: { agentKind?: "acp:gemini" } = {}) {
+  async function settledChildWithGrandchild(opts: { child?: "acp:gemini"; grandchild?: "acp:gemini" } = {}) {
     const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
     const ctx = { sessionId: parentId, spaceId };
-    await app.agentRuns.start(ctx, { goal: "quick job" });
+    await app.agentRuns.start(ctx, { goal: "quick job", ...(opts.child ? { constraints: { agentKind: opts.child } } : {}) });
     const child = childOf(spaceId, parentId);
     await waitFor(() => text(app.agentRuns.status(ctx)).includes("finished (done)"));
     const childCtx = { sessionId: child.id, spaceId };
-    await app.agentRuns.start(childCtx, { goal: "long work", ...(grandchild.agentKind ? { constraints: { agentKind: grandchild.agentKind } } : {}) });
+    await app.agentRuns.start(childCtx, { goal: "long work", ...(opts.grandchild ? { constraints: { agentKind: opts.grandchild } } : {}) });
     const grandchildId = app.sessions.list(spaceId).find((s) => s.id !== parentId && s.id !== child.id)!.id;
     await app.agentRuns.wait(childCtx, { deferred: true });
     await waitFor(() => app.sessions.get(grandchildId).status === "running");
@@ -1848,12 +1848,21 @@ describe("the lead's mode reaches every sub-agent under it", () => {
 
   it("a grandchild Realm cannot hold to read-only is stopped, and says why, though the child between them has settled", async () => {
     // THE MUTANT: walk only running runs — the grandchild keeps editing under a lead the person made read-only.
-    const { parentId, childId, grandchildId } = await settledChildWithGrandchild({ agentKind: "acp:gemini" });
+    const { parentId, childId, grandchildId } = await settledChildWithGrandchild({ grandchild: "acp:gemini" });
     expect(app.sessions.get(grandchildId).agentKind).toBe("acp:gemini");
     await app.sessions.setOptions(parentId, { permissionMode: "plan" });
     expect(app.agentRuns.record(grandchildId)?.stopNote).toBe("Stopped when the session that started it went to Plan: Realm cannot hold Gemini to a read-only mode.");
     await waitFor(() => app.agentRuns.record(grandchildId)?.outcome === "stopped");
     expect(app.sessions.get(childId).permissionMode).toBe("plan");
+  }, 20_000);
+
+  it("the grandchild under a settled child Realm cannot hold still comes down", async () => {
+    // THE MUTANT: recurse only through `setOptions` — a child left at its mode hides everything under it.
+    const { parentId, grandchildId } = await settledChildWithGrandchild({ child: "acp:gemini" });
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("default");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("plan");
+    await app.sessions.interrupt(grandchildId);
   }, 20_000);
 
   it("a finished child Realm cannot hold is not marked stopped: there was nothing to stop", async () => {
