@@ -80,17 +80,19 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
   const onContextMenu = opens || state === "missing"
     ? (e: MouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); } : undefined;
   const onKeyDown = (e: KeyboardEvent) => { if (isMenuKey(e)) { e.preventDefault(); setMenu("key"); } };
+  const anchored = typeof menu === "string";
   const anchor = menu === "more" ? moreRef : openRef;
   const items = (): MenuItem[] => {
-    const all = fileMenuItems({ path, onOpen: () => onOpen?.(path), shareFrom: () => (menu === "key" || menu === "more" ? anchor.current : menu),
+    const all = fileMenuItems({ path, onOpen: () => onOpen?.(path), shareFrom: () => (anchored ? anchor.current : menu),
       onMissing, missing: state === "missing" });
-    // Handing the file to its own app sits under Open, as the viewer offers it; `open` RUNS an `.app`, so it stays behind the mime table.
+    // The file's own app sits under Open, as the viewer offers it. macOS `open` RUNS an `.app`, so it
+    // stays behind the mime table.
     const toApp = window.realm?.openAttachment;
     if (state === "missing" || !toApp || !isOpenablePath(path)) return all;
     return [all[0]!, { label: "Open with the default app", onSelect: () => { void toApp(path); } }, ...all.slice(1)];
   };
   const fileMenu = menu !== null && (
-    <Menu label={name} onClose={() => setMenu(null)} {...(menu === "key" || menu === "more" ? { anchorRef: anchor, align: menu === "more" ? "right" as const : undefined } : { at: menu })}
+    <Menu label={name} onClose={() => setMenu(null)} {...(anchored ? { anchorRef: anchor, align: menu === "more" ? "right" as const : "left" as const } : { at: menu })}
       items={items()} />
   );
   const picturedIcon = icon && pictured ? "" : undefined;
