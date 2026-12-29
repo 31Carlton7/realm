@@ -1870,9 +1870,14 @@ state change.
   accent a few times, then stands empty beside the spinner every running row has: a frame left full
   reads as done while the picture is a minute away. Done, it reads "Generated image" at the same
   height, so nothing below it moves.
-- The files a reply names are one set, and a set lines up: every row the same tile, so every name
-  starts at one x, and a picture fills that tile, cropped to its top, rather than widening it or
-  shrinking to a strip inside it. A fact every row shares is said once or not at all; the session's
+- The pictures a reply names are the pictures themselves (the owner, 12-28: "Image previews should
+  show up like this instead of cards"): one row at one height, each at its own shape, with no card,
+  name, size or frame, scrolling sideways past the column rather than wrapping or widening it. The
+  name is the picture's accessible name and tooltip, and its right-click is still the file's menu. A
+  picture that is missing or still being written has nothing to show, so it keeps its row among the
+  other files. Cards stay one choice away (Pictures in a chat, in Appearance).
+- The other files a reply names are one set, and a set lines up: every row the same tile, so every
+  name starts at one x. A fact every row shares is said once or not at all; the session's
   own space on each card said nothing about the file, so a card's quiet line names a folder only
   when the file is outside the checkout. Under the pointer nothing in the set moves, wraps or
   changes size.
