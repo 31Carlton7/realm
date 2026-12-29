@@ -1,9 +1,9 @@
 import { EventEmitter } from "node:events";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { tempDir } from "@realm/test-utils";
 import { LatexCompiler, resolveProject, type CompileChild, type SpawnCompile } from "./compile";
 
 // Every process here is a fake: nothing in this file can reach a real process.kill. The real
@@ -22,7 +22,7 @@ let root: string;
 let home: string;
 let project: string;
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "realm-latex-compile-")));
+  root = realpathSync(tempDir("realm-latex-compile-"));
   home = join(root, "realm-home");
   project = join(root, "paper");
   mkdirSync(join(project, "sections"), { recursive: true });
@@ -30,7 +30,6 @@ beforeEach(() => {
   writeFileSync(join(project, "sections", "model.tex"), "x\n");
   mkdirSync(join(home, "latex", "tectonic-0.17.0"), { recursive: true });
 });
-afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
 function harness(o: { platform?: string; confined?: boolean; installed?: boolean; pid?: (n: number) => number | undefined } = {}) {
   const spawned: Spawned[] = [];

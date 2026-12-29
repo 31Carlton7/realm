@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tempDir } from "@realm/test-utils";
 import type { LatexEngineStatus } from "@realm/contracts";
 import { TECTONIC_ASSETS, TectonicEngine, latexDir, tectonicBinary, type TectonicAsset, type Unpack } from "./engine";
 
@@ -44,8 +44,7 @@ const fakeUnpack = (): Unpack & { calls: string[] } => {
 };
 
 let home: string;
-beforeEach(() => { home = mkdtempSync(join(tmpdir(), "realm-latex-engine-")); });
-afterEach(() => { rmSync(home, { recursive: true, force: true }); });
+beforeEach(() => { home = tempDir("realm-latex-engine-"); });
 
 function engine(o: { fetch?: typeof fetch; unpack?: Unpack; asset?: TectonicAsset; platform?: string; arch?: string } = {}) {
   const published: LatexEngineStatus[] = [];
