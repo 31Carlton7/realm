@@ -66,8 +66,15 @@ jobs:
           find node_modules packages apps -name '@hugeicons-pro' -prune -exec rm -rf {} +
           rm -rf node_modules/.pnpm/@hugeicons-pro+*
           left=$(find node_modules packages apps -name '*hugeicons-pro*' -prune | head -5); test -z "$left" || { echo "::error::still there: $left"; exit 1; }
+      # Run 52458028116: the after build ran out of heap and the pipe hid it. The heap is build-desktop.yml's.
       - name: Build after
-        run: pnpm build 2>&1 | tee build-after.log | tail -20; grep -q "Pro pack is not installed" build-after.log
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          set -o pipefail
+          pnpm build 2>&1 | tee build-after.log | tail -20
+          grep -q "Pro pack is not installed" build-after.log
+          test -f apps/desktop/out/renderer/index.html
       - name: Stage after, and the server's modules
         run: |
           stage() {
@@ -78,6 +85,7 @@ jobs:
             cp -R apps/server/dist "$d/apps/server/dist"
             cp apps/server/package.json "$d/apps/server/"
             ln -s ../../../server-node_modules "$d/apps/server/node_modules"
+            test -f "$d/apps/desktop/out/renderer/index.html"
             if grep -rl "hugeicons-pro" "$d/apps/desktop/out" | head -1 | grep -q .; then echo "::error::Pro icons in the build"; exit 1; fi
           }
           stage after
@@ -94,7 +102,11 @@ jobs:
           find node_modules packages apps -name '@hugeicons-pro' -prune -exec rm -rf {} +
           rm -rf node_modules/.pnpm/@hugeicons-pro+*
           left=$(find node_modules packages apps -name '*hugeicons-pro*' -prune | head -5); test -z "$left" || { echo "::error::still there: $left"; exit 1; }
-          pnpm build 2>&1 | tee build-before.log | tail -20; grep -q "Pro pack is not installed" build-before.log
+          set -o pipefail
+          rm -rf apps/desktop/out
+          NODE_OPTIONS=--max-old-space-size=4096 pnpm build 2>&1 | tee build-before.log | tail -20
+          grep -q "Pro pack is not installed" build-before.log
+          test -f apps/desktop/out/renderer/index.html
           d="$RUNNER_TEMP/stage/before"; mkdir -p "$d/apps/desktop/native/bin" "$d/apps/server"
           cp -R apps/desktop/out "$d/apps/desktop/out"
           cp apps/desktop/package.json "$d/apps/desktop/"
