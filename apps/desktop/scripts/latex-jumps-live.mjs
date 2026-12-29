@@ -20,6 +20,7 @@
  */
 import { connect } from "node:net";
 import fs from "node:fs";
+import zlib from "node:zlib";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -292,8 +293,21 @@ async function main() {
     tick(); })`);
 
   /** Double-clicks the middle of where `file`'s `line` is in the PDF, as the server's SyncTeX places it. */
-  const doubleClick = async (file, line) => {
+  /** Where SyncTeX puts `file`'s `line`, as the server answers it. With no answer it prints the build's
+   *  folder and the inputs its SyncTeX names, to say which link broke. */
+  const placeOf = async (file, line) => {
     const box = await api.call("latex.syncToPdf", { ...paper, file, line });
+    if (box) return box;
+    const built = [...api.events].reverse().find((e) => e.event === "latex.compiled" && e.payload.state === "ok")?.payload;
+    const folder = built?.pdfPath ? path.dirname(built.pdfPath) : null;
+    const files = folder && fs.existsSync(folder) ? fs.readdirSync(folder) : null;
+    const gz = files?.find((f) => f.endsWith(".synctex.gz"));
+    const inputs = gz ? zlib.gunzipSync(fs.readFileSync(path.join(folder, gz))).toString("utf8").split("\n").filter((l) => l.startsWith("Input:")).slice(0, 12) : null;
+    console.log("NO PLACE " + js({ file, real: fs.realpathSync(file), line, synctexPath: built?.synctexPath, folder, files, inputs }));
+    throw new Error(`no place for ${path.basename(file)}:${line}`);
+  };
+  const doubleClick = async (file, line) => {
+    const box = await placeOf(file, line);
     const point = `(() => { const r = document.querySelector('.latex-pdf-side .pdf-page[data-page="${box.page}"]').getBoundingClientRect();
       return { x: r.left + (${box.x} + ${box.w} / 2) / 612 * r.width, y: r.top + (${box.y} + ${box.h} / 2) / 792 * r.height }; })()`;
     // The point brought to the middle of the view first (Letter pages: 612 by 792 points).
@@ -353,7 +367,7 @@ async function main() {
     for (const line of [FAR, NEAR, FAR - 4, NEAR + 6, FAR - 2]) {
       await focusAt(line);
       await sleep(300);
-      const box = await api.call("latex.syncToPdf", { ...paper, file: main, line });
+      const box = await placeOf(main, line);
       await cmdJ();
       const s = await ringed(`the ring for line ${line}`);
       check(`⌘J on line ${line} rings its page in view`, s.ring.page === box.page, { s, box });
@@ -392,7 +406,7 @@ async function main() {
     const stale = await caretTime("main", FAR + 2);
     check("with the PDF older than the text, a double-click lands two lines further down", stale !== null, await jumpState(c));
     await focusAt(NEAR + 2);
-    const old = await api.call("latex.syncToPdf", { ...paper, file: main, line: NEAR });
+    const old = await placeOf(main, NEAR);
     await cmdJ();
     const staleRing = await ringed("the ring with an old PDF");
     check("with the PDF older than the text, ⌘J rings where the line was compiled", staleRing.ring.page === old.page, { staleRing, old });

@@ -140,8 +140,10 @@ export class LatexCompiler {
     }
   }
 
-  /** Where the last good build of a project keeps its SyncTeX file, whether or not it is there. */
-  synctexOf(project: string, main: string): string {
+  /** Where the last good build of a project keeps its SyncTeX file, whether or not it is there. Takes
+   *  the project and main file as `compile` does, and resolves them the same way, so both name one folder. */
+  synctexOf(projectIn: string, mainIn: string): string {
+    const { project, main } = resolveProject(projectIn, mainIn, this.d.userHome ?? homedir());
     return join(latexBuildsDir(this.d.home), buildKey(project, main), "current", `${basename(main, extname(main))}.synctex.gz`);
   }
 
