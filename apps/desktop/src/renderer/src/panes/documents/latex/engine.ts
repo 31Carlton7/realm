@@ -66,13 +66,17 @@ export function useLatexEngine(): LatexEngineStatus | null {
   return useSyncExternalStore(subscribe, () => current);
 }
 
+/* What the two calls answer is not kept: the server publishes every change as `latex.changed`, and
+   a reply can arrive after the event it predates. Cancel answers "installing" while the abort is
+   still settling, and kept, that reply would cover the "missing" that already came. */
+
 /** Starts the download. Nothing else in the renderer does. */
 export async function installLatex(): Promise<void> {
-  if (client) set(await client.install());
+  if (client) await client.install();
 }
 
 export async function cancelLatexInstall(): Promise<void> {
-  if (client) set(await client.cancelInstall());
+  if (client) await client.cancelInstall();
 }
 
 export function compileLatex(p: LatexCompileParams): Promise<LatexCompileResult> {

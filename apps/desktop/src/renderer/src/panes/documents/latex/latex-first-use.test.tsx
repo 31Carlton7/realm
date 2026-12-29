@@ -29,8 +29,10 @@ function fakeLatex(initial: LatexEngineStatus, compiled: (p: LatexCompileParams)
   const compile = vi.fn(async (p: LatexCompileParams) => { calls.push("compile"); return compiled(p); });
   const client: LatexClient = {
     status: async () => { calls.push("status"); return initial; },
-    install: async () => { calls.push("install"); return status({ state: "installing" }); },
-    cancelInstall: async () => { calls.push("cancelInstall"); return status(); },
+    install: async () => { calls.push("install"); changed?.(status({ state: "installing" })); return status({ state: "installing" }); },
+    // As the server does: the abort settles, "missing" goes out, and only then does the reply that
+    // was taken while it was still installing arrive.
+    cancelInstall: async () => { calls.push("cancelInstall"); changed?.(status()); return status({ state: "installing", receivedBytes: 1 }); },
     compile,
     onChanged: (fn) => { changed = fn; return () => { changed = null; }; },
   };

@@ -219,7 +219,10 @@ async function main() {
     await until(() => evalIn(c, `document.documentElement.dataset.mode === ${js(mode)}`), 10000, `mode ${mode}`);
     await sleep(600);
   };
-  const offer = () => until(async () => (await pane(c)).title === "Get the LaTeX engine", 20000, "the offer");
+  const offer = () => until(async () => (await pane(c)).title === "Get the LaTeX engine", 20000, "the offer").catch(async (e) => {
+    console.log("PANE " + js(await pane(c)) + " SERVER " + js(await api.call("latex.status", {})));
+    throw e;
+  });
   const latexDir = path.join(home, "latex");
   const partials = () => {
     const d = path.join(latexDir, "downloads");
