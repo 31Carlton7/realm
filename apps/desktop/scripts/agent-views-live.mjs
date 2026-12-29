@@ -2036,6 +2036,8 @@ async function libraryPart() {
   await closeTabView();
 
   // Removed the Library's way: Delete on the item in focus, no question, a toast with Undo.
+  await openLibrary();
+  await until(() => ev(`!!(${libraryItem("Trip budget")})`), 10_000, "Trip budget in the Library");
   await ev(`(${libraryItem("Trip budget")}).focus(), true`);
   await input("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
   await input("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
