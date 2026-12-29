@@ -179,6 +179,11 @@ async function shoot(state) {
       await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && ${PANE}?.querySelector('canvas.hero-backdrop')?.dataset.look === ${js(picture)}`), 15_000, `${picture} ${mode}`);
       await settled();
       const name = `${state}-${picture}-${mode}`;
+      const seen = () => ev(`(() => { const h = window.__heroBackdrop; const groups = {}; for (const r of h.runs()) groups[r.group] = (groups[r.group] ?? 0) + 1;
+        const r = h.renders.at(-1); return JSON.stringify({ renders: h.renders.length, groups, last: { veils: r.veils.length, hushes: r.hushes.length, ms: Math.round(r.composeMs) } }); })()`);
+      console.log("DIAG", name, await seen());
+      await sleep(3000);
+      console.log("DIAG+3s", name, await seen());
       await app.screenshot(path.join(OUT, `${name}.page.png`));
       const guard = await chosen();
       const measured = await behind(guard.lines);
