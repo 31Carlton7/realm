@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { latexStall, traceLatexRpc } from "./lib/latex-stall.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9481), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8999);
@@ -362,7 +363,9 @@ async function main() {
     await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after a reload");
     await window();
   };
-  const upToDate = () => until(async () => { const p = await pdfSide(c); return p.state?.endsWith("PDF up to date") && p.pages > 0 ? p : null; }, 120000, "up to date");
+  await traceLatexRpc(c, evalIn);
+  const stalled = async (e) => { console.log("PDF SIDE " + js(await pdfSide(c))); await latexStall(c, evalIn, api, { root: space.folderPath, view: `${VIEW}(${js(SOURCE)})` }); throw e; };
+  const upToDate = () => until(async () => { const p = await pdfSide(c); return p.state?.endsWith("PDF up to date") && p.pages > 0 ? p : null; }, 120000, "up to date").catch(stalled);
   const compiled = (since) => api.events.slice(since).filter((e) => e.event === "latex.compiled");
   const focusAt = (line, file = SOURCE) => evalIn(c, `(() => { const v = ${VIEW}(${js(file)}); const at = v.state.doc.line(${line}).to; v.dispatch({ selection: { anchor: at } }); v.focus(); return true; })()`);
   try {
@@ -577,7 +580,7 @@ async function main() {
       await paneShot(c, `wide-both-up-to-date-${label}`);
       // A new comment each time, so the file never comes back to a hash it had before.
       fs.writeFileSync(main, `${good.replace("\\frac{dT}{dt}", "\\fracc{dT}{dt}")}% ${label}\n`);
-      await until(async () => (await pdfSide(c)).alert, 60000, `the error in ${label}`).catch(async (e) => { console.log("PDF SIDE " + js(await pdfSide(c))); throw e; });
+      await until(async () => (await pdfSide(c)).alert, 60000, `the error in ${label}`).catch(stalled);
       await paneShot(c, `wide-both-last-good-${label}`);
       fs.writeFileSync(main, good);
       await upToDate();

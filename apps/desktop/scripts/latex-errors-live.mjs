@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { latexStall, traceLatexRpc } from "./lib/latex-stall.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9483), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 9001);
@@ -264,9 +265,10 @@ async function main() {
     await window();
   };
   const compiled = (since) => api.events.slice(since).filter((e) => e.event === "latex.compiled");
-  const upToDate = () => until(async () => { const s = await errorState(c); return s.state?.endsWith("PDF up to date") && !s.row ? s : null; }, 120000, "up to date");
-  const failedOn = (line) => until(async () => { const s = await errorState(c); return s.row && s.marked === line ? s : null; }, 60000, `the mark on line ${line}`)
-    .catch(async (e) => { console.log("STATE " + js(await errorState(c))); throw e; });
+  await traceLatexRpc(c, evalIn);
+  const stalled = async (e) => { console.log("STATE " + js(await errorState(c))); await latexStall(c, evalIn, api, { root: space.folderPath, view: `${VIEW}(${js(SOURCE)})` }); throw e; };
+  const upToDate = () => until(async () => { const s = await errorState(c); return s.state?.endsWith("PDF up to date") && !s.row ? s : null; }, 120000, "up to date").catch(stalled);
+  const failedOn = (line) => until(async () => { const s = await errorState(c); return s.row && s.marked === line ? s : null; }, 60000, `the mark on line ${line}`).catch(stalled);
   const focusAt = (line) => evalIn(c, `(() => { const v = ${VIEW}(${js(SOURCE)}); const at = v.state.doc.line(${line}).to; v.dispatch({ selection: { anchor: at } }); v.focus(); return true; })()`);
   const headShot = async (name) => {
     await sleep(500);
@@ -351,23 +353,23 @@ async function main() {
     await upToDate();
     fs.writeFileSync(data, DATA_BROKEN);
     const inSection = await until(async () => { const s = await errorState(c); return s.row?.includes("sections/data.tex, line 3") ? s : null; }, 60000, "the section's error")
-      .catch(async (e) => { console.log("STATE " + js(await errorState(c))); throw e; });
+      .catch(stalled);
     check("with the main file open, an error in a section is named by its path and marks nothing here", inSection.marked === null, inSection);
     await paneShot(c, "wide-error-in-section-realm-light");
     await press(c, "sections/data.tex, line 3", ".latex-error").then((ok) => ok || evalIn(c, `(() => { document.querySelector('.latex-error-text')?.click(); return true; })()`));
     const there = await until(async () => { const s = await errorState(c); return s.file === "data" && s.marked === DATA_LINE && s.caretLine === DATA_LINE ? s : null; }, 20000, "the section at its line")
-      .catch(async (e) => { console.log("STATE " + js(await errorState(c))); throw e; });
+      .catch(stalled);
     check("the way to it opens the section with the caret and the mark on its line", there.caretLine === DATA_LINE && /^Line 3: /.test(there.row ?? ""), there);
     await paneShot(c, "wide-section-marked-realm-light");
     // The other way round: from the section, an error in the main file.
     fs.writeFileSync(data, DATA);
     await upToDate();
     fs.writeFileSync(main, BROKEN);
-    const inMain = await until(async () => { const s = await errorState(c); return s.row?.includes("main.tex, line 7") ? s : null; }, 60000, "the main file's error from the section");
+    const inMain = await until(async () => { const s = await errorState(c); return s.row?.includes("main.tex, line 7") ? s : null; }, 60000, "the main file's error from the section").catch(stalled);
     check("with a section open, an error in the main file is named by its path and marks nothing here", inMain.marked === null, inMain);
     await evalIn(c, `(() => { document.querySelector('button.latex-error-text')?.click(); return true; })()`);
     const back = await until(async () => { const s = await errorState(c); return s.file === "main" && s.marked === ERROR_LINE && s.caretLine === ERROR_LINE ? s : null; }, 20000, "the main file at its line")
-      .catch(async (e) => { console.log("STATE " + js(await errorState(c))); throw e; });
+      .catch(stalled);
     check("the way to it opens the main file with the caret and the mark on its line", back.caretLine === ERROR_LINE, back);
 
     // 6. Mending clears everything.
