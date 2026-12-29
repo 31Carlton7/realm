@@ -963,9 +963,9 @@ export type ProfileMemoryDoc = { profileId: string; path: string; doc: string };
 export type MemoryRepoOwner = { scope: MemoryRepoScope; id: string };
 /** A new memory for `memory.library.create`: into a Realm repo's root, or a space's folder of it. */
 export type MemoryLibraryNew = { sourceId: string; spaceId?: string; name: string; description: string; type: MemoryLibraryType; body: string };
-/** One owner's key in the per-repo maps (`memoryRepoLog`). */
 /** A session section's key in `sectionsFolded`: its space and its name. */
 export const sectionKey = (spaceId: string, name: string) => `${spaceId}/${name}`;
+/** One owner's key in the per-repo maps (`memoryRepoLog`). */
 export const memoryRepoKey = (o: MemoryRepoOwner): string => `${o.scope}:${o.id}`;
 
 /** One Realm-native gateway toolset as `mcp.providers.list` reports it for a space (W4). `enabled` is
