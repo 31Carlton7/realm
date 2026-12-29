@@ -30,6 +30,7 @@ import { setPdfMapOn, usePdfMapOn } from "./pdf-map-choice";
 import { QuickLookView } from "./QuickLookView";
 import { PaneStage } from "../../components/viewer/ViewerStage";
 import { NotebookView, useShowsRunButtons } from "../../components/notebook/NotebookView";
+import { useSaveRuns } from "../../components/notebook/save-runs";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
@@ -818,7 +819,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             onClick={() => onRenaming(true)}>
             {documentStem(buffer.path)}
             {/* Shown, never edited: the rename field takes the name, and the extension stays the file's. */}
-            {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
+            {(kind === "code" || kind === "notebook") && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
       <span className="documents-state t-xs muted" data-state={state} role="status">
         {state === "read-only" && <Icon name="padlock" size={12} />}{stateLabel}
@@ -902,8 +903,8 @@ function DocumentNameInput({ stem, onCommit, onCancel }: { stem: string; onCommi
   );
 }
 
-/** A file outside the space, and a notebook: 3.1 reads notebooks and writes none. */
-const readsOnly = (path: string): boolean => isOutsideTab(path) || isNotebookPath(path);
+/** A file outside the space: nothing here writes it. */
+const readsOnly = (path: string): boolean => isOutsideTab(path);
 
 /** Which kinds have a view other than their source, and what that view is. A PDF is the odd one: it
  *  has no text to show, so it is preview-only and gets no toggle.
@@ -997,6 +998,8 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
   // A PDF and a Quick Look render have no text at all, so neither has a source view to toggle to.
   const showStructured = structured !== null && (mode === "rich" || structured === "pdf" || structured === "render");
   const outside = useOutsidePictures(documentsId, showStructured && structured === "rich" && isOutsideTab(buffer.path));
+  // Whichever view is up, a notebook's finished runs go into its text and out to disk.
+  useSaveRuns(kind === "notebook" && !readOnly ? filePath : null, buffer, onChange);
   return (
     <div className="documents-editor" data-kind={kind}>
       <div className="documents-surface">
@@ -1016,10 +1019,10 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
               scrollKey={`doc:${documentsId}:pdf:${buffer.path}`} head={headSlot} filePath={filePath} onPages={(pages) => onPages({ path: buffer.path, pages })} />
           </Suspense>
         ) : showStructured && structured === "notebook" ? (
-          // Read-only in 3.1: the page of cells, drawn from the buffer, and re-drawn when the disk's
-          // text replaces it (an agent re-ran the notebook).
+          // The page of cells, drawn from the buffer, and re-drawn when the disk's text replaces it (an
+          // agent re-ran the notebook). Its cells' code edits in place.
           <NotebookView key={buffer.path} text={buffer.text} path={filePath} onShowSource={onShowSource}
-            scrollKey={`doc:${documentsId}:notebook:${buffer.path}`} />
+            onChange={readOnly ? undefined : onChange} scrollKey={`doc:${documentsId}:notebook:${buffer.path}`} />
         ) : showStructured && structured === "preview" ? (
           // Drawn by the pane's guide layer instead (DocumentsPane), so the frame outlives this editor.
           null
@@ -1040,7 +1043,9 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
             {/* Keyed by path for the same reason the rich editor is: a new file gets a new editor
                 rather than one document's undo history diffed onto another's. */}
             <CodeEditor key={buffer.path} path={buffer.path} text={buffer.text}
-              onChange={onChange} onSave={onSave} blinkCaret={blinkCaret} reveal={reveal} readOnly={readOnly}
+              onChange={onChange} onSave={onSave} blinkCaret={blinkCaret} reveal={reveal}
+              // A notebook's JSON is read here, and written a cell at a time from its page.
+              readOnly={readOnly || kind === "notebook"}
               scrollKey={`doc:${documentsId}:code:${buffer.path}`} />
           </Suspense>
         ) : (
