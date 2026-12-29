@@ -105,8 +105,8 @@ jobs:
           echo "out/ files that differ between the builds:"; diff -rq "$RUNNER_TEMP/stage/before/apps" "$RUNNER_TEMP/stage/after/apps" | head -30
       - name: Hashes and the tarball
         run: |
-          version=$(node -p 'require("./node_modules/electron/package.json").version')
-          zip=$(ls ~/Library/Caches/electron/*/electron-v$version-darwin-arm64.zip | head -1)
+          version=$(node -p 'require("./apps/desktop/node_modules/electron/package.json").version')
+          zip=$(ls ~/Library/Caches/electron/*/electron-v$version-darwin-arm64.zip | head -1); test -f "$zip"
           node tool/.mac-test/shas.mjs "$RUNNER_TEMP/stage" "$BEFORE" "$AFTER" "$version" "$zip"
           du -sh "$RUNNER_TEMP"/stage/*
           tar -czf "$RUNNER_TEMP/mac-test-builds.tar.gz" -C "$RUNNER_TEMP/stage" before after server-node_modules SHAS.json
