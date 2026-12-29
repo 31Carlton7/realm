@@ -59,6 +59,7 @@ import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
+import { BoardApplyResultSchema, BoardStateSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
@@ -2841,6 +2842,19 @@ export const Methods = {
   "sessions.mergeBack": { params: z.object({ id: IdSchema, summary: z.string().trim().min(1).max(8_000) }), result: z.object({ sessionId: IdSchema }) },
   "sessions.delete": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
+   * Boards (`apps/server/src/canvas/board-service.ts`, the one writer of a board's board.json and
+   * comments.json). `board` is a `.board` folder relative to the space's own folder, or absolute inside
+   * any of its folders. `canvas.read` answers with the board and the bodies of the cards named in
+   * `bodies`; a broken board.json answers with the last good state and `broken` set. `canvas.apply`
+   * makes one change and answers with its inverse; thirty cards in one `card.add` are one write and one
+   * `canvas.changed`. `canvas.select` keeps the window's selection in the server's memory, never in the
+   * file. `canvas.restore` is Restore last good: it keeps the broken file as board.json.broken first.
+   */
+  "canvas.read": { params: CanvasReadParamsSchema, result: BoardStateSchema },
+  "canvas.apply": { params: CanvasApplyParamsSchema, result: BoardApplyResultSchema },
+  "canvas.select": { params: CanvasSelectParamsSchema, result: z.object({ ok: z.literal(true) }) },
+  "canvas.restore": { params: CanvasRestoreParamsSchema, result: BoardStateSchema },
+  /**
    * A board's screen card, served as an agent view is (`canvas/card-page.ts`): a host of its own, the
    * fixed policy, the board's own pictures and fonts written in, and the board's first script. `board`
    * is the `.board` folder relative to the space's folder, `card` the card's file relative to the board.
@@ -3163,6 +3177,9 @@ export const Events = {
     machineId: IdSchema, sha256: z.string(), received: z.number(), total: z.number().nullable(),
     done: z.boolean(), error: z.string().nullable(), detail: z.string().nullable(),
   }),
+  /** A board changed: through `canvas.apply`, or an outside edit the watcher saw. Names only the cards
+   *  that changed, so a window re-reads those and nothing else. */
+  "canvas.changed": CanvasChangedSchema,
 } as const;
 export type EventName = keyof typeof Events;
 export type EventPayload<E extends EventName> = z.infer<(typeof Events)[E]>;

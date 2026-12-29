@@ -88,6 +88,13 @@ describe("notebooks", () => {
     expect(documentKindFor("ipynb")).toBe("unsupported");
   });
 
+  it("reads a .board folder as a board, and changes no other answer", () => {
+    expect(documentKindFor("boards/settings.board")).toBe("board");
+    expect(documentKindFor("boards/settings.board/board.json")).toBe("code");
+    expect(documentKindFor("settings.board.bak")).toBe("unsupported");
+    expect(documentTemplate("board", "Settings")).toBe("");
+  });
+
   it("holds a notebook to its own ceiling and every other file to the pane's", () => {
     expect(documentMaxBytes("/w/a.ipynb")).toBe(NOTEBOOK_MAX_BYTES);
     expect(documentMaxBytes("/w/a.md")).toBe(DOCUMENT_MAX_BYTES);
