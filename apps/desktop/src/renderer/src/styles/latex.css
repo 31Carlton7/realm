@@ -63,6 +63,7 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-log-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 44px; padding: 0 var(--sp-2) 0 var(--sp-4); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .latex-log-head b { font-weight: var(--t-weight-medium); }
 .latex-log-name { flex: 1; min-width: 0; font-size: var(--t-meta); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.latex-log-body { flex: 1; min-height: 0; overflow: auto; margin: 0 var(--sp-2) var(--sp-2); padding: calc(var(--sp-2) + var(--sp-0-5)) var(--sp-3); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--stripe); font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); letter-spacing: normal; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: none; outline: none; }
+.latex-log-body { flex: 1; min-height: 0; overflow: auto; margin: 0 var(--sp-2) var(--sp-2); padding: calc(var(--sp-2) + var(--sp-0-5)) var(--sp-3); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--stripe); font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: none; outline: none; }
+.latex-log-body { letter-spacing: normal; }
 .latex-log-error { color: var(--red); }
 .latex-log-at { display: inline-block; min-width: 100%; background: var(--fill-2); color: var(--ink); }

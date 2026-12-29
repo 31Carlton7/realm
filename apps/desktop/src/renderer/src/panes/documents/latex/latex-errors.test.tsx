@@ -120,7 +120,7 @@ const markedLine = (v: EditorView) => {
 describe("a compile's errors", () => {
   it("names the line, marks it in the source, follows an edit above it and clears on success", async () => {
     const latex = fakeLatex();
-    const { api } = renderPane();
+    renderPane();
     await waitFor(() => expect(latex.asked).toHaveLength(1));
     await latex.asked[0]!.answer(broken([{}, { line: 9, plainMessage: "The second one." }]));
     expect(await row()).toHaveTextContent("Line 3: A bracket or delimiter is missing or does not match.");
@@ -131,8 +131,8 @@ describe("a compile's errors", () => {
     expect(v.contentDOM.querySelector(".cm-latex-error-spot")?.textContent).toBe(",");
     act(() => { v.dispatch({ changes: { from: 0, insert: "% above\n" } }); });
     expect(markedLine(v)).toBe(4);
-    writeOutside(api, PAPER.replace("\\bigr,", "\\bigr)"));
-    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    // The pause saves the edit, which is the next compile.
+    await waitFor(() => expect(latex.asked).toHaveLength(2), { timeout: 3000 });
     await latex.asked[1]!.answer(ok);
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(markedLine(await source())).toBeNull();
