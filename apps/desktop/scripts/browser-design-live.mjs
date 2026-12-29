@@ -328,7 +328,7 @@ try {
     await setField("Font size", "52");
     await until(() => browser.eval('getComputedStyle(document.querySelector("h1")).fontSize === "52px"'), 5_000, "the heading's size on the page");
     assert.equal(await browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius'), "9999px", "the button's edit survived the next pick");
-    const tab = () => page.eval(`document.querySelector('.dm-tabs-seg label:last-child')?.textContent`);
+    const tab = () => page.eval(`document.querySelector('.dm-tabs-seg input[value=changes]')?.closest("label").textContent`);
     assert.equal(await tab(), "Changes2");
     // One dot, at the button's top right, wherever the bigger heading pushed it.
     const dotAt = () => inAsk(`(() => { const dots = [...root.querySelectorAll(".dot")].map((d) => d.getBoundingClientRect()), r = document.querySelector("#trial").getBoundingClientRect();
