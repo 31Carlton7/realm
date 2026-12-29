@@ -81,10 +81,12 @@ describe("cloud contracts", () => {
     expect(problems({ scratchGb: 20, scratchPath: "/data/tmp/" })).toEqual([]);
     expect(problems({ scratchGb: 20 })).toEqual(["A scratch disk needs both a size and a path"]);
     expect(problems({ scratchPath: "/scratch" })).toEqual(["A scratch disk needs both a size and a path"]);
-    for (const scratchPath of ["/home/realm", "/home/realm/", "/home/realm/tmp", "/home", "/"]) {
+    for (const scratchPath of ["/home/realm", "/home/realm/", "/home/realm/tmp", "/home", "/",
+      "//home/realm", "/home//realm", "/home/./realm", "/home/x/../realm", "/..", "/scratch/.."]) {
       expect(problems({ scratchGb: 20, scratchPath }).join()).toMatch(/cannot go at|absolute path/);
     }
     expect(problems({ scratchGb: 20, scratchPath: "/home/realmish" })).toEqual([]);
+    expect(problems({ scratchGb: 20, scratchPath: "/home/realm/../../scratch" })).toEqual([]);
     expect(problems({ scratchGb: 20, scratchPath: "scratch" })).toHaveLength(1);
   });
 
