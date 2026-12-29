@@ -9,7 +9,7 @@
  *      with Stop all on the warning. Stop all is not pressed: what it sends is held by the unit tests.
  *   2. Settings ▸ General ▸ Sub-agents has the switch, on, and it writes the setting the server reads.
  *
- * Captures of the Agents tab and of the Settings row, in One light and Rosé Pine, go to LIVE_OUT_DIR.
+ * Captures of the Agents tab and of the Settings row, in One light and Atomize dark, go to LIVE_OUT_DIR.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -25,6 +25,14 @@ const js = (v) => JSON.stringify(v);
 const OUT = process.env.LIVE_OUT_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "realm-subagents-nest-"));
 fs.mkdirSync(OUT, { recursive: true });
 const TITLE = "Release checks";
+
+/** Atomize, which the owner imported: not one of the vendored palettes, so it is written into the home's themes. */
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
 
 const check = (name, pass, observed) => {
   if (!pass) process.exitCode = 1;
@@ -64,12 +72,14 @@ const page = app.page;
 const ev = (expr) => page.eval(expr);
 let api = null;
 
-/** Each face in the theme the owner reads it in: One light, and Rosé Pine. */
+/** Each face in the theme the owner reads it in: One light, and Atomize dark. */
 async function face(mode) {
   await api.call("settings.set", { key: "ui.theme", value: mode });
   await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
   await sleep(600);
   // The window's ground is the Mac's material, which a DOM capture does not hold: the theme's page stands in.
+  const page_ = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--page").trim()`);
+  check(`the ${mode} face is ${mode === "dark" ? "Atomize" : "One"}'s page`, mode === "dark" ? /^#282c34$/i.test(page_) || page_.startsWith("#28") : page_.length > 0 && !/^#2[0-9a-f]/i.test(page_), page_);
   await ev(`(() => { const r = document.documentElement; r.style.background = getComputedStyle(r).getPropertyValue("--page").trim(); return true; })()`);
 }
 
@@ -95,7 +105,16 @@ try {
 
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
-  for (const [key, value] of [["ui.themeName.light", "one"], ["ui.themeName.dark", "rosepine"]]) await api.call("settings.set", { key, value });
+  fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(app.home, "themes", `${ATOMIZE.id}.json`), JSON.stringify(ATOMIZE, null, 2));
+  for (const [key, value] of [["ui.themeName.light", "one"], ["ui.themeName.dark", ATOMIZE.id]]) await api.call("settings.set", { key, value });
+  check("the themes are One by day and Atomize by night, read back",
+    (await api.call("settings.get", { key: "ui.themeName.light" })).value === "one" && (await api.call("settings.get", { key: "ui.themeName.dark" })).value === ATOMIZE.id);
+  // The window reads the imported theme from the home once, as it loads.
+  await page.send("Page.reload");
+  await until(() => ev(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 30_000, "the window after the theme's reload");
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 1560, height: 980, deviceScaleFactor: 2, mobile: false });
   // Every one of the eleven at work at once, so the middle ones start their own rather than wait.
   await api.call("resources.setPolicy", { key: "agents.atOnce", value: 16 });
   const [space] = await api.call("spaces.list", {});
@@ -141,6 +160,10 @@ try {
     tab.styles.parent === "Build the renderer" && /3 levels down$/.test(tab.styles.model ?? ""), tab.styles);
   check("a grandchild sits under its parent, two levels down", tab.renderer.parent === "Check the desktop build" && /2 levels down$/.test(tab.renderer.model ?? ""), tab.renderer);
   check("the lead's own sub-agent sits at the top and says nothing of levels", tab.desktop.parent === null && !/levels down/.test(tab.desktop.model ?? ""), tab.desktop);
+  const head = await ev(`document.querySelector('#side-panel .subagents-head h2').textContent`);
+  check("the head counts the same tree as the warning", new RegExp(`(^|\\D)${strain.treeRunning} running`).test(head) && tab.warning.includes(`${strain.treeRunning} sub-agents`), { head, strain: strain.treeRunning });
+  const doing = await ev(`[...document.querySelectorAll('#side-panel .subagent-card')].map((li) => li.querySelector(':scope > .subagent-summary')?.textContent ?? "")`);
+  check("no card shows a raw agent tool id", !doing.some((t) => /agent_(wait|start|run|status|send|stop)|mcp__/.test(t)), doing.filter((t) => /agent_|mcp__/.test(t)));
   check("the warning line says the strain, with Stop all on it and none in the head", /sub-agents are running in this tree|Memory is/.test(tab.warning) && js(tab.stop) === js(["Stop all"]) && tab.headStop.length === 0, tab);
 
   for (const mode of ["light", "dark"]) {
@@ -190,3 +213,4 @@ try {
   await app.stop();
   web.kill();
 }
+process.exit(process.exitCode ?? 0);
