@@ -152,6 +152,7 @@ on:
           - title-band-live.mjs
           - transcript-fade-live.mjs
           - latex-first-use-live.mjs
+          - latex-source-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
