@@ -195,6 +195,7 @@ export function fakeProvider(id: string, spec = ""): FakeCloudProvider {
   const wanted = new Set(spec.split(",").map((t) => t.trim()).filter((t) => t.startsWith(`${id}:`)).map((t) => t.slice(id.length + 1)));
   const fake = new FakeCloudProvider(id, { trouble: {
     createThrows: wanted.has("create-throws"), ...(wanted.has("update-fails") ? { update: "fails" } : {}), ...(wanted.has("remove-fails") ? { destroy: "fails" } : {}),
+    ...(wanted.has("previews-unreadable") ? { previewsUnreadable: true } : {}),
   } });
   if (wanted.has("orphan")) fake.leave("realm-left-behind", DEFAULT_CLOUD_HOST_SPECS[id as keyof typeof DEFAULT_CLOUD_HOST_SPECS] ?? DEFAULT_CLOUD_HOST_SPECS.gcp);
   return fake;
