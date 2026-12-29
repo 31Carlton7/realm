@@ -166,6 +166,12 @@ describe("a save that landed", () => {
     expect(writeLanded(outside, "one two", "h2").conflict).toEqual({ theirs: "an agent's", theirHash: "h9" });
   });
 
+  it("leaves a file deleted while it was being written deleted, so the autosave does not put it back", () => {
+    const b = writeLanded(externalChange(typedOn, null, null), "one two", "h2");
+    expect(b.missing).toBe(true);
+    expect(canSave(b)).toBe(false);
+  });
+
   it("does not move a buffer that has taken disk's text since", () => {
     const theirs = opened("a.md", "an agent's", "h9");
     expect(writeLanded(theirs, "one two", "h2")).toBe(theirs);
