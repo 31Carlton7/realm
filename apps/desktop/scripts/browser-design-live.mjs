@@ -327,6 +327,16 @@ try {
       return { dots: dots.map((d) => [Math.round(d.left), Math.round(d.top)]), button: [Math.round(r.right - 2), Math.round(r.top - 6)] }; })()`);
     await until(async () => { const at = await dotAt(); return at.dots.length === 1 && Math.abs(at.dots[0][0] - at.button[0]) <= 1 && Math.abs(at.dots[0][1] - at.button[1]) <= 1; }, 5_000,
       "one pending dot on the button").catch(async (error) => { console.log("DOTS", JSON.stringify(await dotAt())); throw error; });
+    // The heading's Ask box covers the button's top right in this fixture, so pick the logo (no edit) to
+    // see both dots, then pick the heading again: its edited size comes back in Element.
+    await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
+    await pickAt("nav b", "middle");
+    await until(() => inAsk(`root.querySelectorAll(".dot").length === 2`), 5_000, "a dot on the heading and the button");
+    await sleep(300);
+    await composite(`12-dots-${mode}`);
+    await pickAt("h1", "middle");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent === "h1" && value("Font size") === "52"`), 10_000, "the heading again, with its edited size");
+    assert.equal(await inspector(`root.querySelector('[aria-label="Font size"]').closest(".dm-field").hasAttribute("data-edited")`), true);
     await sleep(300);
     await composite(`12-element-${mode}`);
     const tracking = await browser.eval('getComputedStyle(document.querySelector("h1")).letterSpacing');
@@ -336,6 +346,7 @@ try {
     await until(() => page.eval(`document.querySelectorAll(".dm-insp .dm-group").length === 2`), 5_000, "two groups on Changes");
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(".dm-insp .dm-group-h")].map((h) => h.firstChild.textContent)`), ["Heading", "Button"]);
     assert.equal(await tab(), "Changes3");
+    await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
     await sleep(300);
     await composite(`13-changes-${mode}`);
     await page.eval(`document.querySelector('.dm-insp button[aria-label="Drop the letter spacing edit"]').click()`);
