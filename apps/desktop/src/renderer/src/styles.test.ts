@@ -37,7 +37,7 @@ const stylesheetOrder = {
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "running-tray", "approvals",
     "sheets", "session", "prompter", "home", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
-    "code-review", "library", "file-cards", "documents", "notebook", "media", "themes-fonts", "you", "session-files",
+    "code-review", "library", "file-cards", "documents", "latex", "notebook", "media", "themes-fonts", "you", "session-files",
     "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter", "computers", "voice",
   ],
   "theme/tokens": [
