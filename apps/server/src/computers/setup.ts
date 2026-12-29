@@ -9,7 +9,7 @@ import type { Shell, ShellResult } from "./driver";
 import { macHostsOn } from "./drivers";
 import { macShortfall } from "./existing";
 import type { TunnelManager } from "./tunnels";
-import { claudePackage, installFileName, placeFile, placeInstallFile, type Placed, type ServerInstall } from "./install-file";
+import { claudePackage, digestOf, installFileName, macAppFileName, macAppUrl, placeFile, placeInstallFile, type Placed, type ServerInstall } from "./install-file";
 import { loggedShell } from "./log";
 
 /**
@@ -81,6 +81,9 @@ export interface SetupDeps {
     registry?: string;
     cacheDir?: string;
     fetch?: typeof fetch;
+    /** Zips this Mac's Realm.app, which is this version, and answers the zip: what another Mac gets in
+     *  place of the release's. Absent when this Mac runs no Realm.app. */
+    macApp?: (signal: AbortSignal) => Promise<string>;
   };
   /** Keeps the computer's access token, which nothing else sees. */
   saveToken(hostId: string, token: string): Promise<void>;
@@ -111,6 +114,8 @@ type Run = {
   /** An update links the claude it installs in Start, not Claude, so turns still running there keep theirs. */
   updating: boolean;
   sandbox: boolean;
+  /** Whether Connect read another Mac. */
+  mac: () => boolean;
   /** The version `current` pointed at before Start moved it, and what ~/.realm/bin/claude pointed at
    *  ("" for nothing), which Rollback goes back to. */
   switched: { from: string | null; claude: string | null };
@@ -181,6 +186,16 @@ export function macWarnings(mac: MacFacts): string[] {
 }
 
 const realm = '"$HOME/.realm/app/current/bin/realm"';
+/** Realm on another Mac: the app's own `realm`, on a home of its own, so a Realm the person runs there
+ *  keeps its database, its port and its launchd agent. */
+const MAC_HOME = "$HOME/.realm/home";
+const MAC_APP = "Realm.app";
+const MAC_REALM = `${MAC_APP}/Contents/Resources/bin/realm`;
+const realmFor = (run: Run) => (run.mac() ? `REALM_HOME="${MAC_HOME}" "$HOME/.realm/app/current/${MAC_REALM}"` : realm);
+/** Where a Mac's free port is looked for from: past realm serve's own default, which a Realm the person
+ *  runs there may hold. */
+const MAC_FIRST_PORT = REMOTE_PORT + 1;
+const FREE_MAC_PORT = `p=${MAC_FIRST_PORT}; while lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; do p=$((p + 1)); done; printf %s "$p"`;
 /** realm serve's process in a sandbox, which a dial that fails asks after. */
 export const SERVE_PROCESS = "realm-serve";
 /** sh that prints the sandbox's own address: the first `hostname -I` gives, else the first non-loopback
@@ -267,6 +282,7 @@ export class SetupRunner {
       pending: { claude: null, stop: new AbortController() },
       updating: kind === "update",
       sandbox: d.sandbox?.(hostId) ?? false,
+      mac: () => d.store.facts(hostId).os === "macos",
       switched: { from: null, claude: null },
       shell: () => (opened.shell ??= d.shell(hostId).then((s) => (d.log ? loggedShell(s, (text) => d.log!(hostId, text)) : s))),
       arch: () => {
@@ -377,20 +393,24 @@ const KIND_NAME: Record<SetupKind, string> = { machine: "a computer Realm makes"
 async function startService(d: SetupDeps, run: Run): Promise<number> {
   const shell = await run.shell();
   if (run.sandbox) return serveInSandbox(shell, run.signal);
-  const port = d.store.facts(run.hostId).remotePort ?? REMOTE_PORT;
+  const mac = run.mac();
+  const port = d.store.facts(run.hostId).remotePort ?? (mac ? Number((await must(shell, FREE_MAC_PORT, run.signal, "Could not find a free port there")).stdout) : REMOTE_PORT);
+  const cli = realmFor(run);
+  const serviceLog = mac ? `tail -n 20 "${MAC_HOME}/logs/service.log" 2>&1` : "journalctl --user -u realm.service -n 20 --no-pager 2>&1";
   // The unit keeps this PATH, so the server finds the claude the Claude step linked into ~/.realm/bin.
-  const install = await shell.run(`PATH="$HOME/.realm/bin:$PATH" ${realm} service install --listen 127.0.0.1:${port} --json`, { signal: run.signal });
+  const install = await shell.run(`PATH="$HOME/.realm/bin:$PATH" ${cli} service install --listen 127.0.0.1:${port} --json`, { signal: run.signal });
   const said = parseJson<{ linger?: string; error?: { message: string } }>(install.stdout);
   if (install.code !== 0 || !said || said.error) {
-    const log = await shell.run("journalctl --user -u realm.service -n 20 --no-pager 2>&1", { signal: run.signal });
+    const log = await shell.run(serviceLog, { signal: run.signal });
     throw new SetupError(`Realm's service did not start: ${said?.error?.message ?? (lastLines(install.stderr, 4) || `exit ${install.code}`)}\n${log.stdout.trim()}`);
   }
-  if (said.linger !== "on") {
+  // A launchd agent has no linger: it runs while its user is logged in at the screen, which Connect warns of.
+  if (!mac && said.linger !== "on") {
     throw new SetupError("Linger is off, so Realm would stop when you log out there", 'Run `sudo loginctl enable-linger "$USER"` there, then Try again.');
   }
-  const up = await shell.run(`for _ in $(seq 30); do ${realm} status --json >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1`, { signal: run.signal });
+  const up = await shell.run(`for _ in $(seq 30); do ${cli} status --json >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1`, { signal: run.signal });
   if (up.code !== 0) {
-    const log = await shell.run("journalctl --user -u realm.service -n 20 --no-pager 2>&1", { signal: run.signal });
+    const log = await shell.run(serviceLog, { signal: run.signal });
     throw new SetupError(`Realm's service started but does not answer\n${log.stdout.trim()}`);
   }
   return port;
@@ -497,8 +517,9 @@ const STEPS: Record<SetupStepId, StepBody> = {
       run: async (script: string) => (await shell.run(script, { signal: run.signal })).code,
       upload: (local: string, remote: string) => shell.put(local, remote, { signal: run.signal }),
     });
-    // claude is fetched beside the tarball, so a first setup waits for the larger of the two only.
     await must(shell, `mkdir -p ${shellQuote(`${home}/.realm/download`)}`, run.signal, "Could not make a folder for the download");
+    if (run.mac()) return installMac(d, run, shell, home);
+    // claude is fetched beside the tarball, so a first setup waits for the larger of the two only.
     run.pending.claude = placeClaude(d, shell, arch, home, run.pending.stop.signal);
     run.pending.claude.catch(() => {});
 
@@ -517,6 +538,12 @@ const STEPS: Record<SetupStepId, StepBody> = {
 
   async claude(d, run) {
     const shell = await run.shell();
+    // Another Mac runs the claude Realm.app carries, as this one does with none on PATH: no pin to fetch.
+    if (run.mac()) {
+      const app = shellQuote(`${await run.home()}/.realm/app/${d.install.version}/${MAC_APP}`);
+      const find = `c=$(find ${app}/Contents/Resources -path '*/claude-agent-sdk-darwin-arm64/claude' -type f 2>/dev/null | head -1); [ -n "$c" ] || { echo "Realm.app there carries no claude" >&2; exit 1; }; "$c" --version`;
+      return `${(await must(shell, find, run.signal, "claude in Realm.app does not run")).stdout.trim()}, the one Realm.app carries`;
+    }
     const placing = run.pending.claude ?? placeClaude(d, shell, run.arch(), await run.home(), run.signal);
     run.pending.claude = null;
     const placed = await placing;
@@ -528,6 +555,11 @@ const STEPS: Record<SetupStepId, StepBody> = {
   },
 
   async packages(_d, run) {
+    // /usr/bin/git is there on every Mac, as a stub that asks for the Command Line Tools at the screen.
+    if (run.mac()) {
+      await must(await run.shell(), "xcode-select -p", run.signal, "Realm needs git, which comes with the Command Line Tools", "Run `xcode-select --install` at that Mac's screen, then Try again.");
+      return;
+    }
     const script = [
       "command -v git >/dev/null 2>&1 && [ -d /etc/ssl/certs ] && exit 0",
       'if [ "$(id -u)" = 0 ]; then s=; elif sudo -n true 2>/dev/null; then s="sudo -n"; else echo "no passwordless sudo" >&2; exit 3; fi',
@@ -558,7 +590,7 @@ const STEPS: Record<SetupStepId, StepBody> = {
       run.switched.from = was;
       d.log?.(run.hostId, `start: Realm ${d.install.version} in place of ${was}, which is kept to go back to`);
     }
-    if (run.updating) {
+    if (run.updating && !run.mac()) {
       const claude = shellQuote(`${claudeDir(d, run.arch(), await run.home())}/claude`);
       if ((await shell.run(`test -x ${claude}`, { signal: run.signal })).code === 0) {
         run.switched.claude = (await must(shell, linkClaude(await run.home(), claude), run.signal, "Could not link claude")).stdout;
@@ -571,7 +603,8 @@ const STEPS: Record<SetupStepId, StepBody> = {
 
   async token(d, run) {
     const name = shellQuote(tokenName(run.hostId));
-    const make = `${realm} token revoke ${name} >/dev/null 2>&1; ${realm} token create ${name} --json`;
+    const cli = realmFor(run);
+    const make = `${cli} token revoke ${name} >/dev/null 2>&1; ${cli} token create ${name} --json`;
     const shell = await run.shell();
     // The token is read once and never logged: an error says only what stderr said. In a sandbox it
     // never reaches stdout, which Blaxel keeps and hands back with the process, but a 0600 file read
@@ -654,6 +687,45 @@ export function rollBack(app: string, from: string, failed: string): string {
 export function unpack(file: string, dir: string): string {
   const [f, d, part] = [shellQuote(file), shellQuote(dir), shellQuote(`${dir}.part`)];
   return `rm -rf ${part} && mkdir -p ${part} && tar -xzf ${f} -C ${part} --strip-components=1 && rm -rf ${d} && mv ${part} ${d} && rm -f ${f} || { rm -rf ${part}; exit 1; }`;
+}
+
+/**
+ * Install on another Mac: Realm.app into ~/.realm/app/<version>, from this Mac's own Realm.app when it
+ * runs one, else the release's zip. The zip's SHA-256 is checked there either way: against the hash this
+ * build was given for the release's, against the one taken here before upload for this Mac's. The app
+ * itself has to pass `codesign --verify --deep --strict` there before it replaces anything.
+ */
+async function installMac(d: SetupDeps, run: Run, shell: Shell, home: string): Promise<Done> {
+  const { version } = d.install;
+  const dir = `${home}/.realm/app/${version}`;
+  if ((await shell.run(`test -x ${shellQuote(`${dir}/${MAC_REALM}`)}`, { signal: run.signal })).code === 0) return `Realm ${version}`;
+  const name = macAppFileName(version);
+  const dest = `${home}/.realm/download/${name}`;
+  if (d.install.macApp) {
+    const zip = await d.install.macApp(run.signal);
+    const sha256 = await digestOf(zip, "sha256");
+    await shell.put(zip, dest, { signal: run.signal });
+    await must(shell, `echo ${shellQuote(`${sha256}  ${dest}`)} | shasum -a 256 -c --status`, run.signal, "The copy of this Mac's Realm.app changed on its way there", "Try again.");
+    d.log?.(run.hostId, "install: copied this Mac's Realm.app");
+  } else {
+    const sha256 = d.install.files.sha256[name];
+    if (!sha256) throw new SetupError(`This build of Realm has no checksum for ${name}, so it cannot install Realm there`, `Set it up from a Mac running Realm.app ${version}.`);
+    const placed = await placeFile({
+      url: macAppUrl(version, d.install.base), name, hash: sha256, os: "macos", dest,
+      cacheDir: d.install.cacheDir, fetch: d.install.fetch, timeoutMs: STEP_TIMEOUT_MS.install, signal: run.signal,
+      run: async (script) => (await shell.run(script, { signal: run.signal })).code,
+      upload: (local, remote) => shell.put(local, remote, { signal: run.signal }),
+    });
+    d.log?.(run.hostId, `install: ${placed.via === "computer" ? "the computer downloaded it" : `uploaded from this Mac's ${placed.from === "cache" ? "cache" : "download"}`}`);
+  }
+  await must(shell, unzipApp(dest, dir), run.signal, "Could not unpack Realm.app there, or its signature did not check", "If the disk is full, free some space, then Try again.");
+  return `Realm ${version}`;
+}
+
+/** sh that unzips Realm.app into `dir`, replacing what is there only once it is whole and its signature checks. */
+export function unzipApp(file: string, dir: string): string {
+  const [f, d, part] = [shellQuote(file), shellQuote(dir), shellQuote(`${dir}.part`)];
+  return `rm -rf ${part} && ditto -x -k ${f} ${part} && codesign --verify --deep --strict ${part}/${MAC_APP} && rm -rf ${d} && mv ${part} ${d} && rm -f ${f} || { rm -rf ${part}; exit 1; }`;
 }
 
 /** Where the pinned claude is unpacked on the computer. */

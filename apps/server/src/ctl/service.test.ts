@@ -5,7 +5,7 @@ import { encode } from "uqr";
 import { connect } from "./client";
 import { runCtl, type CtlIo } from "./commands";
 import { terminalQr } from "./qr";
-import { installService, launchdPlist, LAUNCHD_LABEL, systemdUnit, type ServiceSpec } from "./service";
+import { installService, launchdLabel, launchdPlist, LAUNCHD_LABEL, systemdUnit, type ServiceSpec } from "./service";
 import { tailnetName, tailscaleServe, type Exec } from "./tailscale";
 
 /** An exec that records what it was asked to run and answers from a script of replies. */
@@ -50,12 +50,12 @@ describe("the service files", () => {
 });
 
 /** `realm service …` with every outside effect faked, on the platform asked for. */
-async function service(platform: string, argv: string[], reply?: Parameters<typeof fakeExec>[0]) {
+async function service(platform: string, argv: string[], reply?: Parameters<typeof fakeExec>[0], realmHome = "/home/ada/Realm") {
   const { exec, ran } = fakeExec(reply);
   const files = new Map<string, string>();
   const out: string[] = [];
   const io: CtlIo = {
-    out: (s) => out.push(s), err: () => {}, env: { PATH: "/opt/node/bin:/usr/bin", USER: "ada", REALM_HOME: "/home/ada/Realm" }, cwd: "/home/ada", connect, serve: async () => {},
+    out: (s) => out.push(s), err: () => {}, env: { PATH: "/opt/node/bin:/usr/bin", USER: "ada", REALM_HOME: realmHome }, cwd: "/home/ada", connect, serve: async () => {},
     exec, self: { execPath: "/opt/node/bin/node", script: "/srv/realm/dist/realm.js", runAsNode: false },
     service: { platform, userHome: "/home/ada", uid: 501, writeFile: (p, t) => files.set(p, t), removeFile: (p) => files.delete(p), mkdir: () => {} },
   };
@@ -125,9 +125,31 @@ describe("realm service", () => {
     const file = `/home/ada/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`;
     expect(r.files.get(file)).toContain("<string>--tailscale</string>");
     expect(r.ran).toEqual([
+      ["launchctl", "print", "gui/501"],
       ["launchctl", "bootout", `gui/501/${LAUNCHD_LABEL}`],
       ["launchctl", "bootstrap", "gui/501", file],
     ]);
+  });
+
+  it("says to log in at the Mac's screen once when there is no gui domain to start in, and writes nothing", async () => {
+    const r = await service("darwin", ["install"], (_cmd, args) => (args[0] === "print" ? { code: 113, stderr: "Could not find domain for user gui: 501" } : {}));
+    expect(r.code).not.toBe(0);
+    expect(r.json.error).toMatchObject({ code: "SERVICE", message: "Nobody is logged in at this Mac's screen, so its launchd agent cannot start. Log in at ada's screen once, then try again." });
+    expect(r.files.size).toBe(0);
+    expect(r.ran).toEqual([["launchctl", "print", "gui/501"]]);
+  });
+
+  it("gives a server on a home other than ~/Realm a launchd agent of its own, naming that home", async () => {
+    const r = await service("darwin", ["install"], undefined, "/home/ada/.realm/home");
+    const label = launchdLabel("/home/ada/.realm/home", "/home/ada");
+    expect(label).toMatch(new RegExp(`^${LAUNCHD_LABEL.replace(/\./g, "\\.")}\\.[0-9a-f]{8}$`));
+    const file = `/home/ada/Library/LaunchAgents/${label}.plist`;
+    expect([...r.files.keys()]).toEqual([file]);
+    expect(r.files.get(file)).toContain(`<key>Label</key><string>${label}</string>`);
+    expect(r.files.get(file)).toContain("<string>--home</string>\n    <string>/home/ada/.realm/home</string>");
+    expect(r.files.get(file)).not.toContain("/home/ada/Realm");
+    expect(r.ran.slice(1)).toEqual([["launchctl", "bootout", `gui/501/${label}`], ["launchctl", "bootstrap", "gui/501", file]]);
+    expect(launchdLabel("/home/ada/Realm", "/home/ada")).toBe(LAUNCHD_LABEL);
   });
 
   it("uninstalls, and reports status from the service manager", async () => {

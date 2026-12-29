@@ -7,7 +7,7 @@ import { createToken, listTokens, revokeToken } from "../access/tokens";
 import { checkServerUrl, CtlError, type CtlClient, type Target } from "./client";
 import { findProfile, profilesFile, readProfiles, removeProfile, saveProfile } from "./profiles";
 import { terminalQr } from "./qr";
-import { installService, serviceStatus, servicePlatform, uninstallService, type ServiceDeps } from "./service";
+import { installService, launchdLabel, serviceStatus, servicePlatform, uninstallService, type ServiceDeps } from "./service";
 import { tailnetName, tailscaleServe, type Exec } from "./tailscale";
 
 /**
@@ -338,8 +338,9 @@ export async function runCtl(argv: string[], io: CtlIo): Promise<number | null> 
       const platform = servicePlatform(io.service?.platform ?? process.platform);
       const exec = io.exec;
       if (!exec) throw new CtlError("SERVICE", "this realm cannot run the service manager");
+      const userHome = io.service?.userHome ?? homedir();
       const deps: ServiceDeps = {
-        platform, exec, userHome: io.service?.userHome ?? homedir(), env: io.env, uid: io.service?.uid ?? process.getuid?.() ?? 0,
+        platform, exec, userHome, env: io.env, uid: io.service?.uid ?? process.getuid?.() ?? 0, label: launchdLabel(home, userHome),
         writeFile: io.service?.writeFile ?? (() => { throw new Error("no file writer"); }),
         removeFile: io.service?.removeFile ?? (() => false),
         mkdir: io.service?.mkdir ?? (() => {}),

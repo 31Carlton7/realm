@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import downloads from "./downloads.json";
-import { claudePackage, COMPUTER_FETCH_SECONDS, DOWNLOAD_PAUSED, fetchOnComputerScript, installFileName, installFileUrl, joinUrl, macCopy, placeInstallFile, SERVER_INSTALL, serverCacheDir } from "./install-file";
+import { claudePackage, COMPUTER_FETCH_SECONDS, DOWNLOAD_PAUSED, fetchOnComputerScript, installFileName, installFileUrl, joinUrl, macAppUrl, macCopy, placeInstallFile, SERVER_INSTALL, serverCacheDir, thisMacApp } from "./install-file";
 
 /** Serves `body` the way GitHub serves a release asset: the release URL answers 302 to the file host's. */
 function redirectingServer(body: Buffer) {
@@ -53,6 +53,16 @@ describe("where a computer gets Realm from", () => {
     expect(installFileUrl("3.2.0", "x64")).toBe("https://github.com/31Carlton7/realm/releases/download/server-v3.2.0/realm-server-3.2.0-linux-x64.tar.gz");
     expect(installFileUrl("3.2.0", "arm64")).toBe("https://github.com/31Carlton7/realm/releases/download/server-v3.2.0/realm-server-3.2.0-linux-arm64.tar.gz");
     expect(serverCacheDir("/Users/me/Realm")).toBe("/Users/me/Realm/cache/server");
+  });
+
+  it("is the zip of the app's own v<version> release for another Mac", () => {
+    expect(macAppUrl("3.3.0")).toBe("https://github.com/31Carlton7/realm/releases/download/v3.3.0/Realm-3.3.0-arm64-mac.zip");
+  });
+
+  it("is this Mac's Realm.app when the server runs on its binary, and nothing from a checkout or on Linux", () => {
+    expect(thisMacApp("/Applications/Realm.app/Contents/MacOS/Realm", "darwin")).toBe("/Applications/Realm.app");
+    expect(thisMacApp("/opt/homebrew/bin/node", "darwin")).toBeNull();
+    expect(thisMacApp("/Applications/Realm.app/Contents/MacOS/Realm", "linux")).toBeNull();
   });
 
   it("is never a placeholder that cannot resolve, so no build ships one", () => {
@@ -138,6 +148,12 @@ describe("fetchOnComputerScript", () => {
     expect(script).toContain(`part='/home/realm/it'\\''s.tar.gz'.part`);
     expect(script).toContain(`$limit curl -fsSL --connect-timeout 15 --max-time ${COMPUTER_FETCH_SECONDS} --retry 2 --retry-max-time ${COMPUTER_FETCH_SECONDS}`);
     expect(script).toContain("wget -q -T 15");
+  });
+
+  it("checks with shasum on a Mac, which may have no sha256sum", () => {
+    const script = fetchOnComputerScript("https://downloads.invalid/realm/x.zip", sha256, "/Users/devuser/x.zip", "sha256", "macos");
+    expect(script).toContain(`echo "${sha256}  $part" | shasum -a 256 -c --status || {`);
+    expect(script).not.toContain("sha256sum");
   });
 });
 
