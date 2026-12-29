@@ -11,11 +11,10 @@
  * and the next face is set before the app is quit. Realm's own Reduce motion is set off, since the
  * runner asks for reduced motion and the film is of the motion.
  *
- * Each part is a burst of screenshots, kept as frames and stitched with ffmpeg into an mp4 at the
- * times they were taken when ffmpeg is there. A screenshot is the page's DOM only: the window's
- * material is not in it, so where a page draws nothing the frame shows the capture's own blank. The
- * first frames of a launch, before the page can be reached, are not in it either, and a renderer busy
- * running its bundle answers no screenshot until it is done.
+ * Each part is the page's screencast, kept as frames and stitched with ffmpeg into an mp4 at the
+ * times they came when ffmpeg is there. A screencast is the page's DOM only: the window's material is
+ * not in it, so where a page draws nothing the frame shows the capture's own blank. The first frames
+ * of a launch, before the page can be reached, are not in it either.
  *
  * Rows (they fail only when LIVE_TAG is not "before", so a run on the old build is there for its film):
  * the theme's colours are kept for the next window, the boot mark stands on that ground from the
@@ -73,31 +72,48 @@ const STATE = `(() => { const b = document.getElementById("boot");
   return { boot: b ? (b.hasAttribute("data-done") ? "leaving" : "up") : "gone", ground: b ? getComputedStyle(b).backgroundColor : null,
     drawn: !!document.querySelector(".panehost .panel") }; })()`;
 
-/** Screenshots as fast as they come, each with the page's state, for `ms` and for as long as `during`
- *  (run beside them) has not finished. */
+/** The page's frames as they are drawn, each with the page's state as last read, for `ms` and for as
+ *  long as `during` (run beside them) has not finished. */
 async function film(page, name, ms, { during } = {}) {
   const dir = path.join(OUT, `${TAG}-${name}`);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const frames = [];
   const t0 = Date.now();
-  let duringDone = during ? false : true;
+  let state = null, live = true;
+  // The compositor's own frames, which keep coming while the page's script is busy, where a
+  // screenshot waits for it.
+  const keep = (data) => {
+    const file = path.join(dir, `frame-${String(frames.length).padStart(4, "0")}.jpg`);
+    fs.writeFileSync(file, Buffer.from(data, "base64"));
+    frames.push({ file, at: Date.now() - t0, state });
+  };
+  page.on("Page.screencastFrame", ({ data, sessionId }) => {
+    if (!live) return;
+    void page.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+    keep(data);
+  });
+  await page.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
+  let duringDone = !during;
   const side = during?.().finally(() => { duringDone = true; });
   while (Date.now() - t0 < ms || !duringDone) {
-    const at = Date.now() - t0;
-    const shot = await timed(page.send("Page.captureScreenshot", { format: "jpeg", quality: 85 }), 4000);
-    const state = await timed(page.eval(STATE), 2000);
-    if (!shot) { await sleep(20); continue; }
-    const file = path.join(dir, `frame-${String(frames.length).padStart(4, "0")}.jpg`);
-    fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
-    frames.push({ file, at, state });
+    state = (await timed(page.eval(STATE), 1000)) ?? state;
+    // A still page sends no frames; a screenshot keeps the film's state rows coming through it.
+    if (Date.now() - t0 - (frames.at(-1)?.at ?? 0) > 400) {
+      const shot = await timed(page.send("Page.captureScreenshot", { format: "jpeg", quality: 85 }), 1500);
+      if (shot && live) keep(shot.data);
+    }
+    await sleep(30);
   }
   await side;
+  live = false;
+  await timed(page.send("Page.stopScreencast"), 2000);
+  if (!frames.length) throw new Error(`no frames came for ${name}`);
   fs.writeFileSync(path.join(dir, "frames.json"), JSON.stringify(frames.map(({ file, ...f }) => ({ file: path.basename(file), ...f })), null, 1));
   const list = frames.map((f, i) => `file '${path.basename(f.file)}'\nduration ${(((frames[i + 1]?.at ?? f.at + 100) - f.at) / 1000).toFixed(3)}`).join("\n");
   fs.writeFileSync(path.join(dir, "frames.txt"), `${list}\nfile '${path.basename(frames.at(-1).file)}'\n`);
   try {
-    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "frames.txt", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=30",
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "frames.txt", "-vf", "scale=1280:-2,fps=30",
       "-pix_fmt", "yuv420p", path.join(OUT, `${TAG}-${name}.mp4`)], { cwd: dir });
     console.log(`FILM ${path.join(OUT, `${TAG}-${name}.mp4`)} (${frames.length} frames over ${frames.at(-1).at} ms)`);
   } catch (e) {
@@ -166,6 +182,7 @@ try {
     check(`${face.name}: the boot mark stands on the kept ground from the first look`,
       first?.state.boot === "gone" || (kept && hex(first?.state.ground) === kept.ground), { first: first?.state, at: first?.at });
 
+    await sleep(2000);
     step(`${face.name}: held`);
     const { identifier } = await app.page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const send = WebSocket.prototype.send; const t0 = Date.now();
       WebSocket.prototype.send = function (data) { const wait = ${HOLD_MS} - (Date.now() - t0); if (wait <= 0) return send.call(this, data); setTimeout(() => send.call(this, data), wait); }; })();` });
@@ -182,14 +199,19 @@ try {
 
     step(`${face.name}: documents`);
     await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await app.page.eval(`(() => { const send = WebSocket.prototype.send; const held = [];
+    // The lists held back until the frames are taken. A Documents tab the last run left open is opened
+    // again by a reload, with the hold in place from the page's start.
+    const HOLD_LISTS = `(() => { const send = WebSocket.prototype.send; const held = [];
       WebSocket.prototype.send = function (data) { if (typeof data === "string" && data.includes('"documents.list"')) { held.push([this, data]); return; } return send.call(this, data); };
-      globalThis.__release = () => { WebSocket.prototype.send = send; for (const [ws, data] of held.splice(0)) send.call(ws, data); return true; };
-      return true; })()`);
+      globalThis.__release = () => { WebSocket.prototype.send = send; for (const [ws, data] of held.splice(0)) send.call(ws, data); return true; }; })();`;
+    const open = await app.page.eval(`!!document.querySelector('.documents-pane')`);
+    const hold = open ? (await app.page.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD_LISTS })).identifier : null;
+    if (!open) await app.page.eval(HOLD_LISTS);
     let loader = null;
     await film(app.page, `${face.name}-documents`, 4000, {
       during: async () => {
-        await openSideTool(app.page, null, "Documents");
+        if (open) { await app.page.send("Page.reload"); await drawn("the app drawn with Documents open"); } else await openSideTool(app.page, null, "Documents");
+        await until(() => app.page.eval(`!!document.querySelector('.documents-pane [role=status][aria-label="Loading files"]')`), 5000, "the Documents pane waiting").catch(() => {});
         await sleep(1500);
         loader = await app.page.eval(`(() => { const pane = [...document.querySelectorAll('.documents-pane')].find((p) => p.getBoundingClientRect().width > 0);
           const wait = pane?.querySelector('[role=status][aria-label="Loading files"]');
@@ -197,6 +219,7 @@ try {
         await app.page.eval(`globalThis.__release()`);
       },
     });
+    if (hold) await app.page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hold });
     check(`${face.name}: the Documents pane waits on the grid loader, with no Realm mark`, loader?.cells === 9 && loader.marks === 0, loader);
     if (FACES[i + 1]) await setFace(FACES[i + 1]);
     await quit();
