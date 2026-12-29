@@ -90,6 +90,7 @@ function film(name) {
       await page.send("Page.stopScreencast");
       on = false;
       // Each frame held until the next one came, so the clip runs at the speed the window painted it.
+      frames.sort((a, b) => a.t - b.t);
       const list = frames.map((f, i) => `file '${f.file}'\nduration ${Math.max(0.001, ((frames[i + 1]?.t ?? f.t + 0.3) - f.t)).toFixed(4)}`).join("\n");
       fs.writeFileSync(path.join(dir, "frames.txt"), `${list}\nfile '${frames.at(-1)?.file}'\n`);
       fs.writeFileSync(path.join(dir, "events.json"), js(frames));
@@ -158,7 +159,8 @@ try {
   const follow = (ms) => ev(`(async () => {
     const seen = []; let on = true; const t0 = performance.now();
     const look = () => { const c = document.querySelector('.tm-col-card[data-entry="${id}"]');
-      if (c) { const r = c.getBoundingClientRect(); seen.push({ t: Math.round(performance.now() - t0), x: Math.round(r.left), y: Math.round(r.top), column: c.closest(".tm-col").getAttribute("aria-label"), moving: c.getAnimations().length }); }
+      if (c) { const r = c.getBoundingClientRect(); seen.push({ t: Math.round(performance.now() - t0), x: Math.round(r.left), y: Math.round(r.top), column: c.closest(".tm-col").getAttribute("aria-label"), moving: c.getAnimations().length,
+        over: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".tm-col-card") === c }); }
       if (on) requestAnimationFrame(look); };
     await ${load};
     requestAnimationFrame(look);
@@ -195,7 +197,10 @@ try {
     const between = seen.filter((s) => s.x > working + 4 && s.x < review - 4);
     const summary = { from, working, review, frames: seen.length, between: between.length, path: seen.filter((_, i) => i % 3 === 0).map((s) => [s.t, s.x, s.y, s.moving]) };
     row(`${tag}: the card starts in Working and ends in In review`, from === "Working" && last?.column === "In review" && Math.abs(last.x - review) <= 1, summary);
-    if (!reduced) row(`${tag}: mid-move frames show the card between the columns`, between.length >= 3 && seen.some((s) => s.moving > 0), summary);
+    if (!reduced) {
+      row(`${tag}: mid-move frames show the card between the columns`, between.length >= 3 && seen.some((s) => s.moving > 0), summary);
+      row(`${tag}: it passes over the cards stepping aside for it`, seen.every((s) => s.over), seen.filter((s) => !s.over));
+    }
     else row(`${tag}: under Reduce motion the card is simply in its new column`, between.length === 0 && seen.every((s) => s.moving === 0 && Math.abs(s.x - review) <= 1), summary);
   }
   await ev(`window.realm.motion.set("off")`);

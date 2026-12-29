@@ -48,6 +48,7 @@ export function flipPlay(scroller: HTMLElement, before: FlipPlaces): void {
   }));
   /* Fewer than half were on screen before: the page is new, so cut to it. */
   if (stayed.size * 2 < shown.length) return;
+  const moves: { el: HTMLElement; dx: number; dy: number }[] = [];
   for (const el of shown) {
     const to = now.get(el.dataset.entry!)!;
     if (!stayed.has(el)) {
@@ -56,7 +57,12 @@ export function flipPlay(scroller: HTMLElement, before: FlipPlaces): void {
     }
     const from = before.get(el.dataset.entry!)!;
     const dx = from.x - to.x, dy = from.y - to.y;
-    if (dx === 0 && dy === 0) continue;
-    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration, easing });
+    if (dx !== 0 || dy !== 0) moves.push({ el, dx, dy });
   }
+  /* The farther an item travels, the higher it rides, so one crossing the grid passes over the ones
+     stepping aside for it rather than under whichever comes later in the page. */
+  moves.sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+  moves.forEach(({ el, dx, dy }, i) => {
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)`, zIndex: i + 1 }, { transform: "none", zIndex: i + 1 }], { duration, easing });
+  });
 }

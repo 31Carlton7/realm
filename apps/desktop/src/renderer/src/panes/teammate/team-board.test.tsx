@@ -272,16 +272,16 @@ describe("a card that changes column", () => {
     stop();
   }
 
-  it("glides from its old place to its new one, and the cards round it ease to theirs", async () => {
+  it("glides from its old place to its new one over the cards round it, which ease to theirs", async () => {
     const played = layout();
     const board = rows();
     const { api, store } = await mount(board, [lead, cto], null);
     expect(played).toEqual([]);
     await pass(api, store, board);
     expect(played).toEqual(expect.arrayContaining([
-      ["2", [{ transform: "translate(-200px, 0px)" }, { transform: "none" }]],
-      ["1", [{ transform: "translate(0px, 100px)" }, { transform: "none" }]],
-      ["3", [{ transform: "translate(0px, -100px)" }, { transform: "none" }]],
+      ["2", [{ transform: "translate(-200px, 0px)", zIndex: 3 }, { transform: "none", zIndex: 3 }]],
+      ["1", [{ transform: "translate(0px, 100px)", zIndex: 1 }, { transform: "none", zIndex: 1 }]],
+      ["3", [{ transform: "translate(0px, -100px)", zIndex: 2 }, { transform: "none", zIndex: 2 }]],
     ]));
     expect(played).toHaveLength(3);
   });
