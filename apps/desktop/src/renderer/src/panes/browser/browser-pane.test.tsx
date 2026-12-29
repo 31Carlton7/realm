@@ -1207,7 +1207,7 @@ describe("BrowserPane — design mode", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send to prompter" })); });
     const draft = store.getState().drafts.se1!;
     expect(draft).toContain("@[");
-    expect(draft).toContain("- Corner radius: 10 → Full");
+    expect(draft).toContain("- Radius: 10 → Full");
     expect(store.getState().draftElements.se1![0]!.element).toMatchObject({ selector: "main > div > a" });
   });
 
@@ -1226,7 +1226,7 @@ describe("BrowserPane — design mode", () => {
     const draft = store.getState().drafts.se1!;
     expect(draft).toContain("Make these design changes to them in the source:");
     expect(draft).toContain("- Size: 15 → 44");
-    expect(draft).toContain("- Corner radius: 10 → Full");
+    expect(draft).toContain("- Radius: 10 → Full");
     expect(store.getState().draftElements.se1!.map((c) => c.element)).toMatchObject([{ selector: "main > h1" }, { selector: "main > div > a" }]);
     expect(screen.getByRole("radio", { name: "Changes" })).toBeTruthy();
   });

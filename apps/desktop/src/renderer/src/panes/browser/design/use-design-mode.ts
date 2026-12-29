@@ -103,7 +103,10 @@ export function useDesignMode(browserId: string, url: string, store: StoreApi<Ap
       const { selector, text, rect, url } = picked;
       const next: DesignSelection = { sessionId: target.refId, element: { ...picked.inspection, selector, text, rect, url, tag: picked.tag.toLowerCase() || undefined }, picked };
       // Shift-click adds to the selection, up to as many elements as one message carries; a plain click starts it over.
-      setSelections((prev) => (picked.adds ? [...prev.filter((s) => s.element.selector !== selector), next].slice(-MAX_ELEMENT_CHIPS) : [next]));
+      // The ref is set here too: the next pick, which tells main what is selected, starts before a render.
+      const prev = selectedRef.current;
+      selectedRef.current = picked.adds ? [...prev.filter((s) => s.element.selector !== selector), next].slice(-MAX_ELEMENT_CHIPS) : [next];
+      setSelections(selectedRef.current);
     }
     if (run.current === id) end();
   }, [browserId, store, say, end]);

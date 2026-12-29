@@ -85,7 +85,7 @@ describe("browser design contract", () => {
     expect(Methods["browsers.designAsk"].params.parse(params).others).toEqual([heading]);
     expect(Methods["browsers.designAsk"].params.safeParse({ ...params, others: Array(8).fill(heading) }).success).toBe(false);
     const parsed = DesignElementSchema.parse(element);
-    expect(designContext(parsed, [])).toBe(designContext(parsed));
+    expect(designContext(parsed, [])).toMatch(/^\n\nThe user asks for a design edit scoped to this browser element\. /);
     const both = designContext(parsed, [DesignElementSchema.parse(heading)]);
     expect(both).toContain("these 2 browser elements");
     expect(both).toContain("Keep changes unstaged and do not create a commit.");

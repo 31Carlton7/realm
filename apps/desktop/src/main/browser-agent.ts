@@ -1,4 +1,4 @@
-import { BrowserInspectionSchema, type BrowserInspection, type DesignEdit, type DesignPending, type DesignTheme } from "@realm/contracts";
+import { BrowserInspectionSchema, type BrowserInspection, type DesignEdit, type DesignReread, type DesignPending, type DesignTheme } from "@realm/contracts";
 /**
  * The browser agent's CDP logic (Plan 11 W3), Electron-free and pure over a `CdpSend` function so the
  * mutants that must die here — occlusion dropped, password value leaked, stale-coordinate acts,
@@ -2418,7 +2418,7 @@ const PICKER_SCRIPT = `(() => {
     stop(true);
     el.setAttribute(PICK_ATTR_NAME, "1");
     /* Shift adds the element to design mode's selection instead of replacing it. */
-    window[BINDING_NAME](JSON.stringify({ x: nx, y: ny, surface, adds: !!DESIGN && e.shiftKey }));
+    window[BINDING_NAME](JSON.stringify(DESIGN && e.shiftKey ? { x: nx, y: ny, surface, adds: true } : { x: nx, y: ny, surface }));
   };
   const onKey = (e) => { if (e.key === "Escape" && !passes(e)) { swallow(e); stop(false); window[BINDING_NAME](""); } };
   const onPageHide = () => stop(false);
@@ -2934,7 +2934,7 @@ async function pickDetail(send: CdpSend, backendNodeId: number): Promise<PickDet
 
 /** The element `selector` finds, read again the way a pick reads it: design mode's Element fields
  *  after a dropped edit has put the page's own values back. Null when the selector finds nothing. */
-export async function inspectSelector(send: CdpSend, selector: string): Promise<Pick<PickDetail, "inspection" | "text" | "rect"> | null> {
+export async function inspectSelector(send: CdpSend, selector: string): Promise<DesignReread | null> {
   const found = (await send("Runtime.evaluate", { expression: `(() => { try { return document.querySelector(${JSON.stringify(selector)}); } catch (e) { return null; } })()` })) as { result?: { objectId?: string } };
   const objectId = found.result?.objectId;
   if (!objectId) return null;
