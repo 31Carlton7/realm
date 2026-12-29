@@ -182,7 +182,10 @@ const BLOCKS: Record<string, string> = {
     "`space_list` and `space_switch` name and move between spaces; `space_create` makes one when the user asks " +
     "(only in their own turn, three at most, never a second space of a name they have); `project_list` names the folders " +
     "and repositories a space works in, and `project_link` and `project_unlink` attach or detach one when the user asks " +
-    "(only in their own turn); `settings_get` and `settings_set` read and " +
+    "(only in their own turn); `environment_list` names this space's checkouts, `worktree_create` makes a worktree " +
+    "on a branch of its own, `worktree_status` says what removing one would lose, and `worktree_remove` takes one Realm " +
+    "made off disk in a turn the user started, with their card unless you are on Full access, never while a session " +
+    "works there, and work that would be lost only with `force`; `settings_get` and `settings_set` read and " +
     "change the few settings the user may ask you to — the theme, reduced motion, the send key and the like; " +
     "`theme_import` imports a VS Code colour theme file and switches Realm to it. Use " +
     "these instead of querying Realm's database, its settings or its RPC yourself; another session's words are " +

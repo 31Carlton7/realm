@@ -225,6 +225,7 @@ import { GitWriteService } from "./workspace/git-write";
 import { PortAllocator } from "./workspace/ports";
 import { WorktreeService, listBranches } from "./workspace/worktrees";
 import { EnvironmentService } from "./environments/service";
+import { createEnvironmentTools } from "./environments/agent-tools";
 import { CheckpointsStore } from "./store/checkpoints";
 import { CheckpointGit } from "./workspace/checkpoints";
 import { CheckpointService } from "./checkpoints/service";
@@ -2272,6 +2273,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       connections: (spaceId) => mcp.list(spaceId).servers,
       skills: (spaceId) => skills.list(spaceId),
       items, laya: () => laya.currentMode(),
+    }),
+    createEnvironmentTools({
+      environments: envService, sessions, broker: browserBroker, rpc,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
     }),
   ]));
   /* Any goal that was running when Realm last closed is parked rather than resumed. A desktop app is
