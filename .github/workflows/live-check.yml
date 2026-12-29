@@ -117,6 +117,7 @@ on:
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - prompter-one-row-live.mjs
+          - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
           - realm-menus-live.mjs
