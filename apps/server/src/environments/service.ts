@@ -71,7 +71,7 @@ export class EnvironmentService {
 
   /** Why removal is refused, or null when it is allowed. Shared by `worktreeStatus` (which reports
    *  it) and `removeWorktree` (which throws it) so the two can never disagree. */
-  private blocker(env: Environment): RpcError | null {
+  blocker(env: Environment): RpcError | null {
     if (env.kind === "primary") return new RpcError("ENVIRONMENT_PRIMARY", "a space's primary checkout cannot be removed");
     if (env.kind !== "worktree") return new RpcError("ENVIRONMENT_NOT_WORKTREE", "Realm did not create this checkout, so it will not remove it");
     const n = this.d.environments.sessionCount(env.id);
