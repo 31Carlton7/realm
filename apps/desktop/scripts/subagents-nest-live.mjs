@@ -79,7 +79,9 @@ async function face(mode) {
   await sleep(600);
   // The window's ground is the Mac's material, which a DOM capture does not hold: the theme's page stands in.
   const page_ = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--page").trim()`);
-  check(`the ${mode} face is ${mode === "dark" ? "Atomize" : "One"}'s page`, mode === "dark" ? /^#282c34$/i.test(page_) || page_.startsWith("#28") : page_.length > 0 && !/^#2[0-9a-f]/i.test(page_), page_);
+  // The page as OKLCH lightness: Atomize's #282c34 is 0.29, One's paper is above 0.9.
+  const lightness = Number(/oklch\(([\d.]+)/.exec(page_)?.[1]);
+  check(`the ${mode} face is ${mode === "dark" ? "Atomize" : "One"}'s page`, mode === "dark" ? Math.abs(lightness - 0.293) < 0.01 : lightness > 0.9, page_);
   await ev(`(() => { const r = document.documentElement; r.style.background = getComputedStyle(r).getPropertyValue("--page").trim(); return true; })()`);
 }
 
