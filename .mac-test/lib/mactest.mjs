@@ -43,7 +43,7 @@ const LEG_MS = 1000, HOLD_MS = 800, CYCLES = 3, REC_CYCLES = 2, LEAD_MS = 400;
 const LAUNCH_ESTIMATE_S = Number(env.MT_LAUNCH_ESTIMATE_S ?? 9);
 const BUDGET_S = Number(env.MT_BUDGET_S ?? 300);
 const MAX_PAIRS = Number(env.MT_MAX_PAIRS ?? 8);
-const MIN_FREE_GB = 3;
+const MIN_FREE_GB = 5;
 const PORT_BASE = Number(env.MT_PORT_BASE ?? 47310);
 const AVOID_PORTS = new Set([18932]);
 const dragMs = (cycles) => LEAD_MS + cycles * 2 * (LEG_MS + HOLD_MS) + 200;
