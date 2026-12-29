@@ -279,7 +279,8 @@
 .dm-foot-t { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
 .dm-foot-t b { font-weight: var(--t-weight-medium); color: var(--ink); }
 .dm-foot-btns { display: flex; gap: 8px; }
-.dm-foot-btns .btn { flex: 1; }
+/* The mockup's small buttons, at --t-small. A long model name clips inside Apply rather than pushing it past the column. */
+.dm-foot-btns .btn { flex: 1; min-width: 0; overflow: hidden; font-size: var(--t-small); line-height: var(--t-small-line); }
 /* The Changes tab: one group per element, its rows in the transcript's design-edit grammar (.msg-design-edit). */
 .dm-group { padding: 10px 16px 8px; border-top: var(--hairline-w) solid var(--line); }
 .dm-group:first-child { border-top: 0; }

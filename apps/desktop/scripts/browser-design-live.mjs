@@ -476,6 +476,9 @@ try {
       assert.equal(await page.eval(`document.querySelector('.dm-tabs-seg label:last-child')?.textContent`), "Changes");
       await call("sessions.respondPermission", { id: session.id, requestId: card.event.payload.requestId, decision: "allow" });
       await until(async () => (await call("browsers.designRuns")).length === 0, 20_000, "the applied edit finished");
+      // Put the checkout back as the steps after this one expect it.
+      await until(async () => (await call("browsers.designRestore", { sessionId: session.id, direction: "undo" })).restored, 20_000, "the applied edit undone");
+      await until(() => readFileSync(fixture, "utf8").includes(original), 10_000, "the fixture back to its original");
     }
     await page.eval("document.querySelector('button[aria-label=Reload]').click()");
     await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
@@ -500,7 +503,12 @@ try {
     await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
     await until(() => page.eval(`!!document.querySelector('.dm-insp [aria-label="Corner radius"]')`), 10_000, "inspector");
     await setField("Corner radius", "Full");
-    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px"'), 5_000, "live edit on the remote page");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px"'), 5_000, "live edit on the remote page")
+      .catch(async (error) => {
+        console.log("REMOTE", JSON.stringify(await browser.eval('[getComputedStyle(document.querySelector("#trial")).borderRadius, document.querySelector("#trial").outerHTML]')),
+          JSON.stringify(await inspector(`[value("Corner radius"), root.querySelector(".dm-tagchip")?.textContent, document.querySelector(".browser-pane input[aria-label=Address]")?.value]`)));
+        throw error;
+      });
     await until(() => page.eval(`document.querySelector('.dm-foot[role=status]')?.textContent.includes("isn’t a localhost site") && !document.querySelector('.dm-foot .btn.primary')`), 5_000, "the can't-save notice");
     await sleep(300);
     await composite(`06-remote-${mode}`);
