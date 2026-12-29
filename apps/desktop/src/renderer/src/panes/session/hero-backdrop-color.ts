@@ -8,8 +8,7 @@
  * The picture fills the pane to its bottom edge and runs behind the greeting and under the prompter,
  * whose ground is this picture blurred (styles.css, `--picture-ground`), so nothing is cleared round
  * the card. Under each run of text a contrast guard lowers the picture there, and only there, until
- * the words still read; under the greeting and the home's group names a light face blurs and darkens
- * it instead. A
+ * the words still read; under the home's group names a light face blurs and darkens it instead. A
  * person's own picture shown as it is takes the same path with no screen, so the guard is the same
  * for it.
  */
@@ -191,8 +190,13 @@ export function pictureAlpha(x: number, y: number, hushes: Hush[] = []) {
 
 /** Where a light face's guard lays the picture's own blur, a shade darker, under a run, rather than
  *  lowering the picture toward a near-white ground (the owner, 12-28: "light blurs simply don't
- *  work"): whole under `rect`, gone `reach` CSS px outside it. `dim` is how much darker it is. */
+ *  work"): its box is `rect`, and it is whole from `reach` CSS px inside the box's edge and gone at
+ *  the edge, so nothing of it lands past the box. `dim` is how much darker it is. */
 export type Veil = { rect: Rect; dim: number; reach: number };
+
+/** How far a veil's box stands out from the words it is under, in CSS px, its feather inside that:
+ *  the words are on the whole veil, and it is gone this far out from them. */
+export const VEIL_PAD = 24;
 
 /** How dark a veil may be: it starts at `min` and goes only as far as an ink needs, up to `max`,
  *  past which it stops reading as the picture and starts reading as a patch. A name in its halo may
@@ -205,7 +209,7 @@ export const VEIL_DIM = { min: 0.04, max: 0.16, haloed: 0.24 };
 const capOf = (members: TextRun[]) => (members.every((m) => m.halo) ? VEIL_DIM.haloed : VEIL_DIM.max);
 
 /** How much of a veil covers (x, y), in the pane's CSS px. */
-export const veilAlpha = (x: number, y: number, v: Veil) => 1 - smoothstep(0, v.reach, outside(x, y, v.rect, Math.min(v.rect.h / 2, 24)));
+export const veilAlpha = (x: number, y: number, v: Veil) => 1 - smoothstep(-v.reach, 0, outside(x, y, v.rect, Math.min(v.rect.h / 2, 24)));
 
 /** A pixel of the picture as it lands under the veils: `pic` at (x, y), and where a veil covers it,
  *  `soft` (the same pixel of the blurred picture) a shade darker, laid over it in the veil's order. */
@@ -241,8 +245,8 @@ function mask(alpha: (x: number, y: number) => number, w: number, h: number) {
  *  ink the run may take instead (the theme's other pole, or near-white for a group name), when the
  *  picture would otherwise have to come down under it, and `flipHalo` what the dark halo that ink
  *  wears takes off the ground beside its letters. `full` is a stronger ink of the run's own pole (the
- *  theme's body ink for a name in its quiet ink). A run that takes a `veil` (the greeting and the
- *  home's group names) stands, in a light face, on the picture blurred and a shade darker rather than
+ *  theme's body ink for a name in its quiet ink). A run that takes a `veil` (the home's group names,
+ *  never the greeting) stands, in a light face, on the picture blurred and a shade darker rather than
  *  on the picture lowered toward the ground; in a dark face the veil is not drawn. `halo` is the
  *  halo the run wears as it is judged. */
 export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"]; flipHalo?: number;
@@ -313,7 +317,8 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
     // The other pole is held to the run's full ratio, since on the plain ground it would not read at all.
     const other = members.every((m) => m.flip) ? members.map((m) => ({ ...m, color: m.flip!, halo: m.flipHalo })) : null;
     if (light && members.every((m) => m.veil)) {
-      const veil = (dim: number): Veil => ({ rect, dim, reach: HUSH_REACH });
+      const box = { x: rect.x - VEIL_PAD, y: rect.y - VEIL_PAD, w: rect.w + 2 * VEIL_PAD, h: rect.h + 2 * VEIL_PAD };
+      const veil = (dim: number): Veil => ({ rect: box, dim, reach: VEIL_PAD });
       pick.veil = veil(VEIL_DIM.min);
       if (holds(members, { hushes: [], veils: [pick.veil] }, 1, false)) continue;
       if (full && holds(full, { hushes: [], veils: [pick.veil] }, 1, false)) {
@@ -452,10 +457,10 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
   g.imageSmoothingEnabled = false;
   g.drawImage(art.bitmap, 0, 0, art.bitmap.width * look.cell, art.bitmap.height * look.cell);
   g.imageSmoothingEnabled = true;
-  // Each veil over its own reach: the blurred cells, darkened by its dim, through its feather.
+  // Each veil over its own box: the blurred cells, darkened by its dim, through its feather.
   for (const v of veils) {
-    const x0 = Math.max(0, v.rect.x - v.reach), y0 = Math.max(0, v.rect.y - v.reach);
-    const x1 = Math.min(w / dpr, v.rect.x + v.rect.w + v.reach), y1 = Math.min(h / dpr, v.rect.y + v.rect.h + v.reach);
+    const x0 = Math.max(0, v.rect.x), y0 = Math.max(0, v.rect.y);
+    const x1 = Math.min(w / dpr, v.rect.x + v.rect.w), y1 = Math.min(h / dpr, v.rect.y + v.rect.h);
     if (x1 <= x0 || y1 <= y0) continue;
     const layer = document.createElement("canvas");
     layer.width = Math.ceil((x1 - x0) * dpr);

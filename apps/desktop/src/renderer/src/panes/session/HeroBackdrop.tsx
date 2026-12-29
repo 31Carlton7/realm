@@ -269,7 +269,9 @@ function readInks<K extends string>(line: Element, vars: Record<K, string>): Rec
 /** Text directly over the picture, measured in the pane's CSS pixels: every run outside the
  *  composer, the home's group names (`data-on-picture`, hung from the dock), and the greeting, which
  *  stands on the picture with no surface of its own. The greeting's words are one group and are measured at rest, at full ink, because they fade in after the dock
- *  lifts and a draw taken mid-fade would hold them to nothing. The greeting and the group names stand on a veil in a light face. A group name is a group of its own,
+ *  lifts and a draw taken mid-fade would hold them to nothing. Only the group names stand on a veil, in a light face; the greeting
+ *  takes none and is guarded as before, by its flip or the picture lowered under it (the owner,
+ *  #1555: the background behind the greeting is not blurred). A group name is a group of its own,
  *  `picture:<n>` in the order the pane holds them, with a veil to stand on and, in a light face, the
  *  body ink to strengthen to and the near-white on-media ink in its dark halo to flip to. A name's
  *  inks are read from the tokens rather than off the line, which may already wear one of them. */
@@ -304,7 +306,7 @@ function textRuns(pane: Element): TextRun[] {
     for (const rect of range.getClientRects()) {
       if (rect.width < 1 || rect.height < 1) continue;
       runs.push({ rect: { x: rect.left - box.left, y: rect.top - box.top, w: rect.width, h: rect.height }, color, need, group,
-        ...extra, ...(words || name >= 0 ? { veil: true } : {}) });
+        ...extra, ...(name >= 0 ? { veil: true } : {}) });
     }
   }
   return runs;

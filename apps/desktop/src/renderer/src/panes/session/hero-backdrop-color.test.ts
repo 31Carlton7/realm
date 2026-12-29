@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLOR_LOOKS, GUARD_SPARE, NAME_HALO_SHADE, VEIL_DIM, contrast, luminance, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
+import { COLOR_LOOKS, GUARD_SPARE, NAME_HALO_SHADE, VEIL_DIM, VEIL_PAD, contrast, luminance, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veilAlpha, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
 import { FRAG, type Rect, type Rgb } from "./hero-backdrop";
 import { readTokens } from "../../test-utils/read-styles";
 
@@ -224,13 +224,33 @@ describe("the veil under a group name", () => {
     return min;
   };
 
+  /* On Sky Canyon the veil's blur and darkening ran 160px past each name and joined into a dark smear
+     down the left column (@review, 12-29). THE mutant: the feather laid outside the box again. */
+  it("keeps its blur and darkening inside its box, whole over the words", () => {
+    const pic = striped([250, 250, 250], [170, 170, 170]);
+    const [v] = guard([name], pic.under, light).veils;
+    const { x, y, w, h } = v!.rect;
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40;
+      // Round the box's edge and past it, and over every point of the words.
+      for (const [px, py] of [[x + t * w, y], [x + t * w, y + h], [x, y + t * h], [x + w, y + t * h], [x - 8, y + t * h], [x + t * w, y + h + 8]]) {
+        expect(veilAlpha(px!, py!, v!)).toBe(0);
+      }
+      expect(veilAlpha(name.rect.x + t * name.rect.w, name.rect.y, v!)).toBe(1);
+      expect(veilAlpha(name.rect.x + t * name.rect.w, name.rect.y + name.rect.h, v!)).toBe(1);
+      expect(veilAlpha(name.rect.x, name.rect.y + t * name.rect.h, v!)).toBe(1);
+      expect(veilAlpha(name.rect.x + name.rect.w, name.rect.y + t * name.rect.h, v!)).toBe(1);
+    }
+  });
+
   it("darkens and blurs the picture under a name the theme's ink reads on, and never lowers it", () => {
     const pic = striped([250, 250, 250], [170, 170, 170]);
     const r = guard([name], pic.under, light);
     expect(r.hushes).toEqual([]);
     expect(r.flipped).toEqual([]);
     expect(r.opacity).toBe(1);
-    expect(r.veils).toEqual([{ rect: name.rect, dim: VEIL_DIM.min, reach: expect.any(Number) }]);
+    const { x, y, w, h } = name.rect;
+    expect(r.veils).toEqual([{ rect: { x: x - VEIL_PAD, y: y - VEIL_PAD, w: w + 2 * VEIL_PAD, h: h + 2 * VEIL_PAD }, dim: VEIL_DIM.min, reach: VEIL_PAD }]);
     const p = pic.under(name.rect, r.hushes, r.veils);
     for (let i = 0; i < p.length; i += 4) {
       // The blur, not the stripes, and darker than the blur: never toward the ground.

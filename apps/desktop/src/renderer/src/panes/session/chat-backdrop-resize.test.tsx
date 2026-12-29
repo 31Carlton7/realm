@@ -134,3 +134,34 @@ describe("the empty session's picture as the home's groups slide in", () => {
     expect(paintColorBackdrop).toHaveBeenCalledTimes(drawn + 1);
   });
 });
+
+/* The greeting stood on the names' darkened blur too, a wide band where the wall's dots were cleared
+   and the picture blurred, which the owner turned down in #1555. Only the group names take a veil.
+   THE mutant: the greeting's words given a veil again. */
+describe("what the empty session's picture is asked to stand behind", () => {
+  it("lays a veil under the group names and none under the greeting", async () => {
+    const at = { x: 0, y: 0, left: 10, top: 10, width: 120, height: 16, right: 130, bottom: 26, toJSON() {} } as DOMRect;
+    const rects = vi.fn(() => [at] as unknown as DOMRectList);
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
+    Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: rects });
+    try {
+      const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "van-gogh" } }));
+      await store.getState().boot();
+      vi.useFakeTimers();
+      const { container } = render(<StoreContext.Provider value={store}><SessionBackdrop sessionId="s1" hero /></StoreContext.Provider>);
+      const pane = container.querySelector("canvas.hero-backdrop")!.parentElement!;
+      const greeting = Object.assign(document.createElement("p"), { className: "hero-greeting", textContent: "Good morning, Ada" });
+      const name = Object.assign(document.createElement("h3"), { textContent: "Needs your OK" });
+      name.setAttribute("data-on-picture", "");
+      await act(async () => { pane.append(greeting, name); await vi.advanceTimersByTimeAsync(50); });
+      const texts = vi.mocked(paintColorBackdrop).mock.calls.at(-1)![8];
+      const runs = texts();
+      expect(runs.filter((r) => r.group === "greeting").length).toBeGreaterThan(0);
+      expect(runs.filter((r) => r.group === "picture:0").length).toBeGreaterThan(0);
+      for (const r of runs) expect(!!r.veil).toBe(r.group === "picture:0");
+    } finally {
+      if (had) Object.defineProperty(Range.prototype, "getClientRects", had);
+      else delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    }
+  });
+});
