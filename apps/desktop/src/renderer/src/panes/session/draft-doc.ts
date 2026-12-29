@@ -66,6 +66,7 @@ export const draftSchema = new Schema({
 
 const { line: LINE, quote: QUOTE, code_block: CODE_BLOCK } = draftSchema.nodes;
 const MARK = draftSchema.marks;
+const RANK = new Map(Object.values(MARK).map((type, i) => [type, i]));
 
 /** An opening fence: up to three spaces, three or more backticks or tildes, and an info string that,
  *  after backticks, holds no backtick. */
@@ -311,7 +312,7 @@ function writeInline(node: PMNode, start: number, w: Writer): void {
     if (closing || opening.length) w.visible("", pos, keep);
     /* The mark that runs furthest opens first, so marks nest as they were written. */
     const reach = (m: Mark) => { let k = i; while (k < kids.length && m.isInSet(kids[k]!.node.marks)) k++; return k; };
-    opening.sort((a, b) => reach(b) - reach(a) || a.type.rank - b.type.rank);
+    opening.sort((a, b) => reach(b) - reach(a) || RANK.get(a.type)! - RANK.get(b.type)!);
     for (const m of opening) { w.hidden(delimOf(m)); stack.push(m); }
     w.visible(child.text ?? "", pos, stack.length);
   });
