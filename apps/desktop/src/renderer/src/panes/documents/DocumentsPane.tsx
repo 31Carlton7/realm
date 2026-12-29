@@ -38,6 +38,7 @@ import { isEditableTarget } from "../../keys/commands";
 import { EMPTY_HISTORY, arrive, renameStops, stepTarget, type History, type Stop } from "./pane-history";
 import { FolderCrumb } from "./FolderCrumb";
 import { LatexPdf, type LatexPdfState } from "./latex/LatexPdf";
+import { LatexFilesToggle } from "./latex/FilesColumn";
 import { useLatexEngineState } from "./latex/engine";
 import { setPlainLatex, usePlainLatex } from "./latex/plain-text";
 import { useLatexView, type LatexView } from "./latex/view";
@@ -573,7 +574,7 @@ export function DocumentsPane({ item }: PaneProps) {
       onHome={() => openFolder("")}
       onSelect={(p) => { setRenaming(false); setHome(false); setActive(p); persistTabs(tabs, p); }}
       onClose={closeTab} onCloseMany={closeTabs} pinned={pinned} onPin={pin} onDisk={onDisk}
-      menu={<NewMenu variant="strip" folder={rootName} onNewKind={createNew} onNewFile={createNamed}
+      menu={<NewMenu variant="strip" folder={rootName} onNewKind={createNew} onNewFile={createNamed} latex={{ spaceId: item.spaceId, documentsId }}
         onOpenExisting={() => setPicking(true)} taken={takenNames} />}
       nav={<>
         <button type="button" className="icon-btn" aria-label="Back" title="Back (⌘[)" disabled={!canBack} onClick={() => walk(-1)}>
@@ -893,6 +894,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
               ))}
             </span>
             <span className="documents-vr" />
+            <LatexFilesToggle />
           </>
         )}
         {structured && structured !== "pdf" && structured !== "render" && (
