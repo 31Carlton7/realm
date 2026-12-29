@@ -16,6 +16,11 @@
  * the worst ratio of the ink the line wears against it. It also writes what the backdrop's guard
  * chose there: the veils and their darkening, the hushes, and which lines flipped ink. It runs as it
  * is on a build from before the veil, for the before pictures; there it reports no veils.
+ *
+ * On the empty home it also reads the band round the greeting, its ink taken away: the luminance of
+ * each cell of a grid over it, and how much fine detail (the wall's dots) it holds. The greeting takes
+ * no veil (the owner, #1555), so in a light face that band must match what a run of this script on
+ * next/4.0 read (home-dark-veil-before.json beside it, written from that run's greeting-band.json).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -24,6 +29,9 @@ import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
+const BEFORE = path.join(path.dirname(new URL(import.meta.url).pathname), "home-dark-veil-before.json");
+/** How far a cell of the band may sit from the before, in luminance, and the share of its fine detail it must keep. */
+const BAND_LUM = 0.02, BAND_DETAIL = [0.8, 1.25];
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-home-dark-veil-live");
 fs.mkdirSync(OUT, { recursive: true });
 const rows = [];
@@ -209,6 +217,40 @@ async function behind(lines) {
   return out;
 }
 
+/** The band round the greeting, its ink taken away: its box in the pane, the mean luminance of each
+ *  cell of an 8 by 3 grid over it, and its fine detail, the mean gap between a pixel's luminance and
+ *  its four neighbours' mean. */
+async function band(greeting) {
+  const PAD = 40;
+  const rect = { x: Math.round(greeting.rect.x - PAD), y: Math.round(greeting.rect.y - PAD),
+    w: Math.round(greeting.rect.w + 2 * PAD), h: Math.round(greeting.rect.h + 2 * PAD) };
+  const [data] = await shots([{ rect }], CLEAR);
+  return { rect, ...(await ev(`(async () => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + ${js(data)}; await img.decode();
+    const w = img.naturalWidth, h = img.naturalHeight, c = new OffscreenCanvas(w, h), g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, w, h).data;
+    const ground = (() => { const k = new OffscreenCanvas(1, 1).getContext('2d'); k.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--canvas');
+      k.fillRect(0, 0, 1, 1); return [...k.getImageData(0, 0, 1, 1).data].slice(0, 3); })();
+    const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const L = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) { const a = px[i * 4 + 3] / 255;
+      const [r, gg, b] = [0, 1, 2].map((k) => (px[i * 4 + k] * a + ground[k] * (1 - a)) / 255);
+      L[i] = 0.2126 * lin(r) + 0.7152 * lin(gg) + 0.0722 * lin(b); }
+    const cells = [];
+    for (let cy = 0; cy < 3; cy++) for (let cx = 0; cx < 8; cx++) {
+      let sum = 0, n = 0;
+      for (let y = Math.floor(cy * h / 3); y < Math.floor((cy + 1) * h / 3); y++) for (let x = Math.floor(cx * w / 8); x < Math.floor((cx + 1) * w / 8); x++) { sum += L[y * w + x]; n++; }
+      cells.push(Math.round(sum / n * 1000) / 1000);
+    }
+    let detail = 0, n = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x; detail += Math.abs(L[i] - (L[i - 1] + L[i + 1] + L[i - w] + L[i + w]) / 4); n++;
+    }
+    return { cells, detail: Math.round(detail / n * 10000) / 10000 };
+  })()`)) };
+}
+
+const bands = {};
 const report = {};
 async function shoot(state) {
   for (const picture of PICTURES) {
@@ -222,6 +264,11 @@ async function shoot(state) {
       const guard = await chosen();
       const measured = await behind(guard.lines);
       report[name] = { guard: { ...guard, lines: undefined }, measured };
+      const greeting = guard.lines.find((l) => l.name === "greeting");
+      if (state === "empty" && greeting) {
+        bands[name] = await band(greeting);
+        fs.writeFileSync(path.join(OUT, "greeting-band.json"), JSON.stringify(bands, null, 2));
+      }
       fs.writeFileSync(path.join(OUT, "measured.json"), JSON.stringify(report, null, 2));
       console.log("MEASURED", name, js(report[name]));
     }
@@ -297,6 +344,18 @@ try {
   const groups = await ev(`[...${PANE}.querySelectorAll('.home-group')].map((g) => g.getAttribute('aria-label'))`);
   row("the home holds a row in every group", groups.length === 3, groups);
   await shoot("rows");
+
+  // The greeting takes no veil: in a light face the band round it is what next/4.0 drew there, dots and all.
+  const before = fs.existsSync(BEFORE) ? JSON.parse(fs.readFileSync(BEFORE, "utf8")) : null;
+  for (const [name, b] of Object.entries(bands)) {
+    const was = before?.[name];
+    if (!before || !name.endsWith("-light")) continue;
+    const off = was ? Math.max(...b.cells.map((c, i) => Math.abs(c - was.cells[i]))) : null;
+    const kept = was ? b.detail / was.detail : null;
+    row(`${name}: the band round the greeting is next/4.0's, within ${BAND_LUM} a cell, its fine detail kept`,
+      !!was && off <= BAND_LUM && kept >= BAND_DETAIL[0] && kept <= BAND_DETAIL[1],
+      { off: off === null ? null : Math.round(off * 1000) / 1000, detail: b.detail, before: was?.detail ?? null, kept: kept && Math.round(kept * 100) / 100 });
+  }
 
   // What the veil must hold to, where it is drawn: a light face only, and every name reading.
   for (const [name, r] of Object.entries(report)) {
