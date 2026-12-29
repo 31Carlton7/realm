@@ -155,6 +155,10 @@ const grab = async (clip) => (await page.send("Page.captureScreenshot", { format
 /** The chip over time: the dot's box and the word's box, each compared with its own first frame. */
 async function chipOverTime(mode, level) {
   await park();
+  // The chip stands on the session's picture in One row, under, and a moving picture would change the
+  // dot's pixels under it, so the picture is held still for the reading.
+  await page.eval(`(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') { v.setState({ backgroundMotion: false }); return true; } } return false; })()`);
   await sleep(2000);
   const boxes = await page.eval(`(() => { const e = (${CHIP}).querySelector('.chip-effort'), w = e.firstElementChild;
     const a = e.getBoundingClientRect(), b = w?.getBoundingClientRect();
