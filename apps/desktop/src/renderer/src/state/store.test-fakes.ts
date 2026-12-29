@@ -1109,7 +1109,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       today.setHours(0, 0, 0, 0);
       for (const a of [...matching].sort((a, b) => b.ts - a.ts || b.id.localeCompare(a.id))) {
         const type = artifactTypeOf(a.ext);
-        const fileKind = a.path.endsWith("/") ? "folder"
+        const fileKind = a.kind === "view" ? "view" : a.path.endsWith("/") ? "folder"
           : a.ext === "pdf" ? "pdf"
           : a.ext === "html" || a.ext === "htm" ? (a.path.includes("/guides/") || a.name.endsWith(".guide.html") ? "guide" : "web")
           : type === "document" || type === "image" || type === "video" ? type : "other";

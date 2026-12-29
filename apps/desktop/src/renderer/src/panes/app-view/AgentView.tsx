@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { AGENT_VIEW_ALLOW, AGENT_VIEW_SANDBOX, findLeafOfItem, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
+import { AGENT_VIEW_ALLOW, AGENT_VIEW_SANDBOX, findLeafOfItem, LIBRARY_VIEW_UNTIED, usesSessionControls, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { rpc } from "../../rpc/client";
 import { useAppStoreMaybe } from "../../state/store";
@@ -31,10 +31,13 @@ const noSubscribe = () => () => {};
  *
  * With a `place` (a reply of a session), what the view saves through the bridge is kept by Realm and
  * served back into its next page, and it can be opened as a tab. Only one copy runs: while the tab is
- * on screen the reply says where it went.
+ * on screen the reply says where it went. Its head's Save to Library keeps a copy in the Library.
+ *
+ * With `saved` (a copy opened from the Library) it has no session: what it saves goes to the copy's own
+ * row, and fill, send and live values are not given to it.
  */
-export function AgentView({ title, source, onFailed, place = null, mode = "inline" }: {
-  title: string; source: string; onFailed: (reason: string) => void; place?: AgentViewPlace | null; mode?: "inline" | "tab";
+export function AgentView({ title, source, onFailed, place = null, saved = null, mode = "inline" }: {
+  title: string; source: string; onFailed: (reason: string) => void; place?: AgentViewPlace | null; saved?: string | null; mode?: "inline" | "tab";
 }) {
   const box = useRef<HTMLElement>(null);
   const [near, setNear] = useState(mode === "tab");
@@ -100,13 +103,39 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   };
 
   const saver = useMemo(() => {
+    if (saved) return agentViewSaver(async (state: AgentViewState) => (await rpc().call("libraryViews.state", { id: saved, state })).ok, () => setKept(true));
     if (!place) return null;
     let made = mode === "tab";
     return agentViewSaver(async (state: AgentViewState) => {
       if (!made) { setRef((await rpc().call("agentViews.keep", { ...place, title, source })).ref); made = true; }
       return (await rpc().call("agentViews.save", { ...place, state })).ok;
     }, () => setKept(true));
-  }, [place?.sessionId, place?.viewId, mode, title, source]);
+  }, [place?.sessionId, place?.viewId, saved, mode, title, source]);
+
+  // The Library's copy of this view, if it has one, read again whenever the Library changes (an Undo).
+  const libraryRevision = useSyncExternalStore(store?.subscribe ?? noSubscribe, () => store?.getState().libraryRevision ?? 0);
+  const [inLibrary, setInLibrary] = useState<{ id: string; path: string; profileId: string } | null>(null);
+  useEffect(() => {
+    if (!place) return;
+    let cancelled = false;
+    rpc().call("libraryViews.find", place).then((r) => { if (!cancelled) setInLibrary(r); }, () => {});
+    return () => { cancelled = true; };
+  }, [place?.sessionId, place?.viewId, libraryRevision]);
+  const saveToLibrary = async () => {
+    if (!place || !store) return;
+    // Taken back the Library's way: no question, and a toast whose Undo puts it back as it was.
+    if (inLibrary) {
+      const r = await store.getState().removeLibraryFiles(inLibrary.profileId, [inLibrary.path]);
+      if (r?.removal) setInLibrary(null);
+      return;
+    }
+    // The copy takes the state as it stands, so what is waiting is written first.
+    await saver?.flush();
+    const r = await rpc().call("libraryViews.save", { ...place, title, source });
+    setInLibrary(r);
+    store.setState({ libraryRevision: store.getState().libraryRevision + 1 });
+    store.getState().toast({ tone: "info", text: `Saved ${title} to the Library.` });
+  };
 
   // A frame that goes (scrolled away, replaced by its tab, unmounted) writes what is waiting, and so does
   // the window going (quit or reload), which unmounts nothing.
@@ -133,7 +162,7 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
     let cancelled = false;
     let mounted: string | null = null;
     // What is waiting to be written goes first, so the page is served with the last change in it.
-    void (saver?.flush() ?? Promise.resolve()).then(() => rpc().call("apps.agentView", { html: source, theme: agentViewTheme(), ...(place ? { place } : {}) })).then((r) => {
+    void (saver?.flush() ?? Promise.resolve()).then(() => rpc().call("apps.agentView", { html: source, theme: agentViewTheme(), ...(place ? { place } : saved ? { saved } : {}) })).then((r) => {
       if (cancelled) { void rpc().call("apps.release", { url: r.url }).catch(() => {}); return; }
       mounted = r.url;
       setKept(r.kept);
@@ -163,11 +192,12 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
     await store.getState().openAgentView(place.sessionId, kept.ref, title);
   };
   const startOver = async () => {
-    if (!place) return;
+    if (!place && !saved) return;
     // The old frame goes first, and what it left waiting is dropped, so no save of its lands after the clear.
     setState({ kind: "idle" });
     // Drawn again either way; a clear the server refused leaves the state, and Start over with it.
-    const cleared = await Promise.resolve(saver?.drop()).then(() => rpc().call("agentViews.clear", place)).then(() => true, () => false);
+    const cleared = await Promise.resolve(saver?.drop())
+      .then(() => (saved ? rpc().call("libraryViews.clear", { id: saved }) : rpc().call("agentViews.clear", place!))).then(() => true, () => false);
     if (cleared) setKept(false);
     setLeft(false);
     setAttempt((n) => n + 1);
@@ -211,6 +241,12 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
           <button type="button" className="icon-btn" aria-label="Copy its code" title={copied ? "Copied" : "Copy its code"} onClick={copy}>
             <Icon name={copied ? "check" : "copy"} size={14} />
           </button>
+          {place && store && (
+            <button type="button" className="icon-btn agent-view-save" aria-label="Save to Library" aria-pressed={inLibrary !== null}
+              title={inLibrary ? "In the Library. Press to take it out" : "Save to Library"} onClick={() => void saveToLibrary()}>
+              <Icon name="libraryBook" size={14} />
+            </button>
+          )}
           {mode === "inline" && place && store && (
             <button type="button" className="icon-btn" aria-label="Open in a tab" title="Open in a tab beside the session" onClick={() => void openTab()}>
               <Icon name="panelRight" size={14} />
@@ -231,6 +267,7 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
               onState={saver ? (m) => saver.push(m) : undefined} onAction={place && store ? act(state.url) : undefined}
               read={place && store ? readLive : undefined} />}
       {refused && !left && <div className="agent-view-refused" role="status">{refused}</div>}
+      {saved && usesSessionControls(source) && <div className="agent-view-refused agent-view-untied">{LIBRARY_VIEW_UNTIED}</div>}
       {overflows && !left && (
         <button type="button" className="btn-quiet agent-view-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? "Show less" : "Show all"}

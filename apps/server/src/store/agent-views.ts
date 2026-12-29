@@ -12,7 +12,8 @@ export type AgentViewRecord = { ref: string; title: string; source: string; stat
 
 type Row = { session_id: string; id: string; ref: string; title: string; source: string; state_json: string | null };
 
-const parse = (json: string | null): AgentViewState | null => {
+/** A stored state, or null for none or one that no longer parses. */
+export const parseViewState = (json: string | null): AgentViewState | null => {
   if (json === null) return null;
   try { const v: unknown = JSON.parse(json); return v && typeof v === "object" ? v as AgentViewState : null; } catch { return null; }
 };
@@ -22,7 +23,7 @@ export class AgentViewsStore {
 
   get(p: AgentViewPlace): AgentViewRecord | null {
     const row = this.db.prepare("SELECT * FROM agent_views WHERE session_id = ? AND id = ?").get(p.sessionId, p.viewId) as Row | undefined;
-    return row ? { ref: row.ref, title: row.title, source: row.source, state: parse(row.state_json) } : null;
+    return row ? { ref: row.ref, title: row.title, source: row.source, state: parseViewState(row.state_json) } : null;
   }
 
   byRef(ref: string): AgentViewKept | null {

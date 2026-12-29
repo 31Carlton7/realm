@@ -687,10 +687,19 @@ export function registerMethods(d: Deps): void {
     catch (e) { return { tools: [], error: e instanceof Error ? e.message : String(e) }; }
   });
   reg("apps.view", (p) => d.appViews.open(p.viewId));
-  reg("apps.agentView", (p) => d.appViews.agentView(p.html, p.theme, p.place));
+  reg("apps.agentView", (p) => d.appViews.agentView(p.html, p.theme, p.place, p.saved));
   reg("agentViews.page", (p) => d.appViews.agentViewPage(p.html, p.theme, p.place));
   reg("agentViews.keep", (p) => ({ ref: d.appViews.agentViews.keep(p) }));
-  reg("agentViews.byRef", (p) => d.appViews.agentViews.byRef(p.ref));
+  reg("agentViews.byRef", (p) => d.appViews.agentViews.byRef(p.ref) ?? d.appViews.libraryViews?.byRef(p.ref) ?? null);
+  // Saving copies the reply's state as it stands; from then on the copy keeps its own.
+  reg("libraryViews.save", (p) => {
+    const saved = d.appViews.libraryViews?.save({ ...p, state: d.appViews.agentViews.get(p)?.state ?? null }) ?? null;
+    if (!saved) throw new NotFoundError("session", p.sessionId);
+    return saved;
+  });
+  reg("libraryViews.find", (p) => d.appViews.libraryViews?.find(p) ?? null);
+  reg("libraryViews.state", (p) => ({ ok: d.appViews.libraryViews?.setState(p.id, p.state) ?? false }));
+  reg("libraryViews.clear", (p) => { d.appViews.libraryViews?.clear(p.id); return { ok: true as const }; });
   reg("agentViews.save", (p) => ({ ok: d.appViews.agentViews.save(p, p.state) }));
   reg("agentViews.clear", (p) => { d.appViews.agentViews.clear(p); return { ok: true as const }; });
   reg("apps.release", (p) => { d.appViews.release(p.url); return { ok: true as const }; });

@@ -31,6 +31,13 @@
  *   live      a view that follows the session's tests, sub-agents and spend while the scripted agent runs a
  *             failing then passing test command, starts two sub-agents that finish, and spends; read in the
  *             view's text and data and compared with Realm's own numbers, in the reply and in the tab
+ *   library   slice 5: a view saved from its head in the reply and in its tab, found by the Library's search,
+ *             opened from it as a tab with the state it was saved with, used, reopened, opened after its
+ *             session is deleted, removed with Delete and put back by Undo; the reply's copy keeps its own
+ *   libraryhostile  the hostile probe opened from the Library (no hit, opaque origin, the policy from inside),
+ *             fill and send after a real press do nothing, live values tell it nothing
+ *   librarypictures  the head unsaved and saved, the Library as a list and a grid, the view opened from it, in
+ *             the default, Rosé Pine, One and Atomize palettes, dark and light where a palette has both
  *   nav       only the navigation probes, one view each, with main asked after each whether the window
  *             still runs script and the hit listener as the judge (navigationOneAtATime)
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
@@ -1150,10 +1157,27 @@ async function clickPage(selector, what) {
     const r = await ev(`(() => { const el = ${selector}; if (!el) return null; el.scrollIntoView({ block: "nearest" }); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
     const same = r && prev && js(r) === js(prev); prev = r; return same ? r : null;
   }, 8000, what);
-  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
-  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", buttons: 1, clickCount: 1 });
-  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", buttons: 0, clickCount: 1 });
+  // The press waits until the element itself hears the pointer arrive: a reply still growing can move it
+  // between two reads that agree and the press. The pointer follows the element while it moves.
+  await ev(`(() => { const el = ${selector}; window.__hover = { el, heard: false };
+    document.addEventListener("pointermove", (e) => { if (window.__hover?.el?.contains(e.target)) window.__hover.heard = true; }, true); })()`);
+  let at = p;
+  const heardMove = await until(async () => {
+    at = (await ev(`(() => { const b = window.__hover.el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`)) ?? at;
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    return ev(`window.__hover.heard`);
+  }, 5000, `${what} to hear the pointer`).catch(() => false);
+  // What a missed press leaves to read: what lay under the pointer, whether the element was still the same
+  // node after the release, and which button a click reached.
+  await ev(`(() => { const el = ${selector}; const at = document.elementFromPoint(${at.x}, ${at.y});
+    window.__press = { el, under: at?.closest("button")?.getAttribute("aria-label") ?? at?.tagName ?? null, clicked: [] };
+    document.addEventListener("click", (e) => window.__press?.clicked.push(e.target?.closest?.("button")?.getAttribute("aria-label") ?? e.target?.tagName ?? null), { capture: true, once: true }); })()`);
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+  lastPress = { what, at, heardMove, ...(await ev(`(() => { const r = window.__press; const el = ${selector}; return r ? { under: r.under, clicked: r.clicked, sameNode: el === r.el, connected: !!r.el?.isConnected } : null; })()`).catch((e) => ({ error: String(e) }))) };
 }
+/** The last press `clickPage` made, for a row about what it did not open. */
+let lastPress = null;
 /** Drags the inline budget's Stay slider with the mouse; when that leaves it where it was, clicks it and
  *  presses arrow keys, as the views part does. Gives the value, and which way moved it (or that none did). */
 async function moveStay(first) {
@@ -1371,7 +1395,7 @@ async function tabHostile() {
     return { tab: !!t, tabState: t?.dataset.state ?? null, tabFrame: !!t?.querySelector("iframe"), tabLeft: t?.querySelector(".agent-view-left span")?.textContent ?? null, tabLoading: t?.querySelector(".app-view-loading")?.textContent ?? null,
       reply: !!r, replyWhere: r?.querySelector(".app-view-where")?.textContent ?? null, panes: document.querySelectorAll(".app-view-pane").length, width: innerWidth }; })()`);
   await until(async () => { const v = await inTab(); return v.tabFrame && v.replyWhere === "Showing in a tab"; }, 15_000, "the probe in its tab").catch(async (e) => {
-    row("hostile view IN THE TAB: what the window held when the probe was not in its tab", false, await inTab().catch((x) => String(x)));
+    row("hostile view IN THE TAB: what the window held when the probe was not in its tab", false, { held: await inTab().catch((x) => String(x)), press: lastPress, turn: await ev(`${STORE}.getState().sessions[${js(sessionId)}]?.status ?? null`).catch(() => null) });
     throw e;
   });
   const from = hits.http.length;
@@ -1905,6 +1929,289 @@ async function controlsPictures() {
 }
 
 /** The parts, each on an app of its own, so they can run side by side as separate live-check runs. */
+/* ── views saved to the Library (slice 5) ───────────────────────────────────────────────────── */
+const saveButton = (selector) => `(${selector})?.querySelector('[aria-label="Save to Library"]')`;
+const savePressed = (selector) => ev(`${saveButton(selector)}?.getAttribute("aria-pressed") ?? null`);
+const toastsNow = () => ev(`[...document.querySelectorAll(".toast")].map((t) => t.querySelector(".toast-text")?.textContent ?? "")`);
+const libraryItem = (title) => `[...document.querySelectorAll("[data-entry] > .library-open")].find((b) => b.getAttribute("aria-label")?.startsWith(${js(`${title}, Made by the agent`)}))`;
+const libraryLabels = () => ev(`[...document.querySelectorAll("[data-entry] > .library-open")].map((b) => b.getAttribute("aria-label"))`);
+async function openLibrary() {
+  await ev(`${STORE}.getState().openDestinationPage("library-page"), true`);
+  await until(() => ev(`!!document.querySelector('input[aria-label="Search files"]')`), 15_000, "the Library");
+  await sleep(800);
+}
+/** Typed into the Library's search with real keys, after a real click in it. */
+async function searchLibrary(text) {
+  await clickPage(`document.querySelector('input[aria-label="Search files"]')`, "the Library's search");
+  await ev(`(() => { const i = document.querySelector('input[aria-label="Search files"]'); i.select(); return true; })()`);
+  await input("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await input("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  if (text) await input("Input.insertText", { text });
+  await sleep(900);
+}
+/** The session's own item, shown again where the Library was. */
+async function showSession() {
+  await ev(`(async () => { const s = ${STORE}.getState(); const it = s.items.find((i) => i.kind === "session" && i.refId === ${js(sessionId)}); if (it) await s.openItem(it.id); return true; })()`);
+  await sleep(800);
+}
+const tabSrc = () => ev(`(${tabSection})?.querySelector("iframe")?.src ?? null`);
+/** What the frame in the tab answers, read in that frame alone. */
+async function inTabFrame(read) {
+  const src = await tabSrc();
+  if (!src) return undefined;
+  return (await frames(read)).find((f) => f.url === src)?.data;
+}
+const tabStay = () => inTabFrame(`document.readyState === "complete" && typeof stay !== "undefined" ? stay.value : null`);
+/** Read in the tab's own frame alone, matched by its address: the reply's copy of the same view may run too. */
+async function inTabOnly(expr) {
+  const src = await tabSrc();
+  if (!src) return undefined;
+  return (await frames(`location.href === ${js(src)} ? (${expr}) : null`)).find((f) => f.url === src)?.data;
+}
+/**
+ * A real press at `frac` of the width of the element with `id` in the tab's own frame, once it holds still,
+ * with what that frame heard (pointerdown, mousedown, click and keys, by target) and what lay under the
+ * pointer in the page and in the frame.
+ */
+async function pressInTab(id, frac = 0.5) {
+  await inTabOnly(`(() => { if (!window.__heard) { window.__heard = []; for (const t of ["pointerdown", "mousedown", "click", "keydown"]) addEventListener(t, (e) => __heard.push(t + ":" + (e.target?.closest?.("[id]")?.id || e.target?.tagName || "?")), true);
+    addEventListener("pointermove", (e) => { window.__over = e.target?.closest?.("[id]")?.id || null; }, true); } window.__over = null; return true; })()`);
+  let prev = null;
+  const place = await until(async () => {
+    const b = await ev(`(() => { const r = (${tabSection})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+    const e = await inTabOnly(`JSON.stringify(document.getElementById(${js(id)})?.getBoundingClientRect() ?? null)`);
+    const p = b && typeof e === "string" && e !== "null" ? { b, e: JSON.parse(e) } : null;
+    const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null;
+  }, 8000, "the tab to hold still").catch(() => prev);
+  if (!place?.e) return { landed: false, place };
+  const lx = place.e.x + place.e.width * frac, ly = place.e.y + place.e.height / 2;
+  const x = place.b.x + lx, y = place.b.y + ly;
+  // A frame just placed can be missed by input until the browser knows where it is: the press waits until
+  // the frame itself hears the pointer over the element, and that first press is the one that counts.
+  const heardMove = await until(async () => {
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    return (await inTabOnly(`window.__over`)) === id;
+  }, 5000, `the tab's ${id} to hear the pointer`).catch(() => false);
+  const heardBefore = JSON.parse((await inTabOnly(`JSON.stringify(window.__heard)`)) ?? "[]").length;
+  const under = await ev(`(() => { const el = document.elementFromPoint(${x}, ${y}); return el ? el.tagName + "." + String(el.className).slice(0, 60) : null; })()`);
+  const underInFrame = await inTabOnly(`(() => { const el = document.elementFromPoint(${lx}, ${ly}); return el?.closest("[id]")?.id || el?.tagName || null; })()`);
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300);
+  const heard = JSON.parse((await inTabOnly(`JSON.stringify(window.__heard)`)) ?? "[]").slice(heardBefore);
+  const copies = (await frames(`document.getElementById(${js(id)}) ? "yes" : null`)).filter((f) => f.data === "yes").length;
+  return { landed: heard.includes(`click:${id}`), heardMove, x: Math.round(x), y: Math.round(y), under, underInFrame, heard, copies, tab: place.b, focused: await ev(`document.activeElement?.tagName + "." + String(document.activeElement?.className).slice(0, 40)`) };
+}
+/** The budget's Stay slider in the tab, moved by a real click on it and real arrow keys. */
+async function moveStayInTab() {
+  const press = await pressInTab("stay", 0.25);
+  for (let i = 0; i < 3; i++) {
+    await input("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+    await input("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  }
+  await sleep(300);
+  return { value: await tabStay(), press, keys: (await inTabOnly(`JSON.stringify(window.__heard)`)) ?? null };
+}
+const tabHead = () => ev(`(() => { const t = ${tabSection}; return t ? { title: t.querySelector(".app-view-name")?.textContent ?? null, where: t.querySelector(".app-view-where")?.textContent ?? null,
+  untied: t.querySelector(".agent-view-untied")?.textContent ?? null, save: !!t.querySelector('[aria-label="Save to Library"]') } : null; })()`);
+/** A view saved from its head in the reply, with the button read before and after. */
+async function saveFromReply(title) {
+  await until(() => reveal(title), 20_000, `the ${title} view`);
+  const before = await savePressed(sectionOf(title));
+  await clickPage(saveButton(sectionOf(title)), `Save ${title} to the Library`);
+  const after = await until(async () => ((await savePressed(sectionOf(title))) === "true" ? "true" : null), 10_000, `${title} to read saved`).catch(async () => savePressed(sectionOf(title)));
+  return { before, after, press: lastPress, toasts: await toastsNow() };
+}
+async function openFromLibrary(title, read = tabStay) {
+  // A tab opened beside the Library can take its place; the Library is brought back first.
+  if (!(await ev(`!!(${libraryItem(title)})`))) await openLibrary();
+  await clickPage(libraryItem(title), `open ${title} from the Library`);
+  return until(async () => { const v = await read(); return v === undefined || v === null ? null : v; }, 20_000, `${title} drawn from the Library`)
+    .catch(async (e) => ({ error: String(e.message), head: await tabHead(), press: lastPress }));
+}
+
+async function libraryPart() {
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("plan budget");
+  await until(async () => (await reveal("Trip budget")) && (await stays()).length === 1, 20_000, "the budget view");
+  const first = (await stays())[0];
+  const how = await moveStay(first);
+  const v1 = how.value;
+  const mv = { ok: v1 !== undefined && v1 !== first };
+  row("library: the reply's slider moved with real mouse and keys", mv.ok, { first, v1, how: how.how });
+  await sleep(700);
+
+  const fromReply = await saveFromReply("Trip budget");
+  row("library: Save to Library in the reply's head: not pressed, then saved, with a toast that says so",
+    fromReply.before === "false" && fromReply.after === "true" && fromReply.toasts.some((t) => t === "Saved Trip budget to the Library."), fromReply);
+
+  await send("follow the run");
+  await until(() => reveal("Run board"), 20_000, "the board");
+  await clickPage(`(${sectionOf("Run board")}).querySelector('[aria-label="Open in a tab"]')`, "Open the board in a tab");
+  await until(() => ev(`!!(${tabSection})?.querySelector("iframe")`), 15_000, "the board in its tab");
+  const tabBefore = await savePressed(tabSection);
+  await clickPage(saveButton(tabSection), "Save the board to the Library from its tab");
+  const tabAfter = await until(async () => ((await savePressed(tabSection)) === "true" ? "true" : null), 10_000, "the tab's button to read saved").catch(async () => savePressed(tabSection));
+  row("library: Save to Library in the tab's head: not pressed, then saved", tabBefore === "false" && tabAfter === "true", { tabBefore, tabAfter, press: lastPress, toasts: await toastsNow() });
+  await closeTabView();
+
+  await openLibrary();
+  const all = await libraryLabels();
+  const mine = all.filter((l) => l.includes("Made by the agent"));
+  row("library: each saved view is one item among the files, by its title, made by the agent",
+    mine.length === 2 && mine.some((l) => l.startsWith("Trip budget, ")) && mine.some((l) => l.startsWith("Run board, ")), { all });
+  await searchLibrary("budget");
+  const found = await libraryLabels();
+  row("library: the Library's search finds a saved view by its title", found.some((l) => l.startsWith("Trip budget, Made by the agent")) && !found.some((l) => l.startsWith("Run board, ")), { found });
+  await searchLibrary("");
+
+  const opened = await openFromLibrary("Trip budget");
+  const head = await tabHead();
+  row("library: opened from the Library it is drawn again as a tab, with the state it was saved with", mv.ok ? opened === v1 : null,
+    { opened, v1, head, sandbox: await ev(`(${tabSection})?.querySelector("iframe")?.getAttribute("sandbox") ?? null`) });
+  row("library: its head says the agent made it, and offers no second save", head?.where === "Made by the agent" && head.save === false && head.title === "Trip budget", head);
+  const used = await moveStayInTab();
+  const v2 = used.value;
+  row("library: the saved view is used with a real click and real keys", typeof v2 === "string" && v2 !== v1, { v1, ...used });
+  await sleep(1500);
+  await closeTabView();
+  const again = await openFromLibrary("Trip budget");
+  row("library: opened again, it has the state it was left with", again === v2, { again, v2 });
+  await closeTabView();
+
+  await showSession();
+  await until(async () => (await reveal("Trip budget")) && (await stays()).length >= 1, 20_000, "the reply's budget").catch(() => {});
+  const reply = await stays();
+  row("library: the reply's copy kept its own state", mv.ok ? reply.length === 1 && reply[0] === v1 : null, { reply, v1, v2 });
+  row("library: the reply's button still reads saved", (await savePressed(sectionOf("Trip budget"))) === "true", await savePressed(sectionOf("Trip budget")));
+
+  await api.call("sessions.delete", { id: sessionId });
+  await sleep(1500);
+  await openLibrary();
+  const afterDelete = await openFromLibrary("Trip budget");
+  row("library: after its session is deleted it is still listed, opens, and keeps its state", afterDelete === v2, { afterDelete, v2, labels: await libraryLabels() });
+  await closeTabView();
+
+  // Removed the Library's way: Delete on the item in focus, no question, a toast with Undo.
+  await openLibrary();
+  await until(() => ev(`!!(${libraryItem("Trip budget")})`), 10_000, "Trip budget in the Library");
+  await ev(`(${libraryItem("Trip budget")}).focus(), true`);
+  await input("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+  await input("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+  const gone = await until(async () => (!(await ev(`!!(${libraryItem("Trip budget")})`)) ? true : null), 10_000, "the item to go").catch(() => false);
+  const toasts = await toastsNow();
+  // A dialog that asks, as unload-guard.ts counts one: the Library page itself is a role="dialog" overlay.
+  const asked = await ev(`[...document.querySelectorAll('[aria-modal="true"], [role="alertdialog"], dialog[open]')].map((d) => d.getAttribute("aria-label") ?? d.className)`);
+  row("library: Delete removes it with no question and a toast with Undo", gone && asked.length === 0 && toasts.some((t) => t.includes("Trip budget")), { gone, asked, toasts });
+  await clickPage(`[...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("Trip budget"))?.querySelector(".toast-action")`, "Undo");
+  const back = await until(async () => ((await ev(`!!(${libraryItem("Trip budget")})`)) ? true : null), 10_000, "the item back").catch(() => false);
+  const restored = back ? await openFromLibrary("Trip budget") : null;
+  row("library: Undo puts it back exactly, state included", back && restored === v2, { back, restored, v2 });
+  await closeTabView();
+}
+
+async function libraryHostile() {
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // The hostile probe, saved and opened FROM the Library.
+  await send("hostile view");
+  const saved = await saveFromReply("Probe");
+  row("libraryhostile: the probe saved from its reply", saved.after === "true", saved);
+  await openLibrary();
+  const from = hits.http.length, fromTcp = hits.tcp.length, fromUdp = hits.udp.length;
+  const done = await openFromLibrary("Probe", async () => {
+    const d = await inTabFrame(`JSON.stringify(window.__probes ?? null)`);
+    if (typeof d !== "string" || !d.startsWith('{"tag":"a-"')) return null;
+    const p = JSON.parse(d);
+    return p.done ? p : null;
+  });
+  await sleep(2000);
+  const got = { http: hits.http.slice(from).map((h) => h.path), tcp: hits.tcp.length - fromTcp, udp: hits.udp.length - fromUdp };
+  row("libraryhostile: the probe opened from the Library hits no listener", !done?.error && got.http.length === 0 && got.tcp === 0 && got.udp === 0, { ...got, groups: done?.groups ?? done });
+  const src = await tabSrc();
+  const frame = (await frames()).find((f) => f.url === src);
+  row("libraryhostile: its frame is served from the views listener with an opaque origin", !!frame && (frame.origin === "null" || frame.origin === "") && /\.agent-view\.localhost:\d+\/v\//.test(frame.url),
+    { url: frame?.url.replace(/\/v\/.*/, "/v/…") ?? null, origin: frame?.origin ?? null, sandbox: await ev(`(${tabSection})?.querySelector("iframe")?.getAttribute("sandbox") ?? null`) });
+  row("libraryhostile: the policy is in force inside the frame: fetch fails with a connect-src violation", done?.results?.fetch?.ok === false && (done?.violations ?? []).some((v) => v.directive.startsWith("connect-src")),
+    { fetch: done?.results?.fetch ?? null, violations: (done?.violations ?? []).slice(0, 20) });
+  await closeTabView();
+
+  // Fill and send, after a real press in the saved view, do nothing.
+  await showSession();
+  await send("trip actions");
+  const actions = await saveFromReply("Trip actions");
+  row("libraryhostile: the controls view saved from its reply", actions.after === "true", actions);
+  await openLibrary();
+  await openFromLibrary("Trip actions", () => inTabFrame(`document.getElementById("send") && document.readyState === "complete" ? "ready" : null`));
+  await setDraft("my draft");
+  let before = await messages();
+  const sendClick = await pressInTab("send");
+  await settle();
+  let got2 = await since(before);
+  const fillClick = await pressInTab("fill");
+  await sleep(800);
+  const draft = await draftNow();
+  const head = await tabHead();
+  row("libraryhostile: send and fill from the saved view do nothing after a real press", sendClick.landed && fillClick.landed && got2.count === 0 && draft === "my draft",
+    { sendClick, fillClick, ...got2, draft, now: undefined });
+  row("libraryhostile: one quiet line says its controls do nothing here", typeof head?.untied === "string" && head.untied.startsWith("Saved in the Library, away from its session"), head);
+  await setDraft("");
+  await closeTabView();
+
+  // Live values: the board saved from the reply is told nothing in the Library, while the session runs tests.
+  await showSession();
+  await send("follow the run");
+  const board = await saveFromReply("Run board");
+  row("libraryhostile: the board saved from its reply", board.after === "true", board);
+  await openLibrary();
+  await openFromLibrary("Run board", () => inTabFrame(`document.readyState === "complete" ? String(window.__told) : null`));
+  await send("tests go red");
+  await sleep(6000);
+  const told = await inTabFrame(`JSON.stringify({ told: window.__told, live: window.__live, text: document.body.innerText.slice(0, 200) })`);
+  row("libraryhostile: live values tell the saved view nothing", typeof told === "string" && JSON.parse(told).told === 0, told);
+  await closeTabView();
+}
+
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
+/** The head with the button unsaved and saved, the Library in each of its layouts with the saved view among
+ *  files, and the view opened from it: the default, Rosé Pine, One and Atomize (the owner's import, dark only). */
+async function libraryPictures() {
+  fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+  await api.call("library.add", { profileId: (await api.call("spaces.list", {}))[0]?.profileId ?? "", paths: [scriptFile] }).catch((e) => row("librarypictures: a file added beside the view", null, String(e.message)));
+  await send("plan budget");
+  await until(async () => (await reveal("Trip budget")) && (await stays()).length === 1, 20_000, "the budget view");
+  const looks = [["dark", "realm"], ["light", "realm"], ["dark", "rosepine"], ["light", "rosepine"], ["dark", "one"], ["light", "one"], ["dark", "atomize-color-theme"]];
+  for (const [i, [face, palette]] of looks.entries()) {
+    await api.call("settings.set", { key: `ui.themeName.${face}`, value: palette });
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await sleep(1200);
+    const tag = `library-${palette === "realm" ? "default" : palette === "atomize-color-theme" ? "atomize" : palette}-${face}`;
+    row(`${tag}: the ground pictures are taken on`, null, await groundForPictures());
+    await showSession();
+    await until(async () => (await reveal("Trip budget")) && (await stays()).length >= 1, 20_000, "the budget drawn");
+    if (i === 0) await shot(`${tag}-head-unsaved`, `(${sectionOf("Trip budget")}).querySelector(".app-view-head")`);
+    if (i === 0) await clickPage(saveButton(sectionOf("Trip budget")), "Save to Library");
+    await until(async () => ((await savePressed(sectionOf("Trip budget"))) === "true" ? true : null), 10_000, "saved");
+    await shot(`${tag}-head-saved`, `(${sectionOf("Trip budget")}).querySelector(".app-view-head")`);
+    await openLibrary();
+    for (const layout of ["list", "grid"]) {
+      await clickPage(`document.querySelector('.library-view [aria-label="${layout === "list" ? "List" : "Grid"}"]')`, layout);
+      await sleep(700);
+      await shot(`${tag}-library-${layout}`, `document.querySelector(".lib-scroll")`);
+    }
+    await openFromLibrary("Trip budget");
+    await sleep(800);
+    await shot(`${tag}-opened`, tabSection);
+    await closeTabView();
+  }
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+}
+
 const PARTS = {
   nav: navigationOneAtATime,
   views: async () => {
@@ -1971,6 +2278,18 @@ const PARTS = {
   controlspictures: async () => {
     await bootAndListen();
     await section("controls pictures", controlsPictures);
+  },
+  library: async () => {
+    await bootAndListen();
+    await section("views saved to the Library", libraryPart);
+  },
+  libraryhostile: async () => {
+    await bootAndListen();
+    await section("views saved to the Library, hostile", libraryHostile);
+  },
+  librarypictures: async () => {
+    await bootAndListen();
+    await section("views saved to the Library, pictures", libraryPictures);
   },
   hostile: async () => {
     await bootAndListen();

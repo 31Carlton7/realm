@@ -85,6 +85,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
   const view = useApp((s) => s.libraryView);
   const setLibraryView = useApp((s) => s.setLibraryView);
   const openViewer = useApp((s) => s.openViewer);
+  const openLibraryView = useApp((s) => s.openLibraryView);
   const addLibraryFiles = useApp((s) => s.addLibraryFiles);
   const removeLibraryFiles = useApp((s) => s.removeLibraryFiles);
   const pickFiles = useApp((s) => s.pickFiles);
@@ -223,11 +224,16 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
   }), [entries, profileId, removeLibraryFiles, run]);
 
   const preview = useCallback((entry: LibraryBrowseEntry) => {
+    // A saved view is drawn again only in its sandboxed frame, as a tab: never in the viewer.
+    if (entry.kind === "view") {
+      run(() => openLibraryView(spaceId, entry.id, entry.name));
+      return;
+    }
     if (entry.fileKind === "folder") {
       run(async () => { await window.realm?.openAttachment?.(entry.path); });
       return;
     }
-    const files = entries.filter((file) => file.fileKind !== "folder");
+    const files = entries.filter((file) => file.fileKind !== "folder" && file.kind !== "view");
     openViewer({
       files: files.map((file) => ({
         path: file.path, name: file.name,
@@ -236,7 +242,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
       })),
       index: files.indexOf(entry), spaceId,
     });
-  }, [entries, openViewer, run, spaceId]);
+  }, [entries, openViewer, openLibraryView, run, spaceId]);
 
   /* Drawn once per list: while the old order waits for a new one, the sort, the loading state and the
      closing menu each re-render this page, and with 2,000 items each redraw was a long frame. */
@@ -247,7 +253,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
       onStar={() => run(async () => {
         if (profileId) await starLibraryFile({ profileId, path: entry.path, starred: !entry.starred });
       })}
-      onRemove={entry.kind === "added" ? () => remove(entry) : undefined} />
+      onRemove={entry.kind === "added" || entry.kind === "view" ? () => remove(entry) : undefined} />
   )])), [entries, view, spaces, teammatesBySession, preview, remove, run, profileId, starLibraryFile]);
 
   const active = libraryFilterKey(filter);
@@ -294,7 +300,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
   const lede = search.trim() ? `${total} ${total === 1 ? "file matches" : "files match"} your search.` : {
     recents: `Everything made or added in your ${spaceCount}${sort === "modified" ? ", newest first" : ""}.`,
     sessions: `What your sessions made, across your ${spaceCount}.`,
-    you: "Files you dropped in, attached or added yourself.",
+    you: "Files you dropped in, attached or added yourself, and views you saved.",
     starred: "The files you starred, in every space.",
     kind: `${total} ${title === "PDFs" ? title : title.toLowerCase()} across your ${spaceCount}${sort === "modified" ? ", newest first" : ""}.`,
     space: `Everything in ${title}${sort === "modified" ? ", newest first" : ""}.`,

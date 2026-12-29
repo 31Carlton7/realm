@@ -8,7 +8,7 @@ import { AppView } from "./AppView";
 type Tab = { kind: "asking" } | { kind: "agent"; view: AgentViewKept } | { kind: "mcp" };
 
 /** A view as a tab of its session's side pane: an MCP server's, the same view as under the tool call
- *  given the whole pane, or one the agent wrote, read from what Realm kept of it. Both are "app-view"
+ *  given the whole pane, or one the agent wrote, read from what Realm kept of it or saved to the Library. Both are "app-view"
  *  items; the refId of an agent view's tab is its kept row's ref, so the server is asked which it is.
  *  The source comes from that row, not the message, so the tab draws after a restart, and for a reply
  *  that is not on screen. */
@@ -28,7 +28,7 @@ export function AppViewPane({ item }: PaneProps) {
       {tab.kind === "mcp" && <AppView viewId={item.refId} mode="tab" />}
       {tab.kind === "agent" && (
         <AgentView key={tab.view.ref} title={tab.view.title} source={tab.view.source} mode="tab" onFailed={noop}
-          place={{ sessionId: tab.view.sessionId, viewId: tab.view.viewId }} />
+          {...(tab.view.saved ? { saved: tab.view.ref } : { place: { sessionId: tab.view.sessionId, viewId: tab.view.viewId } })} />
       )}
     </div>
   );

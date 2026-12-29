@@ -3,11 +3,12 @@ import { constants, existsSync, type Stats } from "node:fs";
 import { link, lstat, mkdir, open, readdir, rename, rm, rmdir, unlink, type FileHandle } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
-  extOf, LIBRARY_ADD_MAX, LibraryAddSchema, LibraryRemoveSchema, LibraryRestoreSchema, MAX_ATTACHMENT_BYTES, newId,
+  extOf, LIBRARY_ADD_MAX, LibraryAddSchema, libraryViewIdOf, LibraryRemoveSchema, LibraryRestoreSchema, MAX_ATTACHMENT_BYTES, newId,
   type LibraryAddInput, type LibraryAddResult, type LibraryEntry, type LibraryRemoveInput, type LibraryRemoveResult,
   type LibraryRestoreInput, type LibraryRestoreResult,
 } from "@realm/contracts";
 import type { Db } from "../db/database";
+import type { LibraryViewRow, LibraryViewsStore } from "./library-views";
 import { NotFoundError, RpcError, now } from "./rows";
 
 /** Where a profile's added files are kept: in the Realm home, under the profile's id — which, unlike
@@ -88,6 +89,8 @@ type Removal = {
   profileId: string;
   files: { row: FileRow; held: string | null }[];
   listings: ListingRow[];
+  /** Saved views the removal took, whole, state included. */
+  views: LibraryViewRow[];
   timer: ReturnType<typeof setTimeout>;
 };
 
@@ -135,7 +138,7 @@ export class LibraryFilesStore {
   private last: Promise<unknown> = Promise.resolve();
   private removals = new Map<string, Removal>();
 
-  constructor(private db: Db, private home: string, private indexDetails?: (path: string) => void) {}
+  constructor(private db: Db, private home: string, private indexDetails?: (path: string) => void, private views?: LibraryViewsStore) {}
 
   add(input: LibraryAddInput): Promise<LibraryAddResult> {
     return this.serially(() => this.addNow(input));
@@ -298,7 +301,9 @@ export class LibraryFilesStore {
     const paths = [...new Set(q.paths)];
     const rows = this.db.prepare(`SELECT * FROM library_files WHERE profile_id = ? AND path IN (${paths.map(() => "?").join(", ")})
       ORDER BY ts DESC, id DESC`).all(q.profileId, ...paths) as FileRow[];
-    if (rows.length === 0) return { removed: [], messages: 0, removal: null };
+    // A saved view is named by its path too, and is a row alone: nothing on disk to set aside.
+    const viewIds = paths.flatMap((p) => libraryViewIdOf(p) ?? []);
+    if (rows.length === 0 && viewIds.length === 0) return { removed: [], messages: 0, removal: null };
 
     const dir = libraryDir(this.home, q.profileId);
     const removal = newId();
@@ -322,20 +327,23 @@ export class LibraryFilesStore {
     const copies = rows.map((r) => r.path).filter((p) => isLibraryCopy(dir, p));
     const listings = copies.length === 0 ? [] : this.db.prepare(`SELECT * FROM artifacts WHERE path IN (${copies.map(() => "?").join(", ")})`)
       .all(...copies) as ListingRow[];
+    let views: LibraryViewRow[] = [];
     this.db.exec("BEGIN");
     try {
       const dropFile = this.db.prepare("DELETE FROM library_files WHERE id = ?");
       for (const r of rows) dropFile.run(r.id);
       const dropListing = this.db.prepare("DELETE FROM artifacts WHERE id = ?");
       for (const a of listings) dropListing.run(a.id);
+      views = this.views?.take(q.profileId, viewIds) ?? [];
       this.db.exec("COMMIT");
     } catch (e) { this.db.exec("ROLLBACK"); await undoMoves(); throw e; }
+    if (rows.length === 0 && views.length === 0) return { removed: [], messages: 0, removal: null };
 
     const timer = setTimeout(() => { void this.serially(() => this.discard(removal)); }, LIBRARY_UNDO_MS);
     timer.unref?.();
-    this.removals.set(removal, { profileId: q.profileId, files, listings, timer });
+    this.removals.set(removal, { profileId: q.profileId, files, listings, views, timer });
     const messages = new Set(listings.filter((a) => a.kind === "upload").map((a) => `${a.session_id}:${a.seq}`)).size;
-    return { removed: rows.map(entryOf), messages, removal };
+    return { removed: [...rows.map(entryOf), ...views.map((v) => this.views!.entryOf(v))], messages, removal };
   }
 
   /** The folder a removal's copies wait in, made if need be — and refused unless it is a real folder
@@ -391,6 +399,11 @@ export class LibraryFilesStore {
       if (row.name !== f.row.name) result.renamed.push({ from: f.row.name, to: row.name });
       this.indexDetails?.(row.path);
       result.restored.push(entryOf(row));
+    }
+    if (r.views.length > 0) {
+      this.views?.put(r.views);
+      result.restored.push(...r.views.map((v) => this.views!.entryOf(v)));
+      r.views = [];
     }
     clearTimeout(r.timer);
     this.removals.delete(q.removal);
