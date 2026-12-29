@@ -117,8 +117,7 @@ struct AgentViewTests {
     // MARK: The bridge
 
     @Test func theBridgeReadsAHeightAndNothingMore() {
-        #expect(AgentViewBridge.read(["kind": "height", "height": 240, "loaded": true]) == .height(240, loaded: true))
-        #expect(AgentViewBridge.read(["kind": "height", "height": 240]) == .height(240, loaded: false))
+        #expect(AgentViewBridge.read(["kind": "height", "height": 240, "loaded": true]) == .height(240))
         #expect(AgentViewBridge.read(["kind": "height", "height": 100_001]) == nil)
         #expect(AgentViewBridge.read(["kind": "height", "height": -1]) == nil)
         #expect(AgentViewBridge.read(["kind": "height", "height": Double.nan]) == nil)

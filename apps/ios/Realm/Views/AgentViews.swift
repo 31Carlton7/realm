@@ -479,7 +479,7 @@ final class AgentViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     func heard(_ message: AgentViewBridge.Message) {
         guard !gone else { return }
         switch message {
-        case .height(let height, _): parent.onHeight(height)
+        case .height(let height): parent.onHeight(height)
         case .state(let state): parent.onState(state)
         }
     }
@@ -751,7 +751,7 @@ enum AgentViewBridge {
     static let stateMax = 16_384
 
     enum Message: Equatable {
-        case height(CGFloat, loaded: Bool)
+        case height(CGFloat)
         case state(JSONValue)
     }
 
@@ -762,8 +762,7 @@ enum AgentViewBridge {
             guard body.count <= 3, let number = body["height"] as? NSNumber, !isBool(number) else { return nil }
             let height = number.doubleValue
             guard height.isFinite, height >= 0, height <= heightMax else { return nil }
-            let loaded = (body["loaded"] as? NSNumber).map { isBool($0) && $0.boolValue } ?? false
-            return .height(CGFloat(height), loaded: loaded)
+            return .height(CGFloat(height))
         case "state":
             guard body.count == 2, let json = body["json"] as? String, json.utf16.count <= stateMax + 64 else { return nil }
             return state(json: json).map(Message.state)
