@@ -241,6 +241,31 @@ describe("the tooltip layer", () => {
     expect(parseFloat(tip().style.left) + 168).toBeLessThanOrEqual(window.innerWidth - 6);
   });
 
+  it("opens a control's tip on the sides it asks for, so a code block's Copy stays off the first line", () => {
+    // THE mutant: ignore data-tip-sides and the tip drops below the button, onto the code.
+    const rect = (x: number, y: number, width: number, height: number) => () => ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height, toJSON: () => ({}) }) as DOMRect;
+    setup('<button id="b" title="Copy" data-tip-sides="left above">Copy</button>');
+    $("#b").getBoundingClientRect = rect(600, 40, 60, 28);
+    tip().getBoundingClientRect = rect(0, 0, 50, 24);
+    hover($("#b"));
+    vi.advanceTimersByTime(TIP_DELAY_MS);
+    expect(tip().dataset.side).toBe("left");
+    expect(parseFloat(tip().style.left) + 50).toBeLessThanOrEqual(600);
+  });
+
+  it("shows no tooltip on a button that says Copied, and shows it again once the word is gone", () => {
+    // THE mutant: drop the data-copied check and "Copy" sits under "Copied".
+    setup('<button id="b" title="Copy" data-copied>Copied</button>');
+    hover($("#b"));
+    vi.advanceTimersByTime(TIP_DELAY_MS);
+    expect(open()).toBe(false);
+    $("#b").removeAttribute("data-copied");
+    fire($("#b"), "pointerout", { relatedTarget: null });
+    hover($("#b"));
+    vi.advanceTimersByTime(TIP_DELAY_MS);
+    expect(open()).toBe(true);
+  });
+
   it("clears the whole row a title inside it describes, never the row or the one after it", () => {
     // A tool row: 32 tall at y 100, and the long command in it, its own line 8 down the row.
     setup('<button id="row"><span id="cmd" title="cd /Users/me/work/realm || exit 1; gh issue list">cd /Users/me…</span></button><button id="next">Next</button>');
