@@ -1,9 +1,16 @@
 import { watch, type FSWatcher } from "node:fs";
+import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isTempArtifact, readIfExists } from "./files";
 
 /** Coalescing window for the burst of events a single save produces. */
 const DEBOUNCE_MS = 40;
+/** How long after a directory watch opens or closes to look again at the files still open. */
+const RESCAN_MS = 100;
+
+/** What a file's stat says about it, or null when it cannot be stat'ed. Any write changes ctime. */
+const statOf = (abs: string): Promise<string | null> =>
+  stat(abs, { bigint: true }).then((s) => `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`, () => null);
 
 /**
  * Watches the documents a pane has open and reports real content changes.
@@ -37,11 +44,15 @@ export class DocumentWatcher {
   private dirs = new Map<string, { w: FSWatcher; files: Set<string> }>();
   private known = new Map<string, string | null>();
   private timers = new Map<string, NodeJS.Timeout>();
+  /** The stat each open file had when last looked at: the look after a watch change skips files whose stat is unchanged. */
+  private stats = new Map<string, string | null>();
+  private rescanTimer: NodeJS.Timeout | undefined;
   private closed = false;
 
   constructor(
     private onChange: (abs: string, hash: string | null) => void,
     private debounceMs: number = DEBOUNCE_MS,
+    private rescanMs: number = RESCAN_MS,
   ) {}
 
   /** Idempotent. Records the file's current content so the first event compares against something. */
@@ -60,7 +71,10 @@ export class DocumentWatcher {
       entry = { w, files: new Set() };
       this.dirs.set(dir, entry);
       w.on("change", (_e, name) => { if (name) this.onDirEvent(dir, name.toString()); });
+      this.rescanSoon();
     }
+    // Stat before the content is read, so a write between the two still shows as a changed stat.
+    if (!this.stats.has(abs)) this.stats.set(abs, await statOf(abs));
     entry.files.add(abs);
     // A file this cannot read — an image past the editor's ceiling — is watched with nothing known
     // about it rather than refused: opening it is only looking at it, and `settle` already says
@@ -77,6 +91,7 @@ export class DocumentWatcher {
       if (entry.files.size === 0) this.dropDir(dir);
     }
     this.known.delete(abs);
+    this.stats.delete(abs);
     const t = this.timers.get(abs);
     if (t) { clearTimeout(t); this.timers.delete(abs); }
   }
@@ -95,7 +110,9 @@ export class DocumentWatcher {
     for (const dir of [...this.dirs.keys()]) this.dropDir(dir);
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
+    clearTimeout(this.rescanTimer);
     this.known.clear();
+    this.stats.clear();
   }
 
   private dropDir(dir: string): void {
@@ -103,12 +120,46 @@ export class DocumentWatcher {
     if (!entry) return;
     entry.w.close();
     this.dirs.delete(dir);
+    this.rescanSoon();
+  }
+
+  /**
+   * Look again at every open file shortly after a directory watch opens or closes. On macOS every
+   * `fs.watch` in the process shares one FSEvents stream, which libuv restarts when a watch is added or
+   * removed, and a write that lands within about 15 ms before the restart is never reported (on GitHub's
+   * macOS runners, 37 of 640 writes were lost when a watch opened or closed just after them, none of 320
+   * otherwise). A burst of opens and closes gets one look, after the last of them.
+   *
+   * The look is a stat, not a read: a file whose stat moved goes through the same debounce and hash
+   * comparison as an event, so Realm's own save, whose `noteWrite` follows the write, is still an echo.
+   * A change that keeps the inode, size, mtime and ctime all the same is invisible to it.
+   */
+  private rescanSoon(): void {
+    if (this.closed) return;
+    clearTimeout(this.rescanTimer);
+    this.rescanTimer = setTimeout(() => { void this.rescan(); }, this.rescanMs);
+  }
+
+  private async rescan(): Promise<void> {
+    this.rescanTimer = undefined;
+    const open = [...this.dirs.values()].flatMap((e) => [...e.files]);
+    const now = await Promise.all(open.map(statOf));
+    open.forEach((abs, i) => {
+      // `stats` loses a file on unwatch and everything on close, so this skips files closed meanwhile.
+      if (!this.stats.has(abs) || this.stats.get(abs) === now[i]) return;
+      this.stats.set(abs, now[i]);
+      this.settleSoon(abs);
+    });
   }
 
   private onDirEvent(dir: string, name: string): void {
     if (isTempArtifact(name)) return; // our own atomic-save churn
     const abs = join(dir, name);
     if (!this.dirs.get(dir)?.files.has(abs)) return; // a file in this directory nobody has open
+    this.settleSoon(abs);
+  }
+
+  private settleSoon(abs: string): void {
     const existing = this.timers.get(abs);
     if (existing) clearTimeout(existing);
     this.timers.set(abs, setTimeout(() => { void this.settle(abs); }, this.debounceMs));
