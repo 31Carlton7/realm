@@ -44,7 +44,7 @@ export class DocumentWatcher {
   private dirs = new Map<string, { w: FSWatcher; files: Set<string> }>();
   private known = new Map<string, string | null>();
   private timers = new Map<string, NodeJS.Timeout>();
-  /** The stat each open file had when last looked at: the look after a watch change skips files whose stat is unchanged. */
+  /** The stat each open file had when last looked at, so `rescan` reads only files whose stat moved. */
   private stats = new Map<string, string | null>();
   private rescanTimer: NodeJS.Timeout | undefined;
   private closed = false;
@@ -73,9 +73,9 @@ export class DocumentWatcher {
       w.on("change", (_e, name) => { if (name) this.onDirEvent(dir, name.toString()); });
       this.rescanSoon();
     }
+    entry.files.add(abs);
     // Stat before the content is read, so a write between the two still shows as a changed stat.
     if (!this.stats.has(abs)) this.stats.set(abs, await statOf(abs));
-    entry.files.add(abs);
     // A file this cannot read — an image past the editor's ceiling — is watched with nothing known
     // about it rather than refused: opening it is only looking at it, and `settle` already says
     // nothing about a file it cannot read.
@@ -143,13 +143,13 @@ export class DocumentWatcher {
   private async rescan(): Promise<void> {
     this.rescanTimer = undefined;
     const open = [...this.dirs.values()].flatMap((e) => [...e.files]);
-    const now = await Promise.all(open.map(statOf));
-    open.forEach((abs, i) => {
+    const now = await Promise.all(open.map(async (abs) => [abs, await statOf(abs)] as const));
+    for (const [abs, seen] of now) {
       // `stats` loses a file on unwatch and everything on close, so this skips files closed meanwhile.
-      if (!this.stats.has(abs) || this.stats.get(abs) === now[i]) return;
-      this.stats.set(abs, now[i]);
+      if (!this.stats.has(abs) || this.stats.get(abs) === seen) continue;
+      this.stats.set(abs, seen);
       this.settleSoon(abs);
-    });
+    }
   }
 
   private onDirEvent(dir: string, name: string): void {
