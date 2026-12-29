@@ -16,10 +16,17 @@ struct AgentViewTests {
     static func blocks(_ markdown: String) -> [MarkdownBlock] { MarkdownBlocks.parse(markdown) }
 
     static func views(_ markdown: String) -> [AgentViewBlock] {
-        blocks(markdown).compactMap { block -> AgentViewBlock? in
-            if case .agentView(let view) = block { return view }
-            return nil
+        func found(_ blocks: [MarkdownBlock]) -> [AgentViewBlock] {
+            blocks.flatMap { block -> [AgentViewBlock] in
+                switch block {
+                case .agentView(let view): [view]
+                case .quote(let inner): found(inner)
+                case .list(let list): list.items.flatMap { found($0.blocks) }
+                default: []
+                }
+            }
         }
+        return found(blocks(markdown))
     }
 
     // MARK: The fence
@@ -48,7 +55,7 @@ struct AgentViewTests {
           ```
         """
         let found = Self.views(markdown)
-        #expect(found.map(\.title) == ["Trip budget", "Untitled view"], "\(Self.blocks(markdown))")
+        #expect(found.map(\.title) == ["Trip budget", "Untitled view"])
         #expect(found.map(\.index) == [0, 1], "counted in the order written, nested ones too")
         #expect(found.first?.source == "<p>one</p>", "the body without the fence's own newline")
     }
@@ -194,6 +201,48 @@ struct AgentViewTests {
             "return JSON.stringify({ door: typeof (window.webkit && webkit.messageHandlers && webkit.messageHandlers.realmView), flush: typeof realmViewFlush })",
             arguments: [:], contentWorld: AgentViewPolicy.bridgeWorld)
         return "page \(String(describing: page)) bridge \(String(describing: bridge)) url \(String(describing: web.url)) loading \(web.isLoading)"
+    }
+
+    final class Plain: NSObject, WKNavigationDelegate {
+        var events: [String] = []
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            events.append("decide \(action.request.url?.absoluteString ?? "-") main \(action.targetFrame?.isMainFrame == true)")
+            decisionHandler(.allow)
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { events.append("finish") }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { events.append("fail \(error)") }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { events.append("failProvisional \(error)") }
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { events.append("commit") }
+    }
+
+    /// Which part of the policy holds a page back, when one never loads: each variant alone.
+    @Test(.timeLimit(.minutes(1)))
+    func whichPartHoldsTheLoad() async throws {
+        let rules = try #require(await AgentViewPolicy.rules())
+        let theme = AgentViewThemes.theme(.light)
+        let page = Demo.agentViewPage("<p>hi</p>", theme: theme)
+        var said: [String] = []
+        for variant in ["full", "noRules", "noHeader", "noScripts"] {
+            let view = AgentWebView(page: page, rules: rules, full: false, theme: theme, scrolls: false, onHeight: { _ in }, onState: { _ in }, onLeft: {}, onStopped: {})
+            let coordinator = AgentViewCoordinator(view)
+            let address = AgentViewPolicy.address()
+            coordinator.address = address
+            let configuration = AgentViewPolicy.configuration(rules: rules, served: AgentViewServer(address: address, html: AgentViewPolicy.document(html: page.html, csp: page.csp)!,
+                                                                                                   csp: variant == "noHeader" ? "default-src 'none'" : page.csp),
+                                                              bridge: AgentViewBridgeHandler(coordinator))
+            if variant == "noRules" { configuration.userContentController.removeAllContentRuleLists() }
+            if variant == "noScripts" { configuration.userContentController.removeAllUserScripts() }
+            let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 240), configuration: configuration)
+            let plain = Plain()
+            web.navigationDelegate = plain
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.insertSubview(web, at: 0)
+            web.load(URLRequest(url: address))
+            _ = await Self.until(4) { !web.isLoading }
+            let seen = await Self.seen(web)
+            said.append("\(variant): \(plain.events) \(seen)")
+            web.removeFromSuperview()
+        }
+        Issue.record(Comment(rawValue: said.joined(separator: "\n")))
     }
 
     @Test(.timeLimit(.minutes(1)))
