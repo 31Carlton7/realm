@@ -266,7 +266,6 @@ struct NewSessionSheet: View {
         ToolbarItem(placement: .cancellationAction) {
             Button("Cancel", hugeicon: "close") { dismiss() }
         }
-        .sharedBackgroundVisibility(.hidden)
     }
 
     private func spacePicker(_ spaces: [Space], space: Space?) -> some View {

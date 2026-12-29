@@ -105,7 +105,6 @@ struct ScreensSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 let panes = model.sessionPanes[sessionId]
                 let others = (panes?.browsers.isEmpty ?? true) && (panes?.terminals.isEmpty ?? true) ? nil : panes
                 if screens.count > 1 || others != nil, let screen {
@@ -140,7 +139,6 @@ struct ScreensSheet: View {
                         .accessibilityLabel("Screen, \(screen.name)")
                         .accessibilityIdentifier("screen-picker")
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
             }
         }

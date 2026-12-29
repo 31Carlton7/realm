@@ -103,7 +103,7 @@ struct SpaceView: View {
                 }
             }
         }
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .searchFieldOver {
             GlassSearchBar(prompt: "Search \(space?.name ?? "this space")", query: $query) {
                 SearchFilterButton(active: filter.active) {
                     SessionFilterOptions(filter: $filter, rows: rows)

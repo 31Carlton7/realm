@@ -275,7 +275,6 @@ struct TaskSheet: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel", hugeicon: "close") { dismiss() }
                     }
-                    .sharedBackgroundVisibility(.hidden)
                     ToolbarItem(placement: .topBarTrailing) {
                         if saving {
                             ProgressView()
@@ -287,7 +286,6 @@ struct TaskSheet: View {
                                 .accessibilityIdentifier("task-save")
                         }
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
         }
         .presentationDetents([.medium, .large], selection: $detent)

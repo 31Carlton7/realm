@@ -44,7 +44,7 @@ describe("thumb reach on a tall phone", () => {
 
   it("keeps search above the best result and gives Filter and Sort separate actions", () => {
     const home = body(read("HomeView.swift"), "struct HomeView: View");
-    expect(home).toMatch(/\.safeAreaBar\(edge: \.top[\s\S]*?sessionSearch/);
+    expect(home).toMatch(/\.searchFieldOver\(searching\) \{\s*sessionSearch/);
     expect(home).toMatch(/GlassSearchBar[\s\S]*?SearchFilterButton[\s\S]*?SearchSortButton/);
     expect(body(read("SearchViews.swift"), "struct SearchHitsSection: View")).toContain("ForEach(found.hits)");
     const chrome = read("GlassSearchBar.swift");

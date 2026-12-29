@@ -199,7 +199,7 @@ private struct AskField: View {
             .accessibilityHint("Starts a new chat")
             .accessibilityIdentifier("ask")
             Button(action: talk) {
-                Hugeicon("mic", size: 24)
+                Hugeicon("mic", .body)
                     .foregroundStyle(Theme.secondary)
                     .frame(width: 44, height: 48)
                     .contentShape(Rectangle())

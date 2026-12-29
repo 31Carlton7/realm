@@ -44,7 +44,7 @@ struct RootView: View {
                             case .memoryFile(let ref): MemoryFileView(memory: ref)
                             }
                         }
-                        .backOnGround()
+                        .glassBack()
                         .toolbar(.visible, for: .navigationBar)
                     }
                 }

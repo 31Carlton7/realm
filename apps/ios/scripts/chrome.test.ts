@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/** Settings, Home navigation and search controls use native glass. Reading surfaces keep their own ground. */
+/** Bar buttons, the back button, Home navigation and search controls use native glass. Reading surfaces keep their own ground. */
 const views = new URL("../Realm/", import.meta.url);
 const sources = readdirSync(views, { recursive: true, encoding: "utf8" })
   .filter((path) => path.endsWith(".swift"))
@@ -21,6 +21,16 @@ describe("the iPhone's chrome", () => {
     ]);
   });
 
+  it("floats every search field over its list, so the rows pass under its glass", () => {
+    // In a bar above the list, the scroll edge's blur filled the field's band and the glass had nothing
+    // behind it to bend.
+    const fields = sources.filter(({ path, text }) => path !== "Views/GlassSearchBar.swift" && text.includes("GlassSearchBar("));
+    expect(fields.length).toBeGreaterThan(0);
+    expect(fields.filter(({ text }) => /\.safeAreaBar\(edge: \.top[^{]*\{\s*(if [^{]*\{\s*)?GlassSearchBar\(/.test(text))
+      .map(({ path }) => path)).toEqual([]);
+    expect(fields.filter(({ text }) => !text.includes(".searchFieldOver")).map(({ path }) => path)).toEqual([]);
+  });
+
   it("uses the system popover for filters and Realm sheets for decisions", () => {
     // iOS 26 draws a dialog, an alert and a popover as a glass slab: a light grey one on the dark face.
     // A question goes on `ConfirmSheet` or `ChoiceSheet`, a name to change on `RenameSheet`.
@@ -31,14 +41,12 @@ describe("the iPhone's chrome", () => {
     expect(filter).not.toMatch(/\.(confirmationDialog|alert|actionSheet)\(/);
   });
 
-  it("hides glass under toolbars outside Settings and Today", () => {
-    const counts = sources.map(({ path, text: source }) => {
-      const text = ["Views/SettingsView.swift", "Views/MainTabs.swift"].includes(path) ? source.replace(/\.sharedBackgroundVisibility\(\.visible\)/, ".sharedBackgroundVisibility(.hidden)") : source;
-      const items = [...text.matchAll(/^\s*ToolbarItem(?:Group)?\((.*)$/gm)].filter((m) => !/\.(principal|largeSubtitle)\b/.test(m[1]!)).length;
-      const hidden = text.match(/\.sharedBackgroundVisibility\(\.hidden\)/g)?.length ?? 0;
-      return { path, items, hidden };
-    });
-    expect(counts.filter(({ items, hidden }) => items !== hidden)).toEqual([]);
+  it("keeps the system's glass under every bar button, as under the back button", () => {
+    // The owner, 12-29: a Liquid Glass back button, and the bar's other buttons to match it. Only words
+    // that are not a press (a diff's line counts) stand on the bar without it.
+    const hidden = sources.flatMap(({ path, text }) => [...text.matchAll(/^(.*\n){0,6}.*\.sharedBackgroundVisibility\(\.hidden\)/gm)]
+      .filter((m) => !m[0].includes("LineCounts(")).map(() => path));
+    expect(hidden).toEqual([]);
   });
 
   it("softens the edges of every list a bar sits over", () => {
@@ -47,11 +55,33 @@ describe("the iPhone's chrome", () => {
       .map(({ path }) => path)).toEqual([]);
   });
 
-  it("leads a pushed screen with its back chevron alone, never a breadcrumb beside it", () => {
+  it("blurs what scrolls under the top bar and paints no ground behind it", () => {
+    // The owner, 12-29: the bar had "the background around it, not the blur we were aiming for before".
+    const surfaces = sources.find(({ path }) => path === "Theme/Surfaces.swift")!.text;
+    const soft = surfaces.match(/private struct SoftEdges: ViewModifier \{[\s\S]*?\n}\n/)![0];
+    expect(soft).toContain(".scrollEdgeEffectStyle(.soft, for: edges)");
+    expect(soft).not.toContain("edge: .top");
+    expect(sources.filter(({ text }) => /EdgeFade\(edge: \.top/.test(text)).map(({ path }) => path)).toEqual([]);
+    expect(sources.filter(({ text }) => /\.toolbarBackground\(/.test(text)).map(({ path }) => path)).toEqual([]);
+  });
+
+  it("leads a pushed screen with the system's glass back button, never a breadcrumb beside it", () => {
     const root = sources.find(({ path }) => path === "Views/RootView.swift")!.text;
     const routes = root.slice(root.indexOf(".navigationDestination(for: Route.self)"));
-    expect(routes).toContain(".backOnGround()");
+    expect(routes).toContain(".glassBack()");
     expect(routes).not.toMatch(/placement: \.(topBarLeading|navigation)\b/);
+    // The minimal display mode keeps the parent's name off the button; a hidden back button would take
+    // the glass, the edge swipe and the long-press list of screens with it. The editor role would too, but
+    // it moves the title off the centre.
+    const surfaces = sources.find(({ path }) => path === "Theme/Surfaces.swift")!.text;
+    expect(surfaces).toMatch(/func glassBack\(\) -> some View \{\s*background\(MinimalBack\(\)/);
+    expect(surfaces).toContain("navigationItem.backButtonDisplayMode = .minimal");
+    expect(sources.filter(({ text }) => /toolbarRole\(\.editor\)/.test(text)).map(({ path }) => path)).toEqual([]);
+    expect(sources.filter(({ text }) => /navigationBarBackButtonHidden/.test(text)).map(({ path }) => path)).toEqual([]);
+    // Every stack that pushes a screen gives it the same button.
+    const pushes = sources.flatMap(({ path, text }) => [...text.matchAll(/^([ \t]*)\.navigationDestination\(for: \w+\.self\) \{[\s\S]*?\n\1\}/gm)]
+      .filter((m) => !m[0].includes(".glassBack()")).map((m) => `${path}: ${m[0].trim().split("\n")[0]}`));
+    expect(pushes).toEqual([]);
   });
 
   it("fades a session's foot from its card, not from over the chips", () => {

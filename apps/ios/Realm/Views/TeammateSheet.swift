@@ -98,7 +98,6 @@ struct TeammateSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
                     if saving {
                         ProgressView()
@@ -109,7 +108,6 @@ struct TeammateSheet: View {
                             .accessibilityIdentifier("teammate-save")
                     }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .onAppear {
@@ -184,7 +182,6 @@ struct NewTeammateSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
                     if creating {
                         ProgressView()
@@ -195,7 +192,6 @@ struct NewTeammateSheet: View {
                             .accessibilityIdentifier("teammate-create")
                     }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .interactiveDismissDisabled(creating || !draft.name.isEmpty)
