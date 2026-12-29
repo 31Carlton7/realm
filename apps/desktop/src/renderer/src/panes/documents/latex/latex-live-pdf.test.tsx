@@ -120,7 +120,7 @@ describe("the live PDF", () => {
     expect(head()).toHaveTextContent("Saved · Updating the PDF…");
     expect(screen.getByTestId("pdf")).toBe(pdf);
     await latex.asked[1]!.answer(failed);
-    expect(await screen.findByRole("alert")).toHaveTextContent("main.tex, line 3: A bracket or delimiter is missing or does not match.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Line 3: A bracket or delimiter is missing or does not match.");
     expect(head()).toHaveTextContent("Showing the last good PDF");
     expect(head()).not.toHaveTextContent("Saved");
     // The PDF does not give way to the source: both sides stay, and it is the same viewer.
