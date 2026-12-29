@@ -253,8 +253,8 @@ function SetupCard({ runner }: { runner: Runner }) {
 
 type CellEditor = {
   /** The cell whose code editor is open, one at a time, as in Jupyter's edit mode. */
-  editing: { id: string; at: { x: number; y: number } | "end" } | null;
-  edit(id: string, at: { x: number; y: number } | "end"): void;
+  editing: { id: string; at: number | "end" } | null;
+  edit(id: string, at: number | "end"): void;
   stop(): void;
   setSource(id: string, source: string): void;
   /** The extension the cells' language is highlighted by. */
@@ -275,7 +275,7 @@ function useCellEditor(text: string, onChange: ((text: string) => void) | undefi
   const ext = (language && LANGUAGE_EXT[language.toLowerCase()]) ?? "txt";
   return useMemo(() => (onChange ? {
     editing, setSource, ext,
-    edit: (id: string, at: { x: number; y: number } | "end") => setEditing({ id, at }),
+    edit: (id: string, at: number | "end") => setEditing({ id, at }),
     stop: () => setEditing(null),
   } : null), [onChange, editing, setSource, ext]);
 }
@@ -505,7 +505,7 @@ function CodeBody({ cell, index, live, language, near }: {
 function Source({ code, language, near, onEdit }: {
   code: string; language: string | null; near: boolean;
   /** A click in the code opens its editor there; a drag that selects some of it does not. */
-  onEdit?: (at: { x: number; y: number }) => void;
+  onEdit?: (at: number | "end") => void;
 }) {
   const libs = useRichLibs();
   const html = useMemo(() => (near ? highlightToHtml(code, language) : null), [near, code, language, libs]);
@@ -526,7 +526,7 @@ function Source({ code, language, near, onEdit }: {
             <Icon name="copy" size={14} className="copy-icon" /><Icon name="check" size={14} className="copied-icon" />
           </button>
         </div>
-        <pre onClick={onEdit ? (e: MouseEvent) => { if (window.getSelection()?.isCollapsed !== false) onEdit({ x: e.clientX, y: e.clientY }); } : undefined}
+        <pre onClick={onEdit ? (e: MouseEvent) => { if (window.getSelection()?.isCollapsed !== false) onEdit(offsetAt(e.currentTarget, e.clientX, e.clientY)); } : undefined}
           data-editable={onEdit ? true : undefined}>{html === null
           ? <code className="hljs">{code}</code>
           : <code className={language ? `hljs language-${language.toLowerCase().replace(/[^\w+-]/g, "")}` : "hljs"} dangerouslySetInnerHTML={{ __html: html }} />}
@@ -536,10 +536,21 @@ function Source({ code, language, near, onEdit }: {
   );
 }
 
+/** How far into the code a click fell, as the character the caret goes before: read off the code as
+ *  drawn, which is already laid out, where the editor that replaces it is not. */
+function offsetAt(pre: Element, x: number, y: number): number | "end" {
+  const at = document.caretPositionFromPoint?.(x, y);
+  if (!at || !pre.contains(at.offsetNode)) return "end";
+  const before = document.createRange();
+  before.setStart(pre, 0);
+  before.setEnd(at.offsetNode, at.offset);
+  return before.toString().length;
+}
+
 /** A cell's source in the documents pane's code editor, in the same fenced panel: no line numbers, the
  *  notebook's language, the caret where the click was. Until the editor has loaded, the code as read. */
 function SourceEditor({ code, language, near, editor, id, index, at }: {
-  code: string; language: string | null; near: boolean; editor: CellEditor; id: string; index: number; at: { x: number; y: number } | "end";
+  code: string; language: string | null; near: boolean; editor: CellEditor; id: string; index: number; at: number | "end";
 }) {
   return (
     <Suspense fallback={<Source code={code} language={language} near={near} />}>

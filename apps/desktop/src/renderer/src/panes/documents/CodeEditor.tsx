@@ -75,8 +75,8 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
   lineNumbers?: boolean;
   /** The editing surface's accessible name, where the path's file name is not it. */
   label?: string;
-  /** Takes the focus once built, with the caret at the point clicked, or at the end. */
-  focusAt?: { x: number; y: number } | "end" | null;
+  /** Takes the focus once built, with the caret before this character, or at the end. */
+  focusAt?: number | "end" | null;
 }) {
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
@@ -182,11 +182,9 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
     });
     view.current = v;
     const focus = focusAtBuild.current;
-    if (focus === "end") v.dispatch({ selection: { anchor: v.state.doc.length } });
-    if (focus) {
+    if (focus !== null) {
+      v.dispatch({ selection: { anchor: focus === "end" ? end : Math.min(focus, end) } });
       v.focus();
-      // The click's place is only known once CodeMirror has laid out its lines.
-      if (focus !== "end") v.requestMeasure({ read: () => v.posAtCoords(focus), write: (pos) => { if (pos !== null) v.dispatch({ selection: { anchor: pos } }); } });
     }
     /* CodeMirror lays out its own lines, so it says where its caret is rather than being mirrored, and
        its own primary cursor steps aside while the app's is drawn there (`.cm-editor[data-rl-caret]`). */

@@ -512,6 +512,26 @@ describe("a notebook", () => {
       expect(store.getState().notebookRuns[ABS]!.cells["cell-1"]!.state).toBe("running");
     });
 
+    it("opens a cell's editor with the caret before the character clicked, before the editor has laid out a line", async () => {
+      // THE MUTANT: the click's place left for CodeMirror to find after it measures, so the caret starts at 0.
+      const { ui } = renderPane({ "churn.ipynb": saved }, ["churn.ipynb"], "churn.ipynb");
+      await waitFor(() => expect(ui.container.querySelector(".nb-page")).not.toBeNull());
+      const pre = ui.container.querySelector<HTMLElement>('.nb-cell[data-cell="cell-1"] .nb-source pre')!;
+      const text = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT).nextNode()!;
+      document.caretPositionFromPoint = () => ({ offsetNode: text, offset: 3 }) as CaretPosition;
+      try {
+        fireEvent.click(pre, { clientX: 40, clientY: 12 });
+      } finally {
+        delete (document as Partial<Document>).caretPositionFromPoint;
+      }
+      const content = await waitFor(() => {
+        const el = ui.container.querySelector<HTMLElement>(".nb-source[data-editing] .cm-content");
+        if (!el) throw new Error("no cell editor yet");
+        return el;
+      });
+      expect(EditorView.findFromDOM(content)!.state.selection.main.head).toBe(3);
+    });
+
     it("edits a code cell's source where it is read, and writes that cell's source alone", async () => {
       // THE MUTANT: the pane not handing the page its onChange, and a click in the code does nothing.
       const { api, ui } = renderPane({ "churn.ipynb": saved }, ["churn.ipynb"], "churn.ipynb");
