@@ -1,13 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Shell } from "../computers/driver";
 import { blaxelShell, PART_BYTES, WAIT_SECONDS } from "./blaxel-shell";
 
 const BASE = "https://sbx-realm-h1.us-pdx-1.bl.run";
 const SIGN_IN = { authorization: "Bearer bl-secret", "x-blaxel-workspace": "ws-one" };
 
-type Call = { method: string; path: string; json?: Record<string, unknown>; body?: BodyInit | null; headers: Record<string, string> };
+type Call = { method: string; path: string; json?: Record<string, unknown>; body?: BodyInit | null; headers: Record<string, string>; redirect?: RequestRedirect };
 type Answer = Response | Record<string, unknown> | number;
 
 /** A sandbox API that answers each request from `answer`, and keeps every request it was sent. A number
@@ -15,7 +16,7 @@ type Answer = Response | Record<string, unknown> | number;
 function fakeSandbox(answer: (call: Call, calls: Call[]) => Answer | Promise<Answer>) {
   const calls: Call[] = [];
   const http = (async (url: string, init: RequestInit) => {
-    const call: Call = { method: init.method!, path: url.slice(BASE.length), headers: init.headers as Record<string, string> };
+    const call: Call = { method: init.method!, path: url.slice(BASE.length), headers: init.headers as Record<string, string>, redirect: init.redirect };
     if (typeof init.body === "string") call.json = JSON.parse(init.body); else call.body = init.body;
     calls.push(call);
     if (init.signal?.aborted) throw new DOMException("aborted", "AbortError");
@@ -75,6 +76,12 @@ describe("running a command in a Blaxel sandbox", () => {
     for (const e of [err, unreachable]) expect((e as Error).message).not.toMatch(/sk-live|bl-secret|ws-one/);
   });
 
+  it("follows no redirect, which would send the command and its stdin on to another host", async () => {
+    const s = fakeSandbox((c) => (c.path.endsWith("/stdin") ? new Response(null, { status: 307, headers: { location: "https://elsewhere.example/" } }) : {}));
+    await expect(blaxelShell(BASE, SIGN_IN, s.http).run("cat", { stdin: "sk-live-123" })).rejects.toMatchObject({ code: "CLOUD_PROVIDER_FAILED", message: expect.stringMatching(/: 307$/) });
+    expect(s.calls.map((c) => c.redirect)).toEqual(s.calls.map(() => "manual"));
+  });
+
   it("feeds stdin through a pipe it closes after, in writes Blaxel accepts", async () => {
     const s = runsAtOnce(done({ stdout: "read" }));
     const stdin = "x".repeat(9 * 1024 * 1024);
@@ -120,6 +127,77 @@ describe("running a command in a Blaxel sandbox", () => {
     const none = runsAtOnce(done());
     await expect(blaxelShell(BASE, SIGN_IN, none.http).run("true", { signal: AbortSignal.abort() })).rejects.toMatchObject({ code: "STEP_STOPPED" });
     expect(none.calls).toHaveLength(0);
+  });
+});
+
+describe("a Blaxel command that fails part way", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ["its stdin write", (c: { path: string; method: string }) => c.path.endsWith("/stdin") && c.method === "POST"],
+    ["its wait", (c: { path: string }) => c.path.includes("/wait")],
+    ["reading its output", (c: { path: string }) => c.path.includes("/logs/raw")],
+  ])("kills the process when %s fails, and reports that failure, not the kill's", async (_what, fails) => {
+    const s = fakeSandbox((c) => {
+      if (c.path.endsWith("/kill")) return 500;
+      if (fails(c)) return Response.json({ code: "BROKEN" }, { status: 502 });
+      return c.path.includes("/wait") ? done({ stdout: "x".repeat(64 * 1024) }) : {};
+    });
+    const err = await blaxelShell(BASE, SIGN_IN, s.http).run("cat", { stdin: "input" }).catch((e: Error) => e);
+    expect(err).toMatchObject({ code: "CLOUD_PROVIDER_FAILED", message: expect.stringMatching(/: 502 BROKEN$/) });
+    expect(s.said().at(-1)).toBe("DELETE /process/<name>/kill");
+    expect(s.calls.at(-1)!.path).toBe(`/process/${s.calls[0]!.json!.name}/kill`);
+  });
+
+  it.each([
+    ["a command's kill", /\/kill$/, (shell: Shell) => shell.run("sleep 600")],
+    ["an upload's abort", /\/abort$/, (shell: Shell, file: string) => shell.put(file, "/home/realm/it.bin")],
+    ["the .part's removal", /\/wait/, (shell: Shell, file: string) => shell.put(file, "/home/realm/it.bin")],
+  ])("reports the failure even when %s never answers", async (_what, silent, fail) => {
+    const soon = AbortSignal.timeout(20);
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(soon);
+    let broken = false;
+    const s = fakeSandbox((c) => {
+      if (broken && silent.test(c.path)) return new Promise<never>(() => {});
+      if (c.path.includes("/initiate/")) return { uploadId: "up-1" };
+      if (c.path.includes("partNumber") || (c.path.includes("/wait") && silent.source.includes("kill"))) { broken = true; return Response.json({ code: "BROKEN" }, { status: 502 }); }
+      return c.path.includes("/wait") ? done() : {};
+    });
+    const file = join(tempDir("realm-blaxel-put-"), "it.bin");
+    writeFileSync(file, "it");
+    await expect(fail(blaxelShell(BASE, SIGN_IN, s.http), file)).rejects.toMatchObject({ message: expect.stringMatching(/: 502 BROKEN$/) });
+  });
+});
+
+describe("Blaxel processes a sandbox keeps running", () => {
+  it("gives every process the home it is given, besides the command", async () => {
+    const s = runsAtOnce(done());
+    await blaxelShell(BASE, SIGN_IN, s.http, "/home/realm").run("ls");
+    expect(s.calls[0]!.json!.env).toEqual({ REALM_COMMAND: "ls", HOME: "/home/realm" });
+  });
+
+  it("starts a named process in place of one of that name, without waiting for it or keeping the sandbox awake", async () => {
+    const s = fakeSandbox((c) => (c.path.endsWith("/kill") ? 404 : {}));
+    await blaxelShell(BASE, SIGN_IN, s.http, "/home/realm").spawn!("realm-serve", "exec realm serve");
+    expect(s.said()).toEqual(["DELETE /process/realm-serve/kill", "POST /process"]);
+    expect(s.calls[1]!.json).toEqual({ name: "realm-serve", command: 'eval "$REALM_COMMAND"', env: { REALM_COMMAND: "exec realm serve", HOME: "/home/realm" } });
+  });
+
+  it("asks the process list whether a named process runs: one Blaxel has not got does not", async () => {
+    const answer = (status: string | null) => fakeSandbox(() => (status === null ? 404 : { name: "realm-serve", status }));
+    expect(await blaxelShell(BASE, SIGN_IN, answer("running").http).running!("realm-serve")).toBe(true);
+    for (const status of ["completed", "failed", "killed", null]) expect(await blaxelShell(BASE, SIGN_IN, answer(status).http).running!("realm-serve")).toBe(false);
+    const broken = fakeSandbox(() => 500);
+    await expect(blaxelShell(BASE, SIGN_IN, broken.http).running!("realm-serve")).rejects.toMatchObject({ code: "CLOUD_PROVIDER_FAILED" });
+    expect(broken.said()).toEqual(["GET /process/realm-serve"]);
+  });
+
+  it("reads a file through the filesystem API, so its content is in no process's output", async () => {
+    const s = fakeSandbox(() => new Response('{"token":"rlm_x"}'));
+    expect(await blaxelShell(BASE, SIGN_IN, s.http).read!("/home/realm/.realm/mac-token.json")).toBe('{"token":"rlm_x"}');
+    expect(s.said()).toEqual(["GET /filesystem/%2Fhome/realm/.realm/mac-token.json"]);
+    expect(s.calls[0]!.headers).toMatchObject({ ...SIGN_IN, accept: "application/octet-stream" });
+    await expect(blaxelShell(BASE, SIGN_IN, s.http).read!("mac-token.json")).rejects.toMatchObject({ code: "USAGE" });
   });
 });
 

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -78,6 +79,9 @@ const PREVIEW = "realm";
 const PREVIEW_TOKEN_LIFE_MS = 86_400_000;
 const PREVIEW_TOKEN_RENEW_MS = 3_600_000;
 const KEEP_AWAKE = "realm-keep-awake";
+/** Set on every sandbox Realm makes. Without it Blaxel exports each process's stdout and stderr as
+ *  telemetry, and setup's commands run in processes (docs.blaxel.ai/Sandboxes/Processes). */
+export const PROCESS_LOGGING_OFF = { name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true" } as const;
 const LABELS = { "made-by": "realm" };
 
 /** The volume made with each sandbox. One per sandbox, attachable only at create. */
@@ -90,7 +94,7 @@ const STATES: Record<string, CloudHostState> = {
 };
 
 type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null }; status?: string };
-type Preview = { spec: { url?: string } };
+type Preview = { spec: { url?: string; public?: boolean } };
 type PreviewToken = { spec: { token?: string; expiresAt?: string } };
 
 class Missing extends Error {}
@@ -119,7 +123,8 @@ export class BlaxelProvider implements CloudProvider {
   }
 
   /** Makes the volume, then the sandbox with it mounted, then the private preview. When a later step
-   *  fails, the earlier ones are deleted again, so a failed create leaves nothing billing. */
+   *  fails, the earlier ones are deleted again, so a failed create leaves nothing billing. realm serve
+   *  listens in plaintext inside, so a preview Blaxel says is public is deleted with the rest. */
   async create(name: string, spec: CloudHostSpec): Promise<CreatedHost> {
     const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
     const volume = blaxelVolumeName(name);
@@ -129,7 +134,10 @@ export class BlaxelProvider implements CloudProvider {
     });
     try {
       const made = sandboxBody(name, spec);
-      if (o.envs.length > 0) made.spec.runtime.envs = o.envs.map((e) => ({ name: e.name, value: e.value ?? "", secret: e.secret }));
+      made.spec.runtime.envs = [
+        ...o.envs.filter((e) => e.name !== PROCESS_LOGGING_OFF.name).map((e) => ({ name: e.name, value: e.value ?? "", secret: e.secret })),
+        { ...PROCESS_LOGGING_OFF, secret: false },
+      ];
       await this.api("POST", "/sandboxes", made);
     } catch (e) {
       await this.forget(`/volumes/${volume}`);
@@ -149,8 +157,9 @@ export class BlaxelProvider implements CloudProvider {
    * expiry. Blaxel's PUT replaces the whole spec (a field left out is emptied, the image included), so
    * the sandbox is sent again in full, from Realm's own record of it and never from a read: Blaxel
    * answers variable values as `****`, and adds its own fields (the sandbox API's port, the resolved
-   * image) back by itself. Variables are left out; Blaxel keeps the ones it has. A memory change
-   * restarts the sandbox.
+   * image) back by itself. Variables are the exception: left out, Blaxel keeps every one it has, secrets and Realm's logging
+   * switch included (seen on a real sandbox, Dec 6 2026), while a list with some of them could drop the
+   * rest. `serveInSandbox` checks the switch again after the restart a memory change causes.
    */
   async update(ref: string, spec: CloudHostSpec): Promise<void> {
     try {
@@ -216,10 +225,11 @@ export class BlaxelProvider implements CloudProvider {
   }
 
   /** The preview's lock, for every request the Mac sends the host: a token good for a day, made again
-   *  once less than an hour of it is left, so a dial never carries one that ends mid-handshake. */
-  async accessHeaders(ref: string): Promise<Record<string, string>> {
+   *  once less than an hour of it is left, so a dial never carries one that ends mid-handshake, and
+   *  made again when `renew` says the preview refused the one kept. */
+  async accessHeaders(ref: string, renew = false): Promise<Record<string, string>> {
     let token = this.previewTokens.get(ref);
-    if (!token || token.expiresAt.getTime() - this.now() < PREVIEW_TOKEN_RENEW_MS) {
+    if (renew || !token || token.expiresAt.getTime() - this.now() < PREVIEW_TOKEN_RENEW_MS) {
       token = await this.previewToken(ref, new Date(this.now() + PREVIEW_TOKEN_LIFE_MS));
       this.previewTokens.set(ref, token);
     }
@@ -232,10 +242,11 @@ export class BlaxelProvider implements CloudProvider {
     return new SandboxApi(url, headers, this.http);
   }
 
-  /** Commands and file copies in the sandbox, through its own process and filesystem API. */
+  /** Commands and file copies in the sandbox, through its own process and filesystem API, with the
+   *  volume as each command's home. */
   async exec(ref: string): Promise<Shell> {
     const { url, headers } = await this.sandboxAt(ref);
-    return blaxelShell(url, headers, this.http);
+    return blaxelShell(url, headers, this.http, BLAXEL_HOME);
   }
 
   estimate(spec: CloudHostSpec): CloudEstimate {
@@ -322,19 +333,26 @@ export class SandboxApi {
   }
 }
 
+/** Tells Blaxel the sandbox is ready for standby, so it does not wait out the rest of the grace. */
+export async function standbyReady(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (env.BLAXEL_STANDBY_READY_FILE) await writeFile(env.BLAXEL_STANDBY_READY_FILE, "done");
+}
+
 /**
  * Blaxel's lifecycle signals, on the host: SIGUSR2 comes before standby, SIGTERM before delete. Both
  * release the keep-alive first, so a leaked one cannot hold the sandbox awake; before standby the
- * host flushes its database and ends the mirror stream, and before delete it does the same and exits.
- * Answers a function that takes the handlers off again.
+ * host flushes its database and ends the mirror stream, then says it is ready even when the flush
+ * failed, and before delete it does the same and exits. Answers a function that takes the handlers
+ * off again.
  */
 export function onBlaxelLifecycle(
   keeper: Pick<SandboxApi, "releaseAwake">,
   hooks: { beforeStandby: () => Promise<void>; beforeDelete: () => Promise<void> },
   proc: Pick<NodeJS.Process, "on" | "off" | "exit"> = process,
+  ready: () => Promise<void> = standbyReady,
 ): () => void {
   const settle = (p: Promise<void>) => p.catch(() => {});
-  const standby = () => { void settle(keeper.releaseAwake()).then(() => settle(hooks.beforeStandby())); };
+  const standby = () => { void settle(keeper.releaseAwake()).then(() => settle(hooks.beforeStandby())).then(() => settle(ready())); };
   const terminate = () => { void settle(keeper.releaseAwake()).then(() => settle(hooks.beforeDelete())).then(() => proc.exit(0)); };
   proc.on("SIGUSR2", standby);
   proc.on("SIGTERM", terminate);
@@ -360,7 +378,7 @@ type SandboxBody = {
   spec: {
     region: string;
     runtime: { image: string; memory: number; generation: "mk3"; ports: { name: string; target: number; protocol: string }[];
-      envs?: { name: string; value: string; secret: boolean }[]; standbyGracePeriodSeconds?: number };
+      envs?: { name: string; value: string; secret: boolean }[]; standbyGracePeriodSeconds?: number; terminationGracePeriodSeconds?: number };
     lifecycle?: { expirationPolicies: ReturnType<typeof expirationPolicies> };
     volumes: { name: string; mountPath: string; readOnly: false }[];
   };
@@ -381,6 +399,7 @@ function sandboxBody(name: string, spec: CloudHostSpec): SandboxBody {
           ...o.ports.map((p) => ({ name: `port-${p.target}`, target: p.target, protocol: p.protocol })),
         ],
         ...(o.standbyGraceSeconds > 0 && { standbyGracePeriodSeconds: o.standbyGraceSeconds }),
+        ...(o.terminationGraceSeconds > 0 && { terminationGracePeriodSeconds: o.terminationGraceSeconds }),
       },
       ...(policies.length > 0 && { lifecycle: { expirationPolicies: policies } }),
       volumes: [{ name: blaxelVolumeName(name), mountPath: BLAXEL_HOME, readOnly: false }],
@@ -388,7 +407,9 @@ function sandboxBody(name: string, spec: CloudHostSpec): SandboxBody {
   };
 }
 
+/** Where the preview answers. One Blaxel says is public is refused: anyone could reach realm serve. */
 function previewEndpoint(preview: Preview): CloudHostEndpoint | null {
+  if (preview.spec.public === true) throw new CtlError("CLOUD_PREVIEW_PUBLIC", "Blaxel says the sandbox's preview is public, so Realm will not use it");
   return preview.spec.url ? { kind: "preview", url: preview.spec.url } : null;
 }
 

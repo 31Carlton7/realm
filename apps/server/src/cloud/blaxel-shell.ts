@@ -13,6 +13,8 @@ const INLINE_BYTES = 60 * 1024;
 /** Blaxel's proxy refuses a body over 8 MiB, so a file goes up in parts of the size its SDKs use. */
 export const PART_BYTES = 5 * 1024 * 1024;
 const STDIN_BYTES = 4 * 1024 * 1024;
+/** How long cleaning up after a failure may take before the failure itself is reported. */
+const CLEANUP_MS = 10_000;
 
 type Process = { status: string; exitCode?: number; stdout?: string; stderr?: string };
 
@@ -23,17 +25,22 @@ const stopped = () => new CtlError("STEP_STOPPED", "stopped before it finished")
  * `headers`. It keeps the SSH Shell's contract: a command runs until it ends or its signal aborts, with
  * no time limit of its own, and its exit code and whole output come back. The command reaches the
  * sandbox in a variable of its process, so Blaxel's process list shows only `eval "$REALM_COMMAND"`
- * under a random name. No error carries Blaxel's reply, which may quote the command or a file.
+ * under a random name. No error carries Blaxel's reply, which may quote the command or a file. Each
+ * process gets `home` as its HOME, where the sandbox's volume is.
  */
-export function blaxelShell(base: string, headers: Record<string, string>, http: typeof fetch = fetch): Shell {
-  async function request(method: string, path: string, o: { json?: unknown; body?: BodyInit; signal?: AbortSignal } = {}): Promise<Response> {
+export function blaxelShell(base: string, headers: Record<string, string>, http: typeof fetch = fetch, home?: string): Shell {
+  const env = (cmd: string) => ({ REALM_COMMAND: cmd, ...(home && { HOME: home }) });
+
+  async function request(method: string, path: string, o: { json?: unknown; body?: BodyInit; signal?: AbortSignal; accept?: string } = {}): Promise<Response> {
     let res: Response;
     try {
       res = await http(`${base}${path}`, {
         method,
-        headers: o.json === undefined ? headers : { ...headers, "content-type": "application/json" },
+        headers: { ...headers, ...(o.json !== undefined && { "content-type": "application/json" }), ...(o.accept && { accept: o.accept }) },
         body: o.json === undefined ? o.body : JSON.stringify(o.json),
         signal: o.signal,
+        // Followed, a 307 or 308 would send the command, its stdin or a file on to another host.
+        redirect: "manual",
       });
     } catch {
       if (o.signal?.aborted) throw stopped();
@@ -41,7 +48,7 @@ export function blaxelShell(base: string, headers: Record<string, string>, http:
     }
     if (!res.ok) {
       const code = await res.json().then((b: { code?: unknown }) => (typeof b.code === "string" ? ` ${b.code}` : ""), () => "");
-      throw new CtlError("CLOUD_PROVIDER_FAILED", `The sandbox refused ${method} ${route(path)}: ${res.status}${code}`);
+      throw new CtlError(res.status === 404 && path.startsWith("/process/") ? "PROCESS_NOT_FOUND" : "CLOUD_PROVIDER_FAILED", `The sandbox refused ${method} ${route(path)}: ${res.status}${code}`);
     }
     return res;
   }
@@ -57,7 +64,7 @@ export function blaxelShell(base: string, headers: Record<string, string>, http:
 
   /** Stops a command that is still going. One already over, or never started, is fine. */
   async function kill(name: string): Promise<void> {
-    await request("DELETE", `/process/${name}/kill`).catch(() => {});
+    await request("DELETE", `/process/${name}/kill`, { signal: AbortSignal.timeout(CLEANUP_MS) }).catch(() => {});
   }
 
   async function run(cmd: string, o: { stdin?: string; signal?: AbortSignal } = {}): Promise<ShellResult> {
@@ -66,7 +73,7 @@ export function blaxelShell(base: string, headers: Record<string, string>, http:
     const stdin = o.stdin ?? "";
     const name = `realm-${randomUUID()}`;
     try {
-      await request("POST", "/process", { json: { name, command: 'eval "$REALM_COMMAND"', env: { REALM_COMMAND: cmd }, ...(stdin !== "" && { stdin: true }) }, signal });
+      await request("POST", "/process", { json: { name, command: 'eval "$REALM_COMMAND"', env: env(cmd), ...(stdin !== "" && { stdin: true }) }, signal });
       if (stdin !== "") {
         const bytes = Buffer.from(stdin);
         for (let at = 0; at < bytes.length; at += STDIN_BYTES) {
@@ -81,16 +88,34 @@ export function blaxelShell(base: string, headers: Record<string, string>, http:
       const code = Number.isInteger(p.exitCode) && p.exitCode! >= 0 ? p.exitCode! : 1;
       return { code, stdout: await output(name, "stdout", p.stdout ?? "", signal), stderr: await output(name, "stderr", p.stderr ?? "", signal) };
     } catch (e) {
-      if (signal?.aborted) {
-        await kill(name);
-        throw stopped();
-      }
-      throw e;
+      // A command whose stdin, wait or output failed would otherwise run on unwatched.
+      await kill(name);
+      throw signal?.aborted ? stopped() : e;
     }
   }
 
   return {
     run,
+
+    async spawn(name, cmd, o = {}) {
+      if (o.signal?.aborted) throw stopped();
+      await kill(name);
+      await request("POST", "/process", { json: { name, command: 'eval "$REALM_COMMAND"', env: env(cmd) }, signal: o.signal });
+    },
+
+    async running(name, o = {}) {
+      try {
+        return (await (await request("GET", `/process/${name}`, { signal: o.signal })).json() as Process).status === "running";
+      } catch (e) {
+        if (e instanceof CtlError && e.code === "PROCESS_NOT_FOUND") return false;
+        throw e;
+      }
+    },
+
+    async read(remotePath, o = {}) {
+      if (!remotePath.startsWith("/")) throw new CtlError("USAGE", `Read a full path on the sandbox, not ${remotePath}`);
+      return (await request("GET", `/filesystem/${fsPath(remotePath)}`, { signal: o.signal, accept: "application/octet-stream" })).text();
+    },
 
     async put(localPath, remotePath, o = {}) {
       if (!remotePath.startsWith("/")) throw new CtlError("USAGE", `Copy to a full path on the sandbox, not ${remotePath}`);
@@ -122,8 +147,8 @@ export function blaxelShell(base: string, headers: Record<string, string>, http:
         const r = await run(`[ $(wc -c < ${part}) -eq ${shellQuote(String(total))} ] && mv ${part} ${dest} || { rm -f ${part}; exit 1; }`, { signal: o.signal });
         if (r.code !== 0) throw failed(r.stderr.trim() || `exit ${r.code}`);
       } catch (e) {
-        await request("DELETE", `/filesystem-multipart/${uploadId}/abort`).catch(() => {});
-        await run(`rm -f ${part}`).catch(() => {});
+        await request("DELETE", `/filesystem-multipart/${uploadId}/abort`, { signal: AbortSignal.timeout(CLEANUP_MS) }).catch(() => {});
+        await run(`rm -f ${part}`, { signal: AbortSignal.timeout(CLEANUP_MS) }).catch(() => {});
         throw e;
       } finally {
         await file.close();

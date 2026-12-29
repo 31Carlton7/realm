@@ -1,14 +1,34 @@
 import type { CloudHost } from "@realm/contracts";
 import type { CloudProviders } from "../cloud/provider";
 import type { Target } from "../ctl/client";
-import { CtlError } from "../ctl/errors";
+import { CtlError, LinkError } from "../ctl/errors";
 import type { HostReach } from "../store/cloud-hosts";
 
 /** The lock a provider puts in front of a host's preview URL, asked of that host's own provider and
  *  account on each dial. Null for a host that is not reached through a preview. */
-export async function previewHeaders(host: HostReach | null, providers: Pick<CloudProviders, "get">): Promise<Record<string, string> | null> {
+export async function previewHeaders(host: HostReach | null, providers: Pick<CloudProviders, "get">, renew = false): Promise<Record<string, string> | null> {
   if (host?.endpoint?.kind !== "preview" || !host.providerRef) return null;
-  return await providers.get(host.provider, host.accountId).accessHeaders?.(host.providerRef) ?? null;
+  return await providers.get(host.provider, host.accountId).accessHeaders?.(host.providerRef, renew) ?? null;
+}
+
+/**
+ * Dials a host behind a preview, trying once more after either of two failures. A refusal (401 or
+ * 403) may be the preview turning away a kept token that was revoked or belongs to a preview made
+ * again, which it would keep doing until the token's day ends, so the lock is made again first. Any
+ * other failure asks whether realm serve is still running there and starts it again when it is not
+ * (SPEC 2.4). Either way the first error is the one thrown when the second dial is not tried.
+ */
+export async function dialPreview<C>(
+  dial: (headers: Record<string, string> | null) => Promise<C>,
+  p: { headers(renew: boolean): Promise<Record<string, string> | null>; revive(): Promise<boolean> },
+): Promise<C> {
+  try {
+    return await dial(await p.headers(false));
+  } catch (e) {
+    if (e instanceof LinkError && (e.code === "UNAUTHORIZED" || e.code === "FORBIDDEN")) return dial(await p.headers(true));
+    if (!(e instanceof LinkError) || !(await p.revive().catch(() => false))) throw e;
+    return dial(await p.headers(false));
+  }
 }
 
 /**

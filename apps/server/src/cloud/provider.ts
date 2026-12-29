@@ -50,8 +50,9 @@ export interface CloudProvider {
   state(providerRef: string): Promise<CloudHostState | null>;
   endpoint(providerRef: string): Promise<CloudHostEndpoint | null>;
   /** Headers every request to the endpoint carries besides Realm's own access token, for a provider
-   *  that puts a lock of its own in front of it (a Blaxel private preview's token). */
-  accessHeaders?(providerRef: string): Promise<Record<string, string>>;
+   *  that puts a lock of its own in front of it (a Blaxel private preview's token). `renew` makes a new
+   *  lock in place of the one kept, after the endpoint refused it. */
+  accessHeaders?(providerRef: string, renew?: boolean): Promise<Record<string, string>>;
   /** List prices, no network: an estimate for a host nobody has made yet. */
   estimate(spec: CloudHostSpec): CloudEstimate;
   /** The machine named `name`, null when the provider has none. */

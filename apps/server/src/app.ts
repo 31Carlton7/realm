@@ -85,7 +85,7 @@ import { fakeCloudProviders, fakeProvider } from "./cloud/fake";
 import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
 import { ComputerEdits } from "./computers/edit";
 import { checkExisting, fingerprint, remoteSuggestions, scannedKeys, sshConfigHosts } from "./computers/existing";
-import { waitForMachine } from "./computers/machine-wait";
+import { waitForMachine, waitForSandbox } from "./computers/machine-wait";
 import { KnownHosts } from "./computers/known-hosts";
 import type { SecretStore } from "./computers/secrets";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
@@ -98,7 +98,7 @@ import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { IDENTITY_CHANGED, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
+import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox } from "./computers/setup";
 import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
@@ -110,7 +110,7 @@ import { HostSessionsStore } from "./store/host-sessions";
 import { HostDeliveries } from "./hosts/deliveries";
 import { HostRouter } from "./hosts/router";
 import { HostTokens, TokenFile } from "./hosts/tokens";
-import { cloudHostTarget, previewHeaders } from "./hosts/dial";
+import { cloudHostTarget, dialPreview, previewHeaders } from "./hosts/dial";
 import { connect as connectHost } from "./ctl/client";
 import { LayaShadow } from "./laya/shadow";
 import { createLayaAssist, harnessEvalOverride, type LayaAssist } from "./laya/assist";
@@ -1160,12 +1160,44 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
     return token;
   };
+  /** Whether a computer is a sandbox Realm reaches through its provider's exec API, not SSH. */
+  const isSandbox = (hostId: string) => cloudProviders.driver(computerSetup.driver(hostId) ?? "")?.capabilities.shell === "exec";
+  const sandboxShell = async (host: { provider: string; accountId: string | null; providerRef: string }): Promise<Shell> => {
+    const provider = cloudProviders.get(host.provider, host.accountId);
+    if (!provider.exec) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot run commands on ${host.provider} through its API`);
+    return provider.exec(host.providerRef);
+  };
+  /** Starts realm serve again in a set-up sandbox where it is not running. True when it had to. */
+  const reviveSandbox = async (hostId: string): Promise<boolean> => {
+    const host = cloudHosts.get(hostId);
+    if (!host?.providerRef || !isSandbox(hostId) || !realmRuns(computerSetup.setup(hostId).state)) return false;
+    const shell = await sandboxShell({ ...host, providerRef: host.providerRef });
+    try {
+      if (!shell.running || await shell.running(SERVE_PROCESS)) return false;
+      computerLog.write(hostId, `dial: ${SERVE_PROCESS} was not running there, so Realm starts it again`);
+      await serveInSandbox(shell, AbortSignal.timeout(STEP_TIMEOUT_MS.start));
+      return true;
+    } catch (e) {
+      // The dial reports its own failure, so the log is where this one is said.
+      computerLog.write(hostId, `dial: ${SERVE_PROCESS} could not be started: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    } finally {
+      await shell.close();
+    }
+  };
+  /** A computer's realm serve straight on its tailnet name or preview URL. A preview's refusal and a
+   *  sandbox's stopped realm serve each get one more try (`dialPreview`). */
+  const dialDirect = (host: ReturnType<typeof cloudHosts.reach>, hostId: string, token: string | null) => {
+    const dial = (headers: Record<string, string> | null) => connectHost(cloudHostTarget(host, hostId, token, null, headers));
+    if (host?.endpoint?.kind !== "preview") return dial(null);
+    return dialPreview(dial, { headers: (renew) => previewHeaders(host, cloudProviders, renew), revive: () => reviveSandbox(hostId) });
+  };
   /** One call to realm serve on a computer: straight to its tailnet name or preview URL where it has
    *  one, as `HostRouter` dials it, and through its tunnel otherwise. */
   const callComputer = async <T>(hostId: string, method: string, params?: unknown): Promise<T> => {
     const host = cloudHosts.reach(hostId);
     if (host?.endpoint?.kind !== "tailnet" && host?.endpoint?.kind !== "preview") return callThrough<T>(tunnels, hostId, await hostToken(hostId), method, params);
-    const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId), null, await previewHeaders(host, cloudProviders)));
+    const client = await dialDirect(host, hostId, await hostToken(hostId));
     try {
       return await client.call<T>(method, params);
     } finally {
@@ -1174,7 +1206,13 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   };
   const setupRunner = new SetupRunner({
     store: computerSetup,
+    sandbox: isSandbox,
     shell: async (hostId) => {
+      if (isSandbox(hostId)) {
+        const host = cloudHosts.get(hostId);
+        if (!host?.providerRef) throw new SetupError("This sandbox was never made", "Remove it and add a new one.");
+        return sandboxShell({ ...host, providerRef: host.providerRef });
+      }
       if (opts.ssh) return opts.ssh.shell(hostId);
       const target = cloudHosts.sshTarget(hostId);
       if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer yet");
@@ -1190,6 +1228,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       wait: async (hostId, signal) => {
         const host = cloudHosts.get(hostId);
         if (!host?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");
+        if (isSandbox(hostId)) {
+          await waitForSandbox({ provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal });
+          return "the sandbox's own API answers";
+        }
         const up = await waitForMachine({
           provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal,
           scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }),
@@ -1897,7 +1939,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     dial: async (hostId) => {
       const host = cloudHosts.reach(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
-      if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), null, await previewHeaders(host, cloudProviders)));
+      if (host?.endpoint?.kind !== "ssh-tunnel") return dialDirect(host, hostId, await hostTokens.get(hostId));
       return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)), { linger: false });
     },
     knows: (id) => cloud.runsOn(id),

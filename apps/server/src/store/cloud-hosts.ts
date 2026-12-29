@@ -1,6 +1,6 @@
 import type { Db } from "../db/database";
 import {
-  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, ComputerLabelsSchema, DriverIdSchema, SshTargetSchema,
+  CloudHostEndpointSchema, CloudHostStateSchema, ComputerLabelsSchema, DriverIdSchema, SshTargetSchema, StoredCloudHostSpecSchema,
   type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type ComputerLabels, type SshTarget,
 } from "@realm/contracts";
 import { now } from "./rows";
@@ -25,7 +25,7 @@ export type Computer = {
  *  the id is registered is the caller's to check (`CloudProviders.driver`). */
 function toHost(r: Row): CloudHost | null {
   const provider = DriverIdSchema.safeParse(r.provider);
-  const spec = CloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
+  const spec = StoredCloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
   if (!provider.success || !spec.success) return null;
   const state = CloudHostStateSchema.safeParse(r.last_state);
   return {
@@ -102,7 +102,7 @@ export class CloudHostsStore {
   computer(id: string): Computer | null {
     const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as (Row & { driver: string | null }) | undefined;
     if (!r) return null;
-    const spec = CloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
+    const spec = StoredCloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
     return {
       id: r.id, name: r.name, driver: r.driver ?? r.provider, spec: spec.success ? spec.data : null, providerRef: r.provider_ref,
       account: r.account, accountId: r.account_id, lastState: CloudHostStateSchema.safeParse(r.last_state).data ?? "unknown", lastStateAt: r.last_state_at,
