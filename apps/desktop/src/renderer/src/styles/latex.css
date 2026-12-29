@@ -103,7 +103,7 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-files .latex-files-add { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--ink-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .latex-files-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .latex-files-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; background: none; text-align: left;
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap; cursor: default; }
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap; }
 .latex-files-row:hover { background: var(--fill-2); }
 .latex-files-row[data-on] { background: var(--fill-3); }
 .latex-files-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -132,9 +132,9 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-new-tpl[aria-checked="true"] { background: var(--fill-3); }
 .latex-new-tbox { height: 116px; display: grid; place-items: center; }
 .latex-new-thumb { box-sizing: border-box; aspect-ratio: 8.5 / 11; height: 116px; padding: 12px 11px; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
-  background: #fff; border-radius: 4px; box-shadow: var(--object-lift); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+  background: #fff; border-radius: var(--r-xs); box-shadow: var(--object-lift); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .latex-new-thumb[data-wide] { aspect-ratio: 4 / 3; height: auto; width: 120px; }
-.latex-new-thumb i { display: block; flex: none; height: 3px; border-radius: 2px; background: #d9dadc; }
+.latex-new-thumb i { display: block; flex: none; height: 3px; border-radius: var(--r-pill); background: #d9dadc; }
 .latex-new-thumb i[data-bar="t"] { height: 5px; width: 60%; align-self: center; background: #2a2c30; margin-bottom: 4px; }
 .latex-new-thumb i[data-bar="h"] { height: 4px; width: 40%; background: #55575c; margin-top: 4px; }
 .latex-new-thumb i[data-bar="c"] { align-self: center; width: 50%; }
@@ -145,7 +145,7 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-new-flabel { margin-bottom: -8px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .latex-new-field { box-sizing: border-box; height: var(--h-lg); padding: 0 14px; border: 0; background: var(--fill-2); color: var(--ink); outline: none;
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
-.latex-new-field:focus { box-shadow: 0 0 0 2px var(--accent); }
+.latex-new-field:focus { box-shadow: var(--ring-focus); }
 .latex-new-foot { display: flex; align-items: center; gap: 8px; }
 .latex-new-note { flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .latex-new-note[data-tone="danger"] { color: var(--red); }

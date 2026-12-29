@@ -178,9 +178,10 @@ function braced(line: string, from: number): string {
   return line.slice(from);
 }
 
-/** A title as words: commands and their braces dropped, math kept as its letters. */
+/** A title as words: commands and their braces dropped, math kept as its letters (`$\\Delta T$` as "Delta T"). */
 function plain(tex: string): string {
   return tex
+    .replace(/\$([^$]*)\$/g, (_, math: string) => math.replace(/\\([a-zA-Z]+)/g, "$1"))
     .replace(/\\[a-zA-Z]+\*?/g, " ")
     .replace(/\\(.)/g, "$1")
     .replace(/[{}$]/g, "")

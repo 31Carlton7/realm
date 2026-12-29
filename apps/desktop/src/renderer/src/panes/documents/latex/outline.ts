@@ -68,9 +68,9 @@ export function paperOutline(paper: LatexPaperFiles, open: { file: string; facts
         counters[item.level]!++;
         for (let l = item.level + 1; l < counters.length; l++) counters[l] = 0;
         // A chapter's sections count on from it; an article's sections stand alone.
-        const parts = counters.slice(Math.max(top, 1), item.level + 1);
+        const parts: (number | string)[] = counters.slice(Math.max(top, 1), item.level + 1);
         if (appendix && parts.length > 0) parts[0] = letter(parts[0]!);
-        number = parts.join(".");
+        number = parts.join(".") || null;
       }
       if (item.level <= top + 1) all.push({ ...base, number, title: item.title, depth: item.level === top ? 0 : 1, heading: true });
     } else if (item.kind === "float") {
@@ -95,7 +95,7 @@ export function paperOutline(paper: LatexPaperFiles, open: { file: string; facts
  *  when the paper does not reach it. */
 export type Outline = { rows: OutlineRow[]; more: number; openAt: number | null };
 
-const letter = (n: string) => String.fromCharCode(64 + Number(n));
+const letter = (n: number | string) => String.fromCharCode(64 + Number(n));
 
 /**
  * The heading the caret is under: the last one before it in the paper's reading order, counting the
