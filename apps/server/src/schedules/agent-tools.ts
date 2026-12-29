@@ -1,12 +1,13 @@
 import { z } from "zod";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { describeSchedule, onceExpr, parseMoment, ScheduleModeSchema, type RunConstraints, type Schedule, type ScheduleMode, type Session, type UpdateScheduleInput } from "@realm/contracts";
+import { describeSchedule, isRunTerminal, onceExpr, parseMoment, RunStateSchema, ScheduleModeSchema, type Run, type RunAttempt, type RunConstraints, type Schedule, type ScheduleMode, type Session, type UpdateScheduleInput } from "@realm/contracts";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import { MODE_RANK, modeLabel, rank } from "../delegation/dispatch";
 import { err, ok, parseArgs } from "../mcp/tool-result";
 import { askCard, askCardIfFyis, refuseThroughLink, refuseUnlessPersonTurn } from "../mcp/agent-gate";
 import type { ScheduleService } from "./service";
+import type { RunService } from "../runs/service";
 
 export const SCHEDULE_PROVIDER_NAME = "realm-schedule";
 
@@ -37,9 +38,16 @@ export const SCHEDULE_PROVIDER_NAME = "realm-schedule";
  * shows a card unless the session is on Full access, and deleting one shows it always, because the
  * row and its history go with it. An edit never gives a task more access than the session asking
  * has, and never puts this session's words into a task that runs with more.
+ *
+ * **What a task did is a run**, and `run_list`, `run_cancel` and `run_retry` reach this space's runs
+ * and no other's. Cancelling or retrying one asks for a turn the person started and shows a card
+ * unless the session is on Full access. Answering a run that stopped to ask (`runs.approve`) stays the
+ * person's: no tool here does it.
  */
 export type ScheduleAgentToolsDeps = {
   schedules: Pick<ScheduleService, "create" | "list" | "clocks" | "get" | "update" | "remove" | "runNow">;
+  /** The runs schedules fire. Without it the run tools are not listed. */
+  runs?: Pick<RunService, "list" | "get" | "cancel" | "retry">;
   mcp: { providerEnabled(spaceId: string, name: string): boolean };
   /** The calling session's row — whose agent, model, level, speed and mode the task it schedules runs on. */
   sessions?: {
@@ -71,6 +79,13 @@ const UpdateArgs = z.object({
   cron: z.string().min(1).max(200).optional(),
   enabled: z.boolean().optional(),
   permissionMode: ScheduleModeSchema.optional(),
+}).strict();
+
+const RunListArgs = z.object({
+  id: z.string().min(1).max(64).optional(),
+  scheduleId: z.string().min(1).max(64).optional(),
+  states: z.array(RunStateSchema).max(RunStateSchema.options.length).optional(),
+  limit: z.number().int().min(1).max(50).optional(),
 }).strict();
 
 const ID_ARG = { id: { type: "string", description: "the schedule's id, as schedule_list shows it" } };
@@ -152,12 +167,41 @@ const TOOLS: Tool[] = [
   },
 ];
 
+const RUN_ID_ARG = { id: { type: "string", description: "the run's id, as run_list shows it" } };
+
+const RUN_TOOLS: Tool[] = [
+  {
+    name: "run_list",
+    description: "This space's runs — what each scheduled or started task did: its id, state, attempt, when it ran, and why it failed. Narrow with `scheduleId` (the runs one schedule fired) or `states`; give `id` for one run in full, its goal, report and every attempt. Read-only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "one run's id, for that run in full" },
+        scheduleId: { type: "string", description: "only the runs this schedule fired, by the id schedule_list shows" },
+        states: { type: "array", items: { type: "string", enum: RunStateSchema.options }, description: "only runs in these states" },
+        limit: { type: "number", description: "how many, newest first (default 20, at most 50)" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "run_cancel",
+    description: "Cancel a run that is still queued, running or waiting for an answer; its session is interrupted. The user sees a card first unless this session is on Full access. Only in a turn the user started, and never the run this session is working.",
+    inputSchema: { type: "object", properties: RUN_ID_ARG, required: ["id"], additionalProperties: false },
+  },
+  {
+    name: "run_retry",
+    description: "Put a run that ended (failed, cancelled, expired or succeeded) back on the queue for another attempt, in the same session and checkout. The user sees a card first unless this session is on Full access. Only in a turn the user started.",
+    inputSchema: { type: "object", properties: RUN_ID_ARG, required: ["id"], additionalProperties: false },
+  },
+];
+
 export function createScheduleAgentProvider(d: ScheduleAgentToolsDeps): RealmToolProvider {
   return {
     name: SCHEDULE_PROVIDER_NAME,
     async tools(ctx: ProviderCallContext): Promise<Tool[]> {
       if (!d.mcp.providerEnabled(ctx.spaceId, SCHEDULE_PROVIDER_NAME)) return [];
-      return TOOLS;
+      return d.runs ? [...TOOLS, ...RUN_TOOLS] : TOOLS;
     },
     async call(ctx: ProviderCallContext, tool: string, args: unknown): Promise<CallToolResult> {
       if (!d.mcp.providerEnabled(ctx.spaceId, SCHEDULE_PROVIDER_NAME))
@@ -169,6 +213,9 @@ export function createScheduleAgentProvider(d: ScheduleAgentToolsDeps): RealmToo
         if (tool === "schedule_pause" || tool === "schedule_resume") return await setEnabled(d, ctx, args, tool === "schedule_resume");
         if (tool === "schedule_run_now") return await runNow(d, ctx, args);
         if (tool === "schedule_delete") return await deleteSchedule(d, ctx, args);
+        if (d.runs && tool === "run_list") return listRuns(d.runs, ctx, args);
+        if (d.runs && tool === "run_cancel") return await cancelRun(d, d.runs, ctx, args);
+        if (d.runs && tool === "run_retry") return await retryRun(d, d.runs, ctx, args);
         return err(`unknown tool "${tool}" — this provider has: ${TOOLS.map((t) => t.name).join(", ")}`);
       } catch (e) {
         // `ScheduleService.create` throws an `RpcError` whose message is already written for a person
@@ -384,6 +431,77 @@ async function deleteSchedule(d: ScheduleAgentToolsDeps, ctx: ProviderCallContex
   if (denied) return denied;
   d.schedules.remove(s.id);
   return ok(`Deleted "${s.title}". The runs it already made stay in the Tasks lens.`);
+}
+
+/* ── runs ──────────────────────────────────────────────────────────────── */
+
+type Runs = NonNullable<ScheduleAgentToolsDeps["runs"]>;
+
+/** The run an id names, when it is this space's. Another space's reads exactly like one that does not exist. */
+function runIn(runs: Runs, ctx: ProviderCallContext, id: string, nothing: string): { run: Run; attempts: RunAttempt[] } | { error: CallToolResult } {
+  const found = runs.get(id);
+  if (!found || found.run.spaceId !== ctx.spaceId)
+    return { error: err(`no run with id ${id} in this space; run_list shows each one's id. ${nothing}`) };
+  return found;
+}
+
+function listRuns(runs: Runs, ctx: ProviderCallContext, args: unknown): CallToolResult {
+  const parsed = parseArgs(RunListArgs, args ?? {});
+  if ("error" in parsed) return parsed.error;
+  const { id, scheduleId, states, limit } = parsed.value;
+  if (id !== undefined) {
+    const found = runIn(runs, ctx, id, ""); if ("error" in found) return found.error;
+    const { run, attempts } = found;
+    const lines = [describeRun(run), `  goal: ${run.goal}`];
+    if (run.result) lines.push(`  report: ${run.result}`);
+    for (const a of attempts) lines.push(`  attempt ${a.n}: ${a.outcome}${a.detail ? ` — ${a.detail}` : ""} (started ${moment(a.startedAt)})`);
+    return ok(lines.join("\n"));
+  }
+  const page = runs.list({ spaceId: ctx.spaceId, scheduleId: scheduleId ?? null, states: states ?? [], cursor: null, limit: limit ?? 20 });
+  if (page.runs.length === 0) return ok(scheduleId || states ? "No run in this space matches." : "This space has no runs.");
+  const more = page.nextCursor ? "\nThere are older runs; raise `limit` or narrow by `scheduleId` or `states`." : "";
+  return ok(page.runs.map(describeRun).join("\n") + more);
+}
+
+const describeRun = (r: Run): string => {
+  const when = r.settledAt !== null ? `ended ${moment(r.settledAt)}` : r.startedAt !== null ? `started ${moment(r.startedAt)}` : `queued ${moment(r.createdAt)}`;
+  const from = r.scheduleId ? `; fired by schedule ${r.scheduleId}` : "";
+  const why = r.error ? `\n  ${r.error}` : "";
+  return `- ${r.title} [id ${r.id}] — ${r.state}, attempt ${r.attempt} of ${r.maxAttempts}, ${when}${from}${why}`;
+};
+
+async function cancelRun(d: ScheduleAgentToolsDeps, runs: Runs, ctx: ProviderCallContext, args: unknown): Promise<CallToolResult> {
+  const parsed = parseArgs(IdArgs, args ?? {});
+  if ("error" in parsed) return parsed.error;
+  const found = runIn(runs, ctx, parsed.value.id, "Nothing was cancelled."); if ("error" in found) return found.error;
+  const { run } = found;
+  if (isRunTerminal(run.state)) return ok(`"${run.title}" already ${run.state}; nothing was cancelled.`);
+  if (run.sessionId === ctx.sessionId) return err(`refused: this session is that run's worker; finish or stop the turn instead. Nothing was cancelled.`);
+  const refused = runPersonTurn(d, ctx, "Nothing was cancelled."); if (refused) return refused;
+  const denied = await card(d, ctx, "run_cancel", `Cancel the run "${run.title}" (${run.state})`, { id: run.id, title: run.title, state: run.state });
+  if (denied) return denied;
+  const after = runs.cancel(run.id);
+  return ok(after.state === "cancelled" ? `Cancelled "${after.title}".` : `"${after.title}" ${after.state} before it could be cancelled.`);
+}
+
+async function retryRun(d: ScheduleAgentToolsDeps, runs: Runs, ctx: ProviderCallContext, args: unknown): Promise<CallToolResult> {
+  const parsed = parseArgs(IdArgs, args ?? {});
+  if ("error" in parsed) return parsed.error;
+  const found = runIn(runs, ctx, parsed.value.id, "Nothing was retried."); if ("error" in found) return found.error;
+  const { run } = found;
+  if (!isRunTerminal(run.state)) return err(`"${run.title}" is still live (${run.state}); run_cancel it before retrying. Nothing was retried.`);
+  const linked = throughLink(d, ctx, "Nothing was retried."); if (linked) return linked;
+  const refused = runPersonTurn(d, ctx, "Nothing was retried."); if (refused) return refused;
+  const denied = await card(d, ctx, "run_retry", `Retry the run "${run.title}" (${run.state})`, { id: run.id, title: run.title, goal: run.goal, error: run.error });
+  if (denied) return denied;
+  const after = runs.retry(run.id);
+  return ok(`Queued "${after.title}" again; attempt ${after.attempt + 1} of ${after.maxAttempts} starts shortly and shows in the Tasks lens.`);
+}
+
+function runPersonTurn(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, nothing: string): CallToolResult | null {
+  if (!d.sessions) return err(`refused: Realm cannot tell who started this turn here. ${nothing}`);
+  return refuseUnlessPersonTurn({ sessions: d.sessions, turnOrigin: d.turnOrigin ?? (() => "something other than the person") }, ctx.sessionId,
+    { rule: "Runs are cancelled and retried", where: "this chat", nothing });
 }
 
 /** A moment in the machine's own zone, which is the zone every schedule in this file is written in. */
