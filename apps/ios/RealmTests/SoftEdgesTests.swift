@@ -69,6 +69,8 @@ private struct SessionStage: View {
             ScrollView {
                 Color.white.frame(height: 3_000)
             }
+            // Scrolled, so the content runs under the bar: at rest it starts below it.
+            .defaultScrollAnchor(.bottom)
             .softEdges(.top, ground: .black)
             .scrollEdgeEffectHidden(true, for: .all)
             .safeAreaBar(edge: .bottom) {
