@@ -1,8 +1,10 @@
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Icon } from "@realm/ui";
+import type { Block } from "../panes/session/transcript-model";
 import type { Item } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { isUnread } from "../state/attention";
-import type { MenuItem } from "./Menu";
+import { Menu, type MenuItem } from "./Menu";
 
 /**
  * What can be done to a session, as menu rows: the session title's menu and the sidebar row's
@@ -20,24 +22,57 @@ export type SessionActionsInput = {
   onChanged?: () => void;
   /** A peek is for reading and answering its cards: what would change the session waits for Open. */
   peek?: boolean;
+  /** Where the share sheet opens, in window coordinates: under the control the menu came from. */
+  shareAt?: () => { x: number; y: number } | undefined;
+  /** Puts the menu away once a row that kept it open (Share, while it prints) is done. */
+  closeMenu?: () => void;
 };
 
 export type SessionActionRows = {
-  pin: MenuItem; rename: MenuItem; markUnread: MenuItem; archive: MenuItem; delete: MenuItem;
+  pin: MenuItem; rename: MenuItem; share: MenuItem; copy: MenuItem; markUnread: MenuItem;
+  moveToProject: MenuItem; fork: MenuItem; archive: MenuItem; delete: MenuItem;
 };
 
 const PEEK_REASON = "Open the session to change it; a peek is for reading";
 
+/** The words of the newest answer: every assistant block after the last prompt, in order. */
+export function lastReply(blocks: readonly Block[]): string {
+  const from = blocks.findLastIndex((b) => b.kind === "user") + 1;
+  return blocks.slice(from).flatMap((b) => (b.kind === "assistant" && b.text.trim() ? [b.text.trim()] : [])).join("\n\n");
+}
+
+export const sessionLink = (sessionId: string): string => `realm://session/${sessionId}`;
+
+const copy = (text: string) => { void navigator.clipboard?.writeText?.(text); };
+
 export function useSessionActionRows(input: SessionActionsInput): SessionActionRows {
-  const { item, rename, confirmingDelete, setConfirmingDelete, onChanged, peek = false } = input;
+  const { item, rename, confirmingDelete, setConfirmingDelete, onChanged, peek = false, shareAt, closeMenu } = input;
+  const id = item.refId;
   const confirmDelete = useApp((s) => s.confirmDelete);
   const updateItem = useApp((s) => s.updateItem);
   const archiveItem = useApp((s) => s.archiveItem);
   const deleteItem = useApp((s) => s.deleteItem);
+  const shareSessionPdf = useApp((s) => s.shareSessionPdf);
+  const sessionMarkdown = useApp((s) => s.sessionMarkdown);
+  const forkSessionNow = useApp((s) => s.forkSessionNow);
+  const setSessionEnvironment = useApp((s) => s.setSessionEnvironment);
+  const moveSessionToSpace = useApp((s) => s.moveSessionToSpace);
+  const openSheet = useApp((s) => s.openSheet);
   const run = useApp((s) => s.run);
   const markSessionUnread = useApp((s) => s.markSessionUnread);
   const markSessionRead = useApp((s) => s.markSessionRead);
-  const session = useApp((s) => (item.kind === "session" ? s.allSessions[item.refId] ?? s.sessions[item.refId] : undefined));
+  const row = useApp((s) => (item.kind === "session" ? s.allSessions[item.refId] ?? s.sessions[item.refId] : undefined));
+  const session = useApp((s) => (item.kind === "session" ? s.sessions[id] : undefined));
+  const blocks = useApp((s) => s.transcripts[id]?.t.blocks);
+  const started = useApp((s) => (s.sessions[id]?.lastEventSeq ?? 0) > 0 || (s.transcripts[id]?.lastSeq ?? 0) > 0);
+  const moving = useApp((s) => s.pendingMoves[id] !== undefined || (s.sessionStatus[id] ?? s.sessions[id]?.status) === "moving");
+  const projects = useApp((s) => s.projects);
+  const environments = useApp((s) => s.environments);
+  const spaces = useApp((s) => s.spaces);
+  const [sharing, setSharing] = useState(false);
+  // A print can outlast this menu; closing on its end would shut a menu opened after it.
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const write = (fn: () => Promise<unknown>) => run(async () => { await fn(); onChanged?.(); });
   const off = peek ? { disabled: true, title: PEEK_REASON } : {};
 
@@ -47,6 +82,79 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     onSelect: () => write(() => updateItem({ id: item.id, pinned: !item.pinned })),
   };
   const renameRow: MenuItem = { label: "Rename", letter: "R", icon: <Icon name="edit" size={16} />, ...off, onSelect: rename };
+
+  /* Share prints the chat, which for a long one takes a moment: the row says so and the menu stays
+     until the sheet opens, so the press is not lost. */
+  const share: MenuItem = {
+    label: sharing ? "Making a PDF…" : "Share", noAgent: "session share", icon: <Icon name="share" size={16} />, keepOpen: true,
+    disabled: !started || sharing || undefined,
+    title: !started ? "Nothing to share until the session has run" : "Share the chat as a PDF",
+    onSelect: () => {
+      setSharing(true);
+      void shareSessionPdf(id, shareAt?.()).finally(() => {
+        if (!mounted.current) return;
+        setSharing(false);
+        closeMenu?.();
+      });
+    },
+  };
+
+  const reply = blocks ? lastReply(blocks) : "";
+  const copyRow: MenuItem = {
+    kind: "submenu", label: "Copy", icon: <Icon name="copy" size={16} />,
+    items: [
+      { label: "Conversation as Markdown", disabled: !started || undefined, title: started ? undefined : "Nothing has been said yet",
+        onSelect: () => run(async () => { const text = await sessionMarkdown(id); if (text !== null) copy(text); }) },
+      { label: "Last reply", disabled: !reply || undefined, title: reply ? undefined : "No reply yet", onSelect: () => copy(reply) },
+      { label: "Session link", onSelect: () => copy(sessionLink(id)) },
+      { label: "Folder path", disabled: !session?.cwd || undefined, title: session?.cwd ? session.cwd : "This session has no folder",
+        onSelect: () => { if (session?.cwd) copy(session.cwd); } },
+    ],
+  };
+
+  /* A project is a folder of the space, and its checkout is the environment at its root: picking one
+     moves the session to that checkout by the path ⋯ Move to takes (the Move sheet once it has run,
+     which handles uncommitted work; outright before). The one ticked is the checkout it is in now. */
+  const ownProjects = session ? projects.filter((p) => p.spaceId === session.spaceId) : [];
+  const envAt = (root: string) => Object.values(environments).find((e) => e.spaceId === session?.spaceId && e.path === root);
+  const currentPath = session ? environments[session.environmentId]?.path ?? session.cwd : null;
+  const why = peek ? PEEK_REASON : moving ? "A move is already under way" : null;
+  const otherSpaces = session ? spaces.filter((sp) => sp.id !== session.spaceId) : [];
+  const moveToProject: MenuItem = {
+    kind: "submenu", label: "Move to project", icon: <Icon name="moveToProject" size={16} />,
+    disabled: !session || undefined,
+    items: [
+      ...(ownProjects.length > 0 ? ownProjects.map((p): MenuItem => {
+        const env = envAt(p.rootPath);
+        const here = currentPath === p.rootPath;
+        return {
+          label: p.name, checked: here, title: why ?? (env ? p.rootPath : "Realm has no checkout of this folder yet"),
+          disabled: (!here && (!!why || !env)) || undefined,
+          onSelect: () => {
+            if (here || !env) return;
+            if (started) openSheet({ kind: "move-session", sessionId: id, to: { kind: "environment", environmentId: env.id } });
+            else run(() => setSessionEnvironment(id, env.id));
+          },
+        };
+      }) : [{ label: "No projects in this space", disabled: true, onSelect: () => {} }]),
+      ...(otherSpaces.length > 0 ? [
+        { kind: "separator" as const },
+        { kind: "header" as const, label: "Spaces" },
+        ...otherSpaces.map((sp): MenuItem => ({
+          label: sp.name, noAgent: "move to space", disabled: peek || undefined, title: peek ? PEEK_REASON : undefined,
+          onSelect: () => write(() => moveSessionToSpace(id, sp.id)),
+        })),
+      ] : []),
+    ],
+  };
+
+  const fork: MenuItem = {
+    label: "Fork", icon: <Icon name="fork" size={16} />,
+    disabled: !started || peek || undefined,
+    title: peek ? PEEK_REASON : started ? "A new session with this conversation, in its own copy of the files" : "Fork once the session has run",
+    onSelect: () => run(() => forkSessionNow(id)),
+  };
+
   const archive: MenuItem = {
     label: item.archived ? "Unarchive" : "Archive", letter: "A",
     icon: <Icon name={item.archived ? "unarchive" : "archive"} size={16} />,
@@ -56,8 +164,8 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   };
   /* Unread is a mark on the session, so it is read off the session row the sidebar draws its dot from. A
      session with under two events has nothing to be behind, and the row says so rather than going. */
-  const unread = session !== undefined && isUnread(session);
-  const tooShort = session === undefined || (!unread && session.lastEventSeq < 2);
+  const unread = row !== undefined && isUnread(row);
+  const tooShort = row === undefined || (!unread && row.lastEventSeq < 2);
   const markUnread: MenuItem = unread
     ? { label: "Mark as read", letter: "U", icon: <Icon name="check" size={16} />, ...off, title: peek ? PEEK_REASON : "Clear the dot: this session's news counts as read",
         onSelect: () => run(() => markSessionRead(item.refId)) }
@@ -73,15 +181,16 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
       : confirmDelete
         ? { label: "Delete", icon: trash, danger: true, keepOpen: true, onSelect: () => setConfirmingDelete(true) }
         : { label: "Delete", icon: trash, danger: true, onSelect: () => write(() => deleteItem(item.id)) };
-  return { pin, rename: renameRow, markUnread, archive, delete: del };
+  return { pin, rename: renameRow, share, copy: copyRow, markUnread, moveToProject, fork, archive, delete: del };
 }
 
 /** The title menu's rows in the reference's order and groups. A group whose rows are not built yet
  *  is left out with its divider, so no menu starts or ends on a rule. */
 export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
   const groups: MenuItem[][] = [
-    [rows.pin, rows.rename],
-    [rows.markUnread],
+    [rows.pin, rows.rename, rows.share, rows.copy],
+    [rows.markUnread, rows.moveToProject],
+    [rows.fork],
     [rows.archive, rows.delete],
   ];
   return groups.filter((g) => g.length > 0).flatMap((g, i) => (i === 0 ? g : [{ kind: "separator" as const }, ...g]));
@@ -92,4 +201,20 @@ export function plainRow(row: MenuItem): MenuItem {
   if (row.kind === "separator" || row.kind === "header") return row;
   if (row.kind === "submenu") return { ...row, icon: undefined };
   return { ...row, icon: undefined, letter: undefined };
+}
+
+/** The session title's menu, mounted only while open: what it reads (the transcript for Last reply)
+ *  changes with every streamed word, and a bar subscribed to it would draw again with each one. */
+export function SessionTitleMenu({ item, anchorRef, onClose, rename, peek }: {
+  item: Item; anchorRef: RefObject<HTMLElement | null>; onClose: () => void; rename: () => void; peek?: boolean;
+}) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const rows = useSessionActionRows({
+    item, rename, peek, confirmingDelete, setConfirmingDelete, closeMenu: onClose,
+    shareAt: () => {
+      const box = anchorRef.current?.getBoundingClientRect();
+      return box ? { x: box.left, y: box.bottom } : undefined;
+    },
+  });
+  return <Menu anchorRef={anchorRef} label={`Actions for ${item.title}`} onClose={onClose} items={titleMenuItems(rows)} />;
 }

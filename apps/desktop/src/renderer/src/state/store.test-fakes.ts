@@ -1497,6 +1497,19 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       (data.items[spaceId] ??= []).push(it);
       return { session: sess, itemId: it.id, environment: env };
     },
+    forkSessionNow: async (id) => {
+      calls.push(`forkSessionNow:${id}`);
+      const source = data.sessions.find((x) => x.id === id)!;
+      const env: Environment = { id: `env${++n}`, spaceId: source.spaceId, path: `/tmp/worktrees/${source.spaceId}/fork`, branch: "realm/fork",
+        kind: "worktree", portBlockStart: null, createdAt: 0, updatedAt: 0 };
+      (data.environments[source.spaceId] ??= []).push(env);
+      const sess = session(`se${++n}`, source.spaceId, { environmentId: env.id, cwd: env.path, agentKind: source.agentKind,
+        title: `Fork: ${source.title}`, dispatchedBy: { kind: "fork", sessionId: id }, forkedFrom: { sessionId: id, seq: source.lastEventSeq } });
+      data.sessions.push(sess);
+      const it = item(`i${n}`, source.spaceId, { kind: "session", refId: sess.id, title: sess.title });
+      (data.items[source.spaceId] ??= []).push(it);
+      return { session: sess, itemId: it.id, environment: env };
+    },
     listThemes: async () => { calls.push("listThemes"); return { root: "/realm-home/themes", themes: [...data.customThemes] }; },
     pickThemeFile: async () => { calls.push("pickThemeFile"); return data.pickedThemeFile; },
     importTheme: async (path) => {

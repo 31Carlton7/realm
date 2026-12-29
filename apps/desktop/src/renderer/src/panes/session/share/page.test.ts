@@ -364,3 +364,36 @@ describe("the page's policy", () => {
     expect(doc.querySelector("script")?.textContent).toBe(PAGE_SCRIPT);
   });
 });
+
+describe("the print form Share prints to a PDF", () => {
+  const printed = () => buildSharePage(sample(), DEFAULT_SHARE_OPTIONS, "print");
+
+  it("runs no script and has no Appearance switch or prompt outline", () => {
+    const { html } = printed();
+    const doc = parse(html);
+    expect(html).not.toContain("<script");
+    expect(doc.querySelector(".theme")).toBeNull();
+    expect(doc.querySelector(".outline")).toBeNull();
+    expect(doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content")).not.toContain("script-src");
+  });
+
+  it("is always the light face, and takes the faces main puts in", () => {
+    const doc = parse(printed().html);
+    expect(doc.documentElement.dataset.theme).toBe("light");
+    expect(doc.querySelector('meta[name="color-scheme"]')?.getAttribute("content")).toBe("light");
+    expect(doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content")).toContain("font-src data:");
+  });
+
+  it("draws no fold chevrons and keeps code, pictures and your message whole across pages", () => {
+    const style = parse(printed().html).querySelector("style")!.textContent!;
+    expect(style).toContain(".chev{display:none}");
+    expect(style).toMatch(/\.bubble,\.code,[^{]*\.pic[^{]*\{break-inside:avoid\}/);
+  });
+
+  it("leaves the web page as it was", () => {
+    const { html } = build(sample());
+    expect(html).toContain("<script");
+    expect(html).toContain(`class="theme"`);
+    expect(html).not.toContain(".chev{display:none}");
+  });
+});
