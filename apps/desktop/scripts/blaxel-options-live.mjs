@@ -122,9 +122,17 @@ async function shots(tag, name, show = async () => {}) {
     await sleep(200);
     await flatten();
     const b = await evalIn(`__live.box(${dialog(name)})`);
-    const r = await app.page.send("Page.captureScreenshot", { format: "png", clip: { x: Math.max(0, b.x - 24), y: Math.max(0, b.y - 24), width: b.w + 48, height: b.h + 48, scale: 2 } });
+    // Over the owner's wallpaper a scrolled sheet takes a while to raster on a runner, and a capture
+    // before then has whole tiles blank, so it is taken until two in a row agree.
+    const capture = async () => {
+      await evalIn(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+      return (await app.page.send("Page.captureScreenshot", { format: "png", clip: { x: Math.max(0, b.x - 24), y: Math.max(0, b.y - 24), width: b.w + 48, height: b.h + 48, scale: 2 } })).data;
+    };
+    let data = await capture(), was = null;
+    for (let i = 0; i < 10 && data !== was; i++) { await sleep(300); was = data; data = await capture(); }
+    if (data !== was) throw new Error(`${tag}-${mode} never stopped changing`);
     const file = path.join(OUT_DIR, `${tag}-${mode}.png`);
-    fs.writeFileSync(file, Buffer.from(r.data, "base64"));
+    fs.writeFileSync(file, Buffer.from(data, "base64"));
     console.log(`SCREENSHOT ${file}`);
   }
 }
