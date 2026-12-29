@@ -134,22 +134,30 @@ export function applyEffect(src: Uint8ClampedArray, w: number, h: number, effect
     return out;
   }
 
-  // Smoke: the shift worked out every few px and eased between, four soft taps round it.
-  const step = 4, gw = Math.ceil(w / step) + 1, gh = Math.ceil(h / step) + 1;
-  const field = new Float32Array(gw * gh * 2);
-  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) field.set(smokeShift(i * step, j * step, dpr), (j * gw + i) * 2);
+  // Smoke: the shift worked out every few px and eased between, four soft taps round it. The shift
+  // is smooth over hundreds of px, so a coarse field loses nothing.
+  const step = Math.max(4, Math.round(4 * dpr)), gw = Math.ceil(w / step) + 1, gh = Math.ceil(h / step) + 1;
+  const fx = new Float32Array(gw * gh), fy = new Float32Array(gw * gh);
+  for (let j = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++) {
+      const [dx, dy] = smokeShift(i * step, j * step, dpr);
+      fx[j * gw + i] = dx;
+      fy[j * gw + i] = dy;
+    }
+  }
   const soft = EFFECT_SIZE.smokeReach * dpr * 0.12;
+  const ease = (f: Float32Array, k: number, tx: number, ty: number) =>
+    (f[k]! * (1 - tx) + f[k + 1]! * tx) * (1 - ty) + (f[k + gw]! * (1 - tx) + f[k + gw + 1]! * tx) * ty;
   for (let y = 0; y < h; y++) {
-    const gy = y / step, j = Math.floor(gy), fy = gy - j;
+    const gy = y / step, j = Math.floor(gy), ty = gy - j;
     for (let x = 0; x < w; x++) {
-      const gx = x / step, i = Math.floor(gx), fx = gx - i;
-      const f = (di: number, dj: number, k: number) => field[((j + dj) * gw + i + di) * 2 + k]!;
-      const lerp = (k: number) => (f(0, 0, k) * (1 - fx) + f(1, 0, k) * fx) * (1 - fy) + (f(0, 1, k) * (1 - fx) + f(1, 1, k) * fx) * fy;
-      const sx = x + lerp(0), sy = y + lerp(1);
+      const gx = x / step, i = Math.floor(gx), tx = gx - i, k = j * gw + i;
+      const sx = x + ease(fx, k, tx, ty), sy = y + ease(fy, k, tx, ty);
+      const a = at(sx - soft, sy - soft), b = at(sx + soft, sy - soft), c = at(sx - soft, sy + soft), d = at(sx + soft, sy + soft);
       const o = (y * w + x) * 4;
-      for (let c = 0; c < 3; c++) {
-        out[o + c] = (src[at(sx - soft, sy - soft) + c]! + src[at(sx + soft, sy - soft) + c]! + src[at(sx - soft, sy + soft) + c]! + src[at(sx + soft, sy + soft) + c]!) / 4;
-      }
+      out[o] = (src[a]! + src[b]! + src[c]! + src[d]!) / 4;
+      out[o + 1] = (src[a + 1]! + src[b + 1]! + src[c + 1]! + src[d + 1]!) / 4;
+      out[o + 2] = (src[a + 2]! + src[b + 2]! + src[c + 2]! + src[d + 2]!) / 4;
     }
   }
   return out;
