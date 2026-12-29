@@ -71,6 +71,7 @@ export * from "./team-board";
 export * from "./teammate-usage";
 export * from "./cloud-spend";
 export * from "./plan-limits";
+export * from "./water";
 export * from "./documents";
 export * from "./library";
 export * from "./saved-turns";

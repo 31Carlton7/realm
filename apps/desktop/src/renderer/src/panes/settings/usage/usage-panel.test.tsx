@@ -64,6 +64,21 @@ describe("the Usage panel", () => {
     await waitFor(() => expect(api.calls).toContain("usageSummary:week:*"));
   });
 
+  it("estimates water from the tokens in range, as a range with its sources", async () => {
+    const { container } = await mount();
+    // 900K uncached input and 100K output weigh as 325K output tokens: 211 mL to 37 L.
+    const water = container.querySelector('[data-setting="usage-water"]')!;
+    expect(water.querySelector("summary")!.textContent).toBe("Water, about 210 mL to 37 L (estimate)");
+    expect([...water.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "https://arxiv.org/abs/2508.15734", "https://mistral.ai/news/our-contribution-to-a-global-environmental-standard-for-ai",
+    ]);
+  });
+
+  it("draws no water line, not 0 mL, when no tokens are in range", async () => {
+    const { container } = await mount({ usageSummary: summary({ totals: usageTotals({ costUsd: 0, sessions: 1, unmeasuredSessions: 1 }) }) });
+    expect(container.querySelector('[data-setting="usage-water"]')).toBeNull();
+  });
+
   it("scopes to a single space when one is picked", async () => {
     const { api } = await mount();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "s1" } });
