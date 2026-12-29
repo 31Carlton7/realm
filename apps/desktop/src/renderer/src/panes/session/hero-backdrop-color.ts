@@ -12,6 +12,8 @@
  * person's own picture shown as it is takes the same path with no screen, so the guard is the same
  * for it.
  */
+import type { EffectChoice } from "@realm/contracts";
+import { applyEffect } from "./backdrop-effects";
 import type { Rect, Rgb } from "./hero-backdrop";
 
 export type ColorLook = {
@@ -133,10 +135,15 @@ export function coverFit(w: number, h: number, iw: number, ih: number, centered 
   return { x: (w - iw * scale) / 2, y: centered ? (h - ih * scale) / 2 : 0, w: iw * scale, h: ih * scale };
 }
 
-/** The image screened at `w`×`h` device px, cover-fit: worked out the first time and kept after. */
-export async function screened(pic: Picture, look: ColorLook, w: number, h: number, centered = false): Promise<Screened & { cached: boolean }> {
+/** The look an effect other than Dither prints with: one device px a cell, since the effect is its own screen. */
+export const effectLook = (look: ColorLook, fx: EffectChoice): ColorLook => (fx === "dither" || look.depth === 0 ? look : { cell: 1, depth: look.depth });
+
+/** The image screened at `w`×`h` device px, cover-fit: worked out the first time and kept after.
+ *  An effect other than Dither (on a look `effectLook` gave) replaces the screen; `dpr` sizes it. */
+export async function screened(pic: Picture, look: ColorLook, w: number, h: number, centered = false, fx: EffectChoice = "dither", dpr = 1): Promise<Screened & { cached: boolean }> {
   const cols = Math.ceil(w / look.cell), rows = Math.ceil(h / look.cell);
-  const key = `${pic.key}|${look.cell}|${look.depth}|${cols}x${rows}|${centered}`;
+  const effect = look.depth > 0 && fx !== "dither" ? fx : null;
+  const key = `${pic.key}|${look.cell}|${look.depth}|${cols}x${rows}|${centered}${effect ? `|${effect}@${dpr}` : ""}`;
   const hit = cache.get(key);
   if (hit) return { ...hit, cached: true };
   const img = new Image();
@@ -151,7 +158,8 @@ export async function screened(pic: Picture, look: ColorLook, w: number, h: numb
   g.imageSmoothingQuality = "high";
   g.drawImage(img, fit.x, fit.y, fit.w, fit.h);
   const data = g.getImageData(0, 0, cols, rows);
-  if (look.depth > 0) ditherColor(data.data, cols, rows, look.depth);
+  if (effect) data.data.set(applyEffect(data.data, cols, rows, effect, dpr));
+  else if (look.depth > 0) ditherColor(data.data, cols, rows, look.depth);
   g.putImageData(data, 0, 0);
   const entry = { bitmap, ms: performance.now() - start };
   // A window resized by hand passes through many sizes; keep the last few, not every one.
@@ -428,10 +436,11 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
  * must lie under it for every run to keep its ratio against its worst pixel. The canvas's own
  * opacity is the backstop if a run still misses with them in.
  */
-export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h: number, look: ColorLook, pic: Picture,
-  dpr: number, ground: Rgb, blur: number, texts: () => TextRun[], stale: () => boolean): Promise<ColorRender | null> {
+export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h: number, printLook: ColorLook, pic: Picture,
+  dpr: number, ground: Rgb, blur: number, texts: () => TextRun[], stale: () => boolean, fx: EffectChoice = "dither"): Promise<ColorRender | null> {
   if (!w || !h) return null;
-  const art = await screened(pic, look, w, h, true);
+  const look = effectLook(printLook, fx);
+  const art = await screened(pic, look, w, h, true, fx, dpr);
   if (stale()) return null;
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const start = performance.now();

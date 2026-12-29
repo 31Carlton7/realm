@@ -292,6 +292,30 @@ describe("Background", () => {
   });
 });
 
+describe("Effect", () => {
+  const effects = () => within(screen.getByRole("radiogroup", { name: "Effect" }));
+
+  it("starts on Dither, saves a pick, and reads it back on the next boot", async () => {
+    const { api, store } = await appearance();
+    expect(effects().getAllByRole("radio").map((r) => (r as HTMLInputElement).value)).toEqual(["dither", "halftone", "pixel", "smoke", "ribbed"]);
+    expect(effects().getByRole("radio", { name: "Dither" })).toBeChecked();
+    fireEvent.click(effects().getByRole("radio", { name: "Ribbed glass" }));
+    await waitFor(() => expect(store.getState().backgroundEffect).toBe("ribbed"));
+    expect(api.calls).toContain("setSetting:ui.backgroundEffect=ribbed");
+    cleanup();
+    await appearance({ settings: { "ui.backgroundEffect": "smoke" } });
+    expect(effects().getByRole("radio", { name: "Smoke" })).toBeChecked();
+  });
+
+  it("reads a value it does not know as Dither, and goes with the background when it is Off", async () => {
+    await appearance({ settings: { "ui.backgroundEffect": "sparkle", "ui.background": "off" } });
+    expect(screen.queryByRole("radiogroup", { name: "Effect" })).toBeNull();
+    cleanup();
+    await appearance({ settings: { "ui.backgroundEffect": "sparkle" } });
+    expect(effects().getByRole("radio", { name: "Dither" })).toBeChecked();
+  });
+});
+
 describe("Your images", () => {
   const image = (n: number): BackgroundImage => ({
     id: `p${n}`, name: `Picture ${n}`, added: n, effect: "dither-color", asIs: false, width: 1600, height: 1000, loop: null,

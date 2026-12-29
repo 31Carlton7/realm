@@ -87,8 +87,9 @@ function onceQuiet(fn: () => void) {
 export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: string; hero: boolean; shown?: boolean }) {
   const pref = useApp((s) => s.background);
   const motion = useApp((s) => s.backgroundMotion);
+  const fx = useApp((s) => s.backgroundEffect);
   const mine = useYourBackgrounds();
-  const backdrop = useMemo(() => resolveBackdrop(pref, sessionId, motion, mine), [pref, sessionId, motion, mine]);
+  const backdrop = useMemo(() => resolveBackdrop(pref, sessionId, motion, mine, undefined, fx), [pref, sessionId, motion, mine, fx]);
   const [under, setUnder] = useState(hero);
   const settlePicture = useCallback(() => setUnder(false), []);
   // Which of the two phases' loops is on screen over its still, which is then hidden under it.
@@ -181,7 +182,7 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
     if (profile) {
       // A frame's whole cost, CPU and GPU, read back n times in a row: an upper bound, since each
       // read waits out the GPU process's round trip as well as the draw.
-      const bench = (n: number) => { const s = performance.now(); for (let i = 0; i < n; i++) { r.draw(look, pal, calm, dpr, (i / 30) * look.speed); r.sync(); } return (performance.now() - s) / n; };
+      const bench = (n: number) => { const s = performance.now(); for (let i = 0; i < n; i++) { r.draw(look, pal, calm, dpr, (i / 30) * look.speed, backdrop.fx); r.sync(); } return (performance.now() - s) / n; };
       Object.assign(window, { __heroBackdrop: stats, __heroBackdropBench: bench });
     }
 
@@ -194,7 +195,7 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
     };
     const paint = (now: number) => {
       const s = profile ? performance.now() : 0;
-      r.draw(look, pal, calm, dpr, time(now));
+      r.draw(look, pal, calm, dpr, time(now), backdrop.fx);
       if (profile) { stats.frames++; stats.drawMs.push(performance.now() - s); }
     };
     const moving = () => !heldRef.current && loopMayRun(backdrop.moves, root, reduce);
@@ -378,7 +379,7 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
       const pic = await pictureFor(backdrop, pal.dark);
       if (!pic || stale()) return;
       const blur = parseFloat(getComputedStyle(root).getPropertyValue("--picture-blur")) || 0;
-      const done = await paintColorBackdrop(canvas, w, h, look, pic, dpr, pal.ground, blur, () => textRuns(pane), stale);
+      const done = await paintColorBackdrop(canvas, w, h, look, pic, dpr, pal.ground, blur, () => textRuns(pane), stale, backdrop.fx);
       if (!done) return;
       drawn = key;
       flipRef.current = { flipped: done.flipped, full: done.full };
