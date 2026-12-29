@@ -323,8 +323,10 @@ try {
     const tab = () => page.eval(`document.querySelector('.dm-tabs-seg label:last-child')?.textContent`);
     assert.equal(await tab(), "Changes2");
     // One dot, at the button's top right, wherever the bigger heading pushed it.
-    await until(() => inAsk(`(() => { const dots = root.querySelectorAll(".dot"), r = document.querySelector("#trial").getBoundingClientRect();
-      return dots.length === 1 && dots[0].style.transform === "translate(" + (r.right - 2) + "px," + (r.top - 6) + "px)"; })()`), 5_000, "one pending dot on the button");
+    const dotAt = () => inAsk(`(() => { const dots = [...root.querySelectorAll(".dot")].map((d) => d.getBoundingClientRect()), r = document.querySelector("#trial").getBoundingClientRect();
+      return { dots: dots.map((d) => [Math.round(d.left), Math.round(d.top)]), button: [Math.round(r.right - 2), Math.round(r.top - 6)] }; })()`);
+    await until(async () => { const at = await dotAt(); return at.dots.length === 1 && Math.abs(at.dots[0][0] - at.button[0]) <= 1 && Math.abs(at.dots[0][1] - at.button[1]) <= 1; }, 5_000,
+      "one pending dot on the button").catch(async (error) => { console.log("DOTS", JSON.stringify(await dotAt())); throw error; });
     await sleep(300);
     await composite(`12-element-${mode}`);
     const tracking = await browser.eval('getComputedStyle(document.querySelector("h1")).letterSpacing');
