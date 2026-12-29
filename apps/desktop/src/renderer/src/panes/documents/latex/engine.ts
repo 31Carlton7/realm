@@ -9,6 +9,8 @@ export interface LatexClient {
   cancelInstall(): Promise<LatexEngineStatus>;
   compile(p: LatexCompileParams): Promise<LatexCompileResult>;
   onChanged(fn: (status: LatexEngineStatus) => void): () => void;
+  /** Each time the connection to the server comes back. */
+  onReconnected(fn: () => void): () => void;
 }
 
 function liveClient(): LatexClient {
@@ -19,15 +21,19 @@ function liveClient(): LatexClient {
     cancelInstall: () => c.call("latex.cancelInstall", {}),
     compile: (p) => c.call("latex.compile", p),
     onChanged: (fn) => c.on("latex.changed", fn),
+    onReconnected: (fn) => c.onStatusChange((state) => { if (state === "connected") fn(); }),
   };
 }
 
-/* One status for the window, read once and then kept by `latex.changed`. Null until the server has
-   answered, and for good when it cannot be asked (an older server, or no server at all): a `.tex`
-   then opens as the plain text it always did. */
+/* One status for the window, kept by `latex.changed` and read again each time the connection comes
+   back, since an event sent while it was down is lost. Null until the server has answered, and for
+   as long as it cannot (an older server, or no server at all): a `.tex` then opens as the plain text
+   it always did. */
 let client: LatexClient | null = null;
 let started = false;
 let current: LatexEngineStatus | null = null;
+/** How many events have arrived, so a status read that an event overtook is not applied over it. */
+let heard = 0;
 const listeners = new Set<() => void>();
 
 function set(status: LatexEngineStatus): void {
@@ -35,13 +41,19 @@ function set(status: LatexEngineStatus): void {
   for (const fn of listeners) fn();
 }
 
+function read(c: LatexClient): void {
+  const before = heard;
+  void c.status().then((status) => { if (heard === before) set(status); }, () => {});
+}
+
 function start(): void {
   if (started) return;
   started = true;
   try {
-    client ??= liveClient();
-    client.onChanged(set);
-    void client.status().then(set, () => {});
+    const c = client ??= liveClient();
+    c.onChanged((status) => { heard++; set(status); });
+    c.onReconnected(() => read(c));
+    read(c);
   } catch {
     client = null;
   }
@@ -96,4 +108,5 @@ export function setLatexClient(fake: LatexClient | null): void {
   client = fake;
   started = false;
   current = null;
+  heard = 0;
 }

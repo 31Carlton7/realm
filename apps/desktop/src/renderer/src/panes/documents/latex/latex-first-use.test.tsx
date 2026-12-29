@@ -23,21 +23,23 @@ const TOTAL = 21_704_674;
 const status = (over: Partial<LatexEngineStatus> = {}): LatexEngineStatus =>
   ({ state: "missing", version: "0.17.0", totalBytes: TOTAL, receivedBytes: 0, error: null, confined: true, ...over });
 
-function fakeLatex(initial: LatexEngineStatus, compiled: (p: LatexCompileParams) => LatexCompileResult = ok) {
+function fakeLatex(initial: LatexEngineStatus | (() => Promise<LatexEngineStatus>), compiled: (p: LatexCompileParams) => LatexCompileResult = ok) {
   const calls: string[] = [];
   let changed: ((s: LatexEngineStatus) => void) | null = null;
+  let reconnected: (() => void) | null = null;
   const compile = vi.fn(async (p: LatexCompileParams) => { calls.push("compile"); return compiled(p); });
   const client: LatexClient = {
-    status: async () => { calls.push("status"); return initial; },
+    status: async () => { calls.push("status"); return typeof initial === "function" ? initial() : initial; },
     install: async () => { calls.push("install"); changed?.(status({ state: "installing" })); return status({ state: "installing" }); },
     // As the server does: the abort settles, "missing" goes out, and only then does the reply that
     // was taken while it was still installing arrive.
     cancelInstall: async () => { calls.push("cancelInstall"); changed?.(status()); return status({ state: "installing", receivedBytes: 1 }); },
     compile,
     onChanged: (fn) => { changed = fn; return () => { changed = null; }; },
+    onReconnected: (fn) => { reconnected = fn; return () => { reconnected = null; }; },
   };
   setLatexClient(client);
-  return { calls, compile, emit: (s: LatexEngineStatus) => act(() => { changed?.(s); }) };
+  return { calls, compile, emit: (s: LatexEngineStatus) => act(() => { changed?.(s); }), reconnect: () => act(async () => { reconnected?.(); }) };
 }
 
 function ok(p: LatexCompileParams): LatexCompileResult {
@@ -191,5 +193,41 @@ describe("useLatexEngineState", () => {
     latex.emit(status({ state: "ready" }));
     expect(hook.result.current).toBe("ready");
     expect(renders).toBe(before + 1);
+  });
+});
+
+describe("the engine's status across a dropped connection", () => {
+  it("reads the status again when the connection comes back, so a missed ready is not", async () => {
+    let now = status({ state: "installing", receivedBytes: 5_000_000 });
+    const latex = fakeLatex(async () => now);
+    renderPane();
+    expect(await screen.findByText("5.0 of 22 MB. Packages come next.")).toBeInTheDocument();
+    // Down while the download finished: the ready event never arrived.
+    now = status({ state: "ready" });
+    await latex.reconnect();
+    expect(await screen.findByTestId("pdf")).toBeInTheDocument();
+    expect(latex.calls.filter((c) => c === "status")).toHaveLength(2);
+  });
+
+  it("offers the engine once the connection is back, when the first read failed", async () => {
+    let fail = true;
+    const latex = fakeLatex(async () => { if (fail) throw new Error("socket is closed"); return status(); });
+    renderPane();
+    expect(await screen.findByLabelText("Edit main.tex")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    fail = false;
+    await latex.reconnect();
+    expect(await screen.findByRole("button", { name: "Download and make the PDF" })).toBeInTheDocument();
+  });
+
+  it("keeps an event that lands before a slower status reply", async () => {
+    let answer!: (s: LatexEngineStatus) => void;
+    const latex = fakeLatex(() => new Promise<LatexEngineStatus>((r) => { answer = r; }));
+    const hook = renderHook(() => useLatexEngineState(true));
+    await waitFor(() => expect(latex.calls).toEqual(["status"]));
+    latex.emit(status({ state: "ready" }));
+    expect(hook.result.current).toBe("ready");
+    await act(async () => { answer(status({ state: "installing" })); });
+    expect(hook.result.current).toBe("ready");
   });
 });
