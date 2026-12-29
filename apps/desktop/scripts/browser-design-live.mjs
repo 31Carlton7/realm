@@ -517,7 +517,7 @@ try {
       // desktop and only its tooltip says a Claude session can use claude.ai's.
       const figmaCard = drawn.at(0);
       if (!figmaReady) {
-        assert.deepEqual([figmaCard.name, figmaCard.line, figmaCard.button], ["Figma desktop", "Needs Figma's desktop MCP server on.", "Connect"]);
+        assert.deepEqual([figmaCard.name, figmaCard.line, figmaCard.button], ["Figma desktop", "Needs Figma's MCP server on.", "Connect"]);
         assert.match(figmaCard.tip, /A Claude session can also use claude\.ai's Figma connector/);
       }
       for (const c of drawn) {
@@ -533,7 +533,7 @@ try {
   let figmaReady = false;
   step("design tab, nothing connected");
   const paperIs = (got, line, button) => got.length === 2 && got[1].line === line && got[1].button === button;
-  await designTab("20-design-none", (got) => paperIs(got, "Needs Paper Desktop open with a file.", "Connect"));
+  await designTab("20-design-none", (got) => paperIs(got, "Needs Paper open with a file.", "Connect"));
   assert.equal(await page.eval(`document.querySelector(".dm-insp .dm-empty-cap")?.textContent`), "Connect Figma or Paper to bring a frame in.");
   step("design tab, Paper desktop offline");
   assert.equal(await paperRow(), null, "no Paper row before Connect");
@@ -543,7 +543,7 @@ try {
   // The tab asks the hub for the new row's tools, which connects it. Nothing answers on Paper Desktop's
   // port yet, so the row is offline.
   await until(async () => ["error", "circuit_open"].includes((await paperRow()).status), 20_000, "the Paper row offline");
-  await designTab("21-design-offline", (got) => paperIs(got, "Paper Desktop isn't open with a file.", "Try again"));
+  await designTab("21-design-offline", (got) => paperIs(got, "Paper isn't open with a file.", "Try again"));
   step("design tab, Paper desktop ready");
   paperStub = await startPaperStub(app.scratch);
   assert.equal(await press("Paper desktop", "Try again"), true, "Try again on Paper's card");

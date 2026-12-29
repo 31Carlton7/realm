@@ -48,7 +48,7 @@ describe("the Design tab's connections", () => {
     expect(screen.getByText("Compare with a design")).toBeTruthy();
     expect(screen.getByText("Connect Figma or Paper to bring a frame in.")).toBeTruthy();
     expect(within(card("Figma desktop")).getByText(connectorById("figma-desktop")!.needs!)).toBeTruthy();
-    expect(within(card("Paper desktop")).getByText("Needs Paper Desktop open with a file.")).toBeTruthy();
+    expect(within(card("Paper desktop")).getByText("Needs Paper open with a file.")).toBeTruthy();
     for (const name of ["Figma desktop", "Paper desktop"]) {
       expect(within(card(name)).getByRole("button", { name: "Connect" })).toBeTruthy();
       expect(within(card(name)).queryByRole("button", { name: "Try again" })).toBeNull();
@@ -59,7 +59,7 @@ describe("the Design tab's connections", () => {
     const onRetry = vi.fn(), onConnect = vi.fn();
     render(<DesignFiles sources={designSources([row("paper-desktop", { status: "error" })], { agentKind: "codex" })} onConnect={onConnect} onRetry={onRetry} onMarket={noop} />);
     const paper = card("Paper desktop");
-    expect(within(paper).getByText("Paper Desktop isn't open with a file.")).toBeTruthy();
+    expect(within(paper).getByText("Paper isn't open with a file.")).toBeTruthy();
     expect(within(paper).queryByRole("button", { name: "Connect" })).toBeNull();
     fireEvent.click(within(paper).getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledWith(expect.objectContaining({ vendor: "paper", state: "offline" }));
@@ -102,10 +102,10 @@ describe("the Design tab's connections", () => {
   });
 
   it("a card's lines are short enough for two lines beside its button", () => {
-    // ~20 characters a line fit beside Connect or Try again in the 300px column; the live check measures the rendered lines.
+    // About 134px beside Connect or Try again in the 300px column: 36 characters drew three lines there. The live check measures the rendered lines.
     for (const id of ["figma-desktop", "paper-desktop"]) {
       const c = connectorById(id)!;
-      for (const line of [c.needs!, c.offline!]) expect(line.length, line).toBeLessThanOrEqual(40);
+      for (const line of [c.needs!, c.offline!]) expect(line.length, line).toBeLessThanOrEqual(30);
     }
   });
 

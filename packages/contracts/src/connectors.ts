@@ -104,9 +104,9 @@ export const CONNECTORS: readonly Connector[] = [
   { id: "figma-desktop", name: "Figma (desktop app)", blurb: "The same designs through the Figma app on this Mac, with no sign-in.",
     icon: "figma", url: "http://127.0.0.1:3845/mcp", transport: "http", docs: "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/", link: "figma",
     oauth: "none",
-    needs: "Needs Figma's desktop MCP server on.",
+    needs: "Needs Figma's MCP server on.",
     setup: "Open the Figma app and turn on Enable desktop MCP server in Dev Mode. It needs a Dev or Full seat on a paid plan.",
-    offline: "The Figma app or its MCP server is off." },
+    offline: "Figma's MCP server is off." },
   // paper.design/docs/mcp, checked 2026-12-28: the remote server is in early access and signs in to
   // Paper. Its authorization server lists a registration endpoint (login.paper.design's metadata,
   // same day); whether that registration takes Realm is unchecked without a sign-in, and a refusal
@@ -119,8 +119,8 @@ export const CONNECTORS: readonly Connector[] = [
   { id: "paper-desktop", name: "Paper (desktop app)", blurb: "Your open Paper file through Paper Desktop on this Mac, with no sign-in.",
     icon: "paper", url: "http://127.0.0.1:29979/mcp", transport: "http", docs: "https://paper.design/docs/mcp",
     oauth: "none",
-    needs: "Needs Paper Desktop open with a file.",
-    offline: "Paper Desktop isn't open with a file." },
+    needs: "Needs Paper open with a file.",
+    offline: "Paper isn't open with a file." },
   { id: "sentry", name: "Sentry", blurb: "Issues, stack traces and releases, so an error link is a starting point.",
     icon: "sentry", url: "https://mcp.sentry.dev/mcp", transport: "http", docs: "https://docs.sentry.io/product/sentry-mcp/", link: "sentry" },
 ];

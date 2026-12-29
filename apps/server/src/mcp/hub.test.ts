@@ -462,7 +462,7 @@ describe("sanitized errors", () => {
     const hub = new McpHub({ servers, onStatus: () => {}, authHeaders: noAuth });
     const desktop = servers.create({ name: "realm-figma-desktop", transport: "http", command: "", args: [], url: deadUrl, secrets: {} });
     const other = servers.create({ name: "local-thing", transport: "http", command: "", args: [], url: deadUrl, secrets: {} });
-    await expect(hub.tools(desktop.id)).rejects.toThrow(/^The Figma app or its MCP server is off\.$/);
+    await expect(hub.tools(desktop.id)).rejects.toThrow(/^Figma's MCP server is off\.$/);
     await expect(hub.tools(other.id)).rejects.toThrow(/fetch failed/);
   });
 

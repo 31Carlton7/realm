@@ -134,6 +134,6 @@ describe("remote live check", () => {
     await new Promise<void>((res) => srv!.close(() => res()));
     srv = null;
     const r = await liveCheck(row({ name: "realm-figma-desktop", transport: "http", url }));
-    expect(r).toEqual({ reached: false, detail: "The Figma app or its MCP server is off." });
+    expect(r).toEqual({ reached: false, detail: "Figma's MCP server is off." });
   });
 });

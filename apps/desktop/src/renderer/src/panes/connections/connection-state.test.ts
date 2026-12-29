@@ -23,7 +23,7 @@ describe("connectionStatus", () => {
   it("names the host it cannot reach, with Try again, and says why for an app that has a reason", () => {
     expect(connectionStatus(remote({ status: "error" }), undefined)).toMatchObject({ dot: "r", line: "Can't reach mcp.acme.dev.", action: "retry" });
     expect(connectionStatus(remote({ status: "circuit_open" }), undefined).line).toContain("waiting before it tries again");
-    expect(connectionStatus(remote({ name: connectorServerName(desktop), status: "error" }), desktop).line).toContain("The Figma app or its MCP server is off.");
+    expect(connectionStatus(remote({ name: connectorServerName(desktop), status: "error" }), desktop).line).toContain("Figma's MCP server is off.");
   });
 
   it("a refusal is the problem, and the way through is a token", () => {
