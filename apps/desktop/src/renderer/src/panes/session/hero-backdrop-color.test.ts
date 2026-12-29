@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLOR_LOOKS, GUARD_SPARE, NAME_HALO_SHADE, VEIL_DIM, contrast, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
+import { COLOR_LOOKS, GUARD_SPARE, NAME_HALO_SHADE, VEIL_DIM, contrast, luminance, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
 import { FRAG, type Rect, type Rgb } from "./hero-backdrop";
 
 const fill = (w: number, h: number, rgb: [number, number, number]) => {
@@ -313,14 +313,15 @@ describe("the veil under a group name", () => {
      patch. Near-white in a dark halo round its letters reads there; a pale picture takes the body ink.
      THE mutants: the halo left out of the estimate, and the body ink never tried. */
   const named: TextRun = { ...name, color: [0.42, 0.43, 0.46, 1], full: [0.22, 0.23, 0.26, 1], flip: [1, 1, 1, 1], flipHalo: NAME_HALO_SHADE };
-  /** The worst ratio of `ink` over what lands under the run with `shade` taken off it, as a halo does. */
+  /** The worst ratio of `ink` over what lands under the run with `shade` of its luminance taken off, as a halo does. */
   const haloed = (under: ReturnType<typeof striped>["under"], ink: GuardSample["color"], r: ReturnType<typeof guard>, shade: number) => {
     const p = under(named.rect, r.hushes, r.veils);
     let min = Infinity;
     for (let i = 0; i < p.length; i += 4) {
       const a = (p[i + 3]! / 255) * r.opacity;
-      const bg = [0, 1, 2].map((k) => (light[k]! * (1 - a) + (p[i + k]! / 255) * a) * (1 - shade)) as Rgb;
-      min = Math.min(min, contrast(ink.slice(0, 3) as Rgb, bg));
+      const bg = [0, 1, 2].map((k) => light[k]! * (1 - a) + (p[i + k]! / 255) * a) as Rgb;
+      const inkL = luminance(ink.slice(0, 3) as Rgb), bgL = luminance(bg) * (1 - shade);
+      min = Math.min(min, (Math.max(inkL, bgL) + 0.05) / (Math.min(inkL, bgL) + 0.05));
     }
     return min;
   };
@@ -338,6 +339,28 @@ describe("the veil under a group name", () => {
     const bare = guard([{ ...named, flipHalo: undefined }], pic.under, light);
     expect(bare.flipped).toEqual([]);
     expect(bare.hushes).toHaveLength(1);
+  });
+
+  /* The halo's share is of the ground's luminance, as it was measured; taken off the encoded values it
+     counted for far more, and Sky Canyon's names took a 4% veil that measured 3.8 (live run 52472117171). */
+  it("darkens a haloed name's veil as far as its luminance needs, no less", () => {
+    // Dark on the left, light on the right, the blur the same as the picture: no one ink of the name's own pole reads over both.
+    const under = (rect: Rect, hushes: Hush[], veils: Veil[]) => {
+      const px: number[] = [];
+      for (let y = rect.y; y < rect.y + rect.h; y++) {
+        for (let x = rect.x; x < rect.x + rect.w; x++) {
+          const c: Rgb = x < rect.x + rect.w / 2 ? [120, 120, 120] : [214, 214, 214];
+          px.push(...veiled(c, c, x + 0.5, y + 0.5, veils), 255 * pictureAlpha(x + 0.5, y + 0.5, hushes));
+        }
+      }
+      return new Uint8ClampedArray(px);
+    };
+    const r = guard([named], under, light);
+    expect(r.flipped).toEqual(["picture:0"]);
+    const dim = r.veils[0]!.dim;
+    expect(dim).toBeGreaterThan(VEIL_DIM.min);
+    expect(haloed(under, named.flip!, r, NAME_HALO_SHADE)).toBeGreaterThanOrEqual(named.need + GUARD_SPARE - 0.01);
+    expect(haloed(under, named.flip!, { ...r, veils: [{ ...r.veils[0]!, dim: dim - 0.01 }] }, NAME_HALO_SHADE)).toBeLessThan(named.need + GUARD_SPARE);
   });
 
   it("gives a name on a pale picture the body ink on the least veil", () => {

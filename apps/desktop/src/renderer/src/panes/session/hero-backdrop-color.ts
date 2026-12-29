@@ -56,6 +56,9 @@ export function ditherColor(px: Uint8ClampedArray, w: number, h: number, depth: 
 }
 
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const encode = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+/** `c` with `shade` of its light taken off, in linear light, so its luminance falls by exactly that share. */
+export const shaded = (c: Rgb, shade: number): Rgb => (shade ? c.map((v) => encode(linear(v) * (1 - shade))) as Rgb : c);
 export const luminance = ([r, g, b]: Rgb) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 export const contrast = (a: Rgb, b: Rgb) => {
   const la = luminance(a), lb = luminance(b);
@@ -66,11 +69,11 @@ export const contrast = (a: Rgb, b: Rgb) => {
  *  colour with alpha, and the ratio it must hold. */
 export type GuardSample = { pixels: Uint8ClampedArray; color: [number, number, number, number]; need: number; halo?: number };
 
-/** What the near-white name ink's halo (`--picture-name-halo`, the on-media shadow laid twice) takes
- *  off the ground right beside its letters: nine in ten of the pixels one device pixel out from the
- *  ink are darkened by at least this much (measured on 13px medium text in Chromium, at 2x). The
- *  live check reads the same pixels. */
-export const NAME_HALO_SHADE = 0.55;
+/** What the near-white name ink's halo (`--picture-name-halo`, the on-media shadow laid three times)
+ *  takes off the ground's luminance right beside its letters: nine in ten of the pixels one device
+ *  pixel out from the ink lose at least this much (0.72 to 0.74 measured on 13px medium text in
+ *  Chromium at 2x, over greys from dark to light). The live check reads the same pixels. */
+export const NAME_HALO_SHADE = 0.7;
 
 /**
  * The highest opacity, up to 1, at which every sample still meets its ratio against the worst
@@ -91,8 +94,7 @@ function worstContrast(s: GuardSample, ground: Rgb, opacity: number): number {
   const p = s.pixels;
   for (let i = 0; i < p.length; i += 4) {
     const a = (p[i + 3]! / 255) * opacity;
-    const shade = 1 - (s.halo ?? 0);
-    const bg: Rgb = [0, 1, 2].map((k) => (ground[k]! * (1 - a) + (p[i + k]! / 255) * a) * shade) as Rgb;
+    const bg = shaded([0, 1, 2].map((k) => ground[k]! * (1 - a) + (p[i + k]! / 255) * a) as Rgb, s.halo ?? 0);
     min = Math.min(min, contrast(over(s.color, bg), bg));
   }
   return min;

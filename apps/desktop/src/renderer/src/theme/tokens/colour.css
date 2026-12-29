@@ -46,10 +46,10 @@
   --on-danger: var(--on-media);
   --on-media: #ffffff;
   /* A soft dark shadow round light words laid straight on a picture, hugging the letters so only the
-     pixels at their edges darken, as macOS draws a desktop label. Doubled under a home group name, where
-     the guard needs it to darken the ground beside the letters by NAME_HALO_SHADE. */
+     pixels at their edges darken, as macOS draws a desktop label. Laid three times under a home group
+     name, where the guard counts on it to darken the ground beside the letters by NAME_HALO_SHADE. */
   --on-media-halo: 0 0 3px rgb(0 0 0 / .8);
-  --picture-name-halo: var(--on-media-halo), var(--on-media-halo);
+  --picture-name-halo: var(--on-media-halo), var(--on-media-halo), var(--on-media-halo);
   --scrim: rgb(0 0 0 / 0.5);
   --claude: #e0896b;
   --claude-2: #a5604a;
