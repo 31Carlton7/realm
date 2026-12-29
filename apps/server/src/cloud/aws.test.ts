@@ -4,7 +4,7 @@ import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it } from "vitest";
 import { providerVerdict } from "../computers/host-key";
-import { cloudDrivers } from "../computers/drivers";
+import { AWS_DRIVER, cloudDrivers } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
@@ -12,13 +12,25 @@ import { aws, awsAccount, AwsProvider, type Aws } from "./aws";
 import { CloudHostService } from "./hosts";
 import { CloudProviders } from "./provider";
 
+/** `describe-regions` for an account that can use us-east-1 and nothing else Realm has prices for. */
+const onlyUsEast1 = { Regions: [{ RegionName: "us-east-1", OptInStatus: "opt-in-not-required" }, { RegionName: "me-central-1", OptInStatus: "opted-in" }] };
+
+/** Every region Realm has prices for, the ones an account can use without opting in. */
+const PRICED_REGIONS = [
+  "us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "sa-east-1", "eu-west-1", "eu-west-2", "eu-west-3",
+  "eu-central-1", "eu-north-1", "ap-south-1", "ap-northeast-1", "ap-northeast-2", "ap-northeast-3", "ap-southeast-1", "ap-southeast-2",
+];
+const everyRegion = { Regions: [...PRICED_REGIONS, "af-south-1", "me-central-1"].map((RegionName) => ({ RegionName })) };
+
 /** An aws CLI that answers from a table keyed by its first words, and keeps every call it was asked.
  *  An answer that is a function is called with the argv, for an EC2 that changes as it is told.
- *  Nothing here reaches AWS. */
-function fakeAws(answers: Record<string, unknown | Error | ((args: string[]) => unknown)>) {
+ *  `describe-regions` answers us-east-1 unless the table says otherwise, and is left out of `calls`,
+ *  which holds the calls that make, change or find things. Nothing here reaches AWS. */
+function fakeAws(given: Record<string, unknown | Error | ((args: string[]) => unknown)>) {
+  const answers: typeof given = { "ec2 describe-regions": onlyUsEast1, ...given };
   const calls: string[][] = [];
   const run: Aws = async (args) => {
-    calls.push(args);
+    if (args[1] !== "describe-regions") calls.push(args);
     const key = Object.keys(answers).find((k) => args.join(" ").startsWith(k));
     if (key === undefined) throw new Error(`unexpected aws ${args.join(" ")}`);
     const a = answers[key];
@@ -301,6 +313,72 @@ describe("AwsProvider", () => {
     expect(ec2.estimate(DEFAULT_CLOUD_HOST_SPECS.aws)).toEqual({ runningPerHour: 0.1682, pausedPerMonth: 8, source: "EC2 on-demand list price, us-east-1, Dec 2026" });
     expect(ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, size: "m7g.2xlarge", diskGb: 50 })).toMatchObject({ runningPerHour: 0.3314, pausedPerMonth: 4 });
     expect(() => ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, size: "t3.micro" })).toThrow(/no list price/);
+  });
+
+  it("has a list price for every preset and instance type Add offers, in every region Realm makes instances in", async () => {
+    const ec2 = new AwsProvider(fakeAws({ "ec2 describe-regions": everyRegion }).run);
+    const regions = await ec2.regions();
+    expect(regions).toEqual(PRICED_REGIONS);
+    expect(AWS_DRIVER.presets.map((p) => [p.id, p.options.size])).toEqual([["small", "m7g.large"], ["medium", "m7g.xlarge"], ["large", "m7g.2xlarge"]]);
+    const types = AWS_DRIVER.options.find((o) => o.key === "size")!.choices!.map((c) => c.value);
+    expect(types).toEqual(["t4g.small", "t4g.medium", "m7g.large", "m7g.xlarge", "m7g.2xlarge"]);
+    for (const region of regions) {
+      for (const p of AWS_DRIVER.presets) expect(ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, ...p.options, region }).runningPerHour).toBeGreaterThan(0);
+      for (const size of types) expect(ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, size, region }).runningPerHour).toBeGreaterThan(0);
+    }
+    expect(types.map((size) => ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, size }).runningPerHour)).toEqual([0.0218, 0.0386, 0.0866, 0.1682, 0.3314]);
+  });
+
+  it("prices by the spec's region, and gives no price for a region it has none for", () => {
+    const ec2 = new AwsProvider(fakeAws({}).run);
+    expect(ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, region: "eu-central-1" })).toEqual({
+      runningPerHour: 0.2005, pausedPerMonth: 9.52, source: "EC2 on-demand list price, eu-central-1, Dec 2026",
+    });
+    expect(() => ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, region: "me-central-1" })).toThrow("Realm has no list price for m7g.xlarge in me-central-1");
+  });
+});
+
+describe("the regions AWS offers", () => {
+  it("offers only the regions the account can use that Realm has prices for", async () => {
+    const a = fakeAws({ ...signedIn, "ec2 describe-regions": { Regions: [
+      { RegionName: "eu-west-1" }, { RegionName: "us-east-1" }, { RegionName: "me-central-1" }, { RegionName: "ap-southeast-2" },
+    ] } });
+    expect(await new AwsProvider(a.run).connect()).toEqual({ provider: "aws", label: "000000000000", regions: ["us-east-1", "eu-west-1", "ap-southeast-2"] });
+  });
+
+  it("makes nothing in a region the account cannot use, or at a size it has no price for", async () => {
+    const a = fakeAws({ ...groupThere, ...launched });
+    const ec2 = new AwsProvider(a.run);
+    await expect(ec2.create("realm-h1", { ...DEFAULT_CLOUD_HOST_SPECS.aws, region: "eu-west-1" }, { sshPublicKey: KEY })).rejects.toThrow("This AWS account cannot make instances in eu-west-1");
+    await expect(ec2.create("realm-h1", { ...DEFAULT_CLOUD_HOST_SPECS.aws, size: "t3.micro" }, { sshPublicKey: KEY })).rejects.toThrow(/no list price for t3.micro/);
+    expect(a.calls).toEqual([]);
+  });
+
+  it("says so when describe-regions fails or lists none Realm uses, rather than offering no regions", async () => {
+    const failed = fakeAws({ ...signedIn, "ec2 describe-regions": denied });
+    await expect(new AwsProvider(failed.run).connect()).rejects.toThrow(/^AWS did not say which regions this account can use: .*UnauthorizedOperation/);
+    await expect(new AwsProvider(failed.run).listMade()).rejects.toThrow(/did not say which regions/);
+    await expect(new AwsProvider(fakeAws({ ...signedIn, "ec2 describe-regions": { Regions: [{ RegionName: "me-central-1" }] } }).run).connect())
+      .rejects.toThrow(/can use none of the regions Realm makes instances in/);
+    await expect(new AwsProvider(fakeAws({ "ec2 describe-regions": signedOut }).run).regions()).rejects.toMatchObject({ code: "CLOUD_SIGNED_OUT" });
+  });
+
+  it("looks for what it made in each region the account can use, priced by that region", async () => {
+    const a = fakeAws({
+      "ec2 describe-regions": { Regions: [{ RegionName: "us-east-1" }, { RegionName: "eu-central-1" }] },
+      "ec2 describe-instances": (argv: string[]) => (flag(argv, "--region") === "eu-central-1"
+        ? { Reservations: [{ Instances: [{ InstanceId: ID, InstanceType: "m7g.xlarge", State: { Name: "stopped" }, Tags: realmTags() }] }] }
+        : { Reservations: [] }),
+      "ec2 describe-volumes": (argv: string[]) => (flag(argv, "--region") === "eu-central-1"
+        ? { Volumes: [{ VolumeId: "vol-00000000000000001", Size: 100, State: "in-use", Tags: realmTags(), Attachments: [{ InstanceId: ID }] }] }
+        : { Volumes: [] }),
+      "ec2 describe-spot-instance-requests": { SpotInstanceRequests: [] },
+    });
+    expect(await new AwsProvider(a.run).listMade()).toEqual([
+      { kind: "machine", name: "realm-h1", ref: `eu-central-1/${ID}`, of: null, perHour: 0.2005, perMonth: 9.52, consoleUrl: null },
+    ]);
+    expect(new Set(a.calls.map((argv) => flag(argv, "--region")))).toEqual(new Set(["us-east-1", "eu-central-1"]));
+    expect(await new AwsProvider(a.run).findByName("realm-h1")).toEqual({ providerRef: `eu-central-1/${ID}`, endpoint: null, state: "paused" });
   });
 });
 

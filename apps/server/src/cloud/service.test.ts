@@ -48,6 +48,7 @@ function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
       if (answers.awsAccount === null) throw new CtlError("CLOUD_SIGNED_OUT", "Unable to locate credentials");
       return { Account: answers.awsAccount ?? "000000000000" };
     }
+    if (said.startsWith("ec2 describe-regions")) return { Regions: [{ RegionName: "us-east-1" }] };
     if (said.startsWith("ec2 describe-security-groups")) return { SecurityGroups: [{ GroupId: "sg-00000000000000001", Tags: [{ Key: "made-by", Value: "realm" }] }] };
     if (said.startsWith("ec2 authorize-security-group-ingress")) return { Return: true };
     if (said.startsWith("ec2 run-instances")) return { Instances: [{ InstanceId: "i-00000000000000001" }] };
@@ -201,7 +202,7 @@ describe("CloudService", () => {
     const { cloud, awsCalls } = setup();
     const after = await cloud.add("aws", null);
     expect(after.hosts).toMatchObject([{ provider: "aws", lastState: "running", providerRef: "us-east-1/i-00000000000000001", endpoint: null }]);
-    expect(awsCalls.filter((c) => c.startsWith("ec2"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
+    expect(awsCalls.filter((c) => c.startsWith("ec2") && !c.startsWith("ec2 describe-regions"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
     vi.stubEnv("REALM_AWS_HOSTS", undefined);
     expect(cloud.drivers().map((d) => d.id)).not.toContain("aws");
     expect((await cloud.status()).hosts).toMatchObject([{ provider: "aws", driver: { name: "AWS", logo: "aws" } }]);
