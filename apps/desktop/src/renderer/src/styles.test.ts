@@ -233,7 +233,7 @@ describe("controls seated in the prompter's corners", () => {
 
   it("seats the strip's chips over a picture as capsules, one gap in from its ends", () => {
     // THE mutants: the strip's 10px ends back, or a chip on the squircle inside the capsule strip.
-    const STRIP = '.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip';
+    const STRIP = '.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:not([data-place="ground"])';
     const strip = bodiesFor(STRIP).join(" ");
     expect(strip).toContain("border-radius: var(--r-pill)");
     const height = px(/--composer-foot-height:\s*([^;]+);/.exec(bodiesFor('.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"]').join(" "))![1]!);
