@@ -595,7 +595,8 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       {head("Folders", null, undefined, false)}
       <div className={grid ? "lib-folders" : "lib-rows"} role="list">
         {naming !== null && <FolderDraft onName={makeFolder} />}
-        {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => onFolder(f.path)} />)}
+        {/* A board is a folder on disk, and opens as one board rather than as its files. */}
+        {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => (f.path.endsWith(".board") ? onOpen(f.path) : onFolder(f.path))} />)}
       </div>
     </section>
   );
