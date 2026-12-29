@@ -13,8 +13,9 @@ import { CloudHostService } from "./hosts";
 import { CloudProviders } from "./provider";
 
 /** An aws CLI that answers from a table keyed by its first words, and keeps every call it was asked.
+ *  An answer that is a function is called with the argv, for an EC2 that changes as it is told.
  *  Nothing here reaches AWS. */
-function fakeAws(answers: Record<string, unknown | Error>) {
+function fakeAws(answers: Record<string, unknown | Error | ((args: string[]) => unknown)>) {
   const calls: string[][] = [];
   const run: Aws = async (args) => {
     calls.push(args);
@@ -22,7 +23,7 @@ function fakeAws(answers: Record<string, unknown | Error>) {
     if (key === undefined) throw new Error(`unexpected aws ${args.join(" ")}`);
     const a = answers[key];
     if (a instanceof Error) throw a;
-    return a;
+    return typeof a === "function" ? a(args) : a;
   };
   return { run, calls };
 }
@@ -72,6 +73,18 @@ const CONSOLE = [
 ].join("\r\n");
 const HOST_KEYS = ["ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYHOSTECDSA=", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5HOSTED25519"];
 
+const ID = "i-00000000000000001";
+const SIR = "sir-0fake0001";
+const realmTags = (name = "realm-h1") => [{ Key: "Name", Value: name }, { Key: "made-by", Value: "realm" }];
+const instanceGone = new CtlError("CLOUD_PROVIDER_FAILED", "An error occurred (InvalidInstanceID.NotFound) when calling the DescribeInstances operation: The instance ID 'i-00000000000000001' does not exist");
+const denied = new CtlError("CLOUD_PROVIDER_FAILED", "An error occurred (UnauthorizedOperation) when calling the DescribeInstances operation");
+/** `describe-instances` answering the one instance a host's ref names. */
+const instanceAs = (extra: object = {}) => ({ Reservations: [{ Instances: [{
+  InstanceId: ID, InstanceType: "m7g.xlarge", State: { Name: "running" }, Tags: realmTags(),
+  BlockDeviceMappings: [{ DeviceName: "/dev/xvda", Ebs: { VolumeId: "vol-00000000000000001" } }], ...extra,
+}] }] });
+const onDemand = instanceAs();
+
 describe("reading the aws sign-in", () => {
   it("names the account the CLI reaches, or none when it has no credentials", async () => {
     expect(await awsAccount(fakeAws(signedIn).run)).toBe("000000000000");
@@ -117,6 +130,7 @@ describe("AwsProvider", () => {
       "",
     ].join("\n"));
     expect(launch).not.toContain("--instance-market-options");
+    expect(JSON.parse(flag(launch, "--tag-specifications")!).map((t: { ResourceType: string }) => t.ResourceType)).toEqual(["instance", "volume"]);
     expect(launch).not.toContain("--key-name");
   });
 
@@ -134,6 +148,10 @@ describe("AwsProvider", () => {
     expect(JSON.parse(flag(launch, "--instance-market-options")!)).toEqual({
       MarketType: "spot", SpotOptions: { SpotInstanceType: "persistent", InstanceInterruptionBehavior: "stop" },
     });
+    const named = [{ Key: "Name", Value: "realm-h2" }, { Key: "made-by", Value: "realm" }];
+    expect(JSON.parse(flag(launch, "--tag-specifications")!).slice(1)).toEqual([
+      { ResourceType: "volume", Tags: named }, { ResourceType: "spot-instances-request", Tags: named },
+    ]);
     expect(launch.join(" ")).not.toContain("realm-idle-stop-minutes");
   });
 
@@ -208,7 +226,7 @@ describe("AwsProvider", () => {
   });
 
   it("starts, stops and terminates by the instance's own region, waiting until it is gone", async () => {
-    const a = fakeAws({ "ec2": null });
+    const a = fakeAws({ "ec2 describe-instances": onDemand, "ec2": null });
     const ec2 = new AwsProvider(a.run);
     await ec2.start(REF);
     await ec2.pause(REF);
@@ -217,8 +235,10 @@ describe("AwsProvider", () => {
     expect(a.calls).toEqual([
       ["ec2", "start-instances", ...where],
       ["ec2", "stop-instances", ...where],
+      ["ec2", "describe-instances", ...where],
       ["ec2", "terminate-instances", ...where],
       ["ec2", "wait", "instance-terminated", ...where],
+      ["ec2", "describe-volumes", "--filters", "Name=volume-id,Values=vol-00000000000000001", "--region", "us-east-1"],
     ]);
     await expect(ec2.start("projects/p/zones/z/instances/x")).rejects.toThrow(/not an EC2 instance/);
   });
@@ -281,6 +301,193 @@ describe("AwsProvider", () => {
     expect(ec2.estimate(DEFAULT_CLOUD_HOST_SPECS.aws)).toEqual({ runningPerHour: 0.1682, pausedPerMonth: 8, source: "EC2 on-demand list price, us-east-1, Dec 2026" });
     expect(ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, size: "m7g.2xlarge", diskGb: 50 })).toMatchObject({ runningPerHour: 0.3314, pausedPerMonth: 4 });
     expect(() => ec2.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.aws, size: "t3.micro" })).toThrow(/no list price/);
+  });
+});
+
+
+/**
+ * EC2 holding one spot instance and its persistent request, changing as it is told: a cancel takes
+ * unless `cancels` is false, and a terminate ends the instance. `replacement` is another instance
+ * launched for the same request.
+ */
+function spotEc2({ cancels = true, replacement = false, gone = false, requestTags = realmTags() } = {}) {
+  let request = gone ? "open" : "active";
+  let instance = "running";
+  return fakeAws({
+    "ec2 describe-instances --instance-ids": gone ? instanceGone : () => instanceAs({ State: { Name: instance }, InstanceLifecycle: "spot", SpotInstanceRequestId: SIR }),
+    "ec2 describe-spot-instance-requests": () => ({ SpotInstanceRequests: [{ SpotInstanceRequestId: SIR, State: request, InstanceId: ID, Tags: requestTags }] }),
+    "ec2 cancel-spot-instance-requests": () => {
+      if (cancels) request = "cancelled";
+      return { CancelledSpotInstanceRequests: [{ SpotInstanceRequestId: SIR, State: cancels ? "cancelled" : "active" }] };
+    },
+    "ec2 terminate-instances": () => { instance = "terminated"; return {}; },
+    "ec2 wait": null,
+    "ec2 describe-instances --region": () => ({ Reservations: replacement ? [{ Instances: [{ InstanceId: "i-00000000000000002", State: { Name: "pending" }, SpotInstanceRequestId: SIR }] }] : [] }),
+    "ec2 describe-volumes": { Volumes: [] },
+  });
+}
+
+/** `run`, signed in. */
+const signedInTo = (run: Aws): Aws => async (args) => args[0] === "sts" ? signedIn["sts get-caller-identity"] : run(args);
+
+/** A host row for `REF`, as an add that finished leaves it. */
+function madeHost(run: Aws) {
+  const store = new CloudHostsStore(openDatabase(join(tempDir("realm-aws-remove-"), "realm.db")));
+  const hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({ aws: new AwsProvider(run) })), () => 7);
+  const row = store.insert({ id: "h1", spaceId: null, name: "realm-h1", spec: { ...DEFAULT_CLOUD_HOST_SPECS.aws, spot: true }, account: "000000000000" });
+  store.setCreated(row.id, REF, null, null);
+  store.setState(row.id, "running", 7);
+  return hosts;
+}
+
+describe("removing an AWS host", () => {
+  it("cancels a spot instance's request before it terminates the instance, then reads both back", async () => {
+    const a = spotEc2();
+    await new AwsProvider(a.run).destroy(REF);
+    expect(a.calls.map((c) => c.slice(0, 3).join(" "))).toEqual([
+      "ec2 describe-instances --instance-ids",
+      "ec2 describe-spot-instance-requests --spot-instance-request-ids",
+      "ec2 cancel-spot-instance-requests --spot-instance-request-ids",
+      "ec2 terminate-instances --instance-ids",
+      "ec2 wait instance-terminated",
+      "ec2 describe-spot-instance-requests --spot-instance-request-ids",
+      "ec2 describe-instances --region",
+      "ec2 describe-volumes --filters",
+    ]);
+    expect(a.calls[2]).toEqual(["ec2", "cancel-spot-instance-requests", "--spot-instance-request-ids", SIR, "--region", "us-east-1"]);
+    expect(a.calls[6]).toEqual(["ec2", "describe-instances", "--region", "us-east-1", "--filters", `Name=spot-instance-request-id,Values=${SIR}`,
+      "Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped"]);
+  });
+
+  it("keeps the row, saying Removing may not have finished, while the request still reads open", async () => {
+    const a = spotEc2({ cancels: false });
+    await expect(new AwsProvider(a.run).destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: `EC2 still has spot request ${SIR}, active` });
+    const b = spotEc2({ cancels: false });
+    const hosts = madeHost(signedInTo(b.run));
+    await expect(hosts.remove("h1")).rejects.toThrow(`Removing may not have finished. realm-h1 may still be billing. (EC2 still has spot request ${SIR}, active)`);
+    expect(hosts.list()).toMatchObject([{ id: "h1", lastState: "destroying" }]);
+    // The instance itself is gone, which alone would have dropped the row.
+    expect(await new AwsProvider(b.run).state(REF)).toBeNull();
+  });
+
+  it("drops the row once the request reads cancelled and nothing carries its id", async () => {
+    const a = spotEc2();
+    const hosts = madeHost(signedInTo(a.run));
+    await hosts.remove("h1");
+    expect(hosts.list()).toEqual([]);
+  });
+
+  it("says an instance launched for the request is still there, and terminates only the one it was given", async () => {
+    const a = spotEc2({ replacement: true });
+    await expect(new AwsProvider(a.run).destroy(REF)).rejects.toThrow("EC2 still has instance i-00000000000000002, launched for its spot request");
+    expect(a.calls.filter((c) => c[1] === "terminate-instances")).toEqual([["ec2", "terminate-instances", "--instance-ids", ID, "--region", "us-east-1"]]);
+  });
+
+  it("cancels the open request of an instance EC2 no longer knows, found by the instance's id", async () => {
+    const a = spotEc2({ gone: true });
+    await new AwsProvider(a.run).destroy(REF);
+    expect(a.calls.map((c) => c[1])).toEqual([
+      "describe-instances", "describe-spot-instance-requests", "cancel-spot-instance-requests", "describe-spot-instance-requests", "describe-instances",
+    ]);
+    expect(a.calls[1]).toEqual(["ec2", "describe-spot-instance-requests", "--filters", `Name=instance-id,Values=${ID}`, "--region", "us-east-1"]);
+  });
+
+  it("leaves a request without Realm's tag as it is, and says so", async () => {
+    const a = spotEc2({ gone: true, requestTags: [] });
+    await expect(new AwsProvider(a.run).destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: expect.stringContaining(`spot request ${SIR}, which does not carry Realm's tag`) });
+    expect(a.calls.map((c) => c[1])).not.toContain("cancel-spot-instance-requests");
+  });
+
+  it("terminates nothing that does not carry Realm's tag", async () => {
+    const a = fakeAws({ "ec2 describe-instances": instanceAs({ Tags: [{ Key: "Name", Value: "realm-h1" }] }), "ec2": null });
+    await expect(new AwsProvider(a.run).destroy(REF)).rejects.toThrow(/does not carry Realm's made-by tag/);
+    expect(a.calls.map((c) => c[1])).toEqual(["describe-instances"]);
+  });
+
+  it("makes no spot call for an on-demand instance", async () => {
+    const a = fakeAws({ "ec2 describe-instances": onDemand, "ec2": null });
+    await new AwsProvider(a.run).destroy(REF);
+    expect(a.calls.map((c) => c[1])).toEqual(["describe-instances", "terminate-instances", "wait", "describe-volumes"]);
+    for (const argv of a.calls) expect(argv.join(" ")).not.toMatch(/spot/);
+  });
+
+  it("says the instance's volume is still there when it is not deleted", async () => {
+    const a = fakeAws({ "ec2 describe-instances": onDemand, "ec2 describe-volumes": { Volumes: [{ VolumeId: "vol-00000000000000001", State: "available" }] }, "ec2": null });
+    await expect(new AwsProvider(a.run).destroy(REF)).rejects.toThrow("EC2 still has volume vol-00000000000000001, available");
+    const b = fakeAws({ "ec2 describe-instances": onDemand, "ec2 describe-volumes": { Volumes: [{ VolumeId: "vol-00000000000000001", State: "deleting" }] }, "ec2": null });
+    await new AwsProvider(b.run).destroy(REF);
+  });
+
+  it("keeps the row when the terminate fails, after the request is already cancelled", async () => {
+    const a = spotEc2();
+    const failing: Aws = async (args) => args[1] === "terminate-instances" ? Promise.reject(denied) : a.run(args);
+    const hosts = madeHost(signedInTo(failing));
+    await expect(hosts.remove("h1")).rejects.toThrow(/^Removing may not have finished\. realm-h1 may still be billing\. \(.*UnauthorizedOperation/);
+    expect(hosts.list()).toMatchObject([{ id: "h1", lastState: "destroying" }]);
+    expect(a.calls.map((c) => c[1])).toContain("cancel-spot-instance-requests");
+  });
+
+  it("stops before cancelling or terminating anything when a read fails", async () => {
+    const a = fakeAws({ "ec2 describe-instances": denied, "ec2": null });
+    await expect(new AwsProvider(a.run).destroy(REF)).rejects.toThrow(/UnauthorizedOperation/);
+    expect(a.calls).toHaveLength(1);
+    const b = fakeAws({ "ec2 describe-instances": instanceAs({ SpotInstanceRequestId: SIR }), "ec2 describe-spot-instance-requests": denied, "ec2": null });
+    await expect(new AwsProvider(b.run).destroy(REF)).rejects.toThrow(/UnauthorizedOperation/);
+    expect(b.calls.map((c) => c[1])).toEqual(["describe-instances", "describe-spot-instance-requests"]);
+  });
+});
+
+describe("finding what Realm made on AWS", () => {
+  const byName = (instances: object[]) => ({ "ec2 describe-instances": { Reservations: [{ Instances: instances }] } });
+
+  it("finds the instance by its Name and Realm's tag, not one terminated, and asks EC2 with both", async () => {
+    const a = fakeAws(byName([{ InstanceId: ID, State: { Name: "stopped" }, Tags: realmTags() }]));
+    expect(await new AwsProvider(a.run).findByName("realm-h1")).toEqual({ providerRef: REF, endpoint: null, state: "paused" });
+    expect(a.calls).toEqual([["ec2", "describe-instances", "--region", "us-east-1", "--filters", "Name=tag:Name,Values=realm-h1", "Name=tag:made-by,Values=realm",
+      "Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped"]]);
+    expect(await new AwsProvider(fakeAws(byName([{ InstanceId: ID, State: { Name: "terminated" }, Tags: realmTags() }])).run).findByName("realm-h1")).toBeNull();
+    expect(await new AwsProvider(fakeAws({ "ec2 describe-instances": { Reservations: [] } }).run).findByName("realm-h1")).toBeNull();
+  });
+
+  it("never takes an instance without Realm's tag, or another name", async () => {
+    const theirs = [{ InstanceId: ID, State: { Name: "running" }, Tags: [{ Key: "Name", Value: "realm-h1" }] },
+      { InstanceId: "i-00000000000000002", State: { Name: "running" }, Tags: realmTags("realm-h2") }];
+    expect(await new AwsProvider(fakeAws(byName(theirs)).run).findByName("realm-h1")).toBeNull();
+  });
+
+  it("refuses to pick between two instances of one name", async () => {
+    const two = fakeAws(byName([{ InstanceId: ID, State: { Name: "running" }, Tags: realmTags() }, { InstanceId: "i-00000000000000002", State: { Name: "pending" }, Tags: realmTags() }]));
+    await expect(new AwsProvider(two.run).findByName("realm-h1")).rejects.toThrow(`EC2 has 2 instances named realm-h1: ${REF}, us-east-1/i-00000000000000002`);
+  });
+
+  it("throws, rather than saying there is none, when EC2 cannot be read", async () => {
+    await expect(new AwsProvider(fakeAws({ "ec2 describe-instances": denied }).run).findByName("realm-h1")).rejects.toThrow(/UnauthorizedOperation/);
+    await expect(new AwsProvider(fakeAws({ "ec2 describe-instances": { Reservations: [] }, "ec2 describe-volumes": denied, "ec2": null }).run).listMade()).rejects.toThrow(/UnauthorizedOperation/);
+  });
+
+  it("lists Realm's instances, volumes left without one and open spot requests, by its tag only", async () => {
+    const a = fakeAws({
+      "ec2 describe-instances": { Reservations: [{ Instances: [
+        { InstanceId: ID, InstanceType: "m7g.xlarge", State: { Name: "running" }, Tags: realmTags() },
+        { InstanceId: "i-0000000000000000a", InstanceType: "m7g.xlarge", State: { Name: "running" }, Tags: [{ Key: "Name", Value: "mine" }] },
+      ] }] },
+      "ec2 describe-volumes": { Volumes: [
+        { VolumeId: "vol-00000000000000001", Size: 100, State: "in-use", Tags: realmTags(), Attachments: [{ InstanceId: ID }] },
+        { VolumeId: "vol-00000000000000002", Size: 20, State: "available", Tags: realmTags("realm-h3") },
+        { VolumeId: "vol-0000000000000000a", Size: 500, State: "available", Tags: [] },
+      ] },
+      "ec2 describe-spot-instance-requests": { SpotInstanceRequests: [
+        { SpotInstanceRequestId: SIR, State: "open", Tags: realmTags("realm-h4") },
+        { SpotInstanceRequestId: "sir-0fake0002", State: "cancelled", Tags: realmTags("realm-h5") },
+        { SpotInstanceRequestId: "sir-0fake000a", State: "open", Tags: [] },
+      ] },
+    });
+    expect(await new AwsProvider(a.run).listMade()).toEqual([
+      { kind: "machine", name: "realm-h1", ref: REF, of: null, perHour: 0.1682, perMonth: 8, consoleUrl: null },
+      { kind: "volume", name: "realm-h3", ref: "us-east-1/vol-00000000000000002", of: null, perHour: null, perMonth: 1.6, consoleUrl: null },
+      { kind: "spot-request", name: "realm-h4", ref: `us-east-1/${SIR}`, of: null, perHour: null, perMonth: null, consoleUrl: null },
+    ]);
+    for (const argv of a.calls) expect(argv.slice(2, 6)).toEqual(["--region", "us-east-1", "--filters", "Name=tag:made-by,Values=realm"]);
   });
 });
 
