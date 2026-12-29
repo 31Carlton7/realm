@@ -19,7 +19,7 @@ const LATEX_OWNER = "_latex";
  * has a PDF side and the file on disk has changed since the last compile, never per keystroke. A
  * compile that fails puts its first error over the source, which stays editable under it.
  */
-export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, source, view }: {
+export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, source, view, sourceAsk }: {
   spaceId: string;
   documentsId: string;
   /** The folder the main file sits in, absolute on the server. */
@@ -34,6 +34,8 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   onPlainText: () => void;
   source: ReactNode;
   view: LatexView;
+  /** Counts the times the switch was used to bring the source back. */
+  sourceAsk: number;
 }) {
   const status = useLatexEngine();
   const ready = status?.state === "ready";
@@ -74,13 +76,16 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
     return () => { live = false; };
   }, [ready, pdfWanted, spaceId, project, main, version, attempt]);
 
-  /* Back to the source by the switch: the keyboard goes with it, to the caret it left. */
+  /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
+     a wider pane or the switch in another pane shows the source too, and the person may be typing
+     elsewhere, so those leave the keyboard where it is. */
   const sourceSide = useRef<HTMLDivElement>(null);
-  const sourceWas = useRef(sourceShown);
+  const answered = useRef(sourceAsk);
   useEffect(() => {
-    if (sourceShown && !sourceWas.current) sourceSide.current?.querySelector<HTMLElement>(".cm-content")?.focus();
-    sourceWas.current = sourceShown;
-  }, [sourceShown]);
+    if (answered.current === sourceAsk) return;
+    answered.current = sourceAsk;
+    sourceSide.current?.querySelector<HTMLElement>(".cm-content")?.focus();
+  }, [sourceAsk]);
 
   const pdf = !status ? null
     : !ready ? <FirstUse status={status} onPlainText={onPlainText} />

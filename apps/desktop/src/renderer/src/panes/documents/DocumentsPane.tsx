@@ -369,7 +369,12 @@ export function DocumentsPane({ item }: PaneProps) {
   const latexHere = buf && kind === "latex" && !readsOnly(buf.path) && root !== null && latexState !== null && latexState !== "unsupported";
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const latexView = useLatexView(body);
-  const latex = latexHere ? { pdf: !plainLatex, makePdf: plainLatex ? () => setPlainLatex(false) : null, ...latexView } : null;
+  const [sourceAsk, setSourceAsk] = useState(0);
+  const chooseLatexView = (v: LatexView) => {
+    if (latexView.view === "pdf" && v !== "pdf") setSourceAsk((n) => n + 1);
+    latexView.choose(v);
+  };
+  const latex = latexHere ? { pdf: !plainLatex, makePdf: plainLatex ? () => setPlainLatex(false) : null, ...latexView, choose: chooseLatexView } : null;
   /* Drawn as source and PDF from the first frame, before the engine has said whether it is there, so
      the editor is not mounted again when it answers. */
   const latexSides = buf && kind === "latex" && !readsOnly(buf.path) && latexState !== "unsupported" && !plainLatex;
@@ -654,7 +659,7 @@ export function DocumentsPane({ item }: PaneProps) {
                     project={`${root.replace(/\/$/, "")}/${buf.path}`.replace(/\/[^/]*$/, "")} main={baseName(buf.path)}
                     version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path)}
                     onPlainText={() => setPlainLatex(true)}
-                    source={editor("source")} view={latexView.view} />
+                    source={editor("source")} view={latexView.view} sourceAsk={sourceAsk} />
                 </div>
               </div>
             ) : editor(mode)}

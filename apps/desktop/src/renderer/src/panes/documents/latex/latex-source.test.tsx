@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -216,6 +216,58 @@ describe("Source, Both and PDF", () => {
     expect(v.state.selection.main.head).toBe("% draft\n".length);
     act(() => { undo(v); });
     expect(v.state.doc.toString()).toBe(PAPER);
+  });
+
+  it("puts the keyboard in the source when the switch brings it back", async () => {
+    fakeLatex("ready");
+    renderPane();
+    const v = await source();
+    for (const label of ["Both", "Source"]) {
+      pick("PDF");
+      act(() => { v.contentDOM.blur(); });
+      pick(label);
+      expect(v.contentDOM).toHaveFocus();
+    }
+  });
+
+  describe("while the person types in another pane", () => {
+    /** A field outside the pane, holding the keyboard. */
+    function elsewhere(): HTMLInputElement {
+      const field = document.body.appendChild(document.createElement("input"));
+      onTestFinished(() => field.remove());
+      field.focus();
+      return field;
+    }
+
+    it("leaves the keyboard there when a failed compile shows the source", async () => {
+      localStorage.setItem("realm.latex.view", JSON.stringify({ wide: "pdf", narrow: "pdf" }));
+      const latex = fakeLatex("ready");
+      let fail = () => {};
+      latex.compile.mockImplementationOnce((p) => new Promise((done) => {
+        fail = () => done({ ...ok(p), state: "failed", pdfPath: null, errors: [{ file: "main.tex", line: 3, plainMessage: "Broken.", texMessage: "" }] });
+      }));
+      renderPane();
+      await source();
+      await waitFor(() => expect(latex.compile).toHaveBeenCalledTimes(1));
+      expect(sides().map(hidden)).toEqual([true, false]);
+      const field = elsewhere();
+      await act(async () => { fail(); });
+      expect(await screen.findByRole("alert")).toHaveTextContent("Broken.");
+      expect(sides().map(hidden)).toEqual([false, true]);
+      expect(field).toHaveFocus();
+    });
+
+    it("leaves the keyboard there when a wider pane shows the source", async () => {
+      width = 600;
+      fakeLatex("ready");
+      renderPane();
+      await source();
+      await waitFor(() => expect(sides().map(hidden)).toEqual([true, false]));
+      const field = elsewhere();
+      resize(1100);
+      expect(sides().map(hidden)).toEqual([false, false]);
+      expect(field).toHaveFocus();
+    });
   });
 
   it("does not mount the PDF again or compile again when only the view changes", async () => {
