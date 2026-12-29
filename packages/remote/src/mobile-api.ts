@@ -994,6 +994,20 @@ const TaskTitle = z.string().trim().min(1).max(200);
 /** Sent as typed, whitespace and all, as the desktop's sheet sends it: it is somebody's standing instructions. */
 const TaskGoal = z.string().max(20_000).refine((goal) => goal.trim() !== "", "A task needs instructions.");
 
+/** A view the agent wrote, as the desktop holds it (`contracts/agent-views.ts`, which this package does
+ *  not import): the same limits, which a test on the Mac holds equal. The Mac holds the theme and the
+ *  state to its own schemas again. */
+const AGENT_VIEW_SOURCE_MAX = 60_000;
+const AGENT_VIEW_TITLE_MAX = 80;
+const AGENT_VIEW_STATE_MAX = 16_384;
+const AgentViewId = z.string().min(1).max(300);
+const AgentViewSource = z.string().min(1).max(AGENT_VIEW_SOURCE_MAX);
+const AgentViewThemeParam = z.object({ mode: z.enum(["light", "dark"]), variables: z.record(z.string().max(200)) });
+const AgentViewStateParam = z.object({
+  own: z.unknown().optional(),
+  controls: z.record(z.union([z.string().max(AGENT_VIEW_STATE_MAX), z.boolean()])).optional(),
+}).strict();
+
 export const MobileCalls = {
   ping: { params: z.object({}), result: z.object({ at: z.number() }) },
   /** `profileId` scopes `recent` to one profile; everything else is every profile's. */
@@ -1468,6 +1482,22 @@ export const MobileCalls = {
   "session.saved": { params: z.object({ id: Id }), result: z.object({ seqs: z.array(z.number().int()) }) },
   /** Saves or unsaves one turn by its prompt's row; answers with the session's saved turns. */
   "session.setSaved": { params: z.object({ id: Id, seq: z.number().int().min(1), saved: z.boolean() }), result: z.object({ seqs: z.array(z.number().int()) }) },
+  /** A view the agent wrote in a reply of the session (```realm-view): the page the desktop frames, with
+   *  the policy it is served under, for the phone to draw in a web view of its own. The phone names the
+   *  view by the desktop's id (`agentViewId`) and sends its source, title and the theme to start it in;
+   *  the state the view kept, on either side, is in the page. `kept` says there is some (Start over). */
+  "session.agentView": {
+    params: z.object({ id: Id, viewId: AgentViewId, source: AgentViewSource, theme: AgentViewThemeParam }),
+    result: z.object({ html: z.string(), csp: z.string(), kept: z.boolean() }),
+  },
+  /** What a view handed the phone to keep, kept as the desktop keeps it: the view is made a kept view of
+   *  the session the first time. `ok` is false where the Mac refused it, over the limit. */
+  "session.agentViewSave": {
+    params: z.object({ id: Id, viewId: AgentViewId, title: z.string().max(AGENT_VIEW_TITLE_MAX), source: AgentViewSource, state: AgentViewStateParam }),
+    result: z.object({ ok: z.boolean() }),
+  },
+  /** Start over: the view's state goes, as the desktop's Start over takes it. */
+  "session.agentViewClear": { params: z.object({ id: Id, viewId: AgentViewId }), result: Ok },
   /** Every turn saved in a profile's sessions, the newest saved first, as Library ▸ Saved lists them. */
   "saved.list": { params: z.object({ profileId: Id }), result: z.object({ entries: z.array(SavedTurnEntrySchema), total: z.number().int() }) },
   "debug.report": { params: z.object({ name: z.string().regex(/^[\w.-]{1,80}$/), data: z.unknown() }), result: Ok },

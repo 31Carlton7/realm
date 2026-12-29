@@ -1149,6 +1149,27 @@ public struct MobileAPI: Sendable {
         return try await connection.call("schedules.runNow", params: SessionID(id: id), as: Answer.self).task
     }
 
+    /// A view the agent wrote in one of the session's replies: the page the desktop frames, the policy it
+    /// is served under, and whether it carries a state the view kept. A Mac before them answers
+    /// `METHOD_NOT_FOUND`, and the phone shows the view's code.
+    public func agentView(id: String, viewId: String, source: String, theme: AgentViewTheme) async throws -> AgentViewPage {
+        struct Params: Encodable, Sendable { let id: String; let viewId: String; let source: String; let theme: AgentViewTheme }
+        return try await connection.call("session.agentView", params: Params(id: id, viewId: viewId, source: source, theme: theme), as: AgentViewPage.self)
+    }
+
+    /// Keeps what the view handed over; false where the Mac refused it.
+    public func saveAgentView(id: String, viewId: String, title: String, source: String, state: JSONValue) async throws -> Bool {
+        struct Params: Encodable, Sendable { let id: String; let viewId: String; let title: String; let source: String; let state: JSONValue }
+        struct Answer: Decodable, Sendable { let ok: Bool }
+        return try await connection.call("session.agentViewSave", params: Params(id: id, viewId: viewId, title: title, source: source, state: state), as: Answer.self).ok
+    }
+
+    /// Start over: the view's kept state goes.
+    public func clearAgentView(id: String, viewId: String) async throws {
+        struct Params: Encodable, Sendable { let id: String; let viewId: String }
+        _ = try await connection.call("session.agentViewClear", params: Params(id: id, viewId: viewId), as: Acknowledged.self)
+    }
+
     public func debugReport(name: String, data: JSONValue) async throws {
         struct Params: Encodable, Sendable { let name: String; let data: JSONValue }
         _ = try await connection.call("debug.report", params: Params(name: name, data: data), as: Acknowledged.self)

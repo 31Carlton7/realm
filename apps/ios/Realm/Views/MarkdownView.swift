@@ -113,6 +113,8 @@ private struct BlockView: View {
             ChartBlockView(chart: chart, source: source)
         case .comparison(let compare, let source):
             CompareBlockView(compare: compare, source: source)
+        case .agentView(let view):
+            AgentViewCard(view: view)
         case .undrawn(let language, let text, let reason):
             CodeBlockView(language: language, text: text, reason: "Not drawn — \(reason)")
         }
