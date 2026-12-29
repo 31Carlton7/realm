@@ -41,7 +41,8 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   const [shown, setShown] = useState<Shown>({ state: "making" });
   const [attempt, setAttempt] = useState(0);
   const failed = ready && shown.state === "failed";
-  const sides = failed ? "source" : view;
+  // Until the engine has answered there is nothing to put beside the source.
+  const sides = failed || !status ? "source" : view;
   const pdfShown = sides !== "source";
   // Still wanted under a failed compile's error, so the file mended on disk makes the PDF again.
   const pdfWanted = view !== "source";

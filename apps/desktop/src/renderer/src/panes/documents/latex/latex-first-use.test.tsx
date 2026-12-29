@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { Item, LatexCompileParams, LatexCompileResult, LatexEngineStatus } from "@realm/contracts";
+import { EditorView } from "@codemirror/view";
 
 // The pane listens for file changes through the rpc singleton; nothing here needs a real one.
 vi.mock("../../../rpc/client", () => ({ rpc: () => ({ on: () => () => {} }) }));
@@ -65,6 +66,15 @@ function renderPane(path = "papers/main.tex", text = "\\documentclass{article}\n
 
 const view = () => screen.getByRole("group", { name: "View" });
 
+/** The source's CodeMirror view: jsdom lays nothing out, so text goes in as a transaction. */
+async function source(name = "Edit main.tex"): Promise<EditorView> {
+  const el = await screen.findByLabelText(name);
+  const v = EditorView.findFromDOM(el.closest(".cm-editor") as HTMLElement);
+  if (!v) throw new Error("no CodeMirror view");
+  return v;
+}
+const typeInto = (v: EditorView, text: string) => act(() => { v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } }); });
+
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); setLatexClient(null); });
 
@@ -113,9 +123,7 @@ describe("a .tex file's first use", () => {
     fakeLatex(status());
     const { ui, tree } = renderPane();
     fireEvent.click(await screen.findByRole("button", { name: "Keep editing as plain text" }));
-    const source = await screen.findByLabelText("Edit main.tex");
-    expect(source.tagName).toBe("TEXTAREA");
-    expect(source).toHaveValue("\\documentclass{article}\n");
+    expect((await source()).state.doc.toString()).toBe("\\documentclass{article}\n");
     expect(screen.queryByRole("group", { name: "View" })).toBeNull();
 
     // Remembered: the pane drawn again opens the text, not the offer.
@@ -146,7 +154,7 @@ describe("a .tex file's first use", () => {
     const { api } = renderPane();
     // Typing in the source, then asking for the PDF before the autosave.
     fireEvent.click(await within(await screen.findByRole("group", { name: "View" })).findByRole("button", { name: "Source" }));
-    fireEvent.change(await screen.findByLabelText("Edit main.tex"), { target: { value: "\\documentclass{article}\n% typed\n" } });
+    typeInto(await source(), "\\documentclass{article}\n% typed\n");
     latex.compile.mockClear();
     fireEvent.click(within(view()).getByRole("button", { name: "PDF" }));
     await waitFor(() => expect(latex.compile).toHaveBeenCalled());
@@ -169,9 +177,10 @@ describe("a .tex file's first use", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("main.tex, line 3: A bracket or delimiter is missing or does not match.");
     expect(alert).not.toHaveTextContent("The second one.");
-    const source = screen.getByLabelText("Edit main.tex");
-    fireEvent.change(source, { target: { value: "fixed" } });
-    expect(screen.getByLabelText("Edit main.tex")).toHaveValue("fixed");
+    const editor = await source();
+    typeInto(editor, "fixed");
+    expect((await source()).state.doc.toString()).toBe("fixed");
+    expect(await source()).toBe(editor);
     fail = false;
     const before = latex.compile.mock.calls.length;
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));

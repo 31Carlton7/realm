@@ -370,6 +370,9 @@ export function DocumentsPane({ item }: PaneProps) {
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const latexView = useLatexView(body);
   const latex = latexHere ? { pdf: !plainLatex, makePdf: plainLatex ? () => setPlainLatex(false) : null, ...latexView } : null;
+  /* Drawn as source and PDF from the first frame, before the engine has said whether it is there, so
+     the editor is not mounted again when it answers. */
+  const latexSides = buf && kind === "latex" && !readsOnly(buf.path) && latexState !== "unsupported" && !plainLatex;
 
   const tabs = Object.keys(buffers);
   const pinned = (ws?.pinnedPaths ?? []).filter((p) => tabs.includes(p));
@@ -644,14 +647,14 @@ export function DocumentsPane({ item }: PaneProps) {
                 ) : <span>This file was deleted on disk.</span>}
               </div>
             )}
-            {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : latex?.pdf && root ? (
+            {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : latexSides && root ? (
               <div className="documents-editor" data-kind={kind}>
                 <div className="documents-surface">
                   <LatexPdf spaceId={item.spaceId} documentsId={documentsId}
                     project={`${root.replace(/\/$/, "")}/${buf.path}`.replace(/\/[^/]*$/, "")} main={baseName(buf.path)}
                     version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path)}
                     onPlainText={() => setPlainLatex(true)}
-                    source={editor("source")} view={latex.view} />
+                    source={editor("source")} view={latexView.view} />
                 </div>
               </div>
             ) : editor(mode)}
