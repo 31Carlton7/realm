@@ -8,11 +8,15 @@ import type { MachineDriverFactory } from "./driver";
 /** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
 export const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
 
+/** Another Mac stays behind REALM_MAC_HOSTS=1 until Realm can be installed on one: with it on, checking a
+ *  computer the person has and its Connect step read a Mac instead of refusing it. */
+export const macHostsOn = () => process.env.REALM_MAC_HOSTS === "1";
+
 /**
  * Which kinds of computer Add offers in this release, one switch each, so a kind comes back by its line
  * here alone. 3.2 offers a Linux computer the person has and Google Cloud; AWS waits on its gate, and
  * Blaxel on 3.2.x. A kind switched off still lists, edits and removes the computers already made with
- * it. Another Mac is not a kind yet: checking a computer the person has refuses one.
+ * it. Another Mac is not a kind yet: checking a computer the person has refuses one unless macHostsOn.
  */
 export const OFFERED_IN_ADD: Record<string, () => boolean> = {
   existing: () => true,

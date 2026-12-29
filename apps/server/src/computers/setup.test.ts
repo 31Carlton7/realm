@@ -4,12 +4,12 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { join } from "node:path";
 import { DAEMON_PROTOCOL, type ComputerSetup, type SetupStep, type SetupStepId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
 import { COMPUTER_FETCH_SECONDS, installFileName, type ServerInstall } from "./install-file";
 import { ComputerLog } from "./log";
-import { busyThrough, serveInSandbox, SetupRunner, STEP_TIMEOUT_MS, switchVersion, unpack, type SetupDeps, type SetupStore } from "./setup";
+import { busyThrough, MAC_PROBE, serveInSandbox, SetupRunner, STEP_TIMEOUT_MS, switchVersion, unpack, type SetupDeps, type SetupStore } from "./setup";
 import type { TunnelManager } from "./tunnels";
 
 const VERSION = "3.2.0";
@@ -428,6 +428,103 @@ function sandbox(rules: Rule[] = [], o: { deps?: Partial<SetupDeps>; env?: strin
   };
   return { ...t, files, spawned, stdins };
 }
+
+describe("Connect on another Mac", () => {
+  beforeEach(() => { vi.stubEnv("REALM_MAC_HOSTS", "1"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  /** What the shared probe prints on a Mac: no os-release, ldd or systemctl. */
+  const macUname = (uname = "Darwin arm64") => [uname, "---", "", "---", "501", "---", "/dev/disk3s5 482000000 300000000 90000000 77% /System/Volumes/Data", "---", "zsh: command not found: ldd", "---", ""].join("\n");
+  /** A recorded MAC_PROBE, with made-up names: an Apple silicon Mac that never sleeps and logs devuser in. */
+  const macOut = (o: Partial<Record<"version" | "df" | "atScreen" | "fileVault" | "autoLogin" | "pmset" | "xcode", string>> = {}) => {
+    const m = {
+      version: "15.2", df: "/dev/disk3s5 482000000 300000000 90000000 77% /System/Volumes/Data", atScreen: "devuser", fileVault: "FileVault is Off.", autoLogin: "devuser",
+      pmset: "System-wide power settings:\n SleepDisabled\t\t0\nCurrently in use:\n standby              1\n disksleep            10\n sleep                0\n displaysleep         10",
+      xcode: "/Library/Developer/CommandLineTools", ...o,
+    };
+    return `${[m.version, m.df, m.atScreen, m.fileVault, m.autoLogin, m.pmset, m.xcode].join("\n---\n")}\n`;
+  };
+  const onMac = (out: string | Partial<ShellResult> = macOut(), uname?: string): Rule[] => [
+    [/^uname -sm/, () => ({ stdout: macUname(uname) })],
+    [/^sw_vers/, () => (typeof out === "string" ? { stdout: out } : out)],
+  ];
+  const connect = async (rules: Rule[]) => {
+    const run = setup(rules);
+    run.runner.start("h1", "attach");
+    await run.runner.settled("h1");
+    return { ...run, row: run.store.rows.get("connect") };
+  };
+
+  it("reads an Apple silicon Mac on macOS 14 or newer and passes Connect as macos, with nothing to warn of", async () => {
+    const { row, store, ran: cmds } = await connect(onMac());
+    expect(row).toMatchObject({ state: "done", error: null, fix: null });
+    expect(store.f).toMatchObject({ os: "macos", arch: "arm64" });
+    expect(cmds).toContain(MAC_PROBE);
+  });
+
+  it("asks only read-only commands, none with sudo", () => {
+    expect(MAC_PROBE).not.toMatch(/sudo|defaults write|pmset -[abcu]|systemsetup|launchctl/);
+  });
+
+  it("refuses another Mac at Connect with REALM_MAC_HOSTS off, as before, and reads nothing more", async () => {
+    vi.stubEnv("REALM_MAC_HOSTS", undefined);
+    const { row, store, ran: cmds } = await connect(onMac());
+    expect(row).toMatchObject({ state: "failed", error: "This Realm cannot set up another Mac yet" });
+    expect(cmds).not.toContain(MAC_PROBE);
+    expect(store.f.os).toBeUndefined();
+  });
+
+  it.each([
+    ["an Intel Mac", macOut(), "Darwin x86_64", "Realm needs a Mac with Apple silicon, and this Mac has an Intel processor"],
+    ["a Mac on macOS 13", macOut({ version: "13.6.1" }), undefined, "Realm needs macOS 14 or newer, and this Mac runs macOS 13.6.1"],
+  ])("refuses %s, saying what is needed and what it found", async (_what, out, uname, error) => {
+    const { row, store } = await connect(onMac(out, uname));
+    expect(row).toMatchObject({ state: "failed", error });
+    expect(stateOf(store)["add-key"]).toBe("waiting");
+  });
+
+  it("refuses a Mac with under 5 GB free, as it does Linux", async () => {
+    const { row } = await connect(onMac(macOut({ df: "/dev/disk3s5 482000000 478000000 4000000 99% /System/Volumes/Data" })));
+    expect(row).toMatchObject({ state: "failed", error: expect.stringMatching(/Only 3\.8 GB is free/) });
+  });
+
+  it.each([
+    ["FileVault on", { fileVault: "FileVault is On." }, "FileVault is on, so after a restart this Mac cannot be reached until someone unlocks it at its screen."],
+    ["a Mac that sleeps", { pmset: " SleepDisabled\t\t0\n sleep                10\n displaysleep         10" }, "This Mac sleeps after 10 idle minutes, and Realm cannot reach it while it sleeps. Set it never to sleep in System Settings, Energy."],
+    ["no auto-login", { autoLogin: "Error: Could not find key 'autoLoginUser' in domain 'com.apple.loginwindow'." }, "Nobody logs in to this Mac automatically, so after a restart Realm does not run there until someone logs in at its screen."],
+    ["nobody at the screen", { atScreen: "root" }, "Nobody is logged in at this Mac's screen, and Realm runs there only while someone is."],
+  ])("passes Connect with %s, warning of it on the step", async (_what, o, warning) => {
+    const { row, store, logFile } = await connect(onMac(macOut(o)));
+    expect(row).toMatchObject({ state: "done", error: null, fix: warning });
+    expect(store.f.os).toBe("macos");
+    expect(logFile()).toContain(warning);
+  });
+
+  it("does not warn of sleep when it is switched off for the whole Mac", async () => {
+    const { row } = await connect(onMac(macOut({ pmset: " SleepDisabled\t\t1\n sleep                10" })));
+    expect(row).toMatchObject({ state: "done", fix: null });
+  });
+
+  it("reads a command that is missing or refused as not known: no failure, and no good answer either", async () => {
+    const { row, store } = await connect(onMac(macOut({ fileVault: "", pmset: "zsh: command not found: pmset" })));
+    expect(row).toMatchObject({ state: "done", error: null, fix: "Realm could not read whether FileVault is on, when it sleeps there." });
+    expect(store.f.os).toBe("macos");
+  });
+
+  it("passes Connect saying nothing is known when the whole read fails", async () => {
+    const { row, store } = await connect(onMac({ code: 255, stdout: "", stderr: "refused" }));
+    expect(row).toMatchObject({ state: "done", error: null });
+    expect(row?.fix).toBe("Realm could not read its macOS version, its free space, who is logged in at its screen, whether FileVault is on, whether anyone logs in automatically, when it sleeps there.");
+    expect(store.f.os).toBe("macos");
+  });
+
+  it("reads a Linux computer as before with the switch on, asking none of the Mac's commands", async () => {
+    const { row, store, ran: cmds } = await connect([computerFetch]);
+    expect(row).toMatchObject({ state: "done", fix: null });
+    expect(store.f).toMatchObject({ os: "linux", arch: "x64" });
+    expect(cmds).not.toContain(MAC_PROBE);
+  });
+});
 
 describe("setting Realm up in a sandbox", () => {
   it("reaches Check with no systemd: realm serve runs as the named process realm-serve on the sandbox's private address", async () => {
