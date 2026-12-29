@@ -167,11 +167,14 @@ export function BoardView({ spaceId, documentsId, board, path }: {
         <div className="documents-bar warn" role="alert">
           <Icon name="alert" size={12} />
           <span>
-            {broken.file} does not parse{broken.line !== null ? ` at line ${broken.line}` : ""}, so this is the last good board, read-only.
+            {brokenLine(broken)}, so this is the last good board, read-only.
           </span>
           <button type="button" className="btn-quiet" onClick={() => run(restore)}>Restore last good</button>
         </div>
       )}
+      {state?.notices.map((notice) => (
+        <div key={notice} className="documents-bar"><Icon name="info" size={12} /><span>{notice}</span></div>
+      ))}
       <div className="board-body">
         <div ref={ground} className="board-ground" tabIndex={0} role="application" aria-label={`Board ${name}`}
           data-tool={tool === "hand" || space ? "hand" : "select"} data-panning={panning || undefined}
@@ -222,3 +225,10 @@ function usePictureBase(documentsId: string): string | null {
 /** A picture card's file, under the board's own path; `version` changes when the file does. */
 const pictureUrl = (base: string, board: string, file: string, version: number): string =>
   `${base}${`${board}/${file}`.split("/").map(encodeURIComponent).join("/")}?v=${version}`;
+
+/** What is wrong with board.json, in one line: where it stops parsing, or the service's own sentence
+ *  (a link it will not follow, a field the format does not take). */
+function brokenLine(b: { file: string; line: number | null; message: string }): string {
+  if (b.line !== null) return `${b.file} does not parse at line ${b.line}`;
+  return b.message.startsWith(b.file) ? b.message : `${b.file}: ${b.message}`;
+}

@@ -5,6 +5,8 @@ import { BoardSchema, type BoardState, type Item } from "@realm/contracts";
 const calls: { method: string; params: any }[] = [];
 let cards: Record<string, unknown>[] = [];
 let texts: Record<string, string> = {};
+let broken: BoardState["broken"] = null;
+let notices: string[] = [];
 vi.mock("../../rpc/client", () => ({
   rpc: () => ({
     on: () => () => {},
@@ -24,7 +26,7 @@ import { fakeApi, item } from "../../state/store.test-fakes";
 
 function state(bodies: string[]): BoardState {
   return {
-    board: "boards/launch.board", rev: 1, comments: { threads: [] }, tokens: null, broken: null, notices: [], selection: [],
+    board: "boards/launch.board", rev: 1, comments: { threads: [] }, tokens: null, broken, notices, selection: [],
     doc: BoardSchema.parse({ format: "realm-board/1", cards }),
     bodies: bodies.map((id) => ({ id, text: texts[id] ?? "", hash: "h" })),
   };
@@ -34,7 +36,7 @@ const note = (id: string, x: number) => ({ id, kind: "note", file: `cards/${id}.
 /* jsdom lays nothing out: the ground is given a size, as a pane would give it. */
 let sized: { restore: () => void }[] = [];
 beforeEach(() => {
-  calls.length = 0; cards = []; texts = {};
+  calls.length = 0; cards = []; texts = {}; broken = null; notices = [];
   sized = [
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800),
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600),
@@ -74,6 +76,16 @@ describe("BoardView", () => {
     const ground = document.querySelector(".board-ground")!;
     for (let i = 0; i < 12; i++) fireEvent.keyDown(ground, { key: "=", code: "Equal" });
     await waitFor(() => expect(mounted().length).toBeLessThan(3));
+  });
+
+  it("says why a board.json that is a link is not read, and shows the service's notices", async () => {
+    cards = [note("aaaaaa", 0)];
+    broken = { file: "board.json", line: null, message: "board.json is a link, which Realm does not follow" };
+    notices = ["comments.json is a link, which Realm does not follow"];
+    renderBoard("/space/boards/linked.board");
+    expect(await screen.findByRole("alert")).toHaveTextContent("board.json is a link, which Realm does not follow, so this is the last good board, read-only.");
+    expect(screen.getByText(notices[0]!)).toBeInTheDocument();
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 
   it("shows the empty state on a board with no cards", async () => {
