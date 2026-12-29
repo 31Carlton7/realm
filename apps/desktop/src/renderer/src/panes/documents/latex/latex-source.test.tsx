@@ -182,6 +182,13 @@ describe("Source, Both and PDF", () => {
     expect(sides().map(hidden)).toEqual([false, false]);
   });
 
+  it("opens on Both when the stored choice is null", async () => {
+    localStorage.setItem("realm.latex.view", "null");
+    fakeLatex("ready");
+    renderPane();
+    await waitFor(() => expect(choices()).toEqual(["Source", "Both*", "PDF"]));
+  });
+
   it("collapses to Source and PDF when narrow, each width keeping its own choice across a reopen", async () => {
     fakeLatex("ready");
     const { ui, tree } = renderPane();
