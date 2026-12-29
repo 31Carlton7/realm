@@ -17,7 +17,7 @@
  *   edit       a card file changed outside Realm redraws that card, and leaves the others as they were
  *   broken     a board.json that does not parse shows the last good board read-only, naming the file
  *              and line; Restore last good writes it back
- *   pictures   the empty board, the launch board at 80% and a zoomed-in view, in One light and Atomize
+ *   pictures   the empty board, the launch board fitted and a zoomed-in view, in One light and Atomize
  * Slice C4b's rows (select, move, resize, duplicate, delete, undo) go after `edit`.
  *
  * Ports: LIVE_CDP_PORT (9481) and LIVE_SERVER_PORT (8999). Touches only its scratch dir. Pictures and
@@ -295,7 +295,7 @@ async function main() {
   const openOnHome = async (name) => {
     await until(() => press(c, name, '.documents-pane [role=listitem]'), 15000, `${name} on the home`);
   };
-  const opened = (name) => until(async () => { const b = await board(c); return b.open && b.name === name && b.view ? b : null; }, 20000, `${name} open`);
+  const opened = (name, cards = 0) => until(async () => { const b = await board(c); return b.open && b.name === name && b.view && b.cards.length >= cards ? b : null; }, 20000, `${name} open`);
   const drawnAll = (ids) => until(async () => {
     const b = await board(c);
     return ids.every((id) => b.cards.find((x) => x.id === id)?.drawn) ? b : null;
@@ -306,11 +306,17 @@ async function main() {
     await look("light");
     await api.call("documents.openPath", { spaceId: space.id, path: path.join(root, "launch-plan.md") });
     await until(() => evalIn(c, `!!document.querySelector('.documents-pane')`), 20000, "the documents pane");
+    // The side panel as wide as the room allows, as the mockups draw it.
+    await evalIn(c, `(() => { document.querySelector('[aria-label="Side panel width"]')?.focus(); return true; })()`);
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Home", code: "Home", windowsVirtualKeyCode: 36 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Home", code: "Home", windowsVirtualKeyCode: 36 });
+    await sleep(500);
 
     /* new */
     await home();
     check("the home offers New ▸ Board", await press(c, "More") && await until(() => press(c, "Board", "body"), 5000, "the Board row").catch(() => false));
-    const made = await opened("Untitled board");
+    await opened("Untitled board");
+    const made = await until(async () => { const s = await board(c); return s.empty ? s : null; }, 15000, "the empty state").catch(() => board(c));
     const madeDir = path.join(boards, "Untitled board.board");
     check("New ▸ Board makes a board folder with its board.json, through canvas", fs.existsSync(path.join(madeDir, "board.json")) &&
       JSON.parse(fs.readFileSync(path.join(madeDir, "board.json"), "utf8")).format === "realm-board/1", fs.existsSync(madeDir) ? fs.readdirSync(madeDir) : null);
@@ -324,7 +330,7 @@ async function main() {
     await home();
     await openOnHome("boards");
     await openOnHome("launch.board");
-    let b = await opened("launch");
+    let b = await opened("launch", 6);
     b = await drawnAll(["a10002", "a10003", "a10004", "a10005"]);
     const labels = Object.fromEntries(b.cards.map((x) => [x.id, x.label + (x.aside ? ` ${x.aside}` : "")]));
     check("launch.board opens from the home's boards folder, with its six cards", b.cards.length === 6, b.cards.map((x) => x.id));
@@ -333,15 +339,8 @@ async function main() {
     check("the note's Markdown is drawn", /offline sync/.test(b.cards.find((x) => x.id === "a10001").text), b.cards.find((x) => x.id === "a10001").text);
     check("the picture comes through the documents preview", await evalIn(c, `(() => { const i = document.querySelector('[data-card="a10003"] img'); return !!i && i.complete && i.naturalWidth > 0; })()`));
 
-    /* pictures: the launch board at 80%, as the mockup shows it */
-    const showAt = async (scale) => {
-      await fit(c); await settle();
-      for (let i = 0; i < 20 && Math.abs((await board(c)).view.scale - scale) > 0.01; i++) {
-        if ((await board(c)).view.scale < scale) await zoomIn(c); else await zoomOut(c);
-        await settle();
-      }
-    };
-    await showAt(0.8);
+    /* pictures: the launch board fitted to the pane */
+    await fit(c); await settle();
     await shot(c, "launch-one-light");
     await look("dark");
     await shot(c, "launch-atomize");
@@ -353,7 +352,9 @@ async function main() {
     await wheel(c, await groundMiddle(c), 120, 80);
     await settle();
     const panned = (await board(c)).view;
-    check("two fingers move the layer and leave its scale", Math.abs(panned.left - before.left + 120) < 1 && Math.abs(panned.top - before.top + 80) < 1 && panned.scale === before.scale, { before, panned });
+    // The window is drawn at twice its size, so the wheel's distance arrives halved: judged by direction and proportion.
+    const dx = before.left - panned.left, dy = before.top - panned.top;
+    check("two fingers move the layer and leave its scale", dx > 0 && dy > 0 && Math.abs(dx / dy - 1.5) < 0.05 && panned.scale === before.scale, { before, panned });
 
     /* zoom */
     const g = (await board(c)).ground;
@@ -376,10 +377,14 @@ async function main() {
     });
     check("⌘1 fits every card in view", inView && fitted.mounted === 6, { view: fitted.view, ground: fitted.ground, mounted: fitted.mounted });
 
+    await zoomIn(c); await settle();
+    const stepped = (await board(c)).view.scale;
+    await zoomOut(c); await settle();
+    check("+ and - step the zoom in and out", stepped > fitted.view.scale && (await board(c)).view.scale < stepped, { fit: fitted.view.scale, stepped });
+    await fit(c); await settle();
+
     /* culling */
-    await wheel(c, { x: fitted.ground.x + 40, y: fitted.ground.y + 40 }, 0, -2000, true);
-    await settle();
-    for (let i = 0; i < 6; i++) await zoomIn(c);
+    for (let i = 0; i < 12; i++) { await wheel(c, { x: fitted.ground.x + 40, y: fitted.ground.y + 60 }, 0, -400, true); await sleep(60); }
     await settle();
     const close = await board(c);
     check("zoomed in, fewer cards are mounted", close.mounted < 6 && close.cards.length === close.mounted, { mounted: close.mounted, scale: close.view.scale, cards: close.cards.map((x) => x.id) });
@@ -418,7 +423,7 @@ async function main() {
     await home();
     await openOnHome("boards");
     await openOnHome("kinds.board");
-    const k = await opened("kinds");
+    const k = await opened("kinds", 2);
     const screen = k.cards.find((x) => x.id === "b20001"), unknown = k.cards.find((x) => x.id === "b20002");
     check("a screen card is a placeholder with its title and size", screen?.label === "Screen" && /Home/.test(screen.text) && /390 × 844/.test(screen.text), screen);
     check("a card of an unknown kind keeps its place, with its title and a plain line", unknown?.label === "Card" && /Whiteboard sketch/.test(unknown.text) && /does not show sketch cards/.test(unknown.text), unknown);

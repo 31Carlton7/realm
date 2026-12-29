@@ -59,6 +59,8 @@
 .board-note[data-drawn] { padding: 0; background: none; box-shadow: none; }
 .board-note[data-drawn] .md, .board-note[data-drawn] .md > div { height: 100%; }
 .board-note[data-drawn] :is(.md-table-frame, .md-table, .ui-block) { margin: 0; height: 100%; }
+/* A table on the board is the card itself: its toolbar row would stand inside the card, over nothing. */
+.board-note[data-drawn] .md-table-tools { display: none; }
 
 /* A picture is the card, with the picture edge. */
 .board-picture { position: absolute; inset: 0; overflow: hidden; background: var(--fill-1-solid); box-shadow: var(--shadow-picture-edge);

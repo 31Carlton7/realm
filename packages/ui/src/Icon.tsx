@@ -78,7 +78,7 @@ import {
   // Design mode's Type section: letter spacing, and the four text alignments.
   LetterSpacingIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, TextAlignJustifyLeftIcon,
   // Boards (panes/canvas/): every glyph a board draws now or in a later piece, added here once.
-  HandGripIcon, FitToScreenIcon, ZoomInAreaIcon, ZoomOutAreaIcon, Layers02Icon, LiveStreaming02Icon, SleepingIcon, LibraryIcon,
+  FitToScreenIcon, ZoomInAreaIcon, ZoomOutAreaIcon, Layers02Icon, LiveStreaming02Icon, SleepingIcon, LibraryIcon,
 } from "#hugeicons";
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
@@ -313,7 +313,7 @@ export const icons = {
   /* Boards. The board is the mockup's grid; its tools are the select pointer and the hand that pans,
      then the kinds of card. A variant is a copy laid over another, a live frame streams, a frame put
      to sleep has stopped, and a library is the shelf of components a board draws on. */
-  board: GridViewIcon, boardSelect: Cursor01Icon, boardHand: HandGripIcon,
+  board: GridViewIcon, boardSelect: Cursor01Icon, boardHand: DragDropVerticalIcon,
   boardScreen: BrowserIcon, boardNote: Note01Icon, boardImage: Image01Icon, boardComment: Comment01Icon,
   boardFit: FitToScreenIcon, boardZoomIn: ZoomInAreaIcon, boardZoomOut: ZoomOutAreaIcon,
   boardVariants: Layers02Icon, boardLive: LiveStreaming02Icon, boardSleeping: SleepingIcon,
