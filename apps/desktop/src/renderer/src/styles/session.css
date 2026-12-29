@@ -570,8 +570,11 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
 .md a[data-footnote-backref] { font-weight: inherit; color: var(--ink-3); }
 .md a[data-footnote-backref]:hover { color: var(--ink-2); text-decoration: none; }
 /* Inline code is a tint of the ink over whatever the prose is on, never a surface of its own: a
-   solid chip is a patch of another colour on a pane the person thinned, or over their picture. */
-.md code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); padding: 1px 4px; border-radius: var(--r-xs); background: var(--fill-1); }
+   solid chip is a patch of another colour on a pane the person thinned, or over their picture.
+   A long one goes to the next line whole where it fits there, breaks inside only where it does not,
+   and each piece keeps its own ends, so a path over two lines reads as one chip continued. */
+.md code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); padding: 1px 4px; border-radius: var(--r-xs); background: var(--fill-1);
+  box-decoration-break: clone; overflow-wrap: break-word; }
 /* ── A file path the agent named, made clickable (file-paths.ts) ─────────
    Two forms, one look. Inline code that IS a path keeps its code styling and gains an affordance;
    an absolute path in running text becomes a button that borrows that same styling, so the reader
@@ -608,12 +611,30 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    the language label and the copy control are chrome for this block, not a section of it. */
 /* Its ground is the ink's tint, so the block follows the pane under it (thinned, solid, or over a
    picture) instead of standing on it as a slab of the surface colour. */
-.md-code { margin: 6px 0 8px; padding-bottom: 6px; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1); overflow: hidden; }
-.md-code-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px 0 18px; }
-.md-code-mark { flex: none; color: var(--ink-3); }
-.md-code-lang { display: inline-flex; align-items: center; gap: 8px;
-  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); color: var(--ink-3); }
-/* 18px in, matching the head, because a 36px corner eats the first character of a line set at 12.
+/* `clip`, not `hidden`: a hidden overflow is a scroll container, and the head could not stick to the
+   pane's scroller through one. */
+.md-code { --md-code-inset: 18px; margin: 6px 0 8px; padding-bottom: 6px; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1); overflow: clip; }
+/* The head is a row of its own over the code: the language at the code's left edge, the copy control
+   at the right, both a gap in from the block's edges so neither sits in the corner's curve. It sticks
+   to the top of the pane's scroller (under its dissolve, where there is one) while the block is in
+   view, and only while it is stuck does its bar take the block's face, solid, so the code passing
+   under it never shows through. The bar's own corner keeps it inside the block's curve when the
+   block's foot pushes it up. */
+.md-code-head { position: sticky; top: 0; z-index: 1; container-type: scroll-state; padding: var(--sp-2) var(--sp-2) 0; }
+:where([data-dissolve]) .md-code-head { top: var(--fade-top-h); }
+.md-code-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-sm); padding-left: calc(var(--md-code-inset) - var(--sp-2));
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+@container scroll-state(stuck: top) { .md-code-bar { background: var(--fill-1-solid); } }
+.md-code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
+/* Copy is the tool row's copy (`.tool-copy`: its hover, press and glyph swap) at the toolbar's height,
+   and once pressed it says so in a word beside the check until the swap turns it back. */
+.md-copy.tool-copy { margin-left: auto; flex: none; display: inline-grid; grid-auto-flow: column; align-items: center; justify-content: center; gap: var(--sp-1-5);
+  width: auto; min-width: var(--h-sm); height: var(--h-sm); padding: 0; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); white-space: nowrap; color: var(--ink-2); }
+.md-copy.tool-copy[data-copied] { padding-inline: var(--sp-2); }
+.md-copy:not([data-copied]) .md-copy-word { display: none; }
+/* 18px in, as the language over it is, because a 36px corner eats the first character of a line set at 12.
    The inset is the pre's margin, not its padding: the pre is what scrolls, and its bar runs the width
    of its own box, so a pre the panel's full width laid its bar into both of the panel's corners. On
    the 18px inset, 6px above the panel's foot, the bar sits in the straight run between them. The 12px
@@ -2443,20 +2464,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   box-shadow: var(--tx-edge); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
 }
 :root .session-pane .transcript-col .md-code { border-radius: var(--sq-md); padding-bottom: 0; }
-.session-pane .transcript-col .md-code-head { display: flex; align-items: center; height: 36px; padding: 0 6px 0 16px; }
-.session-pane .transcript-col .md-code-lang {
-  display: inline-flex; align-items: center; gap: 6px;
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui);
-  color: var(--ink-2);
-}
-.session-pane .md-code-mark, .session-pane .md-copy { color: var(--ink-3); }
-.session-pane .md-copy .copied-icon { position: absolute; inset: 0; margin: auto; }
-.session-pane .md-copy {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
-  margin-left: auto; width: var(--h-sm); height: var(--h-sm);
-  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); white-space: nowrap;
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
-}
+.session-pane .transcript-col .md-code { --md-code-inset: 16px; }
+@container scroll-state(stuck: top) { .session-pane .transcript-col .md-code-bar { background: var(--tx-face-solid); } }
 .session-pane .transcript-col .md-code pre {
   margin: 0; padding: 0 16px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
 }

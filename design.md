@@ -2140,7 +2140,12 @@ state change.
   and shifts the body a column right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the
   pointer in a row of its own over the card's right end, outside the card: laid in the head's
   corner, its buttons covered the last column's name (the owner, 12-05: "move them to the side"). A document's code block is the transcript's panel, its language and copy over the code
-  and the same theme colours, so a fence reads alike in both.
+  and the same theme colours, so a fence reads alike in both. Its head is a row of its own, never a
+  corner laid over the first line (the owner, 12-29: "It's hard to see the file type here and hit
+  the copy button"): the language by its name ("TypeScript", not `ts`) in the UI face and secondary
+  ink at the code's left edge, and Copy a full control a gap in from the curve that says Copied beside
+  its check. Down a long block the head sticks under the pane's top edge while the block is in view,
+  and only while stuck stands on the block's face solid, as a table's pinned head does.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
   keep exact values available nearby.

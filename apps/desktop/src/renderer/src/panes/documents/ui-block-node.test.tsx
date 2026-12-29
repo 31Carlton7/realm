@@ -80,7 +80,7 @@ describe("a code block in a document", () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const { container, onChange } = await mount(CODE);
-    await waitFor(() => expect(container.querySelector(".md-code .md-code-lang")?.textContent).toBe("ts"));
+    await waitFor(() => expect(container.querySelector(".md-code .md-code-lang")?.textContent).toBe("TypeScript"));
     const panel = container.querySelector(".md-code")!;
     expect(panel.querySelector("pre code.language-ts")?.textContent).toBe("const a = 1;");
     // The head is chrome: nothing in it is the document's text.

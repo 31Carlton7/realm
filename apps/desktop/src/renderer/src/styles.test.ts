@@ -2661,6 +2661,22 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     expect(body).toContain("line-height: calc(var(--t-small-line) + 1em * var(--lh-shift))");
   });
 
+  /* The owner, 12-29: "It's hard to see the file type here and hit the copy button." The head is a row
+     of its own over the code, not a corner laid over the first line, and it stays reachable down a long
+     block. THE mutants: the head absolute in a corner again, a `hidden` overflow (a scroll container,
+     which a sticky head cannot stick through), the label back in quiet mono, the word shown at rest. */
+  it("a fenced block's head is a sticky row over the code, its language in the UI face and Copy saying Copied", () => {
+    expect(bodiesFor(".md-code").join(" ")).toContain("overflow: clip");
+    const head = RULES.filter((r) => r.selectors.some((sel) => /(^|\s)\.md-code-head$/.test(sel))).map((r) => r.body).join(" ");
+    expect(head).toContain("position: sticky");
+    expect(head).not.toContain("position: absolute");
+    const label = bodiesFor(".md-code-lang").join(" ");
+    expect(label).toContain("var(--font-ui)");
+    expect(label).toContain("color: var(--ink-2)");
+    expect(bodiesFor(".md-copy.tool-copy").join(" ")).toContain("min-width: var(--h-sm)");
+    expect(bodiesFor(".md-copy:not([data-copied]) .md-copy-word").join(" ")).toContain("display: none");
+  });
+
   it("diff lines carry the CodeBlock diff treatment: token tints, a 3px bar (solid green add, red hatch delete), coloured gutters", () => {
     expect(bodiesFor('.diff-line[data-kind="add"]').join(" ")).toContain("background: var(--green-tint)");
     expect(bodiesFor('.diff-line[data-kind="add"]::before').join(" ")).toContain("background: var(--green)");

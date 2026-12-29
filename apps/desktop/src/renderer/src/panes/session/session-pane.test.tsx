@@ -1444,11 +1444,16 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
     expect(html).toContain('<div class="md-code">');
     const code = new DOMParser().parseFromString(html, "text/html");
     const language = code.querySelector(".md-code-lang");
-    expect(language?.textContent).toBe("ts");
-    expect(language?.querySelector(".md-code-mark")).not.toBeNull();
+    expect(language?.textContent).toBe("TypeScript");
     expect(html).toMatch(/<button[^>]*aria-label="Copy code"/);
     expect(html.match(/<pre>/g)).toHaveLength(1); // wrapped in place, not duplicated
     expect(renderMarkdown("no code here")).not.toContain("md-code");
+  });
+
+  it("draws no label for a fence with no language, and keeps the copy control", () => {
+    const code = new DOMParser().parseFromString(renderMarkdown("```\nplain\n```"), "text/html");
+    expect(code.querySelector(".md-code-lang")).toBeNull();
+    expect(code.querySelector(".md-code-bar .md-copy")).not.toBeNull();
   });
 
   it("Copy code puts the fence's exact text on the clipboard and holds the ✓ for a beat (§6 icon swap)", async () => {
@@ -1464,6 +1469,8 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
       fireEvent.click(copy);
       expect(writeText).toHaveBeenCalledWith("const a = 1;\nconst b = 2;\n");
       expect(copy).toHaveAttribute("data-copied");
+      // The check says it in a word too, which the stylesheet shows only while data-copied is set.
+      expect(copy.querySelector(".md-copy-word")?.textContent).toBe("Copied");
       act(() => { vi.advanceTimersByTime(2_000); });
       expect(copy).not.toHaveAttribute("data-copied");
     } finally { vi.useRealTimers(); }

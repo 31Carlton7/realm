@@ -267,7 +267,7 @@ function CodeBody({ cell, language, near }: { cell: Extract<NbCell, { kind: "cod
 }
 
 /** The document's fenced panel: the code highlighted by the notebook's language once it is near, the
- *  copy control in its corner under the pointer, no line numbers and no wrap. */
+ *  copy control in its head under the pointer, no line numbers and no wrap. */
 function Source({ code, language, near }: { code: string; language: string | null; near: boolean }) {
   const libs = useRichLibs();
   const html = useMemo(() => (near ? highlightToHtml(code, language) : null), [near, code, language, libs]);
@@ -284,9 +284,12 @@ function Source({ code, language, near }: { code: string; language: string | nul
     <div className="md">
       <div className="md-code nb-source">
         <div className="md-code-head">
-          <button type="button" className="md-copy tool-copy" aria-label="Copy code" title="Copy" data-copied={copied || undefined} onClick={copy}>
-            <Icon name="copy" size={14} className="copy-icon" /><Icon name="check" size={14} className="copied-icon" />
-          </button>
+          <div className="md-code-bar">
+            <button type="button" className="md-copy tool-copy" aria-label="Copy code" title="Copy" data-copied={copied || undefined} onClick={copy}>
+              <Icon name="copy" size={14} className="copy-icon" /><Icon name="check" size={14} className="copied-icon" />
+              <span className="md-copy-word">Copied</span>
+            </button>
+          </div>
         </div>
         <pre>{html === null
           ? <code className="hljs">{code}</code>

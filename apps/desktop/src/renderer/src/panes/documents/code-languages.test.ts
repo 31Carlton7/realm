@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODE_LANGUAGES, codeLanguageFor, extensionOf } from "./code-languages";
+import { CODE_LANGUAGES, codeLanguageFor, extensionOf, fenceLanguageName } from "./code-languages";
 
 describe("extensionOf", () => {
   it("takes the last dot of the file name, lowercased", () => {
@@ -65,5 +65,29 @@ describe("codeLanguageFor", () => {
     for (const path of ["a.ts", "a.rs", "a.go", "a.swift", "a.sql", "a.toml", "a.diff"]) {
       expect(CODE_LANGUAGES).toContain(codeLanguageFor(path));
     }
+  });
+});
+
+describe("fenceLanguageName", () => {
+  it("names a fence by its grammar, whether the agent wrote the grammar or an extension", () => {
+    expect(fenceLanguageName("json")).toBe("JSON");
+    expect(fenceLanguageName("ts")).toBe("TypeScript");
+    expect(fenceLanguageName("typescript")).toBe("TypeScript");
+    expect(fenceLanguageName("sh")).toBe("Shell");
+    expect(fenceLanguageName("bash")).toBe("Shell");
+    expect(fenceLanguageName("py")).toBe("Python");
+    expect(fenceLanguageName("cpp")).toBe("C++");
+    expect(fenceLanguageName("YAML")).toBe("YAML");
+  });
+  it("shows a word it does not know as written", () => {
+    expect(fenceLanguageName("graphql")).toBe("graphql");
+    expect(fenceLanguageName("mermaid")).toBe("mermaid");
+  });
+  it("never reads a name off the object prototype", () => {
+    expect(fenceLanguageName("constructor")).toBe("constructor");
+    expect(fenceLanguageName("toString")).toBe("toString");
+  });
+  it("has no name for no word", () => {
+    expect(fenceLanguageName("")).toBe("");
   });
 });
