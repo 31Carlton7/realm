@@ -115,7 +115,7 @@ jobs:
           cp apps/server/package.json "$d/apps/server/"
           ln -s ../../../server-node_modules "$d/apps/server/node_modules"
           git rev-parse HEAD > "$d/SHA"
-          echo "out/ files that differ between the builds:"; diff -rq "$RUNNER_TEMP/stage/before/apps" "$RUNNER_TEMP/stage/after/apps" | head -30
+          echo "out/ files that differ between the builds:"; { diff -rq -x node_modules -x assets "$RUNNER_TEMP/stage/before/apps" "$RUNNER_TEMP/stage/after/apps" || true; } | head -30
       - name: Hashes and the tarball
         run: |
           version=$(node -p 'require("./apps/desktop/node_modules/electron/package.json").version')
