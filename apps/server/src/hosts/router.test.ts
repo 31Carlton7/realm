@@ -28,6 +28,8 @@ class FakeHost {
   dialing: Promise<void> = Promise.resolve();
   /** `system.info.protocol`: 2 keeps delivery ids, 1 is a Realm from before them. */
   protocol = 2;
+  /** `system.info.features`: this build's by default; undefined is a Realm from before them. */
+  features: string[] | undefined = ["spoken"];
   /** The next call to this method reaches the host, then the link drops before the reply. */
   dropOn: string | null = null;
   /** Every call to this method reaches the host, then the link drops before the reply. */
@@ -88,7 +90,7 @@ class FakeHost {
         if (!open) throw new CtlError("DISCONNECTED", "the Realm server closed the connection");
         if (method === this.dropOn || method === this.dropEvery) { this.dropOn = null; client.close(); throw new CtlError("DISCONNECTED", "the Realm server closed the connection"); }
         if (method === this.refuseMethod) throw new CtlError("SESSION_NOT_LIVE", "the request is stale");
-        if (method === "system.info") return { protocol: this.protocol } as T;
+        if (method === "system.info") return { protocol: this.protocol, ...(this.features ? { features: this.features } : {}) } as T;
         if (method === "files.put") return { path: `/host/attachments/${String(params.name)}` } as T;
         if (method === "profiles.list") return [{ id: "p1" }] as T;
         if (method === "spaces.create") return { id: "remote-space" } as T;
@@ -910,6 +912,51 @@ describe("HostRouter", () => {
       expect(engineCalls(host).filter((c) => c.method === "sessions.send").map((c) => c.params.text)).toEqual(["first", "right after"]);
       expect(messages(emitted)).toContain("said while no link was open");
       await waitFor(() => host.clients.length === 0);
+    });
+  });
+
+  describe("a message said in voice mode", () => {
+    const noted = (emitted: SessionEvent[]) => messages(emitted).filter((m) => m?.includes("not told you spoke"));
+
+    it("goes to a computer that knows the mark with it, and nothing is said", async () => {
+      const host = new FakeHost();
+      const { id, outbox, emitted } = setup(host);
+      await router.send(id, "what changed", [], "auto", undefined, true);
+      await waitFor(sent(outbox, id));
+      expect(engineCalls(host)[0]!.params).toMatchObject({ text: "what changed", spoken: true });
+      expect(noted(emitted)).toEqual([]);
+    });
+
+    it("goes to an older computer without the mark, and the transcript says once how to fix it", async () => {
+      const host = new FakeHost();
+      host.features = undefined;
+      const { id, outbox, emitted } = setup(host);
+      await router.send(id, "what changed", [], "auto", undefined, true);
+      await router.send(id, "and why", [], "auto", undefined, true);
+      await router.send(id, "typed", [], "auto");
+      await waitFor(sent(outbox, id));
+      expect(engineCalls(host).map((c) => c.params.text)).toEqual(["what changed", "and why", "typed"]);
+      for (const c of engineCalls(host)) expect(c.params).not.toHaveProperty("spoken");
+      expect(noted(emitted)).toEqual(["Realm on Lab box is older, so its agent is not told you spoke or that its reply is read aloud. Update Realm on Lab box to fix that."]);
+    });
+
+    it("never says so for typed words, even to an older computer", async () => {
+      const host = new FakeHost();
+      host.features = ["something-else"];
+      const { id, outbox, emitted } = setup(host);
+      await router.send(id, "typed", [], "auto");
+      await waitFor(sent(outbox, id));
+      expect(noted(emitted)).toEqual([]);
+    });
+
+    it("is listed as spoken while it waits for a computer that cannot be reached", async () => {
+      const host = new FakeHost();
+      host.refuse = true;
+      const { id } = setup(host, "idle", { stopped: async () => false });
+      await router.send(id, "said", [], "auto", undefined, true);
+      await router.send(id, "typed", [], "auto");
+      await new Promise((r) => setTimeout(r, 50));
+      expect(router.heldOf(id)?.sends.map(({ text, spoken }) => ({ text, spoken }))).toEqual([{ text: "said", spoken: true }, { text: "typed", spoken: undefined }]);
     });
   });
 });

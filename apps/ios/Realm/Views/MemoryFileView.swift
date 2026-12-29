@@ -39,14 +39,12 @@ struct MemoryFileView: View {
                         Button("Delete…", hugeicon: "trash") { confirmingDelete.toggle() }
                             .accessibilityIdentifier("memory-delete")
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
                 if file.writable {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Edit", hugeicon: "edit") { editing = true }
                             .accessibilityIdentifier("memory-edit")
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
             }
         }
@@ -321,7 +319,6 @@ struct MemoryEditor: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
                     if saving {
                         ProgressView()
@@ -334,7 +331,6 @@ struct MemoryEditor: View {
                         .accessibilityIdentifier("memory-save")
                     }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .presentationDetents([.large])
@@ -415,7 +411,6 @@ struct NewMemorySheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
                     if saving {
                         ProgressView()
@@ -426,7 +421,6 @@ struct NewMemorySheet: View {
                             .accessibilityIdentifier("memory-create")
                     }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .presentationDetents([.large])

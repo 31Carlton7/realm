@@ -324,7 +324,7 @@ struct FolderView: View {
         .navigationTitle(dir.isEmpty ? "Documents" : (dir as NSString).lastPathComponent)
         .navigationSubtitle(dir.isEmpty ? (pages.folder ?? "") : dir)
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .searchFieldOver {
             GlassSearchBar(prompt: "Search \(pages.folder ?? "this folder")", query: $query) {
                 SearchFilterButton(active: filter != .all) {
                     SearchFilterSection(title: "Kind", first: true) {

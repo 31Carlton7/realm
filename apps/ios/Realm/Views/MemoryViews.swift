@@ -295,10 +295,9 @@ struct MemoryView: View {
                     Button("New memory", hugeicon: "add") { writing = true }
                         .accessibilityIdentifier("memory-new")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .searchFieldOver {
             GlassSearchBar(prompt: "Search memory", query: $query)
         }
         .sheet(isPresented: $writing) {

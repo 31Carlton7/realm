@@ -189,7 +189,7 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .searchFieldOver {
             GlassSearchBar(prompt: "Search files", query: $query) {
                 SearchFilterButton(active: origin != nil) {
                     SearchFilterSection(title: "Where it came from", first: true) {

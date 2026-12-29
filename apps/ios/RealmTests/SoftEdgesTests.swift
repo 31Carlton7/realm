@@ -28,23 +28,20 @@ struct SoftEdgesTests {
         #expect(EdgeFade.floatingStops.last?.location == 1 && EdgeFade.floatingStops.last?.opacity == 0)
     }
 
-    /// Under a session's bar, nothing past its edge and a short feather is dimmed, whichever way the
-    /// keyboard is; at the foot, nothing above the composer's card is, so the chips and the transcript
-    /// over them stay crisp.
+    /// Under a session's bar no ground is painted: the content runs under the bar's glass at its own
+    /// colour, and only the system's scroll edge blur (hidden on this stage) softens it. At the foot,
+    /// nothing above the composer's card is dimmed, so the chips and the transcript over them stay crisp,
+    /// whichever way the keyboard is.
     @Test(arguments: [0, 336] as [CGFloat])
-    func aSessionsEdgesStopAtItsBarAndItsCard(keyboard: CGFloat) throws {
+    func aSessionsBarPaintsNothingAndItsFootStopsAtItsCard(keyboard: CGFloat) throws {
         let shot = try Shot(SessionStage(), keyboard: keyboard)
         let barBottom = try #require(shot.navigationBarBottom)
         let cardTop = try #require(shot.firstRow(from: 0, where: { $0.red > 200 && $0.green < 60 }, x: shot.width / 2))
         let gutter: CGFloat = 4
-        // The most the design allows past a bar's edge: a literal, so a wider feather fails here.
-        let feather: CGFloat = 8
 
-        #expect(shot.at(x: gutter, y: barBottom - 2).white < 0.7, "no fade under the bar")
-        let fadedPast = shot.lastRow(in: barBottom..<cardTop, x: gutter) { $0.white < 0.97 }
-        #expect((fadedPast ?? barBottom) <= barBottom + feather,
-                "the top fade reaches \((fadedPast ?? 0) - barBottom) pt past the bar (keyboard \(keyboard))")
-        let fadedAbove = shot.firstRow(from: barBottom + feather + 1, where: { $0.white < 0.97 }, x: gutter)
+        #expect(shot.at(x: gutter, y: barBottom - 2).white > 0.97, "a ground is painted under the bar (keyboard \(keyboard))")
+        #expect(shot.at(x: gutter, y: 2).white > 0.97, "a ground is painted at the screen's top edge (keyboard \(keyboard))")
+        let fadedAbove = shot.firstRow(from: barBottom, where: { $0.white < 0.97 }, x: gutter)
         #expect((fadedAbove ?? cardTop) >= cardTop,
                 "the foot's fade starts \(cardTop - (fadedAbove ?? cardTop)) pt above the card (keyboard \(keyboard))")
         #expect(shot.at(x: gutter, y: cardTop + 40).white < 0.6, "no fade beside the card")
@@ -72,6 +69,9 @@ private struct SessionStage: View {
             ScrollView {
                 Color.white.frame(height: 3_000)
             }
+            // Scrolled to the middle, so the content runs under the bar and on under the chip row. At
+            // its foot it would end at the bar's top, and the ground through the chip row reads as a fade.
+            .defaultScrollAnchor(.center)
             .softEdges(.top, ground: .black)
             .scrollEdgeEffectHidden(true, for: .all)
             .safeAreaBar(edge: .bottom) {

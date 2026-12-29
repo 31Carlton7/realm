@@ -42,13 +42,40 @@ struct GlassSearchBar<Actions: View>: View {
                 }
                 .padding(.horizontal, Spacing.twelve)
                 .frame(minHeight: Spacing.fortyEight)
-                .glassEffect()
+                // As Mail's and Music's field: the system's glass and nothing under or over it, so the
+                // results bend through it as they scroll beneath, and it answers a touch.
+                .glassEffect(.regular.interactive(), in: .capsule)
                 actions
             }
         }
         .padding(.horizontal, Spacing.sixteen)
         .padding(.vertical, Spacing.four)
         .task { if focusesFirst { focused = true } }
+    }
+}
+
+extension View {
+    /// A search field floating over the list under it, as Mail's and Music's: the list starts below the
+    /// field, and its rows scroll on under the field's glass unblurred, so the glass bends them. In a bar
+    /// above the list instead, the scroll edge's blur would fill the field's band and leave nothing to see.
+    func searchFieldOver<Field: View>(_ shown: Bool = true, @ViewBuilder field: () -> Field) -> some View {
+        modifier(SearchFieldOver(shown: shown, field: field()))
+    }
+}
+
+private struct SearchFieldOver<Field: View>: ViewModifier {
+    let shown: Bool
+    let field: Field
+    @State private var height: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.top, shown ? height : 0, for: .scrollContent)
+            .overlay(alignment: .top) {
+                if shown {
+                    field.onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+                }
+            }
     }
 }
 

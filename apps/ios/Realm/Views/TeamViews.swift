@@ -153,9 +153,7 @@ struct TeamView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 NewTeammateButton(spaceId: teammates.first { shown.contains($0.spaceId) }?.spaceId ?? spaces.first?.id)
             }
-            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .topBarTrailing) { EditButton() }
-            .sharedBackgroundVisibility(.hidden)
         }
         .refreshable { await model.work.loadTeam() }
     }

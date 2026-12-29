@@ -575,7 +575,6 @@ struct QuestionSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Not now", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
             .safeAreaBar(edge: .bottom) {
                 Button {
@@ -778,7 +777,6 @@ struct PlanSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Not now", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
             .safeAreaBar(edge: .bottom) {
                 AnswerButtons(decline: "Keep planning", accept: "Implement this plan",

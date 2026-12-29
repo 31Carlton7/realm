@@ -29,7 +29,6 @@ struct CheckoutSheet: View {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Close", hugeicon: "close") { dismiss() }
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
         }
     }
@@ -74,16 +73,15 @@ struct WorkingChangesView: View {
                 }
                 .accessibilityIdentifier("changes-pull-request")
             }
-            .sharedBackgroundVisibility(.hidden)
         }
         .navigationDestination(for: CheckoutDiffRoute.self) { route in
             DiffView(file: CheckoutWords.row(route.file), source: .checkout(staged: route.staged), sessionId: sessionId)
                 .navigationSubtitle([ChangesWords.folder(route.file.path), route.staged ? "Staged" : "Not staged"].compactMap { $0 }.joined(separator: " · "))
-                .backOnGround()
+                .glassBack()
         }
         .navigationDestination(for: PullRequestRoute.self) { route in
             PullRequestView(sessionId: route.sessionId)
-                .backOnGround()
+                .glassBack()
         }
         .sheet(isPresented: $committing) {
             CommitSheet(tree: tree, flow: $flow) { step in
@@ -354,7 +352,6 @@ struct CommitSheet: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
             .onAppear { focused = true }
             .shipConfirmation($confirming, tree: tree, message: flow.message) { take($0) }
