@@ -22,8 +22,10 @@ function calmRect(pane: Element, box: DOMRect): Rect | null {
 
 /**
  * Calls `onChange` whenever the greeting or the prompter may have moved: the pane or either box
- * resizing, the dock's lift ending, or anything in the pane changing (the greeting's words arriving,
- * a strip appearing under the card), which moves them without resizing either. Each caller skips
+ * resizing, the dock's lift ending, an entrance ending anywhere in the pane (the home's groups slide
+ * in, and a draw taken mid-slide laid their names' veils where the names were not yet), or anything
+ * in the pane changing (the greeting's words arriving, a strip appearing under the card), which moves
+ * them without resizing either. Each caller skips
  * the draw when the boxes are where they were, so a keystroke costs a rect read and no paint.
  */
 function watchLayout(pane: Element, onChange: () => void): () => void {
@@ -34,12 +36,14 @@ function watchLayout(pane: Element, onChange: () => void): () => void {
   const greeting = pane.querySelector(".hero-greeting");
   if (greeting) resize.observe(greeting);
   dock?.addEventListener("transitionend", onChange);
+  pane.addEventListener("animationend", onChange);
   const edits = new MutationObserver(onChange);
   edits.observe(pane, { childList: true, subtree: true, characterData: true });
   return () => {
     resize.disconnect();
     edits.disconnect();
     dock?.removeEventListener("transitionend", onChange);
+    pane.removeEventListener("animationend", onChange);
   };
 }
 

@@ -106,3 +106,31 @@ describe("the empty session's picture while the window is dragged", () => {
     expect(vi.mocked(paintColorBackdrop).mock.calls[1]?.[1]).toBe(Math.round(900 * Math.min(window.devicePixelRatio || 1, 2)));
   });
 });
+
+/* The home's groups slide in as the rows arrive; a draw taken mid-slide placed each name's veil where
+   the name was not yet, and nothing drew again when the slide ended (3 live runs in 9 shot names with
+   no veil under them). THE mutant: the entrance's end not watched. */
+describe("the empty session's picture as the home's groups slide in", () => {
+  it("draws again where a name has come to rest once its entrance ends", async () => {
+    const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "van-gogh" } }));
+    await store.getState().boot();
+    vi.useFakeTimers();
+    const { container } = render(<StoreContext.Provider value={store}><SessionBackdrop sessionId="s1" hero /></StoreContext.Provider>);
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    const pane = container.querySelector("canvas.hero-backdrop")!.parentElement!;
+    const groups = Object.assign(document.createElement("div"), { className: "home-groups" });
+    const name = Object.assign(document.createElement("h3"), { textContent: "Needs your OK" });
+    name.setAttribute("data-on-picture", "");
+    groups.append(name);
+    let top = 412;
+    const at = Element.prototype.getBoundingClientRect;
+    vi.spyOn(name, "getBoundingClientRect").mockImplementation(() => ({ ...at.call(name), top, y: top, bottom: top + 16, height: 16 }) as DOMRect);
+    await act(async () => { pane.append(groups); await vi.advanceTimersByTimeAsync(50); });
+    const drawn = vi.mocked(paintColorBackdrop).mock.calls.length;
+
+    // The slide ends 8px higher, with no resize and no change to the tree.
+    top = 404;
+    await act(async () => { groups.dispatchEvent(new Event("animationend", { bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
+    expect(paintColorBackdrop).toHaveBeenCalledTimes(drawn + 1);
+  });
+});
