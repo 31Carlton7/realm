@@ -2,13 +2,15 @@ import { useSyncExternalStore } from "react";
 import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus } from "@realm/contracts";
 import { rpc } from "../../../rpc/client";
 
-/** The four calls and one event of the server's LaTeX engine (`latex.*`). */
+/** The four calls and two events of the server's LaTeX engine (`latex.*`). */
 export interface LatexClient {
   status(): Promise<LatexEngineStatus>;
   install(): Promise<LatexEngineStatus>;
   cancelInstall(): Promise<LatexEngineStatus>;
   compile(p: LatexCompileParams): Promise<LatexCompileResult>;
   onChanged(fn: (status: LatexEngineStatus) => void): () => void;
+  /** Every compile that finished, whoever asked for it. */
+  onCompiled(fn: (result: LatexCompileResult) => void): () => void;
   /** Each time the connection to the server comes back. */
   onReconnected(fn: () => void): () => void;
 }
@@ -21,6 +23,7 @@ function liveClient(): LatexClient {
     cancelInstall: () => c.call("latex.cancelInstall", {}),
     compile: (p) => c.call("latex.compile", p),
     onChanged: (fn) => c.on("latex.changed", fn),
+    onCompiled: (fn) => c.on("latex.compiled", fn),
     onReconnected: (fn) => c.onStatusChange((state) => { if (state === "connected") fn(); }),
   };
 }
@@ -92,9 +95,20 @@ export async function cancelLatexInstall(): Promise<void> {
   if (client) await client.cancelInstall();
 }
 
-export function compileLatex(p: LatexCompileParams): Promise<LatexCompileResult> {
-  if (!client) return Promise.reject(new Error("Realm's server cannot make PDFs."));
-  return client.compile(p);
+/** One compile runs per project, and a newer one asked for by another pane or an agent stops this one:
+ *  the answer is then the newer one's. */
+export async function compileLatex(p: LatexCompileParams): Promise<LatexCompileResult> {
+  const c = client;
+  if (!c) throw new Error("Realm's server cannot make PDFs.");
+  const result = await c.compile(p);
+  if (result.state !== "superseded") return result;
+  return new Promise((resolve) => {
+    const off = c.onCompiled((newer) => {
+      if (newer.project !== result.project || newer.main !== result.main) return;
+      off();
+      resolve(newer);
+    });
+  });
 }
 
 /** A compile's PDF, as a path inside the builds folder, which the preview server serves under its

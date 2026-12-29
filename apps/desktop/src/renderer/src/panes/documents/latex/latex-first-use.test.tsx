@@ -37,6 +37,7 @@ function fakeLatex(initial: LatexEngineStatus | (() => Promise<LatexEngineStatus
     cancelInstall: async () => { calls.push("cancelInstall"); changed?.(status()); return status({ state: "installing", receivedBytes: 1 }); },
     compile,
     onChanged: (fn) => { changed = fn; return () => { changed = null; }; },
+    onCompiled: () => () => {},
     onReconnected: (fn) => { reconnected = fn; return () => { reconnected = null; }; },
   };
   setLatexClient(client);

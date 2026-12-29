@@ -317,7 +317,7 @@ async function main() {
     await key(c, "s", { meta: true });
     await until(() => fs.readFileSync(main, "utf8") === expected, 10000, "the save on disk").catch(() => {});
     check("⌘S writes the source to disk", fs.readFileSync(main, "utf8") === expected);
-    const saved = await until(async () => { const p = await pane(c); return p.state === "Saved" ? p : null; }, 10000, "Saved").catch(() => null);
+    const saved = await until(async () => { const p = await pane(c); return p.state?.startsWith("Saved") ? p : null; }, 10000, "Saved").catch(() => null);
     check("the head says Saved", !!saved, saved?.state);
     await drawn();
     await shot(c, "typed-light");

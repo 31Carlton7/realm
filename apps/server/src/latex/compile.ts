@@ -1,14 +1,14 @@
 // Compiles a LaTeX project with the pinned Tectonic, one compile per project at a time.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+import { constants, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { killTree } from "@realm/adapters";
 import type { ExecutionSandboxPolicy, LatexCompileParams, LatexCompileResult, LatexError } from "@realm/contracts";
 import { sandboxCommand } from "../sandbox/spawn";
 import { RpcError } from "../store/rows";
-import { latexBuildsDir } from "./engine";
+import { latexBuildsDir, latexCachesDir, latexSeedDir } from "./engine";
 import { parseTexLog } from "./log";
 
 export const COMPILE_TIMEOUT_MS = 60_000;
@@ -30,13 +30,16 @@ export const LOG_LIMIT = 256 * 1024;
  */
 const TECTONIC_SANDBOX_RULES = ["(allow file-read* (literal \"/\"))", "(allow file-read-metadata)"];
 
+/** Realm's own document, compiled once into the seed cache: the bundle index, the LaTeX format and
+ *  the article class, which most papers start from, so a new project compiles offline from there. */
+const SEED_SOURCE = "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nRealm\n\\end{document}\n";
+
 export type CompileChild = Pick<ChildProcess, "pid" | "stdout" | "stderr" | "once" | "on">;
 export type SpawnCompile = (command: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; detached: boolean }) => CompileChild;
 
 export interface LatexCompilerDeps {
   home: string;
   binary: () => string;
-  cacheDir: () => string;
   installed: () => boolean;
   /** Whether to wrap the compile in Seatbelt. Asked per compile, answered by the cached probe. */
   confined: () => boolean;
@@ -68,6 +71,8 @@ const realSpawn: SpawnCompile = (command, args, o) => spawn(command, args, { ...
 export class LatexCompiler {
   private readonly platform: string;
   private readonly slots = new Map<string, Slot>();
+  private seeding: Promise<string | null> | null = null;
+  private seedRun: Run | null = null;
 
   constructor(private readonly d: LatexCompilerDeps) {
     this.platform = d.platform ?? process.platform;
@@ -106,9 +111,10 @@ export class LatexCompiler {
     const run: Run = { stop: () => {}, done: new Promise<void>((r) => { finish = r; }) };
     slot.running = run;
     try {
+      const cache = await this.projectCache(key, confined);
+      if (seq !== slot.latest) return answer("superseded", [], "");
       mkdirSync(out, { recursive: true });
-      mkdirSync(this.d.cacheDir(), { recursive: true });
-      const ended = await this.runTectonic({ project, main, out, confined, timeoutMs, run });
+      const ended = await this.runTectonic({ project, main, out, cache, confined, timeoutMs, run });
       if (ended.reason === "stopped" || seq !== slot.latest) return answer("superseded", [], "");
       const texLog = readIfThere(join(out, `${stem}.log`));
       const log = texLog ?? ended.output;
@@ -131,21 +137,73 @@ export class LatexCompiler {
   /** Stops every compile, for shutdown. */
   stopAll(): void {
     for (const slot of this.slots.values()) slot.running?.stop();
+    this.seedRun?.stop();
   }
 
-  private runTectonic(o: { project: string; main: string; out: string; confined: boolean; timeoutMs: number; run: Run }): Promise<{ reason: "exit" | "timeout" | "stopped"; code: number | null; output: string }> {
+  /**
+   * The project's own package cache. Tectonic writes what it fetches into its cache, and a document's
+   * \openout can write there too, so a cache two projects shared would let one plant a file the other
+   * reads. Each project gets its own, starting as a copy of the seed (a clone on APFS, so no space is
+   * used until it changes), and the sandbox lets a compile read and write that one alone.
+   */
+  private async projectCache(key: string, confined: boolean): Promise<string> {
+    const dir = join(latexCachesDir(this.d.home), key);
+    if (existsSync(dir)) return dir;
+    const seed = await this.seed(confined);
+    if (existsSync(dir)) return dir;
+    const fresh = `${dir}.new-${randomUUID()}`;
+    if (seed) cpSync(seed, fresh, { recursive: true, mode: constants.COPYFILE_FICLONE });
+    else mkdirSync(fresh, { recursive: true });
+    try {
+      renameSync(fresh, dir);
+    } catch {
+      // Another compile of the same project made it first.
+      rmSync(fresh, { recursive: true, force: true });
+    }
+    return dir;
+  }
+
+  /** The seed cache, filled the first time by compiling SEED_SOURCE. Null when that compile fails
+   *  (offline on the first run, say): the project then starts from an empty cache and fetches its own. */
+  private seed(confined: boolean): Promise<string | null> {
+    const seed = latexSeedDir(this.d.home);
+    const cache = join(seed, "cache");
+    if (existsSync(join(seed, "ready"))) return Promise.resolve(cache);
+    this.seeding ??= (async () => {
+      const src = join(seed, "src");
+      const out = join(seed, `run-${randomUUID()}`);
+      const run: Run = { stop: () => {}, done: Promise.resolve() };
+      this.seedRun = run;
+      try {
+        mkdirSync(src, { recursive: true });
+        mkdirSync(cache, { recursive: true });
+        mkdirSync(out, { recursive: true });
+        writeFileSync(join(src, "main.tex"), SEED_SOURCE);
+        const ended = await this.runTectonic({ project: realpathSync(src), main: join(realpathSync(src), "main.tex"), out, cache, confined, timeoutMs: FIRST_COMPILE_TIMEOUT_MS, run });
+        if (ended.reason !== "exit" || ended.code !== 0) return null;
+        writeFileSync(join(seed, "ready"), "");
+        return cache;
+      } finally {
+        rmSync(out, { recursive: true, force: true });
+        this.seedRun = null;
+        this.seeding = null;
+      }
+    })();
+    return this.seeding;
+  }
+
+  private runTectonic(o: { project: string; main: string; out: string; cache: string; confined: boolean; timeoutMs: number; run: Run }): Promise<{ reason: "exit" | "timeout" | "stopped"; code: number | null; output: string }> {
     const binary = this.d.binary();
-    const cache = this.d.cacheDir();
     // --untrusted turns off shell escape and -Z search-path; the main file goes in as one argument,
     // never through a shell. --keep-logs leaves TeX's log in the output folder for the error parser.
     const args = ["--untrusted", "--synctex", "--keep-logs", "--outdir", o.out, o.main];
     const env: NodeJS.ProcessEnv = this.platform === "win32"
-      ? { ...process.env, TECTONIC_CACHE_DIR: cache, TEMP: o.out, TMP: o.out }
-      : { PATH: "/usr/bin:/bin", TECTONIC_CACHE_DIR: cache, TMPDIR: o.out, HOME: o.out };
+      ? { ...process.env, TECTONIC_CACHE_DIR: o.cache, TEMP: o.out, TMP: o.out }
+      : { PATH: "/usr/bin:/bin", TECTONIC_CACHE_DIR: o.cache, TMPDIR: o.out, HOME: o.out };
     let command = binary;
     let argv = args;
     if (o.confined) {
-      const wrapped = sandboxCommand({ command: binary, args, policy: tectonicPolicy(o.project, o.out, cache, dirname(binary)), extraRules: TECTONIC_SANDBOX_RULES });
+      const wrapped = sandboxCommand({ command: binary, args, policy: tectonicPolicy(o.project, o.out, o.cache, dirname(binary)), extraRules: TECTONIC_SANDBOX_RULES });
       command = wrapped.command;
       argv = wrapped.args;
     }
@@ -231,8 +289,8 @@ function realOrNull(path: string): string | null {
   }
 }
 
-/** Writes only to this compile's output folder and the package cache; reads only the project, the
- *  cache, the binary's folder and the output. The network stays open for the package fetch. */
+/** Writes only to this compile's output folder and its project's package cache; reads only the
+ *  project, that cache, the binary's folder and the output. The network stays open for the package fetch. */
 function tectonicPolicy(project: string, out: string, cache: string, binDir: string): ExecutionSandboxPolicy {
   const [o, c, b] = [realpathSync(out), realpathSync(cache), realpathSync(binDir)];
   return { posture: "workspace-write", writableRoots: [o, c], readableRoots: [project, c, b, o], readOnlyPaths: [], protectedRoots: [], network: true };
