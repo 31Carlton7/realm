@@ -216,7 +216,7 @@ try {
 
   for (const [look, settings] of LOOKS) {
     for (const [key, value] of Object.entries(settings)) await api.call("settings.set", { key, value });
-    await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(settings["ui.theme"])}`), 10_000, `${look} mode`);
+    await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(settings["ui.theme"])}`), 30_000, `${look} mode`);
     await emulate();
     await sleep(800);
     const ground = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()`);
