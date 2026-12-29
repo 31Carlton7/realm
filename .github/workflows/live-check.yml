@@ -156,6 +156,7 @@ on:
           - latex-live-pdf-live.mjs
           - latex-errors-live.mjs
           - latex-catch-up-repeat-live.mjs
+          - fsevents-restart-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
