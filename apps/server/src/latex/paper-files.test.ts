@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
+import { TexFactsCache } from "./paper-files";
 import { LatexService } from "./service";
 
 let root: string;
@@ -98,5 +100,12 @@ describe("latex.paperFiles", () => {
     const elsewhere = realpathSync(tempDir("realm-latex-elsewhere-"));
     writeFileSync(join(elsewhere, "main.tex"), MAIN);
     expect(() => latex.paperFiles({ spaceId: "s1", project: elsewhere, main: "main.tex" })).toThrow(/not in this space's folders/);
+  });
+
+  // Windows has no mkfifo.
+  it.skipIf(process.platform === "win32")("refuses a named pipe rather than waiting on it", () => {
+    const pipe = join(space, "pipe.tex");
+    execFileSync("mkfifo", [pipe]);
+    expect(new TexFactsCache().of(pipe)).toBeNull();
   });
 });

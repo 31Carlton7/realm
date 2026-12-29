@@ -5,7 +5,8 @@ import { z } from "zod";
  * order they come, the files it pulls in, and the works it cites. Read by the server for every file of
  * a paper as it is on disk, and by the window for the open file as it is typed, so both agree.
  *
- * Line by line, with comments cut, and nothing that can backtrack past a line: a file is untrusted.
+ * Line by line, with comments cut. A file is untrusted and may be one long line, so every pattern below
+ * bounds what it repeats and the time stays in step with the file's length.
  */
 
 /** A file another one pulls in, as `main-file.ts` resolves it: `\input`, `\include`, `\subfile`, and
@@ -43,6 +44,8 @@ export type TexFacts = {
 /** Past this many outline items a file's further ones are not listed. */
 export const TEX_ITEMS_PER_FILE = 300;
 const TITLE_CHARS = 160;
+/** How far a title's braces are followed before it is cut. */
+const TITLE_SOURCE_CHARS = 400;
 const CITES_PER_FILE = 2000;
 const NAMES_PER_FILE = 200;
 
@@ -75,14 +78,14 @@ export function refsInLine(line: string): TexRef[] {
   return refs;
 }
 
-const SECTION = /\\(part|chapter|section|subsection|subsubsection)(\*?)[ \t]*(?:\[([^\]]*)\])?[ \t]*\{/g;
+const SECTION = /\\(part|chapter|section|subsection|subsubsection)(\*?)[ \t]{0,20}(?:\[([^\]]{0,1000})\])?[ \t]{0,20}\{/g;
 const LEVELS: Record<string, number> = { part: 0, chapter: 1, section: 2, subsection: 3, subsubsection: 4 };
 const BEGIN = /\\(begin|end)[ \t]*\{(figure\*?|table\*?|abstract|thebibliography)\}/g;
-const CAPTION = /\\caption[ \t]*(?:\[([^\]]*)\])?[ \t]*\{/g;
+const CAPTION = /\\caption[ \t]{0,20}(?:\[([^\]]{0,1000})\])?[ \t]{0,20}\{/g;
 const LABEL = /\\label[ \t]*\{([^{}]*)\}/g;
-const CITE = /\\(?:no)?(?:[a-zA-Z]*cite[a-zA-Z]*)\*?(?:[ \t]*\[[^\]]*\]){0,2}[ \t]*\{([^{}]*)\}/g;
-const GRAPHICS = /\\includegraphics\*?[ \t]*(?:\[[^\]]*\])?[ \t]*\{([^{}]*)\}/g;
-const BIBLIOGRAPHY = /\\(bibliography|addbibresource|addglobalbib)[ \t]*(?:\[[^\]]*\])?[ \t]*\{([^{}]*)\}/g;
+const CITE = /\\[a-zA-Z]{0,20}cite[a-zA-Z]{0,20}\*?(?:[ \t]{0,20}\[[^\]]{0,1000}\]){0,2}[ \t]{0,20}\{([^{}]*)\}/g;
+const GRAPHICS = /\\includegraphics\*?[ \t]{0,20}(?:\[[^\]]{0,1000}\])?[ \t]{0,20}\{([^{}]*)\}/g;
+const BIBLIOGRAPHY = /\\(bibliography|addbibresource|addglobalbib)[ \t]{0,20}(?:\[[^\]]{0,1000}\])?[ \t]{0,20}\{([^{}]*)\}/g;
 
 export function texFacts(text: string): TexFacts {
   const items: TexOutlineItem[] = [];
@@ -166,13 +169,14 @@ export function texFacts(text: string): TexFacts {
  *  this line: a title broken over lines is cut where the line ends. */
 function braced(line: string, from: number): string {
   let depth = 1;
-  for (let i = from; i < line.length; i++) {
+  const end = Math.min(line.length, from + TITLE_SOURCE_CHARS);
+  for (let i = from; i < end; i++) {
     const c = line[i];
     if (c === "\\") i++;
     else if (c === "{") depth++;
     else if (c === "}" && --depth === 0) return line.slice(from, i);
   }
-  return line.slice(from);
+  return line.slice(from, end);
 }
 
 /** A title as words: commands and their braces dropped, math kept as its letters (`$\\Delta T$` as "Delta T"). */

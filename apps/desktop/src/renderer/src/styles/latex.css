@@ -103,7 +103,7 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-files .latex-files-add { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--ink-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .latex-files-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .latex-files-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; background: none; text-align: left;
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap; }
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap; transition: background-color var(--dur-hover) var(--ease-out); }
 .latex-files-row:hover { background: var(--fill-2); }
 .latex-files-row[data-on] { background: var(--fill-3); }
 .latex-files-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -127,7 +127,7 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-new-lede { margin: -10px 0 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .latex-new-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .latex-new-tpl { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 10px; border: 0; background: none; color: var(--ink);
-  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out); }
 .latex-new-tpl:hover { background: var(--fill-2); }
 .latex-new-tpl[aria-checked="true"] { background: var(--fill-3); }
 .latex-new-tbox { height: 116px; display: grid; place-items: center; }

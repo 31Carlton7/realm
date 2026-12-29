@@ -63,4 +63,13 @@ describe("texFacts", () => {
     const facts = texFacts(Array.from({ length: TEX_ITEMS_PER_FILE + 50 }, (_, i) => `\\section{S${i}}`).join("\n"));
     expect(facts.items).toHaveLength(TEX_ITEMS_PER_FILE);
   });
+
+  it("stays in step with the length of a line, whatever is on it", () => {
+    const long = (piece: string) => piece.repeat(Math.ceil(128_000 / piece.length));
+    const lines = ["\\" + long("cite"), "\\section" + long(" "), long("\\cite["), long("\\section{"), long("\\section["), long("\\caption{"), "\\includegraphics" + long(" ")];
+    const began = performance.now();
+    for (const line of lines) texFacts(line);
+    // Well under a second when each pattern is bounded; the unbounded ones took several seconds a line.
+    expect(performance.now() - began).toBeLessThan(5000);
+  }, 120_000);
 });
