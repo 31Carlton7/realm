@@ -132,6 +132,7 @@ function WebPreview({ entry, seen }: { entry: LibraryBrowseEntry; seen: boolean 
 
 function Preview({ entry, thumb, sheet, duration }: { entry: LibraryBrowseEntry; thumb: string | null; sheet: boolean; duration: string | null }) {
   // Realm's own drawing: a saved view is never run to make its tile.
+  // off-ladder: the mark is the size of every file's mark on a tile.
   if (entry.fileKind === "view") return <div className="pv pv-mark"><Icon name="app-view" size={32} /></div>;
   if (thumb || entry.fileKind === "video") return (
     <div className="pv" style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined}>
