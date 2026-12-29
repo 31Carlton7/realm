@@ -89,7 +89,7 @@ function attributesOf(p: Props): Record<string, string> {
  * caret where it can. While an input method is composing, nothing is parsed or rewritten.
  */
 export const ComposerRichInput = forwardRef<ComposerRichHandle, Props>(function ComposerRichInput(props, ref) {
-  const { value, heard, placeholder, hint, chipSelected, onScroll, onClick, onMouseMove, onMouseLeave } = props;
+  const { value, heard, placeholder, hint, chipSelected, onScroll, onMouseMove, onMouseLeave } = props;
   const latest = useRef(props);
   latest.current = props;
   const mount = useRef<HTMLDivElement>(null);
@@ -142,6 +142,7 @@ export const ComposerRichInput = forwardRef<ComposerRichHandle, Props>(function 
         // Present so the view skips a key or a paste the prompter already took (defaultPrevented).
         keydown: () => false,
         paste: () => false,
+        click: () => { latest.current.onClick(); return false; },
         compositionend: (v) => { setTimeout(() => flushPending(v), 0); return false; },
       },
       dispatchTransaction(this: EditorView, tr) {
@@ -209,7 +210,7 @@ export const ComposerRichInput = forwardRef<ComposerRichHandle, Props>(function 
       {hint}
       <div ref={mount} className="composer-rich-mount"
         onKeyDownCapture={(e) => latest.current.onKeyDown(e)} onPasteCapture={(e) => latest.current.onPaste(e)}
-        onClick={onClick} onMouseMove={onMouseMove} onMouseLeave={onMouseLeave} onScrollCapture={onScroll} />
+        onMouseMove={onMouseMove} onMouseLeave={onMouseLeave} onScrollCapture={onScroll} />
     </>
   );
 });

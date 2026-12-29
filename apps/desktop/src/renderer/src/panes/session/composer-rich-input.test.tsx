@@ -11,7 +11,7 @@ import type { DraftEdit } from "./draft-format";
  * replace: markdown in and out with offsets into it, keys and pastes offered to the prompter first,
  * and formatting that never changes what the agent is sent.
  */
-function box(value: string, more: Partial<{ onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void; onPaste: (e: React.ClipboardEvent<HTMLElement>) => void; heard: string | null }> = {}) {
+function box(value: string, more: Partial<{ onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void; onPaste: (e: React.ClipboardEvent<HTMLElement>) => void; onClick: () => void; heard: string | null }> = {}) {
   const ref = createRef<ComposerRichHandle>();
   const onChange = vi.fn<(value: string, sel: { start: number; end: number }) => void>();
   const onSelect = vi.fn();
@@ -56,9 +56,12 @@ function paste(pm: EditorView, text: string) {
 }
 
 describe("the rich box", () => {
-  it("is a multiline textbox named Message, with the prompter's aria props on it", () => {
-    box("draft");
+  it("is a multiline textbox named Message, with the prompter's aria props on it and its clicks reported", () => {
+    const onClick = vi.fn();
+    box("draft", { onClick });
     const el = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.click(el);
+    expect(onClick).toHaveBeenCalledTimes(1);
     expect(el.getAttribute("aria-multiline")).toBe("true");
     expect(el.getAttribute("aria-describedby")).toBe("hint-1");
     expect(el.classList.contains("composer-input")).toBe(true);
