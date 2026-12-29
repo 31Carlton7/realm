@@ -28,23 +28,25 @@ function mount(value?: unknown) {
 }
 
 describe("Let leads answer their sub-agents", () => {
-  it("is on when the person never set it", async () => {
+  it("is off when the person never set it", async () => {
     const toggle = mount();
-    await waitFor(() => expect(toggle.checked).toBe(true));
+    await waitFor(() => expect(toggle.checked).toBe(false));
+    expect(screen.getByText("Every question and approval comes to you")).toBeTruthy();
   });
 
-  it("reads back off, and turning it on again writes true", async () => {
-    const toggle = mount(false);
+  it("reads back on from a stored true, and turning it off writes false", async () => {
+    const toggle = mount(true);
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(writes).toEqual([{ key: SETTING_LEADS_ANSWER_SUB_AGENTS, value: false }]));
+    expect(toggle.checked).toBe(false);
+  });
+
+  it("turning it on writes true", async () => {
+    const toggle = mount();
     await waitFor(() => expect(toggle.checked).toBe(false));
     fireEvent.click(toggle);
     await waitFor(() => expect(writes).toEqual([{ key: SETTING_LEADS_ANSWER_SUB_AGENTS, value: true }]));
     expect(toggle.checked).toBe(true);
-  });
-
-  it("turning it off writes false, so every card waits for the person", async () => {
-    const toggle = mount();
-    await waitFor(() => expect(toggle.checked).toBe(true));
-    fireEvent.click(toggle);
-    await waitFor(() => expect(writes).toEqual([{ key: SETTING_LEADS_ANSWER_SUB_AGENTS, value: false }]));
   });
 });

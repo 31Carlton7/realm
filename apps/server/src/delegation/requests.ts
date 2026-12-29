@@ -188,7 +188,7 @@ type Open = { childId: string; leadId: string; card: Card; told: boolean };
  * `agent_wait` and `agent_status`, and wait for the person as they always did. `agent_reply` answers
  * through `respondPermission`, so the first answer wins wherever it came from.
  *
- * With Let leads answer their sub-agents off, none of this happens: every card is the person's.
+ * With Let leads answer their sub-agents off, which it is until the person turns it on, none of this happens: every card is the person's.
  */
 export class ChildRequests {
   private readonly open = new Map<string, Open>();
@@ -209,7 +209,7 @@ export class ChildRequests {
   }) {}
 
   private get enabled(): boolean {
-    return this.d.settings.get(SETTING_LEADS_ANSWER_SUB_AGENTS) !== false;
+    return this.d.settings.get(SETTING_LEADS_ANSWER_SUB_AGENTS) === true;
   }
 
   private verdict(o: Open): LeadVerdict {
@@ -328,7 +328,7 @@ export class ChildRequests {
     const parsed = parseArgs(AgentReplyArgsSchema, rawArgs ?? {});
     if ("error" in parsed) return parsed.error;
     const { handle, requestId, answers, decision, note } = parsed.value;
-    if (!this.enabled) return err("refused: the user has turned off Let leads answer their sub-agents. Every card waits for them.");
+    if (!this.enabled) return err("refused: the user has not turned on Let leads answer their sub-agents. Every card waits for them.");
     if (this.d.leadOf(handle) !== ctx.sessionId) return err("refused: that session is not one of your sub-agents.");
     const card = this.d.events.openPermissionRequests(handle).find((c) => c.requestId === requestId);
     if (!card) {

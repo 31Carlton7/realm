@@ -169,7 +169,8 @@ const PAYMENT = { kind: "tool" as const, name: "mcp__stripe__create_payment_inte
 const ASK = { kind: "tool" as const, name: "AskUserQuestion", needsPermission: true, result: "answered",
   input: { questions: [{ question: "Which folder first?", header: "Folder", options: [{ label: "src" }, { label: "docs" }], multiSelect: false }] } };
 
-async function boot(script: FakeScript, leadMode: string) {
+/** `leadsAnswer` is the stored setting; "unset" is a fresh home that never touched it. */
+async function boot(script: FakeScript, leadMode: string, leadsAnswer: boolean | "unset" = true) {
   const home = tempDir("realm-req-");
   const fake = new FakeAdapter({ script, delayMs: 5 });
   app = await createApp({
@@ -180,7 +181,9 @@ async function boot(script: FakeScript, leadMode: string) {
   const profile = new ProfilesStore(app.db).create({ name: "P", icon: "x", color: "#000" });
   const space = new SpacesStore(app.db, home).create({ profileId: profile.id, name: "S", icon: "folder" });
   const lead = app.sessions.create({ spaceId: space.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: leadMode });
-  return { ctx: { sessionId: lead.session.id, spaceId: space.id }, settings: new SettingsStore(app.db) };
+  const settings = new SettingsStore(app.db);
+  if (leadsAnswer !== "unset") settings.set(SETTING_LEADS_ANSWER_SUB_AGENTS, leadsAnswer);
+  return { ctx: { sessionId: lead.session.id, spaceId: space.id }, settings };
 }
 
 const text = (r: CallToolResult): string => r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
@@ -276,15 +279,15 @@ describe("a child's card reaches its lead", () => {
     expect(responseOf(child, c.requestId)).toBeUndefined();
   }, 30_000);
 
-  it("with Let leads answer their sub-agents off, the lead is not told and cannot answer", async () => {
-    const { ctx, settings } = await boot(childAsking(ASK), "bypassPermissions");
-    settings.set(SETTING_LEADS_ANSWER_SUB_AGENTS, false);
-    const { child, card: c } = await childWithCard(ctx);
-    await new Promise((r) => setTimeout(r, 300));
-    expect(app.sessions.events(ctx.sessionId, 0, 500).some((e) => e.event.type === "user_message")).toBe(false);
-    const r = await app.childRequests.reply(ctx, { handle: child, requestId: c.requestId, answers: { "Which folder first?": "src" } });
-    expect(r.isError).toBe(true);
-    expect(text(r)).toContain("turned off");
-    expect(responseOf(child, c.requestId)).toBeUndefined();
-  }, 30_000);
+  it.each<[string, boolean | "unset"]>([["a fresh home, where the setting was never touched", "unset"], ["a stored false", false]])(
+    "with Let leads answer their sub-agents off (%s), the lead is not told and cannot answer", async (_name, stored) => {
+      const { ctx } = await boot(childAsking(ASK), "bypassPermissions", stored);
+      const { child, card: c } = await childWithCard(ctx);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(app.sessions.events(ctx.sessionId, 0, 500).some((e) => e.event.type === "user_message")).toBe(false);
+      const r = await app.childRequests.reply(ctx, { handle: child, requestId: c.requestId, answers: { "Which folder first?": "src" } });
+      expect(r.isError).toBe(true);
+      expect(text(r)).toContain("not turned on");
+      expect(responseOf(child, c.requestId)).toBeUndefined();
+    }, 30_000);
 });

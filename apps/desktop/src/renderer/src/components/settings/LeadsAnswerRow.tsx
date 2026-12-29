@@ -5,17 +5,17 @@ import { useApp } from "../../state/store";
 
 /**
  * Settings ▸ General ▸ Sub-agents: whether a lead may answer the questions and approvals its own
- * sub-agents raise (`agent_reply`). On by default; off, every card waits for the person, as before.
+ * sub-agents raise (`agent_reply`). Off by default: every card waits for the person until they turn this on.
  */
 export function LeadsAnswerRow() {
   const run = useApp((s) => s.run);
-  const [on, setOn] = useState(true);
+  const [on, setOn] = useState(false);
 
   useEffect(() => {
     let alive = true;
     // Unread, the switch shows the default it would act on.
     void (async () => (await rpc().call("settings.get", { key: SETTING_LEADS_ANSWER_SUB_AGENTS })).value)()
-      .then((value) => { if (alive) setOn(value !== false); }).catch(() => {});
+      .then((value) => { if (alive) setOn(value === true); }).catch(() => {});
     return () => { alive = false; };
   }, []);
 

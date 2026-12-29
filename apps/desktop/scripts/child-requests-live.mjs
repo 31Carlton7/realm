@@ -11,7 +11,8 @@
  *   1. Rows: both answers are persisted with `answeredBy` naming the lead, and the sub-agent finishes.
  *   2. The sub-agent's transcript says "Allowed by its lead" on the call and "Answered by its lead" on
  *      the question.
- *   3. Settings ▸ General ▸ Sub-agents has the switch, on.
+ *   3. Settings ▸ General ▸ Sub-agents has the switch, on from the stored true the check wrote, then off
+ *      once switched, which is what a fresh home shows.
  *
  * Captures each in One light and Rosé Pine dark, to LIVE_OUT_DIR, unflattened (the window's material is not in the
  * DOM), with each face's page colour in pages.json. Every port is a free one. Nothing is billed.
@@ -103,6 +104,8 @@ try {
   for (const s of await api.call("sessions.list", { spaceId: space.id })) {
     if (s.agentKind !== "fake") await api.call("sessions.delete", { id: s.id });
   }
+  // Off until the person turns it on: this check is the person turning it on.
+  await api.call("settings.set", { key: "agents.leadsAnswerSubAgents", value: true });
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: LEAD, permissionMode: "bypassPermissions" });
   const lead = session.id;
   await api.call("sessions.send", { id: lead, text: "Hand over a task that asks first.", attachments: [], mentions: [] });
@@ -174,7 +177,11 @@ try {
   await page.eval(`(() => { const t = [...document.querySelectorAll(".settings-tab")].find((l) => l.textContent.trim() === "General"); (t?.querySelector("input") ?? t)?.click(); return true; })()`);
   await until(() => page.eval(`!!document.querySelector('[data-setting="leads-answer"]')`), 10_000, "the Sub-agents row");
   const toggle = await page.eval(`(() => { const s = document.querySelector('[data-setting="leads-answer"] input[role=switch]'); return { checked: s.checked, label: s.getAttribute("aria-label") }; })()`);
-  row("Settings ▸ General has the switch, on", toggle.checked && toggle.label === "Let leads answer their sub-agents", toggle);
+  row("Settings ▸ General has the switch, on from the stored true", toggle.checked && toggle.label === "Let leads answer their sub-agents", toggle);
+  await page.eval(`document.querySelector('[data-setting="leads-answer"] input[role=switch]').click()`);
+  await until(() => page.eval(`document.querySelector('[data-setting="leads-answer"] input[role=switch]').checked === false`), 5_000, "the switch off");
+  const stored = await api.call("settings.get", { key: "agents.leadsAnswerSubAgents" });
+  row("switching it off writes false", stored.value === false, stored);
   await page.eval(`document.querySelector('[data-setting="leads-answer"]').scrollIntoView({ block: "center" })`);
   await faces(api, async (face) => {
     const box = await page.eval(`(() => {
