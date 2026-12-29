@@ -6,11 +6,11 @@ import {
   type Board, type BoardApplyResult, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CanvasChangedSchema,
 } from "@realm/contracts";
 import type { z } from "zod";
-import { hashText, readDocument, readIfExists, writeAtomic, writeDocument } from "../documents/files";
+import { hashText, readDocument, readIfExists, writeDocument } from "../documents/files";
 import { DocumentWatcher } from "../documents/watcher";
 import { RpcError } from "../store/rows";
 import {
-  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, userImportIds,
+  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, readOwn, userImportIds, writeOwn,
   type Broken,
 } from "./board-files";
 
@@ -29,7 +29,9 @@ type Open = {
   /** The last board.json that parsed, shown read-only while the file on disk is broken. */
   good: Board | null;
   broken: Broken | null;
-  comments: BoardComments; commentsHash: string | null; commentsBroken: boolean;
+  comments: BoardComments; commentsHash: string | null;
+  /** Why comments.json cannot be used. The last comments that could be read are kept, and none are written. */
+  commentsBroken: string | null;
   rev: number;
   selection: string[];
   queue: Promise<unknown>;
@@ -68,8 +70,8 @@ export class BoardService {
     return this.locked(b, async () => {
       await this.refresh(b);
       const isComment = op.op.startsWith("comment.");
-      if (isComment && b.commentsBroken) throw new RpcError("BOARD_BROKEN", `${COMMENTS_JSON} does not parse; fix it or move it aside to comment`);
-      if (!isComment && b.broken) throw new RpcError("BOARD_BROKEN", `${BOARD_JSON} does not parse (${b.broken.message}); restore the last good board first`);
+      if (isComment && b.commentsBroken) throw new RpcError("BOARD_BROKEN", `${b.commentsBroken}; fix it or move it aside to comment`);
+      if (!isComment && b.broken) throw new RpcError("BOARD_BROKEN", `${BOARD_JSON} cannot be used (${b.broken.message}); restore the last good board first`);
       const doc = structuredClone(b.good ?? emptyBoard());
       const done = await this.applyOp(b, doc, op, by);
       if (done.conflict) return { rev: b.rev, cards: [], inverse: null, conflict: done.conflict };
@@ -112,7 +114,7 @@ export class BoardService {
     const { dir, name } = await boardFolder(primary, all, board);
     let b = this.boards.get(dir);
     if (!b) {
-      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [] }, commentsHash: null, commentsBroken: false, rev: 0, selection: [], queue: Promise.resolve() };
+      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [] }, commentsHash: null, commentsBroken: null, rev: 0, selection: [], queue: Promise.resolve() };
       this.boards.set(dir, b);
       await this.locked(b, () => this.refresh(b!));
       for (const f of [BOARD_JSON, COMMENTS_JSON]) await this.watcher.watch(join(dir, f));
@@ -134,10 +136,10 @@ export class BoardService {
     let hash: string | null = null;
     let unreadable: string | null = null;
     try {
-      const file = await readIfExists(join(b.dir, BOARD_JSON));
+      const file = await readOwn(b.dir, BOARD_JSON);
       if (file) ({ text, hash } = file);
     } catch (e) {
-      unreadable = (e as Error).message; // past the size guard, or a folder by that name
+      unreadable = (e as Error).message; // past the size guard, a link, or a folder by that name
     }
     if (unreadable) {
       b.broken = { file: BOARD_JSON, line: null, message: unreadable };
@@ -148,18 +150,25 @@ export class BoardService {
       const parsed = text === null ? { doc: b.good ?? emptyBoard() } : parseBoard(text);
       if ("doc" in parsed) { b.good = parsed.doc; b.broken = null; } else b.broken = parsed.broken;
     }
-    const comments = await readIfExists(join(b.dir, COMMENTS_JSON)).catch(() => null);
+    let comments: Awaited<ReturnType<typeof readOwn>>;
+    try {
+      comments = await readOwn(b.dir, COMMENTS_JSON);
+    } catch (e) {
+      b.commentsBroken = (e as Error).message;
+      b.commentsHash = "unreadable";
+      return;
+    }
     if ((comments?.hash ?? null) !== b.commentsHash) {
       b.commentsHash = comments?.hash ?? null;
       const parsed = comments ? BoardCommentsSchema.safeParse(safeJson(comments.text)) : { success: true as const, data: { threads: [] } };
-      b.commentsBroken = !parsed.success;
+      b.commentsBroken = parsed.success ? null : `${COMMENTS_JSON} does not parse`;
       if (parsed.success) b.comments = parsed.data;
     }
   }
 
   private async writeBoard(b: Open, doc: Board): Promise<void> {
     const text = boardText(doc);
-    await writeAtomic(join(b.dir, BOARD_JSON), text);
+    await writeOwn(b.dir, BOARD_JSON, text);
     b.hash = hashText(text);
     b.good = doc;
     this.watcher.noteWrite(join(b.dir, BOARD_JSON), b.hash);
@@ -168,7 +177,7 @@ export class BoardService {
 
   private async writeComments(b: Open, comments: BoardComments): Promise<void> {
     const text = boardText(comments);
-    await writeAtomic(join(b.dir, COMMENTS_JSON), text);
+    await writeOwn(b.dir, COMMENTS_JSON, text);
     b.comments = comments;
     b.commentsHash = hashText(text);
     this.watcher.noteWrite(join(b.dir, COMMENTS_JSON), b.commentsHash);
@@ -215,7 +224,7 @@ export class BoardService {
     const doc = b.good ?? emptyBoard();
     const ui = userImportIds(doc);
     const notices: string[] = [];
-    if (b.commentsBroken) notices.push(`${COMMENTS_JSON} does not parse, so these are the last comments that did.`);
+    if (b.commentsBroken) notices.push(`${b.commentsBroken}, so these are the last comments Realm could read.`);
     for (const id of ui) {
       const there = await readdir(join(b.dir, "libraries", id)).catch(() => null);
       if (there?.length) notices.push(`libraries/${id} holds files of a library licensed for this Mac only. Realm does not read, serve or write them; move them out of the board before sharing it.`);
@@ -231,7 +240,7 @@ export class BoardService {
         notices.push(`Card ${id}: ${(e as Error).message}`);
       }
     }
-    const tokensFile = await readIfExists(join(b.dir, TOKENS_JSON)).catch(() => null);
+    const tokensFile = await readOwn(b.dir, TOKENS_JSON).catch((e: Error) => { notices.push(`${e.message}, so the board has no tokens.`); return null; });
     const tokens = tokensFile ? BoardTokensSchema.safeParse(safeJson(tokensFile.text)) : null;
     if (tokens && !tokens.success) notices.push(`${TOKENS_JSON} does not parse, so the board has no tokens.`);
     return { board: b.name, rev: b.rev, doc, comments: b.comments, tokens: tokens?.success ? tokens.data : null, broken: b.broken, notices, selection: b.selection, bodies };

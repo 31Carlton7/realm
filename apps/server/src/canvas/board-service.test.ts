@@ -260,6 +260,65 @@ describe("safety", () => {
     await expect(apply("settings.board", { op: "card.add", cards: [{ card: { kind: "note", file: "../../x.md", x: 0, y: 0, w: 1, h: 1 }, body: "x" }] })).rejects.toMatchObject({ code: "BAD_PATH" });
   });
 
+  describe("the board's own files are never read or written through a link", () => {
+    /** The board's file swapped for a link to one outside it that holds `body`. */
+    const linkOut = async (name: string, body: unknown) => {
+      const target = join(tempDir("realm-boards-out-"), "outside.json");
+      const held = JSON.stringify(body);
+      await writeFile(target, held);
+      await rename(file("settings.board", name), file("settings.board", `${name}.was`)).catch(() => {});
+      await symlink(target, file("settings.board", name));
+      return { target, untouched: async () => expect(await readFile(target, "utf8")).toBe(held) };
+    };
+    const inBoardText = async () => (await Promise.all((await readdir(file("settings.board"), { withFileTypes: true }))
+      .filter((e) => e.isFile()).map((e) => text("settings.board", e.name)))).join("\n");
+
+    it("board.json", async () => {
+      const out = await linkOut("board.json", { format: "realm-board/1", token: "outside-token" });
+      const s = await read("settings.board");
+      expect(s.broken).toMatchObject({ file: "board.json", message: expect.stringMatching(/is a link/) });
+      expect(JSON.stringify(s)).not.toContain("outside-token");
+      await expect(apply("settings.board", { op: "card.add", cards: [card("aaaaaa")] })).rejects.toMatchObject({ code: "BOARD_BROKEN" });
+      await out.untouched();
+    });
+
+    it("board.json swapped for a link after it was read, on restore too", async () => {
+      await read("settings.board");
+      const out = await linkOut("board.json", { format: "realm-board/1", token: "outside-token" });
+      await expect(svc.restore(SPACE, "boards/settings.board")).rejects.toMatchObject({ code: "BAD_PATH" });
+      expect(await inBoardText()).not.toContain("outside-token");
+      await out.untouched();
+    });
+
+    it("comments.json", async () => {
+      const out = await linkOut("comments.json", { threads: [], token: "outside-token" });
+      const s = await read("settings.board");
+      expect(JSON.stringify(s)).not.toContain("outside-token");
+      expect(s.notices).toEqual([expect.stringMatching(/^comments\.json is a link/)]);
+      await expect(apply("settings.board", { op: "comment.add", card: "9b03de", at: { x: 0, y: 0 }, text: "hi" })).rejects.toMatchObject({ code: "BOARD_BROKEN" });
+      await out.untouched();
+    });
+
+    it("tokens.json", async () => {
+      await linkOut("tokens.json", { token: "outside-token" });
+      const s = await read("settings.board");
+      expect(s.tokens).toBeNull();
+      expect(s.notices).toEqual([expect.stringMatching(/^tokens\.json is a link/)]);
+    });
+
+    it("a link to another file of the same board is refused as well", async () => {
+      await symlink(file("settings.board", "board.json"), file("settings.board", "tokens.json"));
+      expect((await read("settings.board")).tokens).toBeNull();
+    });
+  });
+
+  it("never takes a comments.json it cannot read for one with no comments", async () => {
+    await rename(file("settings.board", "comments.json"), file("settings.board", "comments.was"));
+    await mkdir(file("settings.board", "comments.json"));
+    expect((await read("settings.board")).notices).toEqual([expect.stringMatching(/^comments\.json is not a file/)]);
+    await expect(apply("settings.board", { op: "comment.add", card: "9b03de", at: { x: 0, y: 0 }, text: "hi" })).rejects.toMatchObject({ code: "BOARD_BROKEN" });
+  });
+
   it("keeps a user-import library out of the board folder", async () => {
     await expect(apply("later.board", { op: "card.add", cards: [{ card: { kind: "screen", file: "libraries/ios27/c/button.html", x: 0, y: 0, w: 1, h: 1 }, body: "<b>" }] })).rejects.toMatchObject({ code: "BAD_PATH" });
     const lib = { id: "ios27", name: "iOS", source: { kind: "figma" }, license: { id: "apple", scope: "user-import" } };
