@@ -38,6 +38,8 @@ function fakeLatex(initial: LatexEngineStatus | (() => Promise<LatexEngineStatus
     compile,
     // Each file is a paper of its own.
     mainFile: async () => null,
+    syncToPdf: async () => null,
+    syncToSource: async () => null,
     onChanged: (fn) => { changed = fn; return () => { changed = null; }; },
     onCompiled: () => () => {},
     onReconnected: (fn) => { reconnected = fn; return () => { reconnected = null; }; },

@@ -96,3 +96,49 @@ export const LatexMainFileSchema = z.object({
   files: z.array(z.string()),
 });
 export type LatexMainFile = z.infer<typeof LatexMainFileSchema>;
+
+/** A paper's last good build, named as `latex.compile` names it. */
+const LatexBuildParams = {
+  spaceId: z.string().min(1),
+  project: z.string().min(1),
+  main: z.string().min(1),
+};
+
+/** From a line of one of the paper's files to the place it made in the PDF. */
+export const LatexSyncToPdfParamsSchema = z.object({
+  ...LatexBuildParams,
+  /** The source file, absolute. Must be one of the paper's files in this build. */
+  file: z.string().min(1),
+  line: z.number().int().positive(),
+});
+export type LatexSyncToPdfParams = z.infer<typeof LatexSyncToPdfParamsSchema>;
+
+/** A place on the PDF: `page` from 0, and a box in PDF points from the page's top left corner as TeX
+ *  laid it out, before any rotation the page has. `line` is the line that made it, which is the one
+ *  asked for unless that line made nothing and the nearest one that did is shown instead. */
+export const LatexPdfPlaceSchema = z.object({
+  page: z.number().int().nonnegative(),
+  x: z.number(),
+  y: z.number(),
+  w: z.number().nonnegative(),
+  h: z.number().nonnegative(),
+  line: z.number().int().positive(),
+});
+export type LatexPdfPlace = z.infer<typeof LatexPdfPlaceSchema>;
+
+/** From a point on the PDF to the source line that made it. */
+export const LatexSyncToSourceParamsSchema = z.object({
+  ...LatexBuildParams,
+  page: z.number().int().nonnegative(),
+  /** PDF points from the page's top left corner, unrotated, as in `LatexPdfPlace`. */
+  x: z.number().finite(),
+  y: z.number().finite(),
+});
+export type LatexSyncToSourceParams = z.infer<typeof LatexSyncToSourceParamsSchema>;
+
+export const LatexSourcePlaceSchema = z.object({
+  /** The file, relative to the paper's folder, `/`-separated. Always one of the paper's own files. */
+  file: z.string(),
+  line: z.number().int().positive(),
+});
+export type LatexSourcePlace = z.infer<typeof LatexSourcePlaceSchema>;

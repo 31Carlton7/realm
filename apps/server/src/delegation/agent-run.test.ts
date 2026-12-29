@@ -635,7 +635,7 @@ describe("the depth budget — a wall replaced by a countdown, enforced server-s
     await client.connect(new StreamableHTTPClientTransport(new URL(cfg.url), { requestInit: { headers: cfg.headers } }));
     const names = (await client.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith("realm-agent__"));
     await client.close();
-    expect(names).toEqual([AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_SEND_TOOL_NAME, AGENT_STOP_TOOL_NAME].map((n) => `realm-agent__${n}`));
+    expect(names).toEqual([AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_SEND_TOOL_NAME, AGENT_STOP_TOOL_NAME, "agent_reply"].map((n) => `realm-agent__${n}`));
   });
 
   it("a BROWSER-agent child cannot call agent_run either", async () => {

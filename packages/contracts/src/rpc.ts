@@ -60,7 +60,7 @@ import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { BoardApplyResultSchema, BoardStateSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
-import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema } from "./latex";
+import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
 import { StorageCleanResultSchema, StorageKindSchema, StorageReportSchema } from "./storage";
@@ -2464,6 +2464,8 @@ export const Methods = {
    * cut at 512 KB, at most 200 of them. Null when no main file was found.
    */
   "latex.mainFile": { params: LatexMainFileParamsSchema, result: LatexMainFileSchema.nullable() },
+  "latex.syncToPdf": { params: LatexSyncToPdfParamsSchema, result: LatexPdfPlaceSchema.nullable() },
+  "latex.syncToSource": { params: LatexSyncToSourceParamsSchema, result: LatexSourcePlaceSchema.nullable() },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },

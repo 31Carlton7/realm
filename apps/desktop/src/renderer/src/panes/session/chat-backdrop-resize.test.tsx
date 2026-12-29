@@ -27,7 +27,7 @@ vi.mock("./hero-backdrop-color", async (actual) => ({
   paintColorBackdrop: vi.fn(async (canvas: HTMLCanvasElement, w: number, h: number): Promise<ColorRender> => {
     canvas.width = w;
     canvas.height = h;
-    return { screenMs: 0, composeMs: 0, cached: false, opacity: 1, hushes: [], flipped: [] };
+    return { screenMs: 0, composeMs: 0, cached: false, opacity: 1, hushes: [], veils: [], flipped: [], full: [], reads: {} };
   }),
 }));
 
@@ -104,5 +104,64 @@ describe("the empty session's picture while the window is dragged", () => {
     await act(() => vi.advanceTimersByTimeAsync(RESIZE_QUIET_MS + 50));
     expect(paintColorBackdrop).toHaveBeenCalledTimes(2);
     expect(vi.mocked(paintColorBackdrop).mock.calls[1]?.[1]).toBe(Math.round(900 * Math.min(window.devicePixelRatio || 1, 2)));
+  });
+});
+
+/* The home's groups slide in as the rows arrive; a draw taken mid-slide placed each name's veil where
+   the name was not yet, and nothing drew again when the slide ended (3 live runs in 9 shot names with
+   no veil under them). THE mutant: the entrance's end not watched. */
+describe("the empty session's picture as the home's groups slide in", () => {
+  it("draws again where a name has come to rest once its entrance ends", async () => {
+    const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "van-gogh" } }));
+    await store.getState().boot();
+    vi.useFakeTimers();
+    const { container } = render(<StoreContext.Provider value={store}><SessionBackdrop sessionId="s1" hero /></StoreContext.Provider>);
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    const pane = container.querySelector("canvas.hero-backdrop")!.parentElement!;
+    const groups = Object.assign(document.createElement("div"), { className: "home-groups" });
+    const name = Object.assign(document.createElement("h3"), { textContent: "Needs your OK" });
+    name.setAttribute("data-on-picture", "");
+    groups.append(name);
+    let top = 412;
+    const at = Element.prototype.getBoundingClientRect;
+    vi.spyOn(name, "getBoundingClientRect").mockImplementation(() => ({ ...at.call(name), top, y: top, bottom: top + 16, height: 16 }) as DOMRect);
+    await act(async () => { pane.append(groups); await vi.advanceTimersByTimeAsync(50); });
+    const drawn = vi.mocked(paintColorBackdrop).mock.calls.length;
+
+    // The slide ends 8px higher, with no resize and no change to the tree.
+    top = 404;
+    await act(async () => { groups.dispatchEvent(new Event("animationend", { bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
+    expect(paintColorBackdrop).toHaveBeenCalledTimes(drawn + 1);
+  });
+});
+
+/* The greeting stood on the names' darkened blur too, a wide band where the wall's dots were cleared
+   and the picture blurred, which the owner turned down in #1555. Only the group names take a veil.
+   THE mutant: the greeting's words given a veil again. */
+describe("what the empty session's picture is asked to stand behind", () => {
+  it("lays a veil under the group names and none under the greeting", async () => {
+    const at = { x: 0, y: 0, left: 10, top: 10, width: 120, height: 16, right: 130, bottom: 26, toJSON() {} } as DOMRect;
+    const rects = vi.fn(() => [at] as unknown as DOMRectList);
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
+    Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: rects });
+    try {
+      const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "van-gogh" } }));
+      await store.getState().boot();
+      vi.useFakeTimers();
+      const { container } = render(<StoreContext.Provider value={store}><SessionBackdrop sessionId="s1" hero /></StoreContext.Provider>);
+      const pane = container.querySelector("canvas.hero-backdrop")!.parentElement!;
+      const greeting = Object.assign(document.createElement("p"), { className: "hero-greeting", textContent: "Good morning, Ada" });
+      const name = Object.assign(document.createElement("h3"), { textContent: "Needs your OK" });
+      name.setAttribute("data-on-picture", "");
+      await act(async () => { pane.append(greeting, name); await vi.advanceTimersByTimeAsync(50); });
+      const texts = vi.mocked(paintColorBackdrop).mock.calls.at(-1)![8];
+      const runs = texts();
+      expect(runs.filter((r) => r.group === "greeting").length).toBeGreaterThan(0);
+      expect(runs.filter((r) => r.group === "picture:0").length).toBeGreaterThan(0);
+      for (const r of runs) expect(!!r.veil).toBe(r.group === "picture:0");
+    } finally {
+      if (had) Object.defineProperty(Range.prototype, "getClientRects", had);
+      else delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    }
   });
 });

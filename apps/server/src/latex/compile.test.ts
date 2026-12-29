@@ -99,6 +99,8 @@ describe("LatexCompiler", () => {
     expect(r).toMatchObject({ state: "ok", errors: [], log: "fine", confined: false, project, main: join(project, "main.tex") });
     expect(readFileSync(r.pdfPath!, "utf8")).toBe("PDF-1");
     expect(r.synctexPath).toBe(join(r.pdfPath!, "..", "main.synctex.gz"));
+    // The jumps read the build by the same name the compile gave it.
+    expect(h.compiler.synctexOf(project, "main.tex")).toBe(r.synctexPath);
     expect(buildDirs()).toEqual(["current"]);
   });
 

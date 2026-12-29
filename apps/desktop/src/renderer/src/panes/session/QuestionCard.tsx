@@ -6,7 +6,7 @@ import { useThumbnail } from "../../components/use-thumbnail";
 import { useAppStoreMaybe } from "../../state/store";
 import { ListRow } from "../../components/ListRow";
 import { ModelChooser, OWN } from "../agents-tab/ModelChooser";
-import { questionOf, type PendingPermission } from "./transcript-model";
+import { questionOf, type LeadAnswer, type PendingPermission } from "./transcript-model";
 
 /** Who is asking, as the card says it: "Codex asks", "Linear's MCP server asks". The name is the
  *  one the user knows — an agent's own, a server's as they named it in Connections. */
@@ -619,8 +619,8 @@ function LinkBody(p: BodyProps) {
  * At rest: no lift, no controls. It is a record in the scrollback, not something to act on, and the
  * shape is the question card's own so a reader knows what kind of thing it was.
  */
-export function AnsweredQuestion({ card, decision, answers, enter = false }: {
-  card: AskCard; decision: "allow" | "allow_always" | "deny"; answers?: AskAnswers; enter?: boolean;
+export function AnsweredQuestion({ card, decision, answers, answeredByLead, enter = false }: {
+  card: AskCard; decision: "allow" | "allow_always" | "deny"; answers?: AskAnswers; answeredByLead?: LeadAnswer; enter?: boolean;
 }) {
   const skipped = decision === "deny" || !answers || Object.keys(answers).length === 0;
   const outcome = card.refused ? "Declined by Realm" : skipped ? (card.mode === "question" ? "Skipped" : "Declined") : null;
@@ -632,6 +632,9 @@ export function AnsweredQuestion({ card, decision, answers, enter = false }: {
         <Icon name={askerIcon(card.asker)} size={14} colored />
         <span className="question-from-name">{askerLine(card.asker, true)}</span>
         {outcome && <span className="question-answered-outcome">{outcome}</span>}
+        {!outcome && answeredByLead && (
+          <span className="question-answered-outcome" title={`${answeredByLead.title} answered it${answeredByLead.note ? `: ${answeredByLead.note}` : ""}`}>Answered by its lead</span>
+        )}
       </div>
       {card.refused
         ? (

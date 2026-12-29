@@ -62,6 +62,8 @@ function fakeLatex(found: LatexMainFile | null, o: { hold?: boolean } = {}) {
     cancelInstall: async () => status("missing"),
     compile,
     mainFile,
+    syncToPdf: async () => null,
+    syncToSource: async () => null,
     onChanged: () => () => {},
     onCompiled: () => () => {},
     onReconnected: (fn) => { reconnected.add(fn); return () => { reconnected.delete(fn); }; },
