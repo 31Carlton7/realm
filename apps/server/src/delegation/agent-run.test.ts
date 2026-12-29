@@ -1780,15 +1780,15 @@ describe("a message to a lead with agents not yet collected names them", () => {
   }, 40_000);
 });
 
-describe("the lead's mode reaches its running children", () => {
+describe("the lead's mode reaches every sub-agent under it", () => {
   const script: FakeScript = [
     { on: "quick job", emit: [{ kind: "text", text: "FINAL: quick" }] },
     ...longScript(60),
   ];
 
-  it("lowering the lead lowers a running child above the new mode, and nothing else", async () => {
-    // THE MUTANTS: no cascade; cascading a settled child; cascading upward (raising the lead raises
-    // a child it had lowered).
+  it("lowering the lead lowers a child above the new mode, settled or running, and nothing else", async () => {
+    // THE MUTANTS: no cascade; cascading only a running child; cascading upward (raising the lead
+    // raises a child it had lowered).
     const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
     const ctx = { sessionId: parentId, spaceId };
     // Settled but not yet collected: still in the registry, holding a report rather than a process.
@@ -1803,11 +1803,68 @@ describe("the lead's mode reaches its running children", () => {
     await app.sessions.setOptions(parentId, { permissionMode: "default" });
     expect(app.sessions.get(working.id).permissionMode).toBe("default");
     expect(app.sessions.get(planning.id).permissionMode).toBe("plan");
-    expect(app.sessions.get(settled.id).permissionMode).toBe("bypassPermissions");
+    expect(app.sessions.get(settled.id).permissionMode).toBe("default");
 
     await app.sessions.setOptions(parentId, { permissionMode: "bypassPermissions" });
     expect(app.sessions.get(working.id).permissionMode).toBe("default");
     await app.sessions.interrupt(parentId);
+  }, 20_000);
+
+  /** A lead in Full access whose child has finished its turn after starting a grandchild of its own,
+   *  and handed it to `agent_wait` deferred: the child is settled, the grandchild still running. */
+  async function settledChildWithGrandchild(grandchild: { agentKind?: "acp:gemini" } = {}) {
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    await app.agentRuns.start(ctx, { goal: "quick job" });
+    const child = childOf(spaceId, parentId);
+    await waitFor(() => text(app.agentRuns.status(ctx)).includes("finished (done)"));
+    const childCtx = { sessionId: child.id, spaceId };
+    await app.agentRuns.start(childCtx, { goal: "long work", ...(grandchild.agentKind ? { constraints: { agentKind: grandchild.agentKind } } : {}) });
+    const grandchildId = app.sessions.list(spaceId).find((s) => s.id !== parentId && s.id !== child.id)!.id;
+    await app.agentRuns.wait(childCtx, { deferred: true });
+    await waitFor(() => app.sessions.get(grandchildId).status === "running");
+    expect(app.agentRuns.working(app.agentRuns.record(child.id)!, child.id)).toBeNull();
+    return { parentId, childId: child.id, grandchildId };
+  }
+
+  it("a child that has ended its turn comes down with its lead, so it wakes to its grandchild's report in the lower mode", async () => {
+    // THE MUTANT: walk only the lead's running runs — the settled child keeps Full access and wakes in it.
+    const { parentId, childId } = await settledChildWithGrandchild();
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(childId).permissionMode).toBe("plan");
+    await app.sessions.setOptions(parentId, { permissionMode: "bypassPermissions" });
+    expect(app.sessions.get(childId).permissionMode).toBe("plan");
+    await app.sessions.interrupt(childId);
+  }, 20_000);
+
+  it("the grandchild a settled child left running comes down too", async () => {
+    // THE MUTANT: walk only running runs — the grandchild keeps Full access under a lead in Plan.
+    const { parentId, grandchildId } = await settledChildWithGrandchild();
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("bypassPermissions");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("plan");
+    await app.sessions.interrupt(grandchildId);
+  }, 20_000);
+
+  it("a grandchild Realm cannot hold to read-only is stopped, and says why, though the child between them has settled", async () => {
+    // THE MUTANT: walk only running runs — the grandchild keeps editing under a lead the person made read-only.
+    const { parentId, childId, grandchildId } = await settledChildWithGrandchild({ agentKind: "acp:gemini" });
+    expect(app.sessions.get(grandchildId).agentKind).toBe("acp:gemini");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.agentRuns.record(grandchildId)?.stopNote).toBe("Stopped when the session that started it went to Plan: Realm cannot hold Gemini to a read-only mode.");
+    await waitFor(() => app.agentRuns.record(grandchildId)?.outcome === "stopped");
+    expect(app.sessions.get(childId).permissionMode).toBe("plan");
+  }, 20_000);
+
+  it("a finished child Realm cannot hold is not marked stopped: there was nothing to stop", async () => {
+    // THE MUTANT: stop every unheld child — a finished one's card would read "Stopped when …".
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    await app.agentRuns.start(ctx, { goal: "quick job", constraints: { agentKind: "acp:gemini" } });
+    const child = childOf(spaceId, parentId);
+    await waitFor(() => text(app.agentRuns.status(ctx)).includes("finished (done)"));
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.agentRuns.record(child.id)?.stopNote).toBeUndefined();
   }, 20_000);
 });
 

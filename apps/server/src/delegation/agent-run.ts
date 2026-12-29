@@ -156,9 +156,9 @@ type SettingsLike = { get(key: string): unknown; getMany(keys: readonly string[]
  *
  * **The mode.** A child runs in its lead's mode, Full access included: every granted mode is
  * min(parent's mode, requested) (`childPermissionMode`), so a request can only tighten, and lowering
- * the lead lowers its running children (`cascadeMode`), and through them theirs. An `agent_run` child
- * may start its own unless Sub-agents can start their own is off; a browser-agent child may not, and no
- * child opens a browser agent — enforced by the gateway toolset shape, by the provider's child check,
+ * the lead lowers its children, running or settled (`cascadeMode`), and through them theirs. An
+ * `agent_run` child may start its own unless Sub-agents can start their own is off; a browser-agent
+ * child may not, and no child opens a browser agent — enforced by the gateway toolset shape, by the provider's child check,
  * and re-checked here. Parent interrupt cancels (the engine's
  * cancelled-wins drain).
  */
@@ -474,29 +474,39 @@ export class AgentRunService {
   }
 
   /**
-   * A lead's permission mode was just set: every child it is still running in a mode above that comes
-   * down to it. Turning Full access off has to reach the agents already working under it; turning it
-   * on is a decision about new work, so raising the lead never raises a child — a child already at or
-   * below the new mode is left alone, which is the same rule seen from the other side.
+   * A lead's permission mode was just set: every sub-agent under it above that mode comes down to it.
+   * Turning Full access off has to reach the agents already working under it; turning it on is a
+   * decision about new work, so raising the lead never raises a child — a child already at or below
+   * the new mode is left alone, which is the same rule seen from the other side.
+   *
+   * A child that has ended its turn is lowered too: it wakes again when a grandchild it left running
+   * reports, or when its lead sends it something, and it must wake in the lower mode. Lowering a child
+   * lowers its own children through `setOptions`; a child left alone is walked here, so a grandchild
+   * under a settled or unheld child is still reached.
    *
    * The engine's registry is shared, so this reaches a browser-agent child too. It skips a run the
-   * lead does not own (a peer being asked a question is not its child), and one that has settled.
-   * A child on a harness Realm cannot set a mode on keeps the `default` its row already says — unless
-   * the lead went read-only. Realm cannot hold that child to Plan or Ask, and leaving it editing under
-   * a lead the person just made read-only is the promise `childPermissionMode` refuses at spawn, so it
-   * is stopped, with the reason written where its card and the lead's report will say it.
+   * lead does not own (a peer being asked a question is not its child). A child on a harness Realm
+   * cannot set a mode on keeps the `default` its row already says — unless the lead went read-only.
+   * Realm cannot hold that child to Plan or Ask, and leaving it editing under a lead the person just
+   * made read-only is the promise `childPermissionMode` refuses at spawn, so one still working is
+   * stopped, with the reason written where its card and the lead's report will say it.
    */
-  async cascadeMode(leadId: string, mode: string): Promise<void> {
-    for (const run of this.d.engine.running(leadId)) {
-      if (!run.interruptOnCancel) continue;
+  async cascadeMode(leadId: string, mode: string, seen = new Set([leadId])): Promise<void> {
+    const running = new Set(this.d.engine.running(leadId).filter((r) => r.interruptOnCancel).map((r) => r.childSessionId));
+    const delegated = this.d.sessions.listAll().filter((s) => s.dispatchedBy?.kind === "agent_run").map((s) => s.id);
+    const recorded = [...this.records(delegated)].filter(([, r]) => r.parentSessionId === leadId).map(([id]) => id);
+    for (const id of new Set([...running, ...recorded])) {
+      if (seen.has(id)) continue;
+      seen.add(id);
       let child: Session;
-      try { child = this.d.sessions.get(run.childSessionId); } catch { continue; }
-      if (!AGENT_SUPPORTS_PERMISSION_MODES[child.agentKind]) {
-        if (rank(mode) === 0) await this.stopUnheld(child, mode);
+      try { child = this.d.sessions.get(id); } catch { continue; }
+      const held = AGENT_SUPPORTS_PERMISSION_MODES[child.agentKind];
+      if (held && rank(child.permissionMode) > rank(mode)) {
+        await this.d.sessions.setOptions(id, { permissionMode: mode }).catch(() => { /* deleted under us; nothing left to lower */ });
         continue;
       }
-      if (rank(child.permissionMode) <= rank(mode)) continue;
-      await this.d.sessions.setOptions(child.id, { permissionMode: mode }).catch(() => { /* deleted under us; nothing left to lower */ });
+      if (!held && rank(mode) === 0 && (running.has(id) || child.status === "running")) await this.stopUnheld(child, mode);
+      await this.cascadeMode(id, mode, seen);
     }
   }
 
