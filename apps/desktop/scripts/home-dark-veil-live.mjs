@@ -122,29 +122,64 @@ const chosen = () => ev(`(() => { const r = window.__heroBackdrop.renders.at(-1)
     const x0 = Math.min(...rs.map((x) => x.left)), y0 = Math.min(...rs.map((x) => x.top));
     return { left: x0, top: y0, width: Math.max(...rs.map((x) => x.right)) - x0, height: Math.max(...rs.map((x) => x.bottom)) - y0 }; };
   const lines = [...pane.querySelectorAll('.hero-greeting, [data-on-picture]')].map((el) => { const b = words(el);
-    return { name: el.classList.contains('hero-greeting') ? 'greeting' : el.textContent, flipped: el.hasAttribute('data-ink-flip'), ink: getComputedStyle(el).color,
+    return { name: el.classList.contains('hero-greeting') ? 'greeting' : el.textContent, flipped: el.hasAttribute('data-ink-flip'), full: el.hasAttribute('data-ink-full'),
+      ink: getComputedStyle(el).color, halo: getComputedStyle(el).textShadow !== 'none',
       rect: { x: b.left - box.left, y: b.top - box.top, w: b.width, h: b.height } }; });
   const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  return { opacity: r.opacity, flipped: r.flipped,
+  return { opacity: r.opacity, flipped: r.flipped, full: r.full,
     veils: (r.veils ?? []).map((v) => ({ dim: v.dim, over: lines.filter((l) => meets(l.rect, v.rect)).map((l) => l.name) })),
     hushes: r.hushes.map((h) => ({ level: h.level, over: lines.filter((l) => meets(l.rect, h.rect)).map((l) => l.name) })), lines }; })()`);
 
-/** The page under each line, its ink taken away: the luminance there, and the worst ratio the ink
- *  it wears holds against it. Read off a page capture, so what is measured is what was shot. */
-async function behind(lines) {
+/** Each line's box shot with the lines' ink set to `css`. */
+async function shots(lines, css) {
   await ev(`(() => { const s = document.createElement('style'); s.id = 'veil-probe';
-    s.textContent = '.hero-greeting, [data-on-picture] { color: transparent !important; -webkit-text-fill-color: transparent !important; }';
-    document.head.append(s); return true; })()`);
+    s.textContent = ${js(`.hero-greeting, [data-on-picture] { ${css} }`)}; document.head.append(s); return true; })()`);
   await sleep(300);
   const pane = await ev(`(() => { const b = ${PANE}.getBoundingClientRect(); return { x: b.left, y: b.top }; })()`);
   const out = [];
   for (const l of lines) {
     const clip = { x: pane.x + l.rect.x, y: pane.y + l.rect.y, width: l.rect.w, height: l.rect.h };
-    const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { scale: 1, ...clip } });
-    out.push({ name: l.name, flipped: l.flipped, ...(await ev(`(async () => {
-      const img = new Image(); img.src = 'data:image/png;base64,${data}'; await img.decode();
-      const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight); const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-      const px = g.getImageData(0, 0, c.width, c.height).data;
+    out.push((await page.send("Page.captureScreenshot", { format: "png", clip: { scale: 1, ...clip } })).data);
+  }
+  await ev(`(() => { document.getElementById('veil-probe')?.remove(); return true; })()`);
+  await sleep(300);
+  return out;
+}
+
+const CLEAR = "color: transparent !important; -webkit-text-fill-color: transparent !important;";
+
+/** The page under each line, its ink taken away: the luminance there, and the worst ratio the ink
+ *  it wears holds against it. Read off a page capture, so what is measured is what was shot. A line
+ *  in a halo is measured where its letters sit: on the pixels one device pixel out from its ink, with
+ *  the halo in, at the lightest of the darkest nine in ten of them, the ground the guard models
+ *  (NAME_HALO_SHADE). Its whole box's worst is kept beside it as `boxRatio`. */
+async function behind(lines) {
+  const grounds = await shots(lines, CLEAR);
+  const haloed = lines.some((l) => l.halo);
+  const bare = haloed ? await shots(lines, `${CLEAR} text-shadow: none !important;`) : [];
+  const inked = haloed ? await shots(lines, "color: #ff00ff !important; -webkit-text-fill-color: #ff00ff !important; text-shadow: none !important;") : [];
+  const out = [];
+  for (const [i, l] of lines.entries()) {
+    const data = grounds[i];
+    out.push({ name: l.name, flipped: l.flipped, full: l.full, halo: l.halo, ...(await ev(`(async () => {
+      const read = async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+        const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight); const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        return { w: c.width, h: c.height, px: g.getImageData(0, 0, c.width, c.height).data }; };
+      const shot = await read(${js(data)}); const px = shot.px;
+      // Where the ink lands: the pixels the magenta ink moves off the bare ground.
+      let ring = null;
+      if (${js(l.halo)}) {
+        const a = (await read(${js(bare[i] ?? "")})).px, b = (await read(${js(inked[i] ?? "")})).px;
+        const ink = new Uint8Array(shot.w * shot.h);
+        for (let k = 0; k < ink.length; k++) ink[k] = Math.max(...[0, 1, 2].map((c) => Math.abs(a[k * 4 + c] - b[k * 4 + c]))) > 64 ? 1 : 0;
+        ring = new Uint8Array(ink.length);
+        for (let y = 0; y < shot.h; y++) for (let x = 0; x < shot.w; x++) {
+          const k = y * shot.w + x;
+          if (ink[k]) continue;
+          ring[k] = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const xx = x + dx, yy = y + dy;
+            return xx >= 0 && yy >= 0 && xx < shot.w && yy < shot.h && ink[yy * shot.w + xx]; }) ? 1 : 0;
+        }
+      }
       const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
       const lum = ([r, gg, b]) => 0.2126 * lin(r) + 0.7152 * lin(gg) + 0.0722 * lin(b);
       // Any CSS colour to sRGB and alpha, 0..1, by painting it.
@@ -155,18 +190,22 @@ async function behind(lines) {
       const ground = rgba(getComputedStyle(document.documentElement).getPropertyValue('--canvas')).slice(0, 3);
       const ink = rgba(${js(l.ink)});
       let sum = 0, min = 1, max = 0, n = 0, worst = Infinity;
+      const near = [];
+      const ratio = (L, inkL) => (Math.max(L, inkL) + 0.05) / (Math.min(L, inkL) + 0.05);
       for (let i = 0; i < px.length; i += 4) {
         const bg = mix([px[i] / 255, px[i + 1] / 255, px[i + 2] / 255], px[i + 3] / 255, ground);
         const L = lum(bg), inkL = lum(mix(ink.slice(0, 3), ink[3], bg));
         sum += L; n++; min = Math.min(min, L); max = Math.max(max, L);
-        worst = Math.min(worst, (Math.max(L, inkL) + 0.05) / (Math.min(L, inkL) + 0.05));
+        worst = Math.min(worst, ratio(L, inkL));
+        if (ring?.[i / 4]) near.push(ratio(L, inkL));
       }
-      const r3 = (v) => Math.round(v * 1000) / 1000;
-      return { ink: ${js(l.ink)}, meanL: r3(sum / n), minL: r3(min), maxL: r3(max), worstRatio: Math.round(worst * 100) / 100 };
+      const r3 = (v) => Math.round(v * 1000) / 1000, r2 = (v) => Math.round(v * 100) / 100;
+      near.sort((a, b) => a - b);
+      const atLetters = near.length ? near[Math.floor(near.length * 0.1)] : null;
+      return { ink: ${js(l.ink)}, meanL: r3(sum / n), minL: r3(min), maxL: r3(max),
+        worstRatio: r2(atLetters ?? worst), ...(atLetters ? { boxRatio: r2(worst), ringPixels: near.length } : {}) };
     })()`)) });
   }
-  await ev(`(() => { document.getElementById('veil-probe')?.remove(); return true; })()`);
-  await sleep(300);
   return out;
 }
 
