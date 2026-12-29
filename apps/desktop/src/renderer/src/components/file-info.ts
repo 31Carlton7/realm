@@ -1,31 +1,29 @@
 import { basenameOf, extOf, mediaKindFor, mimeForPath } from "@realm/contracts";
 import { tildePath } from "../panes/documents/home-model";
+import { LANGUAGES } from "./file-card/file-card-model";
 
 /** What Get info says about a file: every fact main's stat gave, and the pixels where the file has them. */
 export type FileFacts = { size: number; mtimeMs: number; birthtimeMs: number | null };
 export type Pixels = { w: number; h: number };
 
-const NAMED: Record<string, string> = {
-  jpg: "JPEG", jpeg: "JPEG", tif: "TIFF", tiff: "TIFF", mp4: "MPEG-4", m4v: "MPEG-4", m4a: "MPEG-4", mov: "QuickTime",
-  md: "Markdown", markdown: "Markdown", txt: "Plain text", ts: "TypeScript", tsx: "TypeScript", js: "JavaScript",
-  mjs: "JavaScript", jsx: "JavaScript", py: "Python", rb: "Ruby", go: "Go", rs: "Rust", swift: "Swift", sh: "Shell",
-  yml: "YAML", yaml: "YAML", ipynb: "Jupyter",
+/** Formats whose names are not their extension, beside the languages the file cards already name. */
+const FORMATS: Record<string, string> = {
+  jpg: "JPEG", jpeg: "JPEG", tif: "TIFF", tiff: "TIFF", mp4: "MPEG-4", m4v: "MPEG-4", m4a: "MPEG-4", mov: "QuickTime", markdown: "Markdown",
 };
+const DOCUMENTS = new Set(["pdf", "md", "markdown", "html", "htm", "docx"]);
+const SHEETS = new Set(["csv", "tsv", "xls", "xlsx", "numbers"]);
 
 /** "PNG image", "MPEG-4 video", "PDF document", "Markdown document": the file's type in words, as the
  *  Finder's Kind says it. */
 export function typeLabel(path: string): string {
   const ext = extOf(basenameOf(path));
-  const name = NAMED[ext] ?? ext.toUpperCase();
   if (!ext) return "File";
+  const name = FORMATS[ext] ?? LANGUAGES[ext] ?? ext.toUpperCase();
   const media = mediaKindFor(mimeForPath(path));
-  if (media === "image") return `${name} image`;
-  if (media === "video") return `${name} video`;
-  if (media === "audio") return `${name} audio`;
-  if (ext === "pdf" || ext === "md" || ext === "markdown" || ext === "html" || ext === "htm" || ext === "docx") return `${name} document`;
-  if (ext === "ipynb") return "Jupyter notebook";
-  if (ext === "txt") return name;
-  if (ext === "csv" || ext === "tsv" || ext === "xlsx" || ext === "xls" || ext === "numbers") return `${name} spreadsheet`;
+  if (media) return `${name} ${media}`;
+  if (ext === "ipynb") return name;
+  if (DOCUMENTS.has(ext)) return `${name} document`;
+  if (SHEETS.has(ext)) return `${name} spreadsheet`;
   return `${name} file`;
 }
 

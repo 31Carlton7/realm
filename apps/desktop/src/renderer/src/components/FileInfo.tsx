@@ -32,12 +32,12 @@ export function FileInfo({ path, anchorRef, pixels: known = null, onClose }: {
 }) {
   const popover = usePopover({ anchorRef, align: "right", onClose, returnFocusRef: anchorRef, exit: true });
   const { ref, pos, close } = popover;
-  const facts = useLiveFacts(path);
+  const { last, gone } = useLiveFacts(path);
   const pixels = usePixels(path, known);
   const name = basenameOf(path);
+  const showIn = `Show in ${capabilities().fileManager}`;
   useLayoutEffect(() => { if (pos) ref.current?.focus({ preventScroll: true }); }, [!!pos]);
 
-  const last = facts.last;
   return (
     <Popover state={popover} role="dialog" aria-label={`Info for ${name}`} className="file-info" tabIndex={-1}>
       <div className="file-info-head">
@@ -46,14 +46,13 @@ export function FileInfo({ path, anchorRef, pixels: known = null, onClose }: {
           <Icon name="close" size={14} />
         </button>
       </div>
-      {facts.gone && <p className="file-info-gone" role="status">No longer on disk. This is what was known.</p>}
+      {gone && <p className="file-info-gone" role="status">No longer on disk. This is what was known.</p>}
       <dl className="file-info-rows">
         <Row label="Kind">{typeLabel(path)}</Row>
         {last && <Row label="Size">{formatSize(last.size)} ({last.size.toLocaleString()} bytes)</Row>}
         {pixels && <Row label="Dimensions">{pixels.w} × {pixels.h}</Row>}
-        <Row label="Where" action={!facts.gone && (
-          <button type="button" className="icon-btn" aria-label={`Show in ${capabilities().fileManager}`}
-            title={`Show in ${capabilities().fileManager}`} onClick={() => revealFile(path)}>
+        <Row label="Where" action={!gone && (
+          <button type="button" className="icon-btn" aria-label={showIn} title={showIn} onClick={() => revealFile(path)}>
             <FileManagerMark />
           </button>
         )}>{folderOf(path)}</Row>
