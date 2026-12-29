@@ -67,3 +67,25 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-log-body { letter-spacing: normal; }
 .latex-log-error { color: var(--red); }
 .latex-log-at { display: inline-block; min-width: 100%; background: var(--fill-2); color: var(--ink); }
+
+/* Jumps between the source and the PDF (LatexPdf.tsx). The line a double-click in the PDF landed on
+   is shown for a moment in the accent's tint; the place ⌘J found is ringed as an agent's area mark
+   is (#1613), just outside the area so it touches no glyph; the spot a double-click asked about is a
+   dot. Each goes when its moment is up (PdfView's SYNC_SHOWN_MS), with no motion of its own. */
+.cm-latex-sync-line { background: var(--accent-tint); }
+.cm-gutterElement.cm-latex-sync { color: var(--accent-ink); }
+.pdf-sync-marks { position: absolute; inset: 0; pointer-events: none; }
+.pdf-sync-ring { position: absolute; box-sizing: content-box; padding: 2px; margin: -4px 0 0 -4px; border: 2px solid var(--accent); border-radius: var(--r-xs); corner-shape: var(--corner-sm); }
+.pdf-sync-spot { position: absolute; box-sizing: border-box; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid var(--accent); border-radius: var(--r-pill); background: var(--accent-tint); }
+
+/* The two jump hints (latex/hints.ts), each until that jump has been made once: on the tooltip's solid
+   ground, past the end of the caret's line in the source and low on the PDF's left. Neither takes the
+   pointer, so the text under and beside them works as before. */
+.latex-pdf-side { position: relative; }
+.latex-hint { padding: 4px 10px; pointer-events: none; background: var(--tooltip-bg); color: var(--tooltip-fg);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
+.cm-latex-hint { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding-block: 0; white-space: nowrap; vertical-align: 1px; }
+.cm-latex-hint kbd { padding: 0 4px; border-radius: var(--r-xs); background: var(--tooltip-border); color: var(--tooltip-muted);
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: var(--t-tracking-micro); }
+.latex-pdf-hint { position: absolute; left: 16px; bottom: 72px; z-index: var(--z-local-overlay); max-width: 150px; padding-block: 8px; text-wrap: pretty; }

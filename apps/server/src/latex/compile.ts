@@ -82,7 +82,7 @@ export class LatexCompiler {
   async compile(p: Omit<LatexCompileParams, "spaceId">): Promise<LatexCompileResult> {
     const { project, main } = resolveProject(p.project, p.main, this.d.userHome ?? homedir());
     if (!this.d.installed()) throw new RpcError("LATEX_NOT_INSTALLED", "Tectonic is not installed yet.");
-    const key = createHash("sha256").update(`${project}\0${main}`).digest("hex").slice(0, 16);
+    const key = buildKey(project, main);
     const slot = this.slots.get(key) ?? { latest: 0, running: null };
     this.slots.set(key, slot);
     const seq = ++slot.latest;
@@ -138,6 +138,13 @@ export class LatexCompiler {
       if (slot.running === run) slot.running = null;
       finish();
     }
+  }
+
+  /** Where the last good build of a project keeps its SyncTeX file, whether or not it is there. Takes
+   *  the project and main file as `compile` does, and resolves them the same way, so both name one folder. */
+  synctexOf(projectIn: string, mainIn: string): string {
+    const { project, main } = resolveProject(projectIn, mainIn, this.d.userHome ?? homedir());
+    return join(latexBuildsDir(this.d.home), buildKey(project, main), "current", `${basename(main, extname(main))}.synctex.gz`);
   }
 
   /** Stops every compile, for shutdown. */
@@ -265,6 +272,9 @@ export class LatexCompiler {
     });
   }
 }
+
+/** A project's build folder name: the real folder and main file, hashed. */
+const buildKey = (project: string, main: string) => createHash("sha256").update(`${project}\0${main}`).digest("hex").slice(0, 16);
 
 const killGroup = (pid: number, signal: NodeJS.Signals) => {
   process.kill(-pid, signal);

@@ -1,12 +1,13 @@
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { extname, isAbsolute, relative } from "node:path";
-import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexMainFile, type LatexMainFileParams } from "@realm/contracts";
+import { extname, isAbsolute, relative, sep } from "node:path";
+import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexMainFile, type LatexMainFileParams, type LatexPdfPlace, type LatexSourcePlace, type LatexSyncToPdfParams, type LatexSyncToSourceParams } from "@realm/contracts";
 import { relInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
 import { LatexCompiler, resolveProject, type LatexCompilerDeps } from "./compile";
 import { TectonicEngine, type TectonicEngineDeps } from "./engine";
 import { MainFileSearch, TexSources } from "./main-file";
+import { SyncTexCache, type SyncTex } from "./synctex";
 
 /** The `latex.*` methods: the engine's install and the compiles on it. */
 export class LatexService {
@@ -17,6 +18,7 @@ export class LatexService {
   private readonly userHome: string | undefined;
   private readonly confined: () => boolean;
   private readonly sources = new TexSources();
+  private readonly synctex = new SyncTexCache();
 
   constructor(d: {
     home: string;
@@ -69,19 +71,55 @@ export class LatexService {
    */
   async compile(p: LatexCompileParams): Promise<LatexCompileResult> {
     if (!this.confined()) throw new RpcError("LATEX_UNCONFINED", "Realm makes PDFs only where it can sandbox the compile, which is macOS with sandbox-exec.");
+    const { project, main } = this.paper(p);
+    const result = await this.compiler.compile({ project, main: relative(project, main), timeoutMs: p.timeoutMs });
+    if (result.state !== "superseded") this.publishCompiled(result);
+    return result;
+  }
+
+  /**
+   * The paper's folder and main file, symlinks followed, once the folder is found inside one of the
+   * space's folders. The folder that was checked is the one used: p.project again would follow a
+   * symlink swapped in after the check.
+   */
+  private paper(p: { spaceId: string; project: string; main: string }): { project: string; main: string } {
     const real = isAbsolute(p.project) ? realOrNull(p.project) : null;
     const inSpace = real !== null && this.spaceFolders(p.spaceId).some((folder) => {
       const root = realOrNull(folder);
       return root !== null && relInRoot(root, real) !== null;
     });
     if (!inSpace) throw new RpcError("BAD_PATH", `${p.project} is not in this space's folders`);
-    // The folder that was checked is the one compiled: p.project again would follow a symlink
-    // swapped in after the check.
-    const { project, main } = resolveProject(real, p.main, this.userHome ?? homedir());
-    if (isSecretPath(project) || isSecretPath(main)) throw new RpcError("BAD_PATH", `${p.project} holds secrets, so Realm does not compile it`);
-    const result = await this.compiler.compile({ project, main: relative(project, main), timeoutMs: p.timeoutMs });
-    if (result.state !== "superseded") this.publishCompiled(result);
-    return result;
+    const paper = resolveProject(real, p.main, this.userHome ?? homedir());
+    if (isSecretPath(paper.project) || isSecretPath(paper.main)) throw new RpcError("BAD_PATH", `${p.project} holds secrets, so Realm does not compile it`);
+    return paper;
+  }
+
+  /** The SyncTeX of the paper's last good build, read on the first jump and kept for the next ones.
+   *  Never a path the window names: the build folder is the one `compile` writes for this paper. */
+  private async built(p: { spaceId: string; project: string; main: string }): Promise<{ project: string; sync: SyncTex } | null> {
+    const { project, main } = this.paper(p);
+    const sync = await this.synctex.get(this.compiler.synctexOf(project, relative(project, main)), project);
+    return sync ? { project, sync } : null;
+  }
+
+  /** Where a line of one of the paper's files is in its PDF. Null when the build made nothing from that
+   *  file, there is no build yet, or its SyncTeX could not be read. */
+  async syncToPdf(p: LatexSyncToPdfParams): Promise<LatexPdfPlace | null> {
+    if (!isAbsolute(p.file) || p.file.includes("\0")) return null;
+    const file = realOrNull(p.file);
+    const b = await this.built(p);
+    if (!b || !file || relInRoot(b.project, file) === null) return null;
+    return b.sync.toPdf(file, p.line);
+  }
+
+  /** The source line that made a point on the PDF, as a file in the paper's folder. */
+  async syncToSource(p: LatexSyncToSourceParams): Promise<LatexSourcePlace | null> {
+    const b = await this.built(p);
+    const at = b?.sync.toSource(p.page, p.x, p.y);
+    if (!b || !at) return null;
+    const rel = relative(b.project, at.file);
+    if (rel.startsWith("..") || isAbsolute(rel)) return null;
+    return { file: rel.split(sep).join("/"), line: at.line };
   }
 
   /**
