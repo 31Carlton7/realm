@@ -31,6 +31,15 @@ export class KnownHosts {
     return this.lines().some((l) => l.split(" ")[0] === alias);
   }
 
+  /** The keys pinned for the computer, each `type key`. */
+  keys(hostId: string): string[] {
+    const alias = hostKeyAlias(hostId);
+    return this.lines().flatMap((l) => {
+      const [host, type, data] = l.split(" ");
+      return host === alias && type && data ? [`${type} ${data}`] : [];
+    });
+  }
+
   forget(hostId: string): void {
     this.write(this.others(hostKeyAlias(hostId)));
   }

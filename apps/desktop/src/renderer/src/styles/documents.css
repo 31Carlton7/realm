@@ -546,6 +546,20 @@ span.documents-name:hover { background: none; }
 .pdf-thumb[aria-current="page"] .pdf-thumb-number { color: var(--ink); }
 .pdf-thumb:focus-visible { outline: none; }
 .pdf-thumb:focus-visible .pdf-thumb-page { outline: var(--outline-focus); outline-offset: 2px; }
+/* The page map (PdfPageMap): a slim column at the pages' trailing edge, on the pane's own ground and
+   told apart from the pages by its place, with no rule, as the strip is. Its pages take a scroll bar
+   thumb's fill, a rung toward the ink under the pointer; the frame round what is on screen is drawn
+   in the secondary ink with nothing inside it, so the pages show through it; find's hits are the
+   accent, as they are on the paper, the current one the accent's ink and the column's full width. Contained, so moving the frame lays out nothing outside it. */
+.pdf-map { flex: none; position: relative; width: 40px; contain: strict; outline: none; touch-action: none; }
+.pdf-map:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
+.pdf-map-art { position: absolute; inset: 0; display: block; }
+.pdf-map-pages { fill: var(--fill-3); transition: fill var(--dur-hover) var(--ease-out); }
+.pdf-map:is(:hover, :focus-visible) .pdf-map-pages { fill: var(--line-strong); }
+.pdf-map-frame { position: absolute; top: 0; left: 4px; right: 4px; border-radius: var(--r-xs); pointer-events: none;
+  outline: 1.5px solid var(--ink-2); outline-offset: -1.5px; }
+.pdf-map-mark { fill: var(--accent); }
+.pdf-map-mark[data-kind="current"] { fill: var(--accent-ink); }
 .pdf-message { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
   font-size: var(--t-small); color: var(--ink-2); background: var(--canvas); }
 .pdf-message p { margin: 0; max-width: 52ch; }
@@ -729,7 +743,8 @@ span.documents-name:hover { background: none; }
 .pdf-glassbar .pdf-tools-of, .pdf-glassbar .pdf-glass-val { min-width: 48px; text-align: center; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); padding: 0; background: none; border: 0; }
 .pdf-glass-vr { width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }
 .pdf-glassbar .pdf-tools-page { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; }
-.pdf-glassbar .pdf-page-field { width: 2ch; height: auto; padding: 0; background: none; box-shadow: none; font: inherit; text-align: right; }
+/* Its width is the page count's digits, set on the field itself (PageField): two digits showed page 589 of 600 as "58". */
+.pdf-glassbar .pdf-page-field { height: auto; padding: 0; background: none; box-shadow: none; font: inherit; text-align: right; }
 .pdf-glassbar .pdf-page-field:focus { box-shadow: none; }
 .pdf-glassbar .pdf-tools-of { min-width: 0; }
 .pdf-glassbar .pdf-glass-val { min-width: 48px; height: auto; padding: 0; border-radius: 0; background: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }

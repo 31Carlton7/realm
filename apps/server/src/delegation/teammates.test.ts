@@ -3,7 +3,7 @@ import WebSocket from "ws";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter, type AgentAdapter, type AgentHandle, type StartOptions, type FakeScript, type UserMessage } from "@realm/adapters";
-import { sessionEvent, type AgentModel } from "@realm/contracts";
+import { SUBAGENTS_NEST_KEY, sessionEvent, type AgentModel } from "@realm/contracts";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { createApp, type App } from "../app";
 import { ProfilesStore } from "../store/profiles";
@@ -184,6 +184,7 @@ describe("adding a teammate", () => {
 
   it("refuses for a session that cannot delegate, in words the prompter can show, creating nothing", async () => {
     const b = await boot();
+    await b.call("settings.set", { key: SUBAGENTS_NEST_KEY, value: false });
     const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId });
     await waitFor(settled(childId));
     const refused = b.call("delegation.addTeammate", { sessionId: childId });

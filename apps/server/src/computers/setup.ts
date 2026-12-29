@@ -35,6 +35,9 @@ export const IDLE_POLL_MS = 30_000;
 /** Where realm serve listens on the computer's own 127.0.0.1, unless setup already chose a port. */
 export const REMOTE_PORT = 8787;
 
+/** Connect's error for a computer whose host key is not the pinned one. */
+export const IDENTITY_CHANGED = "This computer's identity changed, so Realm will not log in to it";
+
 /** A step that failed, with what to do about it. */
 export class SetupError extends Error {
   constructor(message: string, readonly fix: string | null = null) { super(message); }
@@ -325,7 +328,7 @@ const STEPS: Record<SetupStepId, StepBody> = {
       r = await (await run.shell()).run(PROBE, { signal: run.signal });
     } catch (e) {
       if (e instanceof CtlError && e.code === "HOST_IDENTITY_CHANGED") {
-        throw new SetupError("This computer's identity changed, so Realm will not log in to it", "Check with whoever runs it, then trust the new key in Edit.");
+        throw new SetupError(IDENTITY_CHANGED, "Check with whoever runs it, then use Check the new key in Edit.");
       }
       if (e instanceof CtlError && e.code === "HOST_UNREACHABLE" && /Permission denied/.test(e.message)) {
         throw new SetupError("The computer refused Realm's login", "Check that Realm's key is in ~/.ssh/authorized_keys there.");

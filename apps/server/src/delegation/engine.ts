@@ -151,6 +151,11 @@ export class DelegationEngine {
     return n;
   }
 
+  /** How many sub-agents are at work across Realm: the runs holding a slot, less those being set up. */
+  atWork(): number {
+    return this.occupied() - this.reserved;
+  }
+
   /** Take a slot for a run about to be set up, or null when it has to wait its turn (`queue`). The
    *  answer gives the slot back: call it once the run has begun, or was refused after all. */
   reserve(): (() => void) | null {
@@ -298,6 +303,13 @@ export class DelegationEngine {
     this.runs.set(parentSessionId, [...this.list(parentSessionId), run]);
     this.announce(parentSessionId, run.childSessionId);
     return run;
+  }
+
+  /** A settled child was given more work (`agent_send`): its old run, collected or not, makes way for a
+   *  fresh detached one, which the caller `watch`es like any other. */
+  revive(parentSessionId: string, childSessionId: string): ActiveRun {
+    this.runs.set(parentSessionId, this.list(parentSessionId).filter((r) => !(r.childSessionId === childSessionId && r.done !== null)));
+    return this.begin(parentSessionId, childSessionId, { detached: true });
   }
 
   private build(parentSessionId: string, targetSessionId: string, opts: { interruptOnCancel?: boolean; detached?: boolean; byPerson?: boolean }): ActiveRun {

@@ -195,13 +195,13 @@ button.panel-title:hover { background: var(--fill-2); }
    its menu still closes it. */
 @container (max-width: 520px) {
   .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
-  .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
+  .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; mask-image: none; }
   .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
   .pane-tab[data-pinned] .pane-tab-close, .pane-tab[data-pinned] .pane-tab-sound { display: none; }
 }
 /* And at any width, once the pins with their names would take more than their share (usePinsCrowd). */
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
-.pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; mask-image: none; }
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] :is(.pane-tab-close, .pane-tab-sound) { display: none; }
 /* The glyph and the name are centred in the tab, as Safari's titles are; a name too long for the tab
@@ -216,13 +216,18 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tab :is(.pane-tab-sound, .pane-tab-close, .pane-tab-confirm) { z-index: var(--z-local-control); }
 .panel-bar[data-subagents] .pane-tab-label { white-space: nowrap; }
 .pane-tab[data-active] .pane-tab-label > svg { color: var(--ink-2); }
-/* The title clears its end for the × on the ×'s own fade: a registered number in a mask that is on at
-   rest, since a gradient swapped in on hover would cut in. */
+/* A background tab clears the ×'s spot on the ×'s own fade: a registered number in a mask that is on
+   at rest, since a gradient swapped in on hover would cut in. The mask is on the label, which ends at
+   the tab's 6px end padding where the × does, so only a name that runs under the × fades; on the
+   centred title it took the end of a short name with the × far away. Clear for the × (12px) and its
+   hover disc (3px more), back to full over 12px. Clipped to the label, a mask would also clip the click
+   layer that fills the tab (#1241), so it is not. A tab with sound has its × in the row, and the
+   selector keeps the label's weight so a pin cut to its glyph can drop the mask. */
 @property --tab-veil { syntax: "<number>"; inherits: false; initial-value: 0; }
-.pane-tab:not([data-active]) .pane-tab-title {
-  mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--tab-veil))) 12px, #000 24px);
-  transition: --tab-veil var(--dur-hover) var(--ease-out); }
-.pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-title { --tab-veil: 1; }
+.pane-tab:where(:not([data-active], [data-sound])) .pane-tab-label { mask-clip: no-clip;
+  mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--tab-veil))) 16px, #000 28px); }
+.pane-tab:not([data-active]) .pane-tab-label { transition: --tab-veil var(--dur-hover) var(--ease-out); }
+.pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-label { --tab-veil: 1; }
 .pane-tab[data-active] .pane-tab-label { color: var(--ink); }
 /* The glyph is a column of its own, never a share of the shortfall. Left to the flex default it shrank
    with the title — an SVG's automatic minimum width is zero, since the UA clips its overflow — so every

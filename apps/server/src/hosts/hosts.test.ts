@@ -20,8 +20,8 @@ describe("Hosts", () => {
       VALUES ('h1', 'gcp', 'acme-gpu-1', 'us-central1', '{}', 'running', 1, 1),
         ('h2', 'blaxel', 'sandbox-7', 'us-pdx-1', '{}', 'paused', 2, 2), ('h3', 'oracle', 'later', 'x', '{}', 'running', 3, 3);`);
     expect(new Hosts(db, "Studio").list().slice(1)).toEqual([
-      { id: "h1", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false, setup: "not-set-up" },
-      { id: "h2", kind: "blaxel", driver: { name: "Blaxel", logo: "blaxel" }, name: "sandbox-7", machine: null, region: "us-pdx-1", state: "paused", pauseKind: "standby", available: false, setup: "not-set-up" },
+      { id: "h1", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false, setup: "not-set-up", identityChanged: false },
+      { id: "h2", kind: "blaxel", driver: { name: "Blaxel", logo: "blaxel" }, name: "sandbox-7", machine: null, region: "us-pdx-1", state: "paused", pauseKind: "standby", available: false, setup: "not-set-up", identityChanged: false },
     ]);
   });
 

@@ -64,7 +64,8 @@ describe("planJobs", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32")("running checks", () => {
+// Every runCheck ends in killStartedBy, which SIGKILLs from a machine-wide process list, so these run on a runner only.
+describe.skipIf(process.platform === "win32" || !process.env.CI)("running checks", () => {
   const node = (code: string) => [process.execPath, "-e", code];
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const strays: number[] = [];
@@ -109,6 +110,16 @@ describe.skipIf(process.platform === "win32")("running checks", () => {
     const out = join(tempDir("realm-live-checks-"), "out");
     const hung = await runCheck(node(`process.on("SIGTERM", () => {}); ${detach} setInterval(() => {}, 1000)`), { out, limitMs: 1500, graceMs: 300 });
     expect(hung.result).toBe("timed out");
+    expect(alive(pidIn(out))).toBe(false);
+  }, 20_000);
+
+  it("stops a check early, with what it started", async () => {
+    const out = join(tempDir("realm-live-checks-"), "out");
+    const stopping = new AbortController();
+    const run = runCheck(node(`${detach} setInterval(() => {}, 1000)`), { out, limitMs: 15_000, graceMs: 300, signal: stopping.signal });
+    await vi.waitFor(() => pidIn(out), 10_000);
+    stopping.abort();
+    expect((await run).result).toBe("stopped");
     expect(alive(pidIn(out))).toBe(false);
   }, 20_000);
 

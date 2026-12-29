@@ -193,7 +193,7 @@ Write release notes for $0 from the merged pull requests since the previous tag.
       "**Sends now** delivers it at once. Codex takes it into the turn it's running. Every other agent has its turn stopped to take it, which aborts the tool call in flight and denies any permission request that was waiting.",
     ),
     p(
-      "In the tray each queued message has **Edit**, **Send now** and a remove button. With two or more you can drag them into another order, or move one with [[⌥↑]] and [[⌥↓]]. The queue is held in memory, so quitting Realm entirely clears it.",
+      "In the tray each queued message has **Edit**, **Send now** and a remove button. With two or more you can drag them into another order, or move one with [[⌥↑]] and [[⌥↓]]. The queue survives a restart: your messages come back marked **From before the restart** and wait for you to press **Send now**.",
     ),
 
     h2("Stop a turn"),

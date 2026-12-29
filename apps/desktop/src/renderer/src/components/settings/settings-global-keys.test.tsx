@@ -46,7 +46,8 @@ async function mount(api = fakeApi()) {
   const store = createAppStore(api);
   await store.getState().boot();
   const view = render(<StoreContext.Provider value={store}><ul><GlobalKeysRows /></ul></StoreContext.Provider>);
-  await waitFor(() => expect(calls.filter((c) => c.method === "settings.get")).toHaveLength(5));
+  // Five of its own, and the Assistant model row's two: its own choice and the Quick chat model it follows.
+  await waitFor(() => expect(calls.filter((c) => c.method === "settings.get")).toHaveLength(7));
   return view;
 }
 

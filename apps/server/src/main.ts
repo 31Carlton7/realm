@@ -14,6 +14,7 @@ import { PhysicalDevices } from "./simulators/physical";
 import { phoneVideo } from "./simulators/phone-video";
 import { simctl } from "./simulators/simctl";
 import { layaAutoInstallOn, realLayaRuntime } from "./laya/runtime";
+import { realNotebookMachine } from "./notebooks/machine";
 import { realMachineProbe } from "./resources/machine";
 import { APP_TOKEN_STDIN_ENV, DAEMON_PROTOCOL } from "@realm/contracts";
 import { relayBase } from "@realm/remote";
@@ -138,6 +139,8 @@ try {
     // installs itself once there is a moment for it, where `layaAutoInstallOn` allows.
     laya: realLayaRuntime({ home }),
     layaAutoInstall: layaAutoInstallOn(process.env),
+    // Running notebook cells. Only here, for Laya's reason: no app a test builds starts Python.
+    notebooks: realNotebookMachine(),
     // The resource report reads this machine — `ps`, `footprint`, `sysctl` — only here, for the probe's
     // reason: every other `createApp` is a test or a script, and must not measure the Mac it runs on.
     resources: { probe: realMachineProbe() },

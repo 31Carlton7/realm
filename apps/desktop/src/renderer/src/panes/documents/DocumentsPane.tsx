@@ -26,6 +26,7 @@ import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
 import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
+import { setPdfMapOn, usePdfMapOn } from "./pdf-map-choice";
 import { QuickLookView } from "./QuickLookView";
 import { PaneStage } from "../../components/viewer/ViewerStage";
 import { NotebookView } from "../../components/notebook/NotebookView";
@@ -886,7 +887,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
 }
 
 /** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
- *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF. */
+ *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF,
+ *  and for a PDF whether its page map is out. */
 function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf }: {
   kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void;
   /** A .tex file kept as plain text: the way back to its PDF. */
@@ -894,6 +896,7 @@ function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf }: {
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const mapOn = usePdfMapOn();
   const items: MenuItem[] = [
     ...(onMakePdf ? [{ label: "Make the PDF", onSelect: onMakePdf }] : []),
     ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
@@ -902,6 +905,7 @@ function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf }: {
     ...(filePath && kind === "pdf" && canOpenInPreview() ? [{ label: "Open in Preview", onSelect: () => openInPreview(filePath) }] : []),
     ...(filePath ? [{ label: "Copy path", onSelect: () => { void navigator.clipboard.writeText(filePath); } }] : []),
     ...(filePath && kind !== "pdf" ? downloadPdfItems(filePath) : []),
+    ...(kind === "pdf" ? [{ kind: "separator" } as const, { label: "Page map", checked: mapOn, onSelect: () => setPdfMapOn(!mapOn) }] : []),
   ];
   if (items.length === 0) return null;
   return (
@@ -975,6 +979,27 @@ function ConflictBar({ onKeepMine, onTakeTheirs }: { onKeepMine: () => void; onT
 }
 
 /**
+ * Where a Markdown file outside the space draws its relative pictures from: the preview listener's
+ * address for this workspace, which serves a picture only from the folder of a file open on its tab
+ * strip (#1621). Undefined while it is asked for — the editor reads it once, as it mounts — and null
+ * for a file inside the space, or when there is no listener to ask.
+ */
+function useOutsidePictures(documentsId: string, wanted: boolean): string | null | undefined {
+  const previewInfo = useApp((s) => s.previewInfo);
+  const [base, setBase] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    previewInfo().then(
+      (i) => { if (live) setBase(`http://127.0.0.1:${i.port}/p/${i.token}/${encodeURIComponent(documentsId)}/`); },
+      () => { if (live) setBase(null); },
+    );
+    return () => { live = false; };
+  }, [previewInfo, documentsId, wanted]);
+  return wanted ? base : null;
+}
+
+/**
  * The editor host. W2 adds the rich Markdown editor for `doc` and `slides`; the source view remains for
  * every kind and is the only view for `sheet` and `latex` until W3 and W5 replace it.
  */
@@ -1005,6 +1030,7 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
   const blinkCaret = useApp((s) => s.caret.animation !== "solid");
   // A PDF and a Quick Look render have no text at all, so neither has a source view to toggle to.
   const showStructured = structured !== null && (mode === "rich" || structured === "pdf" || structured === "render");
+  const outside = useOutsidePictures(documentsId, showStructured && structured === "rich" && isOutsideTab(buffer.path));
   return (
     <div className="documents-editor" data-kind={kind}>
       <div className="documents-surface">
@@ -1038,8 +1064,9 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
             {structured === "grid"
               ? <SheetEditor key={buffer.path} path={buffer.path} text={buffer.text} onChange={onChange}
                   scrollKey={`doc:${documentsId}:grid:${buffer.path}`} />
+              : outside === undefined ? <div className="pane-placeholder muted">Loading editor…</div>
               : <RichTextEditor key={buffer.path} text={buffer.text} onChange={onChange} readOnly={readOnly}
-                  root={root} path={buffer.path}
+                  root={root} path={buffer.path} outside={outside}
                   scrollKey={`doc:${documentsId}:rich:${buffer.path}`} />}
           </Suspense>
         ) : kind === "code" || kind === "notebook" ? (
