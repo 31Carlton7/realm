@@ -8,6 +8,7 @@ import { join, resolve, sep } from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { startPaperStub, stopPaperStub } from "./lib/paper-stub.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 
 const out = process.env.LIVE_OUT_DIR;
@@ -66,7 +67,7 @@ async function screenshot(connection, name) {
   writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
 }
 
-let app, browser, ws;
+let app, browser, ws, paperStub;
 try {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -473,7 +474,7 @@ try {
       const sent = (await asked()).slice(before);
       assert.equal(sent.length, 1, "one ask");
       assert.match(sent[0], /^Make these design changes to them in the source:\nButton \(#trial\):\n- Radius: 6 → Full\nHeading \([^)]+\):\n- Comment: Feels heavy next to the lede\. Try semibold\.$/);
-      assert.equal(await page.eval(`document.querySelector('.dm-tabs-seg label:last-child')?.textContent`), "Changes");
+      assert.equal(await page.eval(`document.querySelector('.dm-tabs-seg input[value=changes]').closest("label").textContent`), "Changes");
       await call("sessions.respondPermission", { id: session.id, requestId: card.event.payload.requestId, decision: "allow" });
       await until(async () => (await call("browsers.designRuns")).length === 0, 20_000, "the applied edit finished");
       // Put the checkout back as the steps after this one expect it.
@@ -484,6 +485,61 @@ try {
     await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
     await until(() => browser.eval('document.readyState === "complete" && !!document.querySelector("#trial")'), 10_000, "reloaded page");
   }
+
+  // The Design tab: Figma's and Paper's cards with nothing connected, with Paper Desktop's server added
+  // but not answering, and with the stub answering on Paper Desktop's port. Connect and Try again are
+  // pressed in the tab and must reach the server.
+  const cards = () => page.eval(`[...document.querySelectorAll(".dm-insp .dm-cxc")].map((c) => {
+    const r = c.getBoundingClientRect();
+    return { name: c.querySelector(".dm-cxc-n").textContent, line: c.querySelector(".dm-cxc-a").textContent, button: c.querySelector(".btn")?.textContent ?? null, h: Math.round(r.height), w: Math.round(r.width) };
+  })`);
+  const press = (name, label) => page.eval(`(() => {
+    const button = [...document.querySelectorAll(".dm-insp .dm-cxc")].find((c) => c.querySelector(".dm-cxc-n").textContent === ${JSON.stringify(name)})?.querySelector(".btn");
+    if (button?.textContent !== ${JSON.stringify(label)}) return false;
+    button.click();
+    return true;
+  })()`);
+  const paperRow = async () => (await call("mcp.list", { spaceId: space.id })).servers.find((s) => s.name === "realm-paper-desktop") ?? null;
+  const designTab = async (shot, expect) => {
+    for (const mode of ["light", "dark"]) {
+      await call("settings.set", { key: "ui.theme", value: mode });
+      await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+      await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.disabled === false`), 20_000, "enabled Design button");
+      await page.eval(`document.querySelector('button[aria-label="Design mode"]').getAttribute("aria-pressed") === "false" && document.querySelector('button[aria-label="Design mode"]').click()`);
+      await until(() => page.eval(`!!document.querySelector('.dm-tabs-seg input[value=design]')`), 10_000, "the column's head");
+      await page.eval(`document.querySelector('.dm-tabs-seg input[value=design]').click()`);
+      const drawn = await until(async () => { const got = await cards(); return expect(got) ? got : null; }, 20_000, `the Design tab's cards, ${shot}`)
+        .catch(async (error) => { console.log("CARDS", JSON.stringify(await cards())); throw error; });
+      // The session is Claude's, so Figma is reached through claude.ai's connector.
+      assert.deepEqual(drawn.map((c) => [c.name, c.line, c.button]).at(0), ["Figma", "Connected through Claude", null]);
+      for (const c of drawn) assert.ok(c.h >= 40 && c.w >= 240, `${c.name}'s card is drawn: ${c.w} x ${c.h}`);
+      console.log(`CARDS ${shot}-${mode} ${JSON.stringify(drawn)}`);
+      await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
+      await sleep(300);
+      await composite(`${shot}-${mode}`);
+    }
+  };
+  step("design tab, nothing connected");
+  const paperIs = (got, line, button) => got.length === 2 && got[1].line === line && got[1].button === button;
+  await designTab("20-design-none", (got) => paperIs(got, "Needs Paper Desktop open with a file.", "Connect"));
+  assert.equal(await page.eval(`document.querySelector(".dm-insp .dm-empty-cap")?.textContent`), "Connect Figma or Paper to bring a frame in.");
+  step("design tab, Paper desktop offline");
+  assert.equal(await paperRow(), null, "no Paper row before Connect");
+  assert.equal(await press("Paper desktop", "Connect"), true, "Connect on Paper's card");
+  const added = await until(paperRow, 10_000, "the Paper desktop row Connect added");
+  assert.equal(added.url, "http://127.0.0.1:29979/mcp");
+  // Nothing answers on Paper Desktop's port yet: the hub's check leaves the row offline.
+  await until(async () => ["error", "circuit_open"].includes((await paperRow()).status) || (await call("mcp.retry", { id: added.id }), false), 20_000, "the Paper row offline");
+  await designTab("21-design-offline", (got) => paperIs(got, "Paper Desktop isn't running, or no file is open.", "Try again"));
+  step("design tab, Paper desktop ready");
+  paperStub = await startPaperStub(app.scratch);
+  assert.equal(await press("Paper desktop", "Try again"), true, "Try again on Paper's card");
+  await until(async () => (await paperRow()).status === "connected", 20_000, "the Paper row connected after Try again");
+  assert.ok(paperStub.lines.includes("rpc tools/list"), "the hub listed the stub's tools after Try again");
+  await designTab("22-design-ready", (got) => paperIs(got, "Ready · 1 tool", null));
+  assert.equal(await page.eval(`document.querySelector(".dm-insp .dm-empty-cap")?.textContent`), "Paste a Figma or Paper link, or use the app's selection.");
+  await page.eval(`document.querySelector('button[aria-label="Design mode"]').click()`);
+  await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode off");
 
   // Any other site: the edits still show live, but the foot says they can't be saved there, with Copy changes.
   step("another site");
@@ -522,6 +578,7 @@ try {
   browser?.close();
   ws?.close();
   await app?.stop();
+  stopPaperStub(paperStub);
   server.close();
   rmSync(scratch, { recursive: true, force: true });
 }

@@ -44,7 +44,8 @@ export function DesignFiles({ sources, refused = {}, onConnect, onRetry, onMarke
   onRetry(source: DesignSource): void;
   onMarket(): void;
 }) {
-  const ready = sources.some((s) => s.state === "ready");
+  // A frame comes in through a server Realm itself calls; claude.ai's connector is the agent's alone.
+  const ready = sources.some((s) => s.state === "ready" && s.server !== null);
   return <ColumnScroll>
     <div className="dm-empty">
       <span className="dm-tile"><Icon name="penTool" size={20} /></span>

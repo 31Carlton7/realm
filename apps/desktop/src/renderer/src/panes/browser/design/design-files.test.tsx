@@ -75,6 +75,8 @@ describe("the Design tab's connections", () => {
     const figma = card("Figma");
     expect(within(figma).getByText("Connected through Claude")).toBeTruthy();
     expect(within(figma).queryByRole("button")).toBeNull();
+    // Realm itself cannot bring a frame in through the agent's connector.
+    expect(screen.getByText("Connect Figma or Paper to bring a frame in.")).toBeTruthy();
   });
 });
 
