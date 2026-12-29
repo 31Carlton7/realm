@@ -70,7 +70,8 @@
 .fc.opens:is(:hover, .hover) .fc-open-word { background: var(--fill-3); }
 /* off-ladder: the chevron's disc sits 2px inside the 28px word, as Review with's does inside its body. */
 .fc-open-more { position: absolute; right: calc(var(--sp-2) + var(--sp-0-5)); top: 50%; translate: 0 -50%; width: 24px; --btn-h: 24px; color: var(--ink-2);
-  border-radius: calc(var(--r-sm) - var(--sp-0-5)); }
+  border-radius: calc(var(--r-sm) - var(--sp-0-5));
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .fc-open-more:hover { background: var(--fill-3); color: var(--ink); }
 .fc-open-more[aria-expanded="true"] { background: var(--fill-3); color: var(--ink); }
 .fc-open-more:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
