@@ -33,16 +33,32 @@ export function sessionTree(sessions: readonly TeammateTaskSession[]): SessionNo
   return out;
 }
 
-/** A space's teammates as the sidebar lists them: the ones in no group at the top, then each group
- *  in the order its first teammate stands. */
-export function groupTeammates(list: readonly Teammate[]): { top: Teammate[]; groups: [string, Teammate[]][] } {
+/** A space's teammates as the sidebar lists them: the Lead on top whatever its group, then the ones
+ *  in no group, then each group in the order its first teammate stands. */
+export function groupTeammates(list: readonly Teammate[]): { lead: Teammate | null; top: Teammate[]; groups: [string, Teammate[]][] } {
+  let lead: Teammate | null = null;
   const top: Teammate[] = [];
   const groups = new Map<string, Teammate[]>();
   for (const t of list) {
-    if (t.group) groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
+    if (t.lead && !lead) lead = t;
+    else if (t.group) groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
     else top.push(t);
   }
-  return { top, groups: [...groups] };
+  return { lead, top, groups: [...groups] };
+}
+
+/** The groups a team that has none yet is offered in a teammate's Move to group. */
+export const STARTER_GROUPS = ["Engineering", "Design", "Product", "Business", "Marketing"] as const;
+
+/** The whole team's order with `id` moved into `group` (null for none), last in it; everyone else
+ *  keeps their place and group. A group no one is in yet starts at the end. */
+export function moveToGroup(all: readonly Teammate[], id: string, group: string | null): { id: string; group: string | null }[] {
+  const order = all.map((t) => ({ id: t.id, group: t.group }));
+  const moved = order.find((t) => t.id === id);
+  if (!moved) return order;
+  const rest = order.filter((t) => t !== moved);
+  const at = rest.reduce((last, t, i) => (t.group === group ? i + 1 : last), rest.length);
+  return [...rest.slice(0, at), { id, group }, ...rest.slice(at)];
 }
 
 /** A task session's title without the `<handle> - ` its teammate wrote in front of it, which the

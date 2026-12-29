@@ -41,6 +41,7 @@ import { EggService } from "./eggs/service";
 import { createGoalProvider } from "./goals/agent-tools";
 import { createWorkspaceProvider } from "./workspace/agent-tools";
 import { createSessionOpenTools } from "./workspace/session-open";
+import { createSessionForkTools } from "./workspace/session-fork";
 import { createSpacesTools, pickFolder } from "./workspace/spaces";
 import { createSettingsTools } from "./workspace/settings";
 import { createCatalogTools } from "./workspace/catalog";
@@ -97,7 +98,8 @@ import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
+import { IDENTITY_CHANGED, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
+import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
@@ -1229,6 +1231,39 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     if (cloudProviders.driver(driver)?.kind === "machine") return "machine";
     throw new CtlError("NEEDS_NEWER_REALM", `This computer was added by a newer Realm (${driver})`);
   };
+  /** A computer Realm will not log in to because its host key is not the pinned one, as its tunnel or
+   *  setup's Connect found it. */
+  const identityRefused = (hostId: string) => tunnels.refusal(hostId)?.code === "HOST_IDENTITY_CHANGED"
+    || computerSetup.setup(hostId).steps.some((s) => s.step === "connect" && s.state === "failed" && s.error === IDENTITY_CHANGED);
+  const hostKeyTrust = new HostKeyTrust({
+    identityRefused,
+    pinned: (hostId) => knownHosts.keys(hostId),
+    scan: async (hostId) => {
+      const target = await machineTarget(hostId) ?? cloudHosts.sshTarget(hostId);
+      if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where this computer is");
+      const route = await sshRoute(target, userSshConfig);
+      if (route.jump) throw new CtlError("HOST_UNREACHABLE", "Realm cannot read the host key of a computer it reaches through another one");
+      return scannedKeys(route);
+    },
+    providerKeys: async (hostId) => {
+      const host = cloudHosts.get(hostId);
+      return host?.providerRef ? await cloudProviders.get(host.provider, host.accountId).hostKeys?.(host.providerRef) ?? [] : [];
+    },
+    pin: (hostId, keys) => {
+      knownHosts.pin(hostId, keys);
+      const target = cloudHosts.sshTarget(hostId);
+      if (target) cloudHosts.setSsh(hostId, target, keys.map(fingerprint));
+    },
+    log: (hostId, line) => computerLog.write(hostId, line),
+    // The tunnel keeps its refusal until it is closed, so closing it lets the next need dial with the new key.
+    retry: (hostId) => {
+      tunnels.close(hostId, "closed: a new host key was trusted");
+      const { state, steps } = computerSetup.setup(hostId);
+      const updating = steps.some((s) => s.step === "idle");
+      if (state === "failed") setupRunner.start(hostId, updating ? "update" : setupKind(hostId), updating ? undefined : "connect");
+      else if (realmRuns(state)) setupRunner.version(hostId).catch((e: Error) => computerLog.write(hostId, `check after the new host key: ${e.message}`));
+    },
+  });
   /** A terminal in the space, logged in to the computer, running one sign-in there. Without a Keychain
    *  Realm has no key of its own, and a computer the person has still takes theirs. */
   const signInTerminal = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
@@ -2151,6 +2186,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       delegated: { isChild: (id) => browserAgentsFinal.isChild(id) || agentRunsFinal.isChild(id) || reviewsFinal.isChild(id) },
       turnOf,
     }),
+    createSessionForkTools({
+      sessions: sessionsStore, broker: browserBroker,
+      // Built further down, after the session service; the tools only run once the app is up.
+      forks: { forkNow: (id, o) => forks!.forkNow(id, o), mergeBack: (id, summary) => forks!.mergeBack(id, summary) },
+      defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
+      placeModel: (caller, model) => agentRunsFinal.placeModel(caller, model),
+      delegated: { isChild: (id) => browserAgentsFinal.isChild(id) || agentRunsFinal.isChild(id) || reviewsFinal.isChild(id) },
+    }),
     createSpacesTools({
       spaces, projects, sessions, settings, broker: browserBroker, rpc, userHome, realmHome: opts.home,
       turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
@@ -2308,7 +2351,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   forks = new ForkService({ adapters: adapterRegistry, checkpoints: new CheckpointsStore(db), environments, envService, worktrees,
     sessionsStore, events: sessionEvents, settings, git: checkpointGit, rpc,
     // A fork is a session like any other, so it takes the LISTED overload and gets an item.
-    createSession: (input) => sessions.create({ ...input, unlisted: false }) });
+    createSession: (input) => sessions.create({ ...input, unlisted: false }),
+    capture: (input) => checkpoints.capture(input),
+    send: (id, msg, delivery) => sessions.send(id, msg, delivery) });
   // Failover. Its three effects all land back on the session service — put an event on the
   // transcript, replay the turn, tear the adapter down — which is why it is built here rather than
   // beside the stores it reads.
@@ -2463,7 +2508,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const forgetStaleDeliveries = setInterval(() => deliveries.forgetStale(), 24 * 60 * 60_000);
   forgetStaleDeliveries.unref?.();
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state, identityRefused),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, delegationTree, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),
@@ -2473,6 +2518,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       return setupRunner.start(id, "update", from);
     } },
     computerEdits,
+    hostKeys: hostKeyTrust,
     existingComputers: {
       sshHosts: async () => ({ hosts: await sshConfigHosts(opts.userHome ?? homedir()), remotes: remoteSuggestions(process.env, opts.userHome ?? homedir()) }),
       check: (ssh, hostKeys) => checkExisting(ssh, opts.userHome ?? homedir(), hostKeys),

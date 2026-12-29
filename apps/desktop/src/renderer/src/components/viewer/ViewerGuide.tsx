@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rpc } from "../../rpc/client";
+import { guideEnvelope } from "../../panes/documents/guide-state";
+import { guideTheme, useGuideTheme } from "../../panes/documents/guide-theme";
 
 /** A page of HTML the viewer renders rather than photographs: a study guide is made to be worked. */
 export function isGuidePath(path: string): boolean {
@@ -16,6 +18,10 @@ export function isGuidePath(path: string): boolean {
  */
 export function ViewerGuide({ path, version, fallback }: { path: string; version: number | null; fallback: ReactNode }) {
   const [answer, setAnswer] = useState<{ path: string; url: string | null } | null>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  /** Read once: a name set on a frame later renames its window, and the theme follows by message. */
+  const [frameName] = useState(() => guideEnvelope("", null, null, guideTheme()));
+  useGuideTheme(frame, !!answer?.url);
   useEffect(() => {
     let live = true;
     // Through a promise, so a renderer with no server (a test) lands on the fallback rather than throwing.
@@ -29,7 +35,7 @@ export function ViewerGuide({ path, version, fallback }: { path: string; version
   const name = path.split("/").pop() ?? path;
   return (
     <div className="media-viewer-stage media-viewer-guide">
-      <iframe className="documents-frame" title={name} src={`${answer.url}?v=${version ?? ""}`}
+      <iframe ref={frame} className="documents-frame" title={name} name={frameName} src={`${answer.url}?v=${version ?? ""}`}
         sandbox="allow-scripts allow-forms allow-popups allow-modals" />
     </div>
   );

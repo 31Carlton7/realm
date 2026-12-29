@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { tempDir } from "@realm/test-utils";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { checkExisting, fingerprint } from "./existing";
+import { checkExisting, fingerprint, scannedKeys } from "./existing";
+import { HostKeyTrust } from "./host-key";
 import { KnownHosts } from "./known-hosts";
 import { memorySecrets } from "./secrets";
 import { SSH, sshArgv, sshRoute, type SshLink } from "./ssh";
@@ -142,5 +143,33 @@ describe.skipIf(!sshd)("the SSH layer against an sshd", () => {
     known.pin("h1", [otherKey]);
     await expect(tunnels.port("h1")).rejects.toMatchObject({ code: "HOST_IDENTITY_CHANGED" });
     tunnels.close("h1");
+  });
+
+  it("shows a changed key read without logging in, pins only the key shown, and the same tunnels connect after", async () => {
+    known.pin("h1", [otherKey]);
+    tunnels = new TunnelManager({ resolve: async () => ({ link, remotePort: 22 }) });
+    const open = tunnels;
+    await expect(open.port("h1")).rejects.toMatchObject({ code: "HOST_IDENTITY_CHANGED" });
+    const log: string[] = [];
+    const trust = new HostKeyTrust({
+      identityRefused: (id) => open.refusal(id)?.code === "HOST_IDENTITY_CHANGED",
+      pinned: (id) => known.keys(id),
+      scan: () => scannedKeys(link.route),
+      providerKeys: async () => [],
+      pin: (id, keys) => known.pin(id, keys),
+      log: (_id, line) => log.push(line),
+      retry: (id) => open.close(id, "closed: a new host key was trusted"),
+    });
+
+    const seen = await trust.check("h1");
+    expect(seen.trusted.map((k) => k.fingerprint)).toEqual([fingerprint(otherKey)]);
+    expect(seen.offered.map((k) => k.fingerprint)).toContain(fingerprint(hostKey));
+    await expect(trust.trust("h1", [otherKey])).rejects.toMatchObject({ code: "HOST_KEY_CHANGED_AGAIN" });
+    expect(known.keys("h1")).toEqual([otherKey.split(" ").slice(0, 2).join(" ")]);
+
+    await trust.trust("h1", seen.offered.map((k) => k.line));
+    expect(log).toEqual([expect.stringContaining(`was ${fingerprint(otherKey)}, now `)]);
+    expect(typeof (await open.port("h1"))).toBe("number");
+    open.close("h1");
   });
 });

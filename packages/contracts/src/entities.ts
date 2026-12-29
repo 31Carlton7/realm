@@ -381,11 +381,12 @@ export type HostProject = z.infer<typeof HostProjectSchema>;
  * store (`ImportService`), whose `sessionId` is null because nothing dispatched it — it already
  * existed; `session_open` is a session an agent opened beside itself for the USER to work in
  * (`realm-workspace`'s tool) — `sessionId` is that agent's, and the session is nobody's child: it has
- * a pane and a row of its own, and reports to no one. A session the user created normally has no dispatch origin at all (`dispatchedBy: null`), which is why this is
+ * a pane and a row of its own, and reports to no one; `side_chat` is a session opened beside another in
+ * that session's own checkout, in Plan, carrying its conversation so far (`ForkService.sideChat`). A session the user created normally has no dispatch origin at all (`dispatchedBy: null`), which is why this is
  * nullable rather than having a "user" member: absence IS the ordinary case, and no backfill invents
  * one.
  */
-export const DispatchKindSchema = z.enum(["agent_run", "browser_agent_run", "user-dispatch", "review", "fork", "import", "run", "session_open"]);
+export const DispatchKindSchema = z.enum(["agent_run", "browser_agent_run", "user-dispatch", "review", "fork", "import", "run", "session_open", "side_chat"]);
 export type DispatchKind = z.infer<typeof DispatchKindSchema>;
 export const DispatchedBySchema = z.object({
   /** The delegating session, or null for an origin with no parent agent (`user-dispatch`). */
@@ -393,6 +394,9 @@ export const DispatchedBySchema = z.object({
   kind: DispatchKindSchema,
 });
 export type DispatchedBy = z.infer<typeof DispatchedBySchema>;
+/** Where a fork or side chat came from: the source session, and how far its transcript had got. */
+export const ForkedFromSchema = z.object({ sessionId: IdSchema, seq: z.number().int() });
+export type ForkedFrom = z.infer<typeof ForkedFromSchema>;
 /** `moving`: the session is being moved to another place to run (`session-move.ts`). Its engine is
  *  stopped and messages wait until the move commits or fails. */
 /** `Session.host` for the Mac this server runs on. */
@@ -434,6 +438,9 @@ export const SessionSchema = z.object({
   /** Set when a delegation tool (or W2's dispatch gesture) created this session; null for every
    *  session the user created themselves. Recorded at creation, never rewritten. */
   dispatchedBy: DispatchedBySchema.nullable(),
+  /** Set on a fork made from the session as it was (`forkNow`) and on a side chat; null otherwise,
+   *  and on a fork from a checkpoint, whose source `dispatchedBy` names. */
+  forkedFrom: ForkedFromSchema.nullable().optional(),
   /** The teammate (teammates.ts) this session belongs to: its home session, or a session it or one of
    *  its sessions started. Null for the person's own sessions. */
   teammateId: IdSchema.nullable().default(null),

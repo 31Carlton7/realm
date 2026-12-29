@@ -25,6 +25,7 @@ export class Hosts {
     private disconnected: (provider: string, account: string | null, accountId: string | null) => boolean = () => false,
     private driver: (provider: string) => DriverMeta | undefined = (provider) => cloudDrivers({}).find((d) => d.id === provider),
     private setup: (hostId: string) => SetupState = () => "not-set-up",
+    private identityChanged: (hostId: string) => boolean = () => false,
   ) {}
 
   list(): Host[] {
@@ -46,7 +47,7 @@ export class Hosts {
       return [{
         id: r.id, kind: kind.data, driver: { name: driver.name, logo: driver.logo }, name: r.name, machine: null, region: r.region, state: r.last_state,
         pauseKind: driver.capabilities.stop ? "stop" as const : "standby" as const, available: r.endpoint_json !== null && this.hasToken(r.id),
-        setup: this.setup(r.id),
+        setup: this.setup(r.id), identityChanged: this.identityChanged(r.id),
       }];
     });
   }

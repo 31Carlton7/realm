@@ -37,8 +37,9 @@ export type PdfLink = {
 };
 
 /** One run of text as pdf.js lays it out; a page's runs are what find searches and what the text
- *  layer draws, one span each and in the same order. */
-export type PdfTextRun = { str: string; eol: boolean };
+ *  layer draws, one span each and in the same order. `y` is the run's middle as a fraction of the
+ *  page's height, which is where the page map draws a hit in it. */
+export type PdfTextRun = { str: string; eol: boolean; y?: number };
 
 export type PdfTextLayer = {
   /** The text layer's spans, aligned one to one with the page's runs. */
@@ -254,8 +255,13 @@ function wrap(doc: PDFDocumentProxy): PdfDocument {
       };
     },
     async text(i) {
-      const content = await textOf(i);
-      return content.items.flatMap((it: TextContent["items"][number]) => ("str" in it ? [{ str: it.str, eol: it.hasEOL }] : []));
+      const [content, p] = await Promise.all([textOf(i), page(i)]);
+      const vp = p.getViewport({ scale: 1 });
+      return content.items.flatMap((it: TextContent["items"][number]) => {
+        if (!("str" in it)) return [];
+        const [, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5] + it.height / 2);
+        return [{ str: it.str, eol: it.hasEOL, y: Math.min(1, Math.max(0, y! / vp.height)) }];
+      });
     },
     async links(i) {
       const p = await page(i);

@@ -104,6 +104,8 @@ export const liveApi = (): Api => ({
   sessionHeld: (id) => rpc().call("sessions.held", { id }),
   computerEdit: (id, edit) => rpc().call("computers.edit", { id, edit }),
   computerRemove: async (id) => { await rpc().call("computers.remove", { id }); },
+  computerHostKeyCheck: (id) => rpc().call("computers.hostKey.check", { id }),
+  computerHostKeyTrust: async (id, keys) => { await rpc().call("computers.hostKey.trust", { id, keys }); },
   computerMade: () => rpc().call("computers.made", {}),
   computerUpdate: (id, from) => rpc().call("computers.update", { id, ...(from ? { from } : {}) }),
   computerVersion: (id) => rpc().call("computers.version", { id }),

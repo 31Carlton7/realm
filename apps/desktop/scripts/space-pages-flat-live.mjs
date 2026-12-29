@@ -58,7 +58,7 @@ function rpc(port, token) {
 
 const W = 1440, H = 900;
 const app = await launchLiveApp({
-  name: "space-pages-flat", inspect: true, timeoutMs: 60_000,
+  name: "space-pages-flat", inspect: true, timeoutMs: 60_000, env: { REALM_FAKE_STANDS_IN: "claude,codex" },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
 const { page, main } = app;

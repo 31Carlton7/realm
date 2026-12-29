@@ -5,7 +5,7 @@ import { prKey, prName, type PrRef } from "@realm/contracts";
 import { prKeyOfItem } from "../panes/pull-request/pr-item";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
-import type { SavedTurn, SessionHeld } from "@realm/contracts";
+import type { HostKeyCheck, SavedTurn, SessionHeld } from "@realm/contracts";
 import { memoryLearningKey, memoryLearningOn } from "@realm/contracts";
 import { BACKGROUND_MOTION_SETTING, BACKGROUND_SETTING, DEFAULT_BACKGROUND, LEGACY_BACKGROUND_KEY, backgroundPref, migratedBackground } from "@realm/contracts";
 import { GALLERY } from "../panes/session/backdrop-gallery";
@@ -325,6 +325,9 @@ export type Api = TeammatesApi & {
   computerEdit(id: string, edit: ComputerEdit): Promise<ComputerState>;
   /** `computers.remove`: deletes what `computerState(id).removes` lists. */
   computerRemove(id: string): Promise<void>;
+  /** `computers.hostKey.check` and `.trust`, for a computer refused because its host key changed. */
+  computerHostKeyCheck(id: string): Promise<HostKeyCheck>;
+  computerHostKeyTrust(id: string, keys: string[]): Promise<void>;
   /** `computers.made`: what Realm made on each connected account that no row holds. */
   computerMade(): Promise<{ made: MadeByRealm[]; problems: string[] }>;
   /** `computers.update`: Update Realm on it, or Try again from `from`. */
@@ -1195,7 +1198,7 @@ export type Sheet =
    *  With `hostId`, the window opens on that computer's setup. */
   | { kind: "add-computer"; hostId?: string; name?: string }
   /** Edit computer: what is true of it now, and what its driver lets change. */
-  | { kind: "edit-computer"; hostId: string; remove?: boolean }
+  | { kind: "edit-computer"; hostId: string; remove?: boolean; hostKey?: boolean }
   /** The ask before a session goes to a computer whose Realm does not match this Mac's: `realm` is
    *  what `computers.version` said of it. */
   | { kind: "computer-older"; sessionId: string; hostId: string; name: string; realm: ComputerRealm }
@@ -1375,6 +1378,15 @@ export type AppState = TeammatesSlice & {
   hydrateSidebarPrefs(): Promise<void>;
   setSidebarLens(lens: "spaces" | "recent"): Promise<void>;
   setSessionGrouping(grouping: SessionGrouping): Promise<void>;
+  /** Which side of a space's Sessions | Scheduled switch is showing, by space (`ui.sidebarSides`).
+   *  Only Scheduled is written down; a space with no entry shows Sessions. */
+  sidebarSides: Readonly<Record<string, "scheduled">>;
+  setSidebarSide(spaceId: string, side: "sessions" | "scheduled"): Promise<void>;
+  /** A space whose Schedule a task sheet the Schedules page opens on next, from the sidebar's "+"
+   *  on its Scheduled side. The page takes it and clears it. */
+  scheduleTaskFor: string | null;
+  scheduleTaskIn(spaceId: string): void;
+  takeScheduleTask(): string | null;
   /** The space whose name the column's title is being edited for, from a tile's Rename… or the
    *  title's own menu. Null when nothing is being renamed. */
   renamingSpaceId: string | null;
@@ -2511,6 +2523,10 @@ export type AppState = TeammatesSlice & {
   editComputer(id: string, edit: ComputerEdit): Promise<ComputerState>;
   /** Removes a computer from the Edit window, and the lists that showed it. */
   removeComputer(id: string): Promise<void>;
+  /** The key Realm trusted for a computer refused for its host key, and the one it offers now. */
+  checkHostKey(id: string): Promise<HostKeyCheck>;
+  /** Pins the keys the person was shown and tries the computer again, then reads the lists that name it. */
+  trustHostKey(id: string, keys: string[]): Promise<void>;
   /** Update Realm on a computer, or Try again from `from` after it rolled back. */
   updateComputer(id: string, from?: SetupStepId): Promise<void>;
   loadHostProjects(hostId: string): Promise<void>;
@@ -6245,11 +6261,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async hydrateSidebarPrefs() {
         const before = get().sidebarLens;
         const beforeGrouping = get().sessionGrouping;
-        const [lens, grouping] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy")]);
+        const beforeSides = get().sidebarSides;
+        const [lens, grouping, sides] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy"),
+          api.getSetting("ui.sidebarSides")]);
         // Anything but the words it knows reads as the resting state. A choice made while the setting
         // was being read wins over what it said.
         if (get().sidebarLens === before) set({ sidebarLens: lens === "recent" ? "recent" : "spaces" });
         if (get().sessionGrouping === beforeGrouping) set({ sessionGrouping: isSessionGrouping(grouping) ? grouping : "project" });
+        if (get().sidebarSides === beforeSides) {
+          const read = sides && typeof sides === "object" ? Object.entries(sides).filter(([, side]) => side === "scheduled") : [];
+          set({ sidebarSides: Object.fromEntries(read) as Record<string, "scheduled"> });
+        }
       },
       async setSidebarLens(lens) {
         set({ sidebarLens: lens });
@@ -6258,6 +6280,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setSessionGrouping(grouping) {
         set({ sessionGrouping: grouping });
         await api.setSetting("ui.sidebarGroupBy", grouping);
+      },
+      sidebarSides: {},
+      async setSidebarSide(spaceId, side) {
+        const sides: Record<string, "scheduled"> = { ...get().sidebarSides };
+        if (side === "scheduled") sides[spaceId] = side; else delete sides[spaceId];
+        set({ sidebarSides: sides });
+        await api.setSetting("ui.sidebarSides", sides);
+      },
+      scheduleTaskFor: null,
+      scheduleTaskIn(spaceId) {
+        // The page lives over the active space, which is the one the sidebar's list belongs to.
+        set({ scheduleTaskFor: spaceId });
+        get().openDestinationPage("schedules-page");
+      },
+      takeScheduleTask() {
+        const spaceId = get().scheduleTaskFor;
+        if (spaceId) set({ scheduleTaskFor: null });
+        return spaceId;
       },
       // ——— end Plan 27 ———
       async setConfirmDelete(v) {
@@ -7127,6 +7167,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         } finally {
           await Promise.all([get().loadCloud(), get().loadHosts()]);
         }
+      },
+      checkHostKey: (id) => api.computerHostKeyCheck(id),
+      async trustHostKey(id, keys) {
+        await api.computerHostKeyTrust(id, keys);
+        await Promise.all([get().loadHosts(), get().loadComputerSetup(id)]);
       },
       async updateComputer(id, from) { get().applyComputerSetup(await api.computerUpdate(id, from)); },
       async loadHostProjects(hostId) {

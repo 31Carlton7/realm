@@ -91,6 +91,12 @@ export class TunnelManager {
     return t.dialing ?? this.dial(t);
   }
 
+  /** Why the computer's tunnel will not dial again until it is opened anew, if it will not. */
+  refusal(hostId: string): CtlError | null {
+    const error = this.tunnels.get(hostId)?.error;
+    return error && refused(error) ? error : null;
+  }
+
   hold(hostId: string): void {
     const t = this.tunnel(hostId);
     t.holds++;

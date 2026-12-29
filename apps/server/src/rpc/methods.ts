@@ -7,6 +7,7 @@ import type { CallContext, RpcServer } from "./server";
 import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
 import type { ServerOwner } from "./cli-methods";
 import type { ComputerEdits } from "../computers/edit";
+import type { HostKeyTrust } from "../computers/host-key";
 import { LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
 
@@ -151,6 +152,7 @@ export type Deps = {
   computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string, from?: SetupStepId): ComputerSetup };
   /** The Edit window's reads and changes (`computers/edit.ts`). */
   computerEdits?: ComputerEdits;
+  hostKeys?: HostKeyTrust;
   /** The projects Realm on a computer has (`HostRouter.projects`). */
   hostProjects?: (hostId: string) => Promise<HostProject[]>;
   /** What a session holds for its computer, and the router told when a computer starts or is removed
@@ -1559,7 +1561,7 @@ export function registerMethods(d: Deps): void {
     if (!d.computerEdits) throw new RpcError("UNAVAILABLE", "this server cannot edit a computer");
     return d.computerEdits;
   };
-  reg("computers.state", (p) => edits().state(p.id, p.ask ?? true));
+  reg("computers.state", async (p) => ({ ...await edits().state(p.id, p.ask ?? true), identityChanged: d.hostKeys?.refused(p.id) ?? false }));
   reg("computers.start", async (p) => {
     const state = await edits().start(p.id);
     d.held?.started(p.id);
@@ -1567,6 +1569,15 @@ export function registerMethods(d: Deps): void {
   });
   reg("computers.stop", (p) => edits().stop(p.id));
   reg("computers.edit", (p) => edits().edit(p.id, p.edit));
+  /* Trusting a computer's new host key is the person's alone: no agent tool calls it, its control carries
+     `data-no-agent` so `app_act` cannot press it, and only this Mac's own window may call it. */
+  const hostKeys = (ctx: CallContext) => {
+    fromTheMac(ctx);
+    if (!d.hostKeys) throw new RpcError("UNAVAILABLE", "this server cannot check a computer's host key");
+    return d.hostKeys;
+  };
+  reg("computers.hostKey.check", (p, ctx) => hostKeys(ctx).check(p.id));
+  reg("computers.hostKey.trust", async (p, ctx) => { await hostKeys(ctx).trust(p.id, p.keys); return {}; });
   reg("computers.remove", async (p) => {
     await edits().remove(p.id);
     d.held?.removed(p.id);
@@ -1622,5 +1633,8 @@ export function registerMethods(d: Deps): void {
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own
   // items.changed already rode out of createSession.
   reg("sessions.fork", (p) => d.forks.fork(p.checkpointId, p.agentKind));
+  reg("sessions.forkNow", (p, ctx) => d.forks.forkNow(p.id, { title: p.title, prompt: p.prompt, agentKind: p.agentKind, sender: senderOf(undefined, ctx) }));
+  reg("sessions.sideChat", (p) => d.forks.sideChat(p.id));
+  reg("sessions.mergeBack", (p) => d.forks.mergeBack(p.id, p.summary));
   reg("sessions.delete", async (p) => { await d.sessions.delete(p.id); await d.quickChats.deleted(p.id); return { ok: true as const }; });
 }

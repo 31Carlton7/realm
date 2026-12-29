@@ -7,7 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type BoardRow, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { SessionHeld, TabCard, TabEntry, TabRef } from "@realm/contracts";
-import { DEFAULT_CLOUD_HOST_SPECS, type CloneSource, type CloudHost, type CloudStatus, type ComputerAgent, type ComputerDriver, type ComputerRealm, type ComputerState, type ExistingCheck, type Host, type HostProject, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloneSource, type CloudHost, type CloudStatus, type ComputerAgent, type ComputerDriver, type HostKeyCheck, type ComputerRealm, type ComputerState, type ExistingCheck, type Host, type HostProject, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -341,6 +341,8 @@ export type FakeData = {
   /** What `computers.state` answers, by host id. Start, Stop, Save and Remove change it as the
    *  server would. */
   computerStates?: Record<string, ComputerState>;
+  /** What `computers.hostKey.check` answers, by host id. Trusting clears the computer's identityChanged. */
+  hostKeyChecks?: Record<string, HostKeyCheck>;
   /** What `sessions.held` answers, by session id. */
   sessionHeld?: Record<string, SessionHeld>;
   /** The computers after this Mac that `hosts.list` answers. None by default. */
@@ -719,6 +721,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     sshHosts: overrides.sshHosts ?? { hosts: [], remotes: [] },
     made: overrides.made ?? { made: [], problems: [] },
     computerStates: overrides.computerStates ?? {},
+    hostKeyChecks: overrides.hostKeyChecks ?? {},
     sessionHeld: overrides.sessionHeld ?? {},
     hosts: overrides.hosts ?? [],
     computerRealm: overrides.computerRealm ?? {},
@@ -1352,6 +1355,17 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       delete data.computerStates[id];
       data.cloud.hosts = data.cloud.hosts.filter((h) => h.id !== id);
       data.hosts = data.hosts.filter((h) => h.id !== id);
+    },
+    computerHostKeyCheck: async (id) => {
+      calls.push(`computerHostKeyCheck:${id}`);
+      const check = data.hostKeyChecks[id];
+      if (!check) throw new RpcError("HOST_KEY_NOT_CHANGED", "Realm is not refusing this computer for its host key");
+      return check;
+    },
+    computerHostKeyTrust: async (id, keys) => {
+      calls.push(`computerHostKeyTrust:${id}:${keys.join(",")}`);
+      if (data.computerStates[id]) data.computerStates[id] = { ...data.computerStates[id]!, identityChanged: false };
+      data.hosts = data.hosts.map((h) => (h.id === id ? { ...h, identityChanged: false } : h));
     },
     computerUpdate: async (id, from) => { calls.push(`computerUpdate:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerVersion: async (id) => { calls.push(`computerVersion:${id}`); return data.computerRealm[id] ?? { version: "3.2.0", protocol: 2, fit: "same" }; },
