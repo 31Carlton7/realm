@@ -298,7 +298,13 @@ try {
 
     // A click past the end of the first cell's line opens its editor there; what is typed goes to the file.
     await toTop();
-    const at = await ev(`(() => { const r = ${CELL("hello")}?.querySelector('.nb-source pre')?.getBoundingClientRect(); return r && { x: Math.round(r.right - 12), y: Math.round(r.y + r.height / 2) }; })()`);
+    // Just past the line's last character: the panel's right edge holds the Copy control, which a one-line
+    // cell's line sits level with.
+    const at = await ev(`(() => { const pre = ${CELL("hello")}?.querySelector('.nb-source pre'); if (!pre) return null;
+      const line = document.createRange(); line.selectNodeContents(pre); const r = line.getBoundingClientRect();
+      const x = Math.round(r.right + 24), y = Math.round(r.y + r.height / 2);
+      return { x, y, hit: document.elementFromPoint(x, y)?.closest('pre') === pre }; })()`);
+    if (!at?.hit) throw new Error(`a click past the first cell's line lands off its code ${js(at)}`);
     for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
     await until(() => ev(`!!${CELL("hello")}?.querySelector('.nb-source[data-editing] .cm-content')`), 10_000, "the cell's editor");
     await page.send("Input.insertText", { text: "  # edited" });
