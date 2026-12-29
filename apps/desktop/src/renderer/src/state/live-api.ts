@@ -143,6 +143,8 @@ export const liveApi = (): Api => ({
   startQuickChat: (spaceId) => rpc().call("sessions.startQuickChat", { spaceId }),
   deleteSession: async (id) => { await rpc().call("sessions.delete", { id }); },
   forkSession: (checkpointId, agentKind) => rpc().call("sessions.fork", { checkpointId, ...(agentKind ? { agentKind } : {}) }),
+  forkSessionNow: (id) => rpc().call("sessions.forkNow", { id }),
+  sideChat: (id) => rpc().call("sessions.sideChat", { id }),
   listSkills: (spaceId) => rpc().call("skills.list", { spaceId }),
   projectGrep: (cwd, query, limit) => rpc().call("project.grep", { cwd, query, ...(limit === undefined ? {} : { limit }) }),
   projectFiles: (cwd, query, limit) => rpc().call("project.files", { cwd, query, ...(limit === undefined ? {} : { limit }) }),
