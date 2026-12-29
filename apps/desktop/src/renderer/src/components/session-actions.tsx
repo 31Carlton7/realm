@@ -79,8 +79,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   /* Share prints the chat, which for a long one takes a moment: the row says so and the menu stays
      until the sheet opens, so the press is not lost. */
   const share: MenuItem = {
-    label: sharing ? "Making a PDF…" : "Share", icon: <Icon name="share" size={16} />,
-    noAgent: "session share", keepOpen: true,
+    label: sharing ? "Making a PDF…" : "Share", noAgent: "session share", icon: <Icon name="share" size={16} />, keepOpen: true,
     disabled: !started || sharing || undefined,
     title: !started ? "Nothing to share until the session has run" : "Share the chat as a PDF",
     onSelect: () => {
