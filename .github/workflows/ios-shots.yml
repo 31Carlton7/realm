@@ -2,7 +2,7 @@
 # a made-up Mac and its Home, with no pairing, no network and no secrets, so an outside contributor's
 # PR runs it too and the artifact holds nothing but the fixture in apps/ios/Realm/Demo.swift.
 #
-# It builds for an iOS simulator on the xcode-27 runner, runs the theme's, the Mac theme's, Today's, session files' and agent views' unit tests, boots one
+# It builds for an iOS simulator on the xcode-27 runner, runs the theme's, the Mac theme's, Today's, session files', computers', voice's and agent views' unit tests, boots one
 # iPhone, and for each screen in SCREENS launches the app with that screen's arguments and takes a
 # screenshot in each appearance. The PNGs are the artifact `ios-shots`.
 name: iOS screenshots
@@ -39,6 +39,8 @@ env:
     computers -demo 1 -demoComputers 1
     agent-view -demo 1 -demoAgentView 1
     agent-view-full -demo 1 -demoAgentView full
+    voice -demo 1 -demoVoice 1
+    voice-today -demo 1 -demoVoice today
 
 jobs:
   shots:
@@ -82,7 +84,10 @@ jobs:
             -only-testing:RealmTests/TodayAnswerTests \
             -only-testing:RealmTests/SessionFilesTests \
             -only-testing:RealmTests/ComputerListTests \
-            -only-testing:RealmTests/AgentViewTests
+            -only-testing:RealmTests/AgentViewTests \
+            -only-testing:RealmTests/ListeningTests \
+            -only-testing:RealmTests/SpeakingTests \
+            -only-testing:RealmTests/DeviceHearingTests
         working-directory: apps/ios
       - name: Screenshots
         env:

@@ -342,6 +342,15 @@ describe("the phone's rows", () => {
     expect(p.all()[1]).not.toHaveProperty("teammateId");
   });
 
+  it("marks words said aloud, and only those", () => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("user_message", { text: "what changed today", attachments: [], spoken: true })));
+    p.apply(persisted(sessionEvent("user_message", { text: "typed", attachments: [] })));
+    expect(p.all()[0]).toMatchObject({ kind: "user", text: "what changed today", spoken: true });
+    expect(p.all()[1]).not.toHaveProperty("spoken");
+    for (const row of p.all()) expect(RowSchema.safeParse(row).success).toBe(true);
+  });
+
   it("names a tool call by what it touches", () => {
     expect(summarize("Read", { file_path: "/a/b.ts" })).toBe("/a/b.ts");
     // A long path loses its folders, never its file's name, which is what the phone's line shows.

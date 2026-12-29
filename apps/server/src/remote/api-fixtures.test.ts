@@ -222,7 +222,7 @@ async function generate(): Promise<Record<string, unknown>> {
     // The tidy-up session moved to a worktree, a second move found that checkout busy, and a third
     // took it back to the checkout under a fresh conversation.
     ...[
-      sessionEvent("user_message", { text: "Tidy the settings page", attachments: [] }),
+      sessionEvent("user_message", { text: "Tidy the settings page", attachments: [], spoken: true }),
       sessionEvent("moved", {
         moveId: "01JMOVE0000000000000000001", from: { machine: null, environmentId: CHECKOUT, cwd: "/Users/me/realm", branch: "main" },
         to: { machine: null, environmentId: WORKTREE, cwd: "/Users/me/Realm/worktrees/realm/tidy-settings", branch: "tidy-settings" },

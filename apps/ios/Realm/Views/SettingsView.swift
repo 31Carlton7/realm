@@ -73,6 +73,7 @@ struct SettingsView: View {
     @AppStorage(ThemeStore.classicKey, store: ThemeStore.defaults) private var classicLook = false
     @AppStorage(ThemeStore.choiceKey, store: ThemeStore.defaults) private var themeChoice = ThemeChoice.mac
     @AppStorage(ThemeStore.classicHomeKey) private var classicHome = false
+    @AppStorage(ReplyReader.key) private var readAloud = false
 
     private var look: Binding<Look> {
         Binding {
@@ -206,6 +207,22 @@ struct SettingsView: View {
                 Text("Preferences").foregroundStyle(Theme.secondary)
             } footer: {
                 Text("Your Mac sends a notification when a session waits on you, finishes or fails, and holds it back while you are at the Mac. A session you start here stays on the Lock Screen while it works, for as long as Realm is open or was just closed.")
+                    .foregroundStyle(Theme.secondary)
+            }
+
+            Section {
+                Toggle(isOn: $readAloud) {
+                    Label("Read replies aloud", hugeicon: "mic")
+                }
+                .tint(Theme.accent)
+                .settingsRow()
+                .onChange(of: readAloud) { _, on in
+                    if !on { model.reader.hush() }
+                }
+            } header: {
+                Text("Voice").foregroundStyle(Theme.secondary)
+            } footer: {
+                Text("When you talk to a session with the mic, its reply is read in the best voice on this iPhone. For a better voice, download an Enhanced or Premium one in iOS Settings ▸ Accessibility ▸ Read & Speak ▸ Voices.")
                     .foregroundStyle(Theme.secondary)
             }
 

@@ -393,8 +393,8 @@ extension AppModel {
 
     /// Makes a session in `space` with the new session's draft as its first message, words and files,
     /// and opens it; the draft is emptied. False where it did not start, and a toast says why: the draft
-    /// stays for another go.
-    func startSession(in space: Space, agent: String, settings: SessionChanges) async -> Bool {
+    /// stays for another go. A first message said aloud (`spoken`) goes as voice mode's.
+    func startSession(in space: Space, agent: String, settings: SessionChanges, spoken: Bool = false) async -> Bool {
         let key = NewSessionDefaults.draft
         let text = (composerDrafts[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let attachments = draftAttachments[key] ?? []
@@ -405,7 +405,8 @@ extension AppModel {
         do {
             let uploads = try attachments.map { AttachmentUpload(name: $0.name, mime: $0.mime, bytes: try store.files.bytes(of: $0)) }
             let created = try await api.createSession(spaceId: space.id, agent: agent, text: text, settings: settings, attachments: uploads,
-                                                      timeout: MobileAPI.deliveryTimeout(for: uploads))
+                                                      spoken: spoken, timeout: MobileAPI.deliveryTimeout(for: uploads))
+            if spoken { reader.expect(created.id, after: 0) }
             if let lastSpaceKey { UserDefaults.standard.set(space.id, forKey: lastSpaceKey) }
             composerDrafts[key] = nil
             for attachment in attachments { removeAttachment(attachment, from: key) }

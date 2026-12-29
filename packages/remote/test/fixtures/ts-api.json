@@ -5351,7 +5351,8 @@
           "key": "u:1",
           "seq": 1,
           "kind": "user",
-          "text": "Tidy the settings page"
+          "text": "Tidy the settings page",
+          "spoken": true
         },
         {
           "key": "mv:01JMOVE0000000000000000001",

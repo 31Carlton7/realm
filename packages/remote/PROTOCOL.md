@@ -420,7 +420,7 @@ then the fields its kind adds:
 
 | `kind` | Fields |
 |---|---|
-| `user` | `text`, `attachments?: [{path, name, mime}]`, `tabs?: [TabCard]`, `teammateId?` |
+| `user` | `text`, `attachments?: [{path, name, mime}]`, `tabs?: [TabCard]`, `teammateId?`, `spoken?: true` |
 | `assistant` | `text`, `streaming: bool` |
 | `thinking` | `text` |
 | `tool` | `name`, `summary`, `state: "running"\|"done"\|"error"`, `detail: string\|null`, `teammate?: {id: string\|null, handle, message}` |
@@ -569,7 +569,7 @@ else keeps its own name, whatever it looks like.
 | `schedules.update` | `{id, spaceId?, title?, goal?, cron?, enabled?, agent?, model?, effort?, newSessionPerRun?, archiveSucceeded?}` | `{task: ScheduledTask}` |
 | `schedules.delete` | `{id}` | `{deleted: bool}` |
 | `teammate.checkIn` | `{id, schedule: {cron?, prompt?, enabled?}\|null}` | `{task: ScheduledTask\|null}` |
-| `session.send` | `{id, text, delivery?: "auto"\|"queue"\|"steer", attachments?: [Upload], mentionRefs?: [MentionRef], tabs?: [TabRef], uploads?: [uploadId]}` | `{ok: true}` |
+| `session.send` | `{id, text, delivery?: "auto"\|"queue"\|"steer", attachments?: [Upload], mentionRefs?: [MentionRef], tabs?: [TabRef], uploads?: [uploadId], spoken?: true}` | `{ok: true}` |
 | `session.uploadBegin` | `{size, sha256, mime: "video/mp4"}` | `{uploadId, size, received: 0}` |
 | `session.uploadChunk` | `{uploadId, offset, data}` | `{received}` |
 | `session.uploadFinish` | `{uploadId}` | `{ok: true}` |
@@ -587,7 +587,7 @@ else keeps its own name, whatever it looks like.
 | `session.answer` | `{id, requestId, decision: "allow"\|"allow_always"\|"deny", answers?: {<question id>: <value> \| [<value>]}}` | `{ok: true}` |
 | `session.stop` | `{id}` | `{ok: true}` |
 | `session.seen` | `{id, seq}` | `{ok: true}`. It marks the session read up to `seq`, and never moves backwards. |
-| `session.create` | `{spaceId, agent, text, model?, effort?, mode?, permission?, attachments?: [Upload]}` | `{id}` |
+| `session.create` | `{spaceId, agent, text, model?, effort?, mode?, permission?, attachments?: [Upload], spoken?: true}` | `{id}` |
 | `agents.list` | `{}` | `{agents: [AgentOptions], defaultAgent: string\|null, midTurn: "queue"\|"steer", attachments: Limits, lastModels?: {[agent]: string\|null}, teammatePermission?}` |
 | `session.changes` | `{id, checkpointId}` | `{checkpointId, files: [{path, oldPath, status, additions, deletions}], totalFiles}` |
 | `session.diff` | `{id, checkpointId, path, from?: int = 0}` | `{path, oldPath, status, binary, additions, deletions, lines: [string], from, next: int\|null, total, truncated, truncatedReason}` |
@@ -725,6 +725,13 @@ the agent does not offer is `INVALID_PARAMS`, and nothing changes.
 - **A level** must be one the model takes, the model given with it where one is.
 - **`model: null`**, the agent's default, is refused for a session that was given a model: the Mac
   cannot put a session back on its default.
+
+**Words said aloud.** A phone's voice mode hears the person on the phone itself and sends the
+words, never the sound: `session.send` and `session.create` carry `spoken: true`, and the Mac hands
+them on as its own voice mode does (`sessions.send`'s `spoken`), so the agent is told the words were
+transcribed and that its reply may be read aloud. The `user` row then carries `spoken: true`, on a
+phone as on the Mac, so a misheard word reads as one. The phone reads replies aloud itself; nothing
+of either voice crosses the relay. A Mac from before it drops the field and takes the words as typed.
 
 **Files go with a message.** `session.send` and `session.create` take `attachments`, each an `Upload`:
 

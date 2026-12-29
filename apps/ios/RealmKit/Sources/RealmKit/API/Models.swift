@@ -564,12 +564,15 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
     /// A notice that is a turn the session's goal started itself; its `noticeDetail` is the prompt
     /// Realm sent. Nil on every other row, and from a Mac before goals reached the phone.
     public let goalTurn: GoalTurn?
+    /// A user row said aloud in voice mode and transcribed, on the Mac or on this phone: a misheard word
+    /// is not a typo. False on every other row, and from a Mac before voice reached the phone.
+    public let spoken: Bool
 
     public var id: String { key }
 
     public init(key: String, seq: Int, content: Content, checkpointId: String? = nil, madeFiles: [MadeFile]? = nil,
                 sentFiles: [SentFile]? = nil, sentTabs: [TabCard]? = nil, move: MoveMark? = nil, noticeDetail: String? = nil,
-                teammateCall: TeammateCall? = nil, fromTeammate: String? = nil, goalTurn: GoalTurn? = nil) {
+                teammateCall: TeammateCall? = nil, fromTeammate: String? = nil, goalTurn: GoalTurn? = nil, spoken: Bool = false) {
         self.key = key
         self.seq = seq
         self.content = content
@@ -582,10 +585,11 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         self.teammateCall = teammateCall
         self.fromTeammate = fromTeammate
         self.goalTurn = goalTurn
+        self.spoken = spoken
     }
 
     private enum CodingKeys: String, CodingKey {
-        case key, seq, kind, type, goal
+        case key, seq, kind, type, goal, spoken
         case text, streaming, name, summary, state, detail
         case requestId, tool, title, command, questions, steps, hint
         case asker, message, answers, plan, checkpointId, files, move
@@ -617,6 +621,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         teammateCall = try? c.decodeIfPresent(TeammateCall.self, forKey: .teammateCall)
         fromTeammate = try? c.decodeIfPresent(String.self, forKey: .fromTeammate)
         goalTurn = kind == "notice" ? try? c.decodeIfPresent(GoalTurn.self, forKey: .goal) : nil
+        spoken = kind == "user" && (try? c.decodeIfPresent(Bool.self, forKey: .spoken)) == true
     }
 
     private static func decodeContent(kind: String, _ c: KeyedDecodingContainer<CodingKeys>) throws -> Content {
@@ -718,6 +723,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(teammateCall, forKey: .teammateCall)
         try c.encodeIfPresent(fromTeammate, forKey: .fromTeammate)
         try c.encodeIfPresent(goalTurn, forKey: .goal)
+        if spoken { try c.encode(true, forKey: .spoken) }
     }
 }
 

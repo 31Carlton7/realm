@@ -311,6 +311,8 @@ export const RowSchema = z.discriminatedUnion("kind", [
     /** Another teammate wrote it, with `team_message`: its words stand under that teammate, not in the
      *  person's bubble. */
     teammateId: Id.optional(),
+    /** Said aloud and transcribed, in voice mode on the Mac or on a phone: a misheard word is not a typo. */
+    spoken: z.literal(true).optional(),
   }),
   z.object({ ...rowBase, kind: z.literal("assistant"), text: z.string(), streaming: z.boolean() }),
   z.object({ ...rowBase, kind: z.literal("thinking"), text: z.string() }),
@@ -1183,6 +1185,8 @@ export const MobileCalls = {
       tabs: z.array(TabRefSchema).max(8).optional(),
       /** A video that went ahead of the message (`session.uploadFinish`), by its upload's id. */
       uploads: z.array(UploadId).max(1).optional(),
+      /** The words were said aloud on the phone and transcribed there, as the desktop's voice mode sends them. */
+      spoken: z.literal(true).optional(),
     }),
     result: Ok,
   },
@@ -1265,6 +1269,8 @@ export const MobileCalls = {
     params: z.object({
       spaceId: Id, agent: z.string().min(1), text: z.string().max(100_000), ...sessionChoices,
       attachments: z.array(AttachmentUploadSchema).max(SEND_LIMITS.maxCount).default([]),
+      /** The first message was said aloud, as `session.send`'s. */
+      spoken: z.literal(true).optional(),
     }),
     result: z.object({ id: Id }),
   },
