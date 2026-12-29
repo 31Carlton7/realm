@@ -16,6 +16,14 @@ final class DeviceHearing: Hearing {
     /// Bumped on every begin and stop. A begin still waiting (on the first-use model download, say) when
     /// Stop comes must not start the microphone after it.
     private var turn = 0
+    private let findLocale: () async -> Locale?
+
+    /// `findLocale` stands in for the look for SpeechAnalyzer's language, for a test that holds begin there.
+    init(findLocale: @escaping () async -> Locale? = { await DeviceHearing.analyzerLocale() }) {
+        self.findLocale = findLocale
+    }
+
+    var micIsOn: Bool { engine.isRunning }
 
     func access() async -> VoiceAccess {
         guard await AVAudioApplication.requestRecordPermission() else { return .microphoneRefused }
@@ -33,7 +41,7 @@ final class DeviceHearing: Hearing {
         try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
         try session.setActive(true)
         watchInterruptions(ended)
-        let locale = await Self.analyzerLocale()
+        let locale = await findLocale()
         try still(mine)
         if let locale {
             try await beginAnalyzer(locale, heard: heard, ended: ended, turn: mine)
@@ -156,7 +164,7 @@ final class DeviceHearing: Hearing {
 
     /// The phone's language where SpeechAnalyzer has a model for it, else US English as the desktop
     /// falls back to; nil where it has neither.
-    nonisolated private static func analyzerLocale() async -> Locale? {
+    nonisolated static func analyzerLocale() async -> Locale? {
         let supported = await SpeechTranscriber.supportedLocales.map { $0.identifier(.bcp47) }
         return [Locale.current, Locale(identifier: "en-US")].first { supported.contains($0.identifier(.bcp47)) }
     }

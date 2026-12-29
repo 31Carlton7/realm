@@ -43,6 +43,26 @@ final class FakeSaying: Saying {
 }
 
 @MainActor
+struct DeviceHearingTests {
+    /// Stop while begin still waits (on the first-use model download, say) leaves the mic off.
+    @Test func stopWhileStartingKeepsTheMicOff() async throws {
+        let (held, release) = AsyncStream<Void>.makeStream()
+        let (waiting, entered) = AsyncStream<Void>.makeStream()
+        let hearing = DeviceHearing(findLocale: {
+            entered.yield()
+            for await _ in held { break }
+            return nil
+        })
+        let begin = Task { try await hearing.begin(heard: { _ in }, ended: { _ in }) }
+        for await _ in waiting { break }
+        hearing.stop()
+        release.yield()
+        await #expect(throws: CancellationError.self) { try await begin.value }
+        #expect(!hearing.micIsOn)
+    }
+}
+
+@MainActor
 struct ListeningTests {
     @Test func startsListeningAndShowsTheWordsAsTheyAreHeard() async {
         let hearing = FakeHearing()
