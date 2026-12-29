@@ -1138,10 +1138,18 @@ async function clickPage(selector, what) {
     const r = await ev(`(() => { const el = ${selector}; if (!el) return null; el.scrollIntoView({ block: "nearest" }); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
     const same = r && prev && js(r) === js(prev); prev = r; return same ? r : null;
   }, 8000, what);
+  // What a missed press leaves to read: what lay under the pointer, whether the element was still the same
+  // node after the release, and which button a click reached.
+  await ev(`(() => { const el = ${selector}; const at = document.elementFromPoint(${p.x}, ${p.y});
+    window.__press = { el, under: at?.closest("button")?.getAttribute("aria-label") ?? at?.tagName ?? null, clicked: [] };
+    document.addEventListener("click", (e) => window.__press?.clicked.push(e.target?.closest?.("button")?.getAttribute("aria-label") ?? e.target?.tagName ?? null), { capture: true, once: true }); })()`);
   await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
   await input("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", buttons: 1, clickCount: 1 });
   await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", buttons: 0, clickCount: 1 });
+  lastPress = { what, at: p, ...(await ev(`(() => { const r = window.__press; const el = ${selector}; return r ? { under: r.under, clicked: r.clicked, sameNode: el === r.el, connected: !!r.el?.isConnected } : null; })()`).catch((e) => ({ error: String(e) }))) };
 }
+/** The last press `clickPage` made, for a row about what it did not open. */
+let lastPress = null;
 /** Drags the inline budget's Stay slider with the mouse; when that leaves it where it was, clicks it and
  *  presses arrow keys, as the views part does. Gives the value, and which way moved it (or that none did). */
 async function moveStay(first) {
@@ -1359,7 +1367,7 @@ async function tabHostile() {
     return { tab: !!t, tabState: t?.dataset.state ?? null, tabFrame: !!t?.querySelector("iframe"), tabLeft: t?.querySelector(".agent-view-left span")?.textContent ?? null, tabLoading: t?.querySelector(".app-view-loading")?.textContent ?? null,
       reply: !!r, replyWhere: r?.querySelector(".app-view-where")?.textContent ?? null, panes: document.querySelectorAll(".app-view-pane").length, width: innerWidth }; })()`);
   await until(async () => { const v = await inTab(); return v.tabFrame && v.replyWhere === "Showing in a tab"; }, 15_000, "the probe in its tab").catch(async (e) => {
-    row("hostile view IN THE TAB: what the window held when the probe was not in its tab", false, await inTab().catch((x) => String(x)));
+    row("hostile view IN THE TAB: what the window held when the probe was not in its tab", false, { held: await inTab().catch((x) => String(x)), press: lastPress, turn: await ev(`${STORE}.getState().sessions[${js(sessionId)}]?.status ?? null`).catch(() => null) });
     throw e;
   });
   const from = hits.http.length;
