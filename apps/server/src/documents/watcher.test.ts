@@ -145,6 +145,17 @@ describe("DocumentWatcher", () => {
   it("does not throw when asked to watch inside a directory that does not exist", async () => {
     await expect(w.watch(join(dir, "gone", "a.md"))).resolves.toBeUndefined();
   });
+
+  it("keeps watching a file when its neighbour is closed while both are still being opened", async () => {
+    await writeFile(p("a.md"), "a");
+    await writeFile(p("b.md"), "v1");
+    const opening = [w.watch(p("a.md")), w.watch(p("b.md"))];
+    w.unwatch(p("a.md"));
+    await Promise.all(opening);
+    await writeFile(p("b.md"), "v2");
+    await settled(1);
+    expect(events).toEqual([{ path: p("b.md"), hash: hashText("v2") }]);
+  });
 });
 
 /**

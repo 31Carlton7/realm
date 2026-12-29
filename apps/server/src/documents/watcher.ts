@@ -73,9 +73,9 @@ export class DocumentWatcher {
       w.on("change", (_e, name) => { if (name) this.onDirEvent(dir, name.toString()); });
       this.rescanSoon();
     }
+    entry.files.add(abs);
     // Stat before the content is read, so a write between the two still shows as a changed stat.
     if (!this.stats.has(abs)) this.stats.set(abs, await statOf(abs));
-    entry.files.add(abs);
     // A file this cannot read — an image past the editor's ceiling — is watched with nothing known
     // about it rather than refused: opening it is only looking at it, and `settle` already says
     // nothing about a file it cannot read.
