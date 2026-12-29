@@ -79,7 +79,7 @@ const PANEL = (which) => which === "teammate"
 const rectOf = (expr) => page.eval(`(() => { const e = ${expr}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
 /** Panes switched away from stay mounted and hidden, so only what is drawn counts. */
 const inPanel = (which, sel) => `[...(${PANEL(which)}?.querySelectorAll(${JSON.stringify(sel)}) ?? [])].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
-const CHIP = inPanel("session", '.composer button[aria-label="Model"]');
+const CHIP = inPanel("session", '.composer-dock button[aria-label="Model"]');
 
 const KEYS = { End: 35, ArrowLeft: 37, Escape: 27 };
 async function press(key) {
