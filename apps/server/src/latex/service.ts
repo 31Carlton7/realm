@@ -1,12 +1,13 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, isAbsolute, relative, sep } from "node:path";
-import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexMainFile, type LatexMainFileParams, type LatexPdfPlace, type LatexSourcePlace, type LatexSyncToPdfParams, type LatexSyncToSourceParams } from "@realm/contracts";
+import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexMainFile, type LatexMainFileParams, type LatexPaperFiles, type LatexPaperFilesParams, type LatexPdfPlace, type LatexSourcePlace, type LatexSyncToPdfParams, type LatexSyncToSourceParams } from "@realm/contracts";
 import { relInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
 import { LatexCompiler, resolveProject, type LatexCompilerDeps } from "./compile";
 import { TectonicEngine, type TectonicEngineDeps } from "./engine";
 import { MainFileSearch, TexSources } from "./main-file";
+import { paperFiles, TexFactsCache } from "./paper-files";
 import { SyncTexCache, type SyncTex } from "./synctex";
 
 /** The `latex.*` methods: the engine's install and the compiles on it. */
@@ -19,6 +20,7 @@ export class LatexService {
   private readonly confined: () => boolean;
   private readonly sources = new TexSources();
   private readonly synctex = new SyncTexCache();
+  private readonly facts = new TexFactsCache();
 
   constructor(d: {
     home: string;
@@ -136,6 +138,14 @@ export class LatexService {
     const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
     if (!roots.some((root) => relInRoot(root, file) !== null)) return null;
     return new MainFileSearch(roots, this.sources).find(file);
+  }
+
+  /** The paper's files and outline as on disk, for the column beside the source. Same checks as a
+   *  compile: the paper's folder must be in the space's folders, and its main file in that folder. */
+  paperFiles(p: LatexPaperFilesParams): LatexPaperFiles {
+    const { main } = this.paper(p);
+    const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
+    return paperFiles(roots, main, this.facts);
   }
 
   stop(): void {

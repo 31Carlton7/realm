@@ -53,6 +53,7 @@ export * from "./agent-marks";
 export * from "./computer-use";
 export * from "./laya";
 export * from "./latex";
+export * from "./latex-outline";
 export * from "./canvas";
 export * from "./notebooks";
 export * from "./resources";
