@@ -83,7 +83,9 @@ const SHOWS_ELSEWHERE = "it shows what is outside this space";
  *   - `team_board` — the space's work by owner and state, as Realm reads it from GitHub with this Mac's own `gh`;
  *   - `memory_index`, `memory_read`, `memory_search` — the memory repo, which refuses a secret's shape
  *     on every write;
- *   - `goal_status` — the session's goal, turns and budget.
+ *   - `goal_status` — the session's goal, turns and budget;
+ *   - `board_state`, `board_read` — the space's boards, their cards and comments, and which cards the
+ *     user has selected, as the board on screen shows them.
  *
  * NEVER class `read` (without `asksFirst`) a tool that changes state, sends something, moves the
  * user's screen or reveals a secret value: such a name runs with no prompt from either engine. Classed
@@ -119,6 +121,8 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-memory__memory_read": read,
   "realm-memory__memory_search": read,
   "realm-goal__goal_status": read,
+  "realm-canvas__board_state": read,
+  "realm-canvas__board_read": read,
 
   "realm-browser__browser_open": reversible,
   "realm-browser__browser_navigate": reversible,
@@ -224,6 +228,14 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-memory__memory_save": internal,
   "realm-memory__memory_remove": internal,
   "realm-memory__memory_write_file": internal,
+
+  // Each writes the board's files in the space's folder through its one writer. `card_remove` is a
+  // delete classed as `memory_remove` and `schedule_delete` are: the card's file goes to the board's
+  // bin, from where the user brings it back.
+  "realm-canvas__card_add": internal,
+  "realm-canvas__card_update": internal,
+  "realm-canvas__card_remove": internal,
+  "realm-canvas__comment_reply": internal,
 };
 
 /* ─────────────────────────────── names and verbs ─────────────────────────────── */
