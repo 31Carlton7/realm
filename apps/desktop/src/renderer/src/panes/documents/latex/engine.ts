@@ -96,18 +96,31 @@ export async function cancelLatexInstall(): Promise<void> {
 }
 
 /** One compile runs per project, and a newer one asked for by another pane or an agent stops this one:
- *  the answer is then the newer one's. */
-export async function compileLatex(p: LatexCompileParams): Promise<LatexCompileResult> {
+ *  the answer is then the newer one's. The server publishes every compile that finishes, but an answer
+ *  sent while the connection was down is lost, so a reconnect asks again. `signal` ends the wait when
+ *  the pane no longer wants the answer, and the promise then never settles. */
+export async function compileLatex(p: LatexCompileParams, signal?: AbortSignal): Promise<LatexCompileResult> {
   const c = client;
   if (!c) throw new Error("Realm's server cannot make PDFs.");
   const result = await c.compile(p);
   if (result.state !== "superseded") return result;
-  return new Promise((resolve) => {
-    const off = c.onCompiled((newer) => {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      offCompiled();
+      offReconnected();
+      signal?.removeEventListener("abort", stop);
+    };
+    const offCompiled = c.onCompiled((newer) => {
       if (newer.project !== result.project || newer.main !== result.main) return;
-      off();
+      stop();
       resolve(newer);
     });
+    const offReconnected = c.onReconnected(() => {
+      stop();
+      compileLatex(p, signal).then(resolve, reject);
+    });
+    if (signal?.aborted) stop();
+    else signal?.addEventListener("abort", stop);
   });
 }
 

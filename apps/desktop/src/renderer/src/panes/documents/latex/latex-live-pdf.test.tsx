@@ -53,6 +53,7 @@ function fakeLatex() {
     asked.push({ params, answer: (r) => act(async () => { resolve(r(params)); }) });
   }));
   const compiled = new Set<(r: LatexCompileResult) => void>();
+  const reconnected = new Set<() => void>();
   const client: LatexClient = {
     status: async () => status("ready"),
     install: async () => status("installing"),
@@ -60,11 +61,12 @@ function fakeLatex() {
     compile,
     onChanged: () => () => {},
     onCompiled: (fn) => { compiled.add(fn); return () => { compiled.delete(fn); }; },
-    onReconnected: () => () => {},
+    onReconnected: (fn) => { reconnected.add(fn); return () => { reconnected.delete(fn); }; },
   };
   setLatexClient(client);
   const finish = (r: LatexCompileResult) => act(async () => { for (const fn of [...compiled]) fn(r); });
-  return { compile, asked, finish };
+  const reconnect = () => act(async () => { for (const fn of [...reconnected]) fn(); });
+  return { compile, asked, finish, reconnect, compiled, reconnected };
 }
 
 let paneWidth = 1100;
@@ -86,8 +88,8 @@ function renderPane() {
   });
   const store = createAppStore(api);
   store.setState({ environments: { [ENV]: { id: ENV, spaceId: "s1", path: ROOT, branch: null, kind: "folder", portBlockStart: 41000, createdAt: 0, updatedAt: 0 } as never } });
-  render(<StoreContext.Provider value={store}><DocumentsPane item={paneItem} visible /></StoreContext.Provider>);
-  return { api };
+  const { unmount } = render(<StoreContext.Provider value={store}><DocumentsPane item={paneItem} visible /></StoreContext.Provider>);
+  return { api, unmount };
 }
 
 async function source(): Promise<EditorView> {
@@ -183,6 +185,32 @@ describe("the live PDF", () => {
     await latex.finish(ok(params));
     expect(await screen.findByTestId("pdf")).toBeInTheDocument();
     expect(latex.asked).toHaveLength(1);
+  });
+
+  it("stops waiting for the newer compile once the pane is gone", async () => {
+    const latex = fakeLatex();
+    const { unmount } = renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    // The engine's own reconnect listener is there from the start: count only what the wait adds.
+    const before = latex.reconnected.size;
+    await latex.asked[0]!.answer((p) => ({ ...ok(p), state: "superseded", pdfPath: null }));
+    expect(latex.compiled.size).toBe(1);
+    unmount();
+    expect(latex.compiled.size).toBe(0);
+    expect(latex.reconnected.size).toBe(before);
+  });
+
+  it("asks again when the connection comes back while it waits for a newer compile", async () => {
+    const latex = fakeLatex();
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer((p) => ({ ...ok(p), state: "superseded", pdfPath: null }));
+    // The server restarted: the newer compile's answer went out while the window was not listening.
+    await latex.reconnect();
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    expect(latex.compiled.size).toBe(0);
+    await latex.asked[1]!.answer(ok);
+    expect(await screen.findByTestId("pdf")).toBeInTheDocument();
   });
 
   it("compiles once when the PDF is opened with typing not yet saved", async () => {

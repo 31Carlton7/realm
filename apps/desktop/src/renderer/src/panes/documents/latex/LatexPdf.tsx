@@ -84,13 +84,14 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
       return;
     }
     let live = true;
+    const gone = new AbortController();
     if (unmadeRef.current && sourceSide.current?.contains(document.activeElement)) setMending(true);
     setShown((prev) => prev.state === "making" ? prev : { state: "making", pdf: prev.pdf });
     void (async () => {
       const saved = await saveRef.current().catch(() => null);
       // The write made a new version, which comes back here as its own compile.
       if (!live || (saved !== null && saved !== version)) return;
-      const result = await compileLatex({ spaceId, project, main }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
+      const result = await compileLatex({ spaceId, project, main }, gone.signal).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
       // A newer version of the file is on its way: this result is older than the newest edit.
       if (!live) return;
       const path = !(result instanceof Error) && result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
@@ -102,7 +103,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
       made.current = { key, shown: next };
       setShown(next);
     })();
-    return () => { live = false; };
+    return () => { live = false; gone.abort(); };
   }, [ready, pdfWanted, spaceId, project, main, version, attempt]);
 
   /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
