@@ -398,7 +398,7 @@ try {
   await browser.eval("window.__beforeUndo = true");
   await page.eval(`document.querySelector('button[aria-label="Undo design edit"]').click()`);
   await until(() => browser.eval('!window.__beforeUndo && document.readyState === "complete" && getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 15_000, "restored original radius");
-  await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
+  await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the undo's reload");
   // Any other site: the edits still show live, but the foot says they can't be saved there, with Copy changes.
   step("another site");
   const remote = `http://${remoteHost}:${server.address().port}/`;
@@ -412,6 +412,9 @@ try {
     await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
     await sleep(350);
     await clickAt(await pickTrial());
+    // The pane remembers its tab, and Versions left it on Changes.
+    await until(() => page.eval(`!!document.querySelector('.dm-tabs-seg')`), 10_000, "the column's head");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
     await until(() => page.eval(`!!document.querySelector('.dm-insp [aria-label="Corner radius"]')`), 10_000, "inspector");
     await setField("Corner radius", "Full");
     await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px"'), 5_000, "live edit on the remote page");
