@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus, LatexMainFile, LatexMainFileParams } from "@realm/contracts";
+import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus, LatexMainFile, LatexMainFileParams, LatexPdfPlace, LatexSourcePlace, LatexSyncToPdfParams, LatexSyncToSourceParams } from "@realm/contracts";
 import { rpc } from "../../../rpc/client";
 
 /** The four calls and two events of the server's LaTeX engine (`latex.*`). */
@@ -9,6 +9,8 @@ export interface LatexClient {
   cancelInstall(): Promise<LatexEngineStatus>;
   compile(p: LatexCompileParams): Promise<LatexCompileResult>;
   mainFile(p: LatexMainFileParams): Promise<LatexMainFile | null>;
+  syncToPdf(p: LatexSyncToPdfParams): Promise<LatexPdfPlace | null>;
+  syncToSource(p: LatexSyncToSourceParams): Promise<LatexSourcePlace | null>;
   onChanged(fn: (status: LatexEngineStatus) => void): () => void;
   /** Every compile that finished, whoever asked for it. */
   onCompiled(fn: (result: LatexCompileResult) => void): () => void;
@@ -24,6 +26,8 @@ function liveClient(): LatexClient {
     cancelInstall: () => c.call("latex.cancelInstall", {}),
     compile: (p) => c.call("latex.compile", p),
     mainFile: (p) => c.call("latex.mainFile", p),
+    syncToPdf: (p) => c.call("latex.syncToPdf", p),
+    syncToSource: (p) => c.call("latex.syncToSource", p),
     onChanged: (fn) => c.on("latex.changed", fn),
     onCompiled: (fn) => c.on("latex.compiled", fn),
     onReconnected: (fn) => c.onStatusChange((state) => { if (state === "connected") fn(); }),
@@ -133,6 +137,17 @@ export async function findLatexMain(p: LatexMainFileParams): Promise<LatexMainFi
 }
 
 /** Each time the connection to the server comes back. */
+/** Where a source line is in the paper's last good PDF. Null for no place, a server that could not be
+ *  asked, or one too old to know the call: a jump never fails louder than doing nothing. */
+export async function latexToPdf(p: LatexSyncToPdfParams): Promise<LatexPdfPlace | null> {
+  return client ? client.syncToPdf(p).catch(() => null) : null;
+}
+
+/** The source line under a point of the paper's last good PDF, or null as `latexToPdf` is. */
+export async function latexToSource(p: LatexSyncToSourceParams): Promise<LatexSourcePlace | null> {
+  return client ? client.syncToSource(p).catch(() => null) : null;
+}
+
 export function onLatexReconnected(fn: () => void): () => void {
   return client ? client.onReconnected(fn) : () => {};
 }

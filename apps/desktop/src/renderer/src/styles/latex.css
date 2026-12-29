@@ -67,3 +67,13 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-log-body { letter-spacing: normal; }
 .latex-log-error { color: var(--red); }
 .latex-log-at { display: inline-block; min-width: 100%; background: var(--fill-2); color: var(--ink); }
+
+/* Jumps between the source and the PDF (LatexPdf.tsx). The line a double-click in the PDF landed on
+   is shown for a moment in the accent's tint; the place ⌘J found is ringed as an agent's area mark
+   is (#1613), just outside the area so it touches no glyph; the spot a double-click asked about is a
+   dot. Each goes when its moment is up (PdfView's SYNC_SHOWN_MS), with no motion of its own. */
+.cm-latex-sync-line { background: var(--accent-tint); }
+.cm-gutterElement.cm-latex-sync { color: var(--accent-ink); }
+.pdf-sync-marks { position: absolute; inset: 0; pointer-events: none; }
+.pdf-sync-ring { position: absolute; box-sizing: content-box; padding: 2px; margin: -4px 0 0 -4px; border: 2px solid var(--accent); border-radius: var(--r-xs); corner-shape: var(--corner-sm); }
+.pdf-sync-spot { position: absolute; box-sizing: border-box; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid var(--accent); border-radius: var(--r-pill); background: var(--accent-tint); }

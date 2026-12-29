@@ -52,6 +52,8 @@ vi.mock("./pdf-source", () => {
           },
           links: async () => [],
           resolve: async () => null,
+          toTexPoint: async (_i: number, fx: number, fy: number) => ({ x: fx * 612, y: fy * 792 }),
+          fromTexBox: async (_i: number, b: { x: number; y: number; w: number; h: number }) => ({ x: b.x / 612, y: b.y / 792, w: b.w / 612, h: b.h / 792 }),
           release: () => {},
           destroy: () => {},
         }),
@@ -61,6 +63,7 @@ vi.mock("./pdf-source", () => {
 });
 
 import { DocumentsPane } from "./DocumentsPane";
+import { PdfView, type PdfJumps } from "./PdfView";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item } from "../../state/store.test-fakes";
 import { PAD_Y, PAGE_GAP } from "./pdf-layout";
@@ -624,5 +627,52 @@ describe("the pane's menu for a PDF", () => {
     act(() => publishShownFile("i1", { path: "/w/notes.md", kind: "doc" }));
     rerender();
     expect(result.current).toEqual([]);
+  });
+});
+
+describe("double-click on a PDF", () => {
+  it("selects a word as it always did in a PDF that is not a LaTeX build, and asks nothing", async () => {
+    renderPdf();
+    await screen.findByRole("region", { name: "PDF l4.pdf" });
+    const page = await waitFor(() => { const p = document.querySelector<HTMLElement>(".pdf-page[data-page='0']"); if (!p) throw new Error("no page"); return p; });
+    // A second press that is not prevented is what lets the browser select the word under it.
+    expect(fireEvent.mouseDown(page, { detail: 2 })).toBe(true);
+    fireEvent.doubleClick(page);
+    expect(document.querySelector(".pdf-sync-spot")).toBeNull();
+  });
+});
+
+describe("a LaTeX build's PDF", () => {
+  function renderBuild(jumps: PdfJumps) {
+    const store = createAppStore(fakeApi({}));
+    const view = (j: PdfJumps) => (
+      <StoreContext.Provider value={store}>
+        <PdfView documentsId="_latex" path="abc/current/main.pdf" version="0" scrollKey="k" head={null} filePath={null} jumps={j} />
+      </StoreContext.Provider>
+    );
+    const r = render(view(jumps));
+    return { rerender: (j: PdfJumps) => r.rerender(view(j)) };
+  }
+  const firstPage = () => waitFor(() => { const p = document.querySelector<HTMLElement>(".pdf-page[data-page='0']"); if (!p) throw new Error("no page"); return p; });
+
+  it("asks for the line under a double-click, in TeX's points, and selects no word", async () => {
+    const onDoubleClick = vi.fn();
+    renderBuild({ onDoubleClick, ring: null });
+    const page = await firstPage();
+    page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 612, height: 792, right: 612, bottom: 792, x: 0, y: 0, toJSON: () => ({}) });
+    expect(fireEvent.mouseDown(page, { detail: 2 })).toBe(false);
+    fireEvent.doubleClick(page, { clientX: 306, clientY: 396 });
+    await waitFor(() => expect(onDoubleClick).toHaveBeenCalledWith({ page: 0, x: 306, y: 396 }));
+    expect(document.querySelector(".pdf-sync-spot")).not.toBeNull();
+  });
+
+  it("rings the place it is sent to on its page, and a new jump rings again", async () => {
+    const r = renderBuild({ onDoubleClick: () => {}, ring: null });
+    await firstPage();
+    r.rerender({ onDoubleClick: () => {}, ring: { page: 2, box: { x: 61.2, y: 396, w: 306, h: 7.92 }, seq: 1 } });
+    const ring = await waitFor(() => { const el = document.querySelector<HTMLElement>(".pdf-page[data-page='2'] .pdf-sync-ring"); if (!el) throw new Error("no ring"); return el; });
+    expect(ring.style.left).toBe("10%");
+    expect(ring.style.top).toBe("50%");
+    expect(ring.style.width).toBe("50%");
   });
 });
