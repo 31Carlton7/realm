@@ -41,7 +41,6 @@ export class LatexService {
     this.compiler = new LatexCompiler({
       home: d.home, userHome: d.userHome, platform, confined,
       binary: () => this.engine.binary(),
-      cacheDir: () => this.engine.cacheDir(),
       installed: () => this.engine.installed(),
       ...d.compiler,
     });

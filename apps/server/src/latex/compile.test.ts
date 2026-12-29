@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -29,7 +29,14 @@ beforeEach(() => {
   writeFileSync(join(project, "main.tex"), "\\documentclass{article}\n");
   writeFileSync(join(project, "sections", "model.tex"), "x\n");
   mkdirSync(join(home, "latex", "tectonic-0.17.0"), { recursive: true });
+  // A seed already filled, so only the tests about the seed see its compile.
+  mkdirSync(join(seedDir(), "cache", "formats"), { recursive: true });
+  writeFileSync(join(seedDir(), "cache", "formats", "latex.fmt"), "seed format");
+  writeFileSync(join(seedDir(), "ready"), "");
 });
+
+const seedDir = () => join(home, "latex", "seed");
+const caches = () => join(home, "latex", "caches");
 
 function harness(o: { platform?: string; confined?: boolean; installed?: boolean; pid?: (n: number) => number | undefined } = {}) {
   const spawned: Spawned[] = [];
@@ -46,7 +53,6 @@ function harness(o: { platform?: string; confined?: boolean; installed?: boolean
   const compiler = new LatexCompiler({
     home, userHome: join(root, "someone"), platform: o.platform ?? "linux",
     binary: () => join(home, "latex", "tectonic-0.17.0", "tectonic"),
-    cacheDir: () => join(home, "latex", "cache"),
     installed: () => o.installed ?? true,
     confined: () => o.confined ?? false,
     spawn,
@@ -87,7 +93,7 @@ describe("LatexCompiler", () => {
     expect(s.args.filter((a) => a.startsWith("-Z") || a === "--shell-escape")).toEqual([]);
     expect(s.cwd).toBe(project);
     expect(s.detached).toBe(true);
-    expect(s.env).toEqual({ PATH: "/usr/bin:/bin", TECTONIC_CACHE_DIR: join(home, "latex", "cache"), TMPDIR: s.out, HOME: s.out });
+    expect(s.env).toEqual({ PATH: "/usr/bin:/bin", TECTONIC_CACHE_DIR: join(caches(), readdirSync(caches())[0]!), TMPDIR: s.out, HOME: s.out });
     finish(s, { code: 0, pdf: "PDF-1", log: "fine" });
     const r = await result;
     expect(r).toMatchObject({ state: "ok", errors: [], log: "fine", confined: false, project, main: join(project, "main.tex") });
@@ -257,7 +263,8 @@ describe("LatexCompiler", () => {
     expect(profile).not.toContain(project);
     // Roots are sorted by path, so name them by kind rather than by index.
     const params = s.args.slice(2, at).filter((a) => a !== "-D").map((a) => a.replace(/^REALM_(READ|WRITE)_\d+=/, "$1 ")).sort();
-    const cache = join(home, "latex", "cache");
+    const cache = s.env.TECTONIC_CACHE_DIR!;
+    expect(cache.startsWith(caches())).toBe(true);
     expect(params).toEqual([
       `READ ${cache}`, `READ ${s.out}`, `READ ${join(home, "latex", "tectonic-0.17.0")}`, `READ ${project}`,
       `WRITE ${cache}`, `WRITE ${s.out}`,
@@ -283,6 +290,87 @@ describe("LatexCompiler", () => {
     finish(h.spawned[0]!, { code: 0, pdf: "A" });
     finish(h.spawned[1]!, { code: 0, pdf: "B" });
     expect([(await a).state, (await b).state]).toEqual(["ok", "ok"]);
+  });
+});
+
+describe("package caches", () => {
+  /* A compile can write its cache (Tectonic stores what it fetches there, and \openout reaches it), so
+     a shared one would let one document plant a file another then reads. */
+  it("gives each project its own cache, copied from the seed, and lets a compile write that one alone", async () => {
+    const other = join(root, "other");
+    cpSync(project, other, { recursive: true });
+    const h = harness({ platform: "darwin", confined: true });
+    const a = h.compiler.compile({ project, main: "main.tex" });
+    const b = h.compiler.compile({ project: other, main: "main.tex" });
+    const [sa, sb] = [await h.spawnedCount(1), await h.spawnedCount(2)];
+    const [ca, cb] = [sa.env.TECTONIC_CACHE_DIR!, sb.env.TECTONIC_CACHE_DIR!];
+    expect(ca).not.toBe(cb);
+    for (const c of [ca, cb]) expect(readFileSync(join(c, "formats", "latex.fmt"), "utf8")).toBe("seed format");
+    // What one project's compile writes into its cache, the other never sees.
+    writeFileSync(join(ca, "formats", "latex.fmt"), "planted");
+    expect(readFileSync(join(cb, "formats", "latex.fmt"), "utf8")).toBe("seed format");
+    expect(readFileSync(join(seedDir(), "cache", "formats", "latex.fmt"), "utf8")).toBe("seed format");
+    const writable = (s: Spawned) => s.args.filter((x) => x.startsWith("REALM_WRITE_")).map((x) => x.replace(/^REALM_WRITE_\d+=/, "")).sort();
+    expect(writable(sa)).toEqual([ca, sa.out].sort());
+    expect(writable(sb)).toEqual([cb, sb.out].sort());
+    const readable = sa.args.filter((x) => x.startsWith("REALM_READ_")).join(" ");
+    expect(readable).not.toContain(cb);
+    expect(readable).not.toContain(seedDir());
+    finish(sa, { code: 0, pdf: "A" });
+    finish(sb, { code: 0, pdf: "B" });
+    await Promise.all([a, b]);
+  });
+
+  it("keeps a project's cache from one compile to the next", async () => {
+    const h = harness();
+    const first = h.compiler.compile({ project, main: "main.tex" });
+    const s1 = await h.spawnedCount(1);
+    writeFileSync(join(s1.env.TECTONIC_CACHE_DIR!, "fetched.sty"), "pkg");
+    finish(s1, { code: 0, pdf: "1" });
+    await first;
+    const second = h.compiler.compile({ project, main: "main.tex" });
+    const s2 = await h.spawnedCount(2);
+    expect(s2.env.TECTONIC_CACHE_DIR).toBe(s1.env.TECTONIC_CACHE_DIR);
+    expect(readFileSync(join(s2.env.TECTONIC_CACHE_DIR!, "fetched.sty"), "utf8")).toBe("pkg");
+    finish(s2, { code: 0, pdf: "2" });
+    await second;
+  });
+
+  it("fills the seed once by compiling Realm's own sample, then copies it for each project", async () => {
+    rmSync(seedDir(), { recursive: true, force: true });
+    const h = harness();
+    const a = h.compiler.compile({ project, main: "main.tex" });
+    const seed = await h.spawnedCount(1);
+    expect(seed.cwd).toBe(join(seedDir(), "src"));
+    expect(seed.env.TECTONIC_CACHE_DIR).toBe(join(seedDir(), "cache"));
+    expect(readFileSync(join(seedDir(), "src", "main.tex"), "utf8")).toContain("\\documentclass{article}");
+    writeFileSync(join(seedDir(), "cache", "bundle.idx"), "index");
+    seed.child.exit(0);
+    const s = await h.spawnedCount(2);
+    expect(s.cwd).toBe(project);
+    expect(readFileSync(join(s.env.TECTONIC_CACHE_DIR!, "bundle.idx"), "utf8")).toBe("index");
+    expect(existsSync(join(seedDir(), "ready"))).toBe(true);
+    finish(s, { code: 0, pdf: "A" });
+    await a;
+  });
+
+  it("starts a project from an empty cache when the seed's compile fails, and tries the seed again next time", async () => {
+    rmSync(seedDir(), { recursive: true, force: true });
+    const other = join(root, "other");
+    cpSync(project, other, { recursive: true });
+    const h = harness();
+    const a = h.compiler.compile({ project, main: "main.tex" });
+    (await h.spawnedCount(1)).child.exit(1);
+    const s = await h.spawnedCount(2);
+    expect(s.cwd).toBe(project);
+    expect(readdirSync(s.env.TECTONIC_CACHE_DIR!)).toEqual([]);
+    finish(s, { code: 0, pdf: "A" });
+    await a;
+    const b = h.compiler.compile({ project: other, main: "main.tex" });
+    expect((await h.spawnedCount(3)).cwd).toBe(join(seedDir(), "src"));
+    h.spawned[2]!.child.exit(0);
+    finish(await h.spawnedCount(4), { code: 0, pdf: "B" });
+    await b;
   });
 });
 
