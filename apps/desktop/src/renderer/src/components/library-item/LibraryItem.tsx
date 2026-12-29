@@ -3,7 +3,7 @@ import { Icon, teammateFill } from "@realm/ui";
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { FileMark } from "../file-icon";
 import { fileDragProps, quickLookOnSpace } from "../file-actions";
-import { fileMenuItems, isMenuKey, removeOnDelete } from "../file-menu";
+import { fileMenuItems, isMenuKey, removeFromLibraryItem, removeOnDelete } from "../file-menu";
 import { useSeen } from "../FileCard";
 import { Menu } from "../Menu";
 import { SpaceTile } from "../SpaceIcon";
@@ -18,6 +18,7 @@ export const LIBRARY_KINDS: Record<LibraryFileKind, { label: string; singular: s
   guide: { label: "Study guides", singular: "Study guide", icon: "libraryGuide" },
   web: { label: "Web pages", singular: "Web page", icon: "libraryHtml" },
   folder: { label: "Folders", singular: "Folder", icon: "folder" },
+  view: { label: "Views", singular: "View", icon: "app-view" },
   other: { label: "Other files", singular: "File", icon: "libraryDocument" },
 };
 
@@ -38,9 +39,10 @@ const MAKER_AGENTS = { claude: "var(--library-claude)", codex: "var(--library-co
 
 function Maker({ entry, teammate }: { entry: LibraryBrowseEntry; teammate?: Teammate }) {
   const agent = entry.agentKind && Object.hasOwn(AGENT_META, entry.agentKind) ? AGENT_META[entry.agentKind as AgentKind] : null;
+  const made = entry.kind === "output" || entry.kind === "view";
   const maker = entry.kind === "output" ? teammate : undefined;
-  const name = entry.kind !== "output" ? "You" : maker?.name ?? agent?.label ?? "Agent";
-  const color = entry.kind !== "output" ? undefined : maker
+  const name = !made ? "You" : maker?.name ?? agent?.label ?? "Agent";
+  const color = !made ? undefined : maker
     ? MAKER_COLORS[maker.icon.color] ?? teammateFill(maker.icon.color)
     : entry.agentKind === "claude" || entry.agentKind === "codex" ? MAKER_AGENTS[entry.agentKind] : undefined;
   return (
@@ -129,6 +131,8 @@ function WebPreview({ entry, seen }: { entry: LibraryBrowseEntry; seen: boolean 
 }
 
 function Preview({ entry, thumb, sheet, duration }: { entry: LibraryBrowseEntry; thumb: string | null; sheet: boolean; duration: string | null }) {
+  // Realm's own drawing: a saved view is never run to make its tile.
+  if (entry.fileKind === "view") return <div className="pv pv-mark"><Icon name="app-view" size={32} /></div>;
   if (thumb || entry.fileKind === "video") return (
     <div className="pv" style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined}>
       {entry.fileKind === "video" && <span className="play"><Icon name="play" size={14} /></span>}
@@ -172,14 +176,15 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   const label = sheet ? "Spreadsheet" : entry.ext === "md" || entry.ext === "markdown" ? "Markdown"
     : entry.fileKind === "image" || entry.fileKind === "other" ? (entry.ext === "jpg" ? "JPEG" : entry.ext.toUpperCase()) || kind.singular : kind.singular;
   const detail = detailLabel(entry);
-  const typeAndDetail = detail ? `${label} · ${detail}` : label;
+  const isView = entry.kind === "view";
+  const typeAndDetail = isView ? `${label} · Made by the agent` : detail ? `${label} · ${detail}` : label;
   const metadata = entry.sessionTitle ? `${typeAndDetail} · from ${entry.sessionTitle}` : typeAndDetail;
   const metadataText = <>{typeAndDetail}{entry.sessionTitle && <> · <span className="from">from {entry.sessionTitle}</span></>}</>;
   const video = entry.details?.detail;
   const duration = video?.kind === "duration"
     ? `${Math.floor(video.seconds / 60)}:${String(video.seconds % 60).padStart(2, "0")}` : null;
   const unread = entry.isNew && <span className="nd" title="New" />;
-  const provenance = entry.kind === "added" ? "Added by you"
+  const provenance = isView ? "Made by the agent" : entry.kind === "added" ? "Added by you"
     : `${entry.kind === "upload" ? "Attached to" : "Made in"} ${entry.sessionTitle || "a session"}`;
   const at = new Date(entry.ts);
   const minutes = Math.max(0, Math.floor((Date.now() - entry.ts) / 60_000));
@@ -192,7 +197,7 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   const maker = <Maker entry={entry} teammate={teammate} />;
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (isMenuKey(event)) { event.preventDefault(); setMenu("more"); return; }
-    if (!removeOnDelete(onRemove ?? null)(event)) quickLookOnSpace(entry.path)(event);
+    if (!removeOnDelete(onRemove ?? null)(event) && !isView) quickLookOnSpace(entry.path)(event);
   };
   const moreButton = (
     <button ref={more} type="button" className={grid ? "glass-more" : "library-row-more"} aria-label={`More for ${entry.name}`}
@@ -202,7 +207,7 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   );
 
   // The name holds still and the state is `aria-pressed`: added, it reads "…, pressed".
-  const attachButton = onAttach && (
+  const attachButton = onAttach && !isView && (
     <button type="button" className={grid ? "glass-more attach" : "library-row-more attach"} aria-pressed={onAttach.on}
       aria-label={`Add ${entry.name} to the next message`}
       title={onAttach.on ? "In the next message — click to take it out" : "Add to the next message"} onClick={onAttach.toggle}>
@@ -213,8 +218,9 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   return (
     <div ref={root} role="listitem" data-entry={entry.id} className={grid ? "gi" : wide ? "li wide" : "li"}
       onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }}>
-      <button type="button" className="library-open" data-press-row="" title={entry.path} aria-label={`${entry.name}, ${provenance}${entry.isNew ? ", new" : ""}`}
-        onClick={onOpen} onKeyDown={onKeyDown} {...fileDragProps(entry.path)} />
+      {/* A saved view has no file to drag out, look at or reveal: it opens in its sandboxed frame alone. */}
+      <button type="button" className="library-open" data-press-row="" title={isView ? entry.name : entry.path} aria-label={`${entry.name}, ${provenance}${entry.isNew ? ", new" : ""}`}
+        onClick={onOpen} onKeyDown={onKeyDown} {...(isView ? {} : fileDragProps(entry.path))} />
       {grid ? (
         <>
           <div className="th">
@@ -259,7 +265,9 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
           {...(menu === "more" ? { anchorRef: more, align: "right" as const } : { at: menu })}
           items={[
             ...(onStar ? [{ label: entry.starred ? "Unstar" : "Star", icon: <Icon name="star" size={14} />, onSelect: onStar }] : []),
-            ...fileMenuItems({ path: entry.path, onOpen, shareFrom: () => (menu === "more" ? more.current : menu), ...(onRemove ? { onRemove } : {}) }),
+            ...(isView
+              ? [{ label: "Open", onSelect: onOpen }, ...(onRemove ? [{ kind: "separator" } as const, removeFromLibraryItem(onRemove)] : [])]
+              : fileMenuItems({ path: entry.path, onOpen, shareFrom: () => (menu === "more" ? more.current : menu), ...(onRemove ? { onRemove } : {}) })),
           ]} />
       )}
     </div>
