@@ -321,17 +321,19 @@ export function DocumentsPane({ item }: PaneProps) {
 
   // ---- autosave ----------------------------------------------------------------------------------
   /** Write what the reader typed. `recreate` is their Keep mine on a file that was deleted under it;
-   *  nothing else puts a deleted file back (`mayWrite`). */
-  const save = useCallback(async (path: string, recreate = false): Promise<boolean> => {
+   *  nothing else puts a deleted file back (`mayWrite`). Answers with the file's new hash once disk
+   *  holds what was typed, and null when it does not. */
+  const save = useCallback(async (path: string, recreate = false): Promise<string | null> => {
     const b = buffersRef.current[path];
     // A file outside the space is read-only: nothing here writes it, whatever its buffer says. Nor a
     // PDF, a Quick Look render or a video — their buffer is empty — nor a deleted file not asked for.
-    if (!b || isOutsideTab(path) || !mayWrite(b, recreate)) return false;
+    if (!b || isOutsideTab(path) || !mayWrite(b, recreate)) return null;
     const res = await writeDocument(documentsId, path, b.text, b.baseHash);
     if (res.ok) setBuffer(path, (cur) => writeLanded(cur, b.text, res.hash));
     else setBuffer(path, (cur) => writeRejected(cur, res.currentText, res.currentHash));
     // Disk holds what was typed: written now, or by the same words landing first (`writeRejected`).
-    return res.ok || res.currentText === b.text;
+    if (res.ok) return res.hash;
+    return res.currentText === b.text ? res.currentHash : null;
   }, [writeDocument, documentsId, setBuffer]);
 
   /* The tab menu's Close others and Close to the right, from the tab right-clicked, which comes to the
@@ -660,7 +662,7 @@ export function DocumentsPane({ item }: PaneProps) {
                 <div className="documents-surface">
                   <LatexPdf spaceId={item.spaceId} documentsId={documentsId}
                     project={`${root.replace(/\/$/, "")}/${buf.path}`.replace(/\/[^/]*$/, "")} main={baseName(buf.path)}
-                    version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path).then(() => buffersRef.current[buf.path]?.baseHash ?? null)}
+                    version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path)}
                     onPlainText={() => setPlainLatex(true)} onState={setLatexPdfState}
                     source={editor("source")} view={latexView.view} sourceAsk={sourceAsk} />
                 </div>

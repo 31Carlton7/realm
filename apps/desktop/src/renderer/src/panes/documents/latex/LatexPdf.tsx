@@ -37,7 +37,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   /** The file's disk hash: a new one is a new compile. */
   version: string | null;
   headSlot: HTMLElement | null;
-  /** Writes what was typed, so the compile reads what the person sees. Answers with the disk hash after. */
+  /** Writes what was typed, so the compile reads what the person sees. Answers with the new disk hash, or null when nothing was written. */
   save: () => Promise<string | null>;
   onPlainText: () => void;
   /** Where the PDF stands, for the head beside Saved; null while no PDF side is showing. */
