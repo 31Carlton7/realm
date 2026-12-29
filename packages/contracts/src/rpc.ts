@@ -1622,6 +1622,15 @@ export const Methods = {
     result: z.object({ url: z.string(), origin: z.string(), kept: z.boolean(), ref: IdSchema.nullable() }),
   },
   /**
+   * The same page `apps.agentView` serves, with the policy it is served under, handed back rather than
+   * served: for the phone, which draws it in a web view of its own and cannot reach the views listener.
+   * `kept` as `apps.agentView`'s.
+   */
+  "agentViews.page": {
+    params: z.object({ html: z.string().min(1).max(AGENT_VIEW_SOURCE_MAX), theme: AgentViewThemeSchema, place: AgentViewPlaceSchema.optional() }),
+    result: z.object({ html: z.string(), csp: z.string(), kept: z.boolean() }),
+  },
+  /**
    * A view the agent wrote, kept by Realm (slice 2): made the first time it is opened as a tab or
    * saves state, so a tab finds its source without the message. Keyed by session and view; a place in
    * another session is another row.

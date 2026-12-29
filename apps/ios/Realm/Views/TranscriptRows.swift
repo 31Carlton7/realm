@@ -27,6 +27,7 @@ struct TranscriptRowView: View {
         case .assistant(let text, let streaming):
             VStack(alignment: .leading, spacing: 8) {
                 MarkdownView(text)
+                    .environment(\.agentViewMessage, AgentViewMessage(sessionId: sessionId, rowKey: row.key))
                 if streaming {
                     LiveLine(word: "Writing")
                 }

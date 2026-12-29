@@ -64,6 +64,12 @@ export class AppViewService {
     return { ...this.d.server.serveAgentView(agentViewPage(html, theme, state)), kept: state !== null, ref: row?.ref ?? null };
   }
 
+  /** The page `agentView` serves and its policy, not served: the phone draws it itself. */
+  agentViewPage(html: string, theme: AgentViewTheme, place?: AgentViewPlace): { html: string; csp: string; kept: boolean } {
+    const state = place ? this.d.agentViews.get(place)?.state ?? null : null;
+    return { ...agentViewPage(html, theme, state), kept: state !== null };
+  }
+
   /** The kept views themselves (`store/agent-views.ts`). */
   get agentViews(): AgentViewsStore { return this.d.agentViews; }
 

@@ -682,6 +682,7 @@ export function registerMethods(d: Deps): void {
   });
   reg("apps.view", (p) => d.appViews.open(p.viewId));
   reg("apps.agentView", (p) => d.appViews.agentView(p.html, p.theme, p.place));
+  reg("agentViews.page", (p) => d.appViews.agentViewPage(p.html, p.theme, p.place));
   reg("agentViews.keep", (p) => ({ ref: d.appViews.agentViews.keep(p) }));
   reg("agentViews.byRef", (p) => d.appViews.agentViews.byRef(p.ref));
   reg("agentViews.save", (p) => ({ ok: d.appViews.agentViews.save(p, p.state) }));

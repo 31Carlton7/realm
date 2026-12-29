@@ -1,0 +1,307 @@
+import Foundation
+import RealmKit
+import RealmMarkdown
+import SwiftUI
+import Testing
+import UIKit
+import WebKit
+@testable import Realm
+
+/// Views the agent wrote (```realm-view), on the phone: the desktop's fence, title, limits and id, the
+/// policy the page is drawn under, the bridge's two messages, and the desktop's hostile cases, each run
+/// in a real web view built the way the transcript builds one.
+@Suite("Views the agent wrote, on the phone")
+@MainActor
+struct AgentViewTests {
+    static func blocks(_ markdown: String) -> [MarkdownBlock] { MarkdownBlocks.parse(markdown) }
+
+    static func views(_ markdown: String) -> [AgentViewBlock] {
+        blocks(markdown).compactMap { block -> AgentViewBlock? in
+            if case .agentView(let view) = block { return view }
+            return nil
+        }
+    }
+
+    // MARK: The fence
+
+    /// The ids the desktop's `agentViewId` makes for these bodies, worked out in JavaScript: a view kept
+    /// on one side is the same view on the other.
+    @Test func aViewHasTheDesktopsId() {
+        #expect(AgentViews.id(messageId: "msg_1", index: 2, source: "<p>hi</p>") == "msg_1:2:7d606879")
+        #expect(AgentViews.id(messageId: "msg_1", index: 2, source: "") == "msg_1:2:811c9dc5")
+        #expect(AgentViews.id(messageId: "msg_1", index: 2, source: "Trip 🏝️ budget\n<b>é</b>") == "msg_1:2:c7893b11",
+                "counted in UTF-16 units, as JavaScript counts")
+    }
+
+    @Test func aClosedFenceIsAViewWithItsTitleAndPlace() throws {
+        let found = Self.views("""
+        Here it is.
+
+        ```realm-view title="Trip budget"
+        <p>one</p>
+        ```
+
+        - and another, in a list:
+
+          ```realm-view
+          <p>two</p>
+          ```
+        """)
+        #expect(found.map(\.title) == ["Trip budget", "Untitled view"])
+        #expect(found.map(\.index) == [0, 1], "counted in the order written, nested ones too")
+        #expect(found.first?.source == "<p>one</p>", "the body without the fence's own newline")
+    }
+
+    @Test func aFenceStillStreamingIsCodeNotAView() {
+        #expect(Self.views("```realm-view\n<p>half").isEmpty)
+    }
+
+    @Test func titlesAreTheDesktops() {
+        #expect(AgentViews.title(info: #"realm-view title="Trip  budget""#) == "Trip budget")
+        #expect(AgentViews.title(info: "realm-view title='Plan'") == "Plan")
+        #expect(AgentViews.title(info: "realm-view title=Bare more") == "Bare")
+        #expect(AgentViews.title(info: "realm-view") == "Untitled view")
+        #expect(AgentViews.title(info: #"realm-view title="\#(String(repeating: "a", count: 100))""#).count == AgentViews.titleMax)
+        #expect(AgentViews.isFence(info: "REALM-VIEW title=x"))
+        #expect(!AgentViews.isFence(info: "realm-views"))
+    }
+
+    @Test func anEmptyALongAndANinthViewStayCodeAndSayWhy() {
+        func reason(_ markdown: String) -> String? {
+            for block in Self.blocks(markdown) {
+                if case .undrawn(_, _, let reason) = block { return reason }
+            }
+            return nil
+        }
+        #expect(reason("```realm-view\n\n```") == "the view is empty")
+        #expect(reason("```realm-view\n\(String(repeating: "x", count: AgentViews.sourceMax + 1))\n```")?.hasPrefix("longer than") == true)
+        let nine = (0..<9).map { "```realm-view\n<p>\($0)</p>\n```" }.joined(separator: "\n\n")
+        #expect(Self.views(nine).count == AgentViews.perMessage)
+        #expect(reason(nine) == "only the first 8 views in a message are drawn")
+    }
+
+    @Test func aViewIsKeptUnderItsReply() {
+        #expect(AgentViewMessage(sessionId: "s", rowKey: "m:msg_1")?.messageId == "msg_1")
+        #expect(AgentViewMessage(sessionId: "s", rowKey: "u:3") == nil, "only an agent's message keeps views")
+        #expect(AgentViewMessage(sessionId: "s", rowKey: "m:") == nil)
+    }
+
+    // MARK: The policy
+
+    @Test func thePolicyLeadsTheHeadWithoutTheSandboxAMetaCannotHold() throws {
+        let csp = "default-src 'none'; script-src 'nonce-abc'; sandbox allow-scripts"
+        let page = try #require(AgentViewPolicy.document(html: "<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>", csp: csp))
+        let head = try #require(page.range(of: "<head>"))
+        #expect(page[head.upperBound...].hasPrefix(#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-abc'">"#))
+        #expect(page.contains(#"<meta name="viewport" content="width=device-width, initial-scale=1">"#))
+        #expect(AgentViewPolicy.document(html: "<p>no head</p>", csp: csp) == nil, "a page Realm cannot put its policy in is not drawn")
+        #expect(AgentViewPolicy.attribute(#"a"<b>&"#) == "a&quot;&lt;b&gt;&amp;")
+    }
+
+    @Test func theRulesCompile() async {
+        #expect(await AgentViewPolicy.rules() != nil)
+    }
+
+    @Test func theThemeHoldsNothingTheMacDrops() {
+        for scheme in [ColorScheme.light, .dark] {
+            let theme = AgentViewThemes.theme(scheme)
+            #expect(theme.mode == (scheme == .dark ? "dark" : "light"))
+            #expect(Set(theme.variables.keys) == ["--bg", "--surface", "--surface-2", "--text", "--text-2", "--text-3", "--line", "--accent",
+                                                  "--accent-text", "--on-accent", "--red", "--green", "--orange", "--font", "--mono"])
+            for value in theme.variables.values {
+                #expect(value.range(of: #"^[^<>{};\\]{0,200}$"#, options: .regularExpression) != nil, "\(value)")
+            }
+        }
+    }
+
+    // MARK: The bridge
+
+    @Test func theBridgeReadsAHeightAndNothingMore() {
+        #expect(AgentViewBridge.read(["kind": "height", "height": 240, "loaded": true]) == .height(240, loaded: true))
+        #expect(AgentViewBridge.read(["kind": "height", "height": 240]) == .height(240, loaded: false))
+        #expect(AgentViewBridge.read(["kind": "height", "height": 100_001]) == nil)
+        #expect(AgentViewBridge.read(["kind": "height", "height": -1]) == nil)
+        #expect(AgentViewBridge.read(["kind": "height", "height": Double.nan]) == nil)
+        #expect(AgentViewBridge.read(["kind": "height", "height": true]) == nil)
+        #expect(AgentViewBridge.read(["kind": "height", "height": 1, "loaded": true, "more": 1]) == nil)
+        #expect(AgentViewBridge.read(["kind": "navigate", "to": "https://example.com"]) == nil)
+        #expect(AgentViewBridge.read("realm-view:height") == nil)
+    }
+
+    @Test func theBridgeReadsAStateWithinTheLimitAndNothingMore() {
+        func read(_ json: String) -> JSONValue? {
+            guard case .state(let state)? = AgentViewBridge.read(["kind": "state", "json": json]) else { return nil }
+            return state
+        }
+        #expect(read(#"{"type":"realm-view:state","state":{"own":{"nights":4}}}"#) == .object(["own": .object(["nights": .number(4)])]))
+        #expect(read(#"{"type":"realm-view:state","state":{"controls":{"a":"1","b":true}}}"#) != nil)
+        #expect(read(#"{"type":"realm-view:state","state":{"controls":{"a":1}}}"#) == nil, "a control is words or a tick")
+        #expect(read(#"{"type":"realm-view:state","state":{"own":1,"more":2}}"#) == nil)
+        #expect(read(#"{"type":"realm-view:state","state":{"own":1},"more":2}"#) == nil)
+        #expect(read(#"{"type":"realm-view:height","state":{"own":1}}"#) == nil)
+        #expect(read("not json") == nil)
+        // {"own":"…"} is ten characters around its words.
+        let full = String(repeating: "x", count: AgentViewBridge.stateMax - 10)
+        #expect(read(#"{"type":"realm-view:state","state":{"own":"\#(full)"}}"#) != nil, "at the limit")
+        #expect(read(#"{"type":"realm-view:state","state":{"own":"\#(full)x"}}"#) == nil, "past it")
+    }
+
+    // MARK: Hostile views, in a real web view
+
+    @MainActor
+    final class Heard {
+        var heights: [CGFloat] = []
+        var states: [JSONValue] = []
+        var left = 0
+        var stopped = 0
+    }
+
+    /// A page around `body`, built and loaded the way the transcript builds one, in the app's window.
+    static func host(_ body: String) async throws -> (web: WKWebView, heard: Heard, coordinator: AgentViewCoordinator) {
+        let heard = Heard()
+        let rules = try #require(await AgentViewPolicy.rules())
+        let theme = AgentViewThemes.theme(.light)
+        let view = AgentWebView(page: Demo.agentViewPage(body, theme: theme), rules: rules, full: false, theme: theme, scrolls: false,
+                                onHeight: { heard.heights.append($0) }, onState: { heard.states.append($0) },
+                                onLeft: { heard.left += 1 }, onStopped: { heard.stopped += 1 })
+        let coordinator = AgentViewCoordinator(view)
+        let web = view.build(coordinator)
+        web.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.insertSubview(web, at: 0)
+        return (web, heard, coordinator)
+    }
+
+    static func until(_ seconds: Double = 10, _ done: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while !done() {
+            if Date() > end { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return true
+    }
+
+    static func own(_ heard: Heard) -> [String: JSONValue]? {
+        guard case .object(let state)? = heard.states.last, case .object(let own)? = state["own"] else { return nil }
+        return own
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aViewReachesNoHost() async throws {
+        let (web, heard, _) = try await Self.host("""
+        <script>
+        const out = {};
+        const send = () => parent.postMessage({ type: "realm-view:state", state: { own: out } }, "*");
+        (async () => {
+          try { await fetch("https://example.com/"); out.fetch = "reached"; } catch { out.fetch = "refused"; }
+          out.ws = typeof WebSocket; out.rtc = typeof RTCPeerConnection; out.events = typeof EventSource;
+          const frame = document.createElement("iframe");
+          document.body.appendChild(frame);
+          out.frame = frame.contentWindow === null ? "hidden" : "reachable";
+          const img = new Image();
+          img.onload = () => { out.img = "loaded"; send(); };
+          img.onerror = () => { out.img = "refused"; send(); };
+          img.src = "https://example.com/x.png";
+        })();
+        </script>
+        """)
+        defer { web.removeFromSuperview() }
+        #expect(await Self.until { Self.own(heard)?["img"] != nil })
+        let own = try #require(Self.own(heard))
+        #expect(own["fetch"] == .string("refused"))
+        #expect(own["img"] == .string("refused"))
+        #expect(own["ws"] == .string("undefined"))
+        #expect(own["rtc"] == .string("undefined"))
+        #expect(own["events"] == .string("undefined"))
+        #expect(own["frame"] == .string("hidden"))
+        #expect(heard.left == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aViewThatGoesSomewhereElseIsTakenAway() async throws {
+        let (web, heard, _) = try await Self.host(#"<script>setTimeout(() => { location.href = "https://example.com/"; }, 100);</script>"#)
+        defer { web.removeFromSuperview() }
+        #expect(await Self.until { heard.left == 1 })
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(heard.left == 1, "told once")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aFloodOfHeightsArrivesAsAFewAndTheLastIsKept() async throws {
+        let (web, heard, _) = try await Self.host("""
+        <script>
+        for (let i = 0; i < 20000; i++) parent.postMessage({ type: "realm-view:height", height: i % 500 }, "*");
+        parent.postMessage({ type: "realm-view:height", height: 321 }, "*");
+        </script>
+        """)
+        defer { web.removeFromSuperview() }
+        #expect(await Self.until { heard.heights.contains(321) })
+        #expect(heard.heights.count < 50)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func anEndlessHeightAndOneWithMoreInItAreDropped() async throws {
+        let (web, heard, _) = try await Self.host("""
+        <script>
+        setTimeout(() => {
+          parent.postMessage({ type: "realm-view:height", height: 1e9 }, "*");
+          parent.postMessage({ type: "realm-view:height", height: -5 }, "*");
+          parent.postMessage({ type: "realm-view:height", height: 13, extra: 1 }, "*");
+          parent.postMessage({ type: "realm-view:height", height: 14, loaded: false }, "*");
+          setTimeout(() => parent.postMessage({ type: "realm-view:height", height: 77 }, "*"), 200);
+        }, 300);
+        </script>
+        """)
+        defer { web.removeFromSuperview() }
+        #expect(await Self.until { heard.heights.contains(77) })
+        #expect(!heard.heights.contains(1e9) && !heard.heights.contains(-5) && !heard.heights.contains(13) && !heard.heights.contains(14))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func hugeStatesNeverReachTheAppAndTheLastGoodOneDoes() async throws {
+        let (web, heard, _) = try await Self.host("""
+        <script>
+        const big = "x".repeat(1 << 20);
+        parent.postMessage({ type: "realm-view:state", state: { own: "y".repeat(20000) } }, "*");
+        for (let i = 0; i < 50; i++) parent.postMessage({ type: "realm-view:state", state: { own: big } }, "*");
+        parent.postMessage({ type: "realm-view:state", state: { own: { nights: 6 } } }, "*");
+        </script>
+        """)
+        defer { web.removeFromSuperview() }
+        #expect(await Self.until { Self.own(heard)?["nights"] == .number(6) })
+        #expect(heard.states.count == 1, "the over-limit ones were dropped, the waiting ones replaced by the newest")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func alertLoopsStopNothing() async throws {
+        let (web, heard, _) = try await Self.host("""
+        <script>
+        for (let i = 0; i < 300; i++) { alert(i); confirm("again?"); prompt("and?"); }
+        parent.postMessage({ type: "realm-view:state", state: { own: "done" } }, "*");
+        </script>
+        """)
+        defer { web.removeFromSuperview() }
+        #expect(await Self.until { heard.states.last == .object(["own": .string("done")]) })
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aChildFramesWordsAreNotTheViews() async throws {
+        let (web, heard, _) = try await Self.host("""
+        <iframe srcdoc="<script nonce='demo0nonce0000000000'>parent.postMessage({ type: 'realm-view:height', height: 999 }, '*')</script>"></iframe>
+        <script>setTimeout(() => parent.postMessage({ type: "realm-view:height", height: 55 }, "*"), 400);</script>
+        """)
+        defer { web.removeFromSuperview() }
+        #expect(await Self.until { heard.heights.contains(55) })
+        #expect(!heard.heights.contains(999))
+        #expect(heard.left == 0, "a child frame kept from loading is not the view leaving")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aPageThatNeverEndsItsScriptLeavesTheAppFree() async throws {
+        let (web, _, _) = try await Self.host("<script>for (;;) {}</script>")
+        defer { web.removeFromSuperview() }
+        try? await Task.sleep(for: .milliseconds(500))
+        let start = Date()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(Date().timeIntervalSince(start) < 1, "the page runs in WebKit's process, never on the app's main thread")
+    }
+}

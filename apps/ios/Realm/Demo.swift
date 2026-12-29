@@ -32,6 +32,10 @@ enum Demo {
         model.work.stageDemo(info: SessionInfo(runsOn: nil, usage: nil, files: plansFiles), for: plans.id)
         if UserDefaults.standard.string(forKey: "demoSession") == plans.id { model.path = [.session(plans.id)] }
         if UserDefaults.standard.bool(forKey: "demoComputers") { model.path = [.computers] }
+        // `-demoAgentView 1`: a reply with a view the agent wrote; `-demoAgentView full` opens it full screen.
+        model.store.beginOpening(budget.id)
+        model.store.finishOpening(OpenedSession(session: budget, rows: budgetRows, hasMore: false))
+        if UserDefaults.standard.string(forKey: "demoAgentView") != nil { model.path = [.session(budget.id)] }
         UserDefaults.standard.set("hotel prices\nreceipts December", forKey: RecentSearches.key)
         if searchWords != nil { model.todaySearching = true }
         model.stageDemo(request: TranscriptRow.Request(requestId: "r-hotels", tool: "Bash", title: "Send emails",
@@ -96,6 +100,74 @@ enum Demo {
     static let letter = row("letter", "Your cover letter is ready", space: "writer", "Writer", unread: true, minutes: 40)
     static let plans = row("plans", "3 phone plans under $30", space: "money", "Money helper", unread: true, minutes: 90)
     static let notes = row("notes", "Notes from Monday's call", space: "writer", "Writer", minutes: 60 * 30)
+
+    static let budget = row("budget", "Lisbon trip budget", space: "trip", "Trip planner", minutes: 12)
+
+    /// `-demoAgentView full`: the view opens full screen.
+    static var agentViewFull: Bool { on && UserDefaults.standard.string(forKey: "demoAgentView") == "full" }
+
+    static let budgetView = #"""
+    <style>
+    .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
+    .total { display: flex; justify-content: space-between; font-size: 17px; font-weight: 600; margin-top: 10px; }
+    .muted { color: var(--text-2); }
+    input[type=range] { width: 100%; margin: 6px 0 10px; }
+    </style>
+    <h2>Lisbon, spring</h2>
+    <label class="muted" for="nights">Nights: <b id="n"></b></label>
+    <input id="nights" type="range" min="1" max="10" value="4">
+    <div class="row"><span>Hotel, €135 a night</span><span id="hotel"></span></div>
+    <div class="row"><span>Flights</span><span>€240</span></div>
+    <div class="row"><span>Food, €45 a day</span><span id="food"></span></div>
+    <div class="total"><span>Total</span><span id="total"></span></div>
+    <script>
+    const nights = document.getElementById("nights");
+    const eur = (n) => "€" + n.toLocaleString("en");
+    function draw() {
+      const k = +nights.value;
+      document.getElementById("n").textContent = k;
+      document.getElementById("hotel").textContent = eur(k * 135);
+      document.getElementById("food").textContent = eur(k * 45);
+      document.getElementById("total").textContent = eur(k * 180 + 240);
+    }
+    nights.addEventListener("input", draw);
+    draw();
+    </script>
+    """#
+
+    static let budgetRows = [
+        TranscriptRow(key: "u:1", seq: 1, content: .user(text: "How much would 4 nights in Lisbon cost? Let me try other lengths")),
+        TranscriptRow(key: "m:b1", seq: 2, content: .assistant(text: "Here is the trip with the hotel and flights I found. Move the slider to try other lengths.\n\n```realm-view title=\"Lisbon trip budget\"\n\(budgetView)\n```\n\nThe flights are the same price for any length up to 10 nights.", streaming: false)),
+    ]
+
+    /// The page the Mac would hand the phone for a view, made here: the demo has no Mac. The same policy
+    /// with a nonce of its own, and in place of the Mac's script a short one that tells the height and
+    /// takes the theme, so the picture is the phone's frame, head and rules around a page like the Mac's.
+    static func agentViewPage(_ source: String, theme: AgentViewTheme) -> AgentViewPage {
+        let nonce = "demo0nonce0000000000"
+        let vars = theme.variables.map { "\($0.key): \($0.value);" }.joined(separator: " ")
+        let css = """
+        :root { \(vars) } html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--font), system-ui, sans-serif; }
+        body { padding: 12px; } h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+        input[type=range] { accent-color: var(--accent); }
+        """
+        let script = """
+        (() => { const root = document.documentElement;
+          const tell = (loaded) => parent.postMessage(loaded ? { type: "realm-view:height", height: Math.ceil(root.getBoundingClientRect().height), loaded: true }
+            : { type: "realm-view:height", height: Math.ceil(root.getBoundingClientRect().height) }, "*");
+          new ResizeObserver(() => tell(false)).observe(root); addEventListener("load", () => tell(true));
+          addEventListener("message", (e) => { const m = e.data; if (e.source !== parent || !m || m.type !== "realm-view:theme") return;
+            for (const [k, v] of Object.entries(m.variables)) root.style.setProperty(k, v); }); })();
+        """
+        let body = source.replacingOccurrences(of: "<script>", with: "<script nonce=\"\(nonce)\">")
+        let html = "<!doctype html><html data-mode=\"\(theme.mode)\"><head><meta charset=\"utf-8\"><style>\(css)</style>"
+            + "<script nonce=\"\(nonce)\">\(script)</script></head><body>\(body)</body></html>"
+        let csp = ["default-src 'none'", "script-src 'nonce-\(nonce)'", "script-src-elem 'nonce-\(nonce)'", "script-src-attr 'unsafe-inline'",
+                   "style-src 'unsafe-inline'", "img-src data:", "font-src data:", "media-src data:", "connect-src 'none'", "frame-src 'none'",
+                   "child-src 'none'", "worker-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "sandbox allow-scripts"]
+            .joined(separator: "; ")
+        return AgentViewPage(html: html, csp: csp, kept: false)
+    }
 
     static let plansRows = [
         TranscriptRow(key: "u:1", seq: 1, content: .user(text: "Find me phone plans under $30 a month and write it up")),
