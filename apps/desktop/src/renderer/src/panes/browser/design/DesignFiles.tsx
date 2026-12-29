@@ -52,7 +52,7 @@ function FrameRow({ frame, on, onChoose, onRemove }: { frame: LinkedFrame; on: b
   return <div className="dm-frame" data-on={on || undefined}>
     <button type="button" className="dm-frame-pick" aria-label={frame.name} aria-pressed={on} title={frame.link ?? undefined} onClick={onChoose}>
       <span className="dm-frame-thumb">{frame.thumbnail ? <img src={frame.thumbnail} alt="" draggable={false} /> : <ConnectionMark icon="figma" size={20} />}</span>
-      <span className="dm-frame-b"><span className="dm-frame-n">{frame.name}</span><span className="dm-frame-a"><ConnectionMark icon="figma" size={14} />{where}</span></span>
+      <span className="dm-frame-b"><span className="dm-frame-n">{frame.name}</span><span className="dm-frame-a"><ConnectionMark icon="figma" size={14} /><span className="dm-frame-w">{where}</span></span></span>
     </button>
     <button ref={more} type="button" className="icon-btn" aria-label={`More for ${frame.name}`} title="More" onClick={() => setMenu(true)}><Icon name="more" size={16} /></button>
     {menu && <Menu anchorRef={more} align="right" label={`Actions for ${frame.name}`} onClose={() => setMenu(false)}

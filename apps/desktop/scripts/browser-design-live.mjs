@@ -601,10 +601,11 @@ try {
       const r = document.querySelector('.dm-insp .dm-frame');
       const img = r?.querySelector('.dm-frame-thumb img');
       return r && img?.complete && img.naturalWidth > 0
-        ? { name: r.querySelector('.dm-frame-n').textContent, where: r.querySelector('.dm-frame-a').textContent, on: r.hasAttribute('data-on'), w: img.naturalWidth } : null;
+        ? { name: r.querySelector('.dm-frame-n').textContent, where: r.querySelector('.dm-frame-a').textContent, clipped: [...r.querySelectorAll('.dm-frame-n, .dm-frame-w')].some((t) => t.scrollWidth > t.clientWidth), on: r.hasAttribute('data-on'), w: img.naturalWidth } : null;
     })()`), 20_000, "the frame's row with its picture")
       .catch(async (error) => { console.log("FRAME", await page.eval(`document.querySelector('.dm-insp')?.innerText`)); throw error; });
     assert.deepEqual([row.name, row.where, row.on], ["Hero / Desktop", "Fieldnote · node 12:408", true]);
+    assert.equal(row.clipped, false, "the row's name and its file and node show whole in the 300px column");
     for (const tool of ["get_metadata", "get_screenshot", "get_design_context"]) {
       assert.ok(figmaStub.lines.includes(`call ${tool} {"nodeId":"12:408"}`), `Realm called ${tool} on the link's node`);
     }
