@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SYSTEM_BROWSER_FRAME, connectorServerName, type Connector, type McpServer } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useApp } from "../../../state/store";
@@ -8,6 +8,9 @@ import { ConnectionMark } from "../../connections/ConnectionMark";
 import { connectionStatus } from "../../connections/connection-state";
 import { designSources, type DesignSession, type DesignSource } from "./design-sources";
 import { ColumnScroll } from "./ChangeList";
+import { Menu } from "../../../components/Menu";
+import { chooseFrame, linkFrame, linkOnlyFrame, unlinkFrame, useDesignFrames, type LinkedFrame, type PageFrames } from "./design-frames";
+import { rpc } from "../../../rpc/client";
 
 /** The card's name: the vendor where the agent holds it, the market's tile name for one of Realm's servers. */
 const cardName = (s: DesignSource): string => (s.via === "claudeAi" ? s.connector.name.replace(/ \(.*\)$/, "") : s.connector.name.replace(" (desktop app)", " desktop"));
@@ -40,29 +43,91 @@ function SourceCard({ source, refusal, busy, onConnect, onRetry }: { source: Des
   </div>;
 }
 
+/** One linked frame: its picture on its own tile, its name, and the Figma mark with the file and node.
+ *  A press makes it the current one; its ⋯ holds Remove. */
+function FrameRow({ frame, on, onChoose, onRemove }: { frame: LinkedFrame; on: boolean; onChoose(): void; onRemove(): void }) {
+  const more = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState(false);
+  const where = [frame.file, frame.nodeId && `node ${frame.nodeId}`].filter(Boolean).join(" · ") || "Figma";
+  return <div className="dm-frame" data-on={on || undefined}>
+    <button type="button" className="dm-frame-pick" aria-label={frame.name} aria-pressed={on} title={frame.link ?? undefined} onClick={onChoose}>
+      <span className="dm-frame-thumb">{frame.thumbnail ? <img src={frame.thumbnail} alt="" draggable={false} /> : <ConnectionMark icon="figma" size={20} />}</span>
+      <span className="dm-frame-b"><span className="dm-frame-n">{frame.name}</span><span className="dm-frame-a"><ConnectionMark icon="figma" size={14} />{where}</span></span>
+    </button>
+    <button ref={more} type="button" className="icon-btn" aria-label={`More for ${frame.name}`} title="More" onClick={() => setMenu(true)}><Icon name="more" size={16} /></button>
+    {menu && <Menu anchorRef={more} align="right" label={`Actions for ${frame.name}`} onClose={() => setMenu(false)}
+      items={[{ label: "Remove", onSelect: onRemove, title: "Remove this frame from the page. The Figma file is not touched." }]} />}
+  </div>;
+}
+
+/** What the Design tab's top half is given: the page's frames, and what a link or the selection does. */
+export type FramesPart = {
+  page: PageFrames;
+  /** Which read is running, if any. */
+  reading: "link" | "selection" | null;
+  /** The last read's failure, as a sentence. */
+  error: string | null;
+  /** Realm reads frames itself (Figma desktop is ready); otherwise a link makes a row the agent reads. */
+  readable: boolean;
+  onLink(link: string): void;
+  onSelection(): void;
+  onChoose(id: string): void;
+  onRemove(id: string): void;
+};
+
+/** The field a Figma link is pasted into, with Use selection where the Figma app can be asked. */
+function LinkField({ part }: { part: FramesPart }) {
+  const [link, setLink] = useState("");
+  const send = (value: string) => { const v = value.trim(); if (v) { part.onLink(v); setLink(""); } };
+  const busy = part.reading !== null;
+  return <>
+    <label className="dm-field dm-linkfield">
+      <Icon name="link" size={14} />
+      <input className="dm-v dm-input" aria-label="Figma link" placeholder="Paste a Figma link" value={link} disabled={busy} spellCheck={false}
+        onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(link); }}
+        onPaste={(e) => { const pasted = e.clipboardData.getData("text"); if (pasted.trim()) { e.preventDefault(); send(pasted); } }} />
+      {part.readable && <button type="button" className="btn sm ghost" disabled={busy} aria-busy={part.reading === "selection" || undefined}
+        title="Bring in the frame selected in the Figma app" onClick={part.onSelection}>{part.reading === "selection" ? "Reading…" : "Use selection"}</button>}
+    </label>
+    {part.reading === "link" && <div className="dm-frame-status" role="status">Reading the frame from Figma…</div>}
+    {part.error && <div className="dm-frame-status" role="alert"><Icon name="alert" size={14} />{part.error}</div>}
+  </>;
+}
+
 /**
- * The Design tab. Until a frame is linked, its top is the empty state; under it, always, Figma and
- * Paper as the space's connections leave them, each with the one action its state needs, and the way
- * into the rest of the market.
+ * The Design tab. Its top is where frames come in: a link or the Figma app's selection, each landing
+ * as a row, one of them current. With nothing to read frames through, it is the empty state. Under
+ * it, always, Figma and Paper as the space's connections leave them, each with the one action its
+ * state needs, and the way into the rest of the market.
  */
-export function DesignFiles({ sources, refused = {}, busy = {}, onConnect, onRetry, onMarket }: {
+export function DesignFiles({ sources, refused = {}, busy = {}, frames, onConnect, onRetry, onMarket }: {
   sources: DesignSource[];
   /** A sign-in refusal's sentence, by connector id, until Connect is pressed again. */
   refused?: Readonly<Record<string, string | undefined>>;
   /** The connectors whose Connect or Try again is still running, by id. */
   busy?: Readonly<Record<string, boolean | undefined>>;
+  /** The frames half; absent where Figma cannot be reached at all. */
+  frames?: FramesPart;
   onConnect(source: DesignSource): void;
   onRetry(source: DesignSource): void;
   onMarket(): void;
 }) {
-  // A frame comes in through a server Realm itself calls; claude.ai's connector is the agent's alone.
+  // Realm reads a frame through a server it calls itself; claude.ai's connector is the agent's alone.
   const ready = sources.some((s) => s.state === "ready" && s.server !== null);
+  const linked = frames?.page.frames ?? [];
   return <ColumnScroll>
-    <div className="dm-empty">
+    {frames && <div className="dm-sec dm-frames">
+      <LinkField part={frames} />
+      {linked.length > 0 && <div className="dm-frame-list">
+        {linked.map((f) => <FrameRow key={f.id} frame={f} on={frames.page.current === f.id} onChoose={() => frames.onChoose(f.id)} onRemove={() => frames.onRemove(f.id)} />)}
+      </div>}
+    </div>}
+    {linked.length === 0 && <div className="dm-empty">
       <span className="dm-tile"><Icon name="penTool" size={20} /></span>
       <span className="dm-empty-title">Compare with a design</span>
-      <span className="dm-empty-cap">{ready ? "Paste a Figma or Paper link, or use the app's selection." : "Connect Figma or Paper to bring a frame in."}</span>
-    </div>
+      <span className="dm-empty-cap">{frames ? (frames.readable ? "Paste a Figma link, or use the app's selection." : "Paste a Figma link for the agent to read.")
+        : ready ? "Connect Figma desktop to bring a frame in." : "Connect Figma or Paper to bring a frame in."}</span>
+    </div>}
     <div className="dm-sec">
       <div className="dm-sec-t">Connections</div>
       {sources.map((s) => <SourceCard key={s.vendor} source={s} refusal={refused[s.connector.id]} busy={busy[s.connector.id] === true} onConnect={() => onConnect(s)} onRetry={() => onRetry(s)} />)}
@@ -75,7 +140,9 @@ export function DesignFiles({ sources, refused = {}, busy = {}, onConnect, onRet
  * The Design tab wired to the space's servers. Connect and Try again go through the market's own
  * path (`connectApp`, `retryMcpServer`), and the market opens here as the Add a connection sheet.
  */
-export function DesignConnections({ spaceId, session }: { spaceId: string; session: DesignSession }) {
+export function DesignConnections({ spaceId, session, framesKey }: { spaceId: string; session: DesignSession;
+  /** Where this page's linked frames are kept (`framesKey`). */
+  framesKey: string }) {
   const servers = useApp((s) => s.connectors[spaceId]);
   const refreshConnectors = useApp((s) => s.refreshConnectors);
   const connectApp = useApp((s) => s.connectApp);
@@ -115,10 +182,37 @@ export function DesignConnections({ spaceId, session }: { spaceId: string; sessi
     await refreshConnectors(spaceId);
   };
   const toPage = () => { setMarket(false); openDestinationPage("connections-page"); };
+
+  const sources = designSources(list, session);
+  const figma = sources.find((s) => s.vendor === "figma")!;
+  const page = useDesignFrames(framesKey);
+  const [reading, setReading] = useState<FramesPart["reading"]>(null);
+  const [frameError, setFrameError] = useState<string | null>(null);
+  /** Reads a frame through Figma desktop; with only the agent's connector, a link makes a row of its own. */
+  const bringIn = (input: { link: string } | { selection: true }) => {
+    setFrameError(null);
+    if (figma.via === "claudeAi" && "link" in input) {
+      const frame = linkOnlyFrame(input.link);
+      if (frame) linkFrame(framesKey, frame);
+      else setFrameError("That isn't a Figma link. Copy a frame's link in Figma with Copy link to selection.");
+      return;
+    }
+    setReading("link" in input ? "link" : "selection");
+    void rpc().call("browsers.designFrame", { spaceId, ...input })
+      .then((frame) => { linkFrame(framesKey, frame); })
+      .catch((error: unknown) => setFrameError(error instanceof Error ? error.message : String(error)))
+      .finally(() => setReading(null));
+  };
+  const readable = figma.state === "ready" && figma.via !== "claudeAi";
+  const frames: FramesPart | undefined = readable || figma.via === "claudeAi" || page.frames.length > 0 ? {
+    page, reading, error: frameError, readable,
+    onLink: (link) => bringIn({ link }), onSelection: () => bringIn({ selection: true }),
+    onChoose: (id) => chooseFrame(framesKey, id), onRemove: (id) => unlinkFrame(framesKey, id),
+  } : undefined;
   const signInServer = signIn ? list.find((s) => s.id === signIn.serverId) : undefined;
 
   return <>
-    <DesignFiles sources={designSources(list, session)} refused={refused} busy={busy}
+    <DesignFiles sources={sources} refused={refused} busy={busy} frames={frames}
       onConnect={(s) => connect(s.connector)}
       onRetry={(s) => { const id = s.server?.id; if (id) working(s.connector.id, async () => { await retryMcpServer(id); await check(id, true); }); }}
       onMarket={() => setMarket(true)} />

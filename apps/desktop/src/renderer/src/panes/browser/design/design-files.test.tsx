@@ -4,11 +4,25 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { connectorById, connectorServerName } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../../state/store";
 import { fakeApi, mcpServer, type FakeData } from "../../../state/store.test-fakes";
+import type { DesignFrame } from "@realm/contracts";
+
+const rpcCalls = vi.hoisted(() => ({ list: [] as Array<[string, unknown]>, frame: null as null | ((params: unknown) => Promise<unknown>) }));
+vi.mock("../../../rpc/client", () => ({
+  rpc: () => ({
+    on: () => () => {},
+    call: async (method: string, params: unknown) => {
+      rpcCalls.list.push([method, params]);
+      if (method === "browsers.designFrame" && rpcCalls.frame) return rpcCalls.frame(params);
+      return { ok: true };
+    },
+  }),
+}));
 import { DesignConnections, DesignFiles } from "./DesignFiles";
 import { designSources } from "./design-sources";
+import { framesKey, framesOf, resetFrames } from "./design-frames";
 import { Inspector } from "./Inspector";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); resetFrames(); rpcCalls.list = []; rpcCalls.frame = null; });
 
 /** The row Realm registers for a connector, as Connect leaves it. */
 const row = (id: string, extra: Parameters<typeof mcpServer>[1] = {}) => {
@@ -104,13 +118,13 @@ describe("the Design tab's connections", () => {
 });
 
 describe("the Design tab, wired to the market", () => {
-  async function mount(overrides: FakeData = {}) {
+  async function mount(overrides: FakeData = {}, session: Parameters<typeof DesignConnections>[0]["session"] = { agentKind: "codex" }) {
     const api = fakeApi(overrides);
     const store = createAppStore(api);
     await store.getState().boot();
     const opened: string[] = [];
     vi.stubGlobal("open", (url: string) => { opened.push(url); return null; });
-    render(<StoreContext.Provider value={store}><DesignConnections spaceId="s1" session={{ agentKind: "codex" }} /></StoreContext.Provider>);
+    render(<StoreContext.Provider value={store}><DesignConnections spaceId="s1" session={session} framesKey={PAGE} /></StoreContext.Provider>);
     await waitFor(() => expect(api.calls).toContain("listMcpServers:s1"));
     return { api, store, opened };
   }
@@ -175,5 +189,99 @@ describe("the Design tab, wired to the market", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open the connector market" }));
     const sheet = screen.getByRole("dialog", { name: "Add a connection" });
     expect(within(sheet).getByRole("button", { name: "Linear" })).toBeTruthy();
+  });
+});
+
+const PAGE = framesKey("session-1", "http://localhost:3000/");
+const LINK = "https://www.figma.com/design/abc123/Fieldnote?node-id=12-408";
+const HERO: DesignFrame = { link: LINK, name: "Hero / Desktop", file: "Fieldnote", nodeId: "12:408",
+  image: { path: "/home/tmp/attachments/x-Hero.png", mime: "image/png" }, thumbnail: "data:image/png;base64,iVBORw0KGgo=", context: "<section />" };
+
+describe("a Figma frame brought into the Design tab", () => {
+  async function mount(servers = [row("figma-desktop", { tools: [{ name: "get_screenshot", description: "" }] })], session: Parameters<typeof DesignConnections>[0]["session"] = { agentKind: "codex" }) {
+    const api = fakeApi({ mcpServers: servers });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    render(<StoreContext.Provider value={store}><DesignConnections spaceId="s1" session={session} framesKey={PAGE} /></StoreContext.Provider>);
+    await waitFor(() => expect(api.calls).toContain("listMcpServers:s1"));
+    return { api, store };
+  }
+  const paste = (text: string) => fireEvent.paste(screen.getByRole("textbox", { name: "Figma link" }), { clipboardData: { getData: () => text } });
+
+  it("a pasted link is read through Figma desktop and lands as the current row, with its picture, file and node", async () => {
+    rpcCalls.frame = async () => HERO;
+    await mount();
+    paste(LINK);
+    await waitFor(() => expect(framesOf(PAGE).frames).toHaveLength(1));
+    expect(rpcCalls.list).toContainEqual(["browsers.designFrame", { spaceId: "s1", link: LINK }]);
+    const pick = screen.getByRole("button", { name: "Hero / Desktop" });
+    expect(pick.getAttribute("aria-pressed")).toBe("true");
+    expect(within(pick).getByText("Fieldnote · node 12:408")).toBeTruthy();
+    expect(pick.querySelector("img")?.getAttribute("src")).toBe(HERO.thumbnail);
+    expect(screen.queryByText("Compare with a design")).toBeNull();
+  });
+
+  it("Use selection asks for the Figma app's selection, and a failure is the sentence the server wrote", async () => {
+    rpcCalls.frame = async () => { throw new Error("Nothing is selected in Figma. Select a frame and try again."); };
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Use selection" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Nothing is selected in Figma. Select a frame and try again.");
+    expect(rpcCalls.list).toContainEqual(["browsers.designFrame", { spaceId: "s1", selection: true }]);
+    expect(framesOf(PAGE).frames).toEqual([]);
+  });
+
+  it("several frames can be linked, one is current, and Remove in a row's ⋯ takes it off", async () => {
+    rpcCalls.frame = async (p) => ((p as { link: string }).link === LINK ? HERO : { ...HERO, link: `${LINK}0`, name: "Pricing / Annual", nodeId: "14:22" });
+    await mount();
+    paste(LINK);
+    await waitFor(() => expect(framesOf(PAGE).frames).toHaveLength(1));
+    paste(`${LINK}0`);
+    await waitFor(() => expect(framesOf(PAGE).frames).toHaveLength(2));
+    const hero = screen.getByRole("button", { name: "Hero / Desktop" });
+    expect(hero.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(hero);
+    expect(hero.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "More for Hero / Desktop" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Remove/ }));
+    expect(framesOf(PAGE)).toMatchObject({ frames: [{ name: "Pricing / Annual" }], current: "node:14:22" });
+  });
+
+  it("with only claude.ai's connector, a link makes a row Realm did not read: no call, no picture, Use selection not offered", async () => {
+    await mount([], { agentKind: "claude", agentTools: ["mcp__claude_ai_Figma__get_screenshot"] });
+    expect(screen.getByText("Paste a Figma link for the agent to read.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use selection" })).toBeNull();
+    paste(LINK);
+    await waitFor(() => expect(framesOf(PAGE).frames).toHaveLength(1));
+    expect(framesOf(PAGE).frames[0]).toMatchObject({ link: LINK, name: "Fieldnote · 12:408", image: null, thumbnail: null, context: null });
+    expect(rpcCalls.list.filter(([m]) => m === "browsers.designFrame")).toEqual([]);
+  });
+
+  it("with no route to Figma there is no field, only the empty state", async () => {
+    await mount([]);
+    expect(screen.queryByRole("textbox", { name: "Figma link" })).toBeNull();
+    expect(screen.getByText("Connect Figma or Paper to bring a frame in.")).toBeTruthy();
+  });
+});
+
+describe("the Design tab's foot with a frame", () => {
+  it("is Build it with nothing selected, and Match this frame with an element, each beside Send to prompter", () => {
+    const onMatch = vi.fn(), onFrameSend = vi.fn();
+    const { rerender } = render(<Inspector element={null} tab="design" frame="Hero / Desktop" model="Opus 5.6" onMatch={onMatch} onFrameSend={onFrameSend} />);
+    expect(screen.getByText("Hero / Desktop")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Build it" }));
+    expect(onMatch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Send to prompter" }));
+    expect(onFrameSend).toHaveBeenCalledTimes(1);
+    rerender(<Inspector element={{ selector: "section#hero", tag: "section" } as never} tab="design" frame="Hero / Desktop" model="Opus 5.6" onMatch={onMatch} onFrameSend={onFrameSend} />);
+    expect(screen.queryByRole("button", { name: "Build it" })).toBeNull();
+    const match = screen.getByRole("button", { name: "Match this frame" });
+    expect(match.className).toContain("primary");
+    expect(match.getAttribute("title")).toBe("Ask Opus 5.6 to change the page to match the frame");
+  });
+
+  it("with no frame current, the foot is the change list's as before", () => {
+    render(<Inspector element={null} tab="design" frame={null} />);
+    expect(screen.queryByRole("button", { name: "Build it" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Match this frame" })).toBeNull();
   });
 });

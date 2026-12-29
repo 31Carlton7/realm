@@ -271,6 +271,28 @@
 .dm-cxc-a { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
 .dm-cxc > .btn { flex: none; }
 .btn.dm-market { margin: 6px 0 0 calc(-1 * var(--sp-2)); }
+/* The Design tab's frames, mockup 03's .dm-linkfield and .dm-frame: the field a link is pasted into, then a
+   row per linked frame, the current one on the accent's wash. */
+.dm-sec.dm-frames { border-top: 0; padding-top: 2px; }
+.dm-linkfield { padding-right: 2px; }
+.dm-linkfield > svg { flex: none; color: var(--ink-3); }
+.dm-linkfield .dm-input::placeholder { color: var(--ink-3); }
+.dm-linkfield > .btn { flex: none; height: var(--h-sm); border-radius: var(--r-xs); }
+.dm-frame-status { display: flex; align-items: center; gap: 6px; margin-top: 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
+.dm-frame-status > svg { flex: none; color: var(--red); }
+.dm-frame-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.dm-frame { display: flex; align-items: center; gap: 4px; padding-right: 4px; background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+  transition: background-color var(--dur-hover) var(--ease-out); }
+.dm-frame:hover:not([data-on]) { background: var(--fill-2); }
+.dm-frame[data-on] { background: var(--accent-tint); }
+.dm-frame-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: inherit; }
+.dm-frame-thumb { width: 56px; height: 40px; flex: none; display: grid; place-items: center; overflow: hidden; background: var(--fill-2); border-radius: var(--r-xs);
+  outline: var(--hairline-w) solid var(--picture-outline); outline-offset: calc(-1 * var(--hairline-w)); }
+.dm-frame-thumb > img { width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.dm-frame-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dm-frame-n { font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-frame-a { display: flex; align-items: center; gap: 5px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-frame-a > .brand { flex: none; }
 .dm-src, .dm-mono, .dm-note b, .dm-input.dm-mono { letter-spacing: normal; }
 
 .dm-versions { display: flex; align-items: center; gap: 4px; }
