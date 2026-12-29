@@ -306,7 +306,14 @@ try {
     const veiled = new Set(r.guard.veils.flatMap((v) => v.over));
     if (light) row(`${name}: no name stands on the picture lowered toward the ground alone`, r.guard.hushes.every((h) => h.over.every((o) => o === "greeting" || veiled.has(o))), r.guard);
     else row(`${name}: a dark face lays no veil`, r.guard.veils.length === 0, r.guard.veils);
-    for (const m of names) row(`${name}: "${m.name}" reads at ${m.worstRatio}`, m.worstRatio >= 4.5, m);
+    // A name in its halo that misses 4.5 at the darkening's cap stays there in near-white (the owner
+    // chose that over the white patch, 12-29): it is held to what the guard expects of it instead.
+    for (const [i, m] of names.entries()) {
+      const expects = r.guard.reads?.[`picture:${i}`]?.ratio;
+      const capped = light && m.halo && expects < 4.5;
+      row(`${name}: "${m.name}" reads at ${m.worstRatio}${capped ? `, short of 4.5 at the cap, guard expects ${expects}` : ""}`,
+        capped ? m.worstRatio >= expects : m.worstRatio >= 4.5, m);
+    }
   }
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
