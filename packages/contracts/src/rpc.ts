@@ -59,7 +59,7 @@ import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
-import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema } from "./latex";
+import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema } from "./latex";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
 import { StorageCleanResultSchema, StorageKindSchema, StorageReportSchema } from "./storage";
@@ -2457,6 +2457,12 @@ export const Methods = {
    * project folder.
    */
   "latex.compile": { params: LatexCompileParamsSchema, result: LatexCompileResultSchema },
+  /**
+   * The paper an open `.tex` belongs to, so a section compiles as the paper that pulls it in through
+   * \input, \include, \subfile or \import. Reads only `.tex` files inside the space's folders, each
+   * cut at 512 KB, at most 200 of them. Null when no main file was found.
+   */
+  "latex.mainFile": { params: LatexMainFileParamsSchema, result: LatexMainFileSchema.nullable() },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
