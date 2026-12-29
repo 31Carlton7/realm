@@ -220,6 +220,8 @@ async function addSandbox(space) {
   const { hosts } = await api.call("cloud.hosts.add", { provider: "blaxel", spaceId: space.id, spec });
   const made = hosts.filter((h) => h.provider === "blaxel").at(-1);
   sql(`UPDATE cloud_hosts SET name = 'web-sbx' WHERE id = '${made.id}';`);
+  // The window read its lists before the rename, so it loads them again.
+  await reloadWindow();
   return made;
 }
 
