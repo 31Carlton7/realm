@@ -118,8 +118,7 @@ export async function showScene(page, mateId, shotFile = null) {
   await until(() => page.eval(`Object.values(${STORE}.getState().teammates).flat().length >= 1`), 30_000, "the teammate in the store");
   await page.eval(`(async () => { await ${STORE}.getState().openTeammate(${js(mateId)}); return true; })()`);
   await until(() => page.eval(`(() => { const t = ${SHOWN_TRANSCRIPT}; return !!t && [...(t.querySelector('.transcript-col')?.children ?? [])].slice(-4).some((r) => (r.textContent ?? '').includes(${js(CHAT.end)})); })()`), 120_000, "the long chat drawn");
-  // On a relaunch the app can switch views after the chat was drawn, which takes the chat and its side panel
-  // away. Put back whichever is missing until both hold still.
+  // The chat and its side panel have to hold still together; put back whichever is missing.
   const seen = [];
   let last = "", since = 0, asked = 0;
   try {

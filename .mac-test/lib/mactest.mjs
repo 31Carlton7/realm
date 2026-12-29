@@ -60,7 +60,7 @@ function plan(display) {
 }
 
 function printPlan(p, display) {
-  console.log(`Screen ${display ? `${display.w}x${display.h} points at ${display.hz} Hz` : "unknown (prepare reads it)"}; drag ${S0.join("x")} -> ${S1.join("x")} and back, ${p.rate} moves a second, ${LEG_MS} ms a leg, ${HOLD_MS} ms holds.`);
+  console.log(`Screen ${display ? `${display.w}x${display.h} points at ${display.hz} Hz` : "unknown (prepare reads it)"}; drag ${S0.join("x")} -> ${S1.join("x")} and back (the larger size trimmed to fit the screen), ${p.rate} moves a second, ${LEG_MS} ms a leg, ${HOLD_MS} ms holds.`);
   console.log(`Measured: ${p.order.length} launches (${p.pairs} pairs), ${CYCLES} grow+shrink cycles each, no recorder: ${p.order.join(",")}`);
   console.log(`Recorded: 1 launch each of before and after, ${REC_CYCLES} cycles, only the window's area is recorded.`);
   console.log(`Expected: about ${Math.round(p.expectS)} s with the screen (launches estimated at ${LAUNCH_ESTIMATE_S} s each), the pointer moving for ${Math.round(p.pointerS)} s of it.`);
@@ -483,10 +483,10 @@ async function run() {
     const L = { launch: li, build, recorded, bootMs: app.bootMs, drags: [] };
     const info = await mainEval(app, `(() => { const { screen } = require("electron"); const d = screen.getPrimaryDisplay(); return { workArea: d.workArea, bounds: d.bounds, scale: d.scaleFactor, hz: d.displayFrequency }; })()`);
     const wa = info.workArea;
-    const zoom = +Math.min(1, (wa.width - 24) / S1[0], (wa.height - 24) / S1[1]).toFixed(3);
     const X0 = wa.x + 12, Y0 = wa.y + 8;
-    const W0 = Math.round(S0[0] * zoom), H0 = Math.round(S0[1] * zoom), W1 = Math.round(S1[0] * zoom), H1 = Math.round(S1[1] * zoom);
-    Object.assign(L, { display: info, zoom, path: { X0, Y0, W0, H0, W1, H1, rate: p.rate, legMs: LEG_MS, holdMs: HOLD_MS } });
+    // S0 is never scaled: under about 1000 wide Realm hides the side panel, or the chat behind it.
+    const [W0, H0] = S0, W1 = Math.min(S1[0], wa.width - 24), H1 = Math.min(S1[1], wa.height - 24);
+    Object.assign(L, { display: info, path: { X0, Y0, W0, H0, W1, H1, rate: p.rate, legMs: LEG_MS, holdMs: HOLD_MS } });
     const colour = recorded ? "#ff00ff" : "#3a3a3a";
     await mainEval(app, `(() => {
       const { BrowserWindow, app } = require("electron");
@@ -496,7 +496,6 @@ async function run() {
       b.loadURL("data:text/html," + encodeURIComponent("<body style='margin:0;background:${colour};font:600 22px -apple-system;color:#ddd'><div id=l style='position:fixed;right:28px;bottom:24px;text-align:right'></div></body>"));
       b.showInactive();
       w.setBounds({ x: ${X0}, y: ${Y0}, width: ${W0}, height: ${H0} });
-      w.webContents.setZoomFactor(${zoom});
       w.show(); w.moveTop(); app.focus({ steal: true }); w.focus();
       return true; })()`);
     const label = (text) => mainEval(app, `globalThis.__bd.webContents.executeJavaScript(${js(`document.getElementById('l').innerText = ${js(text)}`)}).then(() => true)`).catch(() => {});

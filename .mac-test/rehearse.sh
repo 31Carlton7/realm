@@ -39,7 +39,7 @@ home_xy="$(echo "$before" | python3 -c 'import json,sys; print(" ".join(str(roun
 # run.sh refuses a busy Mac, and a fresh runner is busy for minutes.
 wait_idle() {
   local i=0 quiet=0 idle
-  while [ $i -lt 60 ] && [ $quiet -lt 2 ]; do
+  while [ $i -lt 60 ] && [ $quiet -lt 4 ]; do
     idle="$(top -l 2 -n 0 -s 5 | awk '/CPU usage/ {v=$7} END {print int(v)}')"
     [ "${idle:-0}" -ge 65 ] && quiet=$((quiet + 1)) || quiet=0
     i=$((i + 1))
