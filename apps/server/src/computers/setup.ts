@@ -6,6 +6,8 @@ import { connect } from "../ctl/client";
 import { CtlError } from "../ctl/errors";
 import { shellQuote } from "../ctl/commands";
 import type { Shell, ShellResult } from "./driver";
+import { macHostsOn } from "./drivers";
+import { macShortfall } from "./existing";
 import type { TunnelManager } from "./tunnels";
 import { claudePackage, installFileName, placeFile, placeInstallFile, type Placed, type ServerInstall } from "./install-file";
 import { loggedShell } from "./log";
@@ -120,6 +122,64 @@ const MIN_FREE_KB = 5 * 1024 * 1024;
 /** What `connect` runs: OS and machine, distro, uid, free space at home, libc, and whether systemd runs. */
 const PROBE = 'uname -sm; echo ---; cat /etc/os-release 2>/dev/null; echo ---; id -u; echo ---; df -Pk "$HOME" | tail -1; echo ---; ldd --version 2>&1 | head -1; echo ---; command -v systemctl || true';
 
+/** What `connect` runs on a Mac once `uname -sm` says Darwin: macOS version, free space at home, who is
+ *  logged in at the screen, FileVault, the auto-login user, power settings and the Command Line Tools.
+ *  Each is read-only and needs no sudo; one that is missing or refused prints nothing Realm reads, and
+ *  that fact is not known. */
+export const MAC_PROBE = [
+  "sw_vers -productVersion 2>/dev/null",
+  'df -Pk "$HOME" 2>/dev/null | tail -1',
+  "stat -f %Su /dev/console 2>/dev/null",
+  "fdesetup status 2>/dev/null",
+  "defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>&1",
+  "pmset -g 2>/dev/null",
+  "xcode-select -p 2>&1",
+].join("; echo ---; ") + "; true";
+
+/** What MAC_PROBE read, each fact null when Realm could not tell. */
+export type MacFacts = {
+  version: string | null;
+  freeKb: number | null;
+  /** Who is logged in at the screen: "" for nobody. */
+  atScreen: string | null;
+  fileVault: boolean | null;
+  autoLogin: boolean | null;
+  /** Minutes idle before it sleeps: 0 for never. */
+  sleepMinutes: number | null;
+  commandLineTools: boolean | null;
+};
+
+export function readMac(stdout: string): MacFacts {
+  const [version = "", df = "", atScreen = "", fileVault = "", autoLogin = "", pmset = "", xcode = ""] = stdout.split("---\n").map((p) => p.trim());
+  const freeKb = Number(df.split(/\s+/)[3]);
+  const sleep = /^\s*SleepDisabled\s+1\s*$/m.test(pmset) ? 0 : Number(/^\s*sleep\s+(\d+)/m.exec(pmset)?.[1] ?? NaN);
+  return {
+    version: /^\d+(\.\d+)*$/.test(version) ? version : null,
+    freeKb: df && Number.isFinite(freeKb) ? freeKb : null,
+    // The login window owns the console as root while nobody is logged in.
+    atScreen: !atScreen ? null : ["root", "loginwindow", "_mbsetupuser"].includes(atScreen) ? "" : atScreen,
+    fileVault: /FileVault is On/.test(fileVault) ? true : /FileVault is Off/.test(fileVault) ? false : null,
+    autoLogin: /Could not find key|does not exist/.test(autoLogin) ? false : /^[^\s:]+$/.test(autoLogin) ? true : null,
+    sleepMinutes: Number.isFinite(sleep) ? sleep : null,
+    commandLineTools: xcode.startsWith("/") ? true : /unable to get active developer directory/.test(xcode) ? false : null,
+  };
+}
+
+/** What a person should know about a Mac Realm can run on, one sentence each: what happens to them. */
+export function macWarnings(mac: MacFacts): string[] {
+  const unknown = ([
+    [mac.version, "its macOS version"], [mac.freeKb, "its free space"], [mac.atScreen, "who is logged in at its screen"],
+    [mac.fileVault, "whether FileVault is on"], [mac.autoLogin, "whether anyone logs in automatically"], [mac.sleepMinutes, "when it sleeps"],
+  ] as const).filter(([fact]) => fact === null).map(([, what]) => what);
+  return [
+    mac.atScreen === "" && "Nobody is logged in at this Mac's screen, and Realm runs there only while someone is.",
+    mac.fileVault && "FileVault is on, so after a restart this Mac cannot be reached until someone unlocks it at its screen.",
+    mac.autoLogin === false && "Nobody logs in to this Mac automatically, so after a restart Realm does not run there until someone logs in at its screen.",
+    mac.sleepMinutes && `This Mac sleeps after ${mac.sleepMinutes} idle minutes, and Realm cannot reach it while it sleeps. Set it never to sleep in System Settings, Energy.`,
+    unknown.length > 0 && `Realm could not read ${unknown.join(", ")} there.`,
+  ].filter((w): w is string => typeof w === "string");
+}
+
 const realm = '"$HOME/.realm/app/current/bin/realm"';
 /** realm serve's process in a sandbox, which a dial that fails asks after. */
 export const SERVE_PROCESS = "realm-serve";
@@ -222,9 +282,10 @@ export class SetupRunner {
       d.store.step(hostId, step, { state: "running", startedAt, endedAt: null, error: null, fix: null });
       this.emit(hostId);
       try {
-        const detail = await this.timed(step, (signal) => STEPS[step](d, { ...ctx, signal }));
-        d.log?.(hostId, `${step}: done${detail ? `, ${detail}` : ""}`);
-        d.store.step(hostId, step, { state: "done", startedAt, endedAt: this.now(), error: null, fix: null });
+        const said = await this.timed(step, (signal) => STEPS[step](d, { ...ctx, signal }));
+        const { detail, warning } = typeof said === "object" ? said : { detail: said, warning: null };
+        d.log?.(hostId, `${step}: done${detail ? `, ${detail}` : ""}${warning ? `\n${warning}` : ""}`);
+        d.store.step(hostId, step, { state: "done", startedAt, endedAt: this.now(), error: null, fix: warning });
         return true;
       } catch (e) {
         const error = e instanceof Error ? e.message : String(e);
@@ -265,7 +326,7 @@ export class SetupRunner {
   }
 
   /** Runs one step, failing it when its time is up whether or not it listens to the signal. */
-  private async timed(step: SetupStepId, body: (signal: AbortSignal) => Promise<string | void>): Promise<string | void> {
+  private async timed(step: SetupStepId, body: (signal: AbortSignal) => Promise<Done>): Promise<Done> {
     const ms = this.d.timeouts?.[step] ?? STEP_TIMEOUT_MS[step];
     const ac = new AbortController();
     let timer: NodeJS.Timeout | undefined;
@@ -291,7 +352,23 @@ export class SetupRunner {
   }
 }
 
-type StepBody = (d: SetupDeps, run: Run) => Promise<string | void>;
+/** What a step that is done says: a detail for the log, and what the person should know, kept on its row. */
+type Done = string | void | { detail: string; warning: string | null };
+type StepBody = (d: SetupDeps, run: Run) => Promise<Done>;
+
+/** Connect on a Mac: refuses one Realm cannot run on, and warns of what will stop it being reached. */
+async function connectMac(d: SetupDeps, run: Run, machine: string): Promise<Done> {
+  const mac = readMac((await (await run.shell()).run(MAC_PROBE, { signal: run.signal })).stdout);
+  const shortfall = macShortfall("this Mac", machine, mac.version ?? "");
+  if (shortfall) throw new SetupError(shortfall);
+  if (mac.freeKb !== null && mac.freeKb < MIN_FREE_KB) {
+    throw new SetupError(`Only ${(mac.freeKb / 1024 / 1024).toFixed(1)} GB is free in the home folder, and Realm needs 5 GB`, "Free some space there, then Try again.");
+  }
+  d.store.setFacts(run.hostId, { os: "macos", arch: "arm64" });
+  const warnings = macWarnings(mac);
+  const tools = mac.commandLineTools === false ? ", no Command Line Tools" : "";
+  return { detail: `macos ${mac.version ?? "unknown"} arm64${tools}`, warning: warnings.length > 0 ? warnings.join(" ") : null };
+}
 
 const KIND_NAME: Record<SetupKind, string> = { machine: "a computer Realm makes", attach: "a computer you have", update: "an update" };
 
@@ -383,7 +460,10 @@ const STEPS: Record<SetupStepId, StepBody> = {
     if (r.code !== 0) throw new SetupError(`Could not read what the computer runs: ${lastLines(r.stderr, 4) || `exit ${r.code}`}`);
     const [uname = "", osRelease = "", , df = "", libc = "", systemctl = ""] = r.stdout.split("---\n").map((s) => s.trim());
     const [kernel, machine = ""] = uname.split(/\s+/);
-    if (kernel === "Darwin") throw new SetupError("This Realm cannot set up another Mac yet");
+    if (kernel === "Darwin") {
+      if (!macHostsOn()) throw new SetupError("This Realm cannot set up another Mac yet");
+      return connectMac(d, run, machine);
+    }
     if (kernel !== "Linux") throw new SetupError(`Realm runs on Linux and macOS, not ${kernel || "this system"}`);
     const arch = LINUX_ARCH[machine];
     if (!arch) throw new SetupError(`Realm runs on 64-bit Intel or Arm, not ${machine}`);
