@@ -59,6 +59,13 @@ export type CloudHostEndpoint = z.infer<typeof CloudHostEndpointSchema>;
 
 /** The regions Blaxel offers self-service sandboxes in (docs.blaxel.ai/Infrastructure/Regions). */
 export const BLAXEL_REGIONS = ["us-pdx-1", "us-was-1", "eu-lon-1", "eu-fra-1"] as const;
+/** Blaxel's own pick of the region closest to the person (same page). A sandbox made with it is kept
+ *  as the region Blaxel chose. */
+export const BLAXEL_AUTO_REGION = "auto";
+
+/** Where a sandbox's volume is mounted, as its home, so REALM_HOME, worktrees, caches and agent sign-ins
+ *  outlive standby and a crash (the sandbox's own filesystem is a RAM overlay). */
+export const BLAXEL_HOME = "/home/realm";
 
 /** Sandbox memory sizes in MB that Realm offers. Blaxel's docs give 8 GB 4 CPUs and 16 GB 6 CPUs, and no count for the other sizes. */
 export const BLAXEL_MEMORY_MB = [2048, 4096, 8192, 16384, 32768] as const;
@@ -91,6 +98,9 @@ export const isRealmVariable = (name: string) => name.trim().toUpperCase() === B
 /** What the sheets offer for a sandbox's two expiry durations. Any other duration Blaxel takes is kept. */
 export const BLAXEL_MAX_AGE_CHOICES = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]] as const;
 export const BLAXEL_IDLE_CHOICES = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"]] as const;
+/** How long Blaxel keeps a deleted sandbox's record and logs, besides its own 5 minutes. Its quota
+ *  may cap it. */
+export const BLAXEL_RETENTION_CHOICES = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"]] as const;
 
 /** Ports a sandbox cannot declare: 80, 443 and 8080 are Blaxel's own, and realm serve listens on 8787. */
 export const BLAXEL_RESERVED_PORTS = [80, 443, 8080, 8787] as const;
@@ -102,6 +112,37 @@ const DURATION = /^[1-9]\d*[smhdw]$/;
 const blaxelDuration = (minSeconds: number, min: string) => z.string()
   .regex(DURATION, "a duration such as 30m, 24h or 7d")
   .refine((v) => !DURATION.test(v) || Number(v.slice(0, -1)) * UNIT_SECONDS[v.slice(-1)]! >= minSeconds, `at least ${min}`);
+
+/** Blaxel's kernel options (`runtime.extraArgs`, docs.blaxel.ai/api-reference/compute/create-sandbox),
+ *  each sent as `enabled`. nfs works only on Mark 3.0; the rest but iptables only on Carbon (Mark 3.1). */
+export const BLAXEL_KERNEL_OPTIONS = ["iptables", "nfs", "tun", "android", "landlock", "kernelExtensions", "kernelPreview"] as const;
+export type BlaxelKernelOption = (typeof BLAXEL_KERNEL_OPTIONS)[number];
+export const BLAXEL_KERNEL_WORDS: Record<BlaxelKernelOption, string> = {
+  iptables: "iptables", nfs: "NFS", tun: "TUN", android: "Android", landlock: "Landlock",
+  kernelExtensions: "Kernel extensions", kernelPreview: "Preview kernel",
+};
+/** Which generation a kernel option needs, as the sheet says it beside the option. */
+export const BLAXEL_KERNEL_GENERATION: Partial<Record<BlaxelKernelOption, string>> = {
+  nfs: "Mark 3.0 only", tun: "Carbon only", android: "Carbon only", landlock: "Carbon only",
+  kernelExtensions: "Carbon only, with Android", kernelPreview: "Carbon only",
+};
+
+/** Pairs the `extraArgs` reference says Blaxel refuses at create. */
+const KERNEL_CLASHES: [BlaxelKernelOption, BlaxelKernelOption][] = [
+  ["android", "nfs"], ["landlock", "android"], ["landlock", "nfs"], ["kernelPreview", "landlock"], ["kernelPreview", "nfs"],
+];
+
+/** The first kernel choice Blaxel would refuse, in a sentence naming both sides, or null. */
+export function blaxelKernelProblem(kernel: readonly BlaxelKernelOption[]): string | null {
+  const on = (k: BlaxelKernelOption) => kernel.includes(k);
+  const word = (k: BlaxelKernelOption) => BLAXEL_KERNEL_WORDS[k];
+  for (const [a, b] of KERNEL_CLASHES) {
+    if (on(a) && on(b)) return `${word(a)} cannot be used with ${word(b)}.`;
+  }
+  if (on("kernelExtensions") && !on("android")) return `${word("kernelExtensions")} work only with ${word("android")}.`;
+  if (on("kernelPreview") && on("tun") && !on("android")) return `${word("kernelPreview")} cannot be used with ${word("tun")} unless ${word("android")} is on too.`;
+  return null;
+}
 
 /** Seconds a sandbox has after Blaxel's standby (SIGUSR2) and delete (SIGTERM) signals before it is
  *  frozen or deleted. Blaxel sends neither signal at 0, its own default, and refuses over 300
@@ -145,6 +186,18 @@ export const BlaxelSandboxOptionsSchema = z.object({
   standbyGraceSeconds: graceSeconds,
   /** Seconds the sandbox keeps running after Blaxel's delete signal before it is deleted. */
   terminationGraceSeconds: graceSeconds,
+  /** The person's own id for it, to find it by in Blaxel. Blaxel keeps one once set. */
+  externalId: z.string().regex(/^[A-Za-z0-9-]{1,64}$/, "up to 64 letters, digits and dashes").nullable().default(null),
+  /** How long Blaxel keeps its record, and logs, after it is deleted. Null is Blaxel's 5 minutes. */
+  terminatedRetention: z.string().regex(DURATION, "a duration such as 1h or 7d").nullable().default(null),
+  /** The share of its memory its files can use, Carbon only. Null is Blaxel's 80. */
+  diskPercent: z.number().int().min(10).max(95).nullable().default(null),
+  kernel: z.array(z.enum(BLAXEL_KERNEL_OPTIONS)).default([]),
+  /** A volume template its volume starts from: `name`, `name:3` or `name:latest`. */
+  volumeTemplate: z.string().trim().regex(/^\S+$/, "a template name, with no spaces").nullable().default(null),
+  /** A scratch disk made with the sandbox and gone when it stops: its size and where it is mounted. */
+  scratchGb: z.number().int().positive().nullable().default(null),
+  scratchPath: z.string().regex(/^\/[^\0]+$/, "an absolute path such as /scratch").nullable().default(null),
 }).superRefine((o, ctx) => {
   const ports = o.ports.map((p) => p.target);
   ports.forEach((port, i) => {
@@ -158,6 +211,15 @@ export const BlaxelSandboxOptionsSchema = z.object({
   names.forEach((name, i) => {
     if (names.indexOf(name) !== i) ctx.addIssue({ code: "custom", path: ["envs", i, "name"], message: `${name} is listed twice` });
   });
+  const kernel = blaxelKernelProblem(o.kernel);
+  if (kernel) ctx.addIssue({ code: "custom", path: ["kernel"], message: kernel.slice(0, -1) });
+  if ((o.scratchGb === null) !== (o.scratchPath === null)) {
+    ctx.addIssue({ code: "custom", path: [o.scratchGb === null ? "scratchGb" : "scratchPath"], message: "A scratch disk needs both a size and a path" });
+  }
+  const path = o.scratchPath?.replace(/\/+$/, "");
+  if (path !== undefined && (path === "" || `${BLAXEL_HOME}/`.startsWith(`${path}/`) || path.startsWith(`${BLAXEL_HOME}/`))) {
+    ctx.addIssue({ code: "custom", path: ["scratchPath"], message: `The scratch disk cannot go at ${o.scratchPath}: Realm's volume is mounted at ${BLAXEL_HOME}` });
+  }
 });
 export type BlaxelSandboxOptions = z.infer<typeof BlaxelSandboxOptionsSchema>;
 

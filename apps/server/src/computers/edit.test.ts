@@ -346,6 +346,17 @@ describe("ComputerEdits", () => {
     expect(askedBusy).toEqual([]);
   });
 
+  it("changes a sandbox's external id and record retention from Edit, and refuses its create-only options", async () => {
+    const { hosts, blaxel, edits } = setup();
+    const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: BlaxelSandboxOptionsSchema.parse({ kernel: ["iptables"], diskPercent: 50 }) });
+    const state = await edits.edit(made.id, { options: { externalId: "run-7", terminatedRetention: "1d" } });
+    expect(state.options).toMatchObject({ externalId: "run-7", terminatedRetention: "1d", kernel: ["iptables"], diskPercent: 50 });
+    expect(blaxel.machines.get(made.providerRef!)!.spec.blaxel).toMatchObject({ externalId: "run-7", terminatedRetention: "1d", kernel: ["iptables"], diskPercent: 50 });
+    for (const options of [{ kernel: [] }, { diskPercent: 60 }, { volumeTemplate: "tools:1" }, { scratchGb: 10 }, { scratchPath: "/tmp/x" }]) {
+      await expect(edits.edit(made.id, { options })).rejects.toThrow(/can only be chosen when/);
+    }
+  });
+
   it("offers a VM's Edit exactly the options it had before sandboxes gained theirs", async () => {
     const { hosts, edits } = setup();
     const made = await hosts.add("gcp", null);

@@ -43,11 +43,14 @@ export function parseLabels(text: string): ComputerLabels | string {
 
 const labelsText = (labels: ComputerLabels) => Object.entries(labels).map(([k, v]) => `${k}=${v}`).join(", ");
 
-/** An option's value as the read-only line says it. A list says each item's port, the one list
- *  fixed at create. */
+/** An option's value as the read-only line says it. A list says each item by its choice's word, or
+ *  each port by its number and protocol. */
 function shown(option: DriverOption, value: unknown): string | null {
   if (value === null || value === undefined || value === false || value === "") return null;
-  if (Array.isArray(value)) return value.length === 0 ? null : value.map((p: { target: number; protocol: string }) => `${p.target} ${p.protocol}`).join(", ");
+  if (Array.isArray(value)) {
+    return value.length === 0 ? null : value.map((item: string | { target: number; protocol: string }) => (typeof item === "string"
+      ? option.choices?.find((c) => c.value === item)?.label ?? item : `${item.target} ${item.protocol}`)).join(", ");
+  }
   if (option.type === "size") return `${String(value)} GB`;
   if (value === true) return "Yes";
   return option.choices?.find((c) => c.value === String(value))?.label ?? String(value);

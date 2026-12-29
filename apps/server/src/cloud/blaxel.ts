@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  BLAXEL_LOGGING_VARIABLE, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate, isRealmVariable,
+  BLAXEL_AUTO_REGION, BLAXEL_HOME, BLAXEL_LOGGING_VARIABLE, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate, isRealmVariable,
   type BlaxelSandboxOptions, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
 import type { Shell } from "../computers/driver";
@@ -72,9 +72,7 @@ const API = "https://api.blaxel.ai/v0";
 
 /** The port realm serve listens on inside the sandbox. 80, 443 and 8080 are Blaxel's own. */
 export const BLAXEL_REALM_PORT = 8787;
-/** Where the volume is mounted: the host's home, so REALM_HOME, worktrees, caches and agent sign-ins
- *  outlive standby and a crash (the sandbox's own filesystem is a RAM overlay). */
-export const BLAXEL_HOME = "/home/realm";
+export { BLAXEL_HOME };
 const PREVIEW = "realm";
 const PREVIEW_TOKEN_LIFE_MS = 86_400_000;
 const PREVIEW_TOKEN_RENEW_MS = 3_600_000;
@@ -86,6 +84,8 @@ export const PROCESS_LOGGING_OFF = { name: BLAXEL_LOGGING_VARIABLE, value: "true
  *  (docs.blaxel.ai/Sandboxes/Variables-and-secrets; the SDK's updateEnvs sends the list read back). */
 const KEPT_VALUE = "****";
 const LABELS = { "made-by": "realm" };
+/** The scratch disk's name in the sandbox's volume list. */
+const SCRATCH = "scratch";
 
 /** The volume made with each sandbox. One per sandbox, attachable only at create. */
 const blaxelVolumeName = (sandbox: string) => `${sandbox}-home`;
@@ -97,6 +97,7 @@ const STATES: Record<string, CloudHostState> = {
 };
 
 type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null }; status?: string };
+type Volume = { spec?: { region?: string } };
 type Preview = { spec: { url?: string; public?: boolean } };
 type PreviewToken = { spec: { token?: string; expiresAt?: string } };
 
@@ -127,16 +128,17 @@ export class BlaxelProvider implements CloudProvider {
 
   /** Makes the volume, then the sandbox with it mounted, then the private preview. When a later step
    *  fails, the earlier ones are deleted again, so a failed create leaves nothing billing. realm serve
-   *  listens in plaintext inside, so a preview Blaxel says is public is deleted with the rest. */
+   *  listens in plaintext inside, so a preview Blaxel says is public is deleted with the rest. With
+   *  region `auto` the sandbox goes where Blaxel put the volume, since a volume attaches only in its
+   *  own region, and that region is the one answered for the row. */
   async create(name: string, spec: CloudHostSpec): Promise<CreatedHost> {
     const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
     const volume = blaxelVolumeName(name);
-    await this.api("POST", "/volumes", {
-      metadata: { name: volume, labels: LABELS },
-      spec: { size: spec.diskGb * 1024, region: spec.region },
-    });
+    const madeVolume = await this.api("POST", "/volumes", volumeBody(volume, spec)) as Volume | null;
+    const placed = madeVolume?.spec?.region;
+    const region = spec.region === BLAXEL_AUTO_REGION && placed && placed !== BLAXEL_AUTO_REGION ? placed : spec.region;
     try {
-      const made = sandboxBody(name, spec);
+      const made = sandboxBody(name, { ...spec, region });
       made.spec.runtime.envs = variables(o, "");
       await this.api("POST", "/sandboxes", made, false);
     } catch (e) {
@@ -145,7 +147,7 @@ export class BlaxelProvider implements CloudProvider {
     }
     try {
       const preview = await this.api("POST", `/sandboxes/${name}/previews`, { metadata: { name: PREVIEW }, spec: { port: BLAXEL_REALM_PORT, public: false } }) as Preview;
-      return { providerRef: name, endpoint: previewEndpoint(preview) };
+      return { providerRef: name, endpoint: previewEndpoint(preview), ...(region !== spec.region && { region }) };
     } catch (e) {
       await this.destroy(name);
       throw e;
@@ -181,7 +183,7 @@ export class BlaxelProvider implements CloudProvider {
   async growDisk(ref: string, spec: CloudHostSpec): Promise<void> {
     const volume = blaxelVolumeName(ref);
     try {
-      await this.api("PUT", `/volumes/${volume}`, { metadata: { name: volume, labels: LABELS }, spec: { size: spec.diskGb * 1024, region: spec.region } });
+      await this.api("PUT", `/volumes/${volume}`, volumeBody(volume, spec));
     } catch (e) {
       if (e instanceof Missing) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no volume ${volume}`);
       throw e;
@@ -401,6 +403,12 @@ export function variablesChanged(next: BlaxelSandboxOptions, was: BlaxelSandboxO
   return next.envs.some((e) => e.value !== undefined) || listed(next) !== listed(was);
 }
 
+/** The volume Realm makes with a sandbox, as made and as every grow sends it again whole. */
+function volumeBody(volume: string, spec: CloudHostSpec): { metadata: { name: string; labels: Record<string, string> }; spec: { size: number; region: string; template?: string } } {
+  const template = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {}).volumeTemplate;
+  return { metadata: { name: volume, labels: LABELS }, spec: { size: spec.diskGb * 1024, region: spec.region, ...(template && { template }) } };
+}
+
 /** Blaxel deletes the sandbox when the first of these comes due. */
 function expirationPolicies(o: BlaxelSandboxOptions): { type: string; value: string; action: "delete" }[] {
   const due: [string, string | null][] = [["ttl-max-age", o.maxAge], ["ttl-idle", o.idleDelete], ["date", o.deleteAt]];
@@ -408,22 +416,25 @@ function expirationPolicies(o: BlaxelSandboxOptions): { type: string; value: str
 }
 
 type SandboxBody = {
-  metadata: { name: string; labels: Record<string, string>; displayName?: string };
+  metadata: { name: string; labels: Record<string, string>; displayName?: string; externalId?: string };
   spec: {
     region: string;
     runtime: { image: string; memory: number; generation: "mk3"; ports: { name: string; target: number; protocol: string }[];
-      envs?: { name: string; value: string; secret: boolean }[]; standbyGracePeriodSeconds?: number; terminationGracePeriodSeconds?: number };
-    lifecycle?: { expirationPolicies: ReturnType<typeof expirationPolicies> };
-    volumes: { name: string; mountPath: string; readOnly: false }[];
+      envs?: { name: string; value: string; secret: boolean }[]; standbyGracePeriodSeconds?: number; terminationGracePeriodSeconds?: number;
+      diskPercent?: number; extraArgs?: Record<string, "enabled"> };
+    lifecycle?: { expirationPolicies?: ReturnType<typeof expirationPolicies>; terminatedRetention?: string };
+    volumes: ({ name: string; mountPath: string; readOnly: false } | { name: string; mountPath: string; type: "ephemeral"; sizeMb: number })[];
   };
 };
 
-/** The sandbox as Realm made it, variables aside. */
+/** The sandbox as Realm made it, variables aside. An option left at Blaxel's default is not sent, so a
+ *  sandbox made before Realm offered it is sent as it always was. */
 function sandboxBody(name: string, spec: CloudHostSpec): SandboxBody {
   const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
   const policies = expirationPolicies(o);
+  const lifecycle = { ...(policies.length > 0 && { expirationPolicies: policies }), ...(o.terminatedRetention && { terminatedRetention: o.terminatedRetention }) };
   return {
-    metadata: { name, ...naming(o) },
+    metadata: { name, ...naming(o), ...(o.externalId && { externalId: o.externalId }) },
     spec: {
       region: spec.region,
       runtime: {
@@ -434,9 +445,14 @@ function sandboxBody(name: string, spec: CloudHostSpec): SandboxBody {
         ],
         ...(o.standbyGraceSeconds > 0 && { standbyGracePeriodSeconds: o.standbyGraceSeconds }),
         ...(o.terminationGraceSeconds > 0 && { terminationGracePeriodSeconds: o.terminationGraceSeconds }),
+        ...(o.diskPercent !== null && { diskPercent: o.diskPercent }),
+        ...(o.kernel.length > 0 && { extraArgs: Object.fromEntries(o.kernel.map((k) => [k, "enabled" as const])) }),
       },
-      ...(policies.length > 0 && { lifecycle: { expirationPolicies: policies } }),
-      volumes: [{ name: blaxelVolumeName(name), mountPath: BLAXEL_HOME, readOnly: false }],
+      ...(Object.keys(lifecycle).length > 0 && { lifecycle }),
+      volumes: [
+        { name: blaxelVolumeName(name), mountPath: BLAXEL_HOME, readOnly: false },
+        ...(o.scratchGb !== null && o.scratchPath !== null ? [{ name: SCRATCH, mountPath: o.scratchPath, type: "ephemeral" as const, sizeMb: o.scratchGb * 1024 }] : []),
+      ],
     },
   };
 }

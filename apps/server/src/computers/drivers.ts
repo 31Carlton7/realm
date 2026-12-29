@@ -1,5 +1,6 @@
 import {
-  BLAXEL_GRACE_MAX_SECONDS, BLAXEL_IDLE_CHOICES, BLAXEL_IMAGES, BLAXEL_MAX_AGE_CHOICES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, DEFAULT_CLOUD_HOST_SPECS, blaxelMemoryWord,
+  BLAXEL_AUTO_REGION, BLAXEL_GRACE_MAX_SECONDS, BLAXEL_IDLE_CHOICES, BLAXEL_IMAGES, BLAXEL_KERNEL_OPTIONS, BLAXEL_KERNEL_WORDS, BLAXEL_MAX_AGE_CHOICES,
+  BLAXEL_MEMORY_MB, BLAXEL_REGIONS, BLAXEL_RETENTION_CHOICES, DEFAULT_CLOUD_HOST_SPECS, blaxelMemoryWord,
   type Capabilities, type DriverMeta, type DriverOption,
 } from "@realm/contracts";
 import type { CloudProvider } from "../cloud/provider";
@@ -115,12 +116,13 @@ export const AWS_DRIVER: DriverMeta = {
 const durations = (presets: readonly (readonly [string, string])[]) => [{ value: "", label: "Never" }, ...presets.map(([value, label]) => ({ value, label }))];
 
 /** What Blaxel lets change on a made sandbox, option by option from its docs: memory, image and
- *  variables restart it; the volume grows in place and never shrinks; the name in Blaxel, labels and
- *  the expiry apply at once. Region, ports and both graces are fixed at create (`CloudHostService.update`). */
+ *  variables restart it; the volume grows in place and never shrinks; the name in Blaxel, labels, the
+ *  expiry, the external id and how long its record is kept apply at once. Region, ports, both graces,
+ *  memory for files, kernel, volume template and scratch disk are fixed at create (`CloudHostService.update`). */
 export const BLAXEL_DRIVER: DriverMeta = {
   id: "blaxel", kind: "machine", name: "Blaxel", logo: "blaxel",
   options: [
-    { key: "region", label: "Region", type: "choice", choices: choices(BLAXEL_REGIONS), group: "basic", mutable: "no", required: true },
+    { key: "region", label: "Region", type: "choice", choices: [...choices(BLAXEL_REGIONS), { value: BLAXEL_AUTO_REGION, label: "Closest to you" }], group: "basic", mutable: "no", required: true },
     { key: "size", label: "Memory", type: "choice", choices: BLAXEL_MEMORY_MB.map((mb) => ({ value: String(mb), label: blaxelMemoryWord(mb) })), group: "basic", mutable: "restart", required: true },
     { key: "diskGb", label: "Volume", type: "size", group: "advanced", mutable: "live", min: 1 },
     { key: "image", label: "Image", type: "string", choices: choices(BLAXEL_IMAGES), group: "advanced", mutable: "restart" },
@@ -133,6 +135,14 @@ export const BLAXEL_DRIVER: DriverMeta = {
     { key: "deleteAt", label: "Delete on", type: "date", group: "advanced", mutable: "live" },
     { key: "standbyGraceSeconds", label: "Standby grace, seconds", type: "number", group: "advanced", mutable: "no", min: 0, max: BLAXEL_GRACE_MAX_SECONDS },
     { key: "terminationGraceSeconds", label: "Termination grace, seconds", type: "number", group: "advanced", mutable: "no", min: 0, max: BLAXEL_GRACE_MAX_SECONDS },
+    { key: "externalId", label: "External id", type: "string", group: "advanced", mutable: "live" },
+    { key: "terminatedRetention", label: "Keep its record after deletion", type: "duration",
+      choices: [{ value: "", label: "5 minutes" }, ...BLAXEL_RETENTION_CHOICES.map(([value, label]) => ({ value, label }))], group: "advanced", mutable: "live" },
+    { key: "diskPercent", label: "Memory for files, %", type: "number", group: "advanced", mutable: "no", min: 10, max: 95 },
+    { key: "kernel", label: "Kernel", type: "string", choices: BLAXEL_KERNEL_OPTIONS.map((k) => ({ value: k, label: BLAXEL_KERNEL_WORDS[k] })), group: "advanced", mutable: "no" },
+    { key: "volumeTemplate", label: "Volume template", type: "string", group: "advanced", mutable: "no" },
+    { key: "scratchGb", label: "Scratch disk", type: "size", group: "advanced", mutable: "no", min: 1 },
+    { key: "scratchPath", label: "Scratch disk at", type: "string", group: "advanced", mutable: "no" },
   ],
   presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.blaxel, 4, 8)],
   capabilities: { stop: false, resize: "cold", growDisk: "hot", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
