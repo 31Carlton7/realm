@@ -2,6 +2,8 @@
  * The scene both builds are dragged in, the same one the GitHub version used: a long chat with the
  * Computer panel open beside it and the "wave" wallpaper moving. Plus the two small wire helpers.
  */
+import fs from "node:fs";
+
 export const js = JSON.stringify;
 
 const LOREM = "Shipping a new build today. The release notes cover the sync fixes, the faster search and a cleaner settings page; the migration runs on first launch and takes a few seconds on a big library. Thread below with the numbers and a short clip of the new onboarding.".split(" ");
@@ -109,7 +111,7 @@ export async function setupSpace(page, name) {
 }
 
 /** The chat fully drawn, at its end, the side panel open and the wallpaper on. Returns what is on screen. */
-export async function showScene(page, mateId) {
+export async function showScene(page, mateId, shotFile = null) {
   await until(() => page.eval(`!!${STORE} && !document.querySelector('.onboarding-ready-shell')`), 60_000, "the normal shell");
   await page.eval(`(async () => { await ${STORE}.getState().setBackground("wave"); return true; })()`);
   await page.eval(`(async () => { await ${STORE}.getState().setBackgroundMotion?.(true); return true; })()`).catch(() => {});
@@ -121,14 +123,28 @@ export async function showScene(page, mateId) {
     await until(() => page.eval(SIDE_PANEL), 10_000, "the side panel");
     await sleep(800);
   }
-  // The transcript can be replaced while it settles, so hold it at its end until its rows stop changing.
-  let rows = -1, since = 0;
-  await until(async () => {
-    const now = await page.eval(`(() => { const t = ${SHOWN_TRANSCRIPT}; if (!t) return 0; t.scrollTop = t.scrollHeight; return t.querySelector('.transcript-col')?.children.length ?? 0; })()`);
-    if (now !== rows) { rows = now; since = Date.now(); }
-    return now > 0 && Date.now() - since >= 1500;
-  }, 30_000, "the chat to settle at its end");
+  // On a relaunch the chat can be gone again after it was drawn, so reopen it until its rows hold still.
+  const seen = [];
+  let rows = -1, since = 0, asked = Date.now();
+  try {
+    await until(async () => {
+      const now = await page.eval(`(() => { const t = ${SHOWN_TRANSCRIPT}; const kids = [...(t?.querySelector('.transcript-col')?.children ?? [])];
+        if (!kids.slice(-4).some((r) => (r.textContent ?? '').includes(${js(CHAT.end)}))) return 0;
+        t.scrollTop = t.scrollHeight; return kids.length; })()`);
+      if (now !== rows) { rows = now; since = Date.now(); seen.push([since, now]); }
+      if (now === 0 && Date.now() - asked > 2000) {
+        asked = Date.now();
+        await page.eval(`(async () => { await ${STORE}.getState().openTeammate(${js(mateId)}); return true; })()`);
+      }
+      return now > 0 && Date.now() - since >= 1500;
+    }, 30_000, "the chat to settle at its end");
+  } catch (e) {
+    const state = await page.eval(`({ inner: [innerWidth, innerHeight], transcripts: [...document.querySelectorAll('.transcript')].map((t) => [t.getBoundingClientRect().width, t.querySelector('.transcript-col')?.children.length ?? null]), text: document.body.innerText.slice(0, 600) })`).catch(String);
+    if (shotFile) await page.send("Page.captureScreenshot", { format: "png" }).then((r) => fs.writeFileSync(shotFile, Buffer.from(r.data, "base64"))).catch(() => {});
+    throw new Error(`${e.message}; row counts seen ${js(seen.slice(-12))}; on screen ${js(state)}`);
+  }
   return {
+    reopened: seen.some(([, n]) => n === 0),
     background: await page.eval(`${STORE}.getState().background`),
     motion: await page.eval(`${STORE}.getState().backgroundMotion ?? null`),
     sidePanel: await page.eval(SIDE_PANEL),

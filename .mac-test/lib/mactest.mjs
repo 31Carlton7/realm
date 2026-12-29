@@ -500,7 +500,7 @@ async function run() {
       w.show(); w.moveTop(); app.focus({ steal: true }); w.focus();
       return true; })()`);
     const label = (text) => mainEval(app, `globalThis.__bd.webContents.executeJavaScript(${js(`document.getElementById('l').innerText = ${js(text)}`)}).then(() => true)`).catch(() => {});
-    L.scene = await showScene(app.page, seed.mateId);
+    L.scene = await showScene(app.page, seed.mateId, path.join(OUT, "scene-failed.png"));
     L.scene.zoom = await mainEval(app, `globalThis.__rw.webContents.getZoomFactor()`);
     note("scene", { li, scene: L.scene });
     if (!L.scene.wall || !L.scene.sidePanel) throw new Error(`the scene is not all there: ${js(L.scene)}`);
