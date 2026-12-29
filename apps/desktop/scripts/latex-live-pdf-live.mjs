@@ -233,7 +233,7 @@ const pdfSide = (c) => evalIn(c, `(() => {
     pages: side?.querySelectorAll('.pdf-page').length ?? 0,
     scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
     scrollMax: scroller ? scroller.scrollHeight - scroller.clientHeight : null,
-    zoom: document.querySelector('.documents-head .media-viewer-zoom')?.textContent ?? null,
+    zoom: side?.querySelector('.pdf-page')?.getBoundingClientRect().width ?? null,
     alert: document.querySelector('.latex-view [role=alert]')?.textContent ?? null,
     state: document.querySelector('.documents-state')?.textContent ?? null,
     view: document.querySelector('.latex-view')?.dataset.view ?? null,
@@ -301,13 +301,15 @@ async function main() {
     await paneShot(c, "wide-both-up-to-date-realm-light");
 
     // Zoom in and scroll to the middle of the second page, then mark the viewer.
-    await evalIn(c, `(() => { const g = document.querySelector('.documents-head [aria-label="Zoom"]'); const b = [...g.querySelectorAll('button')].pop(); b.click(); return true; })()`);
-    await sleep(800);
+    const mid = await evalIn(c, `(() => { const r = document.querySelector('.latex-pdf-side').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await c.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: mid.x, y: mid.y, deltaX: 0, deltaY: -40, modifiers: 2 });
+    await sleep(1200);
     await evalIn(c, `(() => { const side = document.querySelector('.latex-pdf-side'); const s = [...side.querySelectorAll('*')].find((el) => el.scrollHeight > el.clientHeight + 20 && getComputedStyle(el).overflowY !== 'visible');
       s.scrollTop = Math.round(s.scrollHeight * 0.3); side.querySelector('.pdf-view').dataset.liveMark = 'kept'; return true; })()`);
     await sleep(800);
     const placed = await pdfSide(c);
     results.placed = placed;
+    check("the wheel zoomed the PDF in", placed.zoom > first.zoom, { before: first.zoom, after: placed.zoom });
     await evalIn(c, WATCH);
 
     // 1. Type, pause: one compile, after the pause, none while typing.

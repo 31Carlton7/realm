@@ -31,6 +31,9 @@ beforeEach(() => {
   for (const dir of [join(space, "draft"), join(other, "draft"), join(user, ".ssh")]) writeFileSync(join(dir, "main.tex"), "\\documentclass{article}\n");
   mkdirSync(join(home, "latex", "tectonic-0.17.0"), { recursive: true });
   writeFileSync(tectonicBinary(home, "darwin"), "#!/bin/sh\n");
+  // A seed already filled (compile.ts), so each compile here is one spawn.
+  mkdirSync(join(home, "latex", "seed", "cache"), { recursive: true });
+  writeFileSync(join(home, "latex", "seed", "ready"), "");
 });
 
 function service(o: { platform?: string; sandbox?: boolean; afterCheck?: () => void } = {}) {

@@ -302,7 +302,8 @@ describe("package caches", () => {
     const h = harness({ platform: "darwin", confined: true });
     const a = h.compiler.compile({ project, main: "main.tex" });
     const b = h.compiler.compile({ project: other, main: "main.tex" });
-    const [sa, sb] = [await h.spawnedCount(1), await h.spawnedCount(2)];
+    await h.spawnedCount(2);
+    const [sa, sb] = h.spawned as [Spawned, Spawned];
     const [ca, cb] = [sa.env.TECTONIC_CACHE_DIR!, sb.env.TECTONIC_CACHE_DIR!];
     expect(ca).not.toBe(cb);
     for (const c of [ca, cb]) expect(readFileSync(join(c, "formats", "latex.fmt"), "utf8")).toBe("seed format");
