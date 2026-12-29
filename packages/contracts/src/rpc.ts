@@ -2481,6 +2481,13 @@ export const Methods = {
    * session somebody has already caught up on.
    */
   "sessions.markSeen": { params: z.object({ id: IdSchema, seq: z.number().int() }), result: z.object({ ok: z.literal(true) }) },
+  /**
+   * The person's word that a session still has something to read: the read mark goes to one below the
+   * newest event (at least 1, since 0 means never opened and draws nothing). `markSeen` still never
+   * moves a mark back; this is the one call that does, because the person asked. A session with fewer
+   * than two events is left as it is. Told to every client as `session.seen`, like a read.
+   */
+  "sessions.markUnread": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   "sessions.get":    { params: z.object({ id: IdSchema }), result: SessionSchema },
   /** `environmentId` pins the session to an existing checkout (the seam W2 uses to open one in a
    *  worktree). Omitted, the session lands in the project's checkout, or the space's primary.
