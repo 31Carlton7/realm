@@ -1725,4 +1725,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostTunnelBackfill, [["cloud_hosts", "setup_state"]]],
   [sessionThroughLinkMigration, [["sessions", "id"]]],
   [sessionForkedFromSeqMigration, [["sessions", "id"]]],
+  [sessionForkedFromSeqRepairMigration, [["sessions", "id"]]],
 ]);
