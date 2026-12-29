@@ -589,12 +589,14 @@ export type CloudPreview = z.infer<typeof CloudPreviewSchema>;
 
 const headers = z.record(z.string().min(1), z.string()).refine((h) => Object.keys(h).length <= 20, "at most 20 headers");
 
+export const CloudPreviewPrefixSchema = z.string().regex(/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/, "lowercase letters, digits and dashes");
+
 /** A new preview, as Blaxel's create takes it: `ttl` or `expires`, never both. A request header named
  *  X-Blaxel-* is Blaxel's own. */
 export const CloudPreviewInputSchema = z.object({
   port: z.number().int().min(1).max(65_535),
   public: z.boolean().default(false),
-  prefixUrl: z.string().regex(/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/, "lowercase letters, digits and dashes").optional(),
+  prefixUrl: CloudPreviewPrefixSchema.optional(),
   customDomain: z.string().min(1).optional(),
   requestHeaders: headers.refine((h) => !Object.keys(h).some((k) => /^x-blaxel-/i.test(k)), "X-Blaxel- headers are Blaxel's own").optional(),
   responseHeaders: headers.optional(),

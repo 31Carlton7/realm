@@ -269,13 +269,15 @@ export class BlaxelProvider implements CloudProvider {
   }
 
   /** Makes a preview. Blaxel's refusal (a prefix taken, a domain not verified, a quota) is passed on
-   *  with every header value in it masked, since a value can be a credential. */
+   *  with every header value in it masked, since a value can be a credential: longest first, so one value
+   *  inside another leaves nothing behind, and as JSON writes it too. */
   async addPreview(ref: string, name: string, preview: CloudPreviewInput): Promise<void> {
     try {
       await this.api("POST", `/sandboxes/${ref}/previews`, { metadata: { name }, spec: preview });
     } catch (e) {
       if (e instanceof Missing) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
-      const values = [...Object.values(preview.requestHeaders ?? {}), ...Object.values(preview.responseHeaders ?? {})].filter((v) => v !== "");
+      const values = [...Object.values(preview.requestHeaders ?? {}), ...Object.values(preview.responseHeaders ?? {})].filter((v) => v !== "")
+        .flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]).sort((a, b) => b.length - a.length);
       if (e instanceof CtlError) throw new CtlError(e.code, values.reduce((said, v) => said.split(v).join(KEPT_VALUE), e.message));
       throw e;
     }

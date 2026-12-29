@@ -43,6 +43,12 @@ describe("Previews in Edit", () => {
     expect(sheet.getByRole("button", { name: "Copy the address of port 3000" })).toBeInTheDocument();
   });
 
+  it("offers no Open on a private preview, which only a token opens", async () => {
+    const { sheet } = await mount(BLAXEL, (api) => { api.cloudPreviews = async () => ({ previews: [REALM, { ...WEB, public: false }] }); });
+    expect(await sheet.findByRole("button", { name: "Copy the address of port 3000" })).toBeInTheDocument();
+    expect(sheet.queryByRole("link", { name: "Open port 3000's preview" })).toBeNull();
+  });
+
   it("says when there are none of the person's own", async () => {
     const { sheet } = await mount(BLAXEL, (api) => { api.cloudPreviews = async () => ({ previews: [REALM] }); });
     expect(await sheet.findByText("No previews of your own ports yet.")).toBeInTheDocument();
@@ -85,6 +91,24 @@ describe("Previews in Edit", () => {
     expect(sheet.getByRole("alert")).toHaveTextContent(said);
     expect(sheet.getByRole("button", { name: "Add preview" })).toBeDisabled();
     expect(api.calls.some((c) => c.startsWith("cloudAddPreview"))).toBe(false);
+  });
+
+  it("refuses two headers of one name, and a prefix Blaxel would not take, before sending", async () => {
+    const { sheet } = await mount(BLAXEL, (api) => { api.cloudPreviews = async () => ({ previews: [REALM] }); });
+    fireEvent.click(await sheet.findByRole("button", { name: "Add a preview" }));
+    fireEvent.change(sheet.getByRole("spinbutton", { name: "Port" }), { target: { value: "3000" } });
+    const request = within(sheet.getByRole("group", { name: "Request headers" }));
+    fireEvent.click(request.getByRole("button", { name: "Add a header" }));
+    fireEvent.click(request.getByRole("button", { name: "Add a header" }));
+    fireEvent.change(request.getByLabelText("Request headers 1 name"), { target: { value: "X-Team" } });
+    fireEvent.change(request.getByLabelText("Request headers 2 name"), { target: { value: "x-team" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("Two headers have the same name.");
+    expect(sheet.getByRole("button", { name: "Add preview" })).toBeDisabled();
+    fireEvent.change(request.getByLabelText("Request headers 2 name"), { target: { value: "X-Other" } });
+    expect(sheet.getByRole("button", { name: "Add preview" })).toBeEnabled();
+    fireEvent.change(sheet.getByRole("textbox", { name: "Address prefix" }), { target: { value: "My App" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent(/lowercase letters/);
+    expect(sheet.getByRole("button", { name: "Add preview" })).toBeDisabled();
   });
 
   it("shows Blaxel's refusal in words and keeps the form", async () => {

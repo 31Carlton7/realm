@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@realm/ui";
-import { BLAXEL_RESERVED_PORTS, type CloudPreview, type CloudPreviewInput, type ComputerState } from "@realm/contracts";
+import { BLAXEL_RESERVED_PORTS, CloudPreviewPrefixSchema, type CloudPreview, type CloudPreviewInput, type ComputerState } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { Status } from "./AddComputerSheet";
 import { Spinner } from "./Spinner";
@@ -19,6 +19,9 @@ export function portProblem(text: string, listed: CloudPreview[], provider: stri
   if (listed.some((p) => p.port === port)) return `${port} already has a preview.`;
   return null;
 }
+
+/** Whether two headers share a name, which HTTP reads without case. Sent as a map, one would be lost. */
+const repeated = (list: Header[]) => new Set(list.map((h) => h.name.trim().toLowerCase())).size < list.length;
 
 const headersOf = (list: Header[]) => (list.length === 0 ? undefined : Object.fromEntries(list.map((h) => [h.name.trim(), h.value])));
 
@@ -107,7 +110,7 @@ export function ComputerPreviews({ computer }: { computer: ComputerState }) {
             {p.url && !p.realm && <>
               <button type="button" className="icon-btn" aria-label={`Copy the address of port ${p.port}`} title={copied === p.name ? "Copied" : "Copy"}
                 onClick={() => { void navigator.clipboard.writeText(p.url!); setCopied(p.name); }}><Icon name={copied === p.name ? "check" : "copy"} size={14} /></button>
-              <a className="icon-btn" href={p.url} target="_blank" rel="noreferrer" aria-label={`Open port ${p.port}'s preview`} title="Open"><Icon name="external" size={14} /></a>
+              {p.public && <a className="icon-btn" href={p.url} target="_blank" rel="noreferrer" aria-label={`Open port ${p.port}'s preview`} title="Open"><Icon name="external" size={14} /></a>}
             </>}
             {!p.realm && <button type="button" className="icon-btn" aria-label={`Remove the preview of port ${p.port}`} title="Remove"
               onClick={() => { setFailure(null); setRemoving(p); }}><Icon name="close" size={12} /></button>}
@@ -128,9 +131,12 @@ function AddPreview({ provider, draft, setDraft, listed, busy, failure, onCancel
 }) {
   const problem = draft.port === "" ? null : portProblem(draft.port, listed, provider);
   const headerProblem = [...draft.request, ...draft.response].some((h) => h.name.trim() === "") ? "A header needs a name."
-    : draft.request.some((h) => /^x-blaxel-/i.test(h.name.trim())) ? `X-${provider}- request headers are ${provider}'s own.` : null;
+    : draft.request.some((h) => /^x-blaxel-/i.test(h.name.trim())) ? `X-${provider}- request headers are ${provider}'s own.`
+    : repeated(draft.request) || repeated(draft.response) ? "Two headers have the same name." : null;
+  const prefixProblem = draft.prefixUrl.trim() === "" || CloudPreviewPrefixSchema.safeParse(draft.prefixUrl.trim()).success ? null
+    : "A prefix is lowercase letters, digits and dashes, up to 40.";
   const ttlProblem = draft.expiry === "ttl" && !/^[1-9]\d*[smhd]$/.test(draft.ttl.trim()) ? "A duration such as 30m, 24h or 7d." : null;
-  const ready = draft.port !== "" && problem === null && headerProblem === null && ttlProblem === null && !(draft.expiry === "date" && draft.date === "");
+  const ready = draft.port !== "" && problem === null && headerProblem === null && prefixProblem === null && ttlProblem === null && !(draft.expiry === "date" && draft.date === "");
   const headers = (key: "request" | "response", label: string) => (
     <div className="cc-fld" role="group" aria-label={label}><span className="cc-lb">{label}</span>
       {draft[key].map((h, i) => (
@@ -162,14 +168,16 @@ function AddPreview({ provider, draft, setDraft, listed, busy, failure, onCancel
           </span></label>
       </div>
       {problem !== null && <p className="cc-quiet" data-tone="bad" role="alert">{problem}</p>}
+      {!draft.public && <p className="cc-quiet">Opening it takes a {provider} preview token, which Realm doesn't make yet.</p>}
       {draft.public && <Status tone="you" glyph={<Icon name="alert" size={18} />} title="Anyone with the address can reach this port."
         line={`${provider} asks for no sign-in or token on a public preview.`} />}
       <div className="cc-two">
         <label className="cc-fld"><span className="cc-lb">Address prefix</span>
-          <input className="cc-inp" value={draft.prefixUrl} placeholder="Optional" spellCheck={false} onChange={(e) => setDraft({ ...draft, prefixUrl: e.target.value })} /></label>
+          <input className="cc-inp" value={draft.prefixUrl} placeholder="Optional" spellCheck={false} aria-invalid={prefixProblem !== null || undefined} onChange={(e) => setDraft({ ...draft, prefixUrl: e.target.value })} /></label>
         <label className="cc-fld"><span className="cc-lb">Custom domain</span>
           <input className="cc-inp" value={draft.customDomain} placeholder={`Optional, verified on ${provider}`} spellCheck={false} onChange={(e) => setDraft({ ...draft, customDomain: e.target.value })} /></label>
       </div>
+      {prefixProblem !== null && <p className="cc-quiet" data-tone="bad" role="alert">{prefixProblem}</p>}
       {headers("request", "Request headers")}
       {headers("response", "Response headers")}
       {headerProblem !== null && <p className="cc-quiet" data-tone="bad" role="alert">{headerProblem}</p>}

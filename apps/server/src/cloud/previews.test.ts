@@ -161,6 +161,13 @@ describe("BlaxelProvider previews", () => {
     expect((e as Error).message).not.toContain("s3cret");
   });
 
+  it("masks a header value that holds another, and one JSON escapes", async () => {
+    const requestHeaders = { "X-Short": "abc", "X-Long": "abc-tail", "X-Odd": 'q"uote' };
+    const { provider } = blaxelApi(() => new Response(JSON.stringify({ sent: requestHeaders }), { status: 409 }));
+    const e = await provider.addPreview("realm-h1", "port-3000", input({ port: 3000, requestHeaders })).catch((x: Error) => x);
+    expect((e as Error).message).not.toMatch(/abc|tail|uote/);
+  });
+
   it("removes a preview by name, and a preview already gone is fine", async () => {
     const { calls, provider } = blaxelApi(() => new Response("not found", { status: 404 }));
     await provider.removePreview("realm-h1", "port-3000");
