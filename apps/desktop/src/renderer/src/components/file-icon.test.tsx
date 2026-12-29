@@ -73,7 +73,7 @@ describe("fenceMark", () => {
   it("finds a fence's logo by the language's name or by its extension", () => {
     // THE mutants: the word read only as a file name (```python finds nothing), or only as a grammar.
     for (const [fence, id] of [["python", "python"], ["py", "python"], ["typescript", "typescript"], ["ts", "typescript"],
-      ["json", "json"], ["sh", "console"], ["bash", "console"], ["shell", "console"], ["Dockerfile", "docker"], ["graphql", "graphql"]]) {
+      ["json", "json"], ["sh", "console"], ["bash", "console"], ["shell", "console"], ["Dockerfile", "docker"], ["graphql", "graphql"]] as const) {
       expect(fenceMark(fence)?.id, fence).toBe(id);
       expect(fenceMark(fence)?.src, fence).toBeTruthy();
     }
