@@ -423,8 +423,9 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     if (accent) window.realm?.browser?.setAccent?.(accent);
     // The same read for the next window's boot mark, which stands on this theme before it has any.
-    const boot = bootColors(getComputedStyle(document.documentElement));
-    if (boot) window.realm?.setBootColors?.(boot);
+    const setBootColors = window.realm?.setBootColors;
+    const boot = setBootColors && bootColors(getComputedStyle(document.documentElement));
+    if (boot) setBootColors(boot);
   }, [booted, color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
   return null;
 }
