@@ -1062,6 +1062,8 @@ const SETTING_PROMPTER_LAYOUT = "ui.prompterLayout";
  *  inside the card ("one-row") or under it on the pane's ground ("one-row-below"). */
 export const PROMPTER_LAYOUTS = ["classic", "one-row", "one-row-below"] as const;
 export type PrompterLayout = (typeof PROMPTER_LAYOUTS)[number];
+/** What a home that never chose a layout gets. A layout picked by hand, Classic included, is kept. */
+export const DEFAULT_PROMPTER_LAYOUT: PrompterLayout = "one-row-below";
 const isPrompterLayout = (v: unknown): v is PrompterLayout => PROMPTER_LAYOUTS.includes(v as PrompterLayout);
 /** Whether the playful bits are allowed to run at all. Off unless the stored value is exactly
  *  `true`: a key nobody could read is not a request to be surprised. */
@@ -1294,7 +1296,7 @@ export type AppState = TeammatesSlice & {
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
-  /** The session prompter's layout (`ui.prompterLayout`). Classic unless the row names another. */
+  /** The session prompter's layout (`ui.prompterLayout`). One row, under unless the row names another. */
   prompterLayout: PrompterLayout;
   /**
    * Whether the window has the user's attention right now.
@@ -5594,7 +5596,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: "classic", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: DEFAULT_PROMPTER_LAYOUT, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5671,7 +5673,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
           themeBubble: themeBubble === true,
-          prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : "classic",
+          prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : DEFAULT_PROMPTER_LAYOUT,
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
