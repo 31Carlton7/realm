@@ -335,18 +335,8 @@ describe("a reply's files share one card", () => {
 
   it("draws every file of the reply as a row of ONE card, a second fence's files included", async () => {
     // THE MUTANT: a card per fence, so two PDFs named in two fences stand in two cards.
-    const one = fileCardFence("realm-file", "```realm-file
-why.pdf
-```
-", "why.pdf
-")!;
-    const two = fileCardFence("realm-file", "```realm-file
-mary.pdf
-why.pdf
-```
-", "mary.pdf
-why.pdf
-")!;
+    const one = fileCardFence("realm-file", "```realm-file\nwhy.pdf\n```\n", "why.pdf\n")!;
+    const two = fileCardFence("realm-file", "```realm-file\nmary.pdf\nwhy.pdf\n```\n", "mary.pdf\nwhy.pdf\n")!;
     const html = `${one}<p>And another.</p>${two}`;
     const files = { cwd: "/w", root: "/w", known: new Set<string>(), onOpen: () => {} };
     const inner = { __html: html };
