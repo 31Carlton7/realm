@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import type { LatexEngineStatus } from "@realm/contracts";
-import { TECTONIC_ASSETS, TectonicEngine, latexDir, tectonicBinary, type TectonicAsset, type Unpack } from "./engine";
+import { INSTALL_TIMEOUT_MS, TECTONIC_ASSETS, TectonicEngine, latexDir, tectonicBinary, type TectonicAsset, type Unpack } from "./engine";
+import type { macCopy } from "../computers/install-file";
 
 const BYTES = Buffer.from("a tarball's worth of bytes, in three chunks");
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
@@ -46,9 +47,9 @@ const fakeUnpack = (): Unpack & { calls: string[] } => {
 let home: string;
 beforeEach(() => { home = tempDir("realm-latex-engine-"); });
 
-function engine(o: { fetch?: typeof fetch; unpack?: Unpack; asset?: TectonicAsset; platform?: string; arch?: string } = {}) {
+function engine(o: { fetch?: typeof fetch; unpack?: Unpack; asset?: TectonicAsset; platform?: string; arch?: string; copy?: typeof macCopy; confined?: boolean } = {}) {
   const published: LatexEngineStatus[] = [];
-  const e = new TectonicEngine({ home, platform: o.platform ?? "darwin", arch: o.arch ?? "arm64", fetch: o.fetch, unpack: o.unpack, asset: o.asset, confined: () => true, publish: (s) => published.push(s) });
+  const e = new TectonicEngine({ home, platform: o.platform ?? "darwin", arch: o.arch ?? "arm64", fetch: o.fetch, unpack: o.unpack, asset: o.asset, copy: o.copy, confined: () => o.confined ?? true, publish: (s) => published.push(s) });
   return { e, published };
 }
 
@@ -128,6 +129,51 @@ describe("TectonicEngine", () => {
     expect(end.error).toContain("has no tectonic in it");
     expect(readdirSync(latexDir(home)).sort()).toEqual(["downloads"]);
     expect(readdirSync(join(latexDir(home), "downloads"))).toEqual([]);
+  });
+
+  it("publishes progress once per whole percent, not once per network chunk", async () => {
+    // 667 chunks, as the real macOS download arrived in on GitHub's runner.
+    const total = 21_704_674;
+    const chunks = 667;
+    const copy = (async (o: Parameters<typeof macCopy>[0]) => {
+      for (let i = 1; i <= chunks; i++) o.onProgress?.(Math.min(total, Math.round((total / chunks) * i)));
+      const path = join(home, "fake.tar.gz");
+      writeFileSync(path, "");
+      return { path, from: "download" as const };
+    }) as typeof macCopy;
+    const { e, published } = engine({ copy, unpack: fakeUnpack(), asset: asset({ bytes: total }) });
+    e.install();
+    expect(await settled(published)).toMatchObject({ state: "ready" });
+    const progress = published.filter((s) => s.state === "installing").map((s) => s.receivedBytes);
+    // The first status at 0, then one per percent reached.
+    expect(progress.length).toBeLessThanOrEqual(101);
+    expect(progress.length).toBeGreaterThan(90);
+    expect(progress.at(-1)).toBe(total);
+  });
+
+  it("gives the download an hour, not macCopy's ten minutes, so a slow link is not cut off", async () => {
+    const asked: Parameters<typeof macCopy>[0][] = [];
+    const copy = (async (o: Parameters<typeof macCopy>[0]) => {
+      asked.push(o);
+      const path = join(home, "fake.tar.gz");
+      writeFileSync(path, "");
+      return { path, from: "download" as const };
+    }) as typeof macCopy;
+    const { e, published } = engine({ copy, unpack: fakeUnpack(), asset: asset() });
+    e.install();
+    await settled(published);
+    expect(INSTALL_TIMEOUT_MS).toBe(60 * 60_000);
+    expect(asked[0]?.timeoutMs).toBe(INSTALL_TIMEOUT_MS);
+    expect(asked[0]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("says unsupported, and downloads nothing, where compiles could not be sandboxed", () => {
+    const f = fakeFetch();
+    const { e } = engine({ fetch: f.fn, asset: asset(), platform: "linux", arch: "x64", confined: false });
+    expect(e.status()).toMatchObject({ state: "unsupported", confined: false });
+    expect(() => e.install()).toThrow(/only where it can sandbox the compile/);
+    expect(f.calls).toEqual([]);
+    expect(existsSync(latexDir(home))).toBe(false);
   });
 
   it("says unsupported, and refuses to install, where nothing is pinned", () => {

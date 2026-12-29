@@ -8,7 +8,8 @@ import { z } from "zod";
 /** `missing`: no engine on disk, and nothing is downloading. `installing`: the download or unpack is
  *  under way, with `receivedBytes` of `totalBytes`. `ready`: the pinned engine is on disk. `failed`:
  *  the last install did not finish, and `error` says why; installing again starts over.
- *  `unsupported`: this platform and CPU have no pinned build, so the button has nothing to fetch. */
+ *  `unsupported`: this platform and CPU have no pinned build, or compiles here could not be
+ *  sandboxed (Linux, Windows, a Mac without sandbox-exec), so Realm neither installs nor compiles. */
 export const LatexEngineStateSchema = z.enum(["missing", "installing", "ready", "failed", "unsupported"]);
 export type LatexEngineState = z.infer<typeof LatexEngineStateSchema>;
 
@@ -21,8 +22,8 @@ export const LatexEngineStatusSchema = z.object({
   /** How much of the download has arrived. 0 unless installing. */
   receivedBytes: z.number().int().nonnegative(),
   error: z.string().nullable(),
-  /** Whether compiles on this machine run inside a sandbox. False on platforms with none (Linux,
-   *  Windows) or when macOS's sandbox-exec cannot be applied. */
+  /** Whether compiles on this machine run inside a sandbox. When false the state is `unsupported`:
+   *  Realm does not compile unconfined. */
   confined: z.boolean(),
 });
 export type LatexEngineStatus = z.infer<typeof LatexEngineStatusSchema>;
@@ -65,6 +66,8 @@ export const LatexCompileResultSchema = z.object({
 export type LatexCompileResult = z.infer<typeof LatexCompileResultSchema>;
 
 export const LatexCompileParamsSchema = z.object({
+  /** The space asking. The project must be inside one of its folders, symlinks followed. */
+  spaceId: z.string().min(1),
   /** The project folder, absolute. */
   project: z.string().min(1),
   /** The main `.tex` file, absolute or relative to `project`. Must be inside it, symlinks followed. */

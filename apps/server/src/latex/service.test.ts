@@ -1,0 +1,107 @@
+import { EventEmitter } from "node:events";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { beforeEach, describe, expect, it } from "vitest";
+import { tempDir } from "@realm/test-utils";
+import type { CompileChild, SpawnCompile } from "./compile";
+import { tectonicBinary } from "./engine";
+import { LatexService } from "./service";
+
+// Every process here is a fake: a compile that gets past the checks "runs" by writing a PDF.
+
+class FakeChild extends EventEmitter {
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  pid = 4242;
+}
+
+let root: string;
+let home: string;
+let space: string;
+let other: string;
+let user: string;
+beforeEach(() => {
+  root = realpathSync(tempDir("realm-latex-service-"));
+  home = join(root, "realm-home");
+  user = join(root, "someone");
+  space = join(user, "spaces", "paper");
+  other = join(user, "spaces", "other");
+  for (const dir of [join(space, "draft"), join(other, "draft"), join(user, ".ssh")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [join(space, "draft"), join(other, "draft"), join(user, ".ssh")]) writeFileSync(join(dir, "main.tex"), "\\documentclass{article}\n");
+  mkdirSync(join(home, "latex", "tectonic-0.17.0"), { recursive: true });
+  writeFileSync(tectonicBinary(home, "darwin"), "#!/bin/sh\n");
+});
+
+function service(o: { platform?: string; sandbox?: boolean } = {}) {
+  const spawned: string[][] = [];
+  const spawn: SpawnCompile = (_command, args) => {
+    spawned.push(args);
+    const child = new FakeChild();
+    const out = args[args.indexOf("--outdir") + 1]!;
+    setImmediate(() => {
+      writeFileSync(join(out, "main.pdf"), "%PDF-");
+      child.emit("close", 0, null);
+    });
+    return child as unknown as CompileChild;
+  };
+  const latex = new LatexService({
+    home, userHome: user, platform: o.platform ?? "darwin", arch: "arm64",
+    sandboxAvailable: () => o.sandbox ?? true,
+    spaceFolders: (id) => {
+      if (id === "s1") return [space];
+      if (id === "s2") return [other];
+      if (id === "home") return [user];
+      throw new Error(`no such space: ${id}`);
+    },
+    publishStatus: () => {}, publishCompiled: () => {},
+    compiler: { spawn, killGroup: () => { throw new Error("nothing to stop"); } },
+  });
+  return { latex, spawned };
+}
+
+describe("LatexService.compile", () => {
+  it("compiles a project in the space's own folder", async () => {
+    const { latex, spawned } = service();
+    const r = await latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex" });
+    expect(r).toMatchObject({ state: "ok", confined: true });
+    expect(spawned).toHaveLength(1);
+  });
+
+  it("refuses a folder in another space, a wide folder, a secret one, a symlink out and ..", async () => {
+    const { latex, spawned } = service();
+    symlinkSync(join(other, "draft"), join(space, "linked"));
+    const refused = [
+      ["s1", join(other, "draft"), /not in this space's folders/],
+      ["s1", "/Users", /not in this space's folders/],
+      ["s1", join(user, ".ssh"), /not in this space's folders/],
+      ["s1", join(space, "linked"), /not in this space's folders/],
+      ["s1", join(space, "draft", "..", "..", "other", "draft"), /not in this space's folders/],
+      // A space whose folder is the home folder still cannot compile the whole of it, or its secrets.
+      ["home", user, /too wide/],
+      ["home", join(user, ".ssh"), /holds secrets/],
+    ] as const;
+    for (const [spaceId, project, reason] of refused) {
+      await expect(latex.compile({ spaceId, project, main: "main.tex" }), project).rejects.toThrow(reason);
+    }
+    await expect(latex.compile({ spaceId: "nope", project: join(space, "draft"), main: "main.tex" })).rejects.toThrow(/no such space/);
+    expect(spawned).toEqual([]);
+  });
+
+  it("refuses a secret folder even inside the space", async () => {
+    const { latex, spawned } = service();
+    mkdirSync(join(space, ".ssh"));
+    writeFileSync(join(space, ".ssh", "main.tex"), "x");
+    await expect(latex.compile({ spaceId: "s1", project: join(space, ".ssh"), main: "main.tex" })).rejects.toThrow(/holds secrets/);
+    expect(spawned).toEqual([]);
+  });
+
+  it("refuses to compile at all where the compile could not be sandboxed", async () => {
+    for (const o of [{ platform: "linux" }, { platform: "win32" }, { platform: "darwin", sandbox: false }]) {
+      const { latex, spawned } = service(o);
+      expect(latex.status().state).toBe("unsupported");
+      await expect(latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex" })).rejects.toMatchObject({ code: "LATEX_UNCONFINED" });
+      expect(spawned).toEqual([]);
+    }
+  });
+});
