@@ -103,7 +103,7 @@ interface Window {
     motion?: { set(pref: import("@realm/contracts").ReducedMotionPref): Promise<void> };
     /** Spends a press the person made in the agent view at `url`, arms a view the person tabbed into,
      *  and says whether the person put focus in it (main/agent-view-gestures.ts). */
-    agentViews?: { spendGesture: (url: string) => Promise<boolean>; tabbedIn(url: string): void; armed(url: string): boolean };
+    agentViews?: { spendGesture: (url: string) => Promise<boolean>; tabbedIn(url: string): void; armed(url: string): boolean; disarm(): void };
     /** The element picker over this window (main/app-pick.ts). Optional like the other late bridges. */
     appPick?: {
       arm(on: boolean): void;

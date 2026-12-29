@@ -140,11 +140,13 @@ else contextBridge.exposeInMainWorld("realm", {
     set: (pref: ReducedMotionPref): Promise<void> => ipcRenderer.invoke("motion:set", pref),
   },
   /** Spends a press the person made in the agent view at `url`, for one fill or send. Arms the view
-   *  when the person tabbed into it from Realm's page, and says whether the person put focus there. */
+   *  when the person tabbed into it from Realm's page, says whether the person put focus there, and
+   *  disarms every view when the person types or moves focus in Realm's page. */
   agentViews: {
     spendGesture: (url: string): Promise<boolean> => ipcRenderer.invoke("agent-view:spend", url),
     tabbedIn: (url: string): void => { ipcRenderer.sendSync("agent-view:tabbed-in", url); },
     armed: (url: string): boolean => ipcRenderer.sendSync("agent-view:armed", url) === true,
+    disarm: (): void => ipcRenderer.send("agent-view:disarm"),
   },
   /** The element picker over this window (main/app-pick.ts): whether the person is picking, and the
    *  picture of a pick — the window's own capture of the element and a margin, kept where a pasted

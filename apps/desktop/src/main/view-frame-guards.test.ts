@@ -41,6 +41,8 @@ describe("the guards on a window that draws views", () => {
     // THE MUTANT: sandbox: false beside it, and every frame of a hostile view gets a Node environment in its isolated world.
     for (const prefs of src.match(/webPreferences: \{[^\n]*nodeIntegrationInSubFrames: true[^\n]*/g) ?? []) {
       expect(prefs).toContain("sandbox: true");
+      // THE MUTANT: no blocking feature, and a view's focus() on a timer takes the person's typing.
+      expect(prefs).toContain("enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES");
       expect(prefs).toContain('preload: join(__dirname, "../preload/index.cjs")');
     }
   });
