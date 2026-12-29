@@ -375,12 +375,16 @@ try {
   const versions = () => call("browsers.designVersions", { sessionId: session.id });
   await until(async () => (await versions())[0]?.applied, 20_000, "applied version");
   assert.match(readFileSync(fixture, "utf8"), /border-radius:40px/);
-  await until(() => page.eval(`[...document.querySelectorAll(".dm-v-pill")].some((p) => p.textContent === "v2" && p.hasAttribute("data-on")) && !document.querySelector(".dm-running")`), 10_000, "v2 current in the inspector's Versions");
+  await until(() => page.eval(`!document.querySelector(".dm-running")`), 10_000, "the running card gone");
+  // Versions sits under the change list, on the Changes tab.
+  await page.eval(`document.querySelector('.dm-tabs-seg input[value=changes]').click()`);
+  await until(() => page.eval(`[...document.querySelectorAll(".dm-v-pill")].some((p) => p.textContent === "v2" && p.hasAttribute("data-on"))`), 10_000, "v2 current in the inspector's Versions");
   await until(() => inAsk(`!root.querySelector(".ask").hasAttribute("data-pending")`), 10_000, "the Ask box back to asking");
   await composite("05-applied-dark");
   step("undo");
   await page.eval(`document.querySelector('button[aria-label="Undo design edit"]').click()`);
   await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 15_000, "restored original radius");
+  await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
   // Any other site: the edits still show live, but the foot says they can't be saved there, with Copy changes.
   step("another site");
   const remote = `http://${remoteHost}:${server.address().port}/`;
