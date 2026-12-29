@@ -13,6 +13,9 @@ final class DeviceHearing: Hearing {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognition: SFSpeechRecognitionTask?
     private var interruptions: (any NSObjectProtocol)?
+    /// Bumped on every begin and stop. A begin still waiting (on the first-use model download, say) when
+    /// Stop comes must not start the microphone after it.
+    private var turn = 0
 
     func access() async -> VoiceAccess {
         guard await AVAudioApplication.requestRecordPermission() else { return .microphoneRefused }
@@ -23,23 +26,32 @@ final class DeviceHearing: Hearing {
 
     func begin(heard: @escaping @MainActor (Heard) -> Void, ended: @escaping @MainActor ((any Error)?) -> Void) async throws {
         release()
+        turn += 1
+        let mine = turn
         let session = AVAudioSession.sharedInstance()
         // Play and record, so other audio ducks under the listening rather than stopping.
         try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
         try session.setActive(true)
         watchInterruptions(ended)
-        if let locale = await Self.analyzerLocale() {
-            try await beginAnalyzer(locale, heard: heard, ended: ended)
+        let locale = await Self.analyzerLocale()
+        try still(mine)
+        if let locale {
+            try await beginAnalyzer(locale, heard: heard, ended: ended, turn: mine)
         } else {
             try beginRecognizer(heard: heard, ended: ended)
         }
     }
 
     func stop() {
+        turn += 1
         release()
         if let interruptions { NotificationCenter.default.removeObserver(interruptions) }
         interruptions = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func still(_ mine: Int) throws {
+        if turn != mine { throw CancellationError() }
     }
 
     /// Lets go of the microphone and the recogniser, keeping the audio session.
@@ -59,13 +71,15 @@ final class DeviceHearing: Hearing {
     }
 
     private func beginAnalyzer(_ locale: Locale, heard: @escaping @MainActor (Heard) -> Void,
-                               ended: @escaping @MainActor ((any Error)?) -> Void) async throws {
+                               ended: @escaping @MainActor ((any Error)?) -> Void, turn mine: Int) async throws {
         let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
         // The first time only: iOS fetches this language's model from Apple.
         if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            try still(mine)
             try await install.downloadAndInstall()
         }
         let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+        try still(mine)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let (stream, input) = AsyncStream<AnalyzerInput>.makeStream()
         let source = engine.inputNode.outputFormat(forBus: 0)
@@ -75,6 +89,7 @@ final class DeviceHearing: Hearing {
         self.analyzer = analyzer
         self.input = input
         try await analyzer.start(inputSequence: stream)
+        try still(mine)
         // The analyzer's results run until its input ends: a pause settles a stretch and listening goes on.
         results = Task {
             do {
