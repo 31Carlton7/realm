@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9345), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8912);
@@ -238,16 +239,11 @@ async function main() {
     const clear = () => { root.removeAttribute("data-window-inactive"); root.removeAttribute("data-quiet"); };
     clear(); new MutationObserver(clear).observe(root, { attributes: true, attributeFilter: ["data-window-inactive", "data-quiet"] }); return true; })()`);
 
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    __live.setInput(input, "Live");
-    input.closest("form").requestSubmit();
-    return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
-
+  await setupLiveSpace({ eval: (e) => evalIn(c, e) }, "Live");
   api = rpc(SERVER_PORT, await daemonToken(path.join(scratch, "home")));
   await api.ready;
+  await openFakeSession({ eval: (e) => evalIn(c, e) }, api.call);
+
   const sessions = await until(async () => {
     const all = await api.call("sessions.listAllFull", {});
     return all.length ? all : null;
