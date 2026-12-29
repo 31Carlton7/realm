@@ -270,8 +270,12 @@ async function main() {
     await until(() => evalIn(c, `document.querySelector('.documents-pane .documents-name')?.textContent === ${js(path.basename(file).replace(/\.[^.]+$/, ""))}`), 20000, `${path.basename(file)} open`);
   };
   const look = async (mode) => {
-    await api.call("settings.set", { key: "ui.theme", value: mode });
-    await until(() => evalIn(c, `document.documentElement.dataset.mode === ${js(mode)}`), 10000, `mode ${mode}`);
+    // Set again while waiting: a window that has just reloaded can miss the first change.
+    await until(async () => {
+      if (await evalIn(c, `document.documentElement.dataset.mode === ${js(mode)}`)) return true;
+      await api.call("settings.set", { key: "ui.theme", value: mode });
+      return false;
+    }, 10000, `mode ${mode}`, 1000);
     await sleep(600);
   };
   const reload = async () => {
@@ -388,7 +392,7 @@ async function main() {
       await drawn();
       await paneShot(c, `wide-both-${label}`);
     }
-    for (const [k, value] of Object.entries({ "ui.themeName.light": "codex", "ui.themeName.dark": "realm" })) await api.call("settings.set", { key: k, value });
+    for (const [k, value] of Object.entries({ "ui.themeName.light": "codex", "ui.themeName.dark": "realm", "ui.theme": "light" })) await api.call("settings.set", { key: k, value });
     await reload();
     await size(2400, 1200);
     await look("light");
