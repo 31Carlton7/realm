@@ -5602,6 +5602,14 @@
         5
       ]
     },
+    "session.agentView": {
+      "html": "<!doctype html><html data-mode=\"dark\"><head></head><body><p>Trip budget</p></body></html>",
+      "csp": "default-src 'none'; script-src 'nonce-fixture'",
+      "kept": true
+    },
+    "session.agentViewSave": {
+      "ok": true
+    },
     "saved.list": {
       "entries": [
         {

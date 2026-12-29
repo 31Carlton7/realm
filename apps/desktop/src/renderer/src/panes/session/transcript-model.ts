@@ -23,6 +23,8 @@ export type Block =
       board?: true;
       /** Said in voice mode: the text is what this Mac heard. */
       spoken?: true;
+      /** Sent by a view the agent wrote, on the person's click: the view's title, shown on the message. */
+      fromView?: string;
       /** The `user_message` event this is, by its seq, when the log was read from the server: what a
        *  saved turn names (saved-turns.ts in contracts). Absent on a transcript built from bare events. */
       seq?: number; ts: number }
@@ -400,7 +402,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
         return { ...t, blocks, promptHint: null, summary: null };
       }
       const scheduled = e.payload.scheduled;
-      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.fyi ? { fyi: true } : {}), ...(e.payload.board ? { board: true } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(e.payload.delegation?.kind === "follow-up" ? { afterResults: true } : {}), ...(e.payload.spoken ? { spoken: true } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
+      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.fyi ? { fyi: true } : {}), ...(e.payload.board ? { board: true } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(e.payload.delegation?.kind === "follow-up" ? { afterResults: true } : {}), ...(e.payload.spoken ? { spoken: true } : {}), ...(e.payload.fromView ? { fromView: e.payload.fromView.title } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
       return { ...t, blocks, promptHint: null, summary: null };
     }
     case "assistant_delta": {

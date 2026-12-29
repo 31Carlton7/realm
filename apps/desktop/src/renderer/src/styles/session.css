@@ -1563,6 +1563,7 @@ button.edit-file:hover { background: var(--fill-2); }
 .app-view-frame { display: block; width: 100%; border: 0; background: transparent; }
 .app-view-loading { display: grid; place-items: center; color: var(--ink-3); font-size: var(--t-meta); }
 .agent-view-left { display: flex; align-items: center; gap: 10px; padding: 4px 0 0 6px; color: var(--ink-2); font-size: var(--t-meta); }
+.agent-view-refused { padding: 4px 0 0 6px; color: var(--ink-2); font-size: var(--t-meta); }
 .app-view[data-elsewhere] { padding-bottom: 0; }
 .agent-view[data-mode="tab"] { padding-top: 0; }
 .agent-view .app-view-actions { align-items: center; }

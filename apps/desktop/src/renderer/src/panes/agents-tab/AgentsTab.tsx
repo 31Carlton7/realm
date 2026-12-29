@@ -20,7 +20,7 @@ import { canSend, delegationBrief, type BriefPick } from "./brief";
 import { ModelChooser, OWN } from "./ModelChooser";
 import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
 import { SubagentViewer, useSubagent, useUnheldSubagents, whereLabel, type ShownSubagent } from "./SubagentViewer";
-import { STATE_LABEL, childTitle, isLive, isTicking, orchestratorOrder, placeInLine, reportSummary, rollup, sessionModelLabel, spentMs, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
+import { STATE_LABEL, agentsTabEntries, childTitle, isLive, isTicking, placeInLine, reportSummary, rollup, sessionModelLabel, spentMs, subagentElapsed, subagentState } from "./subagent-state";
 
 /** How many models the composer offers as one-click chips before the rest are a chooser away. */
 const CHIPS = 5;
@@ -160,12 +160,8 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   // The lead's OWN harness sub-agents — Claude's background `Agent` calls — which have no session and
   // so are not among `children`, but are as much this session's sub-agents as those are.
   const own = useHarnessAgents(leadId, leadLive);
-  type Entry = { startedAt: number; child?: DelegatedChild; harness?: HarnessAgent };
-  const stateOf = (e: Entry): SubagentState => e.harness
-    ? e.harness.state
-    : subagentState(e.child!, sessionStatus[e.child!.session.id], runs?.find((r) => r.sessionId === e.child!.session.id));
-  const entries: Entry[] = [...children.map((c) => ({ startedAt: c.startedAt, child: c })), ...own.map((h) => ({ startedAt: h.startedAt, harness: h }))];
-  const ordered = orchestratorOrder(entries, stateOf);
+  const { ordered, stateOf } = agentsTabEntries(children, own,
+    (c) => subagentState(c, sessionStatus[c.session.id], runs?.find((r) => r.sessionId === c.session.id)));
   const states = ordered.map(stateOf);
   const live = ordered.filter((_, i) => isLive(states[i]!));
   const interruptSession = useApp((s) => s.interruptSession);
@@ -173,7 +169,7 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   // Nothing until the list has answered: an empty state shown for the moment before cards arrive is
   // a claim that there are none.
   if (!loaded && own.length === 0) return null;
-  if (entries.length === 0) return <SubagentsEmpty />;
+  if (ordered.length === 0) return <SubagentsEmpty />;
   return (
     <section className="subagents-section" aria-label="Sub-agents">
       <header className="subagents-head">

@@ -1,0 +1,5 @@
+--- FAIL: TestTaxTotal (0.00s)
+    cart_test.go:6: got 10.8, want 10.7
+FAIL
+FAIL	example.com/cart	0.007s
+FAIL

@@ -440,6 +440,13 @@ export class MobileApi {
         case "session.saved": return await rpc.call("sessions.saved", { id: p.id as string });
         case "session.setSaved": return await rpc.call("sessions.setSaved", { id: p.id as string, seq: p.seq as number, saved: p.saved as boolean });
         case "saved.list": return await this.savedTurns(rpc, p.profileId as string);
+        case "session.agentView": return await this.agentView(rpc, p as MobileParams<"session.agentView">);
+        case "session.agentViewSave": return await this.agentViewSave(rpc, p as MobileParams<"session.agentViewSave">);
+        case "session.agentViewClear": {
+          await rpc.call("sessions.get", { id: p.id as string });
+          await rpc.call("agentViews.clear", { sessionId: p.id as string, viewId: p.viewId as string });
+          return { ok: true };
+        }
         case "documents.list": return await this.documentsList(rpc, p as MobileParams<"documents.list">);
         case "documents.search": return await this.documentsSearch(rpc, p.spaceId as string, p.query as string);
         case "documents.file": {
@@ -491,6 +498,22 @@ export class MobileApi {
       }
       throw new MobileError("INTERNAL", (e as Error).message);
     }
+  }
+
+  /** A view in one of the session's replies, as the desktop frames it: the session is looked up first, so
+   *  a view is only ever kept under a session there is. */
+  private async agentView(rpc: RpcPort, p: MobileParams<"session.agentView">): Promise<MobileResult<"session.agentView">> {
+    await rpc.call("sessions.get", { id: p.id });
+    return await rpc.call("agentViews.page", { html: p.source, theme: p.theme, place: { sessionId: p.id, viewId: p.viewId } });
+  }
+
+  /** A save the desktop's bridge would make: into the kept row, made first where the view has none yet. */
+  private async agentViewSave(rpc: RpcPort, p: MobileParams<"session.agentViewSave">): Promise<MobileResult<"session.agentViewSave">> {
+    await rpc.call("sessions.get", { id: p.id });
+    const place = { sessionId: p.id, viewId: p.viewId };
+    if ((await rpc.call("agentViews.save", { ...place, state: p.state })).ok) return { ok: true };
+    await rpc.call("agentViews.keep", { ...place, title: p.title, source: p.source });
+    return await rpc.call("agentViews.save", { ...place, state: p.state });
   }
 
   /** Every session whole (`sessions.listAllFull`): a phone's row names the model, the level and the

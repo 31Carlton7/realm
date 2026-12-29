@@ -616,6 +616,9 @@ else keeps its own name, whatever it looks like.
 | `session.setAccount` | `{id, accountId}` | `{session: SessionRow}` |
 | `session.saved` | `{id}` | `{seqs: [int]}` |
 | `session.setSaved` | `{id, seq, saved: bool}` | `{seqs: [int]}`: the session's saved turns now |
+| `session.agentView` | `{id, viewId, source, theme: {mode: "light"\|"dark", variables: {<name>: string}}}` | `{html, csp, kept: bool}`. See below. |
+| `session.agentViewSave` | `{id, viewId, title, source, state: {own?, controls?}}` | `{ok: bool}`: false where the Mac refused it |
+| `session.agentViewClear` | `{id, viewId}` | `{ok: true}` |
 | `saved.list` | `{profileId}` | `{entries: [SavedTurn], total: int}` |
 | `documents.list` | `{spaceId, dir?: string = "", offset?: int = 0, limit?: int = 100}` | `{folder, entries: [DocumentRow], total: int, next: int\|null}`: `limit` is at most 200; `folder` is the folder's name |
 | `documents.search` | `{spaceId, query}` | `{entries: [DocumentRow], withheld: DocumentRow\|null}`: at most 50 |
@@ -1415,6 +1418,16 @@ phone read, and what bounds it:
   when the file has changed since, so a phone's slow edit does not overwrite what an agent just saved.
 - **`session.saved`**, **`session.setSaved`** and **`saved.list`**: which turns are saved, and for each
   saved turn its prompt, the start of its answer, and its session's and space's names.
+- **`session.agentView`**, **`session.agentViewSave`** and **`session.agentViewClear`**: a view the
+  agent wrote in a reply (```` ```realm-view ````), which the phone sends back as it read it, at most
+  60,000 characters, named by the desktop's view id (`agentViewId`: the reply's message id, the fence's
+  place among the message's views and a hash of its body). `session.agentView` answers the page the
+  desktop frames and the CSP it is served under, with the state the view kept in it as data; nothing of
+  the session or the Mac goes in but that state. The phone draws the page in a web view of its own with
+  no network and the same policy (or stricter), and hears from it only the desktop's two messages, its
+  height and its state. A save is held to the desktop's limit (16,384 characters of JSON) and kept in the
+  desktop's own row for the view, made the first time, so the Mac's transcript starts the view with it
+  too. A view of another session is another row.
 - **`theme.get`** and **`theme.changed`**: the names of the palettes the Mac wears in light and dark,
   and the colours they paint, which carry the contrast setting and any colour the person changed.
 - **`session.screens`** and **`session.screen`**: the simulators and machines open in that session's

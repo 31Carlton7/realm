@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { sessionSpend } from "./session-spend";
 import type { Usage } from "./transcript-model";
 
 /** Where the ring stops being ordinary. Two steps, not a gradient: the reader is being told "you have
@@ -80,6 +81,7 @@ export function SessionUsage({ usage, contextWindow }: {
   if (fraction === null || limit === null) return null;
   const pct = Math.round(fraction * 100);
   const used = usage.contextTokens ?? 0;
+  const cost = sessionSpend(usage).costUsd;
   return (
     <div className="session-usage" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       {/* A button, not a bare span: it is the panel's trigger for the keyboard as much as for the
@@ -104,7 +106,7 @@ export function SessionUsage({ usage, contextWindow }: {
           <UsageRow label="Context" value={`${formatTokens(used)} / ${formatTokens(limit)}`} />
           {/* Cost only once there is spend to report. A `$0.000` under a Codex session would be a
               claim about money, and `costUsd: 0` there means "not reported", not "free". */}
-          {usage.costUsd > 0 && <UsageRow label="Cost" value={formatCost(usage.costUsd)} />}
+          {cost !== null && <UsageRow label="Cost" value={formatCost(cost)} />}
           <UsageRow label="Output" value={formatTokens(usage.outputTokens)} />
           <UsageRow label="Turns" value={String(usage.numTurns)} />
         </div>

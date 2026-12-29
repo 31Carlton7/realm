@@ -1,10 +1,12 @@
 import { Icon } from "@realm/ui";
-import { AGENT_VIEW_SANDBOX, findLeafOfItem, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
+import { AGENT_VIEW_ALLOW, AGENT_VIEW_SANDBOX, findLeafOfItem, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { rpc } from "../../rpc/client";
 import { useAppStoreMaybe } from "../../state/store";
 import { INLINE_COMPACT_MAX, INLINE_EXPANDED_MAX } from "./AppView";
-import { agentViewReceiver, agentViewSaver, agentViewTheme, sendAgentViewTheme } from "./agent-bridge";
+import { agentViewReceiver, agentViewSaver, agentViewTheme, sendAgentViewTheme, sendAgentViewValue } from "./agent-bridge";
+import { agentViewLiveFeed, liveValue } from "./agent-view-live";
+import { agentViewAction } from "./agent-view-controls";
 import { onThemeChange } from "./host-context";
 
 const INLINE_MIN = 48;
@@ -50,13 +52,52 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   // The kept row's id, which is its tab's refId: told by the server when the view is kept.
   const [ref, setRef] = useState<string | null>(null);
   // The tab this view has on screen, when it has one; the reply then shows a line, not a second copy.
+  // Read on every store change by every view in the transcript, so it is worked out again only when the
+  // items or the layout changed.
+  const tabSeen = useRef<{ items: unknown; layout: unknown; ref: string | null; id: string | null } | null>(null);
   const tabItemId = useSyncExternalStore(store?.subscribe ?? noSubscribe, () => {
     const s = store?.getState();
     if (mode !== "inline" || !ref || !s?.layout) return null;
+    const seen = tabSeen.current;
+    if (seen && seen.items === s.items && seen.layout === s.layout && seen.ref === ref) return seen.id;
     const item = s.items.find((i) => i.kind === "app-view" && i.refId === ref && !i.archived);
-    return item && findLeafOfItem(s.layout, item.id) ? item.id : null;
+    const id = item && findLeafOfItem(s.layout, item.id) ? item.id : null;
+    tabSeen.current = { items: s.items, layout: s.layout, ref, id };
+    return id;
   });
   const live = tabItemId === null;
+  // Why the view's last fill or send was refused, shown quietly under it until its next one.
+  const [refused, setRefused] = useState<string | null>(null);
+  const act = (url: string) => (message: unknown) => {
+    if (!place || !store) return;
+    const sessionId = place.sessionId;
+    void agentViewAction(message, {
+      url,
+      spendGesture: (u) => window.realm?.agentViews?.spendGesture(u) ?? Promise.resolve(false),
+      canTake: () => {
+        const s = store.getState();
+        return !!s.sessions[sessionId] && !s.items.some((i) => i.kind === "session" && i.refId === sessionId && i.archived);
+      },
+      cardWaiting: () => (store.getState().transcripts[sessionId]?.t.pendingPermissions.length ?? 0) > 0,
+      sends: () => store.getState().agentViewsSend === true,
+      draft: () => store.getState().drafts[sessionId] ?? "",
+      fill: (text) => store.getState().fillFromView(sessionId, text),
+      send: (text) => store.getState().sendFromView(sessionId, text, title),
+    }).then((r) => { if (r) setRefused("refused" in r ? r.refused : null); });
+  };
+
+  // A view following "agents" in a session whose sub-agents this window has not read yet reads them
+  // once, as the Agents tab would.
+  const agentsRead = useRef(false);
+  const readLive = (name: AgentViewLiveName) => {
+    if (!place || !store) return undefined;
+    const s = store.getState();
+    if (name === "agents" && !s.subagents[place.sessionId] && !agentsRead.current) {
+      agentsRead.current = true;
+      void s.loadSubagents(place.sessionId).catch(() => {});
+    }
+    return liveValue(s, place.sessionId, name);
+  };
 
   const saver = useMemo(() => {
     if (!place) return null;
@@ -71,7 +112,7 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   // the window going (quit or reload), which unmounts nothing.
   useEffect(() => {
     if (!saver || !live) return;
-    const going = () => { void saver.flush(); };
+    const going = () => { void saver.flush(true); };
     window.addEventListener("pagehide", going);
     return () => { window.removeEventListener("pagehide", going); void saver.flush(); };
   }, [saver, live]);
@@ -187,7 +228,9 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
         : state.kind !== "ready"
           ? <div className="app-view-loading" style={height !== undefined ? { height } : undefined}>Drawing {title}…</div>
           : <AgentViewFrame key={state.url} url={state.url} title={title} height={height} room={asked} onHeight={setAsked} onLeft={() => setLeft(true)}
-              onState={saver ? (m) => saver.push(m) : undefined} />}
+              onState={saver ? (m) => saver.push(m) : undefined} onAction={place && store ? act(state.url) : undefined}
+              read={place && store ? readLive : undefined} />}
+      {refused && !left && <div className="agent-view-refused" role="status">{refused}</div>}
       {overflows && !left && (
         <button type="button" className="btn-quiet agent-view-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? "Show less" : "Show all"}
@@ -217,8 +260,9 @@ const SETTLED_CAP_MS = 3000;
  * `room` the view had, the frame keeps it while the page builds: taller is taken at once, shorter only
  * once the page has loaded and gone quiet, so a page that really is shorter now still ends at its height.
  */
-function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState }: {
+function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState, onAction, read }: {
   url: string; title: string; height: number | undefined; room: number | null; onHeight: (height: number) => void; onLeft: () => void; onState?: (message: unknown) => void;
+  onAction?: (message: unknown) => void; read?: (name: AgentViewLiveName) => AgentViewLiveValue | undefined;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const loads = useRef(0);
@@ -226,8 +270,12 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState }:
   const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const stateTo = useRef(onState);
   stateTo.current = onState;
+  const actionTo = useRef(onAction);
+  actionTo.current = onAction;
   const heightTo = useRef(onHeight);
   heightTo.current = onHeight;
+  const readFrom = useRef(read);
+  readFrom.current = read;
   const held = useRef(room);
   const settled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const capped = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -240,6 +288,11 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState }:
       clearTimeout(capped.current);
       if (latest !== null) heightTo.current(latest);
     };
+    // Goes with the frame: a view scrolled away is told nothing, and asks again when it is drawn again.
+    const live = agentViewLiveFeed({
+      read: (name) => readFrom.current?.(name),
+      post: (name, value) => sendAgentViewValue(frame.current?.contentWindow ?? null, name, value),
+    });
     const receive = agentViewReceiver({
       target: () => frame.current?.contentWindow ?? null,
       onHeight: (h, mark) => {
@@ -252,11 +305,14 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState }:
         if (loaded.current) settled.current = setTimeout(settle, SETTLED_MS);
       },
       onState: (s) => stateTo.current?.(s),
+      onAction: (m) => actionTo.current?.(m),
+      onLive: (m) => live.ask(m),
     });
     window.addEventListener("message", receive);
     const stop = onThemeChange(() => sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme()));
     return () => {
       window.removeEventListener("message", receive);
+      live.close();
       stop();
       clearTimeout(wait.current);
       clearTimeout(settled.current);
@@ -267,7 +323,9 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState }:
   // The page was served in the theme of the moment it was asked for. A change before it loaded
   // reached no one, so it is told the theme as it stands now once it is listening.
   return (
-    <iframe ref={frame} className="app-view-frame" src={url} sandbox={AGENT_VIEW_SANDBOX} allow="" referrerPolicy="no-referrer"
+    // No agent's act may press anything in a view: a click it put there would be trusted, and count as the
+    // person's (main/app-drive.ts refuses refs inside this attribute, and main drops gestures during an act).
+    <iframe ref={frame} className="app-view-frame" data-no-agent="view the agent made" src={url} sandbox={AGENT_VIEW_SANDBOX} allow={AGENT_VIEW_ALLOW} referrerPolicy="no-referrer"
       title={`View the agent made: ${title}`} style={height !== undefined ? { height } : undefined}
       onLoad={() => {
         if (++loads.current > 1) { onLeft(); return; }

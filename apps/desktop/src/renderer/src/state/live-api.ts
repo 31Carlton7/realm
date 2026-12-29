@@ -188,6 +188,7 @@ export const liveApi = (): Api => ({
   previewTab: (sessionId, tab) => rpc().call("tabs.preview", { sessionId, tab }),
   mentionFiles: (sessionId, query, limit) => rpc().call("mentions.files", { sessionId, query, ...(limit ? { limit } : {}) }),
   sendSpoken: async (id, text) => { await rpc().call("sessions.send", { id, text, attachments: [], spoken: true }); },
+  sendFromView: async (id, text, title) => { await rpc().call("sessions.send", { id, text, attachments: [], fromView: { title } }); },
   interruptSession: async (id) => { await rpc().call("sessions.interrupt", { id }); },
   dequeuePrompt: async (id, queuedId) => { await rpc().call("sessions.dequeue", { id, queuedId }); },
   releaseQueuedPrompt: async (id, queuedId) => { await rpc().call("sessions.releaseQueued", { id, queuedId }); },

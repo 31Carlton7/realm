@@ -528,6 +528,11 @@ async function generate(): Promise<Record<string, unknown>> {
     "sessions.setAccount": ((p: { id: string; accountId: string | null }) => ({ ...sessions.find((x) => x.id === p.id)!, accountId: p.accountId })) as never,
     "sessions.saved": (() => ({ seqs: [2] })) as never,
     "sessions.setSaved": ((p: { seq: number; saved: boolean }) => ({ seqs: p.saved ? [2, p.seq] : [2] })) as never,
+    // A view the agent wrote, kept with a state: the page as the Mac hands it, fixed, as its nonce is not.
+    "agentViews.page": (() => ({ html: "<!doctype html><html data-mode=\"dark\"><head></head><body><p>Trip budget</p></body></html>", csp: "default-src 'none'; script-src 'nonce-fixture'", kept: true })) as never,
+    "agentViews.save": (() => ({ ok: true })) as never,
+    "agentViews.keep": (() => ({ ref: "01JAGENTVIEW00000000000000" })) as never,
+    "agentViews.clear": (() => ({ ok: true })) as never,
     "documents.spaceRoot": (() => ({ root: dir })) as never,
     "documents.listInSpace": (() => ({ entries: [
       { path: "drafts", name: "drafts", isDir: true, size: 0 },
@@ -698,6 +703,8 @@ async function generate(): Promise<Record<string, unknown>> {
       "session.update:archived": await call("session.update", { id: OLDER[3]!, archived: true }),
       "session.saved": await call("session.saved", { id: S }),
       "session.setSaved": await call("session.setSaved", { id: S, seq: 5, saved: true }),
+      "session.agentView": await call("session.agentView", { id: S, viewId: "m-1:0:0a1b2c3d", source: "<p>Trip budget</p>", theme: { mode: "dark", variables: { "--bg": "#1c1c1e" } } }),
+      "session.agentViewSave": await call("session.agentViewSave", { id: S, viewId: "m-1:0:0a1b2c3d", title: "Trip budget", source: "<p>Trip budget</p>", state: { controls: { nights: "4" } } }),
       "saved.list": await call("saved.list", { profileId: "p1" }),
       "documents.list": await call("documents.list", { spaceId: "sp1" }),
       "documents.list:page": await call("documents.list", { spaceId: "sp1", offset: 1, limit: 1 }),
@@ -785,6 +792,7 @@ describe("mobile.v1 fixtures for RealmKit (PROTOCOL.md §9)", () => {
     const plain = ["ping", "session.close", "session.send", "session.answer", "session.stop", "session.seen", "session.create", "debug.report",
       "session.sendQueuedNow", "session.removeQueued", "session.holdQueued", "session.editQueued", "session.goal", "session.delete",
       "session.uploadFinish", "session.uploadAbort",
+      "session.agentViewClear",
       // Review went with the first Teams: these answer only that a review is not found.
       "review.get", "review.decide", "review.file"];
     expect(Object.keys(MobileCalls).filter((m) => !plain.includes(m) && !calls.has(m))).toEqual([]);
