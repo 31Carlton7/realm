@@ -11,7 +11,7 @@ import { ScrollFades, useEdgeBlur, useScrollEdges } from "../../components/Scrol
 import { ms } from "../../components/edge-blur";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
-import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey } from "../../state/store";
+import type { AgentProbe, DraftTab, PickedAttachment, PrompterLayout, SessionOptions, SubmitKey } from "../../state/store";
 import { agentAvailability, availabilityNote } from "../../state/agent-availability";
 import { MentionPicker, mentionOptionId, mentionQueryAt } from "./MentionPicker";
 import { fileMark, labelCandidatesFor, mentionOptions, mentionRows, refFor, useMentionAnswers, type MentionRow, type MentionSources } from "./mention-sources";
@@ -47,6 +47,7 @@ import { nextMicLevel, useDictation, type DictationPort } from "../../voice/use-
 import { heardPieces, paintRange, placeDictation, spliceRun } from "../../voice/dictation-draft";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { MachineChip } from "./MachineChip";
+import { usePlaceholderFit } from "./placeholder-fit";
 
 /** Stable default for the `usage` prop — a fresh object per render would make the under-strip's ring
  *  re-render on every keystroke for no change. No `contextTokens`, so it draws no ring at all. */
@@ -63,6 +64,7 @@ const NO_ICONS: Readonly<Record<string, string | null>> = {};
  *  21ms) at a height of its own, so a syllable runs across them instead of lifting all four as one. */
 const MIC_BARS = [{ lag: 4, gain: 0.6 }, { lag: 0, gain: 1 }, { lag: 2, gain: 0.8 }, { lag: 6, gain: 0.65 }] as const;
 const MIC_HISTORY = 7;
+const HERO_PLACEHOLDER = "Ask anything, @ for files, / for skills";
 /** "Messages", "Messages and Mail", "Messages, Mail and Notes". */
 const listNames = (names: readonly string[]): string =>
   names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -70,7 +72,7 @@ const listNames = (names: readonly string[]): string =>
 /** Borderless ghost chip that opens a Menu, upward unless placed down (§4 control row). With nothing to pick it is not a
  *  control at all but a label — an agent whose CLI owns model choice still deserves its model named,
  *  and a disabled button would leave the tab order and be announced as unavailable. */
-export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, items, warning, caret = true, placement = "up", pending = false, className, inApp, menuClassName }: { ariaLabel: string; title?: string; label: ReactNode;
+export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, items, warning, caret = true, placement = "up", pending = false, className, menuClassName }: { ariaLabel: string; title?: string; label: ReactNode;
   /** A glyph's name, or a mark drawn by the caller — the space chip wears the space's own icon. */
   icon?: string | ReactNode;
   /** The glyph's rung: 12 beside the under-strip's 11px labels, 14 on the control row, where it sits
@@ -86,8 +88,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
   pending?: boolean;
   /** A class beside the chip's own, for a chip the stylesheet places. */
   className?: string;
-  /** Draw the menu in the app rather than as an OS menu, for rows with a second line (`Menu`'s `inApp`). */
-  inApp?: boolean; menuClassName?: string }) {
+  menuClassName?: string }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // A sibling of chip-label, never inside it: chip-label truncates with an ellipsis, which needs a
@@ -109,7 +110,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
         <span className="chip-label">{label}</span>
         {caret === true ? <OnboardingIcon name="ArrowDown01" size={12} className="chip-caret" /> : caret}
       </button>
-      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} inApp={inApp} className={menuClassName} />}
+      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} className={menuClassName} />}
     </>
   );
 }
@@ -376,6 +377,24 @@ export function environmentLabel(e: Environment, spaceName: string): string {
 }
 
 /**
+ * The checkouts a session can be placed in, as menu rows: the chip's menu and the session's ⋯ menu
+ * ("Move to") list the same targets in the same words.
+ */
+export function checkoutMenuItems({ environments, currentId, spaceName, spaceIcon, hasNewWorktree, pick, newWorktree }: {
+  environments: Environment[]; currentId: string; spaceName: string; spaceIcon?: string | null; hasNewWorktree: boolean;
+  pick: (environmentId: string) => void; newWorktree: () => void;
+}): MenuItem[] {
+  return [
+    ...environments.map((e): MenuItem => ({ label: environmentLabel(e, spaceName), checked: e.id === currentId, onSelect: () => pick(e.id),
+      icon: e.kind === "worktree" ? <Icon name="branch" size={16} /> : spaceIcon ? <SpaceIcon icon={spaceIcon} size={16} /> : <Icon name="folder" size={16} /> })),
+    ...(hasNewWorktree ? [
+      ...(environments.length > 0 ? [{ kind: "separator" } as MenuItem] : []),
+      { label: "New worktree…", onSelect: newWorktree },
+    ] : []),
+  ];
+}
+
+/**
  * A connector row's honest state (Plan 12 W1). The dot renders the hub's LAST KNOWN connection state —
  * `mcp.list` reads rows and held status, and `mcp.serverStatus` broadcasts patch the cache live; nothing
  * about opening this menu ever dials a server. `idle` means the hub has not connected yet, and it says
@@ -396,11 +415,8 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  * drawn as Codex draws its own — sections under a quiet head, and each row a glyph, a name and a line
  * saying what it does.
  *
- * In-app rather than the OS's (`Menu`'s `inApp`): an OS menu row has no second voice, and the rows
- * here are the ones that need one — Plan and Ask are only worth choosing between when the row says
- * what each withholds. What the
- * OS menu gave is kept by the drawn one: arrows, Home/End, Return, Escape, focus going back to the
- * "+", and placement clear of a browser pane's native view, which composites over anything drawn.
+ * Plan and Ask are only worth choosing between when the row says what each withholds, so every row
+ * here carries its line.
  *
  * Three sections. **Add** is what goes with the message or into the space: files (⌘U, bound in
  * the keymap in keys/ — the hint here is visual), a folder, a part of Realm itself (Select in Realm, the
@@ -489,7 +505,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
         onClick={() => { if (!open) onOpened(); setOpen(!open); }}>
         {addIcon ?? <Icon name="add" size={16} />}
       </button>
-      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement="up" label="Add" inApp className="plus-menu" />}
+      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement="up" label="Add" className="plus-menu" />}
     </>
   );
 }
@@ -538,7 +554,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, onPickHost, hostProjects = null, onPickHostProject, cloneSource = null, onCloneRepo, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, onPickHost, hostProjects = null, onPickHostProject, cloneSource = null, onCloneRepo, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, hostNote = null, prompterLayout = "classic" }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -695,6 +711,13 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   onMoveSession?: (to: MoveTarget) => void;
   /** A move waiting for this turn to end, which the queue says and can call off. */
   pendingMove?: { to: string; onCancel: () => void } | null;
+  /** A line under the card about the session's computer, such as that it is stopped. */
+  hostNote?: ReactNode;
+  /** Settings ▸ General ▸ Prompter layout. Classic is the card with its control row and the strip
+   *  under it. One row keeps the card to "+", the words, the mic and send, and moves the model, the
+   *  access, the computer and the context meter to a second row: inside the card, or under it on the
+   *  pane's ground. Only the session's lifted prompter reads it. */
+  prompterLayout?: PrompterLayout;
   /** The profile's other spaces, for the chip's "Move to …" rows (Plan 27). A new session goes to the
    *  space of the session in focus; this is where that guess is corrected, on the same before-the-
    *  first-message terms as the checkout — and the server's guard is the enforcement, as there. */
@@ -763,6 +786,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   selectInRealm?: { onSelect: () => void; kbd?: string };
 }) {
   const ta = useRef<HTMLTextAreaElement>(null);
+  const heroPlaceholder = usePlaceholderFit(ta, hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder]);
   const firstSessionScroll = useRef<HTMLDivElement>(null);
   const running = status === "running" || status === "waiting_permission";
   const kind = session.agentKind;
@@ -959,7 +983,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const groupedAgents = new Set(waitingGroups.flatMap((group) => group.members.map((member) => member.sessionId)));
   const rowAgents = groupedAgents.size === 0 ? agents : agents.filter((agent) => !groupedAgents.has(agent.id));
   const showReview = !compact && hasChanges(changes);
-  const showWork = !compact && status === "running";
+  // One row, under (Settings ▸ General ▸ Prompter layout) draws no Working pill: send turned Stop and
+  // the session's row already say a turn is running.
+  const showWork = !compact && status === "running" && (onboardingReady || prompterLayout !== "one-row-below");
   const plusRef = useRef<HTMLButtonElement>(null);
   /** Token start Esc was pressed on: that token stays closed until it is left or retyped. */
   const [mentionDismissed, setMentionDismissed] = useState<number | null>(null);
@@ -1246,14 +1272,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // sidebar's to offer. While a move is waiting or under way there is nothing to pick.
   const movable = !canSwitchAgent && onMoveSession !== undefined && status !== "moving" && pendingMove === null
     && (environments.length > 1 || onNewWorktree !== undefined);
-  const checkoutItems = (pick: (environmentId: string) => void, newWorktree: () => void): MenuItem[] => [
-    ...environments.map((e): MenuItem => ({ label: environmentLabel(e, spaceName), checked: e.id === session.environmentId, onSelect: () => pick(e.id),
-      icon: e.kind === "worktree" ? <Icon name="branch" size={16} /> : spaceIcon ? <SpaceIcon icon={spaceIcon} size={16} /> : <Icon name="folder" size={16} /> })),
-    ...(onNewWorktree ? [
-      ...(environments.length > 0 ? [{ kind: "separator" } as MenuItem] : []),
-      { label: "New worktree…", onSelect: newWorktree },
-    ] : []),
-  ];
+  const checkoutItems = (pick: (environmentId: string) => void, newWorktree: () => void): MenuItem[] =>
+    checkoutMenuItems({ environments, currentId: session.environmentId, spaceName, spaceIcon, hasNewWorktree: onNewWorktree !== undefined, pick, newWorktree });
   // On another computer the chip picks the project there instead: the checkouts above are this Mac's.
   const hostName = hosts.find((h) => h.id === session.host)?.name ?? "that computer";
   const hostProjectItems: MenuItem[] = !canSwitchAgent || !onPickHostProject ? [] : [
@@ -1275,7 +1295,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     : !canSwitchAgent || !choosable ? [] : [
       ...checkoutItems((id) => onSelectEnvironment?.(id), () => onNewWorktree?.()),
       ...(otherSpaces.length > 0 ? [{ kind: "separator" } as MenuItem] : []),
-      ...otherSpaces.map((sp): MenuItem => ({ label: `Move to ${sp.name}`, onSelect: () => onMoveToSpace?.(sp.id) })),
+      ...otherSpaces.map((sp): MenuItem => ({ label: `Move to ${sp.name}`, noAgent: "move to space", onSelect: () => onMoveToSpace?.(sp.id) })),
     ];
 
   // Attachment-only messages (Plan 14 W5): a send needs text OR at least one attachment this agent
@@ -1456,7 +1476,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const modeRows: MenuItem[] = acpModesPending
     ? [{ label: MODE_LABEL[mode], icon: <ModeMark mode={mode} />, checked: true, disabled: true, onSelect: () => {},
         detail: "Waiting for the agent's modes", title: "Waiting for the agent's modes" }]
-    : offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id],
+    : offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id], noAgent: "session mode",
         title: modeTitleFor(m.id), checked: m.id === mode, onSelect: () => onMode(m.id) }));
 
   const handsOver = !canSwitchAgent && !!onSwitchAgent;
@@ -1600,8 +1620,247 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     };
   }, [lifted]);
 
+  const editor = (
+    <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
+      <div ref={hl} className="composer-highlight" aria-hidden="true" data-caret-mirror>
+        {painted.map((s, i) => {
+          if (s.heard) {
+            return (
+              <span key={i} className="ch-dictating">
+                {heardPieces(s.text, s.heard.settled).map((p, k) => (p.word
+                  ? <span key={k} className="ch-heard" data-settled={p.settled || undefined}>{p.text}</span>
+                  : p.text))}
+              </span>
+            );
+          }
+          if (s.settling) return <span key={i} className="ch-settling">{s.text}</span>;
+          if (!s.kind) return s.text;
+          const link = s.kind === "element" ? linkOf(s.text) : null;
+          /* Every chip wears an icon over the sigil that opens its token — a skill mention's
+             `@`, a picked element's `@[`, a link's `@[` with the app's own mark — and the
+             delimiters go transparent. The token keeps every character, so the mirror stays the
+             width of the textarea's text under it (the rule draft-format.ts states), and the
+             eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
+             widths of their own, and the mark hangs in the first of them. A command's `/` is too
+             narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
+             an indent both layers give the first line: a command only ever opens the draft. */
+          /* A named file wears its type, an app its own icon (the pointer of computer use until the
+             icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
+          const ref = s.kind === "element" && !link ? refOf(s.text) : null;
+          const appIcon = ref?.kind === "app" ? mentions?.appIcons[ref.path] : null;
+          const icon = link ? LINK_SERVICE_META[link.service].icon
+            : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
+            : s.kind === "element" ? "target"
+            : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles")
+            : s.kind === "slash" ? slashCommands.find((c) => c.id === s.text.slice(1).toLowerCase())?.icon ?? null : null;
+          const bracketed = s.kind === "element"; // `@[…]`, where a mention is a bare `@`
+          const open = bracketed ? 2 : 1;
+          const at = paintedStarts[i]!;
+          const chip = isChipKind(s.kind);
+          return (
+            <span key={i} className={`ch-${s.kind}`} data-service={link?.service} data-ref={ref?.kind}
+              data-warn={(ref?.kind === "app" && appBlocked) || undefined}
+              data-chip={chip ? at : undefined}
+              data-name={chip && icon ? (bracketed ? s.text.slice(open, -1) : s.text.slice(open)) : undefined}
+              data-hot={(chip && at === hotChip?.start) || undefined}
+              data-selected={(chip && at === selectedChip?.start) || undefined}
+              title={link ? `${LINK_SERVICE_META[link.service].label} · ${link.url}` : undefined}>
+              {icon
+                /* The sigil and the name's first glyph are held on one line (`.chip-lead`): the
+                   mark is an out-of-flow box, and the line breaker may break after one where the
+                   textarea, reading one word, never would. */
+                ? <><span className="chip-lead"><span className="chip-sigil">{s.text.slice(0, open)}{appIcon
+                    ? <img src={appIcon} alt="" className="chip-mark chip-app" draggable={false} />
+                    : <Icon name={icon} size={12} className="chip-mark" />}</span>{s.text.slice(open, open + 1)}</span>{bracketed ? s.text.slice(open + 1, -1) : s.text.slice(open + 1)}{bracketed && <span className="chip-sigil">]</span>}</>
+                : s.text}
+            </span>
+          );
+        })}
+        {/* A draft ending in a newline: the block would drop that last empty line, and the mirror
+            would sit one line short of the textarea from there down. */}
+        {draft.endsWith("\n") && "\n"}
+      </div>
+      {/* The suggested prompt, in the placeholder's own place. Not the native `placeholder`: that
+          cannot carry the ⇥ cap, and a textarea placeholder wraps to a second line the one-row
+          empty box has no room for — this one ellipsizes instead. The real placeholder steps
+          aside while it shows, or the two would stack in the same box. */}
+      {hint && (
+        <div id={hintId} className="composer-hint">
+          <span className="composer-hint-text">{hint}</span>
+          <kbd>Tab</kbd>
+          <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
+        </div>
+      )}
+      <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : heroPlaceholder} rows={1}
+        value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
+        onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
+        onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
+        onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => { syncScroll(); setHotChip(null); }}
+        data-chip-selected={selectedChip ? "" : undefined}
+        aria-describedby={hint ? hintId : undefined}
+        aria-controls={slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined}
+        aria-activedescendant={slashOpen ? slashMenu.rows[slashCur]?.dom
+          : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined} />
+      {/* The hovered chip's × — its mark, turned into a button for as long as the pointer is on
+          the chip. Out of the tab order: it exists only under a pointer, and the keyboard already
+          has the chip whole (a click or an arrow selects it, ⌫ takes an element chip in one). */}
+      {hotChip?.remove && (
+        <button type="button" className="chip-remove" data-kind={hotChip.kind} tabIndex={-1} aria-label={`Remove ${hotChip.name}`} title="Remove"
+          style={{ left: hotChip.remove.left, top: hotChip.remove.top }}
+          onMouseDown={(e) => e.preventDefault() /* the textarea keeps its focus and its caret */}
+          onMouseLeave={leaveChip}
+          onClick={() => { const edit = removeChip(chips, draft, hotChip.start); setHotChip(null); if (edit) applyEdit(edit); }}>
+          <Icon name="close" size={12} />
+        </button>
+      )}
+    </div>
+  );
+  const plusMenu = (
+    !bare && <PlusMenu onAttachPick={onAttachPick} onAddFolder={() => onAddFolder?.()} selectInRealm={selectInRealm}
+      onSkills={() => setSkillPickerOpen(true)} canSkills={allSkills.length > 0}
+      onAddSubAgent={session.dispatchedBy && CHILD_ORIGINS.has(session.dispatchedBy.kind) ? null : () => setSubAgentOpen(true)}
+      connectors={connectors} onOpened={() => onConnectorsOpened?.()}
+      onManageConnections={() => onManageConnections?.()}
+      modeRows={modeRows} resultsRows={resultsRows} btnRef={plusRef} compact={compact}
+      addIcon={!compact || onboardingReady ? <OnboardingIcon name="Add01" /> : undefined} />
+  );
+  const permissionChip = (
+    canSetPermissionMode && !compact && (
+      <ChipMenu ariaLabel="Permission mode" warning={permission === "bypassPermissions"}
+        icon={onboardingReady
+          ? <OnboardingIcon name="SecurityCheck" size={14} /> : permissionIcon(permission)}
+        iconSize={14} caret={onboardingReady && <OnboardingIcon name="ArrowDown01" size={12} className="chip-caret" />}
+        title={inReadOnly ? `${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`
+          : `Permission mode: ${permissionLabel(permission)}`}
+        label={<PermissionWords id={permission} />} items={permissionItems} />
+    )
+  );
+  const bypassConfirm = (
+    confirmBypass && (
+      /* data-no-agent for PermissionCard's reason: this is the other live self-grant route.
+         The card answers one request; this escalates the whole session to a mode where
+         nothing is asked again. An agent that could press it would not need to answer a
+         permission card, because there would not be another one. */
+      <button className="chip-base composer-chip bypass-confirm" data-no-agent="permission mode confirmation"
+        onClick={() => { setConfirmBypass(false); if (inReadOnly) onParkPermission?.("bypassPermissions"); else onOptions({ permissionMode: "bypassPermissions" }); }}>
+        Allow everything? Confirm
+      </button>
+    )
+  );
+  const modeWord = (
+    !compact && mode !== "build" && (goalMode === "held" ? (
+      <span className="chip-base ghost-chip composer-mode-label" data-static="" data-mode="goal" title="Working toward a goal across turns">Goal</span>
+    ) : (
+      <button type="button" className="chip-base ghost-chip composer-mode-label" data-mode={mode}
+        title={`${MODE_LABEL[mode]} mode. Click to go back to Build`}
+        onClick={() => onMode("build")}>
+        {/* "Ask mode", because the permission chip beside it says "Ask each time", and "Ask" narrow. */}
+        {mode === "ask" ? "Ask mode" : MODE_LABEL[mode]}
+      </button>
+    ))
+  );
+  const speechModelNote = (
+    dictate.live?.fetching && (
+      <p className="composer-dictation-fetching" role="status">
+        Getting this Mac's speech model…
+        {dictate.live.fetching.progress !== null && <span className="composer-dictation-progress">{Math.round(dictate.live.fetching.progress * 100)}%</span>}
+      </p>
+    )
+  );
+  const modelPicker = (
+    !bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
+      onToggleFavorite={onToggleModelFavorite}
+      onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady} openRef={openModelPicker}
+      switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />
+  );
+  const micButton = (
+    dictation && !onboardingReady && (
+      <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
+        aria-label={dictate.live ? "Stop dictation" : "Dictate"} title={dictate.live ? "Stop dictation (Esc)" : "Dictate"}
+        onMouseDown={(e) => e.preventDefault() /* the box keeps its focus and its caret */}
+        onClick={() => (dictate.live ? dictate.stop() : dictate.start())}>
+        <Icon name="mic" size={16} className="dictate-mic" />
+        <span ref={micMeter} className="dictate-live" aria-hidden="true">
+          {MIC_BARS.map((_, i) => <span key={i} className="dictate-bar" />)}
+          <span className="dictate-stop" />
+        </span>
+      </button>
+    )
+  );
+  const sendButton = (
+    <button className="composer-send" data-state={running ? "stop" : "send"}
+      aria-label={running ? "Stop" : "Send"}
+      title={running ? stopTitle
+        : !draft.trim() && attachments.length > 0 && !deliverable ? `${AGENT_META[kind].label} ignores these attachments — add a message to send`
+        : "Send (⌘↵)"}
+      disabled={!running && (!!onboardingInstall || (!draft.trim() && !deliverable))}
+      onClick={() => (running ? onStop() : send())}>
+      {!compact || onboardingReady ? <OnboardingIcon name="ArrowUp02" className="send-icon" />
+        : <Icon name="arrowUp" size={16} className="send-icon" />}
+      {compact || onboardingReady ? <Icon name="stop" size={14} className="stop-icon" />
+        : <svg className="stop-icon" width={10} height={10} viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+          <rect width={10} height={10} rx={2} />
+        </svg>}
+    </button>
+  );
+  const machineChip = (
+    hosts.length > 0 && onAddComputer && <MachineChip hosts={hosts} current={session.host} onAddComputer={onAddComputer} onPick={canSwitchAgent ? onPickHost : undefined} />
+  );
+  const checkoutChip = (
+    session.host !== LOCAL_HOST ? (
+      <ChipMenu ariaLabel="Project" icon="folder" iconSize={14} label={session.hostProject?.name ?? "No project yet"} items={hostProjectItems} className="strip-host-project"
+        menuClassName="machine-menu" title={session.hostProject ? `Project on ${hostName}: ${session.hostProject.path}` : `No project on ${hostName} yet`} />
+    ) : (
+      <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
+        title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
+    )
+  );
+  const workspaceChips = (<>
+    {checkoutChip}
+    {session.host === LOCAL_HOST && gitInfo && <UnderstripPr sessionId={session.id} cwd={session.cwd} environmentId={session.environmentId} />}
+  </>);
+  const contextMeter = <SessionUsage usage={usage} contextWindow={contextWindow} />;
+  /* One row (Settings ▸ General ▸ Prompter layout): the card is "+", the words, the mic and send,
+     and everything that sets how the message runs moves to a second row in a fixed order — the model,
+     the access and the mode it sets aside, the computer and its checkout — with the context meter at
+     the far end, inside the card under the words. The fixed controls keep their own elements and
+     handlers, so a pick there is the pick it is in Classic. */
+  const oneRow = lifted && prompterLayout !== "classic";
+  /* Under the card, on the pane's ground where the strip was, the row is two groups: what the send
+     may do and where it runs on the left, from under the "+", and the model beside the meter on the
+     right, ending under send. The checkout joins the left group only before the first message. */
+  const settingsRow = oneRow && (prompterLayout === "one-row-below" ? (
+    <div className="composer-understrip composer-settings" data-place="ground">
+      {permissionChip}
+      {bypassConfirm}
+      {modeWord}
+      {machineChip}
+      {canSwitchAgent && <div className="composer-settings-where">{checkoutChip}</div>}
+      {speechModelNote}
+      <div className="understrip-end">
+        {modelPicker}
+        {contextMeter}
+      </div>
+    </div>
+  ) : (
+    <div className="composer-understrip composer-settings" data-place="card">
+      {modelPicker}
+      {permissionChip}
+      {bypassConfirm}
+      {modeWord}
+      {machineChip}
+      {/* The checkout and its pull request are the row's one run of names nobody bounds, so they
+          take the slack and give it back first. */}
+      <div className="composer-settings-where">{workspaceChips}</div>
+      <div className="understrip-end">
+        {speechModelNote}
+        {contextMeter}
+      </div>
+    </div>
+  ));
+
   const dock = (
-    <div ref={dockRef} className="composer-dock" data-layout={lifted ? "lifted" : undefined}>
+    <div ref={dockRef} className="composer-dock" data-layout={lifted ? "lifted" : undefined} data-prompter={oneRow ? prompterLayout : undefined}>
       {onboardingReady && (
         <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
           <img src={realmMark} alt="" width={44} style={{ height: 53 }} draggable={false} />
@@ -1706,99 +1965,19 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             aria-hidden on the mirror: it is a duplicate of text the textarea already exposes. It is
             also where the app's caret reads its place (`data-caret-mirror`, caret.ts): laid out glyph
             for glyph like the textarea, a Range over the character beside the caret IS the caret. */}
-        <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
-          <div ref={hl} className="composer-highlight" aria-hidden="true" data-caret-mirror>
-            {painted.map((s, i) => {
-              if (s.heard) {
-                return (
-                  <span key={i} className="ch-dictating">
-                    {heardPieces(s.text, s.heard.settled).map((p, k) => (p.word
-                      ? <span key={k} className="ch-heard" data-settled={p.settled || undefined}>{p.text}</span>
-                      : p.text))}
-                  </span>
-                );
-              }
-              if (s.settling) return <span key={i} className="ch-settling">{s.text}</span>;
-              if (!s.kind) return s.text;
-              const link = s.kind === "element" ? linkOf(s.text) : null;
-              /* Every chip wears an icon over the sigil that opens its token — a skill mention's
-                 `@`, a picked element's `@[`, a link's `@[` with the app's own mark — and the
-                 delimiters go transparent. The token keeps every character, so the mirror stays the
-                 width of the textarea's text under it (the rule draft-format.ts states), and the
-                 eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
-                 widths of their own, and the mark hangs in the first of them. A command's `/` is too
-                 narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
-                 an indent both layers give the first line: a command only ever opens the draft. */
-              /* A named file wears its type, an app its own icon (the pointer of computer use until the
-                 icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
-              const ref = s.kind === "element" && !link ? refOf(s.text) : null;
-              const appIcon = ref?.kind === "app" ? mentions?.appIcons[ref.path] : null;
-              const icon = link ? LINK_SERVICE_META[link.service].icon
-                : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
-                : s.kind === "element" ? "target"
-                : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles")
-                : s.kind === "slash" ? slashCommands.find((c) => c.id === s.text.slice(1).toLowerCase())?.icon ?? null : null;
-              const bracketed = s.kind === "element"; // `@[…]`, where a mention is a bare `@`
-              const open = bracketed ? 2 : 1;
-              const at = paintedStarts[i]!;
-              const chip = isChipKind(s.kind);
-              return (
-                <span key={i} className={`ch-${s.kind}`} data-service={link?.service} data-ref={ref?.kind}
-                  data-warn={(ref?.kind === "app" && appBlocked) || undefined}
-                  data-chip={chip ? at : undefined}
-                  data-name={chip && icon ? (bracketed ? s.text.slice(open, -1) : s.text.slice(open)) : undefined}
-                  data-hot={(chip && at === hotChip?.start) || undefined}
-                  data-selected={(chip && at === selectedChip?.start) || undefined}
-                  title={link ? `${LINK_SERVICE_META[link.service].label} · ${link.url}` : undefined}>
-                  {icon
-                    /* The sigil and the name's first glyph are held on one line (`.chip-lead`): the
-                       mark is an out-of-flow box, and the line breaker may break after one where the
-                       textarea, reading one word, never would. */
-                    ? <><span className="chip-lead"><span className="chip-sigil">{s.text.slice(0, open)}{appIcon
-                        ? <img src={appIcon} alt="" className="chip-mark chip-app" draggable={false} />
-                        : <Icon name={icon} size={12} className="chip-mark" />}</span>{s.text.slice(open, open + 1)}</span>{bracketed ? s.text.slice(open + 1, -1) : s.text.slice(open + 1)}{bracketed && <span className="chip-sigil">]</span>}</>
-                    : s.text}
-                </span>
-              );
-            })}
-            {/* A draft ending in a newline: the block would drop that last empty line, and the mirror
-                would sit one line short of the textarea from there down. */}
-            {draft.endsWith("\n") && "\n"}
-          </div>
-          {/* The suggested prompt, in the placeholder's own place. Not the native `placeholder`: that
-              cannot carry the ⇥ cap, and a textarea placeholder wraps to a second line the one-row
-              empty box has no room for — this one ellipsizes instead. The real placeholder steps
-              aside while it shows, or the two would stack in the same box. */}
-          {hint && (
-            <div id={hintId} className="composer-hint">
-              <span className="composer-hint-text">{hint}</span>
-              <kbd>Tab</kbd>
-              <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
+        {oneRow ? (
+          /* Messages' line: the words between the "+" and send, both held on the draft's last line as
+             it grows upward. */
+          <div className="composer-bar composer-line">
+            <div className="composer-opts">{plusMenu}</div>
+            {editor}
+            <div className="composer-actions">
+              {micButton}
+              {accessory}
+              {sendButton}
             </div>
-          )}
-          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
-            value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
-            onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
-            onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
-            onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => { syncScroll(); setHotChip(null); }}
-            data-chip-selected={selectedChip ? "" : undefined}
-            aria-describedby={hint ? hintId : undefined}
-            aria-controls={slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined}
-            aria-activedescendant={slashOpen ? slashMenu.rows[slashCur]?.dom
-              : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined} />
-          {/* The hovered chip's × — its mark, turned into a button for as long as the pointer is on
-              the chip. Out of the tab order: it exists only under a pointer, and the keyboard already
-              has the chip whole (a click or an arrow selects it, ⌫ takes an element chip in one). */}
-          {hotChip?.remove && (
-            <button type="button" className="chip-remove" data-kind={hotChip.kind} tabIndex={-1} aria-label={`Remove ${hotChip.name}`} title="Remove"
-              style={{ left: hotChip.remove.left, top: hotChip.remove.top }}
-              onMouseDown={(e) => e.preventDefault() /* the textarea keeps its focus and its caret */}
-              onMouseLeave={leaveChip}
-              onClick={() => { const edit = removeChip(chips, draft, hotChip.start); setHotChip(null); if (edit) applyEdit(edit); }}>
-              <Icon name="close" size={12} />
-            </button>
-          )}
-        </div>
+          </div>
+        ) : editor}
         {dictate.note && (
           <p className="composer-attach-note composer-dictation-note" data-kind={dictate.note.kind} role="status">
             {dictate.note.kind === "cleaned" ? (
@@ -1833,17 +2012,12 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         )}
         {drop.dropping && <div className="composer-drop-hint" aria-hidden="true">Drop to attach</div>}
         {itemDrop.dropping && <div className="composer-drop-hint" aria-hidden="true">Drop to point this message at that session</div>}
+        {oneRow ? prompterLayout === "one-row" && settingsRow : (
         <div className="composer-bar">
           <div className="composer-opts">
             {/* The "+" opens the add menu now (Plan 12 W1) — its Add files… reaches the SAME picker
                 through the same handler the bare attach button used to call directly. */}
-            {!bare && <PlusMenu onAttachPick={onAttachPick} onAddFolder={() => onAddFolder?.()} selectInRealm={selectInRealm}
-              onSkills={() => setSkillPickerOpen(true)} canSkills={allSkills.length > 0}
-              onAddSubAgent={session.dispatchedBy && CHILD_ORIGINS.has(session.dispatchedBy.kind) ? null : () => setSubAgentOpen(true)}
-              connectors={connectors} onOpened={() => onConnectorsOpened?.()}
-              onManageConnections={() => onManageConnections?.()}
-              modeRows={modeRows} resultsRows={resultsRows} btnRef={plusRef} compact={compact}
-              addIcon={!compact || onboardingReady ? <OnboardingIcon name="Add01" /> : undefined} />}
+            {plusMenu}
             {/* Left group order (prompter rework): "+" · permission · mode · branch. The permission
                 and mode chips sit against the attach button; the git chip trails them. */}
             {/* In Plan and in Ask the permission mode is not in effect — Claude's `plan` replaces it
@@ -1860,108 +2034,45 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             {/* A glyph and a word, as Codex draws it: no fill and no chevron at rest, a hover fill like
                 every chip on this row. Full access keeps its tone on the two of them and nowhere else
                 — the red wash it used to sit on read as a second warning about one setting. */}
-            {canSetPermissionMode && !compact && (
-              <ChipMenu ariaLabel="Permission mode" warning={permission === "bypassPermissions"}
-                icon={onboardingReady
-                  ? <OnboardingIcon name="SecurityCheck" size={14} /> : permissionIcon(permission)}
-                iconSize={14} caret={onboardingReady && <OnboardingIcon name="ArrowDown01" size={12} className="chip-caret" />}
-                title={inReadOnly ? `${MODE_LABEL[mode]} is read-only — this is what returning to Build will restore`
-                  : `Permission mode: ${permissionLabel(permission)}`}
-                label={<PermissionWords id={permission} />} items={permissionItems} />
-            )}
-            {confirmBypass && (
-              /* data-no-agent for PermissionCard's reason: this is the other live self-grant route.
-                 The card answers one request; this escalates the whole session to a mode where
-                 nothing is asked again. An agent that could press it would not need to answer a
-                 permission card, because there would not be another one. */
-              <button className="chip-base composer-chip bypass-confirm" data-no-agent="permission mode confirmation"
-                onClick={() => { setConfirmBypass(false); if (inReadOnly) onParkPermission?.("bypassPermissions"); else onOptions({ permissionMode: "bypassPermissions" }); }}>
-                Allow everything? Confirm
-              </button>
-            )}
+            {permissionChip}
+            {bypassConfirm}
             {/* The mode in words, beside the permission it sets aside: plain text in the row's ink, and
                 nothing at all in Build. A click on Plan, Ask or a Goal still waiting for its objective
                 goes back to Build. A running goal's ways out are on its strip right above, so its
                 word is only a word. */}
-            {!compact && mode !== "build" && (goalMode === "held" ? (
-              <span className="chip-base ghost-chip composer-mode-label" data-static="" data-mode="goal" title="Working toward a goal across turns">Goal</span>
-            ) : (
-              <button type="button" className="chip-base ghost-chip composer-mode-label" data-mode={mode}
-                title={`${MODE_LABEL[mode]} mode. Click to go back to Build`}
-                onClick={() => onMode("build")}>
-                {/* "Ask mode", because the permission chip beside it says "Ask each time", and "Ask" narrow. */}
-                {mode === "ask" ? "Ask mode" : MODE_LABEL[mode]}
-              </button>
-            ))}
+            {modeWord}
           </div>
           {/* The first dictation on a Mac waits for its speech model to come from Apple. */}
-          {dictate.live?.fetching && (
-            <p className="composer-dictation-fetching" role="status">
-              Getting this Mac's speech model…
-              {dictate.live.fetching.progress !== null && <span className="composer-dictation-progress">{Math.round(dictate.live.fetching.progress * 100)}%</span>}
-            </p>
-          )}
+          {speechModelNote}
           <div className="composer-actions">
             {/* ONE chip, not two. A harness is only ever chosen FOR a model, so that choice lives on
                 the model's own row in the picker, where there is one. The chip still wears the
                 harness's mark, so nothing a harness chip said is lost. */}
-            {!bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
-              onToggleFavorite={onToggleModelFavorite}
-              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady} openRef={openModelPicker}
-              switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />}
-            {dictation && !onboardingReady && (
-              <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
-                aria-label={dictate.live ? "Stop dictation" : "Dictate"} title={dictate.live ? "Stop dictation (Esc)" : "Dictate"}
-                onMouseDown={(e) => e.preventDefault() /* the box keeps its focus and its caret */}
-                onClick={() => (dictate.live ? dictate.stop() : dictate.start())}>
-                <Icon name="mic" size={16} className="dictate-mic" />
-                <span ref={micMeter} className="dictate-live" aria-hidden="true">
-                  {MIC_BARS.map((_, i) => <span key={i} className="dictate-bar" />)}
-                  <span className="dictate-stop" />
-                </span>
-              </button>
-            )}
+            {modelPicker}
+            {micButton}
             {accessory}
             {/* Send↔stop morph (§6): both icons stay in the DOM; data-state cross-fades them (160ms,
                 opacity + scale .25→1 + 4px blur). ⌘↵ still sends while running — only the button morphs. */}
             {/* Attachments the agent will receive can go alone (Plan 14 W5 relaxed sessions.send's
                 text.min(1) for exactly this); ones it would IGNORE cannot — rather than let the
                 button look broken there, it says why. */}
-            <button className="composer-send" data-state={running ? "stop" : "send"}
-              aria-label={running ? "Stop" : "Send"}
-              title={running ? stopTitle
-                : !draft.trim() && attachments.length > 0 && !deliverable ? `${AGENT_META[kind].label} ignores these attachments — add a message to send`
-                : "Send (⌘↵)"}
-              disabled={!running && (!!onboardingInstall || (!draft.trim() && !deliverable))}
-              onClick={() => (running ? onStop() : send())}>
-              {!compact || onboardingReady ? <OnboardingIcon name="ArrowUp02" className="send-icon" />
-                : <Icon name="arrowUp" size={16} className="send-icon" />}
-              {compact || onboardingReady ? <Icon name="stop" size={14} className="stop-icon" />
-                : <svg className="stop-icon" width={10} height={10} viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
-                  <rect width={10} height={10} rx={2} />
-                </svg>}
-            </button>
+            {sendButton}
           </div>
         </div>
+        )}
       </div>
 
-      {onboardingReady ? (
+      {!compact && hostNote}
+      {oneRow ? prompterLayout === "one-row-below" && settingsRow : onboardingReady ? (
         <div className="composer-understrip">
           <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
         </div>
       ) : !compact && (
       <div className="composer-understrip">
-        {hosts.length > 0 && onAddComputer && <MachineChip hosts={hosts} current={session.host} onAddComputer={onAddComputer} onPick={canSwitchAgent ? onPickHost : undefined} />}
-        {session.host !== LOCAL_HOST ? (
-          <ChipMenu ariaLabel="Project" icon="folder" iconSize={14} label={session.hostProject?.name ?? "No project yet"} items={hostProjectItems} className="strip-host-project"
-            menuClassName="machine-menu" inApp title={session.hostProject ? `Project on ${hostName}: ${session.hostProject.path}` : `No project on ${hostName} yet`} />
-        ) : (<>
-        <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
-          title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
-        {gitInfo && <UnderstripPr sessionId={session.id} cwd={session.cwd} environmentId={session.environmentId} />}
-        </>)}
+        {machineChip}
+        {workspaceChips}
         <div className="understrip-end">
-          <SessionUsage usage={usage} contextWindow={contextWindow} />
+          {contextMeter}
         </div>
       </div>
       )}

@@ -64,6 +64,30 @@ public enum SessionStatus: Sendable, Hashable, Codable {
     }
 }
 
+/// A computer a session runs on, as the desktop's machine chip names and marks it.
+public struct SessionComputer: Codable, Sendable, Hashable {
+    /// "local" for the Mac, else the computer's own id.
+    public let id: String
+    public let name: String
+    /// "mac", or the driver that made it: "gcp", "existing" (a computer the person already had), "aws".
+    public let kind: String
+    /// The driver's name for it ("Google Cloud", "A computer you have"); nil for the Mac.
+    public let driver: String?
+    /// The mark the chip draws: "apple" for a Mac, else the driver's logo ("googleCloud", "linux").
+    public let mark: String
+
+    public init(id: String, name: String, kind: String, driver: String? = nil, mark: String) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.driver = driver
+        self.mark = mark
+    }
+
+    /// This Mac, rather than another computer.
+    public var isMac: Bool { kind == "mac" }
+}
+
 /// One session in a list.
 public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
     public let id: String
@@ -114,6 +138,9 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
     public let scheduled: Bool?
     public let teammateId: String?
     public let teammateHome: Bool?
+    /// The computer it runs on, where that is not the Mac. Nil for the Mac's own sessions, and from a Mac
+    /// before sessions ran elsewhere.
+    public let computer: SessionComputer?
 
     public init(id: String, title: String, spaceId: String, spaceName: String, agent: String, model: String?,
                 status: SessionStatus, needsYou: Bool, unread: Bool, updatedAt: Millis,
@@ -121,7 +148,7 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
                 createdAt: Millis? = nil, effort: String? = nil, permissionMode: String? = nil, activityAt: Millis? = nil, pinned: Bool? = nil,
                 leadId: String? = nil, subagents: Int? = nil, subagentsWaiting: Int? = nil, subagentWaiting: String? = nil,
                 moving: Bool? = nil, goal: GoalMark? = nil, scheduled: Bool? = nil,
-                teammateId: String? = nil, teammateHome: Bool? = nil) {
+                teammateId: String? = nil, teammateHome: Bool? = nil, computer: SessionComputer? = nil) {
         self.id = id
         self.title = title
         self.spaceId = spaceId
@@ -149,7 +176,11 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         self.scheduled = scheduled
         self.teammateId = teammateId
         self.teammateHome = teammateHome
+        self.computer = computer
     }
+
+    /// The computer to name on its row: one that is not the Mac. A Mac's row names none, as it always has.
+    public var elsewhere: SessionComputer? { computer.flatMap { $0.isMac ? nil : $0 } }
 
     /// The status as this phone shows it: Moving while the Mac moves the session.
     public var shownStatus: SessionStatus { moving == true ? .moving : status }
@@ -168,7 +199,7 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         case id, title, spaceId, spaceName, agent, model, status, needsYou, unread, updatedAt, agentName, agentMark, modelLabel
         case createdAt, effort, permissionMode, activityAt, pinned
         case leadId, subagents, subagentsWaiting, subagentWaiting
-        case moving, goal, scheduled, teammateId, teammateHome
+        case moving, goal, scheduled, teammateId, teammateHome, computer
     }
 
     public init(from decoder: Decoder) throws {
@@ -200,6 +231,7 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         scheduled = try? c.decodeIfPresent(Bool.self, forKey: .scheduled)
         teammateId = try? c.decodeIfPresent(String.self, forKey: .teammateId)
         teammateHome = try? c.decodeIfPresent(Bool.self, forKey: .teammateHome)
+        computer = try? c.decodeIfPresent(SessionComputer.self, forKey: .computer)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -231,6 +263,7 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(scheduled, forKey: .scheduled)
         try c.encodeIfPresent(teammateId, forKey: .teammateId)
         try c.encodeIfPresent(teammateHome, forKey: .teammateHome)
+        try c.encodeIfPresent(computer, forKey: .computer)
     }
 
     /// The mode the session is in, read from its stored permission mode. Nil where the Mac did not say.
@@ -1438,23 +1471,43 @@ public struct SessionInfo: Codable, Sendable, Hashable {
     }
 }
 
-/// Where a session runs: the Mac, and the checkout on it.
+/// Where a session runs: the computer, and the checkout on it.
 public struct RunsOn: Codable, Sendable, Hashable {
+    /// The computer's name: the Mac's own, or another computer's ("build-box").
     public let machine: String
+    /// The computer, as the desktop's machine chip names it. Nil from a Mac before sessions ran elsewhere,
+    /// whose sessions all ran on it.
+    public let computer: SessionComputer?
     /// "primary" for the space's own folder, "checkout" for another checkout of it, "worktree" for a git
     /// worktree Realm made.
     public let checkout: String
-    /// The checkout's folder, under `~` where it is in the person's home.
+    /// The checkout's folder, under `~` where it is in the person's home. On another computer, the
+    /// project's path there, or "Realm's own folder" when it runs in none.
     public let folder: String
     /// Nil until something on the Mac has asked git.
     public let branch: String?
 
-    public init(machine: String, checkout: String, folder: String, branch: String?) {
+    public init(machine: String, computer: SessionComputer? = nil, checkout: String, folder: String, branch: String?) {
         self.machine = machine
+        self.computer = computer
         self.checkout = checkout
         self.folder = folder
         self.branch = branch
     }
+
+    private enum CodingKeys: String, CodingKey { case machine, computer, checkout, folder, branch }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        machine = try c.decode(String.self, forKey: .machine)
+        computer = try? c.decodeIfPresent(SessionComputer.self, forKey: .computer)
+        checkout = try c.decode(String.self, forKey: .checkout)
+        folder = try c.decode(String.self, forKey: .folder)
+        branch = try c.decodeIfPresent(String.self, forKey: .branch)
+    }
+
+    /// The computer it runs on where that is not the Mac; nil on the Mac, and from a Mac before sessions ran elsewhere.
+    public var elsewhere: SessionComputer? { computer.flatMap { $0.isMac ? nil : $0 } }
 }
 
 /// What a session's turns have cost, as the desktop's Usage page counts it. Input counts cached input too.

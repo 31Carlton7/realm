@@ -13,6 +13,14 @@
  * LIVE_TAG=before runs the same states on a build without the stack. LIVE_PARTS names the pane widths,
  * comma separated: "wide" or a width in px (default wide,420), and "peek<px>" for a second session peeked
  * beside the first at that width, whose transcript draws its wait (`DelegationWaitTray`), open and as a pill.
+ * Each width also measures the line and the open head against the stack's edges and the card under it,
+ * presses them with the real pointer and the keyboard, and shoots both under the pointer (`box-*` rows and
+ * shots). LIVE_FILM=header records the head being clicked open and shut with a drawn pointer instead.
+ * Each width also presses the folded line's chevron twice with the pointer still, which must send nothing
+ * and fold the box, then moves the pointer and presses the same row button, which must work. Return on a
+ * row's button must work too, straight after a click opened the box.
+ * On CI, where only LIVE_PARTS reaches the check, three more parts stand for these: "box" runs the box
+ * alone, "filmheader" films the head, and "before" tags the run before.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -23,10 +31,14 @@ import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-prompter-stack-live");
-const TAG = process.env.LIVE_TAG ?? "after";
+const PARTS = (process.env.LIVE_PARTS ?? "wide,420").split(",").map((p) => p.trim()).filter(Boolean);
+const FLAGS = new Set(PARTS.filter((p) => ["box", "filmheader", "before"].includes(p)));
+const TAG = process.env.LIVE_TAG ?? (FLAGS.has("before") ? "before" : "after");
 const BEFORE = TAG === "before";
 const FILM = process.env.LIVE_FILM === "1";
-const WIDTHS = (process.env.LIVE_PARTS ?? "wide,420").split(",").map((p) => p.trim()).filter(Boolean);
+const FILM_HEAD = process.env.LIVE_FILM === "header" || FLAGS.has("filmheader");
+const BOX_ONLY = FLAGS.has("box");
+const WIDTHS = PARTS.filter((p) => !FLAGS.has(p));
 fs.mkdirSync(OUT, { recursive: true });
 
 const rows = [];
@@ -156,8 +168,10 @@ async function unfold() {
   await ev(`(() => { [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0)?.click(); return true; })()`);
   await sleep(700);
 }
+/* Before this fix a Fold button in the head shut the sheet; since, the line does, open as folded. */
 async function fold() {
-  await ev(`(() => { [...document.querySelectorAll(".prompter-stack-fold")].find((e) => e.getBoundingClientRect().width > 0)?.click(); return true; })()`);
+  await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0);
+    if (s?.hasAttribute("data-open")) (s.querySelector(".prompter-stack-fold") ?? s.querySelector(".prompter-stack-line"))?.click(); return true; })()`);
   await sleep(500);
 }
 async function pickTab(name) {
@@ -196,7 +210,7 @@ const oneLine = (where) => ev(`(() => { const s = [...document.querySelectorAll(
   const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) { if (!n.nodeValue.trim()) continue; const range = document.createRange(); range.selectNodeContents(n);
     const tops = new Set([...range.getClientRects()].filter((c) => c.width > 0).map((c) => Math.round(c.top))); if (tops.size > 1) out.push(n.nodeValue.trim()); }
-  const fold = box.querySelector(".prompter-stack-fold, .prompter-stack-end > svg, .prompter-stack-end"); const f = fold?.getBoundingClientRect();
+  const fold = [...s.querySelectorAll(".prompter-stack-fold, .prompter-stack-end")].find((e) => e.getBoundingClientRect().width > 0); const f = fold?.getBoundingClientRect();
   return { text: box.textContent, height: Math.round(r.height), wrapped: out, over: box.scrollWidth > box.clientWidth + 1, overPx: box.scrollWidth - box.clientWidth,
     foldInside: !!f && f.width > 0 && f.right <= r.right + 1 && f.left >= r.left - 1 }; })()`);
 
@@ -287,14 +301,227 @@ async function shootMix(t, width, mix) {
     }
   }
   if (mix === "many") {
+    // From the head's top to the list's foot: the head is the line, outside the list's box, since the fix.
     const cap = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-sheet-in")].find((e) => e.getBoundingClientRect().height > 0); const p = s?.closest(".session-pane");
-      return s ? { sheet: Math.round(s.getBoundingClientRect().height), pane: Math.round(p.getBoundingClientRect().height), ended: document.querySelector(".stack-show-ended")?.textContent ?? null } : null; })()`);
+      const top = [...s.closest(".prompter-stack").querySelectorAll(".prompter-stack-line, .prompter-stack-head")].find((e) => e.getBoundingClientRect().height > 0).getBoundingClientRect().top;
+      return s ? { sheet: Math.round(s.getBoundingClientRect().bottom - top), pane: Math.round(p.getBoundingClientRect().height), ended: document.querySelector(".stack-show-ended")?.textContent ?? null } : null; })()`);
     row(`${tag}: the open sheet stays within min(300px, 40% of the pane) (${cap?.sheet}px of ${cap?.pane}px)`, cap && cap.sheet <= Math.min(300, cap.pane * 0.4) + 1, cap);
   }
   await fold();
   const f = await stackState();
   row(`${tag}: folds back to the line`, f && !f.open, f);
   if (MIXES[mix].agents) row(`${tag}: the folded line says who needs you`, /1 needs you/.test(f?.line ?? ""), f?.line);
+}
+
+/* ── The box: its edges, what the pointer and the keys reach, and the shots under the pointer ── */
+const BOX_MIXES = { one: { queued: 1 }, several: { queued: 3 }, agents: { agents: ["running", "running", "done"] }, both: { queued: 2, agents: ["running", "running", "done"] } };
+const STACK = `[...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0)`;
+
+/* The highlight's box (the line folded; open, the line or, before the fix, the head in flow) against the
+   stack's top and sides and the card under it, and how far the last row stands off the card. */
+const edges = () => ev(`(() => { const s = ${STACK}; if (!s) return null; const sr = s.getBoundingClientRect();
+  const card = s.nextElementSibling.getBoundingClientRect(); const open = s.hasAttribute("data-open");
+  const hl = [...s.querySelectorAll(".prompter-stack-line, .prompter-stack-head")].find((e) => e.getBoundingClientRect().height > 0 && (open ? true : e.matches(".prompter-stack-line")));
+  const h = hl.getBoundingClientRect(); const r1 = (v) => Math.round(v * 10) / 10;
+  const rows = [...s.querySelectorAll(".composer-queue-item, .stack-agent")].filter((e) => e.getBoundingClientRect().height > 0);
+  const last = rows.at(-1)?.getBoundingClientRect(); const strip = s.previousElementSibling?.getBoundingClientRect();
+  return { open, by: hl.className, top: r1(h.top - sr.top), left: r1(h.left - sr.left), right: r1(sr.right - h.right), bottom: r1(card.top - h.bottom),
+    underLast: last ? r1(card.top - last.bottom) : null, height: r1(h.height), width: r1(h.width), radius: getComputedStyle(hl).borderTopLeftRadius,
+    headTop: r1(card.top - h.top), stackTop: r1(card.top - sr.top), stripGap: strip && strip.height > 0 ? r1(sr.top - strip.bottom) : null,
+    stripToCard: strip && strip.height > 0 ? r1(card.top - strip.bottom) : null }; })()`);
+
+/* A point in the open head away from any tab: the middle of its free run, past the tabs or title. */
+const headPoints = () => ev(`(() => { const s = ${STACK}; const head = s.querySelector(".prompter-stack-head"); const h = head.getBoundingClientRect();
+  const lead = (head.querySelector(".prompter-stack-seg, .prompter-stack-title") ?? head).getBoundingClientRect();
+  const tab = head.querySelector('[role="tab"][aria-selected="false"]')?.getBoundingClientRect();
+  return { free: { x: Math.round((lead.right + h.right) / 2), y: Math.round(h.top + h.height / 2) }, title: { x: Math.round(lead.left + 30), y: Math.round(h.top + h.height / 2) },
+    tab: tab ? { x: Math.round(tab.left + tab.width / 2), y: Math.round(tab.top + tab.height / 2) } : null }; })()`);
+const at = (p) => ev(`(() => { const e = document.elementFromPoint(${p.x}, ${p.y}); const b = e?.closest("button");
+  return { el: e ? e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.split(" ").join(".") : "") : null,
+    button: b ? (b.getAttribute("aria-label") ?? b.textContent.trim()).slice(0, 40) : null, cls: b?.className ?? null }; })()`);
+const lineState = () => ev(`(() => { const s = ${STACK}; const l = s.querySelector(".prompter-stack-line");
+  return { open: s.hasAttribute("data-open"), hover: !!l?.matches(":hover"), fill: l ? getComputedStyle(l).backgroundColor : null, focused: document.activeElement === l,
+    expanded: l?.getAttribute("aria-expanded") ?? null, title: l?.getAttribute("title") ?? null, tab: s.dataset.tab, nested: !!s.querySelector("button button") }; })()`);
+async function moveTo(p) { await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y }); await sleep(350); }
+async function press(p) {
+  await moveTo(p);
+  await pressStill(p);
+}
+/* A press with no move before it: the pointer is already there. */
+async function pressStill(p) {
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", clickCount: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", clickCount: 1 });
+  await sleep(700);
+}
+async function key(k, code, vk, text) {
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
+  await sleep(700);
+}
+const lineCentre = () => ev(`(() => { const r = ${STACK}.querySelector(".prompter-stack-line").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+
+/* Forced :hover rather than the pointer, which a capture clears (live-screenshot-drops-hover); cleared
+   with the node id that set it. */
+let cssOn = false;
+async function shootHover(selector, name) {
+  if (!cssOn) { await page.send("DOM.enable"); await page.send("CSS.enable"); cssOn = true; }
+  await ev(`(() => { document.querySelector("[data-shot]")?.removeAttribute("data-shot"); const e = [...${STACK}.querySelectorAll(${js(selector)})].find((x) => x.getBoundingClientRect().width > 0); e?.setAttribute("data-shot", ""); return !!e; })()`);
+  const { root } = await page.send("DOM.getDocument", { depth: 0 });
+  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-shot]" });
+  if (!nodeId) return;
+  await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] });
+  await sleep(400);
+  await crop(name);
+  await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+}
+
+/* The chevron pressed twice with the pointer still: the second lands on a row's button, which must do
+   nothing, and folds the box. Then the pointer moves away and back, and the same button works. Where a
+   row's height leaves no button there (three queued at 420px), a button in view is pressed instead. The
+   two store actions those buttons call are swapped for a list, so nothing is sent for real. */
+const ROW_BUTTON = ".queue-send, .stack-agent-open";
+const underChevron = [];
+async function secondPress(tag, mix) {
+  await ev(`(() => { const st = ${STORE}; const { releaseQueuedPrompt, openAgentsTab } = st.getState(); window.__pressed = []; window.__real = { releaseQueuedPrompt, openAgentsTab };
+    st.setState({ releaseQueuedPrompt: async (_, id) => { window.__pressed.push("send " + id); }, openAgentsTab: async (_, o) => { window.__pressed.push("open " + o?.childId); } }); return true; })()`);
+  const pressed = () => ev(`window.__pressed`);
+  const chevron = await ev(`(() => { const r = ${STACK}.querySelector(".prompter-stack-end svg").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  await press(chevron);
+  const opened = await lineState();
+  const under = await at(chevron);
+  const onButton = /queue-send|stack-agent-open/.test(under.cls ?? "");
+  underChevron.push(onButton);
+  row(`${tag}: a press on the chevron opens the box (under the pointer: ${under.button ?? "no button"})`, opened.open && (onButton || !under.button), { opened, under });
+  await pressStill(chevron);
+  const second = await lineState();
+  const held = await pressed();
+  row(`${tag}: a second press with the pointer still does nothing to the row and folds the box`, !second.open && second.focused && held.length === 0, { second, held });
+  await pressStill(chevron);
+  const again = await lineState();
+  const target = onButton ? chevron : await ev(`(() => { const b = [...${STACK}.querySelectorAll(${js(ROW_BUTTON)})].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0)
+    .map((r) => ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) })); return b.find((c) => document.elementFromPoint(c.x, c.y)?.closest(${js(ROW_BUTTON)})) ?? null; })()`);
+  await moveTo({ x: chevron.x - 40, y: chevron.y });
+  await press(target);
+  const works = await pressed();
+  row(`${tag}: once the pointer has moved, the first press on a row's button works`, again.open && works.length === 1 && works[0].startsWith(mix.queued && !mix.agents ? "send q" : "open "), { again, works });
+  await fold();
+  await press(chevron);
+  const focused = await ev(`(() => { window.__pressed = []; const b = [...${STACK}.querySelectorAll(${js(ROW_BUTTON)})].find((e) => e.getBoundingClientRect().width > 0); b?.focus({ preventScroll: true }); return !!b && document.activeElement === b; })()`);
+  await key("Enter", "Enter", 13, "\r");
+  const keyed = await lineState();
+  const sent = await pressed();
+  row(`${tag}: Return on a row's button works straight after a click opened the box, the pointer still`, focused && keyed.open && sent.length === 1 && sent[0].startsWith(mix.queued && !mix.agents ? "send q" : "open "), { focused, keyed, sent });
+  await ev(`(() => { ${STORE}.setState(window.__real); document.activeElement?.blur(); return true; })()`);
+  await fold();
+}
+
+async function shootBox(t, width, mix) {
+  const tag = `box-${THEMES[t][0]}-${THEMES[t][1]}-${width}-${mix}`;
+  await seed(BOX_MIXES[mix]);
+  // A running turn, so the strip above the stack ("Working") is drawn and its place measured too.
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ sessionStatus: { ...s.sessionStatus, [${js(lead)}]: "running" } }); return true; })()`);
+  await fold();
+  await moveTo({ x: 5, y: 5 });
+  const closed = await edges();
+  const spot = await lineCentre();
+  console.log(`EDGES ${tag} closed ${JSON.stringify(closed)}`);
+  await shootHover(".prompter-stack-line", `${tag}-closed-hover`);
+  await unfold();
+  const open = await edges();
+  console.log(`EDGES ${tag} open ${JSON.stringify(open)}`);
+  // Where a second press at the folded line's spot lands with the sheet open, and at its chevron.
+  const second = await at(spot);
+  const lineRight = await ev(`(() => { const r = ${STACK}.getBoundingClientRect(); return r.right - 6 - 16; })()`);
+  const secondChevron = await at({ x: Math.round(lineRight), y: spot.y });
+  console.log(`MOVE ${tag} the head rose ${Math.round((open.headTop - closed.headTop) * 10) / 10}px; a second press at the line's middle lands on ${JSON.stringify(second)}, at its chevron on ${JSON.stringify(secondChevron)}`);
+  await shootHover(BEFORE ? ".prompter-stack-fold" : ".prompter-stack-line", `${tag}-open-hover`);
+  const idle = () => ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ sessionStatus: { ...s.sessionStatus, [${js(lead)}]: "idle" } }); return true; })()`);
+  if (BEFORE) { await fold(); await idle(); return; }
+  const six = (v) => Math.abs(v - 6) <= 0.5;
+  row(`${tag} folded: the highlight is 6px from the stack's top and sides and from the card`, closed && six(closed.top) && six(closed.left) && six(closed.right) && six(closed.bottom), closed);
+  row(`${tag} open: the head's highlight is 6px from the top and sides`, open && six(open.top) && six(open.left) && six(open.right) && /prompter-stack-line/.test(open.by), open);
+  row(`${tag} open: the head is the folded line's size and corner`, open && open.height === closed.height && open.width === closed.width && open.radius === closed.radius, { open, closed });
+  row(`${tag}: the strip above stands off the stack as it did (${closed?.stripGap}px)`, closed && (closed.stripGap === null || Math.abs(closed.stripGap - 6) <= 0.5), closed);
+  // The pointer: the head's free run lights the line and folds it, a tab lights alone and only switches.
+  // A tab's list is its own height and the stack grows up from the card, so the head moves with each
+  // switch: every press is aimed afresh.
+  let pts = await headPoints();
+  await moveTo(pts.free);
+  const lit = await lineState();
+  row(`${tag} open: the pointer on the head lights the whole line`, lit.hover && lit.fill !== "rgba(0, 0, 0, 0)" && !lit.title && !lit.nested, lit);
+  if (pts.tab) {
+    await moveTo(pts.tab);
+    const onTab = await lineState();
+    row(`${tag} open: a tab under the pointer leaves the head unlit`, !onTab.hover, onTab);
+    const was = (await lineState()).tab;
+    await press(pts.tab);
+    const switched = await lineState();
+    row(`${tag} open: pressing a tab switches and keeps the sheet open`, switched.open && switched.tab !== was, { was, switched });
+    pts = await headPoints();
+    await press(pts.title);
+    const stillOpen = await lineState();
+    row(`${tag} open: pressing the first tab's box switches back, still open`, stillOpen.open && stillOpen.tab === "agents", stillOpen);
+  } else {
+    await press(pts.title);
+    const shutByTitle = await lineState();
+    row(`${tag} open: pressing the head's title folds the sheet`, !shutByTitle.open, shutByTitle);
+    await unfold();
+  }
+  pts = await headPoints();
+  await press(pts.free);
+  const shut = await lineState();
+  row(`${tag}: pressing the head's free run folds the sheet`, !shut.open && shut.expanded === "false", shut);
+  await moveTo({ x: 5, y: 5 });
+  // The keyboard: the line takes focus, Return opens and Space folds, and focus never leaves it.
+  await fold();
+  await ev(`(() => { ${STACK}.querySelector(".prompter-stack-line").focus(); return true; })()`);
+  await key("Enter", "Enter", 13, "\r");
+  const kOpen = await lineState();
+  await key(" ", "Space", 32, " ");
+  const kShut = await lineState();
+  row(`${tag}: Return opens and Space folds, focus on the one button throughout`, kOpen.open && kOpen.focused && kOpen.expanded === "true" && !kShut.open && kShut.focused && kShut.expanded === "false", { kOpen, kShut });
+  await ev(`(() => { document.activeElement?.blur(); return true; })()`);
+  await fold();
+  await secondPress(tag, BOX_MIXES[mix]);
+  await idle();
+}
+
+/* The head clicked open and shut with a drawn pointer, since a screencast has none of its own. */
+async function filmHeader() {
+  const frames = [];
+  page.on("Page.screencastFrame", (f) => { frames.push(f); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+  await seed({ queued: 2 });
+  await fold();
+  await paintGround(); await stub();
+  await ev(`(() => { const c = document.createElement("div"); c.id = "film-pointer";
+    c.innerHTML = '<svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 2 L3 18 L7.5 14 L10.5 20.5 L13 19.4 L10.1 13 L16 13 Z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    Object.assign(c.style, { position: "fixed", left: "0", top: "0", zIndex: 2147483647, pointerEvents: "none", translate: "-3px -2px" });
+    document.body.append(c); addEventListener("mousemove", (e) => { c.style.left = e.clientX + "px"; c.style.top = e.clientY + "px"; }, true); return true; })()`);
+  const glide = async (from, to) => { for (let i = 1; i <= 12; i++) { await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from.x + ((to.x - from.x) * i) / 12, y: from.y + ((to.y - from.y) * i) / 12 }); await sleep(30); } };
+  const box = await ev(`(() => { const r = ${STACK}.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; })()`);
+  await page.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
+  let p = { x: box.x + box.w * 0.6, y: box.y - 120 };
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y }); await sleep(500);
+  for (let round = 0; round < 2; round++) {
+    const c = await lineCentre(); const target = { x: box.x + box.w * (round ? 0.75 : 0.45), y: c.y };
+    await glide(p, target); p = target; await sleep(500);
+    await press(p); await sleep(600);
+    const head = await headPoints(); await glide(p, head.free); p = head.free; await sleep(500);
+    await press(p); await sleep(800);
+  }
+  await page.send("Page.stopScreencast");
+  await ev(`(() => { document.getElementById("film-pointer")?.remove(); return true; })()`);
+  const dir = path.join(OUT, "frames-header");
+  fs.mkdirSync(dir, { recursive: true });
+  frames.forEach((f, i) => fs.writeFileSync(path.join(dir, `f${String(i).padStart(3, "0")}.jpg`), Buffer.from(f.data, "base64")));
+  const crop = await ev(`(() => { const d = [...document.querySelectorAll(".composer-dock")].find((e) => e.getBoundingClientRect().width > 0).getBoundingClientRect();
+    const top = Math.max(0, Math.round(d.top - 260)); return { x: Math.max(0, Math.round(d.left - 12)), y: top, w: Math.round(d.width + 24) & ~1, h: Math.round(d.bottom + 12 - top) & ~1 }; })()`);
+  fs.writeFileSync(path.join(dir, "crop.json"), JSON.stringify(crop));
+  // GitHub's Mac runners have no ffmpeg: there the frames and the crop come back to be put together.
+  try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { console.log(`FILM header ${frames.length} frames, no ffmpeg here`); return; }
+  const mp4 = path.join(OUT, `${TAG}-header-click.mp4`);
+  execFileSync("ffmpeg", ["-v", "error", "-framerate", "30", "-i", path.join(dir, "f%03d.jpg"), "-vf", `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},format=yuv420p`, "-c:v", "libx264", "-crf", "18", "-movflags", "+faststart", "-y", mp4]);
+  console.log(`FILM header ${frames.length} frames`);
 }
 
 /* A peeked lead has no prompter to stack its wait over, so its transcript draws the wait. */
@@ -413,9 +640,11 @@ try {
     for (const width of WIDTHS) {
       if (width.startsWith("peek")) { await shootPeek(t, Number(width.slice(4))); continue; }
       await narrow(width === "wide" ? 0 : Number(width));
-      for (const mix of Object.keys(MIXES)) await shootMix(t, width, mix);
-      if (width !== "wide" && !BEFORE) {
+      if (!FILM_HEAD && !BOX_ONLY) for (const mix of Object.keys(MIXES)) await shootMix(t, width, mix);
+      for (const mix of Object.keys(BOX_MIXES)) await shootBox(t, width, mix);
+      if (width !== "wide" && !BEFORE && !FILM_HEAD && !BOX_ONLY) {
         await seed(MIXES.many);
+        await fold();
         const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); const r = s?.querySelector(".prompter-stack-roll");
           return s ? { over: s.scrollWidth > s.clientWidth + 1, you: r?.textContent ?? null, cut: !!r && r.scrollWidth > r.clientWidth + 1 } : null; })()`);
         row(`${t} ${width}: the folded line fits its width`, clip && !clip.over, clip);
@@ -442,9 +671,14 @@ try {
     }
     await narrow(0);
   }
+  if (underChevron.length > 0) row("a second press on the chevron landed on a row's button in most boxes", underChevron.filter(Boolean).length > underChevron.length / 2, underChevron);
   if (FILM && !BEFORE) {
     await theme("rosepine");
     await film();
+  }
+  if (FILM_HEAD) {
+    await theme("rosepine");
+    await filmHeader();
   }
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));

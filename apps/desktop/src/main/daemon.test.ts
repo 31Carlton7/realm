@@ -30,9 +30,10 @@ describe("decideLaunch", () => {
   });
 
   it("adopts its own server at the protocol it speaks, and hands a newer one off", () => {
-    // 2 is the first protocol whose server keeps a Mac's delivery ids. The app still drives its own
-    // server, and one from before the raise, whose bundle then decides as it always has.
-    expect(DAEMON_PROTOCOL).toBe(2);
+    // 2 is the first protocol whose server keeps a Mac's delivery ids, and 3 the first that lists a
+    // session's sub-agents. The app still drives its own server, and one from before either raise,
+    // whose bundle then decides as it always has.
+    expect(DAEMON_PROTOCOL).toBe(3);
     const ours = state({ protocol: DAEMON_PROTOCOL });
     expect(decideLaunch({ state: ours, pidAlive: true, probe: probe({ protocol: DAEMON_PROTOCOL }), ours: OURS })).toEqual({ kind: "adopt", state: ours });
     expect(decideLaunch({ state: state(), pidAlive: true, probe: probe({ protocol: 1 }), ours: OURS })).toEqual({ kind: "adopt", state: state() });

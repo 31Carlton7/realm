@@ -186,7 +186,7 @@ describe("closing the app", () => {
   }, 20_000);
 
   it("starts no probe once it has begun closing", async () => {
-    // MUTANT: drop the stopProbing check and this probe spawns its agent during close.
+    // MUTANT: drop beginClosing's probe refusal and this probe spawns its agent during close.
     const marker = join(tempDir("realm-probe-"), "child.pid");
     process.env.FAKE_ACP_CHILD_PID = marker;
     try {

@@ -63,7 +63,9 @@ export function SandboxPanel({ spaceId }: { spaceId: string }) {
         </p>
       )}
 
-      <div className="sf-card group space-sandbox-choice" role="radiogroup" aria-label="Sandbox posture">
+      {/* data-no-agent on every control here: they loosen what the space's commands may touch, which an
+          agent driving the window must not do for itself. */}
+      <div className="sf-card group space-sandbox-choice" role="radiogroup" aria-label="Sandbox posture" data-no-agent="sandbox">
         {ExecutionSandboxPostureSchema.options.map((posture: ExecutionSandboxPosture) => (
           <label key={posture} className="sf-row sf-set" data-selected={prefs.posture === posture || undefined}>
             <Radio
@@ -83,7 +85,7 @@ export function SandboxPanel({ spaceId }: { spaceId: string }) {
       </div>
 
       {prefs.posture !== "off" && (
-        <div className="sf-card group space-sandbox-more">
+        <div className="sf-card group space-sandbox-more" data-no-agent="sandbox">
           <label className="sf-row sf-set">
             <div className="txt">
               <div className="lbl">Allow network access</div>
@@ -106,7 +108,7 @@ export function SandboxPanel({ spaceId }: { spaceId: string }) {
           ? <>Inherited from the default. {EXECUTION_SANDBOX_SECTION_COPY.defaultNote}</>
           : <>
               Set for this space.{" "}
-              <button type="button" className="btn-quiet" onClick={() => write(null)}>Use the default instead</button>
+              <button type="button" className="btn-quiet" data-no-agent="sandbox" onClick={() => write(null)}>Use the default instead</button>
             </>}
       </p>
 

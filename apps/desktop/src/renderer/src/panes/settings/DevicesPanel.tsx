@@ -5,7 +5,8 @@ import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp, useAppStore } from "../../state/store";
-import { CloudMachinesSection } from "./CloudMachinesSection";
+import { CloudAccountsSection } from "./CloudAccountsSection";
+import { ComputersSection } from "./ComputersSection";
 import { clockLabel, phoneDetail, phoneModelName, qrCode } from "./devices";
 
 /** Re-renders every `ms`, for a label that counts — the code's time left, a phone's "Last seen". */
@@ -127,7 +128,8 @@ export function DevicesPanel({ onOpenSetting }: { onOpenSetting: (id: string) =>
         <button type="button" className="settings-link" onClick={() => onOpenSetting("prevent-sleep")}>Keep the Mac awake while agents work</button>
       </p>
 
-      <CloudMachinesSection />
+      <ComputersSection />
+      <CloudAccountsSection />
 
       {shown && (
         <PairSheet pairing={shown} request={asked} live={remote.pairing?.windowId === shown.windowId}

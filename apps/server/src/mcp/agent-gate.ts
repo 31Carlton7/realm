@@ -75,3 +75,15 @@ export async function requirePersonTurnAndCard(
 ): Promise<CallToolResult | null> {
   return refuseUnlessPersonTurn(d, sessionId, words) ?? askCard(d, sessionId, card);
 }
+
+/**
+ * Refuses, in a session a Mac made through its link to this computer, a tool that starts work here on
+ * its own later. The Mac shows only the sessions it made, so a schedule's run, a teammate's chat or a
+ * clock's turn would wait at a card nobody sees and keep the computer from stopping when idle. A
+ * session on the Mac can ask for the same thing: there the work starts on the Mac, where it shows.
+ */
+export function refuseThroughLink(sessions: { madeThroughLink(sessionId: string): boolean }, sessionId: string,
+  words: { what: string; nothing: string }): CallToolResult | null {
+  if (!sessions.madeThroughLink(sessionId)) return null;
+  return err(`refused: this session runs on a computer your Mac connects to, where ${words.what} wouldn't show in your Realm. Ask for it in a session on your Mac instead; it will run on your Mac. ${words.nothing}`);
+}

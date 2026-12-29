@@ -41,6 +41,7 @@ import { EggService } from "./eggs/service";
 import { createGoalProvider } from "./goals/agent-tools";
 import { createWorkspaceProvider } from "./workspace/agent-tools";
 import { createSessionOpenTools } from "./workspace/session-open";
+import { createSessionForkTools } from "./workspace/session-fork";
 import { createSpacesTools, pickFolder } from "./workspace/spaces";
 import { createSettingsTools } from "./workspace/settings";
 import { createCatalogTools } from "./workspace/catalog";
@@ -80,7 +81,7 @@ import { CloudAccounts } from "./cloud/accounts";
 import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
 import { CloudProviders, type CloudProvider } from "./cloud/provider";
-import { fakeProvider } from "./cloud/fake";
+import { fakeCloudProviders, fakeProvider } from "./cloud/fake";
 import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
 import { ComputerEdits } from "./computers/edit";
 import { checkExisting, fingerprint, remoteSuggestions, scannedKeys, sshConfigHosts } from "./computers/existing";
@@ -97,7 +98,8 @@ import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
+import { IDENTITY_CHANGED, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
+import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
@@ -116,6 +118,9 @@ import { bundledLayaDir } from "./laya/benchmark";
 import { machineState, readEval, trainCheckpoint } from "./laya/training";
 import { LayaRecorder } from "./laya/recorder";
 import type { LayaRuntime } from "./laya/runtime";
+import type { NotebookMachine } from "./notebooks/machine";
+import { registerNotebookMethods } from "./notebooks/methods";
+import { NotebookService } from "./notebooks/service";
 import { ResourceService } from "./resources/service";
 import { ServerMemory } from "./resources/server-memory";
 import { ResourcePolicies } from "./resources/policies";
@@ -138,6 +143,7 @@ import { ComputerSessionGrants } from "./computer/session-grants";
 import { BrowserAgentService, createRealmAgentProvider, REALM_AGENT_PROVIDER_NAME } from "./browsers/browser-agent";
 import { DelegationEngine } from "./delegation/engine";
 import { announceDelegation } from "./delegation/announce";
+import { HostedChildren } from "./hosts/hosted-children";
 import { DeferredDelegation } from "./delegation/deferred";
 import { AgentRunService } from "./delegation/agent-run";
 import { DelegatedChildren } from "./delegation/children";
@@ -173,7 +179,8 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import { agentsAtOnce, newId, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
+import { ASSISTANT_MODEL_SETTING, assistantModelOf } from "@realm/view";
+import { agentsAtOnce, newId, realmRuns, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type Session, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { runLibrarySweep } from "./sessions/library-sweep";
@@ -205,7 +212,8 @@ import { createScheduleAgentProvider } from "./schedules/agent-tools";
 import { createProjectTools } from "./workspace/projects";
 import { openProject } from "./workspace/open-project";
 import { SchedulesStore } from "./store/schedules";
-import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, endProbes, fakeStandIn, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
+import { daemonLog } from "./daemon/shutdown";
+import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, agentChildren, endProbes, fakeStandIn, type AgentChildren, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
 import { FAKE_BLOCK_SCRIPT } from "./ui/fake-blocks";
 import { FAKE_FILE_SCRIPT } from "./ui/fake-files";
 import { GitInfoService } from "./workspace/git-info";
@@ -850,6 +858,8 @@ export function defaultAdapters(): AdapterRegistry {
  *  Both default to `home`, so a test or live check that does not name them scans its own scratch
  *  home and never the machine's — `main.ts` is the only caller that passes the real one. */
 export async function createApp(opts: { home: string; port: number; adapters?: AdapterRegistry; claudeDir?: string; userHome?: string; codexHome?: string;
+  /** Where every agent CLI is kept so `close` can end it. The server's own registry unless a test passes one. */
+  agentChildren?: AgentChildren;
   /** Called when a drain is accepted, so the caller can record it outside this process — `main.ts`
    *  rewrites the state file, which is what makes a mid-drain launcher wait rather than adopt. */
   onDraining?: () => void;
@@ -958,6 +968,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** The Mac's memory pressure and free disk as a training run reads them (`machineState`); left
    *  out, the real ones. A test hands in a Mac short of memory. */
   layaMachine?: () => Promise<import("./laya/training").MachineState>;
+  /** The machine half of running notebooks: binary search, the uv install, Jupyter Server processes.
+   *  Only `main.ts` passes the real one (`realNotebookMachine`); left out, `notebooks.*` answers that
+   *  this build runs no notebooks, so no app a test builds starts Python. */
+  notebooks?: NotebookMachine;
   /** Realm Mobile (Plan 28). `defaultRelay` is the relay dialled when the `remote.relay` setting names
    *  none; only `main.ts` passes the real one, so no app a test builds reaches a relay it did not name.
    *  The rest are test knobs: development builds' `debug.report`, the pairing link's scheme, the
@@ -981,6 +995,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** Stop when idle (`computers/idle-stop.ts`), which watches only on a Linux computer serving others
    *  (`access`). A test hands in its own poweroff, tick and clock, and gets the watcher anywhere. */
   idleStop?: { poweroff?: () => Promise<void>; tickMs?: number; now?: () => number };
+  /** How long `HostRouter` keeps a computer's link open once nothing needs it. A test shortens it. */
+  hostLinkIdleMs?: number;
   /** What Settings ▸ Storage reads beyond the home: the `diskusage` helper (null measures allocation
    *  instead), and Chromium's user data folder, whose partitions are the browser row. Only `main.ts`
    *  passes them, from what the app handed over. */
@@ -1029,7 +1045,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     return account ? cloudAccounts.provider(account) : undefined;
   };
   // A live check names the providers it wants stood in for by machines that make and bill nothing.
-  const fakeCloud = new Set((process.env.REALM_FAKE_CLOUD ?? "").split(",").map((p) => p.trim()));
+  const fakeCloud = fakeCloudProviders(process.env);
   const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? fakeProvider(id, process.env.REALM_FAKE_CLOUD_TROUBLE) : real);
   const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
   // Without a Keychain there is no key to make, so a machine is made as before and not set up.
@@ -1043,6 +1059,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
     keyName: (provider) => cloudSpend.service(provider),
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
+    standIn: (provider) => fakeCloud.has(provider),
     hosts: cloudHostService,
     setup: (hostId) => computerSetup.setup(hostId).state,
   });
@@ -1108,6 +1125,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     setup: (hostId) => computerSetup.setup(hostId).state,
     secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
     idleStop: async (hostId, minutes) => { await callComputer(hostId, "settings.set", idleStopSetting(minutes)); },
+    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
     forget: async (hostId) => {
       await computerSecrets?.delete(sshKeyService(hostId));
       await hostTokens.delete(hostId);
@@ -1116,6 +1134,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     guard: (c) => {
       if (cloud.hidden({ id: c.id, provider: c.driver, accountId: c.accountId })) throw disconnectedError(c.driver, c.account ?? c.driver);
     },
+    closeTunnel: (hostId) => tunnels.close(hostId, "closed: the computer stopped"),
   });
   const hostToken = async (hostId: string): Promise<string> => {
     const token = await hostTokens.get(hostId);
@@ -1165,7 +1184,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
           : `host keys from the provider: ${up.hostKeys.map(fingerprint).join(", ")}`;
       },
     },
-    install: { version: SERVER_VERSION, files: SERVER_INSTALL },
+    // A live check points computers at a stand-in for the GitHub release, serving the CI artifact.
+    install: { version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
@@ -1189,6 +1209,39 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     if (cloudProviders.driver(driver)?.kind === "machine") return "machine";
     throw new CtlError("NEEDS_NEWER_REALM", `This computer was added by a newer Realm (${driver})`);
   };
+  /** A computer Realm will not log in to because its host key is not the pinned one, as its tunnel or
+   *  setup's Connect found it. */
+  const identityRefused = (hostId: string) => tunnels.refusal(hostId)?.code === "HOST_IDENTITY_CHANGED"
+    || computerSetup.setup(hostId).steps.some((s) => s.step === "connect" && s.state === "failed" && s.error === IDENTITY_CHANGED);
+  const hostKeyTrust = new HostKeyTrust({
+    identityRefused,
+    pinned: (hostId) => knownHosts.keys(hostId),
+    scan: async (hostId) => {
+      const target = await machineTarget(hostId) ?? cloudHosts.sshTarget(hostId);
+      if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where this computer is");
+      const route = await sshRoute(target, userSshConfig);
+      if (route.jump) throw new CtlError("HOST_UNREACHABLE", "Realm cannot read the host key of a computer it reaches through another one");
+      return scannedKeys(route);
+    },
+    providerKeys: async (hostId) => {
+      const host = cloudHosts.get(hostId);
+      return host?.providerRef ? await cloudProviders.get(host.provider, host.accountId).hostKeys?.(host.providerRef) ?? [] : [];
+    },
+    pin: (hostId, keys) => {
+      knownHosts.pin(hostId, keys);
+      const target = cloudHosts.sshTarget(hostId);
+      if (target) cloudHosts.setSsh(hostId, target, keys.map(fingerprint));
+    },
+    log: (hostId, line) => computerLog.write(hostId, line),
+    // The tunnel keeps its refusal until it is closed, so closing it lets the next need dial with the new key.
+    retry: (hostId) => {
+      tunnels.close(hostId, "closed: a new host key was trusted");
+      const { state, steps } = computerSetup.setup(hostId);
+      const updating = steps.some((s) => s.step === "idle");
+      if (state === "failed") setupRunner.start(hostId, updating ? "update" : setupKind(hostId), updating ? undefined : "connect");
+      else if (realmRuns(state)) setupRunner.version(hostId).catch((e: Error) => computerLog.write(hostId, `check after the new host key: ${e.message}`));
+    },
+  });
   /** A terminal in the space, logged in to the computer, running one sign-in there. Without a Keychain
    *  Realm has no key of its own, and a computer the person has still takes theirs. */
   const signInTerminal = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
@@ -1198,15 +1251,41 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     const command = [SSH, ...sshArgv(link, ["-t"], `sh -c ${shellQuote(signInCommand(what))}`)].map(shellQuote).join(" ");
     return terminals.open({ spaceId, cols: 100, rows: 30, command });
   };
-  /** Records a computer the person has, pins the host keys they saw, and starts setting it up. */
+  /** The computers an add is recording right now, by where Realm logs in to them, since making the
+   *  key waits and a second add of the same one must not get past the check before the first inserts. */
+  const addingExisting = new Set<string>();
+  /** Records a computer the person has, pins the host keys they saw, and starts setting it up. One
+   *  added before whose setup failed is set up again under the same row and key; one Realm already
+   *  runs on, or one still being added or set up, is refused, so no second row or key is made for it. */
   const addExisting = async (input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): Promise<ComputerSetup> => {
-    const id = newId();
-    // Without a Keychain there is no key to make, and Add Realm's key says so.
-    if (computerSecrets) await makeSshKey(id, computerSecrets);
-    cloudHosts.insertAttached({ id, spaceId: input.spaceId, name: input.name, driver: EXISTING_DRIVER.id, ssh: input.ssh, hostKeyFp: input.hostKeys.map(fingerprint) });
-    knownHosts.pin(id, input.hostKeys);
-    computerLog.write(id, `added ${input.name}: ${input.ssh.alias ?? `${input.ssh.user}@${input.ssh.host}:${input.ssh.port}`}, host keys ${input.hostKeys.map(fingerprint).join(", ")}`);
-    return setupRunner.start(id, "attach");
+    const known = cloudHosts.attachedAt(EXISTING_DRIVER.id, input.ssh);
+    const name = (known && cloudHosts.computer(known)?.name) ?? "another computer";
+    if (known && realmRuns(computerSetup.setup(known).state)) {
+      throw new CtlError("COMPUTER_EXISTS", `This computer is already in Realm as ${name}.`);
+    }
+    const at = `${input.ssh.user}@${input.ssh.host}:${input.ssh.port}`;
+    if (addingExisting.has(at) || (known && computerSetup.setup(known).state === "setting-up")) {
+      throw new CtlError("COMPUTER_EXISTS", `This computer is already in Realm as ${name}, and is still being set up.`);
+    }
+    addingExisting.add(at);
+    try {
+      const id = known ?? newId();
+      const hostKeyFp = input.hostKeys.map(fingerprint);
+      // Without a Keychain there is no key to make, and Add Realm's key says so.
+      if (computerSecrets && !(known && await computerSecrets.has(sshKeyService(id)))) await makeSshKey(id, computerSecrets);
+      if (known) {
+        cloudHosts.rename(id, input.name);
+        cloudHosts.setSpace(id, input.spaceId);
+        cloudHosts.setSsh(id, input.ssh, hostKeyFp);
+      } else {
+        cloudHosts.insertAttached({ id, spaceId: input.spaceId, name: input.name, driver: EXISTING_DRIVER.id, ssh: input.ssh, hostKeyFp });
+      }
+      knownHosts.pin(id, input.hostKeys);
+      computerLog.write(id, `${known ? "added again" : "added"} ${input.name}: ${input.ssh.alias ?? at}, host keys ${hostKeyFp.join(", ")}`);
+      return setupRunner.start(id, "attach");
+    } finally {
+      addingExisting.delete(at);
+    }
   };
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
@@ -1232,6 +1311,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // Late-bound: the goal loop and the session service's queue are built further down.
     goals: { get: (id: string) => goals.get(id) },
     queued: (id: string) => (sessionService?.queuedFor(id).length ?? 0) > 0,
+    queuedFrom: (senders: ReadonlySet<string>) => sessionService?.queuedFrom(senders) ?? false,
     awaitsGoal: (id: string) => delegationEngine.awaitsGoal(id),
     relay: new NotificationRelay({ settings, transport: realTransport, log: (line) => console.error(line),
       phone: { wants: () => phonePushes?.wants() ?? false, send: (n) => phonePushes?.send(n) } }) });
@@ -1515,8 +1595,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const only = browserAgents?.sessionToolset(sessionId);
       if (only) return only;
       // A reviewer child, and an agent_run child that has SPENT its depth budget, lose the whole
-      // realm-agent provider here. With the production depth of one that is every agent_run child:
-      // only the main session orchestrates. One that still has budget (a `maxDepth` override) keeps it and is narrowed
+      // realm-agent provider here: with Sub-agents can start their own off, every agent_run child.
+      // One that may still delegate keeps it and is narrowed
       // to the agent_run family by the provider's own `tools()` — the coarse gateway hammer cannot
       // express "this provider, but only four of its tools", and inventing a shape that could would
       // put per-tool delegation policy in the gateway, which is exactly where it does not belong.
@@ -1790,6 +1870,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     documents: { get: (id) => documents.get(id), rootOfWorkspace: (id) => documents.rootOfWorkspace(id), read: async (id, path) => (await documents.read(id, path)).text },
   });
   const deferred = new DeferredDelegation(db);
+  const hostedChildren = new HostedChildren(settings);
   const hostRouter = new HostRouter({
     store: new HostSessionsStore(db),
     outbox: new HostOutboxStore(db),
@@ -1797,16 +1878,29 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const host = cloudHosts.reach(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
       if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
-      return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)));
+      return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)), { linger: false });
     },
     knows: (id) => cloud.runsOn(id),
+    exists: (id) => cloudHosts.reach(id) !== null,
+    stopped: (id) => computerEdits.stopped(id),
+    heldChanged: (id) => {
+      const held = hostRouter.heldOf(id);
+      if (held) rpc.broadcast("sessions.held.changed", { sessionId: id, held });
+    },
     session: (id) => sessionsStore.get(id),
+    children: (id) => sessionsStore.listDispatchedBy(id),
+    adopt: (leadId, there): Session => sessions.adoptHosted(leadId, there),
+    relay: (id, child) => hostedChildren.note(id, child),
+    delegationChanged: (leadId, running, childId) => rpc.broadcast("delegation.changed", { sessionId: leadId, running, ...(childId ? { childId } : {}) }),
     spaceName: (id) => spaces.get(id)?.name ?? null,
     hostName: (id) => cloudHosts.reach(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),
     restoreOptions: (id, o) => { sessionsStore.update({ id, ...o }); },
     log: (line) => console.error(line),
+    idleLinkMs: opts.hostLinkIdleMs,
   });
+  // A process that closed one app and boots another (a test, a script) must not end the new one's agents.
+  (opts.agentChildren ?? agentChildren).open();
   const sessions = new SessionService({ db, rpc, queueStore: new QueueStore(db, opts.home), tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
     accounts: {
       envFor: (kind, accountId) => accounts.envFor(kind, accountId),
@@ -1864,6 +1958,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         if (ev.type === "usage") queueMicrotask(() => usage?.handleSessionEvent(session, ev));
       },
       probeResults: (results) => notifications.probeResults(results),
+      workChanged: (id) => notifications.workChanged(id),
     },
     // One hook fanning out to BOTH delegation registries. `parentInterrupted` goes to either service
     // (they share the one engine, which owns the registry); the per-child seams try each registry —
@@ -1878,7 +1973,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     },
     browserAgents: {
       parentInterrupted: (id) => { delegationEngine.dropWaiting(id, "stopped"); browserAgents?.parentInterrupted(id); prTools?.release(id); },
-      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
+      startedByPerson: (id) => delegationEngine.startedByPerson(id),
+      dropWaiting: (id) => delegationEngine.dropWaiting(id, "stopped"),
+      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); hostedChildren.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
       extraSystemContext: agentContextOf,
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
       afterCompaction: (id) => agentRuns?.afterCompaction(id),
@@ -1895,8 +1992,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     onChange: (parentSessionId, childSessionId, placesOnly) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId, placesOnly),
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
-  agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents,
+  agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents, items,
     deferred, fallbackKind: opts.agentRun?.fallbackKind ?? opts.browserAgent?.fallbackKind, timeouts: opts.agentRun?.timeouts, maxDepth: opts.agentRun?.maxDepth,
+    strain: { memory: () => resourcesLate?.pressure() ?? "unknown", plans: () => planLimits.list() },
     // A model named by a delegating agent resolves against the same probe rows the model picker
     // draws, so "GPT-6 Luna" in a tool call and "GPT-6 Luna" in the picker are the same model.
     // `refresh` is only reached once the rows are too old to trust a "no such model", so it forces:
@@ -2062,6 +2160,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       delegated: { isChild: (id) => browserAgentsFinal.isChild(id) || agentRunsFinal.isChild(id) || reviewsFinal.isChild(id) },
       turnOf,
     }),
+    createSessionForkTools({
+      sessions: sessionsStore, broker: browserBroker,
+      // Built further down, after the session service; the tools only run once the app is up.
+      forks: { forkNow: (id, o) => forks!.forkNow(id, o), mergeBack: (id, summary) => forks!.mergeBack(id, summary) },
+      defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
+      placeModel: (caller, model) => agentRunsFinal.placeModel(caller, model),
+      delegated: { isChild: (id) => browserAgentsFinal.isChild(id) || agentRunsFinal.isChild(id) || reviewsFinal.isChild(id) },
+    }),
     createSpacesTools({
       spaces, projects, sessions, settings, broker: browserBroker, rpc, userHome, realmHome: opts.home,
       turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
@@ -2219,7 +2325,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   forks = new ForkService({ adapters: adapterRegistry, checkpoints: new CheckpointsStore(db), environments, envService, worktrees,
     sessionsStore, events: sessionEvents, settings, git: checkpointGit, rpc,
     // A fork is a session like any other, so it takes the LISTED overload and gets an item.
-    createSession: (input) => sessions.create({ ...input, unlisted: false }) });
+    createSession: (input) => sessions.create({ ...input, unlisted: false }),
+    capture: (input) => checkpoints.capture(input),
+    send: (id, msg, delivery) => sessions.send(id, msg, delivery) });
   // Failover. Its three effects all land back on the session service — put an event on the
   // transcript, replay the turn, tear the adapter down — which is why it is built here rather than
   // beside the stores it reads.
@@ -2360,7 +2468,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const offIdleStop: (() => void)[] = [];
   const owner = opts.owner ?? "app";
   const quickChats = new QuickChatEngines({ sessions, settings, registered: Object.keys(adapterRegistry) as AgentKind[], ...(opts.quickChat?.warmMs ? { warmMs: opts.quickChat.warmMs } : {}) });
-  const liveAnswers = new LiveAnswers({ model: () => quickChats.model(), engine: opts.liveAnswers ?? null });
+  const liveAnswers = new LiveAnswers({ model: () => assistantModelOf(settings.get(ASSISTANT_MODEL_SETTING), quickChats.model()), engine: opts.liveAnswers ?? null });
   const meetingNotes = new MeetingNotesService({ documents, rpc, summarise: quickChatSummariser({
     adapters: adapterRegistry, model: () => quickChats.model(), probes: () => sessions.probeCached()?.rows ?? [],
     // One fixed folder for every summary turn: an agent CLI remembers each folder it is started in.
@@ -2373,16 +2481,24 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   deliveries.forgetStale();
   const forgetStaleDeliveries = setInterval(() => deliveries.forgetStale(), 24 * 60 * 60_000);
   forgetStaleDeliveries.unref?.();
+  const notebooks = new NotebookService({
+    machine: opts.notebooks ?? null, home: opts.home,
+    spaceFolder: (id) => spaces.get(id)?.folderPath ?? null,
+    broadcast: (event, payload) => rpc.broadcast(event, payload),
+  });
+  registerNotebookMethods(rpc, notebooks);
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider)),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state, identityRefused),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
-    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates, board: boardStore,
+    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),
+    held: { of: (id) => hostRouter.heldOf(id), started: (id) => hostRouter.started(id), removed: (id) => hostRouter.removed(id) },
     computerWork: { clone: (id, spaceId, url, branch) => hostRouter.clone(id, spaceId, url, branch), agents: (id) => hostRouter.agents(id), signIn: signInTerminal }, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
       return setupRunner.start(id, "update", from);
     } },
     computerEdits,
+    hostKeys: hostKeyTrust,
     existingComputers: {
       sshHosts: async () => ({ hosts: await sshConfigHosts(opts.userHome ?? homedir()), remotes: remoteSuggestions(process.env, opts.userHome ?? homedir()) }),
       check: (ssh, hostKeys) => checkExisting(ssh, opts.userHome ?? homedir(), hostKeys),
@@ -2529,13 +2645,21 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *
    * Named so the drain watcher can call the very same sequence the RPC `close` does. A second path
    * through shutdown is exactly how the two drift, and the drain is the one thing in this file that
-   * closes the app without a caller asking it to.
+   * closes the app without a caller asking it to. A second call while that runs gets the first one's
+   * promise rather than closing everything again.
    */
-  const closeApp = async (): Promise<void> => {
+  let closing: Promise<void> | null = null;
+  const closeApp = (): Promise<void> => (closing ??= closeOnce());
+  const closeOnce = async (): Promise<void> => {
+    // Nothing starts from here on, and an agent ending now is not recorded as a crash.
+    sessions.beginClosing();
     // An agent probe still asking its CLI goes first and at once: opencode and Hermes ignore the EOF a
-    // dispose gives them, and would hold the quit for the probe's own timeout. No new one starts after.
-    sessions.stopProbing();
+    // dispose gives them, and would hold the quit for the probe's own timeout.
     endProbes();
+    // Then every agent, while the server is still here to see them exit: the SDK's own SIGKILL is on
+    // an unref'd timer, and a CLI that ignores SIGTERM mid-turn would otherwise outlive the server.
+    const ended = await (opts.agentChildren ?? agentChildren).end();
+    if (ended.total > 0) daemonLog(`agents ended: ${ended.onTerm} on SIGTERM, ${ended.onKill} needed SIGKILL, ${ended.ms} ms`);
     await imports.close();
     search.stop(); // before db.close: the backfill loop must not start a chunk on a closing handle
     claudeBackfill?.stop(); // likewise for Claude's memory: no run starts on a closing handle
@@ -2563,6 +2687,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // a gigabyte of weights — and any install in flight.
     await layaShadow.close();
     await laya.close();
+    await notebooks.close(); // Jupyter Servers, and the kernels they run
     await quickChats.stop();
     liveAnswers.close();
     meetingNotes.close();
@@ -2599,7 +2724,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     await rpc.close();
     // After the socket, so no late `daemon.drain` can start another, and before the database closes.
     clearInterval(drainTimer);
-    // Again, for a probe that was already past `stopProbing` and still resolving its CLI then, and
+    // Again, for a probe that was already past `beginClosing` and still resolving its CLI then, and
     // spawned while the steps above ran.
     endProbes();
     await libraryDetails.close();

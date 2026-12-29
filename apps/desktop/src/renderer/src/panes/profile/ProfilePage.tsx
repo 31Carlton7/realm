@@ -334,9 +334,9 @@ function ProfileSkillsTab({ spaceId, profileId, profileName, spaceName }: { spac
             <Icon name="librarySort" size={16} />
           </button>
         </div>
-        {menu === "filter" && <Menu inApp className="sf-search-menu" align="right" anchorRef={filterButton} label="Show skills from" onClose={() => setMenu(null)}
+        {menu === "filter" && <Menu className="sf-search-menu" align="right" anchorRef={filterButton} label="Show skills from" onClose={() => setMenu(null)}
           items={[{ kind: "header", label: "Show skills from" }, ...SKILL_SCOPES.map(([scope, label]) => ({ label, checked: view.scope === scope, checkIcon: "check02" as const, onSelect: () => choose({ scope }) }))]} />}
-        {menu === "sort" && <Menu inApp className="sf-search-menu" align="right" anchorRef={sortButton} label="Sort by name" onClose={() => setMenu(null)}
+        {menu === "sort" && <Menu className="sf-search-menu" align="right" anchorRef={sortButton} label="Sort by name" onClose={() => setMenu(null)}
           items={[{ kind: "header", label: "Sort by name" }, ...SKILL_SORTS.map(([sort, label]) => ({ label, checked: view.sort === sort, checkIcon: "check02" as const, onSelect: () => choose({ sort }) }))]} />}
 
         {view.scope !== "everywhere" && (

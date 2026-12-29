@@ -200,7 +200,7 @@ function SkillHeader({ spaceId, detail }: { spaceId: string; detail: SkillDetail
       {menuOpen && (
         <Menu anchorRef={menuBtn} align="right" label={`Actions for ${sk.name}`} onClose={() => setMenuOpen(false)}
           items={[{
-            label: inherited ? "Move to this space…" : "Move to profile…",
+            label: inherited ? "Move to this space…" : "Move to profile…", noAgent: "skill reach",
             onSelect: () => setConfirming(true),
           }]} />
       )}

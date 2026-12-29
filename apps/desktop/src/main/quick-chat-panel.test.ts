@@ -256,6 +256,17 @@ describe("QuickChatPanel", () => {
     expect(w.calls.at(-1)).toBe("hide");
   });
 
+  it("tells the page it is hidden, so the next open starts from folded shapes, and says nothing when it was not shown", async () => {
+    const w = fakeWindow();
+    const panel = new QuickChatPanel(() => ({ win: w.win, ready: Promise.resolve() }));
+    panel.open();
+    await settled();
+    panel.close();
+    expect(w.calls.slice(-2)).toEqual(["send quick-chat-panel:hidden", "hide"]);
+    panel.close();
+    expect(w.calls.filter((c) => c === "send quick-chat-panel:hidden")).toHaveLength(1);
+  });
+
   it("makes the window once and shows the same one again", async () => {
     const w = fakeWindow();
     let made = 0;

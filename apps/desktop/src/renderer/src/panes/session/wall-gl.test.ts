@@ -33,8 +33,8 @@ describe("wallLevels", () => {
 });
 
 describe("THREAD_LOOK", () => {
-  it("is 13-session-wallpaper's THREAD, with no fade, to the bottom edge (the owner, 12-17): lift 0.24 dark, 0.14 light, contrast 1.8, 1 px cells", () => {
-    expect(THREAD_LOOK.dark).toEqual({ lift: 0.24, contrast: 1.8, cell: 1 });
+  it("is 13-session-wallpaper's THREAD, with no fade, to the bottom edge (the owner, 12-17), a step darker in dark (12-25): lift 0.2 dark, 0.14 light, contrast 1.8, 1 px cells", () => {
+    expect(THREAD_LOOK.dark).toEqual({ lift: 0.2, contrast: 1.8, cell: 1 });
     expect(THREAD_LOOK.light).toEqual({ lift: 0.14, contrast: 1.8, cell: 1 });
   });
   it("draws every row at full strength: the shader has no vertical fade (the owner, 12-17)", () => {

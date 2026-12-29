@@ -227,11 +227,28 @@ export const ComputerStateSchema = z.object({
   since: z.number().nullable(),
   setup: SetupStateSchema,
   labels: ComputerLabelsSchema,
-  price: z.object({ perHour: z.number().nonnegative(), perMonthStopped: z.number().nonnegative() }).nullable(),
+  /** `perHourBySize`: what it would cost an hour at each size Edit can change it to, by choice value. */
+  price: z.object({ perHour: z.number().nonnegative(), perMonthStopped: z.number().nonnegative(), perHourBySize: z.record(z.number().nonnegative()).optional() }).nullable(),
   removes: z.array(RemovedThingSchema),
   keeps: z.string().nullable(),
+  /** Realm will not log in to it because the host key it offers is not the one Realm trusted, in setup
+   *  or since. `computers.hostKey.check` shows the two. */
+  identityChanged: z.boolean().optional(),
 });
 export type ComputerState = z.infer<typeof ComputerStateSchema>;
+
+/** One host key: `line` is `type key`, as `computers.hostKey.trust` takes it back. */
+export const HostKeySchema = z.object({ type: z.string(), fingerprint: z.string(), line: z.string() });
+export type HostKey = z.infer<typeof HostKeySchema>;
+
+/** The keys Realm trusted for a computer and the ones it offers now. `provider` is whether the keys its
+ *  cloud shows for the machine are the offered ones, null where it shows none. */
+export const HostKeyCheckSchema = z.object({
+  trusted: z.array(HostKeySchema),
+  offered: z.array(HostKeySchema),
+  provider: z.enum(["match", "mismatch"]).nullable(),
+});
+export type HostKeyCheck = z.infer<typeof HostKeyCheckSchema>;
 
 /** A computer's own setting for stop when idle (SPEC 5.4): the minutes with no turn and no client
  *  before realm serve there powers it off, 0 or unset being never. The Mac writes it there, at setup's
@@ -263,3 +280,13 @@ export type ComputerSignIn = z.infer<typeof ComputerSignInSchema>;
  *  when the CLI did not say). */
 export const ComputerAgentSchema = z.object({ kind: z.enum(["claude", "codex"]), available: z.boolean(), loggedIn: z.boolean().nullable() });
 export type ComputerAgent = z.infer<typeof ComputerAgentSchema>;
+
+/** What a session on another computer holds that has not reached it. `sends` are the messages waiting
+ *  to send, listed while the link to the computer is down; `stopped` is whether that computer's
+ *  provider said it is stopped, so the prompter offers Start instead of waiting on its own. */
+export const SessionHeldSchema = z.object({
+  hostId: z.string(),
+  stopped: z.boolean(),
+  sends: z.array(z.object({ id: z.string(), text: z.string(), createdAt: z.number() })),
+});
+export type SessionHeld = z.infer<typeof SessionHeldSchema>;

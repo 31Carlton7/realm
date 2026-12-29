@@ -125,7 +125,8 @@ export function McpServerRow({ spaceId, server }: { spaceId: string; server: Mcp
           : <button type="button" className="btn-quiet" onClick={() => setConfirmDelete(true)}>Remove…</button>}
         {/* Always the per-space wire, whatever the scope: for an inherited server the server side
             flips this space's override, never the defining scope's state (the named W4 mutant). */}
-        <input type="checkbox" role="switch" className="switch" aria-label={`${server.name} in this space`} checked={server.enabled}
+        {/* data-no-agent, here and on the tool list: what a space's agents can reach is the person's to widen. */}
+        <input type="checkbox" role="switch" className="switch" aria-label={`${server.name} in this space`} checked={server.enabled} data-no-agent="connection reach"
           title={inherited ? `Defined in ${profileName} — this switch is this space's override.` : undefined}
           onChange={(e) => run(() => setMcpEnabled(spaceId, server.id, e.target.checked))} />
       </div>
@@ -200,7 +201,7 @@ function McpToolsPolicy({ spaceId, server }: { spaceId: string; server: McpServe
       {server.tools.length === 0
         ? <p className="env-empty">Not connected yet — Refresh tools to connect.</p>
         : (
-          <ul className="mcp-tool-list">
+          <ul className="mcp-tool-list" data-no-agent="connection reach">
             {server.tools.map((t) => (
               <li key={t.name}>
                 <label>

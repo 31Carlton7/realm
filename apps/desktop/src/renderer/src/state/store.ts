@@ -5,7 +5,7 @@ import { prKey, prName, type PrRef } from "@realm/contracts";
 import { prKeyOfItem } from "../panes/pull-request/pr-item";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
-import type { SavedTurn } from "@realm/contracts";
+import type { HostKeyCheck, SavedTurn, SessionHeld } from "@realm/contracts";
 import { memoryLearningKey, memoryLearningOn } from "@realm/contracts";
 import { BACKGROUND_MOTION_SETTING, BACKGROUND_SETTING, DEFAULT_BACKGROUND, LEGACY_BACKGROUND_KEY, backgroundPref, migratedBackground } from "@realm/contracts";
 import { GALLERY } from "../panes/session/backdrop-gallery";
@@ -25,7 +25,7 @@ import {
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_DEFAULT, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
@@ -316,13 +316,18 @@ export type Api = TeammatesApi & {
   computerSetup(id: string, from?: SetupStepId): Promise<ComputerSetup>;
   computerSetupGet(id: string): Promise<ComputerSetup>;
   computerLog(id: string): Promise<{ path: string }>;
-  /** `computers.state`: what Edit shows about a computer now, its provider asked afresh. */
-  computerState(id: string): Promise<ComputerState>;
+  /** `computers.state`: what Edit shows about a computer now, its provider asked afresh unless `ask` is false. */
+  computerState(id: string, ask?: boolean): Promise<ComputerState>;
   computerStart(id: string): Promise<ComputerState>;
   computerStop(id: string): Promise<ComputerState>;
+  /** `sessions.held`: what a session on another computer holds for it. Null for one on this Mac. */
+  sessionHeld(id: string): Promise<SessionHeld | null>;
   computerEdit(id: string, edit: ComputerEdit): Promise<ComputerState>;
   /** `computers.remove`: deletes what `computerState(id).removes` lists. */
   computerRemove(id: string): Promise<void>;
+  /** `computers.hostKey.check` and `.trust`, for a computer refused because its host key changed. */
+  computerHostKeyCheck(id: string): Promise<HostKeyCheck>;
+  computerHostKeyTrust(id: string, keys: string[]): Promise<void>;
   /** `computers.made`: what Realm made on each connected account that no row holds. */
   computerMade(): Promise<{ made: MadeByRealm[]; problems: string[] }>;
   /** `computers.update`: Update Realm on it, or Try again from `from`. */
@@ -696,6 +701,8 @@ export type Api = TeammatesApi & {
   downloadUpdate(): Promise<UpdateStatus>;
   /** Quit-and-install; main ignores it unless an update is actually downloaded. */
   installUpdate(): Promise<void>;
+  /** Tell main whether a downloaded update installs the next time Realm quits. */
+  setAutoInstallUpdates(on: boolean): Promise<void>;
   /** Every change of main's updater state, a download's progress included. Optional: a renderer
    *  with no preload bridge simply never hears one. */
   onUpdateStatus?(cb: (status: UpdateStatus) => void): () => void;
@@ -1048,6 +1055,14 @@ export const SETTING_LAST_MODELS = "ui.lastModels";
 const SETTING_LOW_POWER = "ui.lowPower";
 /** Whether your own messages keep the theme's solid bubble. See `themeBubble`. */
 const SETTING_THEME_BUBBLE = "ui.themeBubble";
+/** How the session's prompter lays out its controls. See `prompterLayout`. */
+const SETTING_PROMPTER_LAYOUT = "ui.prompterLayout";
+/** Classic: the card's control row and the strip under it. One row: "+", the words, the mic and send
+ *  on one line, with the model, the access, the computer and the context meter on a second row,
+ *  inside the card ("one-row") or under it on the pane's ground ("one-row-below"). */
+export const PROMPTER_LAYOUTS = ["classic", "one-row", "one-row-below"] as const;
+export type PrompterLayout = (typeof PROMPTER_LAYOUTS)[number];
+const isPrompterLayout = (v: unknown): v is PrompterLayout => PROMPTER_LAYOUTS.includes(v as PrompterLayout);
 /** Whether the playful bits are allowed to run at all. Off unless the stored value is exactly
  *  `true`: a key nobody could read is not a request to be surprised. */
 const SETTING_EASTER_EGGS = "ui.easterEggs";
@@ -1181,7 +1196,7 @@ export type Sheet =
    *  With `hostId`, the window opens on that computer's setup. */
   | { kind: "add-computer"; hostId?: string; name?: string }
   /** Edit computer: what is true of it now, and what its driver lets change. */
-  | { kind: "edit-computer"; hostId: string }
+  | { kind: "edit-computer"; hostId: string; remove?: boolean; hostKey?: boolean }
   /** The ask before a session goes to a computer whose Realm does not match this Mac's: `realm` is
    *  what `computers.version` said of it. */
   | { kind: "computer-older"; sessionId: string; hostId: string; name: string; realm: ComputerRealm }
@@ -1279,6 +1294,8 @@ export type AppState = TeammatesSlice & {
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
+  /** The session prompter's layout (`ui.prompterLayout`). Classic unless the row names another. */
+  prompterLayout: PrompterLayout;
   /**
    * Whether the window has the user's attention right now.
    *
@@ -1359,6 +1376,15 @@ export type AppState = TeammatesSlice & {
   hydrateSidebarPrefs(): Promise<void>;
   setSidebarLens(lens: "spaces" | "recent"): Promise<void>;
   setSessionGrouping(grouping: SessionGrouping): Promise<void>;
+  /** Which side of a space's Sessions | Scheduled switch is showing, by space (`ui.sidebarSides`).
+   *  Only Scheduled is written down; a space with no entry shows Sessions. */
+  sidebarSides: Readonly<Record<string, "scheduled">>;
+  setSidebarSide(spaceId: string, side: "sessions" | "scheduled"): Promise<void>;
+  /** A space whose Schedule a task sheet the Schedules page opens on next, from the sidebar's "+"
+   *  on its Scheduled side. The page takes it and clears it. */
+  scheduleTaskFor: string | null;
+  scheduleTaskIn(spaceId: string): void;
+  takeScheduleTask(): string | null;
   /** The space whose name the column's title is being edited for, from a tile's Rename… or the
    *  title's own menu. Null when nothing is being renamed. */
   renamingSpaceId: string | null;
@@ -1997,6 +2023,9 @@ export type AppState = TeammatesSlice & {
   computerDrivers: ComputerDriver[] | null;
   /** Each computer's setup as `computers.setup.changed` last said it, by host id. */
   computerSetups: Record<string, ComputerSetup>;
+  /** What each session on another computer holds for it, by session id, as `sessions.held.changed`
+   *  last said. */
+  sessionHeld: Record<string, SessionHeld>;
   /** The projects Realm has on each computer, by host id, as `computers.projects` last said. */
   hostProjects: Record<string, HostProject[]>;
   /** What "Clone this space's repo" would clone for each session on another computer, by session id. */
@@ -2204,6 +2233,7 @@ export type AppState = TeammatesSlice & {
   setBackground(v: string): Promise<void>;
   setBackgroundMotion(v: boolean): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
+  setPrompterLayout(v: PrompterLayout): Promise<void>;
   setSidebarActivityOrder(v: boolean): Promise<void>;
   setConfirmDelete(v: boolean): Promise<void>;
   /** The window gained or lost focus. Called by App's own listeners; nothing else writes it. */
@@ -2466,6 +2496,8 @@ export type AppState = TeammatesSlice & {
   loadHosts(): Promise<void>;
   loadComputerDrivers(): Promise<void>;
   applyComputerSetup(setup: ComputerSetup): void;
+  applySessionHeld(sessionId: string, held: SessionHeld): void;
+  loadSessionHeld(sessionId: string): Promise<void>;
   /** The person's SSH aliases and saved remotes, read fresh each time Add a computer opens. */
   listSshHosts(): Promise<MethodResult<"computers.ssh.hosts">>;
   /** A first login with the person's own keys; `hostKeys` are the keys they trusted. */
@@ -2478,14 +2510,18 @@ export type AppState = TeammatesSlice & {
   retryComputerSetup(id: string, from: SetupStepId): Promise<void>;
   /** Opens the computer's log file in Documents. */
   openComputerLog(id: string): Promise<void>;
-  /** What Edit shows about a computer now, read afresh each time. */
-  readComputer(id: string): Promise<ComputerState>;
+  /** What Edit shows about a computer now, read afresh each time. `ask` false asks its provider nothing. */
+  readComputer(id: string, ask?: boolean): Promise<ComputerState>;
   /** Start, Stop and Save from the Edit window. Each answers the computer's state after it, and reads
    *  the lists that name it again. */
   powerComputer(id: string, to: "start" | "stop"): Promise<ComputerState>;
   editComputer(id: string, edit: ComputerEdit): Promise<ComputerState>;
   /** Removes a computer from the Edit window, and the lists that showed it. */
   removeComputer(id: string): Promise<void>;
+  /** The key Realm trusted for a computer refused for its host key, and the one it offers now. */
+  checkHostKey(id: string): Promise<HostKeyCheck>;
+  /** Pins the keys the person was shown and tries the computer again, then reads the lists that name it. */
+  trustHostKey(id: string, keys: string[]): Promise<void>;
   /** Update Realm on a computer, or Try again from `from` after it rolled back. */
   updateComputer(id: string, from?: SetupStepId): Promise<void>;
   loadHostProjects(hostId: string): Promise<void>;
@@ -3376,6 +3412,9 @@ export type AppState = TeammatesSlice & {
   downloadUpdate(): Promise<void>;
   /** Restart into a downloaded update; a no-op in main unless one is actually downloaded. */
   installUpdate(): Promise<void>;
+  /** Install a downloaded update the next time Realm quits (Settings ▸ General ▸ Updates). On by default. */
+  autoInstallUpdates: boolean;
+  setAutoInstallUpdates(on: boolean): Promise<void>;
   /** Hold `updateStatus` to main's every change while the returned stop has not been called. */
   watchUpdateStatus(): () => void;
   /** Fetch the feed's first page (replacing what is held — sized to cover at least what was held, so
@@ -5520,6 +5559,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       queueMicrotask(() => { screenNoted = false; noteScreen(); });
     };
     storeApi.subscribe(() => { if (trailHeld === 0) { noteStop(); queueScreenNote(); } });
+    /** The space switch still landing. A page opened meanwhile waits for it, or the switch's own
+     *  restore of the space's screen puts the page away. */
+    let spaceSwitch: Promise<void> | null = null;
+    const switchingSpace = (switching: Promise<void>): Promise<void> => {
+      spaceSwitch = switching;
+      const done = () => { if (spaceSwitch === switching) spaceSwitch = null; };
+      switching.then(done, done);
+      return switching;
+    };
     const holdTrail = async <T,>(fn: () => Promise<T>): Promise<T> => {
       trailHeld++;
       try { return await fn(); } finally { if (--trailHeld === 0) { noteStop(); queueScreenNote(); } }
@@ -5546,7 +5594,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: "classic", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5563,18 +5611,18 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
-      hosts: [], computerDrivers: null, computerSetups: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
+      hosts: [], computerDrivers: null, computerSetups: {}, sessionHeld: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
-      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
+      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, autoInstallUpdates: UPDATES_AUTO_INSTALL_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
 
       activeSpace() { const id = get().activeSpaceId; return id ? get().spaces.find((s) => s.id === id) : undefined; },
       profileSpaces() { const pid = get().activeProfileId; return pid === null ? [] : get().spaces.filter((s) => s.profileId === pid); },
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending, prompterLayout] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5593,6 +5641,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(BACKGROUND_MOTION_SETTING),
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(SETTING_ONBOARDING_PENDING),
+          api.getSetting(SETTING_PROMPTER_LAYOUT),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5622,6 +5671,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
           themeBubble: themeBubble === true,
+          prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : "classic",
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
@@ -5691,7 +5741,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, autoInstall] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
@@ -5699,6 +5749,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
           read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY),
+          // Told apart from an unset key: a stored "off" nobody could read must not reach main as on.
+          api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null),
         ]);
         // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
         // because what it keeps is whatever a shell printed.
@@ -5721,6 +5773,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // asked, and the battery is not ours to spend on a guess.
         set({ preventSleep: awake === true });
         void api.setPreventSleep(awake === true).catch(() => {});
+        if (autoInstall) {
+          set({ autoInstallUpdates: autoInstallUpdates(autoInstall.value) });
+          void api.setAutoInstallUpdates(autoInstallUpdates(autoInstall.value)).catch(() => {});
+        }
         // On unless turned off: only an explicit `false` stops Realm opening meetings.
         const opensMeetings = opensMeetingsPref !== false;
         set({ opensMeetings });
@@ -5748,7 +5804,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         void get().refreshCliStatus().catch(() => {});
       },
       readSpace(id) { return get().heldSpaces.includes(id) ? Promise.resolve() : holdSpace(id); },
-      selectSpace(id, by) { return holdTrail(async () => {
+      selectSpace(id, by) { return switchingSpace(holdTrail(async () => {
         const space = get().spaces.find((s) => s.id === id);
         if (!space) return;
         if (id !== get().activeSpaceId && await api.focusSpaceWindow(id, undefined, by)) return;
@@ -5791,7 +5847,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // session gone since — not its newest session, which is whatever last ran on its own.
         else await showSpaceEmpty();
         if (follows) set({ pageOverlay: follows });
-      }); },
+      })); },
       async nextSpace() {
         const list = get().profileSpaces(); const i = list.findIndex((s) => s.id === get().activeSpaceId);
         const n = list[i + 1]; if (i >= 0 && n) await get().selectSpace(n.id);
@@ -6194,11 +6250,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async hydrateSidebarPrefs() {
         const before = get().sidebarLens;
         const beforeGrouping = get().sessionGrouping;
-        const [lens, grouping] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy")]);
+        const beforeSides = get().sidebarSides;
+        const [lens, grouping, sides] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy"),
+          api.getSetting("ui.sidebarSides")]);
         // Anything but the words it knows reads as the resting state. A choice made while the setting
         // was being read wins over what it said.
         if (get().sidebarLens === before) set({ sidebarLens: lens === "recent" ? "recent" : "spaces" });
         if (get().sessionGrouping === beforeGrouping) set({ sessionGrouping: isSessionGrouping(grouping) ? grouping : "project" });
+        if (get().sidebarSides === beforeSides) {
+          const read = sides && typeof sides === "object" ? Object.entries(sides).filter(([, side]) => side === "scheduled") : [];
+          set({ sidebarSides: Object.fromEntries(read) as Record<string, "scheduled"> });
+        }
       },
       async setSidebarLens(lens) {
         set({ sidebarLens: lens });
@@ -6207,6 +6269,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setSessionGrouping(grouping) {
         set({ sessionGrouping: grouping });
         await api.setSetting("ui.sidebarGroupBy", grouping);
+      },
+      sidebarSides: {},
+      async setSidebarSide(spaceId, side) {
+        const sides: Record<string, "scheduled"> = { ...get().sidebarSides };
+        if (side === "scheduled") sides[spaceId] = side; else delete sides[spaceId];
+        set({ sidebarSides: sides });
+        await api.setSetting("ui.sidebarSides", sides);
+      },
+      scheduleTaskFor: null,
+      scheduleTaskIn(spaceId) {
+        // The page lives over the active space, which is the one the sidebar's list belongs to.
+        set({ scheduleTaskFor: spaceId });
+        get().openDestinationPage("schedules-page");
+      },
+      takeScheduleTask() {
+        const spaceId = get().scheduleTaskFor;
+        if (spaceId) set({ scheduleTaskFor: null });
+        return spaceId;
       },
       // ——— end Plan 27 ———
       async setConfirmDelete(v) {
@@ -6228,6 +6308,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setThemeBubble(v) {
         set({ themeBubble: v });
         await api.setSetting(SETTING_THEME_BUBBLE, v);
+      },
+      async setPrompterLayout(v) {
+        set({ prompterLayout: v });
+        await api.setSetting(SETTING_PROMPTER_LAYOUT, v);
       },
       setWindowActive(v) {
         // Guarded: focus and blur both fire more than once for one switch (the window, then the
@@ -7035,6 +7119,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (get().computerDrivers === null) set({ computerDrivers: await api.computerDrivers() });
       },
       applyComputerSetup(setup) { set({ computerSetups: { ...get().computerSetups, [setup.hostId]: setup } }); },
+      applySessionHeld(sessionId, held) { set({ sessionHeld: { ...get().sessionHeld, [sessionId]: held } }); },
+      async loadSessionHeld(sessionId) {
+        const held = await api.sessionHeld(sessionId);
+        if (held) get().applySessionHeld(sessionId, held);
+      },
       listSshHosts: () => api.computerSshHosts(),
       checkComputer: (ssh, hostKeys) => api.computerCheck(ssh, hostKeys),
       async loadComputerSetup(id) { get().applyComputerSetup(await api.computerSetupGet(id)); },
@@ -7049,7 +7138,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ sheet: null });
         await get().openDocumentPath(path);
       },
-      readComputer: (id) => api.computerState(id),
+      readComputer: (id, ask) => api.computerState(id, ask),
       async powerComputer(id, to) {
         const state = await (to === "start" ? api.computerStart(id) : api.computerStop(id));
         await get().loadCloud();
@@ -7067,6 +7156,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         } finally {
           await Promise.all([get().loadCloud(), get().loadHosts()]);
         }
+      },
+      checkHostKey: (id) => api.computerHostKeyCheck(id),
+      async trustHostKey(id, keys) {
+        await api.computerHostKeyTrust(id, keys);
+        await Promise.all([get().loadHosts(), get().loadComputerSetup(id)]);
       },
       async updateComputer(id, from) { get().applyComputerSetup(await api.computerUpdate(id, from)); },
       async loadHostProjects(hostId) {
@@ -9465,6 +9559,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         /* The page lives over the ACTIVE space — that space is the vantage its scope groups
            ("This space" / "From <profile>" / "Everywhere") are computed from. No active space
            (mid-boot) → no-op, as it always was. */
+        if (spaceSwitch) { const open = () => get().openDestinationPage(kind); spaceSwitch.then(open, open); return; }
         const spaceId = get().activeSpaceId;
         if (!spaceId) return;
         set({ pageOverlay: destinationTarget(kind, spaceId) });
@@ -9942,6 +10037,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ linksOpenIn: pref });
         api.setLinksOpenIn(pref);
         await api.setSetting(LINKS_OPEN_IN_KEY, pref);
+      },
+      async setAutoInstallUpdates(on) {
+        set({ autoInstallUpdates: on });
+        await Promise.all([api.setSetting(UPDATES_AUTO_INSTALL_KEY, on), api.setAutoInstallUpdates(on)]);
       },
       async setPreventSleep(on) {
         set({ preventSleep: on });

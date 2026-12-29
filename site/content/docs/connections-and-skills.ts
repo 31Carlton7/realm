@@ -12,15 +12,14 @@ export default page({
     ),
     p("So one connection works for every agent you run in the space: Claude, Codex, Cursor and the rest all see the same tools."),
 
-    h2("Connect an app"),
+    h2("Add a connection"),
     figure(
-      { part: "connections" },
-      "The Connections page, Connect an app: cards for Linear, Notion, Slack, GitHub, Jira & Confluence, Figma and Sentry, each saying what it grants, with a Connect button and a link to the vendor's docs.",
+      { crop: "connections" },
+      "The Add a connection sheet. A field to search apps or paste a server address. Under Popular, cards for Linear, Notion, Slack, GitHub, Jira & Confluence, Figma, Figma desktop and Sentry, each saying what it covers. Under Something else, Your own server and From your other tools. At the foot, Add it to, with Every space or Harbor API.",
       "The apps a space can connect in one click.",
-      "Three of the apps a space can connect, each with what it lets an agent do.",
     ),
     p(
-      "**Connections** on the rail starts with **Connect an app**: a card for each app whose own remote MCP server Realm can sign you in to. Press **Connect** and sign in on the app's own page. From then on it's an ordinary server in the list below.",
+      "**Add connection** on the **Connections** page opens a sheet with a card for each app whose own remote MCP server Realm can sign you in to. Pick one and sign in on the app's own page. From then on it's an ordinary server in the Connections list.",
     ),
     table(
       ["App", "What its agents can do"],

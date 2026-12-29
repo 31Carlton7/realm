@@ -10,7 +10,7 @@
 /* A group the person made is a caption over its teammates, the column's one nesting. Its caret comes
    up under the pointer, after the name, and stays while the group is folded so a folded group says so. */
 .sb-team-group { min-height: 24px; }
-.sb-team-members { display: flex; flex-direction: column; gap: 4px; }
+.sb-team-top, .sb-team-members { display: flex; flex-direction: column; gap: 4px; }
 .sb-team-group > .sb-caption { flex: none; width: 100%; align-self: stretch; align-items: flex-end; gap: 4px; padding: 0 10px 4px;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .sb-team-group > .sb-caption > .item-title { flex: 0 1 auto; }
@@ -20,6 +20,15 @@
 .sb-team-group > .sb-caption:focus-visible { outline-offset: -2px; }
 .sb-teammate[data-dragging] { opacity: .5; }
 .sb-teammate[data-drag-over], .sb-team-group[data-drag-over] { box-shadow: var(--shadow-drop-top); }
+/* Show dividers (the Team menu's "···"): one hairline above each group, inset 10px at both ends as a
+   settings card's row dividers are, in the gap one spacing step opens; the caption stays under it, so
+   the group is still named and still folds. None between teammates: a short list ruled row by row
+   reads as a table. The caption's ::after, so the line is never a drop target of its own. */
+.sb-team[data-dividers] > .sb-team-group { position: relative; margin-top: var(--sp-2); }
+.sb-team[data-dividers] > .sb-team-group::after { content: ""; position: absolute; left: 10px; right: 10px; top: -6px;
+  height: 1px; background: var(--line); pointer-events: none; }
+/* Light needs the heavier step to read the same: light is not dark inverted. */
+:root[data-mode="light"] .sb-team[data-dividers] > .sb-team-group::after { background: var(--line-strong); }
 
 /* A teammate's chat is headed by the teammate: its icon, its name, and what it does in one line,
    which is the part that gives way when the bar is narrow. */
@@ -60,7 +69,7 @@
 .tm-now-row .status-dot { flex: none; align-self: center; }
 .tm-now-row .tm-trail { gap: 8px; height: 20px; }
 /* Done: a caption per day, then its rows. */
-.tm-day-label { margin: 6px 0 2px; padding: 0 8px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.tm-day-label { margin: 6px 0 2px; padding: 0 8px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .tm-sessions { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 /* How far in a session's line stands: one step for each hand-off above it (`--tm-depth`, on the item). */
 .tm-sessions > li { --tm-depth: 0; }
@@ -76,7 +85,9 @@
 .tm-session-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-failed-why { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--orange); }
 .tm-handoff-mark { flex: none; color: var(--ink-3); }
-.tm-handoffs, .tm-age { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tm-handoffs, .tm-age { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); font-variant-numeric: tabular-nums; }
+.tm-handoffs { color: var(--ink-3); }
+.tm-age { color: var(--ink-2); }
 .tm-session .tm-age { min-width: 28px; text-align: right; }
 /* What a session came to: a quiet chip, amber only for a failure. */
 .tm-outcome { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
@@ -134,6 +145,52 @@
 .tm-board-row .time { flex: none; min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
 .tm-board-closed { --fold-gap: 4px; margin-top: 8px; }
 .tm-board-closed > .tm-more { margin-top: 0; }
+
+/* The board as columns, one to a stage. The page takes the pane's width for it, and the Team list and
+   the cost under it take the same width and edge, so the page is one column again. Columns share the
+   width down to a floor, and past it the strip scrolls sideways a column at a time, the first snapped
+   to the edge. Cards move on their own as checks and reviews change, so nothing here is a drag handle. */
+.sf-page.space-team[data-board] { max-width: none; }
+.tm-board-views { height: var(--h-sm); flex: none; }
+.tm-board-views > label { padding: 0 10px; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
+.tm-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(192px, 1fr); gap: var(--sp-3); align-items: start;
+  overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; }
+.tm-col { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; scroll-snap-align: start; }
+.tm-col-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-sm); margin: 0; padding: 0 var(--sp-1);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.tm-col-head .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tm-col-empty { margin: 0; padding: var(--sp-3); font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+/* A column past five opens the rest in place under them, on the fold's own grow and fade. */
+.tm-col > .fold-rest { --fold-gap: 0px; margin-top: calc(-1 * var(--sp-2)); }
+.tm-col-rest { display: flex; flex-direction: column; gap: var(--sp-2); }
+.tm-col-rest:not(:empty) { padding-top: var(--sp-2); }
+.tm-col > .tm-more { margin-top: 0; }
+/* A card is its fill and nothing round it, on the card rung. Its title wraps to two lines and stops. */
+.tm-col-card { display: flex; flex-direction: column; gap: var(--sp-1-5); width: 100%; min-width: 0; padding: var(--sp-3);
+  border: 0; background: var(--fill-1); color: var(--ink); font: inherit; text-align: left;
+  border-radius: var(--r-lg); corner-shape: var(--corner-lg); }
+.tm-col-card:hover { background: var(--fill-2); }
+.tm-col-card:focus-visible { outline-offset: -2px; }
+.tm-col-title { display: flex; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+.tm-col-title > :first-child { flex: none; }
+.tm-col-title .lbl { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.tm-col-title .lbl b { font-weight: var(--t-weight-medium); }
+.tm-col-note { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tm-col-foot { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.tm-col-foot > .time { margin-left: auto; flex: none; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* What waits on the person says so first, as Needs you does: an orange mark and an orange word. */
+.tm-col-yours { display: inline-flex; align-items: center; gap: var(--sp-1); font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--orange); }
+/* Done this week stays quiet: its cards lay no fill until the pointer is on one. */
+.tm-col[data-done] .tm-col-card { background: none; color: var(--ink-2); }
+.tm-col[data-done] .tm-col-card:hover { background: var(--fill-1); }
+.tm-col[data-done] .tm-col-title .lbl b { font-weight: var(--t-weight-regular); }
+:root[data-squircle] .tm-col-card { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--fill-1);
+  --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
+:root[data-squircle] .tm-col-card:hover { --sq-fill: var(--fill-2); }
+:root[data-squircle] .tm-col-card:focus-visible { outline: none; box-shadow: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); }
+:root[data-squircle] .tm-col[data-done] .tm-col-card { background: paint(rl-squircle); --sq-fill: transparent; }
+:root[data-squircle] .tm-col[data-done] .tm-col-card:hover { --sq-fill: var(--fill-1); }
 
 /* New teammate: the icon maker as Grok draws it — the big preview, the eight shapes in the chosen
    colour, the twelve colours — beside the name, then what it does, then one card of the rest. */

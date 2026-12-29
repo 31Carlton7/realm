@@ -1,12 +1,13 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type SessionHeld, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
 import type { ServerOwner } from "./cli-methods";
 import type { ComputerEdits } from "../computers/edit";
+import type { HostKeyTrust } from "../computers/host-key";
 import { LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
 
@@ -132,6 +133,8 @@ export type Deps = {
   /** Settings ▸ Usage ▸ Cloud. Optional where a test builds the methods without it. */
   cloudSpend?: CloudSpendService;
   delegation: DelegationEngine;
+  /** A hosted session's sub-agents' runs on its computer (`HostRouter.delegatedRuns`). */
+  hostedRuns?: (sessionId: string) => DelegatedRun[];
   /** A session's sub-agents read back from the tables, and its Agents tab. */
   children: DelegatedChildren;
   agentRuns: AgentRunService;
@@ -146,8 +149,12 @@ export type Deps = {
   computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string, from?: SetupStepId): ComputerSetup };
   /** The Edit window's reads and changes (`computers/edit.ts`). */
   computerEdits?: ComputerEdits;
+  hostKeys?: HostKeyTrust;
   /** The projects Realm on a computer has (`HostRouter.projects`). */
   hostProjects?: (hostId: string) => Promise<HostProject[]>;
+  /** What a session holds for its computer, and the router told when a computer starts or is removed
+   *  (`HostRouter.heldOf`, `started`, `removed`). */
+  held?: { of(sessionId: string): SessionHeld | null; started(hostId: string): void; removed(hostId: string): void };
   /** Cloning onto a computer and signing in there (`HostRouter.clone`, `HostRouter.agents`, and a
    *  terminal over SSH). */
   computerWork?: {
@@ -237,7 +244,7 @@ export function registerMethods(d: Deps): void {
       pid: process.pid, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, startedAt: STARTED_AT,
       state: draining ? ("draining" as const) : ("running" as const),
       working: counts.working, needsYou: counts.needsYou,
-      activeRuns: d.runs.activeCount(), liveHandles: d.sessions.liveCount(),
+      activeRuns: d.runs.activeCount(), programs: Object.keys(d.terminals.programs()).length, liveHandles: d.sessions.liveCount(),
     };
   });
   reg("daemon.stop", () => {
@@ -1326,7 +1333,7 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
   reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
-  reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId), groups: d.sessions.deferredGroups(p.sessionId) }));
+  reg("delegation.running", (p) => ({ running: [...d.delegation.liveRuns(p.sessionId), ...(d.hostedRuns?.(p.sessionId) ?? [])], groups: d.sessions.deferredGroups(p.sessionId) }));
   reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
   reg("delegation.report", (p) => ({ report: d.sessions.deferredReport(p.sessionId, p.groupId, p.childId) }));
   // The tables' side of the same subject: every child a session ever started, settled ones included.
@@ -1417,9 +1424,16 @@ export function registerMethods(d: Deps): void {
   reg("sessions.get", (p) => d.sessions.get(p.id));
   // `userDispatched` (W2's ⌘⇧↩) maps to the ONE origin a client may claim; the agent origins are
   // recorded by the server-side tools that create those children, never over RPC.
+  // A session made over an access token is another machine's: a Mac's link to this computer is the
+  // one client that makes them. Marked here rather than by a param the Mac sends, so that every Mac,
+  // older ones included, gets the refusal from a computer that has it.
   reg("sessions.create", (p, ctx) => {
     refuseWhileDraining("start a session");
-    return once(ctx, p.deliveryId, "sessions.create", () => d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null }));
+    return once(ctx, p.deliveryId, "sessions.create", () => {
+      const made = d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null });
+      if (ctx.principal.startsWith("token:")) d.sessions.markMadeThroughLink(made.session.id);
+      return made;
+    });
   });
   reg("sessions.startQuickChat", async (p) => { refuseWhileDraining("start a session"); return { session: await d.quickChats.start(p.spaceId) }; });
   reg("sessions.send", async (p, ctx) => {
@@ -1441,7 +1455,7 @@ export function registerMethods(d: Deps): void {
   reg("sessions.queued", async (p) => ({ queued: d.sessions.queuedPrompts(p.id), move: d.sessions.pendingMove(p.id), turn: d.sessions.queueTurn(p.id) }));
   reg("sessions.interrupt", async (p, ctx) => {
     confirm(ctx, p.confirmedDeliveries);
-    return once(ctx, p.deliveryId, "sessions.interrupt", async () => { await d.sessions.interrupt(p.id); return { ok: true as const }; });
+    return once(ctx, p.deliveryId, "sessions.interrupt", async () => { await d.sessions.interrupt(p.id, { subAgents: p.subAgents, ...(p.subAgentsOlderThanMs !== undefined ? { startedBefore: Date.now() - p.subAgentsOlderThanMs } : {}) }); return { ok: true as const }; });
   });
   reg("sessions.recordFeedback", (p) => { d.sessions.recordFeedback(p.id, p.messageId, p.rating); return { ok: true as const }; });
   reg("sessions.saved", (p) => ({ seqs: d.savedTurns.forSession(p.id) }));
@@ -1500,7 +1514,11 @@ export function registerMethods(d: Deps): void {
   reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec, p.accountId));
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
   reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
-  reg("cloud.hosts.remove", (p) => d.cloud.remove(p.id));
+  reg("cloud.hosts.remove", async (p) => {
+    const status = await d.cloud.remove(p.id);
+    d.held?.removed(p.id);
+    return status;
+  });
   reg("cloud.accounts.disconnect", (p) => d.cloud.disconnect(p.provider, p.accountId ?? null));
   reg("cloud.accounts.reconnect", (p) => d.cloud.reconnect(p.provider, p.account, p.accountId ?? null));
   reg("cloud.accounts.add", (p) => d.cloud.addAccount(p));
@@ -1539,12 +1557,26 @@ export function registerMethods(d: Deps): void {
     if (!d.computerEdits) throw new RpcError("UNAVAILABLE", "this server cannot edit a computer");
     return d.computerEdits;
   };
-  reg("computers.state", (p) => edits().state(p.id));
-  reg("computers.start", (p) => edits().start(p.id));
+  reg("computers.state", async (p) => ({ ...await edits().state(p.id, p.ask ?? true), identityChanged: d.hostKeys?.refused(p.id) ?? false }));
+  reg("computers.start", async (p) => {
+    const state = await edits().start(p.id);
+    d.held?.started(p.id);
+    return state;
+  });
   reg("computers.stop", (p) => edits().stop(p.id));
   reg("computers.edit", (p) => edits().edit(p.id, p.edit));
+  /* Trusting a computer's new host key is the person's alone: no agent tool calls it, its control carries
+     `data-no-agent` so `app_act` cannot press it, and only this Mac's own window may call it. */
+  const hostKeys = (ctx: CallContext) => {
+    fromTheMac(ctx);
+    if (!d.hostKeys) throw new RpcError("UNAVAILABLE", "this server cannot check a computer's host key");
+    return d.hostKeys;
+  };
+  reg("computers.hostKey.check", (p, ctx) => hostKeys(ctx).check(p.id));
+  reg("computers.hostKey.trust", async (p, ctx) => { await hostKeys(ctx).trust(p.id, p.keys); return {}; });
   reg("computers.remove", async (p) => {
     await edits().remove(p.id);
+    d.held?.removed(p.id);
     return {};
   });
   reg("laya.status", () => d.laya.status());
@@ -1579,7 +1611,15 @@ export function registerMethods(d: Deps): void {
   reg("sessions.move", (p) => d.sessions.move(p.id, { to: p.to, keepSourceChanges: p.keepSourceChanges, when: p.when }));
   reg("sessions.cancelMove", (p) => ({ cancelled: d.sessions.cancelMove(p.id) }));
   reg("sessions.streaming", (p) => d.sessions.streaming(p.id));
-  reg("sessions.events", (p) => d.sessions.events(p.id, p.afterSeq, p.limit, { beforeSeq: p.beforeSeq, types: p.types }));
+  reg("sessions.holding", async (p) => ({ ids: await d.sessions.holding(p.ids) }));
+  reg("sessions.held", (p) => d.held?.of(d.sessions.get(p.id).id) ?? null);
+  reg("sessions.children", (p) => ({ sessions: d.sessions.childrenFor(p.ids) }));
+  reg("sessions.events", (p, ctx) => {
+    // A Mac reads each session it mirrors here (`HostRouter.catchUp`). Only one made over a link is a
+    // Mac's: a `realm remote` reading the computer's own sessions mirrors nothing.
+    if (ctx.principal.startsWith("token:") && d.sessions.madeThroughLink(p.id)) d.sessions.macLeads.mirror([p.id]);
+    return d.sessions.events(p.id, p.afterSeq, p.limit, { beforeSeq: p.beforeSeq, types: p.types });
+  });
   reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
   reg("sessions.harnessAgents", (p) => d.sessions.harnessAgents(p.id, p.beforeSeq));
   reg("sessions.openTerminal", (p) => d.sessions.openTerminal(p.id));
@@ -1589,5 +1629,8 @@ export function registerMethods(d: Deps): void {
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own
   // items.changed already rode out of createSession.
   reg("sessions.fork", (p) => d.forks.fork(p.checkpointId, p.agentKind));
+  reg("sessions.forkNow", (p, ctx) => d.forks.forkNow(p.id, { title: p.title, prompt: p.prompt, agentKind: p.agentKind, sender: senderOf(undefined, ctx) }));
+  reg("sessions.sideChat", (p) => d.forks.sideChat(p.id));
+  reg("sessions.mergeBack", (p) => d.forks.mergeBack(p.id, p.summary));
   reg("sessions.delete", async (p) => { await d.sessions.delete(p.id); await d.quickChats.deleted(p.id); return { ok: true as const }; });
 }

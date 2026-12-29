@@ -42,7 +42,7 @@ vi.mock("electron", () => ({
 vi.mock("./text-context-menu", () => ({ attachTextContextMenu: () => {} }));
 vi.mock("./capture-guard", () => ({ guardPanePermissions: () => {} }));
 
-const { electronViewFactory } = await import("./browser-pane");
+const { activationOf, electronViewFactory } = await import("./browser-pane");
 const { BrowserPaneHost, LINK_SHOW_MS, LinkStatus } = await import("./browser-host");
 
 describe("the link bubble and the page's view", () => {
@@ -102,5 +102,37 @@ describe("the link bubble and the page's view", () => {
     hover("b1", "https://example.com/docs");
     host.destroy("b1");
     expect(hides).toBe(1);
+  });
+});
+
+describe("a press in the page", () => {
+  const pane = () => {
+    const pages = new Map<string, FakePage>();
+    const sent: string[] = [];
+    const win = {
+      contentView: { addChildView() {}, removeChildView() {} }, isDestroyed: () => false, isFocusable: () => true,
+      webContents: { send: (channel: string) => { sent.push(channel); } },
+    };
+    const factory = electronViewFactory(win as never, (id, wc) => { if (wc) pages.set(id, wc as unknown as FakePage); });
+    const host = new BrowserPaneHost({ createView: factory, sendState: () => {}, scaleFactor: () => 2 });
+    host.create("b1", "https://example.com/", null, "persist:browser");
+    return { page: pages.get("b1")!, sent };
+  };
+
+  it("tells the window, whose own page never hears it, and nothing else the page hears does", () => {
+    // THE MUTANTS: nothing sent, so a menu stays up over a clicked page; every input sent, so moving the pointer closes it.
+    const { page, sent } = pane();
+    for (const type of ["mouseMove", "mouseWheel", "keyDown", "mouseUp"]) page.emit("input-event", {}, { type });
+    expect(sent).toEqual([]);
+    page.emit("input-event", {}, { type: "mouseDown" });
+    expect(sent).toEqual(["browser:page-pressed"]);
+  });
+
+  it("says nothing of an agent's press, which would close the menu the person has open", async () => {
+    // THE MUTANT: `personPressed` left off.
+    const { page, sent } = pane();
+    const agent = activationOf(page as never)!;
+    await agent.asAgent(async () => { page.emit("input-event", {}, { type: "mouseDown" }); });
+    expect(sent).toEqual([]);
   });
 });

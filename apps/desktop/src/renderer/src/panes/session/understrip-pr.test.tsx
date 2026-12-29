@@ -105,7 +105,7 @@ describe("the session's pull request, at the end of the under-strip", () => {
   it("leaves the Tab order while the number has wrapped out of sight, and comes back when it is drawn", async () => {
     // jsdom lays nothing out: the observer is driven by hand, the number's line set through offsetTop.
     const observers: (() => void)[] = [];
-    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { observers.push(cb); } observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: (entries: never[]) => void) { observers.push(() => cb([])); } observe() {} unobserve() {} disconnect() {} });
     let top = 24;
     const spy = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
       return this.classList.contains("understrip-pr-number") ? top : 0;

@@ -18,6 +18,8 @@
  *   OPENTOOL          opens a tool call and then never ends the turn (tool cards still open at dispose)
  *   PERMIT            one tool call gated on session/request_permission
  *   PERMIT2           two tool calls whose permissions are open at once (waiting_permission bookkeeping)
+ *   PERMITEDIT        one edit call, whose input names an editor `command`, gated on session/request_permission
+ *   PERMITOTHER       the same with an `other` call, which runs nothing either
  *   READFILE p [l][n] calls fs/read_text_file back on us and echoes the content
  *   WRITEFILE p text  calls fs/write_text_file back on us and echoes the outcome
  *   ODDBALL           asks terminal/create, a method we never declared  (-32601 catch-all)
@@ -53,6 +55,8 @@
  * (`{ sessionNew, thinkingByModel }`): a model write moves `thought_level` to that model's levels.
  * FAKE_ACP_CHILD_PID=<path> starts a child of the agent's own at boot, as Hermes starts its configured MCP
  * servers, which lives until killed and writes its pid to that file.
+ * FAKE_ACP_PID_FILE=<path> appends this agent's own pid to that file at boot, one line per process, and
+ * FAKE_ACP_IGNORE_TERM=1 ignores SIGTERM, as a CLI busy mid-turn may: only SIGKILL ends it.
  */
 
 import { spawn } from "node:child_process";
@@ -62,6 +66,9 @@ if (process.env.FAKE_ACP_CHILD_PID) {
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   writeFileSync(process.env.FAKE_ACP_CHILD_PID, String(child.pid));
 }
+
+if (process.env.FAKE_ACP_PID_FILE) appendFileSync(process.env.FAKE_ACP_PID_FILE, `${process.pid}\n`);
+if (process.env.FAKE_ACP_IGNORE_TERM) process.on("SIGTERM", () => {});
 
 let nextSessionN = 0;
 let nextCallN = 0;
@@ -141,9 +148,14 @@ function message(sessionId, text) {
 }
 
 /** One tool call, blocked on a permission request, completed according to what the client picked. */
-async function permitTurn(sessionId, n) {
+async function permitTurn(sessionId, n, kind = "execute") {
   const toolCallId = `call_${nextCallN++}`;
-  update(sessionId, { sessionUpdate: "tool_call", toolCallId, title: `Run step ${n}`, kind: "execute", status: "pending", rawInput: { command: `echo ${n}` } });
+  const calls = {
+    execute: { title: `Run step ${n}`, rawInput: { command: `echo ${n}` } },
+    edit: { title: "Edit a.ts", rawInput: { command: "str_replace", path: "a.ts" } },
+    other: { title: "Look up a.ts", rawInput: { command: "lookup", path: "a.ts" } },
+  };
+  update(sessionId, { sessionUpdate: "tool_call", toolCallId, kind, status: "pending", ...calls[kind] });
   // Only `toolCallId` is guaranteed on this ToolCallUpdate (§4) — the client must merge it against the
   // tool_call above to render a useful card.
   const reply = await ask("session/request_permission", { sessionId, toolCall: { toolCallId }, options: PERMISSION_OPTIONS });
@@ -223,6 +235,8 @@ async function runTurn(id, sessionId, prompt) {
   if (text.includes("ECHO") || !hasTextBlock) message(sessionId, JSON.stringify(prompt));
   else if (text.includes("REVEAL")) message(sessionId, JSON.stringify(journal));
   else if (text.includes("PERMIT2")) await Promise.all([permitTurn(sessionId, 0), permitTurn(sessionId, 1)]);
+  else if (text.includes("PERMITEDIT")) await permitTurn(sessionId, 0, "edit");
+  else if (text.includes("PERMITOTHER")) await permitTurn(sessionId, 0, "other");
   else if (text.includes("PERMIT")) await permitTurn(sessionId, 0);
   else if (text.includes("PLAN")) {
     // ACP's plan is a FULL replacement each time (§3.1), so the second send is a revision of the

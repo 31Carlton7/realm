@@ -90,7 +90,7 @@ export function PathMenu({ path, anchorRef, environmentId, cwd, sessionId = null
       if (revealed === false) throw missing();
     }) },
     ...(canQuickLook() ? [{ label: "Quick Look", kbd: "Space", onSelect: () => quickLook(path, cwd ?? undefined) } as MenuItem] : []),
-    ...(canShare() ? [{ label: "Share…", onSelect: () => shareFile(path, anchorRef.current, cwd ?? undefined) } as MenuItem] : []),
+    ...(canShare() ? [{ label: "Share…", noAgent: "share", onSelect: () => shareFile(path, anchorRef.current, cwd ?? undefined) } as MenuItem] : []),
     { kind: "separator" } as MenuItem,
     { label: "Copy path", onSelect: () => { void navigator.clipboard.writeText(path); } },
   ];

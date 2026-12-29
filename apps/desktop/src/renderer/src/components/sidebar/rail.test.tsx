@@ -334,12 +334,32 @@ describe("the profile's spaces on the rail", () => {
 
   it("still brings back the page another space was left on, when its tile is clicked from a page", async () => {
     const { store } = await mount(work());
-    const click = (name: RegExp) => act(async () => { fireEvent.click(within(spaces()).getByRole("button", { name })); });
-    await click(/^Homework/);
+    // A click starts an async switch; the page is opened once the switch has landed, as a person would.
+    const click = async (name: RegExp, lands: string) => {
+      await act(async () => { fireEvent.click(within(spaces()).getByRole("button", { name })); });
+      await waitFor(() => expect(store.getState().activeSpaceId).toBe(lands));
+    };
+    await click(/^Homework/, "s2");
     await act(async () => { store.getState().openDestinationPage("connections-page"); });
-    await click(/^Versed/);
+    await click(/^Versed/, "s1");
     await act(async () => { store.getState().openDestinationPage("library-page"); });
-    await click(/^Homework/);
+    await click(/^Homework/, "s2");
+    expect(store.getState().pageOverlay).toMatchObject({ kind: "connections-page", spaceId: "s2" });
+  });
+
+  it("puts a page opened while a space switch is still landing over the space that was clicked", async () => {
+    const api = fakeApi(work());
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const focusSpaceWindow = api.focusSpaceWindow;
+    api.focusSpaceWindow = async (...args) => { await gate; return focusSpaceWindow(...args); };
+    const store = createAppStore(api);
+    await store.getState().boot();
+    const switching = store.getState().selectSpace("s2");
+    store.getState().openDestinationPage("connections-page");
+    release();
+    await act(async () => { await switching; });
+    expect(store.getState().activeSpaceId).toBe("s2");
     expect(store.getState().pageOverlay).toMatchObject({ kind: "connections-page", spaceId: "s2" });
   });
 

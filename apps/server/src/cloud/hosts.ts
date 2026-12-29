@@ -1,4 +1,5 @@
 import { DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, newId, type CloudHost, type CloudHostSpec, type CloudHostState } from "@realm/contracts";
+import { refuseUnlisted } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
@@ -113,24 +114,31 @@ export class CloudHostService {
     }
   }
 
-  /** Changes a made Blaxel sandbox's memory, display name, labels and expiry. Everything else about
-   *  it is fixed at create, and a change to any of that is refused before Blaxel is asked. */
+  /** Changes a made machine where its provider allows it: a Blaxel sandbox's memory, display name,
+   *  labels and expiry, or a VM's machine type. Everything else is fixed at create, and a change to any
+   *  of that is refused before the provider is asked. */
   async update(id: string, spec: CloudHostSpec): Promise<CloudHost> {
     const host = this.store.get(id);
     if (!host) throw new NotFoundError("cloud host", id);
     const p = this.providers.get(host.provider, host.accountId);
-    if (!p.update || host.provider !== "blaxel") throw new CtlError("CLOUD_SPEC_FIXED", `A ${host.provider} machine cannot be changed after it is made`);
+    if (!p.update) throw new CtlError("CLOUD_SPEC_FIXED", `A ${host.provider} machine cannot be changed after it is made`);
     if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
-    if (spec.provider !== "blaxel") throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot change a blaxel sandbox`);
-    const was = BlaxelSandboxOptionsSchema.parse(host.spec.blaxel ?? {});
-    const next = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
-    const unchanged = { region: spec.region === host.spec.region, volume: spec.diskGb === host.spec.diskGb, image: next.image === was.image,
-      ports: sameJson(next.ports, was.ports), variables: sameJson(next.envs.map((e) => e.name), was.envs.map((e) => e.name)),
-      "standby grace": next.standbyGraceSeconds === was.standbyGraceSeconds };
-    const changed = Object.entries(unchanged).filter(([, same]) => !same).map(([what]) => what);
-    if (changed.length > 0) throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's ${changed.join(", ")} can only be chosen when it is made`);
-    const kept: CloudHostSpec = { ...spec, blaxel: { ...next, envs: was.envs } };
-    await p.update(host.providerRef, kept);
+    if (spec.provider !== host.provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot change a ${host.provider} machine`);
+    const driver = this.providers.driver(host.provider);
+    if (driver) refuseUnlisted(driver, host.spec, spec);
+    const kept = host.provider === "blaxel" ? sandboxChange(host.spec, spec) : machineTypeChange(host.spec, spec);
+    try {
+      await p.update(host.providerRef, kept);
+    } catch (e) {
+      // Any step can fail after the machine took the new size, or Google can take it after a call
+      // timed out, so the row gets what the provider says the machine is now, never what was asked for.
+      const now = await p.sizeNow?.(host.providerRef).catch(() => undefined);
+      if (now) {
+        this.store.setSpec(id, { ...host.spec, size: now.size });
+        this.store.observe(id, now.state, this.clock());
+      }
+      throw e;
+    }
     this.store.setSpec(id, kept);
     return this.store.get(id)!;
   }
@@ -154,6 +162,13 @@ export class CloudHostService {
       return;
     }
     const p = this.providers.get(host.provider, host.accountId);
+    // A provider whose CLI is signed out can delete nothing, so the row stays as it was and says what
+    // to run. Any other trouble connecting is left to the delete, which reports it.
+    await p.connect().catch((e: unknown) => {
+      if (e instanceof CtlError && e.code === "CLOUD_SIGNED_OUT") {
+        throw new CtlError("CLOUD_SIGNED_OUT", `Realm could not delete ${host.name}, so it stays here and may still be billing. ${e.message} Then remove it again.`);
+      }
+    });
     const ref = host.providerRef;
     this.store.setState(id, "destroying", this.clock());
     this.removing.add(id);
@@ -210,6 +225,27 @@ function withoutEnvValues(spec: CloudHostSpec): CloudHostSpec {
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A sandbox's change as Blaxel takes it, with the variables it was made with, or a CtlError naming
+ *  what can only be chosen at create. */
+function sandboxChange(was: CloudHostSpec, spec: CloudHostSpec): CloudHostSpec {
+  const before = BlaxelSandboxOptionsSchema.parse(was.blaxel ?? {});
+  const next = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
+  const unchanged = { region: spec.region === was.region, volume: spec.diskGb === was.diskGb, image: next.image === before.image,
+    ports: sameJson(next.ports, before.ports), variables: sameJson(next.envs.map((e) => e.name), before.envs.map((e) => e.name)),
+    "standby grace": next.standbyGraceSeconds === before.standbyGraceSeconds };
+  const changed = Object.entries(unchanged).filter(([, same]) => !same).map(([what]) => what);
+  if (changed.length > 0) throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's ${changed.join(", ")} can only be chosen when it is made`);
+  return { ...spec, blaxel: { ...next, envs: before.envs } };
+}
+
+/** A VM's change: its machine type and nothing else. Its region, disk and spot stay as made. */
+function machineTypeChange(was: CloudHostSpec, spec: CloudHostSpec): CloudHostSpec {
+  const unchanged = { region: spec.region === was.region, disk: spec.diskGb === was.diskGb, spot: Boolean(spec.spot) === Boolean(was.spot) };
+  const changed = Object.entries(unchanged).filter(([, same]) => !same).map(([what]) => what);
+  if (changed.length > 0) throw new CtlError("CLOUD_SPEC_FIXED", `A machine's ${changed.join(", ")} can only be chosen when it is made`);
+  return { ...was, size: spec.size };
+}
 
 function defaultSpec(provider: string): CloudHostSpec | undefined {
   const defaults: Record<string, CloudHostSpec> = DEFAULT_CLOUD_HOST_SPECS;

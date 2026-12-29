@@ -92,6 +92,7 @@ const SURFACES: { surface: string; prop: "background" | "border" }[] = [
   { surface: ".panel-edge:hover", prop: "background" },
   { surface: ".panel-edge[data-resizing]", prop: "background" },
   { surface: ".workspace-frame::before", prop: "border" },
+  { surface: ".main::before", prop: "border" },
 ];
 
 describe("opaque surfaces, for now (12-05)", () => {

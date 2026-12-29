@@ -153,6 +153,23 @@ describe("the phone's rows", () => {
     expect(p.all()[0]).toMatchObject({ state: "allowed", answers: { "Which?": ["A", "mine"], token: "••••••" } });
   });
 
+  it("shows a request the whole command it would run, every line of it", () => {
+    const p = new SessionProjector();
+    const command = "cd /repo &&\\\n  pnpm install &&\\\n  rm -rf dist";
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "b", toolName: "Bash", input: { command }, title: "Allow Bash?", suggestions: [] })));
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "a", toolName: "Run step 1", input: { command: "echo 1" }, title: "Run step 1", suggestions: [], command: "echo 1" })));
+    const [bash, acp] = p.all().filter((r) => r.kind === "request");
+    expect(bash).toMatchObject({ summary: command });
+    expect(acp).toMatchObject({ summary: "echo 1" });
+    expect(RowSchema.safeParse(bash).success).toBe(true);
+  });
+
+  it("names the folder a file change's Allow lets the agent write to", () => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("permission_request", { requestId: "f", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", suggestions: [], writeRoot: "/repo" })));
+    expect(p.all()[0]).toMatchObject({ title: "Edit a.ts", summary: "Can write anywhere in /repo for this session" });
+  });
+
   it("puts the plan's text and steps on the request that asks to approve it", () => {
     const p = new SessionProjector();
     p.apply(persisted(sessionEvent("plan", { planId: "p1", steps: [{ text: "Write the migration", status: "pending" }, { text: "Test it", status: "pending" }] })));

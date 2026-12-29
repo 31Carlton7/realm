@@ -225,6 +225,10 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
     expect(out).toContain("git push origin v0.0.2");
     expect(out).toContain("&& git push origin main");
     expect(out).toContain("gh release create v0.0.2 --draft");
+    // The install files are public before the app's draft exists, so a computer set up meanwhile can fetch them.
+    expect(out.indexOf("pnpm release:server --upload")).toBeGreaterThan(-1);
+    expect(out.indexOf("pnpm release:server --upload")).toBeLessThan(out.indexOf("gh release create v0.0.2 --draft"));
+    expect(out).toContain("prerelease server-v0.0.2");
     expect(out).toContain("Realm-0.0.2-arm64.dmg");
   });
 
@@ -242,6 +246,17 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
     expect(() => readFileSync(join(root, "CHANGELOG.md"))).toThrow();
     expect(realExec("git", ["rev-parse", "HEAD"], { cwd: root }).trim()).toBe(before);
     expect(realExec("git", ["tag", "--list"], { cwd: root }).trim()).toBe("");
+  });
+
+  it("counts changes since the app's last tag, not a server-v prerelease's", () => {
+    realExec("git", ["tag", "v0.0.1"], { cwd: root });
+    writeFileSync(join(root, "a.txt"), "a");
+    realExec("git", ["add", "a.txt"], { cwd: root });
+    realExec("git", ["commit", "-q", "-m", "Ship the server (#18)"], { cwd: root });
+    realExec("git", ["tag", "server-v0.0.2"], { cwd: root });
+    release({ root, argv: ["--dry-run"], smoke: () => {}, exec: makeExec({ gh: "offline" }), log });
+    expect(logs.join("\n")).toContain("since v0.0.1");
+    expect(logs.join("\n")).toContain("- Ship the server (#18)");
   });
 
   it("a dirty tree is refused before anything happens", () => {

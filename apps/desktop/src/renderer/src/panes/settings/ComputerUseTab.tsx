@@ -66,7 +66,8 @@ function ComputerSpaceRows({ spaceId, name, icon, profile }: { spaceId: string; 
         {provider === undefined || provider?.offered === null ? <span className="mcp-provider-state" data-state="checking">Checking…</span>
           : provider === null ? <span className="mcp-provider-state" data-state="missing">Not available</span>
           : provider.offered ? (
-            <input type="checkbox" role="switch" className="switch" aria-label={`Let agents in ${name} control this Mac`}
+            /* data-no-agent: control of this Mac is the widest reach an agent has, and the person's to give. */
+            <input type="checkbox" role="switch" className="switch" aria-label={`Let agents in ${name} control this Mac`} data-no-agent="computer control"
               checked={provider.enabled} onChange={(e) => run(() => setComputerControl(spaceId, e.target.checked))} />
           ) : (
             <span className="mcp-provider-state" data-state="missing"

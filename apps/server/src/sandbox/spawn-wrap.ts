@@ -18,13 +18,9 @@ export type SpawnWrap = (command: string, args: string[]) => { command: string; 
  * (`EXECUTION_SANDBOX_DEFAULT_POSTURE`) — no wrapper is installed anywhere, so the argv that reaches
  * `pty.spawn`, `StdioJsonRpc` and the Claude SDK is not merely *equal* to what it was before this
  * feature, it is produced by the same line of code it always was. An identity wrapper would give the
- * same bytes today and would also:
- *
- *  - make `ClaudeAdapter` install `spawnClaudeCodeProcess`, replacing the SDK's own spawn (which
- *    does more than `spawn`: windowsHide, a stderr tail, an exit it holds until stderr closes) for
- *    every user who never asked for a sandbox; and
- *  - make `CodexAdapter` refuse — it keys its "one shared process cannot hold two policies" refusal
- *    on `wrap` being present, so an identity wrapper would break Codex for everybody by default.
+ * same bytes today and would also make `CodexAdapter` refuse: it keys its "one shared process
+ * cannot hold two policies" refusal on `wrap` being present, so an identity wrapper would break Codex
+ * for everybody by default.
  *
  * The posture is read here and read AGAIN inside `sandbox.wrap`; the second read is the one that
  * decides, and the one that throws when Seatbelt cannot be applied. There is no ordering of the two

@@ -424,7 +424,7 @@ function HarnessView({ leadId, agentId, onKeyDownCapture }: { leadId: string; ag
   const type = typeof block?.input.subagent_type === "string" && block.input.subagent_type.trim() ? block.input.subagent_type.trim() : "Sub-agent";
   // A background agent's call result is its launch receipt, not a report: only a blocking call's
   // result is what the agent came back with.
-  const report = block && block.background === undefined && block.result ? block.result : null;
+  const report = block && block.background === undefined && block.result?.content.trim() ? block.result : null;
   const showSubagent = useApp((s) => s.showSubagent);
   const teammate = useTeammateOf(leadId);
   return (

@@ -92,13 +92,15 @@ export const resolveHandoffMode = (raw: unknown): DaemonHandoffMode =>
  * not qualify, since a client that does not call them cannot notice. The one exception is a field
  * another Realm must know is honoured before it relies on it: 2 is the first protocol whose server
  * keeps `deliveryId`s (`host_deliveries`), and a Mac only resends a held call to a host at 2 or later.
+ * 3 is the first that answers `sessions.children` and keeps a Mac's link while a sub-agent there runs
+ * or waits, so a Mac shows the sub-agents its sessions start on a computer at 3 or later.
  *
  * The MIN/MAX pair is the range THIS app can drive. An adopted daemon outside it is a handoff, not a
  * refusal: the app restarts the daemon rather than telling the user their own server is too old.
  */
-export const DAEMON_PROTOCOL = 2;
+export const DAEMON_PROTOCOL = 3;
 export const DAEMON_PROTOCOL_MIN = 1;
-export const DAEMON_PROTOCOL_MAX = 2;
+export const DAEMON_PROTOCOL_MAX = 3;
 
 /**
  * Identity of a server bundle, as "is the daemon running the code this app ships?".

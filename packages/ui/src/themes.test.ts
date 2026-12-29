@@ -1,9 +1,9 @@
-import { paletteContrast } from "./palette-colours";
-import { describe, expect, it } from "vitest";
+import { paletteContrast, stackedContrast } from "./palette-colours";
+import { afterEach, describe, expect, it } from "vitest";
 import { contrast, hexToOklch, parseOklch as parse } from "@realm/contracts";
 import { clampContrast, CONTRAST_FLOOR, CONTRAST_RANGE, INK_GROUNDS, REALM_SEED, THEMES, THEME_EXTRA_VARS, THEME_VARS, contrastMisses, deriveVars, paletteFor,
-  parseThemeOverride, parseThemeOverrides, resolveMode, seedFor, themeModes, themeSwatches, themeVars,
-  type ThemeName, type ThemeOverride } from "./themes";
+  parseThemeOverride, parseThemeOverrides, resolveMode, seedFor, setCustomThemes, themeModes, themeSwatches, themeVars,
+  type ThemeName, type ThemeOverride, type ThemeSeed } from "./themes";
 import type { Mode } from "./theme";
 
 /** The eight validated chart series, copied from tokens.css. A theme does not repaint them; what it
@@ -470,5 +470,81 @@ describe("the contrast control moves the ink tiers and overlays", () => {
     expect(clampContrast(1000)).toBe(CONTRAST_RANGE.max);
     expect(clampContrast(61.6)).toBe(62);
     expect(deriveVars(REALM_SEED.dark, "dark", -40)).toEqual(deriveVars(REALM_SEED.dark, "dark", CONTRAST_RANGE.min));
+  });
+});
+
+describe("an imported theme's labels", () => {
+  afterEach(() => setCustomThemes([]));
+
+  const imported = (seed: Partial<ThemeSeed>, mode: Mode = "dark", level: number = CONTRAST_RANGE.default) => {
+    const whole = { ...THEMES.find((t) => t.name === "one")![mode]!, ...seed };
+    setCustomThemes([{ name: "import", label: "Import", credit: null, blurb: "", dark: null, light: null, [mode]: whole }]);
+    return { vars: themeVars("import", mode, { contrast: level }), vendored: deriveVars(whole, mode, level) };
+  };
+  /** The grounds labels and times stand on, a selected row on the canvas and in the sidebar's column
+   *  included. The dark column is `--fill-1` over the page. */
+  const worst = (v: Record<string, string>, token: string, mode: Mode = "dark") => {
+    const column = mode === "dark" ? [v["--fill-1"]!] : [];
+    return Math.min(
+      ...["--page", "--canvas", "--prompter-ground"].map((g) => contrast(parse(v[token]!), parse(v[g]!))),
+      stackedContrast(parse(v[token]!), v["--canvas"]!, [v["--fill-3"]!]),
+      stackedContrast(parse(v[token]!), v["--page"]!, [...column, v["--fill-3"]!]));
+  };
+
+  it.each([
+    ["dark", { bg: "#282c34", ink: "#abb2bf" }],
+    ["light", { bg: "#fafafa", ink: "#5c6068" }],
+  ] as const)("a soft %s foreground's are lifted to 4.5:1, a selected row's included", (mode, seed) => {
+    // THE MUTANTS: the import derived like a vendored palette, or the selected row measured on the canvas alone.
+    const { vars, vendored } = imported(seed, mode);
+    expect(worst(vendored, "--ink-2", mode)).toBeLessThan(CONTRAST_FLOOR.ink);
+    expect(worst(vars, "--ink-2", mode)).toBeGreaterThanOrEqual(CONTRAST_FLOOR.ink);
+    expect(worst(vars, "--ink-2", mode)).toBeLessThan(worst(vars, "--ink", mode));
+    // Only what is drawn in the second ink moves.
+    const moved = THEME_VARS.filter((t) => vars[t] !== vendored[t]);
+    expect(moved.filter((t) => !["--ink-2", "--syn-fg", "--tooltip-muted"].includes(t))).toEqual([]);
+  });
+
+  it("that already clear it are left as they were", () => {
+    const { vars, vendored } = imported({ bg: "#011627", ink: "#ffffff" });
+    expect(vars).toEqual(vendored);
+  });
+
+  it("stop at the theme's own ink where that misses the floor", () => {
+    const { vars } = imported({ bg: "#282c34", ink: "#8a909c" });
+    expect(worst(vars, "--ink")).toBeLessThan(CONTRAST_FLOOR.ink);
+    expect(vars["--ink-2"]).toBe(vars["--ink"]);
+  });
+
+  it("leave the vendored palettes' second ink where it was", () => {
+    // Under 4.5:1 on a selected row in most of these, and theirs to keep.
+    imported({ bg: "#282c34", ink: "#abb2bf" });
+    const seconds = Object.fromEntries(faces().filter(({ theme }) => theme.name !== "realm")
+      .map(({ theme, mode }) => [`${theme.name} ${mode}`, themeVars(theme.name, mode)["--ink-2"]]));
+    expect(seconds).toMatchInlineSnapshot(`
+      {
+        "absolutely dark": "oklch(0.77 0.0026 106.45)",
+        "absolutely light": "oklch(0.527 0.0031 106.5)",
+        "catppuccin dark": "oklch(0.693 0.0426 272.28)",
+        "catppuccin light": "oklch(0.573 0.043 279.33)",
+        "codex light": "oklch(0.492 0.0034 264.53)",
+        "dracula dark": "oklch(0.765 0.0079 106.55)",
+        "github dark": "oklch(0.711 0.0111 243.66)",
+        "github light": "oklch(0.466 0.0111 254.04)",
+        "gruvbox dark": "oklch(0.712 0.0566 89.24)",
+        "gruvbox light": "oklch(0.51 0.0066 48.52)",
+        "monokai dark": "oklch(0.759 0.0079 106.55)",
+        "nord dark": "oklch(0.761 0.0074 260.73)",
+        "nord light": "oklch(0.498 0.0229 264.18)",
+        "one dark": "oklch(0.714 0.0088 264.52)",
+        "one light": "oklch(0.52 0.0141 274.5)",
+        "phosphor dark": "oklch(0.716 0.0631 155.52)",
+        "quiet light": "oklch(0.481 0 0)",
+        "rosepine dark": "oklch(0.701 0.0299 289.97)",
+        "rosepine light": "oklch(0.594 0.0629 289.56)",
+        "solarized dark": "oklch(0.731 0.026 92.4)",
+        "solarized light": "oklch(0.491 0.0518 219.65)",
+      }
+    `);
   });
 });

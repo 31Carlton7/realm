@@ -12,7 +12,7 @@
 .ap-head { display: flex; align-items: center; gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); min-height: 20px; }
 .ap-head .who { font-weight: var(--t-weight-medium); color: var(--ink); }
 .ap-head .sep { color: var(--ink-3); }
-.ap-head .when { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ap-head .when { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .ap .mark { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 .ap .mark.claude { color: var(--claude); } .ap .mark.codex { color: var(--codex); } .ap .mark.realm { color: var(--accent); }
 .ap-what { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); margin: var(--sp-2) 0 var(--sp-1-5); }
@@ -22,6 +22,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ap-well { letter-spacing: normal; }
+.ap-writes { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); margin-top: var(--sp-1-5); overflow-wrap: anywhere; }
 .ap-btns { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); }
 .ap-count { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-left: auto; border-radius: var(--r-pill); background: var(--orange-tint); color: var(--orange); font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-weight: var(--t-weight-semibold); }
 

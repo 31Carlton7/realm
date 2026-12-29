@@ -1,5 +1,135 @@
 # Changelog
 
+## v3.2.3 - 2026-12-28
+
+<!-- tour: https://realm.computer/tour/3-2 -->
+
+Fixes for long PDFs, the spaces rail and tab names.
+
+### Fixed
+
+- A PDF's page bar shows the whole page number. In a file of 100 pages or more, page 589 read "58 of 600".
+- The spaces in the rail keep scrolling when the gap between two spaces passes under the pointer. With many spaces, the list could stop until you moved the pointer.
+- Hovering a tab fades its name only where the close button covers it. A short name like "Computers" lost its last letters on hover even in a wide tab.
+
+## v3.2.2 - 2026-12-28
+
+<!-- tour: https://realm.computer/tour/3-2 -->
+
+Approvals now show exactly what you're allowing, along with fixes for readability, tabs, teammates and cloud computers.
+
+### Fixed
+
+- A command approval is titled with the command it would run, on the card, the popup, the terminal line and the Mac and phone notifications. The agent's reason is still shown under it.
+- A file-change approval from Codex names the files it changes. When allowing it also lets the agent write to a folder, every place the approval shows up says which folder.
+- Section labels and timestamps were hard to read in dark mode, and in some themes imported from VS Code. They now have enough contrast in every theme.
+- Show all tabs works from the keyboard: Tab reaches a row's close button, and Delete or Backspace closes the row. A tab strip you scrolled by hand stays put when a tab opens or closes.
+- With "Tell me" set to "When the work is done", asking a teammate that was already busy with someone else's work told you it was done straight away. Now Realm waits until that work actually finishes.
+- A page opened while Realm was still switching spaces could vanish once the switch finished.
+- Stopping a cloud computer that was already stopped no longer resets its "stopped since" time, and a computer that may still be billing keeps its warning through Stop and Start.
+- Choosing a computer size that isn't on the list is refused before anything is asked of the cloud provider.
+- A sub-agent's Report row no longer shows a raw tag from the Claude CLI.
+- The captions in Settings show in full.
+- Choosing a run on a space's Tasks page no longer fades out the previous one, and a folder you visited that has since been deleted says so.
+- The window's top-right corner is no longer left unpainted when the side panel is open.
+
+## v3.2.1 - 2026-12-27
+
+<!-- tour: https://realm.computer/tour/3-2 -->
+
+Going back to a long chat no longer holds up the window, and an agent waiting on a pull request hears about a failed check right away.
+
+### Improved
+
+- An agent waiting on a pull request's checks hears about the first one that fails, where it used to wait for every other check to finish. It also waits for runs started by hand on the request's latest commit, such as live checks, which GitHub doesn't list on the request.
+
+### Faster
+
+- Going back to a very long chat held up the window for about 0.4 seconds. Now it's under a tenth of a second: rows far from where you left off are laid out a few at a time once the chat is showing.
+- Pointing at a row in the sessions sidebar takes less than half the style work it did. The end of the row's title now clears from right to left as its buttons appear.
+
+## v3.2.0 - 2026-12-26
+
+<!-- tour: https://realm.computer/tour/3-2 -->
+
+Run sessions on a Linux computer you already have or one Realm makes for you in Google Cloud, and see what every teammate is working on, what it's waiting for and what it costs.
+
+### New
+
+- **Sessions on another computer.** Pick a computer from the chip under the prompter, then a project on it. The session runs there and you follow it from your Mac. Once a session has run, it stays on that computer. Sub-agents it starts there show up on your Mac, with their questions and approval cards.
+- **Add a Linux computer you have.** Choose Add a computer… and pick one from your SSH config, or type its address. Realm shows you the computer's fingerprint before it connects to a new one, makes its own key and keeps it in your Keychain. Your SSH files are only read. If a step fails, you can read the log and try again from that step, or come back to it later in Settings ▸ Devices.
+- **Google Cloud computers.** Realm can make one and set it up for you, in small, medium or large. You can change the size later from Edit.
+- **They stop themselves.** A Google Cloud computer Realm makes stops after 30 minutes with nothing running on it. Choose anything from 15 minutes to 4 hours, or turn it off. Computers you made before 3.2 stay on until you set a time in Edit. If you message a session on a stopped computer, the message waits and Realm gives you a Start button.
+- **Your code and sign-ins, over there.** Clone this space's repo, or any other, onto the computer from the project chip. You can sign in to GitHub, Claude and Codex on it from Realm too.
+- **Edit a computer.** Settings ▸ Devices shows how long each one has been up and what it costs an hour. Start it, stop it, rename it or update Realm on it. Remove lists exactly what will be deleted first.
+- **Computers left behind.** If Realm made something in your cloud account and couldn't finish or remove it, Settings ▸ Devices keeps it in its own list so it doesn't go on billing you unseen.
+- **The team board.** A space's Team page opens on its open work, grouped by who acts next. Waiting on you comes first. Each row says where the work stands in plain words, like "Checks failed" or "Ready to merge", and opens the pull request when you click it. Finished work stays under Done this week.
+- **What each teammate costs.** See a teammate's cost for today, 7 days or 30 days, split into its own chat and the sessions it started, with how often it was woken and by whom. The Team page ranks everyone. Costs use API list prices.
+- **Updates that install themselves.** Press ⌘Q while nothing is working and Realm installs the update it has downloaded, then comes back in the menu bar. This is on unless you turn it off in Settings ▸ General ▸ Updates.
+- **Tabs like Safari's.** Tabs in the side panel and in Documents share the width evenly. When they run out of room, Show all tabs lists every one.
+- **Back and Forward in Documents.** Step through the folders and files you've opened, with the buttons or ⌘[ and ⌘]. A path bar shows where the open file lives, and you can click any folder in it.
+
+### Improved
+
+- With notifications set to "When the work is done", a team tells you once, when all of it is finished. It used to notify you at almost every turn.
+- The files a reply names sit together in one panel, a row for each, and nothing jumps when you point at them.
+- Menus inside the app are Realm's own now. They stay clear of web pages, and you can type a letter to jump to a row.
+- Hovers ease in and out across the app, and buttons that appear on hover fade in where they are.
+- The box of waiting messages above the prompter folds when you click anywhere along its top.
+- The sessions sidebar is a rounded sheet like the panes beside it, and the session background is a little dimmer in dark mode.
+- When Codex asks for approval, the request comes to you. Codex 0.180 can pick its own reviewer on some setups, so Realm now names you every time.
+- An agent driving Realm's own window can't use the controls that would raise its access, such as creating a scheduled task.
+- Quitting Realm fully ends every agent it started.
+- Your messages to a teammate go ahead of messages from other agents. Those now go in together as one turn and fold into one row.
+- Messages waiting in a queue survive a restart. Yours come back marked "From before the restart" and wait for you to press Send now.
+- A teammate can leave another one a note without waking it. The note is read with the next turn, or you can send it now.
+- Sub-agents over the limit wait their turn and show their place in line. They used to be refused. Set how many run in Settings ▸ RAM ▸ Working at once, or leave it on Automatic.
+- Agents waiting on a pull request share one check with GitHub, so they no longer each keep asking.
+- If another agent's note arrives with your message, changing access, teammates or schedules asks you first, even on Full access.
+- Messages, answers and Stop wait while a computer is out of reach and are sent once when it's back. Files over 50 MB are left off, with a note saying so.
+- Realm on another computer updates itself when nothing is running there. If the new version doesn't start properly, it goes back to the old one.
+- Access tokens for your computers moved from a file into the Keychain. If you go back to 3.1, you'll need to make each computer's token again.
+
+### Faster
+
+- Quick chat no longer uses your processor and graphics while it's hidden.
+
+### Fixed
+
+- A divider's tooltip could open while you dragged it and stay on screen.
+- Starting several agents at once in the same repository could make one of them fail.
+- A message sent right after Stop could sit in the queue and never go out.
+- With Codex and other agents besides Claude, messages you had queued went out as soon as you pressed Stop. They now wait until you've sent something new.
+- Opened over a split, the full-window viewer let the lines between the panes show through, and a video changed size as it started.
+- In light mode with a background on, the right pane could have a near-black edge along its top and left.
+- With a background on, the top of a session looked see-through under its bar.
+- In light mode, some buttons in Settings were so faint they read as plain text.
+- The prompter's placeholder was cut in half in a narrow pane.
+- Commands like ffmpeg put up the card for generating a picture or video.
+
+## v3.1.2 - 2026-12-25
+
+<!-- tour: https://realm.computer/tour/3-1 -->
+
+Dragging the side panel or a split over a background picture is smoother, and a message sent right after Stop is no longer cut short.
+
+### Improved
+
+- A sub-agent with its own worktree starts from the latest main branch when your folder has no commits of its own, and it says which commit it started from. Before, it started from your folder's commit, even if that was far behind. If your folder has its own commits, nothing changes.
+
+### Faster
+
+- Dragging the side panel's edge or a split dropped frames whenever the chat had a background picture behind it, Wave included. It's smoother now. The side panel went from 50.2 to 64.8 moves a second and a split from 27.1 to 41.4, measured against 3.1.1 over four launches each.
+
+### Fixed
+
+- If you pressed Stop and sent a new message straight away, the stopped turn's late result could end the new message early. It's ignored now.
+- In setup, a long line from an install pushed both agent cards past the right edge of the sheet. The cards stay inside it and the line is cut short.
+- An answered permission card snapped away when you pressed Deny. It fades out now, the way it does for Allow.
+- In a narrow pane, the folded line above the prompter could cut a word in half beside "1 needs you", so it read "8 su…". The word is dropped whole now and the count stays.
+- A sub-agent working in its own worktree could list nearly every file in the repository in its report. It lists only the files it changed, up to 40, then a count of the rest.
+- With a background on, an empty split pane was grey in light mode. It matches the theme now.
+
 ## v3.1.1 - 2026-12-25
 
 The chat and the side panel float as their own sheets, a new Realm starts on a blue and pink wave, and pages settle in where they used to cut.

@@ -38,8 +38,7 @@ let lastCodeExt = "ts";
 /**
  * New — one menu for every kind of file the pane writes, and "Open a file…" for one it already has.
  *
- * Drawn in the app rather than by the OS (`Menu`'s `inApp`): the rows say what each kind IS, and the
- * one row that most needed saying was the code editor's. A code file was always a document the pane
+ * The rows say what each kind IS, and the one row that most needed saying was the code editor's. A code file was always a document the pane
  * could write — any name ending in `.ts` or `.py` — and nothing on screen said so, so nobody knew.
  * "Code file…" asks for its language or its name, because that is the one decision it needs made.
  */
@@ -87,7 +86,7 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting,
         onClick={() => setOpen((v) => !v)}>
         <Icon name={variant === "more" ? "more" : "add"} size={16} />
       </button>
-      {open && <Menu items={items} anchorRef={ref} onClose={() => setOpen(false)} label="New" inApp className="new-doc-menu"
+      {open && <Menu items={items} anchorRef={ref} onClose={() => setOpen(false)} label="New" className="new-doc-menu"
         align={variant === "more" ? "right" : "left"} />}
       {prompt && (
         <CodeFilePrompt anchorRef={ref} taken={prompt} align={variant === "more" ? "right" : "left"}

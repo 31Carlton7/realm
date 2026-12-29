@@ -321,7 +321,7 @@ function useDeviceRows(simulatorId: string, wsUrl: string | null, up: () => void
        moves it is one click where a field would be a form. */
     out.push({ kind: "separator" });
     out.push({
-      label: "Paste this Mac's clipboard into the device",
+      label: "Paste this Mac's clipboard into the device", noAgent: "clipboard",
       onSelect: () => run(async () => {
         const text = await navigator.clipboard.readText();
         if (!text) throw new Error("This Mac's clipboard is empty.");
@@ -330,7 +330,7 @@ function useDeviceRows(simulatorId: string, wsUrl: string | null, up: () => void
       }),
     });
     out.push({
-      label: "Copy the device's clipboard",
+      label: "Copy the device's clipboard", noAgent: "clipboard",
       onSelect: () => run(async () => {
         const r = await rpc().call("simulators.act", { simulatorId, act: { kind: "copy" } });
         if (!r.ok) throw new Error(r.detail || "the device would not say what is on its pasteboard");
@@ -338,7 +338,7 @@ function useDeviceRows(simulatorId: string, wsUrl: string | null, up: () => void
       }),
     });
     out.push({
-      label: "Open the clipboard's link on the device",
+      label: "Open the clipboard's link on the device", noAgent: "clipboard",
       onSelect: () => run(async () => {
         const url = (await navigator.clipboard.readText()).trim();
         // A scheme is the whole test: `simctl openurl` takes a deep link as readily as a web page,
@@ -429,7 +429,7 @@ function useAppRows(simulatorId: string, physical: boolean, up: () => void) {
         { label: `← ${permission}`, keepOpen: true, onSelect: () => setPermission(null) },
         { kind: "separator" },
         ...(["grant", "revoke", "reset"] as const).map((action) => ({
-          label: `${action[0]!.toUpperCase()}${action.slice(1)} ${permission} for ${app.name}`,
+          label: `${action[0]!.toUpperCase()}${action.slice(1)} ${permission} for ${app.name}`, noAgent: "device permission",
           onSelect: () => act({ kind: "permission", action, permission: permission as never, bundleId: app.bundleId }),
         })),
       ];
@@ -449,7 +449,7 @@ function useAppRows(simulatorId: string, physical: boolean, up: () => void) {
          launches it. A web page in Safari cannot see the feed however it is started: WebKit captures
          in its own process, and the injector is only in this one. */
       { label: "Launch with a camera feed", onSelect: () => act({ kind: "camera", bundleId: app.bundleId, source: { kind: "placeholder" } }) },
-      { label: "Launch with this Mac's webcam", onSelect: () => act({ kind: "camera", bundleId: app.bundleId, source: { kind: "webcam", name: null } }) },
+      { label: "Launch with this Mac's webcam", noAgent: "webcam", onSelect: () => act({ kind: "camera", bundleId: app.bundleId, source: { kind: "webcam", name: null } }) },
       {
         label: "Launch with a picture or video…",
         onSelect: () => run(async () => {

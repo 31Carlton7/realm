@@ -12,7 +12,7 @@ export function IdleStopRow({ option, minutes, onChange, disabled, changed }: {
     <div className="cc-togrow">
       <span className="cc-tx">
         <span className="cc-nm">{option.label}{changed && <span className="cc-hint">· changed</span>}</span>
-        <span className="cc-ln">{disabled ?? "No session running, no terminal busy and no one connected."}</span>
+        <span className="cc-ln">{disabled ?? "No turn running or waiting on you, and no terminal busy. A session left open does not count."}</span>
       </span>
       {on && (
         <span className="cc-selwrap cc-mini">

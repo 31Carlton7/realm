@@ -1,4 +1,4 @@
 {
-  "//": "Where a computer downloads Realm from (cloud computers, SPEC 2.2): <base>/server/<version>/<file>. A placeholder until the public address exists; scripts/release-server.mjs uploads nothing while it ends in .invalid.",
-  "base": "https://downloads.invalid/realm"
+  "//": "Where a computer downloads Realm from (cloud computers, SPEC 2.2): <base>/server-v<version>/<file>, the assets of the public prerelease `pnpm release:server --upload` makes on GitHub. GitHub answers with a redirect to its file host, which the computer's curl/wget and the Mac's fetch follow.",
+  "base": "https://github.com/31Carlton7/realm/releases/download"
 }

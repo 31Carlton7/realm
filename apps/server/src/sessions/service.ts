@@ -10,7 +10,7 @@ import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAcce
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import type { ProjectsStore } from "../store/projects";
-import type { SessionsStore, SessionEventsStore, SessionUpdate } from "../store/sessions";
+import { CHILD_KINDS, type SessionsStore, type SessionEventsStore, type SessionUpdate } from "../store/sessions";
 import type { EnvironmentsStore } from "../store/environments";
 import type { SpacesStore } from "../store/spaces";
 import type { SettingsStore } from "../store/settings";
@@ -21,6 +21,7 @@ import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite,
 import type { FailoverHooks } from "./failover";
 import { recordWithMessage } from "../hosts/deliveries";
 import { relayedOf, relayedSender, type HostRouter } from "../hosts/router";
+import { MacLeads } from "../hosts/mac-leads";
 import type { Held } from "../store/host-outbox";
 import { windowDriveNote, type WindowSender } from "../app-ui/drive-ledger";
 import type { QueueStore } from "./queue-store";
@@ -340,6 +341,8 @@ export class SessionService {
   /** The questions open right now, by requestId, from whichever feed raised them — what an answer is
    *  read against to learn which of it is masked. */
   private asked = new Map<string, { sessionId: string; card: AskCard }>();
+  /** On a computer: the sessions Macs mirror here, and which of those show their sub-agents. */
+  readonly macLeads = new MacLeads((id) => this.d.sessions.get(id)?.dispatchedBy?.sessionId ?? null);
   /** Requests `allowInFullAccess` answered, until the adapter's own response to each comes through. */
   private allowedInFullAccess = new Set<string>();
   /** Masked answers, kept out of every event and call record (see `secret-answers.ts`). */
@@ -410,18 +413,20 @@ export class SessionService {
      *  delegated child starts with; `afterCompaction` (optional) is what a delegated child is told
      *  again after it compacts its conversation; `skillsFilter` (optional, Plan 13 W1) narrows which of the
      *  space's enabled skills an agent_run child is staged — null/undefined for every other session.
-     *  `modeSet` (optional) is told a session's permission mode was just set, so its running
-     *  children come down with it (`AgentRunService.cascadeMode`).
+     *  `modeSet` (optional) is told a session's permission mode was just set, so its children
+     *  come down with it (`AgentRunService.cascadeMode`).
      *  Optional — a harness without delegation behaves exactly as before. */
-    browserAgents?: { parentInterrupted(sessionId: string): void; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
+    browserAgents?: { parentInterrupted(sessionId: string): void; startedByPerson?(sessionId: string): boolean; dropWaiting?(sessionId: string): void; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
       afterCompaction?(sessionId: string): string | undefined;
       modeSet?(sessionId: string, mode: string): Promise<void> };
     /** Plan 12 W5: the notifications feed's session hooks. `handleSessionEvent` gets the session row as
      *  it stood BEFORE the event (so a status event carries its previous status implicitly); it is
      *  called from `onEvent` — the pump and `emitExternal` alike — and from `markStaleOnBoot`'s
      *  synthetic denies, so the feed reconciles on every path an answer can travel. `probeResults`
-     *  feeds CLI availability regressions. Optional — a harness without it behaves exactly as before. */
-    notifications?: { handleSessionEvent(session: Session, ev: SessionEvent): void; probeResults(results: ProbeResult[]): void };
+     *  feeds CLI availability regressions. `workChanged` is told a queued message was dropped or a
+     *  session deleted, which may be the last of the work another session waits on. Optional — a
+     *  harness without it behaves exactly as before. */
+    notifications?: { handleSessionEvent(session: Session, ev: SessionEvent): void; probeResults(results: ProbeResult[]): void; workChanged?(sessionId: string): void };
     /** Upgrades the heuristic first-line title (`maybeTitleFrom`) to a short model-written summary.
      *  Optional and OFF by default: it is a real, billed LLM call on every session's first message,
      *  so only `main.ts`'s real server process wires it, and only with the scripted agent off
@@ -551,8 +556,12 @@ export class SessionService {
     return probes;
   }
 
-  /** Closing: no probe starts from here on. Called with `endProbes`, which ends those already out. */
-  stopProbing(): void { this.probingStopped = true; }
+  /**
+   * The first step of shutdown, before any agent is signalled. No probe, engine or turn starts from
+   * here on, and an agent that exits now is not recorded: its row keeps its last real status, which
+   * `markStaleOnBoot` resets next launch, the same as for the agents `closeAll` stops.
+   */
+  beginClosing(): void { this.probingStopped = true; this.closing = true; }
 
   /**
    * One adapter's row. A CLI that crashed or hung on its last probe is not spawned again until
@@ -630,6 +639,9 @@ export class SessionService {
     // A named mode travels verbatim; null (the instant-create paths) is the user's configured default.
     const permissionMode = input.permissionMode ?? resolveDefaultPermissionMode(input.agentKind, this.d.settings.get(DEFAULT_PERMISSION_MODE_KEY));
     const session = this.d.sessions.create({ spaceId: input.spaceId, projectId: project?.id ?? null, agentKind: input.agentKind, model: input.model, effort: input.effort, permissionMode, environmentId: env.id, title, dispatchedBy: input.dispatchedBy ?? null, teammate: input.teammate ?? null, host: input.host });
+    // What a session a Mac made starts here is out of that Mac's sight too, however many steps down.
+    const parent = input.dispatchedBy?.sessionId;
+    if (parent && this.d.sessions.madeThroughLink(parent)) this.d.sessions.markMadeThroughLink(session.id);
     /* An UNLISTED session gets no item, and so appears in no list anywhere — see `sessions.create`'s
        schema for what that is for. No broadcast either: nothing about this space's items changed,
        and telling every client otherwise would have them all re-fetch to find that out. */
@@ -1112,6 +1124,11 @@ export class SessionService {
    *  user has typed something: their message is the next turn, and the goal picks up behind it. */
   queuedFor(id: string): QueuedMessage[] { return (this.queued.get(id) ?? []).filter((w) => !w.prompt.restored && !w.msg.fyi); }
 
+  /** Whether a message one of `senders` wrote is waiting in any session's queue. */
+  queuedFrom(senders: ReadonlySet<string>): boolean {
+    return [...this.queued.keys()].some((id) => this.queuedFor(id).some((w) => senders.has(w.msg.from?.sessionId ?? "")));
+  }
+
   /**
    * Take the other agents' messages off the queue for the turn that is running, which is about to read
    * them (`agent_wait`). Each goes on the transcript here, as it would have when its own turn began,
@@ -1244,6 +1261,7 @@ export class SessionService {
     this.broadcastQueue(id);
     // Dropped while held: what was waiting behind it is next, and owed the drain it was stopping.
     this.letGoQueued(id, queuedId);
+    this.d.notifications?.workChanged?.(id);
   }
 
   /**
@@ -1668,9 +1686,11 @@ export class SessionService {
     this.refuseDuringDesign(id);
     // This turn is the peer's, so failover has nothing of the user's to replay if it fails.
     this.d.failover?.cancel(id);
-    const fyis = this.turnActive(id) ? { read: [], old: [] } : this.waitingFyis(id);
+    // Steered into a turn already going, it starts none: that turn stays whoever's it was.
+    const joined = this.turnActive(id);
+    const fyis = joined ? { read: [], old: [] } : this.waitingFyis(id);
     this.notePersonTurn(id, false);
-    this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: [], from: msg.from }));
+    this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: [], from: msg.from, ...(joined ? { joined } : {}) }));
     this.sayFyis(id, fyis);
     await handle.send({ text: msg.text + fyiNote(fyis) + ((isFromSomeone(msg) && this.d.uncollectedNote?.(id)) || ""), attachments: [] });
     this.tellMessage(id, msg, false);
@@ -1678,9 +1698,18 @@ export class SessionService {
   }
 
   /** `keepDelegated`: the caller has settled this session's delegated runs itself, and only the turn
-   *  is stopped (a teammate's clock running past its time keeps the task sessions it started). */
-  async interrupt(id: string, opts: { keepDelegated?: boolean } = {}): Promise<void> {
+   *  is stopped (a teammate's clock running past its time keeps the task sessions it started).
+   *  `subAgents`: a Mac stopping a session it mirrors here (`HostRouter.interrupt`) also stops every
+   *  sub-agent under it, those no run here tracks included; `only` leaves the session's own turn be.
+   *  `startedBefore`: a Stop the Mac held while the link was down is for the sub-agents at work when
+   *  it was pressed, and one started since is left be, as are the runs the session started since. */
+  async interrupt(id: string, opts: { keepDelegated?: boolean; subAgents?: "too" | "only"; startedBefore?: number } = {}): Promise<void> {
     if (this.hosted(this.get(id))) return this.d.hostRouter!.interrupt(id);
+    if (opts.subAgents === "only") {
+      if (opts.startedBefore === undefined) this.d.browserAgents?.parentInterrupted(id);
+      return this.stopSubAgents(id, opts.startedBefore);
+    }
+    if (opts.subAgents === "too") await this.stopSubAgents(id);
     // Interrupting a session also cancels its delegated browser-agent run (W5): the child is
     // interrupted and the blocked `browser_agent_run` call resolves as cancelled. BEFORE the handle
     // interrupt, and unconditional — the run wait lives in the gateway, not the adapter, so it must
@@ -1692,8 +1721,27 @@ export class SessionService {
     if (this.statusActive(id)) this.parkedByStop.set(id, new Set(this.queuedFor(id).map((w) => w.prompt.id)));
     await this.live.get(id)?.handle.interrupt();
   }
+
+  /** Stops each sub-agent running or waiting down `id`'s line, but one a person started, or whose turn
+   *  now is the person's own: a lead's Stop is for the work its lead gave it, not a chat with it. */
+  private async stopSubAgents(id: string, startedBefore = Number.POSITIVE_INFINITY): Promise<void> {
+    for (const child of this.d.sessions.listDispatchedBy(id)) {
+      if (!CHILD_KINDS.has(child.dispatchedBy!.kind) || this.d.browserAgents?.startedByPerson?.(child.id) || this.personStartedTurn(child.id)) continue;
+      if (child.createdAt > startedBefore) continue;
+      await this.stopSubAgents(child.id, startedBefore);
+      if (this.statusActive(child.id)) await this.interrupt(child.id);
+      // Still waiting for a slot, or being set up.
+      else this.d.browserAgents?.dropWaiting?.(child.id);
+    }
+  }
+
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void | Promise<void> {
-    if (this.hosted(this.get(id))) return this.d.hostRouter!.respondPermission(id, requestId, decision, answers, scope);
+    if (this.hosted(this.get(id))) {
+      // The host would take it for the lead's own card, find none, and drop it.
+      const child = this.d.sessions.listDispatchedBy(id).find((c) => this.d.events.findDanglingPermissions(c.id).includes(requestId));
+      if (child) throw new RpcError("WRONG_SESSION", `That card is sub-agent "${child.title}"'s: answer it on that session (${child.id}), not on the one that started it`);
+      return this.d.hostRouter!.respondPermission(id, requestId, decision, answers, scope);
+    }
     // A masked answer is remembered BEFORE it goes anywhere, so the first event to quote it back — the
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
     const asked = this.asked.get(requestId);
@@ -2193,6 +2241,44 @@ export class SessionService {
     return shells?.has(id) ?? false;
   }
 
+  /** Of `ids`, the sessions mid-turn or waiting on someone, with a message queued, with delegated
+   *  agents whose reports it has not read, a session it started that is mid-turn or waiting on
+   *  someone or whose run has not settled, or whose engine holds a background sub-agent, a
+   *  backgrounded shell command or a schedule: each of those starts a turn by itself, or waits on the
+   *  person. */
+  async holding(ids: string[]): Promise<string[]> {
+    const shells = await this.d.backgroundShells?.().catch(() => null);
+    const active = (status: Session["status"] | undefined) => status === "running" || status === "waiting_permission";
+    return ids.filter((id) => {
+      const status = this.d.sessions.get(id)?.status;
+      return active(status) || this.queuedFor(id).length > 0 || (this.d.deferred?.groups(id).length ?? 0) > 0
+        || this.d.sessions.listDispatchedBy(id).some((c) => active(c.status))
+        // A run whose child has gone quiet settles a moment later, and a Mac shows how it ended.
+        || (this.d.liveDelegatedRuns?.(id).length ?? 0) > 0
+        || (this.background.get(id)?.size ?? 0) > 0 || shells?.has(id) === true || (this.crons.get(id) ?? 0) > 0 || this.wakeups.has(id);
+    });
+  }
+
+  /** The sessions `ids` started here, for a Mac that mirrors `ids` and shows them (`sessions.children`). */
+  childrenFor(ids: string[]): Session[] {
+    this.macLeads.adopt(ids);
+    return ids.flatMap((id) => this.d.sessions.listDispatchedBy(id));
+  }
+
+  /**
+   * A session that `leadId`, a hosted session, started on its computer, mirrored here under the lead
+   * as a hosted session of its own: same computer, same space and checkout, and dispatched by the lead
+   * the way it was there. Its engine runs there, so no agent of its kind need be registered here.
+   */
+  adoptHosted(leadId: string, there: Session): Session {
+    const lead = this.get(leadId);
+    const session = this.d.sessions.create({ spaceId: lead.spaceId, projectId: lead.projectId, agentKind: there.agentKind, model: there.model, effort: there.effort,
+      permissionMode: there.permissionMode, environmentId: lead.environmentId, title: there.title, dispatchedBy: { kind: there.dispatchedBy!.kind, sessionId: leadId }, host: lead.host });
+    this.d.items.create({ spaceId: lead.spaceId, kind: "session", title: session.title, refId: session.id });
+    this.d.rpc.broadcast("items.changed", { spaceId: lead.spaceId });
+    return session;
+  }
+
   /** Whether a session other than `exceptId` is mid-turn in that checkout. */
   private otherTurnIn(environmentId: string, exceptId: string): boolean {
     return this.d.sessions.listAll().some((o) => o.id !== exceptId && o.environmentId === environmentId && (o.status === "running" || o.status === "waiting_permission"));
@@ -2411,6 +2497,7 @@ export class SessionService {
       if (tab) this.d.items.delete(tab.id);
     }
     this.d.sessions.delete(id);
+    this.d.notifications?.workChanged?.(id);
     this.d.rpc.broadcast("items.changed", { spaceId: s.spaceId });
   }
   /** Delete every session in the space (used before space deletion). */
@@ -2588,6 +2675,10 @@ export class SessionService {
   /** `team_set_access` refuses every other turn: one a teammate's message, a schedule, another
    *  session, a goal or the engine itself started. */
   personStartedTurn(id: string): boolean { return this.personTurns.has(id); }
+
+  /** Made by a Mac through its link to this computer: the Mac shows this session, and nothing it starts on its own. */
+  madeThroughLink(id: string): boolean { return this.d.sessions.madeThroughLink(id); }
+  markMadeThroughLink(id: string): void { this.d.sessions.markMadeThroughLink(id); }
 
   /** Other agents' FYIs came with the person's turn in flight, so a tool only their turn may use asks
    *  them first (`askCard`). */
@@ -3501,6 +3592,10 @@ export class SessionService {
     // the feed or another window. A no-op for every session that was never asked a secret. Then the
     // view a call drew, if it drew one, rides on its result from here on.
     const ev = this.withView(id, this.secrets.scrub(id, raw));
+    const oldMacLead = ev.type === "permission_request" ? this.macLeads.oldMacLead(id) : null;
+    // An error line is the one kind every Mac shows, but nothing failed: it goes on the rail as is,
+    // never past the delivery, failover and goal checks `onEvent` runs an error through.
+    if (oldMacLead) this.publishServerEvent(oldMacLead, sessionEvent("error", { message: `Sub-agent "${before.title}" is waiting for an answer on this computer. Update Realm on your Mac to see and answer it there.` }));
     if (ev.type === "permission_request" && ev.payload.ask) this.asked.set(ev.payload.requestId, { sessionId: id, card: ev.payload.ask });
     else if (ev.type === "permission_response") this.asked.delete(ev.payload.requestId);
     else if (ev.type === "background_task") this.noteBackground(id, ev.payload.toolUseId, ev.payload.status);

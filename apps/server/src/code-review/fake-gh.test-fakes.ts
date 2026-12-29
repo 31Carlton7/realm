@@ -23,6 +23,8 @@ export type GhFixture = {
   /** Requests a branch has only once `pr create` has opened them. */
   opens?: Record<string, string>;
   rateLimitReset?: number;
+  /** Workflow runs, in the REST shape `actions/runs` lists them. */
+  runs?: Record<string, unknown>[];
   refuseReview?: Record<string, unknown>;
   reviewId?: number;
 };

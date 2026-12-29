@@ -1,6 +1,7 @@
 import { PERMISSION_MODES, TEAMMATE_CLOCK_PROMPT, TEAMMATE_COLORS, TEAMMATE_SHAPES, teammateIconFromSeed, type AgentKind, type Teammate, type TeammateIcon as IconSpec, type TeammatePermissionMode } from "@realm/contracts";
 import { Icon, TEAMMATE_PALETTE, TEAMMATE_SHAPE_LABELS, TeammateIcon, teammateFill } from "@realm/ui";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { appDriver } from "../../app-drive-lease";
 import { FALLBACK_AGENT, useApp } from "../../state/store";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
@@ -96,6 +97,8 @@ export function TeammateSheet({ spaceId, id }: { spaceId: string; id?: string })
   const ready = f.name.trim() !== "" && (!clock.on || nextCheckIn !== null);
   const submit = () => {
     if (!ready || busy) return;
+    // Return in a field submits the form without the button, so the button's mark alone would not hold.
+    if (appDriver()) { setFailure(`Not ${editing ? "saved" : "created"}: only you can ${editing ? "save" : "create"} a teammate here.`); return; }
     setBusy(true); setFailure(null);
     const body = {
       name: f.name.trim(), brief: f.brief, icon: f.icon, agentKind: f.agentKind, model: f.model, effort: f.effort,
@@ -150,7 +153,8 @@ export function TeammateSheet({ spaceId, id }: { spaceId: string; id?: string })
             <FolderRow folder={f.folder} spaceFolder={space?.folderPath ?? ""} onFolder={(folder) => put({ folder })} />
             <div className="settings-row new-space-row">
               <span className="settings-row-name" id={`${ids}-mode`}>Permissions</span>
-              <fieldset className="seg tm-modes" aria-labelledby={`${ids}-mode`} disabled={!!spaceMode}>
+              {/* data-no-agent: how freely the teammate acts, which an agent driving the window must not raise. */}
+              <fieldset className="seg tm-modes" aria-labelledby={`${ids}-mode`} disabled={!!spaceMode} data-no-agent="teammate permission">
                 {MODES.map((m) => {
                   const mark = permissionMark(m);
                   return (
@@ -205,7 +209,9 @@ export function TeammateSheet({ spaceId, id }: { spaceId: string; id?: string })
           {failure
             ? <p className="new-space-summary" role="alert" data-tone="danger">{failure}</p>
             : <p className="new-space-summary">{editing ? "" : "Opens a chat with it."}</p>}
-          <button type="submit" className="btn primary" disabled={!ready || busy} aria-busy={busy || undefined}>
+          {/* data-no-agent: a new teammate starts in the person's default permission, which may be Full
+              access, and a teammate on a clock runs in it unattended. */}
+          <button type="submit" className="btn primary" disabled={!ready || busy} aria-busy={busy || undefined} data-no-agent="teammate">
             {busy ? <><Spinner size={16} /> {editing ? "Saving…" : "Creating…"}</> : editing ? "Save" : "Create"}
           </button>
         </div>

@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import {
-  AGENT_MODELS, MODEL_CATALOG_KEY, PERMISSION_MODES, canonicalModelKey, SELECTABLE_AGENT_KINDS, sessionEvent, steerNote, type DelegatedChild, type FileDiff, type Goal, type Item, type MethodName, type PlanLimits,
+  AGENT_MODELS, LOCAL_HOST, MODEL_CATALOG_KEY, PERMISSION_MODES, canonicalModelKey, SELECTABLE_AGENT_KINDS, sessionEvent, steerNote, type DelegatedChild, type FileDiff, type Goal, type Host, type Item, type MethodName, type PlanLimits,
   type QueuedPrompt, type Run, type Schedule, type Session, type StoredSessionEvent, type Teammate, type TeammateTaskSession,
   type TurnChanges, type UsageSessionRow,
 } from "@realm/contracts";
@@ -1240,7 +1240,7 @@ describe("session.info", () => {
   };
 
   it("says which Mac and checkout the session runs in, the folder under ~, and the branch only once git was asked", async () => {
-    expect((await info(rig([]).rpc)).runsOn).toEqual({ machine: "Test Mac", checkout: "worktree", folder: "~/Code/app-theme", branch: "theme-mode" });
+    expect((await info(rig([]).rpc)).runsOn).toEqual({ machine: "Test Mac", computer: { id: "local", name: "Test Mac", kind: "mac", driver: null, mark: "apple" }, checkout: "worktree", folder: "~/Code/app-theme", branch: "theme-mode" });
     expect((await info(rig([], [], null).rpc)).runsOn?.branch).toBeNull();
   });
 
@@ -1278,6 +1278,64 @@ describe("session.info", () => {
 
   it("refuses a session the Mac does not have", async () => {
     expect(await attempt(api(), rig([]).rpc, "session.info", { id: "nobody" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("the computer a session runs on", () => {
+  const hosts: Host[] = [
+    { id: LOCAL_HOST, kind: "mac", driver: null, name: "This Mac", machine: "Test Mac · M4", region: null, state: null, pauseKind: null, available: true, setup: null },
+    { id: "h-linux", kind: "existing", driver: { name: "A computer you have", logo: "linux" }, name: "build-box", machine: null, region: null, state: "running", pauseKind: "stop", available: true, setup: "ready" },
+    { id: "h-gcp", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "gcp-small", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: true, setup: "ready" },
+  ];
+  const sessions = [
+    session("on-mac", "s1", { environmentId: "e1", activityAt: 3 }),
+    session("on-linux", "s1", { host: "h-linux", hostProject: { id: "pr1", name: "app", path: "/home/me/app", environmentId: null }, activityAt: 2 }),
+    session("on-gcp", "s1", { host: "h-gcp", activityAt: 1 }),
+    session("on-gone", "s1", { host: "h-deleted", activityAt: 0 }),
+  ];
+  const lists: Lists = { sessions, items: sessions.map((s) => item(s.id, "s1", s.id)) };
+  const rpc = () => fakeRpc(lists, {
+    "hosts.list": (() => ({ hosts })) as never,
+    "environments.get": ((p: { id: string }) => ({ id: p.id, spaceId: "s1", path: join(homedir(), "Code", "app"), branch: "main", kind: "primary", portBlockStart: null, createdAt: 0, updatedAt: 0 })) as never,
+    "usage.summary": (() => ({ sessions: [] })) as never,
+  });
+  const rows = async () => {
+    const h = HomeSchema.parse(await api().handle(channel(rpc()), "home.get", {}));
+    return new Map(h.spaces.flatMap((sp) => sp.sessions).map((r) => [r.id, r.computer]));
+  };
+  const info = async (id: string) => {
+    const got = await attempt(api(), rpc(), "session.info", { id });
+    if (!got.ok) throw new Error(got.message);
+    return MobileCalls["session.info"].result.parse(got.result).runsOn;
+  };
+
+  it("names another computer on the row, by its name and driver's mark, and nothing on a Mac row", async () => {
+    const by = await rows();
+    // THE MUTANTS: every row marked, the Mac's name on a remote row, or a mark of the phone's own.
+    expect(by.get("on-mac")).toBeUndefined();
+    expect(by.get("on-linux")).toEqual({ id: "h-linux", name: "build-box", kind: "existing", driver: "A computer you have", mark: "linux" });
+    expect(by.get("on-gcp")).toEqual({ id: "h-gcp", name: "gcp-small", kind: "gcp", driver: "Google Cloud", mark: "googleCloud" });
+    expect(by.get("on-gone")).toEqual({ id: "h-deleted", name: "Another computer", kind: "unknown", driver: null, mark: "cloud" });
+  });
+
+  it("reads the computers only when a session runs on one", async () => {
+    const mac = fakeRpc({ sessions: [session("on-mac", "s1")], items: [item("on-mac", "s1", "Mac")] });
+    await api().handle(channel(mac), "home.get", {});
+    expect(mac.calls).not.toContain("hosts.list");
+  });
+
+  it("says a Mac session runs on the Mac, in its checkout under ~", async () => {
+    expect(await info("on-mac")).toEqual({
+      machine: "Test Mac", computer: { id: LOCAL_HOST, name: "Test Mac", kind: "mac", driver: null, mark: "apple" }, checkout: "primary", folder: "~/Code/app", branch: "main",
+    });
+  });
+
+  it("says a remote session runs on its computer, in its project's path there, never the Mac's folder", async () => {
+    // THE MUTANTS: the Mac's name, the Mac's checkout, or the Mac's branch for a session elsewhere.
+    expect(await info("on-linux")).toEqual({
+      machine: "build-box", computer: { id: "h-linux", name: "build-box", kind: "existing", driver: "A computer you have", mark: "linux" }, checkout: "primary", folder: "/home/me/app", branch: null,
+    });
+    expect(await info("on-gcp")).toMatchObject({ machine: "gcp-small", computer: { kind: "gcp", mark: "googleCloud" }, folder: "Realm's own folder", branch: null });
   });
 });
 

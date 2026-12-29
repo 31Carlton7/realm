@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLAUDE_LISTING_ENV, CLAUDE_MCP_OUTPUT_TOKENS, ClaudeAdapter, claudeAllowedTools, claudeModels, claudeAskTools, claudeMcpServers, claudeSdkPermissionMode, effortByModel, fastModeByModel, streamWindowId } from "./claude-adapter";
+import { CLAUDE_LISTING_ENV, CLAUDE_MCP_OUTPUT_TOKENS, ClaudeAdapter, claudeAllowedTools, claudeModels, claudeAskTools, claudeMcpServers, claudeSdkPermissionMode, effortByModel, fastModeByModel, OLD_CLI_HINT, streamWindowId } from "./claude-adapter";
 import { HIDDEN_ANSWER, type SessionEvent } from "@realm/contracts";
 import { GATEWAY_TOOL_TIMEOUT_MS, RestartRequiredError, type StartOptions } from "../types";
 import { AsyncQueue } from "../event-queue";
@@ -643,6 +643,32 @@ describe("ClaudeAdapter", () => {
     expect(errs[0]!.type === "error" && errs[0]!.payload.message).toContain("sdk exploded");
     expect(errs[0]!.type === "error" && errs[0]!.payload.message).toContain("warn: two");
     expect(logs).toEqual(["warn: one", "warn: two"]);
+    await h.dispose();
+  });
+  it("tells the person to update an old Claude Code, from the line it prints, since the SDK no longer can", async () => {
+    // Realm's spawn leaves the SDK no stderr to read, so its own hint for this line would never come.
+    // MUTANT: drop the hint and the person reads only "unknown option".
+    const a = new ClaudeAdapter({ query: fakeQuery({ throwAfter: 0, stderr: ["error: unknown option '--await-initialize'\n"] }) as never });
+    const h = a.start({ cwd: "/tmp", mcpServers: [] });
+    const c = collectUntil(h.events, () => false);
+    await h.send({ text: "hi", attachments: [] }); const got = await c;
+    const err = got.find((e) => e.type === "error");
+    expect(err?.type === "error" && err.payload.message).toContain(OLD_CLI_HINT);
+    await h.dispose();
+  });
+  it("keeps the CLI's cli_exit_cause line out of the error a person reads, and in the log", async () => {
+    // The SDK strips it from its own tail; this tail is the one people see now.
+    const a = new ClaudeAdapter({ query: fakeQuery({ throwAfter: 0, stderr: ["cli_exit_cause=signal\n", "warn: real\n"] }) as never });
+    const logs: string[] = [];
+    const h = a.start({ cwd: "/tmp", mcpServers: [], onLog: (l) => logs.push(l) });
+    const c = collectUntil(h.events, () => false);
+    await h.send({ text: "hi", attachments: [] }); const got = await c;
+    const err = got.find((e) => e.type === "error");
+    const message = err?.type === "error" ? err.payload.message : "";
+    expect(message).toContain("warn: real");
+    expect(message).not.toContain("cli_exit_cause");
+    expect(message).not.toContain(OLD_CLI_HINT);
+    expect(logs).toEqual(["cli_exit_cause=signal", "warn: real"]);
     await h.dispose();
   });
   it("normal turn with stderr noise emits no error events", async () => {
@@ -2309,13 +2335,9 @@ describe("the sandbox wrap", () => {
     return captureOptions[0]!;
   };
 
-  it("leaves the SDK's own spawn alone for a session with no sandbox", async () => {
-    // The un-opted-in path, which is what this release ships. The SDK's `spawnLocalProcess` does
-    // more than `spawn` — windowsHide, a stderr tail, an exit it holds until stderr closes — and a
-    // user who never asked for a sandbox must keep all of it.
-    //
-    // MUTANT: install the seam unconditionally and this key appears for everybody.
-    expect(await options({})).not.toHaveProperty("spawnClaudeCodeProcess");
+  it("starts the CLI through Realm's spawn for a session with no sandbox too, so shutdown can end it", async () => {
+    // MUTANT: install the seam only with a wrap, as before #1477, and an unsandboxed CLI outlives the server.
+    expect(typeof (await options({})).spawnClaudeCodeProcess).toBe("function");
   });
 
   it("hands the wrap the SDK's own argv and spawns what it answers with", async () => {

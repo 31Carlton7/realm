@@ -1,9 +1,10 @@
-import { CHILDREN_PAGE, type ChildrenCursor, type DelegatedChild, type DispatchKind, type Session, type SessionEvent } from "@realm/contracts";
+import { CHILDREN_PAGE, LOCAL_HOST, type ChildrenCursor, type DelegatedChild, type DispatchKind, type Session, type SessionEvent } from "@realm/contracts";
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import { NotFoundError } from "../store/rows";
 import type { SessionEventsStore, SessionsStore } from "../store/sessions";
 import type { AgentChildRecord } from "./agent-run";
+import type { HostedChildRecord } from "../hosts/hosted-children";
 
 /** The dispatch origins that make a session somebody's sub-agent — the renderer's `CHILD_ORIGINS`.
  *  A fork, an import or a durable run names a session it came from, but is nobody's delegate. */
@@ -16,6 +17,12 @@ const ACTIVITY: SessionEvent["type"][] = ["tool_call", "permission_request", "as
 /** A report longer than this is the child writing a document into its answer; the tab shows the
  *  opening of it, and the child's own transcript is one click away for the rest. */
 const REPORT_MAX = 2000;
+
+/** The child's last word, as long as the tab shows it. */
+function reportOf(report: SessionEvent | null): string | null {
+  const text = report?.type === "assistant_text" ? report.payload.text : null;
+  return text === null ? null : text.length > REPORT_MAX ? `${text.slice(0, REPORT_MAX - 1).trimEnd()}…` : text;
+}
 
 /**
  * A session's sub-agents, read back from the tables, and the tab that shows them.
@@ -34,6 +41,8 @@ export class DelegatedChildren {
     rpc: Pick<RpcServer, "broadcast">;
     agentRuns: { records(sessionIds: readonly string[]): Map<string, AgentChildRecord>; working(record: AgentChildRecord, sessionId: string): number | null };
     browserAgents: { goalsOf(sessionIds: readonly string[]): Map<string, string> };
+    /** On a Mac, what each sub-agent it mirrors from a computer is said to be there (`HostedChildren`). */
+    hostedChildren?: { records(sessionIds: readonly string[]): Map<string, HostedChildRecord> };
   }) {}
 
   /** A page of the sub-agents `parentId` started, newest first: `limit` of them (CHILDREN_PAGE when
@@ -67,14 +76,16 @@ export class DelegatedChildren {
       .map((s) => s.id));
     const records = this.d.agentRuns.records(ids);
     const goals = this.d.browserAgents.goalsOf(ids.filter((id) => !records.has(id)));
+    const hosted = this.d.hostedChildren?.records(sessions.filter((s) => s.host !== LOCAL_HOST).map((s) => s.id)) ?? new Map<string, HostedChildRecord>();
     const now = Date.now();
     const describe = (session: Session): DelegatedChild => {
+      const there = hosted.get(session.id);
+      if (there) return this.describeHosted(session, there, lines.get(session.id)!, plans.get(session.id));
       const record = records.get(session.id) ?? null;
       const live = record ? this.d.agentRuns.working(record, session.id) : null;
       const working = live !== null ? { ms: live, at: now } : record?.workedMs !== undefined ? { ms: record.workedMs, at: now } : null;
       const { report, activity } = lines.get(session.id)!;
       const progress = plans.get(session.id);
-      const text = report?.type === "assistant_text" ? report.payload.text : null;
       return {
         session,
         goal: record?.goal ?? goals.get(session.id) ?? null,
@@ -82,7 +93,7 @@ export class DelegatedChildren {
         startedAt: record?.startedAt ?? session.createdAt,
         settledAt: record?.settledAt ?? null,
         outcome: record?.outcome ?? null,
-        report: text === null ? null : text.length > REPORT_MAX ? `${text.slice(0, REPORT_MAX - 1).trimEnd()}…` : text,
+        report: reportOf(report),
         activity,
         ...(progress && { progress }),
         budgetMs: record?.budgetMs ?? null,
@@ -94,6 +105,17 @@ export class DelegatedChildren {
       const kids = nested.get(s.id) ?? [];
       return kids.length > 0 ? { ...describe(s), children: kids.map(describe) } : describe(s);
     });
+  }
+
+  /** A sub-agent that runs on a computer, from what that computer says of it; its transcript is the
+   *  one mirrored here. */
+  private describeHosted(session: Session, there: HostedChildRecord, lines: { report: SessionEvent | null; activity: SessionEvent | null }, progress: DelegatedChild["progress"]): DelegatedChild {
+    return {
+      ...there, session,
+      report: reportOf(lines.report),
+      activity: lines.activity,
+      ...(progress && { progress }),
+    };
   }
 
   /**

@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
-import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
+import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, SessionHeldSchema, ExistingCheckSchema, HostKeyCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -58,6 +58,7 @@ import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
+import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
 import { StorageCleanResultSchema, StorageKindSchema, StorageReportSchema } from "./storage";
 import { LectureSchema, PlynnImportResultSchema, PlynnMeetingSchema, StartLectureResultSchema } from "./school";
@@ -1769,6 +1770,9 @@ export const Methods = {
     pid: z.number(), bootId: z.string(), protocol: z.number(), startedAt: z.number(),
     state: z.enum(["running", "draining"]),
     working: z.number(), needsYou: z.number(), activeRuns: z.number(),
+    /** Terminals with a program running in the foreground: a dev server or a build, which stopping
+     *  the daemon ends as surely as it ends a turn. */
+    programs: z.number(),
     /** Live adapter handles. A different question from `working`, and NOT a measure of activity: a
      *  session whose turn ended keeps its handle until the adapter's own stream ends, so a daemon
      *  anybody has used holds some forever. Reported for diagnosis — what a drain waits on, and what
@@ -2345,8 +2349,9 @@ export const Methods = {
   /** Where a computer's own log file is (`~/Realm/logs/computers/<id>.log`). */
   "computers.log": { params: z.object({ id: IdSchema }), result: z.object({ path: z.string() }) },
   /** What Edit shows about a computer now: its provider asked afresh, its setup, labels and price, and
-   *  exactly what Remove would delete. Edit asks again every few seconds while it is open. */
-  "computers.state": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
+   *  exactly what Remove would delete. Edit asks again every few seconds while it is open. `ask: false`
+   *  asks the provider nothing and answers a null status, for Remove's confirm. */
+  "computers.state": { params: z.object({ id: IdSchema, ask: z.boolean().optional() }), result: ComputerStateSchema },
   /** Start and Stop, for a driver that can stop its computers. Each is only ever the person's click,
    *  and answers once the provider has done it. */
   "computers.start": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
@@ -2357,6 +2362,13 @@ export const Methods = {
   /** Removes a computer and deletes what `computers.state` says Remove deletes: a machine Realm made and
    *  its disk, and Realm's key and token for it. A computer the person has is left as it is. */
   "computers.remove": { params: z.object({ id: IdSchema }), result: z.object({}) },
+  /** For a computer Realm refuses because its host key changed: the key Realm trusted and the one it
+   *  offers now, read with ssh-keyscan, which logs in to nothing. Only Realm's own window may ask. */
+  "computers.hostKey.check": { params: z.object({ id: IdSchema }), result: HostKeyCheckSchema },
+  /** Pins `keys`, the ones the person was shown, in place of the computer's pinned keys and tries again.
+   *  Refused unless Realm refuses the computer for its key now, and when it offers other keys by then.
+   *  Only Realm's own window may call it. */
+  "computers.hostKey.trust": { params: z.object({ id: IdSchema, keys: z.array(z.string().min(1)).min(1) }), result: z.object({}) },
   /** Everything on each connected account labelled `made-by=realm` that no computer here holds, read
    *  from the providers that can list it. `problems` names an account that could not be asked. */
   "computers.made": { params: z.object({}), result: z.object({ made: z.array(MadeByRealmSchema), problems: z.array(z.string()) }) },
@@ -2384,6 +2396,24 @@ export const Methods = {
   "laya.stopRecording": { params: z.object({}), result: LayaStatusSchema },
   /** Every recording and every screen it kept, gone. */
   "laya.deleteRecordings": { params: z.object({}), result: LayaStatusSchema },
+  /**
+   * Running a notebook's cells (`apps/server/src/notebooks`). `notebooks.setup` looks for a way to
+   * start Jupyter for the notebook at `path` and starts nothing. `notebooks.installUv` runs Astral's
+   * uv installer and answers `setup` for `path` after. It takes only `confirm: true`, which only the
+   * person's confirmed click sends: Realm never installs uv on its own. `notebooks.kernel.start`
+   * starts the folder's Jupyter Server if it is not up and a kernel for the notebook, or answers the
+   * one already running it; it is refused with NO_JUPYTER when `setup` has no server.
+   * `notebooks.run` queues `code` as cell `cellId` and answers at once: what it prints arrives as
+   * `notebooks.output`, and where it stands as `notebooks.cell`.
+   */
+  "notebooks.setup": { params: z.object({ path: z.string().min(1) }), result: NotebookSetupSchema },
+  "notebooks.installUv": { params: z.object({ confirm: z.literal(true), path: z.string().min(1) }), result: NotebookSetupSchema },
+  "notebooks.kernel.start": { params: z.object({ spaceId: IdSchema, path: z.string().min(1) }), result: NotebookKernelSchema },
+  "notebooks.kernels": { params: z.object({}), result: z.object({ kernels: z.array(NotebookKernelSchema) }) },
+  "notebooks.run": { params: z.object({ kernelId: z.string().min(1), cellId: z.string().min(1).max(256), code: z.string() }), result: z.object({ ok: z.literal(true) }) },
+  "notebooks.interrupt": { params: z.object({ kernelId: z.string().min(1) }), result: z.object({ ok: z.literal(true) }) },
+  "notebooks.restart": { params: z.object({ kernelId: z.string().min(1) }), result: z.object({ ok: z.literal(true) }) },
+  "notebooks.stop": { params: z.object({ kernelId: z.string().min(1) }), result: z.object({ ok: z.literal(true) }) },
   /**
    * What Realm costs this Mac in memory right now, by part — each session's engine, each MCP server,
    * each terminal, Laya, the simulators Realm booted, the windows and their browser panes — beside the
@@ -2547,7 +2577,10 @@ export const Methods = {
    *  to `seq`, then this text, then the deltas that follow (each carries its `at`). */
   "sessions.streaming": { params: z.object({ id: IdSchema }), result: z.object({ seq: z.number().int(), message: StreamedMessageSchema.nullable() }) },
   "sessions.queued": { params: z.object({ id: IdSchema }), result: z.object({ queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional() }) },
-  "sessions.interrupt": { params: z.object({ id: IdSchema, deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** `subAgents` also stops every sub-agent running or waiting under it, down the line; `only`, those
+   *  alone. Answered from protocol 3: an older server reads it as a plain Stop. `subAgentsOlderThanMs`
+   *  leaves be a sub-agent started more recently than that. */
+  "sessions.interrupt": { params: z.object({ id: IdSchema, subAgents: z.enum(["too", "only"]).optional(), subAgentsOlderThanMs: z.number().int().nonnegative().optional(), deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The reader's verdict on one assistant message, appended to that session's own event log and
    *  going nowhere else — there is no endpoint behind this and no aggregate anywhere. `rating: null`
    *  retracts an earlier one. */
@@ -2644,6 +2677,17 @@ export const Methods = {
   /** Drop a move queued behind the turn, or stop one under way before it commits (it rolls back
    *  as a failure would). `cancelled` is false when there was nothing left to stop. */
   "sessions.cancelMove": { params: z.object({ id: IdSchema }), result: z.object({ cancelled: z.boolean() }) },
+  /** Of `ids`, the sessions whose agent can act without being sent anything: mid-turn, waiting on
+   *  someone, or running work it started in the background or a schedule of its own. Another
+   *  computer's Realm asks before it lets its link here go, since a turn one of these starts by itself
+   *  reaches only a connected client. */
+  "sessions.holding": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ ids: z.array(IdSchema) }) },
+  /** What a session on another computer holds for it, and whether that computer is stopped
+   *  (`sessions.held.changed` says when it changes). Nothing held for a session on this Mac. */
+  "sessions.held": { params: z.object({ id: IdSchema }), result: SessionHeldSchema.nullable() },
+  /** The sessions any of `ids` started here (sub-agents, reviews, browser agents), for another
+   *  computer's Realm that mirrors `ids` and shows them under each as its own. Answered from protocol 3. */
+  "sessions.children": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ sessions: z.array(SessionSchema) }) },
   /** A session's stored events, oldest first: the first `limit` after `afterSeq` — or, with `beforeSeq`,
    *  the newest `limit` before it, which is how a transcript opens on its end and pages back as the
    *  reader scrolls up. `types` keeps only those kinds. */
@@ -2688,7 +2732,18 @@ export const Methods = {
    *  change agents by hand, and it is coherent there for the same reason failover's handoff is: the
    *  provider conversation is not moved, it is carried across as written text. */
   "sessions.fork": { params: z.object({ checkpointId: IdSchema, agentKind: AgentKindSchema.optional() }), result: z.object({ session: SessionSchema, itemId: IdSchema, environment: EnvironmentSchema }) },
-  "sessions.delete":  { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** A fork of the session as its files stand now: a checkpoint taken this moment, then `sessions.fork`
+   *  from it. The fork records `forkedFrom`. With `prompt`, the fork starts on it; without, nothing
+   *  runs until someone writes to it. Refused where the checkout is not a git repository. */
+  "sessions.forkNow": { params: z.object({ id: IdSchema, title: z.string().trim().min(1).max(40).optional(), prompt: z.string().trim().min(1).max(8_000).optional(), agentKind: AgentKindSchema.optional() }), result: z.object({ session: SessionSchema, itemId: IdSchema, environment: EnvironmentSchema }) },
+  /** A side chat: a session in the SAME checkout as `id`, in Plan, carrying its conversation so far as
+   *  text. No checkpoint and no worktree. `dispatchedBy: { kind: "side_chat", sessionId: id }`. */
+  "sessions.sideChat": { params: z.object({ id: IdSchema }), result: z.object({ session: SessionSchema, itemId: IdSchema }) },
+  /** A fork's or side chat's result, queued into the session it came from as the fork's words. Code is
+   *  not merged. Refused for a session that is no fork (NOT_A_FORK) and when the source was deleted
+   *  (FORK_SESSION_GONE). Answers with the source's id. */
+  "sessions.mergeBack": { params: z.object({ id: IdSchema, summary: z.string().trim().min(1).max(8_000) }), result: z.object({ sessionId: IdSchema }) },
+  "sessions.delete": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
 } as const;
 
 export type MethodName = keyof typeof Methods;
@@ -2710,9 +2765,23 @@ export const Events = {
   /** Laya's status changed: an install step moved, the runtime came up or went down, a row was
    *  logged, the log was deleted. Carries the whole status, which is small. */
   "laya.changed": LayaStatusSchema,
+  /** A uv install started or ended (`notebooks.installUv`). */
+  "notebooks.setup.changed": NotebookSetupSchema,
+  /** A kernel's state moved, from Jupyter's own `status` messages, or it died or was stopped. */
+  "notebooks.status": z.object({ kernelId: z.string(), state: KernelStateSchema }),
+  /** One output of a running cell, as nbformat stores it. `displayId` is set for a display a later
+   *  output may update; `replace` true is that update, and replaces every output with the same id. */
+  "notebooks.output": z.object({ kernelId: z.string(), cellId: z.string(), output: NotebookOutputSchema, displayId: z.string().nullable(), replace: z.boolean() }),
+  /** The cell's code asked to clear its outputs; with `wait`, only once the next output arrives. */
+  "notebooks.clear": z.object({ kernelId: z.string(), cellId: z.string(), wait: z.boolean() }),
+  /** Where a cell's run stands, with its execution count once the kernel gave one. */
+  "notebooks.cell": z.object({ kernelId: z.string(), cellId: z.string(), state: CellRunStateSchema, count: z.number().int().nullable() }),
   /** A computer's setup moved: a step started, finished or failed, or the run ended. Carries the whole
    *  setup, which is small. Broadcast: setup carries on with the Add modal closed. */
   "computers.setup.changed": ComputerSetupSchema,
+  /** What a session on another computer holds changed: a send held or gone, the link up or down, or
+   *  its computer stopped or started. */
+  "sessions.held.changed": z.object({ sessionId: IdSchema, held: SessionHeldSchema }),
   "profiles.changed": z.object({}),
   "spaces.changed":   z.object({}),
   "items.changed":    z.object({ spaceId: IdSchema }),

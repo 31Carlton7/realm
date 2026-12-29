@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import { realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type RemovedThing, type SetupState } from "@realm/contracts";
+import { realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type HostKey, type HostKeyCheck, type RemovedThing, type SetupState } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { Frame, Status } from "./AddComputerSheet";
@@ -62,37 +62,45 @@ type Draft = { name: string; labels: string; options: Record<string, string>; id
  */
 export function EditComputerSheet() {
   const sheet = useApp((s) => s.sheet);
-  const hostId = sheet?.kind === "edit-computer" ? sheet.hostId : null;
-  return hostId ? <EditComputer hostId={hostId} /> : null;
+  const opened = sheet?.kind === "edit-computer" ? sheet : null;
+  return opened ? <EditComputer hostId={opened.hostId} remove={opened.remove ?? false} hostKey={opened.hostKey ?? false} /> : null;
 }
 
-function EditComputer({ hostId }: { hostId: string }) {
+/** `remove` opens straight on Remove's confirm, and `hostKey` on Check the new key, whose Cancel then
+ *  closes the window. */
+function EditComputer({ hostId, remove, hostKey }: { hostId: string; remove: boolean; hostKey: boolean }) {
   const readComputer = useApp((s) => s.readComputer);
   const closeSheet = useApp((s) => s.closeSheet);
   const run = useApp((s) => s.run);
   const [computer, setComputer] = useState<ComputerState | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [removing, setRemoving] = useState(false);
+  const [removing, setRemoving] = useState(remove);
+  const [checkingKey, setCheckingKey] = useState(hostKey);
 
   useEffect(() => {
     let live = true;
-    const read = () => readComputer(hostId).then(
+    // Remove's confirm needs only what Realm keeps, so it opens even where the provider does not answer.
+    const read = () => readComputer(hostId, !remove).then(
       (c) => { if (!live) return; setComputer(c); setProblem(null); setDraft((d) => d ?? draftOf(c)); },
       (e: unknown) => { if (live) setProblem(e instanceof Error ? e.message : String(e)); },
     );
     void read();
     const t = setInterval(() => void read(), EDIT_POLL_MS);
     return () => { live = false; clearInterval(t); };
-  }, [hostId, readComputer]);
+  }, [hostId, remove, readComputer]);
 
   if (computer === null || draft === null) {
     return <Frame title="Edit computer" body={problem
       ? <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={problem} />
       : <Status tone="neu" glyph={<Spinner size={16} />} title="Asking for its state…" />} />;
   }
-  if (removing) return <RemoveConfirm computer={computer} onCancel={() => setRemoving(false)} />;
-  return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onClose={closeSheet} run={run} />;
+  if (removing) return <RemoveConfirm computer={computer} onCancel={remove ? closeSheet : () => setRemoving(false)} />;
+  if (checkingKey) {
+    const back = hostKey ? closeSheet : () => setCheckingKey(false);
+    return <HostKeyStep computer={computer} onCancel={back} onTrusted={() => { setComputer({ ...computer, identityChanged: false }); back(); }} />;
+  }
+  return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onCheckKey={() => setCheckingKey(true)} onClose={closeSheet} run={run} />;
 }
 
 const idleOf = (c: ComputerState) => (typeof c.options.idleStopMinutes === "number" ? c.options.idleStopMinutes : null);
@@ -101,9 +109,9 @@ function draftOf(c: ComputerState): Draft {
   return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(Object.entries(c.options).map(([k, v]) => [k, String(v)])), idle: idleOf(c) };
 }
 
-function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onClose, run }: {
+function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onCheckKey, onClose, run }: {
   computer: ComputerState; problem: string | null; draft: Draft; setDraft: (d: Draft) => void;
-  onComputer: (c: ComputerState) => void; onRemove: () => void; onClose: () => void; run: (fn: () => Promise<unknown>) => void;
+  onComputer: (c: ComputerState) => void; onRemove: () => void; onCheckKey: () => void; onClose: () => void; run: (fn: () => Promise<unknown>) => void;
 }) {
   const powerComputer = useApp((s) => s.powerComputer);
   const editComputer = useApp((s) => s.editComputer);
@@ -127,7 +135,9 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
   });
   const labels = labelled ? parseLabels(draft.labels) : computer.labels;
   const changed = changeable.filter((o) => draft.options[o.key] !== String(computer.options[o.key]));
-  const restarts = changed.some((o) => o.mutable === "restart");
+  // A computer Realm stops and starts itself takes a new size while stopped, and stays stopped.
+  const restarts = changed.some((o) => o.mutable === "restart") && !(driver.capabilities.stop && status === "stopped");
+  const resized = changed.some((o) => o.key === "size") ? computer.price?.perHourBySize?.[draft.options.size ?? ""] ?? null : null;
   const renamed = driver.capabilities.rename && draft.name.trim() !== name && draft.name.trim() !== "";
   const relabelled = typeof labels !== "string" && labelsText(labels) !== labelsText(computer.labels);
   const dirty = renamed || relabelled || changed.length > 0 || idleChanged;
@@ -176,6 +186,9 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       <p className="cc-lede">{driver.name}{computer.account ? ` · ${computer.account}` : ""}</p>
       {facts}
       {problem && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={problem} />}
+      {computer.identityChanged && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`Realm won't connect to ${name}: its host key changed`}
+        line="The key it offers is not the one Realm trusted, so Realm logs in to nothing there until you check it."
+        act={<button type="button" className="btn sm" onClick={onCheckKey}>Check the new key</button>} />}
       <UpdateRow computer={computer} />
       <div className={labelled ? "cc-two" : undefined}>
         <label className="cc-fld"><span className="cc-lb">Name</span>
@@ -206,7 +219,8 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       {idleOption && <IdleStopRow option={idleOption} minutes={draft.idle} changed={idleChanged} onChange={(idle) => setDraft({ ...draft, idle })}
         disabled={computer.setup !== "ready" ? `Update Realm on ${name} first to change when it stops itself.`
           : status === "running" ? undefined : `Start ${name} to change when it stops itself.`} />}
-      {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`} line="A running turn stops, and files on its disk stay." />}
+      {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`}
+        line={driver.capabilities.stop ? "Realm stops it, changes it and starts it again, and not while a turn runs there. Files on its disk stay." : "A running turn stops, and files on its disk stay."} />}
       {fixed.length > 0 && (
         <div className="cc-rorow">
           {fixed.map((f) => <span key={f.label}>{f.label} <b>{f.value}</b></span>)}
@@ -225,6 +239,7 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       </div>
     </>} foot={<>
       <span className="cc-price">{computer.price === null ? "Yours, so Realm adds no cost."
+        : resized !== null ? <><b>About {usd(resized)} an hour</b> while on.</>
         : status === "stopped" ? <>Stopped, only its disk bills: <b>about {usd(computer.price.perMonthStopped)} a month</b>.</>
         : restarts ? "" : <><b>About {usd(computer.price.perHour)} an hour</b> while on.</>}</span>
       <button type="button" className="btn lg ghost" onClick={onClose}>Cancel</button>
@@ -256,22 +271,109 @@ function UpdateRow({ computer }: { computer: ComputerState }) {
     const failed = setup?.steps.find((s) => s.state === "failed");
     row = <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="The update was rolled back"
       line={`${failed?.error ? `${failed.error} ` : ""}${computer.name} is back on the version it had.`}
-      act={<button type="button" className="btn sm" onClick={() => run(() => updateComputer(computer.id, failed?.step))}>Try again</button>} />;
+      act={<button type="button" className="btn sm" onClick={() => run(() => updateComputer(computer.id))}>Try again</button>} />;
   } else if (state === "setting-up" && setup?.steps.some((s) => s.step === "idle")) {
     row = <Status tone="neu" glyph={<Spinner size={16} />} title={`Updating Realm on ${computer.name}`} line="It waits until no turn is running there." act={log} />;
   }
   return row;
 }
 
-/** Remove, in the window's place: exactly what goes, and what stays. */
+/** Each key type with its trusted and offered fingerprints, side by side. */
+function pairs(check: HostKeyCheck): { type: string; trusted: string | null; offered: string | null }[] {
+  const types = [...new Set([...check.offered, ...check.trusted].map((k) => k.type))];
+  const of = (keys: HostKey[], type: string) => keys.find((k) => k.type === type)?.fingerprint ?? null;
+  return types.map((type) => ({ type, trusted: of(check.trusted, type), offered: of(check.offered, type) }));
+}
+
+/**
+ * Check the new key, in the window's place: the key Realm trusted and the one the computer offers now,
+ * whole, and what a changed key can mean. Trusting is its own button, never the default and never
+ * pressed by Return, and pins exactly the keys shown here; Cancel changes nothing.
+ */
+function HostKeyStep({ computer, onCancel, onTrusted }: { computer: ComputerState; onCancel: () => void; onTrusted: () => void }) {
+  const checkHostKey = useApp((s) => s.checkHostKey);
+  const trustHostKey = useApp((s) => s.trustHostKey);
+  const [check, setCheck] = useState<HostKeyCheck | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [trusting, setTrusting] = useState(false);
+  const read = () => {
+    setCheck(null);
+    setFailure(null);
+    checkHostKey(computer.id).then(setCheck, (e: unknown) => setFailure(e instanceof Error ? e.message : String(e)));
+  };
+  useEffect(read, [computer.id, checkHostKey]);
+  const trust = () => {
+    if (!check) return;
+    setTrusting(true);
+    setFailure(null);
+    trustHostKey(computer.id, check.offered.map((k) => k.line)).then(onTrusted, (e: unknown) => {
+      setFailure(e instanceof Error ? e.message : String(e));
+      setTrusting(false);
+    });
+  };
+  const provider = computer.driver.name;
+  return (
+    <Frame title="Check the new key" mark={<HostMark logo={computer.driver.logo} size={22} />} onCancel={onCancel} body={<>
+      <p className="cc-body-line">{computer.name} offers a host key that is not the one Realm trusted. It may have been rebuilt or reinstalled, or something else may be answering at its address.</p>
+      {check?.provider === "mismatch" && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`${provider} shows a different key for this machine`}
+        line="Something other than your machine may be answering at its address. Don't trust this key." />}
+      {check?.provider === "match" && <Status tone="ok" glyph={<Icon name="checkCircle" size={18} />} title={`${provider} shows the same key for this machine`}
+        line="The new key is the one your provider shows. It is still yours to trust." />}
+      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={failure}
+        act={check === null ? <button type="button" className="btn sm" onClick={read}>Check again</button> : undefined} />}
+      {check === null && failure === null && <Status tone="neu" glyph={<Spinner size={16} />} title={`Reading the key ${computer.name} offers…`} line="Realm only asks for its key, and logs in to nothing." />}
+      {check && (
+        <div className="cc-keys">
+          {pairs(check).map((p) => (
+            <div key={p.type}>
+              <span className="cc-k">{p.type}</span>
+              <span className="cc-keyrow"><span className="cc-k">Trusted</span><code>{p.trusted ?? "None"}</code></span>
+              <span className="cc-keyrow"><span className="cc-k">Offered now</span><code>{p.offered ?? "None"}</code></span>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="cc-quiet cc-advice">Trust it only if you know why it changed. Ask whoever runs {computer.name}, or compare it with the key the computer shows itself.</p>
+    </>} foot={<>
+      <span className="cc-price" />
+      <button type="button" className="btn lg ghost" onClick={onCancel}>Cancel</button>
+      <button type="button" className="btn lg" data-no-agent="host-key" disabled={check === null || trusting} onClick={trust}>
+        {trusting && <Spinner size={14} />}Trust this key
+      </button>
+    </>} />
+  );
+}
+
+/** What a Remove that stopped short leaves: the machine may still bill, and its provider's page says.
+ *  `said` is a message that already says so, as the server's does, so only the link follows it. */
+export function StillBilling({ name, provider, consoleUrl, said = false }: { name: string; provider: string; consoleUrl: string | null; said?: boolean }) {
+  return <>{!said && `${name} may still be billing.`}{consoleUrl && <>{!said && " "}<a href={consoleUrl} target="_blank" rel="noreferrer">See it on {provider}</a></>}</>;
+}
+
+/** Remove, in the window's place: exactly what goes, and what stays. A refusal stays in the window. */
 export function RemoveConfirm({ computer, onCancel }: { computer: ComputerState; onCancel: () => void }) {
   const removeComputer = useApp((s) => s.removeComputer);
-  const run = useApp((s) => s.run);
+  const toast = useApp((s) => s.toast);
+  const consoleUrl = useApp((s) => s.cloud?.hosts.find((c) => c.id === computer.id)?.removeUnfinished?.consoleUrl ?? null);
   const [removing, setRemoving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const region = typeof computer.options.region === "string" ? computer.options.region : null;
+  const remove = () => {
+    setRemoving(true);
+    setFailure(null);
+    removeComputer(computer.id).catch((e: unknown) => {
+      const why = e instanceof Error ? e.message : String(e);
+      if (open.current) setFailure(why);
+      else toast({ tone: "error", text: `Remove didn't finish: ${why}` });
+    }).finally(() => { if (open.current) setRemoving(false); });
+  };
   return (
     <Frame title={`Remove ${computer.name}?`} width={440} onCancel={onCancel} body={<>
       <p className="cc-lede">{computer.driver.name}{computer.account ? ` · ${computer.account}` : ""}{region ? ` · ${region}` : ""}</p>
+      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="Remove didn't finish"
+        line={<>{failure}{computer.price !== null && <> <StillBilling name={computer.name} provider={computer.driver.name} consoleUrl={consoleUrl} said={/may still be billing/.test(failure)} /></>}</>} />}
       {computer.removes.length > 0 ? <>
         <p className="cc-body-line">This deletes:</p>
         <div className="cc-gone">
@@ -284,8 +386,7 @@ export function RemoveConfirm({ computer, onCancel }: { computer: ComputerState;
     </>} foot={<>
       <span className="cc-price" />
       <button type="button" className="btn lg ghost" onClick={onCancel}>Cancel</button>
-      <button type="button" className="btn lg danger" disabled={removing}
-        onClick={() => { setRemoving(true); run(() => removeComputer(computer.id).finally(() => setRemoving(false))); }}>
+      <button type="button" className="btn lg danger" disabled={removing} onClick={remove}>
         {removing && <Spinner size={14} />}Remove {computer.name}
       </button>
     </>} />

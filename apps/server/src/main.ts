@@ -14,6 +14,7 @@ import { PhysicalDevices } from "./simulators/physical";
 import { phoneVideo } from "./simulators/phone-video";
 import { simctl } from "./simulators/simctl";
 import { layaAutoInstallOn, realLayaRuntime } from "./laya/runtime";
+import { realNotebookMachine } from "./notebooks/machine";
 import { realMachineProbe } from "./resources/machine";
 import { APP_TOKEN_STDIN_ENV, DAEMON_PROTOCOL } from "@realm/contracts";
 import { relayBase } from "@realm/remote";
@@ -25,6 +26,9 @@ import { homeKeyFile } from "./remote/home-key";
 import { clearCaptureLeftovers } from "./remote/screens";
 import { machineAccounts } from "./accounts/probe";
 import { keychainSecrets } from "./computers/secrets";
+import { agentChildren } from "@realm/adapters";
+import { daemonLog, exitOnSignals, onFatal } from "./daemon/shutdown";
+import { AgentLedger, agentLedgerFile, realPs } from "./daemon/agent-ledger";
 
 const envPort = Number(process.env.REALM_PORT);
 const port = Number.isFinite(envPort) && envPort >= 0 ? envPort : 0;
@@ -79,6 +83,12 @@ try {
   // without swiftc, a launch that is not the app's — the picture is the runner's screenshots.
   const phoneScreen = process.env.REALM_PHONESCREEN_BIN && existsSync(process.env.REALM_PHONESCREEN_BIN) ? process.env.REALM_PHONESCREEN_BIN : null;
 
+  // Every agent this server starts gets a line in the home's ledger until it exits, so the next launch
+  // can say which ones a killed server left running (`check` below). Only here: a test's or script's
+  // server must not run ps. Windows has no ps, so it keeps no ledger.
+  const ledger = process.platform === "win32" ? null : new AgentLedger({ file: agentLedgerFile(home), serverPid: process.pid, ps: realPs(), log: daemonLog });
+  if (ledger) agentChildren.watch(ledger); else daemonLog("leftover check: skipped, no ps on Windows");
+
   // A REALM_RELAY that is not a relay leaves the build's own in place; said here, so that is no mystery.
   if (process.env.REALM_RELAY && !relayBase(process.env.REALM_RELAY)) {
     process.stderr.write(`[realm-server] REALM_RELAY ${JSON.stringify(process.env.REALM_RELAY)} is not a ws:// or wss:// relay; dialling ${defaultRelay(process.env)}\n`);
@@ -129,6 +139,8 @@ try {
     // installs itself once there is a moment for it, where `layaAutoInstallOn` allows.
     laya: realLayaRuntime({ home }),
     layaAutoInstall: layaAutoInstallOn(process.env),
+    // Running notebook cells. Only here, for Laya's reason: no app a test builds starts Python.
+    notebooks: realNotebookMachine(),
     // The resource report reads this machine — `ps`, `footprint`, `sysctl` — only here, for the probe's
     // reason: every other `createApp` is a test or a script, and must not measure the Mac it runs on.
     resources: { probe: realMachineProbe() },
@@ -186,30 +198,19 @@ try {
   // is a secret with one place to go wrong.
   process.stdout.write(JSON.stringify({ type: "ready", port: app.port, home }) + "\n");
 
-  // A headless crash is silent: nobody is watching stderr, and the next thing the user notices is an
-  // app that will not start. One timestamped line into the log is the difference between that and a
-  // question somebody can answer.
-  const fatal = (kind: string) => (e: unknown) => {
-    process.stderr.write(`[realm-server] ${new Date().toISOString()} ${kind}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
-    if (kind !== "uncaughtException") return;
-    // Tidy up on the way out. Not load-bearing — a launcher finding a state file whose pid is gone
-    // decides to spawn, and a lock whose pid is gone is broken and retaken — but leaving them behind
-    // means the next launch's log says "stale" about a crash it could have said nothing about.
-    try { clearState(home, { pid: process.pid }); releaseLock(home, { pid: process.pid }); } catch { /* nothing left to do */ }
-    process.exit(1);
-  };
-  process.on("unhandledRejection", fatal("unhandledRejection"));
-  process.on("uncaughtException", fatal("uncaughtException"));
+  // Log only: what a server that was killed left running, and nothing is signalled. Not awaited.
+  void ledger?.check();
 
-  const shutdown = async () => {
-    // Clear before closing: between these two a launcher must not read a file pointing at a socket
+  const release = () => { clearState(home, { pid: process.pid }); releaseLock(home, { pid: process.pid }); };
+  process.on("unhandledRejection", onFatal("unhandledRejection", { release }));
+  process.on("uncaughtException", onFatal("uncaughtException", { release }));
+
+  exitOnSignals({
+    // Cleared before closing: between these two a launcher must not read a file pointing at a socket
     // that is already refusing connections.
-    clearState(home, { pid: process.pid });
-    releaseLock(home, { pid: process.pid });
-    await app.close();
-    process.exit(0);
-  };
-  process.on("SIGINT", shutdown); process.on("SIGTERM", shutdown);
+    release,
+    close: () => app.close(),
+  });
   // SIGHUP's default action is termination, and a daemon started from a terminal gets one when that
   // terminal closes. `detached: true` already puts us in our own session, out of the way of the
   // controlling terminal — this is the belt to that's brace, and it costs one line.

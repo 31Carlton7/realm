@@ -96,9 +96,6 @@ export type BrowserHostBridge = {
    *  withdrawal, or the menu's Manage passwords…. Optional: a build without it offers nothing. */
   onPassword?(cb: (m: PasswordPaneEvent) => void): () => void;
   answerPasswordOffer?(id: string, offerId: string, answer: PasswordSaveAnswer): Promise<boolean>;
-  /** Plan 26 W7a: a menu the OS draws at a window-relative point — the one surface that can open over
-   *  the page. Resolves the chosen row's id, or null when it was dismissed. */
-  popupMenu(items: NativeMenuItem[], at: { x: number; y: number }): Promise<string | null>;
   /** Plan 26 W7b: what the ⋯ menu is built from, read as it opens. */
   menuState(id: string): Promise<BrowserMenuState>;
   goToIndex(id: string, index: number): Promise<void>;
@@ -165,9 +162,6 @@ export function getBrowserBridges(): BrowserBridges {
   return (bridges ??= {
     host: {
       ...window.realm.browser,
-      // The menu bridge is the window's, not the browser's — every pane kind may pop one — but the
-      // browser pane is its first caller, and faking it with the rest keeps its tests in one place.
-      popupMenu: (items, at) => window.realm.popupMenu?.(items, at) ?? Promise.resolve(null),
       reveal: (path) => window.realm.files?.reveal(path) ?? Promise.resolve(false),
     },
     server: {

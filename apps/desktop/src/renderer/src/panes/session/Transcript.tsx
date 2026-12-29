@@ -53,7 +53,7 @@ import { landPrompt, landingInset, reserveLandingRoom } from "./transcript-landi
 import { prefersReducedMotion } from "../../reduced-motion";
 import { TerminalHead, TerminalLines } from "./TerminalTranscript";
 import { useLeavingRequests } from "./leaving-requests";
-import { skipRowsWhileWidthMoves } from "./width-skip";
+import { skipRowsWhileWidthMoves, type WidthSkip } from "./width-skip";
 import { isPermissionCard } from "./PendingRequest";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
@@ -956,6 +956,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      `visible` comes back. */
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  /* A long chat shown again skips its far rows first (width-skip.ts), so the reads below lay out only the
+     rows near the reader. Before them, as layout effects run in order. */
+  const widthSkip = useRef<WidthSkip | null>(null);
+  useLayoutEffect(() => { if (visible) widthSkip.current?.shown(); }, [visible]);
   useLayoutEffect(() => {
     if (!visible) { cancelLanding(); return; }
     const el = ref.current;
@@ -1059,7 +1063,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ro.observe(scroller);
     return () => ro.disconnect();
   }, []);
-  useLayoutEffect(() => skipRowsWhileWidthMoves(ref.current!, colRef.current!, wrap.current, () => atBottom.current), []);
+  useLayoutEffect(() => {
+    widthSkip.current = skipRowsWhileWidthMoves(ref.current!, colRef.current!, wrap.current, () => atBottom.current);
+    return widthSkip.current;
+  }, []);
 
   /* The transcript dissolves at BOTH edges instead of being clipped at either: the column's alpha
      runs out over the last band and the edge blur softens it on the way, under the pane bar and
@@ -1089,7 +1096,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     return null;
   }, [transcript.blocks]);
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
-    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy, space } : undefined), [checkout, cwd, touched, busy, space]);
+    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy } : undefined), [checkout, cwd, touched, busy]);
 
   /* The pane hands a new `onQuote` on every render; read through a ref so a finished message's memo
      holds, and changes only when quoting itself comes or goes. */

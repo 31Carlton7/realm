@@ -45,7 +45,7 @@ export default page({
     h2("Keyboard shortcuts"),
     figure(
       { crop: "keys-list" },
-      "Settings ▸ Keys. A search field over every command, then the Panes group: Split right ⌘\\, Split down ⌘⇧\\, Close tab or split ⌘W, Focus pane full-screen ⌘⇧F, the four Focus the pane commands on ⌘⌥ and an arrow, Back in this pane ⌘[, Forward in this pane ⌘], Rename the focused pane (not bound), New tab in the side pane ⌘⇧B and New tab in full view ⌘⌥B.",
+      "Settings ▸ Keys, under Shortcuts. A Search 55 commands… field, then the Panes group: Split right ⌘\\, Split down ⌘⇧\\, Close tab or split ⌘W, Focus pane full-screen ⌘⇧F, the four Focus the pane commands on ⌘⌥ and an arrow, Back in this pane ⌘[, Forward in this pane ⌘], Rename the focused pane (not bound), New tab in the side pane ⌘⇧B and New tab in full view ⌘⌥B.",
       "Settings ▸ Keys, with the Panes group.",
     ),
     p(

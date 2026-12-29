@@ -47,7 +47,7 @@ export function FailoverPanel() {
   // Appended at the end rather than inserted in the list's own order: the chain is an ORDER, and the
   // order someone adds in is the order they meant.
   const addItems: MenuItem[] = rest.map((k) => ({
-    label: AGENT_META[k].label,
+    label: AGENT_META[k].label, noAgent: "failover engine",
     icon: <Icon name={AGENT_META[k].icon} size={16} colored />,
     detail: notReady(k) ? "Not ready on this Mac" : undefined,
     onSelect: () => save({ ...policy, chain: [...policy.chain, k] }),

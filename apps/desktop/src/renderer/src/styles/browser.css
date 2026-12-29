@@ -32,7 +32,7 @@
 .browser-ticker { flex: none; display: flex; align-items: center; gap: 6px; margin-left: 8px; max-width: 40%; min-width: 0; }
 .browser-ticker-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
 .browser-ticker-text[data-failed] { color: var(--red); }
-.browser-ticker-time { flex: none; font-size: var(--t-micro); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.browser-ticker-time { flex: none; font-size: var(--t-micro); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 /* Plan 23 W4's blocked-download bar. A ROW between the chrome and the view host, never a floating
    toast: the native view composites over anything inside its rectangle, so a toast there would be
    invisible (W2's no-overlay invariant). Its height comes out of the view's, which the pane's
@@ -87,7 +87,7 @@
 .new-tab-section { width: min(360px, 100%); display: flex; flex-direction: column; }
 /* The blank incognito tab is the empty state alone, centred in the pane. */
 .new-tab-incognito { position: absolute; inset: 0; display: flex; padding: var(--sp-4); }
-.new-tab-label { margin: 0; padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.new-tab-label { margin: 0; padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-2); }
 .new-tab-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .new-tab-row { width: 100%; display: flex; align-items: center; gap: 10px; height: var(--h-md); padding: 0 10px;
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left;
@@ -209,7 +209,7 @@
 .browser-devtools-split::before { content: ""; position: absolute; inset: calc(50% - var(--hairline-w) / 2) 0 auto; height: var(--hairline-w); background: transparent;
   transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .browser-stage[data-devtools="right"] .browser-devtools-split::before { inset: 0 auto 0 calc(50% - var(--hairline-w) / 2); width: var(--hairline-w); height: auto; }
-.browser-devtools-split:hover::before { background: var(--line-strong); transition: none; }
+.browser-devtools-split:hover::before { background: var(--line-strong); }
 .dm-insp { width: 264px; flex: none; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
 .dm-head { padding: 14px 16px 12px; }
 .dm-name { display: flex; align-items: center; gap: 8px; font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }

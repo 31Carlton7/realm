@@ -196,7 +196,7 @@
 .cr-check-required { flex: none; font-size: var(--t-meta); }
 .cr-check-time { flex: none; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .cr-check-log { flex: none; opacity: 0; }
-.cr-check:is(:hover, :focus-within) .cr-check-log { opacity: 1; transition-duration: var(--dur-instant); }
+.cr-check:is(:hover, :focus-within) .cr-check-log { opacity: 1; }
 /* Narrow, the facts come first and the description runs under them, one column. */
 @container cr-main (max-width: 900px) {
   .cr-summary { flex-direction: column-reverse; justify-content: flex-end; gap: 16px; }
@@ -377,7 +377,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .sched-cron { width: 168px; font-family: var(--font-mono); font-size: var(--t-small); }
 .sched-date { font: inherit; font-size: var(--t-small); }
 .sched-cron:focus, .sched-date:focus { box-shadow: var(--ring-focus); }
-.sched-modal-when { margin: -4px 4px 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.sched-modal-when { margin: -4px 4px 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .sched-modal-when[data-invalid] { color: var(--orange); }
 .sched-modal-advanced { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin: 0 0 -4px 10px; padding: 2px 4px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink-3); }

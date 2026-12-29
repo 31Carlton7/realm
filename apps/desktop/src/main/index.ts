@@ -21,10 +21,11 @@ import { closeDaemonLog, daemonLogPath, launcherLog, openDaemonLog } from "./dae
 import { DaemonSupervisor, type DaemonUiState } from "./daemon-supervisor";
 import { SessionTray, traySessions, type TraySession } from "./session-tray";
 import { trayIconPath } from "./tray-icon";
-import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitOnSignals } from "./quit-policy";
+import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitOnSignals, updateOnQuit, type DaemonCounts } from "./quit-policy";
+import { clearResidentRelaunch, markResidentRelaunch, takeResidentRelaunch } from "./resident-relaunch";
 import { askAppModal, askInSheet } from "./message-box";
 import { showLaunchWait } from "./launch-wait";
-import { BROWSER_KEEP_HIDDEN_DEFAULT, RESOURCES_ADAPTIVE_DEFAULT, RESOURCES_ADAPTIVE_KEY, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, DOUBLE_TAP_MODIFIER_DEFAULT, isDoubleTapModifier, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
+import { BROWSER_KEEP_HIDDEN_DEFAULT, RESOURCES_ADAPTIVE_DEFAULT, RESOURCES_ADAPTIVE_KEY, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, DOUBLE_TAP_MODIFIER_DEFAULT, isDoubleTapModifier, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, type LinksOpenIn } from "@realm/contracts";
 import type { BridgeClient } from "./browser-agent-bridge";
 import { loginShellPath, mergePath } from "./login-shell-path";
 import { refreshedPath, startupLoginPath } from "./login-path-cache";
@@ -86,7 +87,7 @@ import { installedEditors, openInEditor } from "./editors";
 import { InstalledApps, applicationDirs } from "./installed-apps";
 import { registerKeyWindowQuery, wireKeyWindow } from "./key-window";
 import { registerFullScreenQuery, wireFullScreen } from "./full-screen";
-import { popupNativeMenu, registerNativeMenus } from "./native-menu";
+import { popupNativeMenu } from "./native-menu";
 import { PasswordAutofill } from "./password-autofill";
 import { SecurityCodes, SecurityCodesSetting, codeSourcesFor } from "./security-codes";
 import { AgentSignins } from "./agent-signins";
@@ -315,7 +316,7 @@ const sessionTray = new SessionTray({
 /** The counts the tray shows, asked of the daemon. Null when the bridge is down, which the callers
  *  read as "we do not know" rather than as zero — claiming nothing is running is the one wrong answer
  *  here, because it is the answer that makes a quit look safe. */
-async function daemonCounts(): Promise<{ working: number; needsYou: number } | null> {
+async function daemonCounts(): Promise<DaemonCounts | null> {
   try {
     // Bounded: a server that has stopped answering can leave the bridge's socket open, and unbounded,
     // the tray's Quit Realm & stop agents waited on it forever — the one quit that frees Realm.app.
@@ -323,9 +324,9 @@ async function daemonCounts(): Promise<{ working: number; needsYou: number } | n
       bridgeClient?.call("daemon.info", {}),
       new Promise((_, reject) => setTimeout(() => reject(new Error("daemon.info timed out")), 3_000)),
     ]);
-    const r = info as { working?: unknown; needsYou?: unknown } | undefined;
-    if (typeof r?.working !== "number" || typeof r.needsYou !== "number") return null;
-    return { working: r.working, needsYou: r.needsYou };
+    const r = info as { working?: unknown; needsYou?: unknown; activeRuns?: unknown; programs?: unknown } | undefined;
+    if (typeof r?.working !== "number" || typeof r.needsYou !== "number" || typeof r.activeRuns !== "number") return null;
+    return { working: r.working, needsYou: r.needsYou, activeRuns: r.activeRuns, ...(typeof r.programs === "number" ? { programs: r.programs } : {}) };
   } catch { return null; }
 }
 
@@ -1344,7 +1345,6 @@ const HISTORY_MENU_MAX = 12;
  */
 registerKeyWindowQuery();
 registerFullScreenQuery();
-registerNativeMenus();
 /* Every chord the person's keybindings claim belongs to the page, in every webContents — the
    window's renderer, where the keybinding layer's `when` clauses decide, and a browser pane's page,
    which keeps ⌘B for its own bold. Decided per keystroke, so copy, paste, undo, quit and the rest
@@ -2303,6 +2303,8 @@ updater = new RealmUpdater({
   beforeInstall: () => stopServerForUpdate(),
   onInstallFailed: (message, { reopen }) => {
     console.error(`[update] the install did not go through: ${message}`);
+    // A launch after a failed install shows a window, so the failure can be read.
+    clearResidentRelaunch(app.getPath("userData"));
     if (reopen) { reopenAfterFailedInstall(message); return; }
     // A sheet, or nothing when no window is on screen: Settings → General says the same.
     void askInSheet(BrowserWindow.getFocusedWindow() ?? windows.primary(), { type: "warning", message: "Realm couldn't install the update", detail: message, buttons: ["OK"] });
@@ -2318,11 +2320,14 @@ updater = new RealmUpdater({
       : "";
     // A sheet on the window the person is in, or no question at all: the rail's restart button and
     // Settings → General carry the same choice, and a download finishes whether or not anyone is there.
+    const later = updater.autoInstall
+      ? "or keep working: it installs the next time you quit Realm with nothing working"
+      : "or keep working and install it later from Settings → General";
     void askInSheet(BrowserWindow.getFocusedWindow(), {
       type: "info",
       title: "Realm update ready",
       message: `Realm v${version} is ready to install.`,
-      detail: `Restart now to finish the update, or keep working and install it later from Settings → General.${interrupts}${lastTry}`,
+      detail: `Restart now to finish the update, ${later}.${interrupts}${lastTry}`,
       buttons: ["Restart and update", "Later"],
       defaultId: 0,
       cancelId: 1,
@@ -2331,6 +2336,31 @@ updater = new RealmUpdater({
   // Pushed, not polled: a download's progress has to reach the rail's button while the window sits
   // at the front, which is exactly when nothing else would make the renderer ask.
   onChange: (status) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("updates:changed", status); },
+});
+
+/** Settings ▸ General ▸ Updates' "Install updates automatically", read when main (re)connects for
+ *  the reason the sleep preference is. */
+async function readUpdatesPreference() {
+  try {
+    const stored = await bridgeClient?.call("settings.get", { key: UPDATES_AUTO_INSTALL_KEY });
+    if (stored) updater.setAutoInstall(autoInstallUpdates((stored as { value?: unknown }).value));
+  } catch { /* the bridge dropped mid-ask; the next connect asks again */ }
+}
+
+/**
+ * ⌘Q went to the menu bar with an update in Squirrel's hands: with nothing working, Realm installs it
+ * as Restart and update does, and the Realm Squirrel relaunches starts in the menu bar
+ * (`resident-relaunch.ts`), so ⌘Q ends where it always did. Anything working, or a window back by the
+ * time the server answers, and Realm stays where ⌘Q put it.
+ */
+const quitIfUpdateWaits = updateOnQuit({
+  installsOnQuit: () => updater.installsOnQuit(),
+  counts: daemonCounts,
+  windowShown: () => BrowserWindow.getAllWindows().some((w) => w.isVisible()),
+  install: async () => {
+    markResidentRelaunch(app.getPath("userData"), Date.now());
+    await updater.install();
+  },
 });
 
 /** What a launch after a failed install was told about it (`reopenAfterFailedInstall`). */
@@ -2400,6 +2430,7 @@ ipcMain.handle("updates:status", () => updater.status());
 ipcMain.handle("updates:check", () => updater.check());
 ipcMain.handle("updates:download", () => updater.download());
 ipcMain.handle("updates:install", () => { void updater.install(); });
+ipcMain.handle("updates:auto-install", (_e, on: unknown) => { updater.setAutoInstall(on === true); });
 
 /** The windows a click on a resident's toast is bringing back, for its row to wait on. */
 let reopening: Promise<void> | null = null;
@@ -3006,6 +3037,8 @@ function quitWhenTold() {
 
 app.whenReady().then(async () => {
   quitWhenTold();
+  const startResident = takeResidentRelaunch(app.getPath("userData"), Date.now());
+  if (startResident && process.platform === "darwin") app.dock?.hide();
   try {
     // Nothing Realm draws asks for the camera, and nothing it shows may: the camera grant is the
     // phone's picture's (capture-guard.ts says why), and the browser partition refuses the same. The
@@ -3052,7 +3085,8 @@ app.whenReady().then(async () => {
     // Sweep once at launch; saveTempAttachment sweeps again on every paste, so a session that never
     // restarts the app is bounded too.
     void sweepTempFilesAtLaunch(info.home).catch(() => {});
-    await restoreWindows(info);
+    if (startResident) goResident();
+    else await restoreWindows(info);
     launchedWindows = true;
     closeLaunchWait?.();
     // Disabled builds return their existing state without loading electron-updater. Signed packaged
@@ -3092,7 +3126,7 @@ app.whenReady().then(async () => {
     agentBridge = startBrowserAgentBridge({
       endpoint: () => serverEndpoint() ?? info,
       hasWindow: () => windows.size > 0,
-      onConnected: (client) => { bridgeClient = client; daemonSupervisor?.onConnected(); void refreshTray(); void readSleepPreference().then(refreshSleepGuard); void readMeetingsPreference(); void readKeysPreferences(); void readPairedPhones(); void readQuickChatPanelSettings(); presence.reset(); void profileDirectory.refresh(); },
+      onConnected: (client) => { bridgeClient = client; daemonSupervisor?.onConnected(); void refreshTray(); void readSleepPreference().then(refreshSleepGuard); void readMeetingsPreference(); void readUpdatesPreference(); void readKeysPreferences(); void readPairedPhones(); void readQuickChatPanelSettings(); presence.reset(); void profileDirectory.refresh(); },
       // Both on the same event: the bridge redials every two seconds, which is exactly the cadence a
       // supervisor watching for a dead pid wants, so it needs no clock of its own.
       onDisconnected: () => { bridgeClient = null; sleepGuard.setWorking(0); sleepGuard.setWaiting(0); daemonSupervisor?.onDisconnected(); daemonSupervisor?.tick(); },
@@ -3484,7 +3518,7 @@ let detachOnQuit = false;
 /** The tray's *Quit Realm & stop agents* — the one path that stops the daemon, and the only place in
  *  the app where quitting and stopping the work are the same act. */
 async function quitAndStopAll() {
-  const working = (await daemonCounts()) ?? { working: 0, needsYou: 0 };
+  const working = (await daemonCounts()) ?? { working: 0, needsYou: 0, activeRuns: 0 };
   const decision = decideQuit({ trigger: "quit-all", working: working.working });
   if (decision.kind === "confirm") {
     const copy = confirmQuitCopy(decision.working);
@@ -3521,6 +3555,7 @@ app.on("before-quit", (e) => {
     e.preventDefault();
     for (const w of BrowserWindow.getAllWindows()) w.close();
     goResident();
+    void quitIfUpdateWaits();
     return;
   }
   // Windows has no SIGTERM to give the server: a signal there is TerminateProcess, and its shutdown —

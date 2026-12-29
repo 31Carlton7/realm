@@ -34,7 +34,7 @@ button.cc-row:hover:not(:disabled) { background: var(--fill-2); }
 button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); }
 .cc-row[data-on] { background: var(--accent-tint); }
 :is(button.cc-row:hover:not(:disabled), .cc-row[data-on])::before,
-:is(button.cc-row:hover:not(:disabled), .cc-row[data-on]) + .cc-row::before { display: none; }
+:is(button.cc-row:hover:not(:disabled), .cc-row[data-on]) + .cc-row::before { opacity: 0; }
 .cc-row:disabled { opacity: .55; }
 .cc-mk { display: grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--ink); }
 .cc-glyph { display: grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--ink-2); }
@@ -42,6 +42,9 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
 .cc-nm { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-neu { font-weight: var(--t-weight-regular); color: var(--ink-3); }
 .cc-ln { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* A row that cannot add yet says what to do instead, often a command to run, so its line wraps
+   rather than cutting the command off. */
+.cc-blocked .cc-ln { white-space: normal; text-wrap: pretty; }
 .cc-end { display: flex; align-items: center; gap: var(--sp-2); flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
 
 /* A status row: a glyph in its state's ink, the sentence in body ink, one action. */
@@ -133,6 +136,17 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
 .cc-gone > div { display: flex; align-items: center; gap: 10px; min-height: 36px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
 .cc-gone > div + div { border-top: var(--hairline-w) solid var(--line); }
 .cc-gone .cc-k { margin-left: auto; font-size: var(--t-small); }
+/* Check the new key: each key type with the fingerprint Realm trusted and the one offered now, whole
+   and selectable, laid out as Remove's list is. */
+.cc-keys { display: flex; flex-direction: column; padding: var(--sp-1) 14px; background: var(--fill-1);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.cc-keys > div { display: flex; flex-direction: column; gap: var(--sp-1); padding: 10px 0; }
+.cc-keys > div + div { border-top: var(--hairline-w) solid var(--line); }
+.cc-keyrow { display: grid; grid-template-columns: 76px 1fr; align-items: baseline; gap: var(--sp-2); }
+.cc-keyrow code { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink); overflow-wrap: anywhere; user-select: text; cursor: text; }
+.cc-keyrow code { letter-spacing: normal; }
+/* What to weigh before trusting: read, not skimmed, and on the list's own edge. */
+.cc-quiet.cc-advice { padding: 0; color: var(--ink); }
 /* Tabular figures space out the hyphens in names like build-box and e2-standard-4. */
 .cc-status .cc-tx .cc-ln { font-variant-numeric: normal; }
 /* Step 4's agents: a state in words, signed in with a green dot before it. */

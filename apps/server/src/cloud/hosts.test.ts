@@ -1,11 +1,13 @@
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { BlaxelSandboxOptionsSchema, DEFAULT_CLOUD_HOST_SPECS, type CloudHostSpec } from "@realm/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { cloudDrivers } from "../computers/drivers";
 import { FakeCloudProvider } from "./fake";
+import { GcpProvider, type Gcloud } from "./gcp";
 import { CloudHostService } from "./hosts";
 import { CloudProviders, type CloudProvider, type CreateAccess } from "./provider";
 
@@ -150,16 +152,36 @@ describe("CloudHostService", () => {
     expect(hosts.list()).toEqual([]);
   });
 
+  it("keeps a Google Cloud machine's row as it was when gcloud is signed out, and says what to run", async () => {
+    const asked: string[] = [];
+    const signedOut: Gcloud = async (args) => {
+      asked.push(args.join(" "));
+      if (args[0] === "auth") return [];
+      throw new CtlError("CLOUD_PROVIDER_FAILED", "You do not currently have an active account selected.");
+    };
+    const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
+    const hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp: new GcpProvider(signedOut, () => "realm-hosts") })), () => 7);
+    store.insert({ id: "h1", spaceId: null, name: "build-box", spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account: null, accountId: null });
+    store.setCreated("h1", "realm-hosts/us-central1-a/build-box", null, null);
+    store.setState("h1", "failed", 1);
+    await expect(hosts.remove("h1")).rejects.toMatchObject({
+      code: "CLOUD_SIGNED_OUT",
+      message: "Realm could not delete build-box, so it stays here and may still be billing. Not signed in to Google Cloud. Run gcloud auth login. Then remove it again.",
+    });
+    expect(hosts.list()).toMatchObject([{ id: "h1", lastState: "failed", removeUnfinished: null }]);
+    expect(asked.some((a) => a.includes("delete"))).toBe(false);
+  });
+
   it("says a row is being removed, not unfinished, while its Remove is still running", async () => {
     const gcp = new FakeCloudProvider("gcp");
     const { hosts } = setup(gcp);
     const made = await hosts.add("gcp", null);
-    let finish = () => {};
+    let finish = null as (() => void) | null;
     gcp.destroy = (ref) => new Promise((resolve) => { finish = () => { gcp.machines.delete(ref); resolve(); }; });
     const removing = hosts.remove(made.id);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(finish).not.toBeNull());
     expect(hosts.list()).toMatchObject([{ lastState: "destroying", removeUnfinished: null }]);
-    finish();
+    finish!();
     await removing;
   });
 
@@ -257,10 +279,12 @@ describe("CloudHostService", () => {
     const blaxel = new FakeCloudProvider("blaxel");
     const { hosts } = setup(undefined, blaxel);
     const made = await hosts.add("blaxel", null, SANDBOX);
-    const next: CloudHostSpec = { ...made.spec, size: "16384", blaxel: { ...made.spec.blaxel!, labels: { team: "web" }, maxAge: "7d" } };
+    const envs = [{ name: "TOKEN", value: "s3cret", secret: true }];
+    const next: CloudHostSpec = { ...made.spec, size: "16384", blaxel: { ...made.spec.blaxel!, labels: { team: "web" }, maxAge: "7d", envs } };
     const changed = await hosts.update(made.id, next);
     expect(blaxel.calls.at(-1)).toBe(`update ${made.providerRef}`);
-    expect(changed.spec).toMatchObject({ size: "16384", blaxel: { labels: { team: "web" }, maxAge: "7d", envs: [{ name: "TOKEN", secret: true }] } });
+    expect(changed.spec).toMatchObject({ size: "16384", blaxel: { labels: { team: "web" }, maxAge: "7d" } });
+    expect(changed.spec.blaxel!.envs).toEqual([{ name: "TOKEN", secret: true }]);
   });
 
   it("refuses to change what a sandbox only takes at create, and asks Blaxel nothing", async () => {
@@ -270,6 +294,7 @@ describe("CloudHostService", () => {
     const o = made.spec.blaxel!;
     const changes: [CloudHostSpec, string][] = [
       [{ ...made.spec, region: "eu-lon-1" }, "region"],
+      [{ ...made.spec, region: "ap-tyo-1" }, "region"],
       [{ ...made.spec, diskGb: 80 }, "volume"],
       [{ ...made.spec, blaxel: { ...o, image: "blaxel/node:latest" } }, "image"],
       [{ ...made.spec, blaxel: { ...o, ports: [] } }, "ports"],
@@ -293,8 +318,99 @@ describe("CloudHostService", () => {
     expect(asked).toEqual([made.providerRef]);
   });
 
-  it("refuses to change a VM after it is made", async () => {
-    const { hosts } = setup();
+  it("changes a VM's machine type and keeps the rest of what it was made with", async () => {
+    const { gcp, hosts } = setup();
+    const made = await hosts.add("gcp", null);
+    const changed = await hosts.update(made.id, { ...made.spec, size: "e2-small", idleStopMinutes: 15 });
+    expect(gcp.calls.at(-1)).toBe(`update ${made.providerRef}`);
+    expect(changed.spec).toEqual({ ...made.spec, size: "e2-small" });
+    expect(gcp.machines.get(made.providerRef!)!.spec.size).toBe("e2-small");
+  });
+
+  describe("after a machine type change fails part way", () => {
+    const REF = "projects/realm-hosts/zones/us-central1-a/instances/realm-h1";
+    const fail = (verb: string) => new CtlError("CLOUD_PROVIDER_FAILED", `ERROR: (gcloud.compute.instances.${verb}) Could not fetch resource`);
+
+    /** A running e2-standard-4 VM behind gcloud: `set-machine-type` changes what `describe` answers,
+     *  `stop` and `start` its status, and a verb in `fails` throws instead. After `describeFailsAfter`
+     *  answers, `describe` throws too. */
+    function vmOn(fails: string[], describeFailsAfter = Infinity) {
+      const vm = { name: "realm-h1", status: "RUNNING", machineType: "zones/us-central1-a/machineTypes/e2-standard-4" };
+      let described = 0;
+      const verbs: string[] = [];
+      const run: Gcloud = async (args) => {
+        const verb = args[2]!;
+        verbs.push(verb);
+        if (fails.includes(verb)) throw fail(verb);
+        if (verb === "describe") {
+          if (++described > describeFailsAfter) throw fail(verb);
+          return { ...vm };
+        }
+        if (verb === "stop") vm.status = "TERMINATED";
+        if (verb === "start") vm.status = "RUNNING";
+        if (verb === "set-machine-type") vm.machineType = `zones/us-central1-a/machineTypes/${args.at(-1)!.replace("--machine-type=", "")}`;
+        return null;
+      };
+      const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
+      const hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp: new GcpProvider(run, () => "realm-hosts") })), () => 7);
+      store.insert({ id: "h1", spaceId: null, name: "realm-h1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account: null, accountId: null });
+      store.setCreated("h1", REF, null, null);
+      store.setState("h1", "running", 1);
+      return { hosts, verbs, change: (size = "e2-standard-8") => hosts.update("h1", { ...DEFAULT_CLOUD_HOST_SPECS.gcp, size }) };
+    }
+
+    it("refuses a type the driver does not offer without asking Google anything", async () => {
+      const { hosts, verbs, change } = vmOn([]);
+      await expect(change("n2-standard-2")).rejects.toMatchObject({ code: "CLOUD_SPEC_FIXED", message: expect.stringContaining("not n2-standard-2") });
+      expect(verbs).toEqual([]);
+      expect(hosts.get("h1")).toMatchObject({ spec: { size: "e2-standard-4" }, lastState: "running" });
+    });
+
+    it("keeps the new type Google reports when the start after it fails, and passes the start's error on", async () => {
+      const { hosts, change } = vmOn(["start"]);
+      await expect(change()).rejects.toThrow("gcloud.compute.instances.start");
+      expect(hosts.get("h1")).toMatchObject({ spec: { size: "e2-standard-8" }, lastState: "paused" });
+    });
+
+    it("keeps the old type Google reports when it refuses the new one", async () => {
+      const { hosts, change } = vmOn(["set-machine-type"]);
+      await expect(change()).rejects.toThrow("gcloud.compute.instances.set-machine-type");
+      expect(hosts.get("h1")).toMatchObject({ spec: { size: "e2-standard-4" }, lastState: "running" });
+    });
+
+    it("keeps the type Google reports when the stop fails", async () => {
+      const { hosts, change } = vmOn(["stop"]);
+      await expect(change()).rejects.toThrow("gcloud.compute.instances.stop");
+      expect(hosts.get("h1")).toMatchObject({ spec: { size: "e2-standard-4" }, lastState: "running" });
+    });
+
+    it("leaves the row as it was when Google cannot be asked afterwards, and passes the first error on", async () => {
+      const { hosts, change } = vmOn(["start"], 1);
+      const before = hosts.get("h1")!;
+      await expect(change()).rejects.toThrow("gcloud.compute.instances.start");
+      expect(hosts.get("h1")).toMatchObject({ spec: before.spec, lastState: "running" });
+    });
+  });
+
+  it("refuses to change a VM's region, disk or spot, and asks the provider nothing", async () => {
+    const { gcp, hosts } = setup();
+    const made = await hosts.add("gcp", null);
+    const changes: [CloudHostSpec, string][] = [
+      [{ ...made.spec, size: "e2-small", region: "europe-west1" }, "region"],
+      [{ ...made.spec, diskGb: 200 }, "disk"],
+      [{ ...made.spec, spot: true }, "spot"],
+    ];
+    for (const [next, what] of changes) {
+      await expect(hosts.update(made.id, next)).rejects.toThrow(new RegExp(`machine's ${what} can only be chosen when it is made`));
+    }
+    await expect(hosts.update(made.id, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel })).rejects.toThrow(/blaxel shape cannot change a gcp machine/);
+    expect(gcp.calls.filter((c) => c.startsWith("update"))).toEqual([]);
+  });
+
+  it("refuses to change a machine whose provider cannot change it", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    Object.assign(gcp, { update: undefined });
+    const { hosts } = setup(gcp);
     const made = await hosts.add("gcp", null);
     await expect(hosts.update(made.id, { ...made.spec, size: "e2-standard-8" })).rejects.toThrow(/gcp machine cannot be changed/);
   });

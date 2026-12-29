@@ -29,7 +29,8 @@ function mountOn(clicked: string, files: Record<string, string>, reads?: (path: 
   return api;
 }
 
-const homeShown = () => screen.queryByRole("navigation", { name: "Folder" });
+/** The home's own crumb: an open file's head has one too. */
+const homeShown = () => document.querySelector(".docs-home .lib-crumb");
 
 describe("opening a session's file in the documents pane", () => {
   it("shows a .md in the space at once, not after the other tabs are read", async () => {
@@ -71,6 +72,6 @@ describe("opening a session's file in the documents pane", () => {
 
   it("shows the home when the clicked file cannot be read", async () => {
     mountOn("notes/gone.md", {}, (path) => (path === "notes/gone.md" ? Promise.reject(new Error("ENOENT")) : null));
-    expect(await screen.findByRole("navigation", { name: "Folder" })).toBeTruthy();
+    await waitFor(() => expect(homeShown()).not.toBeNull());
   });
 });

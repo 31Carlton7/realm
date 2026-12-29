@@ -1,19 +1,13 @@
-import { BrowserWindow, ipcMain, Menu, nativeImage, type NativeImage } from "electron";
+import { nativeImage, type NativeImage } from "electron";
 
 /**
- * Menus the renderer describes and the OS draws.
+ * Menus main opens over a browser pane's page and the OS draws: password autofill and security codes
+ * (password-autofill.ts). The app's own menus are drawn in the window (`Menu.tsx`).
  *
- * Two needs met by one mechanism. Nothing drawn in the DOM can open over a browser pane — its page is
- * a native view that composites over the window (W2.3's no-overlay rule) — so the browser's ⋯ menu
- * (Plan 26 W7a) is the OS's. And a Mac app's menus are the system's, not a page's: the app's `Menu`
- * component hands every menu it would have drawn to this, rows, checkmarks, shortcut hints and icons
- * included (the Mac idiom), and keeps its drawn menu only where there is no bridge (jsdom).
+ * A row with an `id` answers that id when it is chosen; a row without one is a line of information,
+ * drawn, never chosen.
  *
- * One contract for both: a row with an `id` answers that id when it is chosen; a row without one is a
- * line of information — drawn, never chosen ("Nothing downloaded in this pane"). The renderer's own
- * menus give each row its index as its id.
- *
- * Everything here comes from a renderer, so it is checked rather than trusted: labels clipped, a
+ * The rows are built from what a page offered, so they are checked rather than trusted: labels clipped, a
  * bounded number of rows and levels, accelerators only in a shape Electron accepts (shown, never
  * registered — the binding already lives elsewhere), icons only as PNG data URLs.
  */
@@ -146,27 +140,4 @@ export function popupNativeMenu(
     if (!point || template.length === 0) { settle(null); return; }
     popup(template, point, () => { setTimeout(() => settle(null), MENU_CLOSE_GRACE_MS); });
   });
-}
-
-/**
- * The two channels: `menu:popup` (rows and a point in CSS pixels → the id chosen, or null) and
- * `menu:close` (take down the menu that is up — its owner went away first). The point is scaled by
- * the page's zoom, because popup wants window coordinates and ⌘± changes how many of them a CSS pixel
- * is.
- */
-export function registerNativeMenus(): void {
-  let open: { menu: Menu; win: BrowserWindow | undefined } | null = null;
-  ipcMain.handle("menu:popup", (e, items: unknown, at: unknown): Promise<string | null> => {
-    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
-    const zoom = e.sender.getZoomFactor();
-    return popupNativeMenu(items, at, (template, point, onClose) => {
-      const menu = Menu.buildFromTemplate(template);
-      open = { menu, win };
-      menu.popup({
-        window: win, x: Math.round(point.x * zoom), y: Math.round(point.y * zoom),
-        callback: () => { if (open?.menu === menu) open = null; onClose(); },
-      });
-    });
-  });
-  ipcMain.handle("menu:close", () => { if (open) open.menu.closePopup(open.win); });
 }

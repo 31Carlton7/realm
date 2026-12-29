@@ -368,7 +368,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
             </div>
           </div>
         </div>
-        {filterOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={filterButton} label="Browse by kind" onClose={() => setFilterOpen(false)}
+        {filterOpen && <Menu className="library-search-menu" align="right" anchorRef={filterButton} label="Browse by kind" onClose={() => setFilterOpen(false)}
           items={[
             { kind: "header", label: "Browse by kind" },
             { label: "All kinds", checked: filter.by === "recents", onSelect: () => choose({ by: "recents" }) },
@@ -378,7 +378,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
               onSelect: () => choose({ by: "kind", kind }),
             })),
           ]} />}
-        {sortOpen && <Menu inApp className="library-search-menu" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)}
+        {sortOpen && <Menu className="library-search-menu" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)}
           items={[{ kind: "header", label: "Sort by" }, ...LIBRARY_SORTS.map((order) => ({ label: SORT_LABELS[order], checked: sort === order, onSelect: () => sortBy(order) }))]} />}
         {offer.length > 0 && (
           /* A decision, so it stays until it is answered, where the drop was — never a toast, which

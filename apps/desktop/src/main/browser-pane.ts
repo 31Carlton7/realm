@@ -80,6 +80,7 @@ const fetchFaviconIn = (partition: string): FaviconFetch => async (url) => {
 
 /** Each page's `UserActivation`, for the agent's CDP binding to send its input through (`asAgent`). */
 const activations = new WeakMap<WebContents, UserActivation>();
+export const activationOf = (wc: WebContents): UserActivation | undefined => activations.get(wc);
 /** How each page was reached (`ArrivalChain`): what lets a saved sign-in follow its site's redirect to
  *  a sign-in provider, and nothing else. */
 const arrivals = new WeakMap<WebContents, ArrivalChain>();
@@ -190,6 +191,12 @@ export function electronViewFactory(
     const activation = new UserActivation();
     activations.set(wc, activation);
     wc.on("input-event", (_e, input) => activation.note(input.type, Date.now()));
+    // A press in the page is a press outside whatever Realm has open over the window, which the
+    // window's own page never hears: it is told, so its menus close as they do for a press anywhere else.
+    // Not an agent's: one working in the page would keep putting away the menu the person has open.
+    wc.on("input-event", (_e, input) => {
+      if (input.type === "mouseDown" && activation.personPressed(Date.now()) && !win.isDestroyed()) win.webContents.send("browser:page-pressed");
+    });
     /* The link bubble (`LinkStatus`): the link under the pointer or the keyboard, and where the pointer
        is, so the bubble keeps out of its way. A page the pointer leaves names no link. */
     if (links) {
@@ -818,7 +825,7 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
       if (!wc || wc.isDestroyed()) return null;
       try { if (!wc.debugger.isAttached()) wc.debugger.attach("1.3"); } catch { return null; }
       return {
-        send: sendAsAgent(activations.get(wc), (method, params) => wc.debugger.sendCommand(method, params) as Promise<unknown>),
+        send: sendAsAgent(activationOf(wc), (method, params) => wc.debugger.sendCommand(method, params) as Promise<unknown>),
         onEvent: (cb) => { wc.debugger.on("message", (_e, method, params) => cb(method, params)); },
       };
     },

@@ -127,6 +127,12 @@ export class DelegationEngine {
     }));
   }
 
+  /** Whether a person started this session's run themselves, which its parent's Stop leaves running. */
+  startedByPerson(childSessionId: string): boolean {
+    for (const runs of this.runs.values()) if (runs.some((r) => r.byPerson && r.childSessionId === childSessionId)) return true;
+    return false;
+  }
+
   /** Every run of this parent the registry still holds, settled ones included — `agent_status`'s
    *  read, and what `agent_wait` resolves a handle against. */
   runsOf(parentSessionId: string): ActiveRun[] {
@@ -143,6 +149,11 @@ export class DelegationEngine {
       for (const r of list) if (r.done === null && r.place === undefined && r.interruptOnCancel && r.pausedSince == null) n += 1;
     }
     return n;
+  }
+
+  /** How many sub-agents are at work across Realm: the runs holding a slot, less those being set up. */
+  atWork(): number {
+    return this.occupied() - this.reserved;
   }
 
   /** Take a slot for a run about to be set up, or null when it has to wait its turn (`queue`). The
@@ -292,6 +303,13 @@ export class DelegationEngine {
     this.runs.set(parentSessionId, [...this.list(parentSessionId), run]);
     this.announce(parentSessionId, run.childSessionId);
     return run;
+  }
+
+  /** A settled child was given more work (`agent_send`): its old run, collected or not, makes way for a
+   *  fresh detached one, which the caller `watch`es like any other. */
+  revive(parentSessionId: string, childSessionId: string): ActiveRun {
+    this.runs.set(parentSessionId, this.list(parentSessionId).filter((r) => !(r.childSessionId === childSessionId && r.done !== null)));
+    return this.begin(parentSessionId, childSessionId, { detached: true });
   }
 
   private build(parentSessionId: string, targetSessionId: string, opts: { interruptOnCancel?: boolean; detached?: boolean; byPerson?: boolean }): ActiveRun {

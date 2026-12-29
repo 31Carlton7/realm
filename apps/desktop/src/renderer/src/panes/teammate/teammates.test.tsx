@@ -10,9 +10,14 @@ import { reduceAll } from "../session/transcript-model";
 import { mentionOptions, mentionRows, refFor } from "../session/mention-sources";
 import { ComputerPane } from "./ComputerPane";
 import { TeammateSheet } from "./TeammateSheet";
-import { commandKind, dayLabel, groupTeammates, plainTitle, sessionTree, teammateMark, todayLine } from "./teammate-model";
+import { commandKind, dayLabel, groupTeammates, moveToGroup, plainTitle, sessionTree, teammateMark, todayLine } from "./teammate-model";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+/** Which session, if any, the window's input is from (`app-drive-lease.ts`); the person's unless a test says. */
+const drive = vi.hoisted(() => ({ by: undefined as string | undefined }));
+vi.mock("../../app-drive-lease", async (load) => ({ ...(await load<typeof import("../../app-drive-lease")>()), appDriver: () => drive.by }));
+afterEach(() => { drive.by = undefined; });
 
 const ID = (n: number) => `01ARZ3NDEKTSV4RRFFQ69G5T${String(n).padStart(2, "0")}`;
 const task = (id: string, extra: Partial<TeammateTaskSession> = {}): TeammateTaskSession =>
@@ -39,8 +44,27 @@ describe("teammate-model", () => {
 
   it("puts the ungrouped first and each group where its first teammate stands", () => {
     const g = groupTeammates([teammate("lead", "s1", { lead: true }), teammate("r", "s1", { group: "Strat" }), teammate("cto", "s1"), teammate("d", "s1", { group: "Strat" })]);
-    expect(g.top.map((t) => t.id)).toEqual(["lead", "cto"]);
+    expect(g.lead?.id).toBe("lead");
+    expect(g.top.map((t) => t.id)).toEqual(["cto"]);
     expect(g.groups).toEqual([["Strat", [expect.objectContaining({ id: "r" }), expect.objectContaining({ id: "d" })]]]);
+  });
+
+  it("keeps a Lead that has a group on top, out of its group", () => {
+    // THE MUTANT: no Lead branch, and the Lead is listed inside Engineering.
+    const g = groupTeammates([teammate("speed", "s1", { lead: true, group: "Engineering" }), teammate("oncall", "s1", { group: "Engineering" }), teammate("scout", "s1")]);
+    expect(g.lead?.id).toBe("speed");
+    expect(g.top.map((t) => t.id)).toEqual(["scout"]);
+    expect(g.groups).toEqual([["Engineering", [expect.objectContaining({ id: "oncall" })]]]);
+  });
+
+  it("moves a teammate last into its new group, keeping everyone else's place and group", () => {
+    // THE MUTANT: the moved teammate appended at the end of the whole list.
+    const all = [teammate("lead", "s1", { lead: true }), teammate("a", "s1", { group: "Engineering" }), teammate("b", "s1", { group: "Design" }), teammate("c", "s1")];
+    expect(moveToGroup(all, "c", "Engineering")).toEqual([
+      { id: "lead", group: null }, { id: "a", group: "Engineering" }, { id: "c", group: "Engineering" }, { id: "b", group: "Design" }]);
+    expect(moveToGroup(all, "a", null)).toEqual([
+      { id: "lead", group: null }, { id: "b", group: "Design" }, { id: "c", group: null }, { id: "a", group: null }]);
+    expect(moveToGroup(all, "lead", "Marketing").slice(-1)[0]).toEqual({ id: "lead", group: "Marketing" });
   });
 
   it("takes only a teammate's own handle off a title", () => {
@@ -618,5 +642,36 @@ describe("the New teammate sheet", () => {
     fireEvent.click(screen.getByRole("switch", { name: /Make this the Lead/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("teammateUpdate:cto:") && c.includes('"lead":true'))).toBe(true));
+  });
+
+  it("keeps the permission and Create from agents, and leaves the rest of the sheet to them", async () => {
+    // THE MUTANTS: the permission choices unmarked, so an agent picks Full access; Create unmarked, so
+    // an agent makes a teammate in the person's default, which may be Full access.
+    await mountSheet();
+    const modes = screen.getAllByRole("radio").filter((r) => r.getAttribute("name")?.endsWith("-mode"));
+    expect(modes).toHaveLength(3);
+    for (const mode of modes) expect(mode.closest("[data-no-agent]")).toHaveAttribute("data-no-agent", "teammate permission");
+    expect(screen.getByRole("button", { name: "Create" })).toHaveAttribute("data-no-agent", "teammate");
+    for (const open of [screen.getByLabelText("Name"), screen.getByLabelText("What it does"), screen.getByRole("radio", { name: "Cloud" })]) {
+      expect(open.closest("[data-no-agent]")).toBeNull();
+    }
+  });
+
+  it("keeps Save from agents too", async () => {
+    await mountSheet("cto");
+    expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("data-no-agent", "teammate");
+  });
+
+  it("makes no teammate when Return submits it while an agent drives the window, and says why", async () => {
+    // THE MUTANT: no check in submit. Return in the Name field submits the form without the button.
+    const { api } = await mountSheet();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ada" } });
+    drive.by = "driver";
+    fireEvent.submit(screen.getByLabelText("Name").closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("only you can create a teammate here");
+    expect(api.calls.some((c) => c.startsWith("teammateCreate:"))).toBe(false);
+    drive.by = undefined;
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.calls.some((c) => c.startsWith("teammateCreate:"))).toBe(true));
   });
 });

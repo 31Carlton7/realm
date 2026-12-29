@@ -63,7 +63,7 @@ export function SpaceSkills({ spaceId }: { spaceId: string }) {
           <Icon name="filter" size={16} />
         </button>
       </div>
-      {menu && <Menu inApp className="sf-search-menu" align="right" anchorRef={filterButton} label="Show" onClose={() => setMenu(false)}
+      {menu && <Menu className="sf-search-menu" align="right" anchorRef={filterButton} label="Show" onClose={() => setMenu(false)}
         items={[{ kind: "header", label: "Show" }, ...SHOWS.map(([id, label]) => ({ label: id === "on" ? `${label} (${onCount})` : label, checked: show === id, checkIcon: "check02" as const, onSelect: () => setShow(id) }))]} />}
 
       {!skills ? (
@@ -136,7 +136,7 @@ function SpaceSkillRow({ spaceId, skill: sk, onOpen }: { spaceId: string; skill:
       )}
       {menuOpen && (
         <Menu anchorRef={menuBtn} align="right" label={`Actions for ${sk.name}`} onClose={() => setMenuOpen(false)}
-          items={[{ label: inherited ? "Move to this space…" : "Move to profile…", onSelect: () => setConfirming(true) }]} />
+          items={[{ label: inherited ? "Move to this space…" : "Move to profile…", noAgent: "skill reach", onSelect: () => setConfirming(true) }]} />
       )}
     </li>
   );

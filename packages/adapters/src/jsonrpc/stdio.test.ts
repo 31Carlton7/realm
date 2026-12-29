@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { spawn as nodeSpawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { rmSync, writeFileSync } from "node:fs";
-import { tempDir } from "@realm/test-utils";
+import { FakeChild, tempDir } from "@realm/test-utils";
+import { AgentChildren } from "../agent-children";
 import { join } from "node:path";
 import { StdioJsonRpc } from "./stdio";
 
@@ -221,6 +222,29 @@ describe("StdioJsonRpc and the sandbox wrap", () => {
       await disposed;
       expect(killed, JSON.stringify(o)).toEqual([]);
     }
+  });
+
+  it("keeps a session's child where shutdown ends it, in Realm's own group, and forgets it once it exits", () => {
+    // MUTANT: register only probes, as before #1477, and a Codex or ACP session outlives the server.
+    const children = new AgentChildren();
+    const child = Object.assign(new FakeChild(4321), { stdout: null, stderr: null, stdin: { end: vi.fn(), on: vi.fn() } });
+    const spawnFn = vi.fn(() => child);
+    new StdioJsonRpc({ command: "codex", args: ["app-server"], cwd: process.cwd(), onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} },
+      { spawn: spawnFn as unknown as typeof nodeSpawn, platform: "darwin", children });
+    expect((spawnFn.mock.calls[0] as unknown as [string, string[], { detached?: boolean }])[2].detached).toBeUndefined();
+    expect(children.size).toBe(1);
+    child.exit(0);
+    expect(children.size).toBe(0);
+  });
+
+  it("leaves a probe's child to endProbes", () => {
+    const children = new AgentChildren();
+    const child = Object.assign(new FakeChild(4321), { stdout: null, stderr: null, stdin: { end: vi.fn(), on: vi.fn() } });
+    const rpc = new StdioJsonRpc({ command: "hermes", args: ["acp"], cwd: process.cwd(), probe: true, onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} },
+      { spawn: vi.fn(() => child) as unknown as typeof nodeSpawn, platform: "darwin", children });
+    expect(children.size).toBe(0);
+    child.exit(0);
+    void rpc.dispose();
   });
 
   it("starts an npm .cmd shim through cmd.exe on Windows", () => {

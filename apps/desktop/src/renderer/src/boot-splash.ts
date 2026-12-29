@@ -29,5 +29,15 @@ export function dismissBootSplash(doc: Document = document): void {
   setTimeout(() => el.remove(), FADE_MS + 50);
 }
 
+/**
+ * Keep the mark out of the layout, or put it back. A page made in a hidden window ahead of its first
+ * open (the quick chat panel) is drawn at full rate all the same, and the sweep under its glow would
+ * run there unseen until then. Putting it back starts its animations over, so the delay before it
+ * appears is counted from the open.
+ */
+export function holdBootSplash(held: boolean, doc: Document = document): void {
+  doc.getElementById("boot")?.toggleAttribute("data-held", held);
+}
+
 /** Tests only: the module-level latch is what makes a second call a no-op. */
 export function resetBootSplashForTests(): void { taken = false; }

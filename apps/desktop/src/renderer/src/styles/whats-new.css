@@ -76,7 +76,7 @@
 .wn-notes + .wn-notes { margin-top: var(--sp-8); padding-top: var(--sp-8); border-top: .5px solid var(--line); }
 .wn-notes h2, .wn-notes h3, .wn-notes p { margin: 0; }
 .wn-notes-head h2 { font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
-.wn-notes-head time { display: block; color: var(--ink-3); font-size: var(--t-meta); line-height: var(--t-meta-line); }
+.wn-notes-head time { display: block; color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); }
 .wn-lede { margin-top: var(--sp-2); color: var(--ink-2); text-wrap: pretty; }
 .wn-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-4); }
 .wn-card:first-child { grid-column: 1 / -1; }

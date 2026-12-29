@@ -38,7 +38,6 @@ export function fakeBrowserBridges(over: {
     dismissDownload: async () => {},
     onDownloadBlocked: () => () => {},
     onPasskey: () => () => {},
-    popupMenu: async () => null,
     menuState: async () => ({ zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false, defaultBrowser: null }),
     goToIndex: async () => {},
     find: async () => {},

@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 /**
- * `pnpm release:server`: publishes the files a computer installs Realm from (cloud computers, SPEC 2.2) to
- * <base>/server/<version>/: both realm-server tarballs and claude.json, then SHA256SUMS last, so the sums
- * never name a file that is not there yet. Each object gets `Cache-Control: public, max-age=300`, so when
- * downloads are turned off, copies cached at the edge stop within about 5 minutes.
+ * `pnpm release:server`: publishes the files a computer installs Realm from (cloud computers, SPEC 2.2) as
+ * the assets of the GitHub release server-v<version>: both realm-server tarballs and claude.json, then
+ * SHA256SUMS last, so the sums never name a file that is not there yet.
  *
- *   pnpm release:server [--run <CI run id>] [--from <dir>] [--upload --bucket gs://<bucket>]
+ *   pnpm release:server [--run <CI run id>] [--from <dir>] [--upload]
+ *
+ * That release is a prerelease of its own, never a draft and never Latest: a draft's assets need a login to
+ * download, and the app's release stays a draft until it is published, while a computer set up in the
+ * meantime still has to fetch this version. Being a prerelease keeps it out of the Mac's update feed and the
+ * site's download buttons, which both read Latest.
  *
  * --run downloads that Server tarball run's realm-server-linux artifact into the folder first (default
  * apps/desktop/release/server, where the app's build reads the SHA-256s it bundles). Every file is checked
  * against SHA256SUMS and the app's version before anything else. Without --upload it prints what it would
- * upload and touches nothing. It uploads nothing while the base in downloads.json is a .invalid placeholder.
+ * upload and touches nothing. It uploads nothing unless the base in downloads.json is a GitHub repository's
+ * releases/download. Run again after an upload that stopped part way, it skips each file the release already
+ * has with the same SHA-256 and refuses one that differs, so it never replaces a file a computer may have fetched.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -18,22 +24,29 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const CACHE_CONTROL = "public, max-age=300";
 const ARCHES = ["x64", "arm64"];
 
+export const serverReleaseTag = (version) => `server-v${version}`;
+
 export function parseArgs(argv) {
-  const opts = { run: null, from: null, upload: false, bucket: null };
+  const opts = { run: null, from: null, upload: false };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     if (flag === "--upload") opts.upload = true;
-    else if (flag === "--run" || flag === "--from" || flag === "--bucket") {
+    else if (flag === "--run" || flag === "--from") {
       const value = argv[++i];
       if (!value) throw new Error(`${flag} needs a value`);
       opts[flag.slice(2)] = value;
-    } else throw new Error(`unknown flag ${flag}: pnpm release:server [--run <id>] [--from <dir>] [--upload --bucket gs://<bucket>]`);
+    } else throw new Error(`unknown flag ${flag}: pnpm release:server [--run <id>] [--from <dir>] [--upload]`);
   }
-  if (opts.upload && !opts.bucket?.startsWith("gs://")) throw new Error("--upload needs --bucket gs://<bucket>");
   return opts;
+}
+
+/** The owner/name of the GitHub repository whose releases `base` downloads from, or null when it is not one. */
+export function releaseRepo(base) {
+  const url = new URL(base);
+  const path = /^\/([^/]+)\/([^/]+)\/releases\/download\/?$/.exec(url.pathname);
+  return url.hostname === "github.com" && path ? `${path[1]}/${path[2]}` : null;
 }
 
 /** The hashes the app's build bundles, read from the CI artifact's SHA256SUMS and claude.json. Throws, naming
@@ -86,8 +99,7 @@ export function planUpload(dir, version, base) {
   return [...tarballs, "claude.json", "SHA256SUMS"].map((file) => ({
     file,
     path: join(dir, file),
-    key: `server/${version}/${file}`,
-    url: `${base}/server/${version}/${file}`,
+    url: `${base.replace(/\/+$/, "")}/${serverReleaseTag(version)}/${file}`,
     bytes: statSync(join(dir, file)).size,
   }));
 }
@@ -97,23 +109,63 @@ export function releaseServer({ root, argv, exec, log }) {
   const version = JSON.parse(readFileSync(join(root, "apps", "desktop", "package.json"), "utf8")).version;
   const { base } = JSON.parse(readFileSync(join(root, "apps", "server", "src", "computers", "downloads.json"), "utf8"));
   const dir = opts.from ?? join(root, "apps", "desktop", "release", "server");
+  const tag = serverReleaseTag(version);
 
   if (opts.run) {
     log(`[release-server] downloading realm-server-linux from run ${opts.run} into ${dir}`);
     exec("gh", ["run", "download", opts.run, "--name", "realm-server-linux", "--dir", dir], { cwd: root });
   }
   const plan = planUpload(dir, version, base);
-  if (new URL(base).hostname.endsWith(".invalid") && opts.upload) {
-    throw new Error(`the download address ${base} is a placeholder (apps/server/src/computers/downloads.json): nothing uploaded`);
+  const repo = releaseRepo(base);
+  if (!repo && opts.upload) throw new Error(`the download address ${base} (apps/server/src/computers/downloads.json) is not a GitHub repository's releases/download: nothing uploaded`);
+
+  log(`[release-server] Realm ${version}, ${opts.upload ? `uploading to the prerelease ${tag} on ${repo}` : `DRY RUN, nothing uploaded. Release ${tag}, a prerelease`}`);
+  for (const { file, url, bytes } of plan) log(`  ${url}  (${(bytes / 1e6).toFixed(1)} MB, ${file})`);
+  if (!opts.upload) {
+    log("[release-server] run again with --upload to publish them.");
+    return { version, base, tag, plan, uploaded: false };
   }
 
-  log(`[release-server] Realm ${version}, ${opts.upload ? `uploading to ${opts.bucket}` : "DRY RUN, nothing uploaded"}. Cache-Control: ${CACHE_CONTROL}`);
-  for (const { file, path, key, url, bytes } of plan) {
-    log(`  ${url}  (${(bytes / 1e6).toFixed(1)} MB, ${file})`);
-    if (opts.upload) exec("gcloud", ["storage", "cp", `--cache-control=${CACHE_CONTROL}`, path, `${opts.bucket}/${key}`], { cwd: root, stdio: "inherit" });
+  const existing = viewRelease(exec, root, repo, tag);
+  if (existing && (existing.isDraft || !existing.isPrerelease)) {
+    throw new Error(`${tag} on ${repo} is ${existing.isDraft ? "a draft" : "not a prerelease"}, so a computer could not download from it or it would show as Latest: fix it on GitHub, nothing uploaded`);
   }
-  if (!opts.upload) log("[release-server] run again with --upload --bucket gs://<bucket> to publish them.");
-  return { version, base, plan, uploaded: opts.upload };
+  const todo = existing ? missingFrom(existing.assets ?? [], plan, tag, log) : plan;
+  if (!existing) {
+    const commit = exec("git", ["rev-parse", "HEAD"], { cwd: root }).trim();
+    exec("gh", ["release", "create", tag, "--repo", repo, "--target", commit, "--prerelease", "--latest=false", "--title", `Realm server ${version}`, "--notes", `What a computer installs Realm ${version} from. Not the app: download Realm from the latest release.`], { cwd: root, stdio: "inherit" });
+  }
+  for (const { path } of todo) exec("gh", ["release", "upload", tag, path, "--repo", repo], { cwd: root, stdio: "inherit" });
+  return { version, base, tag, plan, uploaded: true };
+}
+
+/** The planned files the release does not have yet, so a run that stopped part way can be run again. Throws,
+ *  before anything is uploaded, when an asset already there is not byte for byte the local file. */
+function missingFrom(assets, plan, tag, log) {
+  const byName = new Map(assets.map((asset) => [asset.name, asset]));
+  return plan.filter(({ file, path }) => {
+    const asset = byName.get(file);
+    if (!asset) return true;
+    const refuse = (why) => new Error(`${tag} already has ${file}, but ${why}: delete that asset on GitHub and run again, nothing uploaded`);
+    if (asset.state !== "uploaded") throw refuse(`its upload never finished (state ${asset.state})`);
+    if (!asset.digest) throw refuse("GitHub gives no SHA-256 for it, so it cannot be checked");
+    const local = `sha256:${createHash("sha256").update(readFileSync(path)).digest("hex")}`;
+    if (asset.digest !== local) throw refuse(`it is ${asset.digest}, the local file is ${local}`);
+    log(`[release-server] ${file} is already there with the same SHA-256, skipped`);
+    return false;
+  });
+}
+
+/** The release at `tag`, or null when gh says there is none. Any other gh failure (signed out, offline) stops
+ *  the run, so it never goes on to create a release that is already there. */
+function viewRelease(exec, root, repo, tag) {
+  try {
+    return JSON.parse(exec("gh", ["release", "view", tag, "--repo", repo, "--json", "isDraft,isPrerelease,assets"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] }));
+  } catch (e) {
+    const stderr = String(e?.stderr ?? "").trim();
+    if (stderr === "release not found") return null;
+    throw new Error(`gh release view ${tag} --repo ${repo} failed: ${stderr || e?.message}`);
+  }
 }
 
 function main() {

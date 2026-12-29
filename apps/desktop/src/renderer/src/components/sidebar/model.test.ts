@@ -3,7 +3,7 @@ import type { Item, Session, SessionStatus } from "@realm/contracts";
 import { item, profile, session, space } from "../../state/store.test-fakes";
 import {
   agentsWaiting, attentionRank, FAN_OUT_GAP_MS, listedSessions, needsYou, orderSpaces, pinnedItems, profileWaiting, recentDays, reorderWithin,
-  newestRows, rowsBySpace, sameRow, sidebarSubagents, spaceRows, SUBAGENT_RECENT_MS, SUBAGENT_ROWS, tallyOf, tallyWords,
+  newestRows, newRunsOn, rowsBySpace, sameRow, sidebarSubagents, spaceRows, splitBySide, SUBAGENT_RECENT_MS, SUBAGENT_ROWS, tallyOf, tallyWords,
   type SessionRow, type SidebarState,
 } from "./model";
 
@@ -90,6 +90,17 @@ describe("listedSessions — what the sidebar lists as a row", () => {
   it("marks a schedule's session, so its row can wear the clock", () => {
     const s = seed([{ id: "r", space: "hw", session: { dispatchedBy: { kind: "run", sessionId: null } } }, { id: "a", space: "hw" }]);
     expect(listedSessions(s).map((r) => [r.id, r.scheduled])).toEqual([["r", true], ["a", false]]);
+  });
+
+  it("reads a run never opened as unread, and a session somebody started as not", () => {
+    // THE MUTANT: the run read by `isUnread`, which takes never-opened (seenSeq 0) as nothing missed.
+    const fresh = { seenSeq: 0, lastEventSeq: 6 };
+    const s = seed([
+      { id: "r", space: "hw", session: { dispatchedBy: { kind: "run", sessionId: null }, ...fresh } },
+      { id: "a", space: "hw", session: fresh },
+      { id: "read", space: "hw", session: { dispatchedBy: { kind: "run", sessionId: null }, seenSeq: 6, lastEventSeq: 6 } },
+    ]);
+    expect(listedSessions(s).map((r) => [r.id, r.unread])).toEqual([["r", true], ["a", false], ["read", false]]);
   });
 
   it("reads the LIVE status, space and activity, never the row's", () => {
@@ -493,5 +504,35 @@ describe("sameRow — whether a rebuilt row draws the same", () => {
     expect(sameRow(fan, { ...fan, sessions: [{ ...row }], tally: { ...fan.tally } })).toBe(true);
     expect(sameRow(fan, { ...fan, tally: { ...fan.tally, running: 1 } })).toBe(false);
     expect(sameRow(fan, row)).toBe(false);
+  });
+});
+
+describe("the Sessions | Scheduled sides", () => {
+  const run = (id: string, at: number, extra: Partial<Session> = {}) =>
+    ({ id, space: "hw", at, session: { dispatchedBy: { kind: "run" as const, sessionId: null }, seenSeq: 3, lastEventSeq: 3, ...extra } });
+  const dispatched = (id: string, created: number) =>
+    ({ id, space: "hw", at: created, session: { dispatchedBy: { kind: "user-dispatch" as const, sessionId: null }, createdAt: created } });
+
+  it("puts only a schedule's runs on Scheduled, and a fan-out on Sessions", () => {
+    // THE MUTANT: the predicate flipped, or a fan-out sent to Scheduled.
+    const rows = newestRows(listedSessions(seed([
+      run("r1", NOW - MIN), run("r2", NOW - 2 * MIN), { id: "chat", space: "hw", at: NOW - 3 * MIN },
+      dispatched("f1", NOW - 10_000), dispatched("f2", NOW - 8_000),
+    ])), Infinity);
+    const sides = splitBySide(rows);
+    expect(ids(sides.scheduled)).toEqual(["r1", "r2"]);
+    expect(sides.sessions.map((r) => r.kind)).toEqual(["fan-out", "session"]);
+    expect(ids(sides.sessions)).toEqual(["fan-out:f1", "chat"]);
+  });
+
+  it("says a side has something new for a run never opened, and not once it is read, working or asking", () => {
+    const never = seed([run("r", NOW, { seenSeq: 0, lastEventSeq: 4 })]);
+    const rows = (s: SidebarState) => newestRows(listedSessions(s), Infinity);
+    expect(newRunsOn(rows(never), new Set())).toBe(true);
+    const read = seed([run("r", NOW, { seenSeq: 4, lastEventSeq: 4 })]);
+    expect(newRunsOn(rows(read), new Set())).toBe(false);
+    const working = { ...never, sessionStatus: { r: "running" as const } };
+    expect(newRunsOn(rows(working), new Set())).toBe(false);
+    expect(newRunsOn(rows(never), new Set(["r"]))).toBe(false);
   });
 });

@@ -25,6 +25,7 @@
         animation: boot-in 240ms cubic-bezier(.23, 1, .32, 1) 200ms both;
       }
       #boot[data-done] { animation: boot-out 200ms ease-in both; }
+      #boot[data-held] { display: none; }
       @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
       @keyframes boot-out { from { opacity: 1; } to { opacity: 0; } }
       .boot-mark { width: 64px; height: auto; }

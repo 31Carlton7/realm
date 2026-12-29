@@ -109,6 +109,73 @@ const SURFACES = [
     file: "apps/desktop/src/renderer/src/panes/settings/SignInsTab.tsx",
     on: 'className="form unlock-confirm"',
   },
+  /* What widens an agent's reach or the mode it runs in: an agent pressing one would be raising its
+     own access, or every session's after it. */
+  {
+    what: "the default permission every new session starts in",
+    file: "apps/desktop/src/renderer/src/panes/settings/GeneralTab.tsx",
+    on: 'aria-label="Default permission mode"',
+  },
+  {
+    what: "the Full access default's confirmation",
+    file: "apps/desktop/src/renderer/src/panes/settings/GeneralTab.tsx",
+    on: 'className="chip-base composer-chip bypass-confirm"',
+  },
+  {
+    what: "a space's sandbox posture",
+    file: "apps/desktop/src/renderer/src/components/settings/SandboxPanel.tsx",
+    on: 'aria-label="Sandbox posture"',
+  },
+  {
+    what: "a space's sandbox network switch",
+    file: "apps/desktop/src/renderer/src/components/settings/SandboxPanel.tsx",
+    on: 'className="sf-card group space-sandbox-more"',
+  },
+  {
+    what: "a space's return to the default sandbox",
+    file: "apps/desktop/src/renderer/src/components/settings/SandboxPanel.tsx",
+    on: '>Use the default instead<',
+  },
+  {
+    what: "a space's built-in toolsets",
+    file: "apps/desktop/src/renderer/src/panes/connections/BuiltInTools.tsx",
+    on: 'aria-label={`${name} in this space`}',
+  },
+  {
+    what: "the agent CLI login approval",
+    file: "apps/desktop/src/renderer/src/panes/connections/BuiltInTools.tsx",
+    on: 'aria-label="Approve agent CLI logins in this space"',
+  },
+  {
+    what: "a server's switch in a space",
+    file: "apps/desktop/src/renderer/src/components/sidebar/McpSection.tsx",
+    on: 'aria-label={`${server.name} in this space`}',
+  },
+  {
+    what: "a server's tool allowlist",
+    file: "apps/desktop/src/renderer/src/components/sidebar/McpSection.tsx",
+    on: 'className="mcp-tool-list"',
+  },
+  {
+    what: "a space's control of this Mac",
+    file: "apps/desktop/src/renderer/src/panes/settings/ComputerUseTab.tsx",
+    on: 'control this Mac`}',
+  },
+  {
+    what: "servers imported from other tools",
+    file: "apps/desktop/src/renderer/src/panes/connections/ImportServersSheet.tsx",
+    on: 'disabled={busy || checked.size === 0} onClick={add}',
+  },
+  {
+    what: "a server or skill moved to every space of the profile",
+    file: "apps/desktop/src/renderer/src/components/scoped/ScopeGroups.tsx",
+    on: '"Move to profile"',
+  },
+  {
+    what: "Create and Save of a scheduled task",
+    file: "apps/desktop/src/renderer/src/panes/schedules/ScheduleModal.tsx",
+    on: '{editing ? "Save" : "Create"}',
+  },
 ];
 
 describe("surfaces no agent may act in", () => {
@@ -125,7 +192,8 @@ describe("surfaces no agent may act in", () => {
     // A row is a MenuItem rather than an element, so its attribute is asked for by name and drawn by
     // the menu. THE MUTANT is either half going: the row stops asking, or the menu stops drawing it.
     const menu = readFileSync(repoFile("apps/desktop/src/renderer/src/components/Menu.tsx"), "utf8");
-    expect(menu).toContain(`${NO_AGENT_ATTR}={it.noAgent}`);
+    expect(menu).toContain(`${NO_AGENT_ATTR}={noAgentOf(it)}`);
+    expect(menu).toContain("it.noAgent ?? (it.danger ?");
     const row = readFileSync(repoFile("apps/desktop/src/renderer/src/panes/session/Composer.tsx"), "utf8")
       .split("\n").find((line) => line.includes('label: "Select in Realm"'));
     expect(row).toContain('noAgent: "element picker"');
@@ -135,6 +203,14 @@ describe("surfaces no agent may act in", () => {
     const row = readFileSync(repoFile("apps/desktop/src/renderer/src/panes/session/Composer.tsx"), "utf8")
       .split("\n").find((line) => line.includes("checked: current === m.id"));
     expect(row).toContain('noAgent: "permission mode"');
+  });
+
+  it("leaves a server's sign-in routes open to agents, who are meant to finish sign-ins", () => {
+    // No MCP tool signs a server in, so the sheet is the only way an agent finishes one.
+    const element = readFileSync(repoFile("apps/desktop/src/renderer/src/components/sidebar/McpSignInSheet.tsx"), "utf8")
+      .split("\n").find((line) => line.includes('className="form signin-routes"') && line.includes("<"));
+    expect(element).toBeDefined();
+    expect(element).not.toContain(NO_AGENT_ATTR);
   });
 
   it("names the attribute main actually looks for", () => {

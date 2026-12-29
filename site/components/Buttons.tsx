@@ -28,7 +28,7 @@ export function DownloadButton({ downloads, compact = false, size = "md" }: { do
       key={id}
       href={downloads[id]}
       data-platform={id}
-      className={`${s.btn} ${s.primary} ${size === "lg" ? s.sqMd : `${s.md} ${s.sqSm}`}`}
+      className={`${s.btn} ${s.primary} ${size === "lg" ? "" : s.md}`}
     >
       <Icon className={icon} />
       {compact ? "Download" : `Download for ${name}`}
@@ -38,7 +38,7 @@ export function DownloadButton({ downloads, compact = false, size = "md" }: { do
 
 export function QuietButton({ href, children, external = false }: { href: string; children: ReactNode; external?: boolean }) {
   return (
-    <a href={href} {...(external ? { target: "_blank", rel: "noreferrer noopener" } : {})} className={`${s.btn} ${s.secondary} ${s.sqMd}`}>
+    <a href={href} {...(external ? { target: "_blank", rel: "noreferrer noopener" } : {})} className={`${s.btn} ${s.secondary}`}>
       {children}
     </a>
   )

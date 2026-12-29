@@ -107,7 +107,8 @@ export function MoveScopeConfirm({ direction, name, profileName, spaceName, onCa
     <div className="scope-confirm">
       <span className="scope-confirm-copy">{copy}</span>
       <button type="button" className="btn-quiet" onClick={onCancel}>Cancel</button>
-      <button type="button" className="btn-quiet" onClick={onConfirm}>{direction === "promote" ? "Move to profile" : "Move to this space"}</button>
+      {/* data-no-agent on a move to the profile: the server or skill reaches every space's agents. */}
+      <button type="button" className="btn-quiet" data-no-agent={direction === "promote" ? "profile reach" : undefined} onClick={onConfirm}>{direction === "promote" ? "Move to profile" : "Move to this space"}</button>
     </div>
   );
 }

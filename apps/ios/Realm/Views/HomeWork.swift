@@ -428,6 +428,9 @@ struct WorkRow: View {
                             .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     }
                     .layoutPriority(1)
+                    if let computer = row.elsewhere {
+                        ComputerName(computer: computer, dotted: !typeSize.isAccessibilitySize)
+                    }
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         let age = section == .working ? "Now" : Ago.text(row.lastActivity, now: context.date)
                         let facts = [kind, row.teammateHome == true ? nil : teammate?.name, age].compactMap { $0 }
@@ -449,7 +452,7 @@ struct WorkRow: View {
         .frame(minHeight: 64)
         .surface(radius: Radius.row)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([title, space?.name ?? row.spaceName, kind, teammate?.name, state?.word,
+        .accessibilityLabel([title, space?.name ?? row.spaceName, row.elsewhere.map { "On \($0.name)" }, kind, teammate?.name, state?.word,
                              section == .newResults ? "Unread" : nil, Ago.text(row.lastActivity, now: .now)]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens the session")

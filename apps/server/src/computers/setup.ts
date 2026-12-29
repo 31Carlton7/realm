@@ -35,6 +35,9 @@ export const IDLE_POLL_MS = 30_000;
 /** Where realm serve listens on the computer's own 127.0.0.1, unless setup already chose a port. */
 export const REMOTE_PORT = 8787;
 
+/** Connect's error for a computer whose host key is not the pinned one. */
+export const IDENTITY_CHANGED = "This computer's identity changed, so Realm will not log in to it";
+
 /** A step that failed, with what to do about it. */
 export class SetupError extends Error {
   constructor(message: string, readonly fix: string | null = null) { super(message); }
@@ -129,12 +132,13 @@ export class SetupRunner {
 
   /** Starts setup from `from`, or the first step, unless one is already running for the computer.
    *  Answers the steps as they stand once it has started. Trying again from a step goes on with the
-   *  run on record, so an update is tried again as an update, with its wait for idle and its rollback. */
+   *  run on record, so an update is tried again as an update, with its wait for idle and its rollback.
+   *  An update that went back is tried again from its first step, since Rollback undid the ones before. */
   start(hostId: string, kind: SetupKind, from?: SetupStepId): ComputerSetup {
     if (!this.running.has(hostId)) {
       const steps = SETUP_STEPS[kind];
-      const at = from === undefined ? 0 : steps.indexOf(from);
-      if (at < 0 || from === "rollback") throw new CtlError("USAGE", `${KIND_NAME[kind]} has no ${from} step`);
+      if (from === "rollback" || (from !== undefined && !steps.includes(from))) throw new CtlError("USAGE", `${KIND_NAME[kind]} has no ${from} step`);
+      const at = from === undefined || (kind === "update" && this.d.store.setup(hostId).state === "rolled-back") ? 0 : steps.indexOf(from);
       if (at > 0) {
         const wasUpdate = this.d.store.setup(hostId).steps.some((s) => s.step === "idle");
         if (wasUpdate && kind !== "update") throw new CtlError("USAGE", "The last run on this computer was an update, so try it again with computers.update");
@@ -324,7 +328,7 @@ const STEPS: Record<SetupStepId, StepBody> = {
       r = await (await run.shell()).run(PROBE, { signal: run.signal });
     } catch (e) {
       if (e instanceof CtlError && e.code === "HOST_IDENTITY_CHANGED") {
-        throw new SetupError("This computer's identity changed, so Realm will not log in to it", "Check with whoever runs it, then trust the new key in Edit.");
+        throw new SetupError(IDENTITY_CHANGED, "Check with whoever runs it, then use Check the new key in Edit.");
       }
       if (e instanceof CtlError && e.code === "HOST_UNREACHABLE" && /Permission denied/.test(e.message)) {
         throw new SetupError("The computer refused Realm's login", "Check that Realm's key is in ~/.ssh/authorized_keys there.");

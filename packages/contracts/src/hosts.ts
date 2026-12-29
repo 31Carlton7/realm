@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DriverIdSchema, DriverMetaSchema, type DriverId } from "./computers";
+import { DriverIdSchema, DriverMetaSchema, SetupStateSchema, type DriverId } from "./computers";
 import { LOCAL_HOST } from "./entities";
 
 /** What kind of computer a host is: this Mac, or a machine made by one of the drivers (`cloud_hosts`). */
@@ -27,6 +27,10 @@ export const HostSchema = z.object({
   /** Whether a session can run its turns here today. False for every cloud host until Realm can
    *  forward a turn to one. */
   available: z.boolean(),
+  /** Where setting Realm up on it is, as `computers.setup.get` says; null for a Mac. */
+  setup: SetupStateSchema.nullable().optional(),
+  /** Realm will not log in to it because its host key is not the one Realm trusted. */
+  identityChanged: z.boolean().optional(),
 });
 export type Host = z.infer<typeof HostSchema>;
 
@@ -42,6 +46,9 @@ function stateWords(h: Host): string | null {
     default: return null;
   }
 }
+
+/** A host's mark: the Apple for a Mac, its driver's logo for the rest. */
+export const hostMark = (h: Pick<Host, "kind" | "driver">): string => (h.kind === "mac" ? "apple" : h.driver?.logo ?? "cloud");
 
 /** The line under a host's name: where it is and what it is doing ("Google Cloud · us-central1 · Running"). */
 export function hostLine(h: Host): string {

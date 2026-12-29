@@ -2,7 +2,6 @@ import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent }
 import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, QuickChatShortcutState, SecurityCodesStatus, AgentSigninsStatus, PasswordFillAllow, PasswordImportResult, PasswordPaneEvent, PasswordRevealResult, PasswordSaveAnswer } from "@realm/contracts";
 import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
-import type { NativeMenuItem } from "../main/native-menu";
 import type { LinkSkin } from "../main/browser-host";
 import type { BackdropState } from "../main/backdrop-state";
 import type { TccRow } from "../main/tcc";
@@ -73,6 +72,12 @@ contextBridge.exposeInMainWorld("realm", {
       ipcRenderer.on("quick-chat-panel:shown", handler);
       return () => ipcRenderer.removeListener("quick-chat-panel:shown", handler);
     },
+    /** The panel's window was hidden, by the page or by main. */
+    onHidden: (cb: () => void): (() => void) => {
+      const handler = () => cb();
+      ipcRenderer.on("quick-chat-panel:hidden", handler);
+      return () => ipcRenderer.removeListener("quick-chat-panel:hidden", handler);
+    },
     shortcut: (): Promise<QuickChatShortcutState> => ipcRenderer.invoke("quick-chat-panel:shortcut"),
     /** Register this chord in place of the one held, or none for null. The answer says whether the
      *  system took it. */
@@ -96,6 +101,12 @@ contextBridge.exposeInMainWorld("realm", {
    *  than something derived in the renderer because it cannot be: `devicePixelRatio` is the display's
    *  scale TIMES the zoom, and a 2× display at 100% reports what a 1× display at 200% does. */
   zoomFactor: (): number => webFrame.getZoomFactor(),
+  /** A press in a browser pane's page (main/browser-pane.ts), which this page never hears. */
+  onPagePressed: (cb: () => void): (() => void) => {
+    const handler = () => cb();
+    ipcRenderer.on("browser:page-pressed", handler);
+    return () => ipcRenderer.removeListener("browser:page-pressed", handler);
+  },
   /** Which OS this is, for the one preference that only exists on one of them: macOS is the only
    *  platform where the window has a material behind it, so the sidebar's transparency has nothing
    *  to reveal anywhere else (main/index.ts gives Windows and Linux an opaque backgroundColor). */
@@ -103,15 +114,6 @@ contextBridge.exposeInMainWorld("realm", {
   /** What this OS can do for Realm — the Mac-only features (computer use, simulators, Laya, Dock
    *  icons, Quick Look…) are hidden where this says they do not exist (renderer/src/platform.ts). */
   capabilities: platformCapabilities(process.platform, process.platform === "darwin" ? process.getSystemVersion() : undefined),
-  /** A menu the OS draws (main/native-menu.ts): rows described here, answered with the chosen row's
-   *  id, or null. The one surface that can open over a browser pane's page, and how the app's own
-   *  menus are drawn on a Mac. `closeMenu` takes down the one that is up when its owner goes first. */
-  popupMenu: (items: NativeMenuItem[], at: { x: number; y: number }): Promise<string | null> => ipcRenderer.invoke("menu:popup", items, at),
-  closeMenu: (): Promise<void> => ipcRenderer.invoke("menu:close"),
-  /** REALM_HTML_MENUS=1, which a live script sets when it needs to drive the app's menus over CDP: an
-   *  OS menu is not in the page, so nothing in DevTools can click it. The app's `Menu` then draws its
-   *  own. A browser pane's ⋯ menu stays the OS's either way — nothing drawn can open over its page. */
-  htmlMenus: process.env.REALM_HTML_MENUS === "1",
   /** Settings ▸ Appearance ▸ Reduce motion. Main answers it by changing what this window reports
    *  for `prefers-reduced-motion`, so the stylesheet's own media queries are what carry it out. */
   motion: {
@@ -435,6 +437,7 @@ contextBridge.exposeInMainWorld("realm", {
     /** Start a download main knows of and is not running (`available`); any other state answers itself. */
     download: (): Promise<UpdateStatus> => ipcRenderer.invoke("updates:download"),
     install: (): Promise<void> => ipcRenderer.invoke("updates:install"),
+    setAutoInstall: (on: boolean): Promise<void> => ipcRenderer.invoke("updates:auto-install", on),
     /** Every change of the updater's state — a download's progress included. */
     onChanged: (cb: (status: UpdateStatus) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, status: UpdateStatus) => cb(status);

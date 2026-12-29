@@ -179,7 +179,7 @@ export function TerminalPrompter({
   const slashLine = (r: SlashRow): ListLine => {
     switch (r.kind) {
       case "skill": return { key: r.dom, name: `@${r.skill.id}`, detail: r.skill.enabled ? r.skill.description : `off in this space, picking turns it on · ${r.skill.description}` };
-      case "command": return { key: r.dom, name: `/${r.command.id}`, detail: r.command.hint };
+      case "command": return { key: r.dom, name: `/${r.command.id}`, detail: r.command.hint, noAgent: r.command.noAgent };
       case "view": return { key: r.dom, name: `${r.label} ›`, detail: "" };
       case "control": return { key: r.dom, name: r.control.label, detail: `${r.control.value ?? ""}${slashRowOpens(r) ? " ›" : ""}`.trim(), noAgent: r.control.noAgent };
       case "option": return { key: r.dom, name: r.option.label, detail: r.option.checked ? "in force" : "", noAgent: r.option.noAgent };
