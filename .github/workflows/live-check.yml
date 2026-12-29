@@ -65,6 +65,7 @@ on:
           - docs-home-first-grid-live.mjs
           - docs-library-live.mjs
           - docs-nav-live.mjs
+          - docs-outside-images-live.mjs
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
           - edge-band-live.mjs
