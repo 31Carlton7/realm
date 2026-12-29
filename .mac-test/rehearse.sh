@@ -36,8 +36,21 @@ fi
 before="$("$pilot" check)"; echo "before: $before"
 home_xy="$(echo "$before" | python3 -c 'import json,sys; print(" ".join(str(round(v)) for v in json.load(sys.stdin)["pointer"]))')"
 
-one_run() { # <label> <action>
-  local label="$1" action="$2" t0 rc main
+# run.sh refuses a busy Mac, and a fresh runner is busy for minutes.
+wait_idle() {
+  local i=0 quiet=0 idle
+  while [ $i -lt 60 ] && [ $quiet -lt 2 ]; do
+    idle="$(top -l 2 -n 0 -s 5 | awk '/CPU usage/ {v=$7} END {print int(v)}')"
+    [ "${idle:-0}" -ge 65 ] && quiet=$((quiet + 1)) || quiet=0
+    i=$((i + 1))
+  done
+  echo "idle ${idle}% after $i samples"
+}
+
+one_run() { # <label> <action> <expected stop reason, a pattern>
+  local label="$1" action="$2" want="$3" t0 rc main prior
+  wait_idle
+  prior="$(latest_run)"
   t0=$(stamp)
   case "$action" in
     none) "$MT/run.sh" run; rc=$? ;;
@@ -45,8 +58,8 @@ one_run() { # <label> <action>
       "$MT/run.sh" run & local runner=$!
       # Mid-drag: the corner probe's drag comes first, so wait for the next one, the measured drag.
       local i=0
-      while [ $i -lt 600 ] && [ "$(cat "$(latest_run)/progress.jsonl" 2>/dev/null | grep -c '"line":"drag-start')" -lt 2 ]; do sleep 0.5; i=$((i + 1)); done
-      [ $i -lt 600 ] || { fail "$label: no measured drag started"; wait $runner; return; }
+      while [ $i -lt 600 ] && kill -0 $runner 2>/dev/null && { [ "$(latest_run)" = "$prior" ] || [ "$(cat "$(latest_run)/progress.jsonl" 2>/dev/null | grep -c '"line":"drag-start')" -lt 2 ]; }; do sleep 0.5; i=$((i + 1)); done
+      [ $i -lt 600 ] && kill -0 $runner 2>/dev/null || { fail "$label: no measured drag started"; wait $runner; return; }
       sleep "${MID_DRAG_S:-1.5}"
       main="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["mainPid"])' "$(latest_run)/state.json")"
       echo "acting on main $main: $action"
@@ -65,9 +78,17 @@ one_run() { # <label> <action>
   esac
   echo "TIME $label $(( $(stamp) - t0 )) s (exit $rc)"
   local dir; dir="$(latest_run)"
+  [ -n "$dir" ] && [ "$dir" != "$prior" ] || { fail "$label: the run never started"; return; }
+  local reason; reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("stopReason"))' "$dir/state.json")"
+  echo "$reason" | grep -qE "$want" && pass "$label: ended by: $reason" || fail "$label: ended by: $reason, expected $want"
+  if [ "$action" = none ] && [ "$label" = normal ]; then
+    [ $rc = 0 ] && pass "normal: exit 0" || fail "normal: exit $rc"
+    grep -qE "of 6 pairs" "$dir/summary.txt" && pass "normal: 6 pairs measured" || fail "normal: not 6 pairs"
+  fi
   echo "--- $label: stop reason, watchdog"
   grep -h '"what":"log"' "$dir/progress.jsonl" | grep -o '"s":"[^"]*STOP[^"]*' | head -2
   cat "$dir/watchdog.log"
+  case "$action" in kill|freeze) grep -q "ACTING" "$dir/watchdog.log" && grep -q " done$" "$dir/watchdog.log" && pass "$label: the watchdog cleaned up" || fail "$label: the watchdog did not clean up" ;; esac
   check_after "$label" "$dir"
 }
 
@@ -107,11 +128,11 @@ PY
 }
 
 case "$scenario" in
-  normal) one_run normal none ;;
-  deadline) MT_DEADLINE_S="${DEADLINE_S:-75}" one_run deadline none ;;
-  input) one_run input-move move; one_run input-esc esc ;;
-  kill) one_run kill kill ;;
-  frozen) MT_DEADLINE_S="${DEADLINE_S:-75}" MID_DRAG_S=0.5 one_run frozen freeze ;;
+  normal) one_run normal none "^done$" ;;
+  deadline) MT_DEADLINE_S="${DEADLINE_S:-75}" one_run deadline none "deadline" ;;
+  input) one_run input-move move "real-input"; one_run input-esc esc "stopped esc" ;;
+  kill) one_run kill kill "^None$" ;;
+  frozen) MT_DEADLINE_S="${DEADLINE_S:-75}" MID_DRAG_S=0.5 one_run frozen freeze "^None$" ;;
   *) echo "unknown scenario $scenario"; exit 64 ;;
 esac
 kill "$decoy" "$decoy_port" 2>/dev/null

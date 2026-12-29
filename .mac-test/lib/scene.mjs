@@ -121,7 +121,13 @@ export async function showScene(page, mateId) {
     await until(() => page.eval(SIDE_PANEL), 10_000, "the side panel");
     await sleep(800);
   }
-  await page.eval(`(() => { const t = ${SHOWN_TRANSCRIPT}; t.scrollTop = t.scrollHeight; return true; })()`);
+  // The transcript can be replaced while it settles, so hold it at its end until its rows stop changing.
+  let rows = -1, since = 0;
+  await until(async () => {
+    const now = await page.eval(`(() => { const t = ${SHOWN_TRANSCRIPT}; if (!t) return 0; t.scrollTop = t.scrollHeight; return t.querySelector('.transcript-col')?.children.length ?? 0; })()`);
+    if (now !== rows) { rows = now; since = Date.now(); }
+    return now > 0 && Date.now() - since >= 1500;
+  }, 30_000, "the chat to settle at its end");
   return {
     background: await page.eval(`${STORE}.getState().background`),
     motion: await page.eval(`${STORE}.getState().backgroundMotion ?? null`),
