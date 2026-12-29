@@ -28,6 +28,7 @@ function fakeBlaxel(answers: Record<string, unknown>) {
 const signedIn = async () => ({ workspace: "ws-one", token: "tok" });
 const SPEC = DEFAULT_CLOUD_HOST_SPECS.blaxel;
 const SANDBOX = { metadata: { name: "realm-h1", url: "https://sbx-realm-h1.us-pdx-1.bl.run" }, spec: { volumes: [{ name: "realm-h1-home" }] }, status: "DEPLOYED" };
+const holding = (...envs: { name: string; value?: string; secret?: boolean }[]) => ({ ...SANDBOX, spec: { ...SANDBOX.spec, runtime: { envs } } });
 const PREVIEW_URL = "https://abc.us-pdx-1.preview.bl.run";
 const noWait = async () => {};
 
@@ -213,28 +214,59 @@ describe("BlaxelProvider", () => {
     for (const field of ["envs", "TOKEN", "****", "sandbox-api", "8080", "resolvedImage", "enabled", "ttl\"", "expires"]) expect(sent).not.toContain(field);
   });
 
+  const sentEnvs = (b: ReturnType<typeof fakeBlaxel>) => (b.calls.find((c) => c.method === "PUT")!.body as { spec: { runtime: { envs: unknown } } }).spec.runtime.envs;
+  const LOGGING = { name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false };
+
   it("sends the whole variable list when one changes: kept values as Blaxel's keep mark, new ones with their value, Realm's own last", async () => {
-    const b = fakeBlaxel({ "PUT /sandboxes/realm-h1": {} });
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": holding({ name: "TOKEN", value: "****", secret: true }, { name: "MODE", value: "****" }, { name: "GONE", value: "****" }, LOGGING), "PUT /sandboxes/realm-h1": {} });
     const opts = BlaxelSandboxOptionsSchema.parse({});
     const was = { ...SPEC, blaxel: { ...opts, envs: [{ name: "TOKEN", secret: true }, { name: "MODE", secret: false }, { name: "GONE", secret: false }] } };
     const envs = [{ name: "TOKEN", secret: true }, { name: "MODE", value: "prod", secret: false }, { name: "NEW", value: "n3w", secret: true }];
     await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...was, blaxel: { ...opts, envs } }, was);
-    expect((b.calls[0]!.body as { spec: { runtime: { envs: unknown } } }).spec.runtime.envs).toEqual([
-      { name: "TOKEN", value: "****", secret: true }, { name: "MODE", value: "prod", secret: false }, { name: "NEW", value: "n3w", secret: true },
-      { name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false },
+    expect(b.said()).toEqual(["GET /sandboxes/realm-h1", "PUT /sandboxes/realm-h1"]);
+    expect(sentEnvs(b)).toEqual([
+      { name: "TOKEN", value: "****", secret: true }, { name: "MODE", value: "prod", secret: false }, { name: "NEW", value: "n3w", secret: true }, LOGGING,
     ]);
   });
 
+  it("keeps a variable set outside Realm, by name and never with a value the read gave", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": holding({ name: "TOKEN", value: "****", secret: true }, { name: "CONSOLE", value: "unmasked", secret: true }, { name: "PLAIN", value: "****" }, LOGGING), "PUT /sandboxes/realm-h1": {} });
+    const opts = BlaxelSandboxOptionsSchema.parse({});
+    const was = { ...SPEC, blaxel: { ...opts, envs: [{ name: "TOKEN", secret: true }] } };
+    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...was, blaxel: { ...opts, envs: [{ name: "NEW", value: "n3w", secret: false }] } }, was);
+    expect(sentEnvs(b)).toEqual([
+      { name: "NEW", value: "n3w", secret: false }, { name: "CONSOLE", value: "****", secret: true }, { name: "PLAIN", value: "****", secret: false }, LOGGING,
+    ]);
+  });
+
+  it("does not send the keep mark for a variable Blaxel no longer has", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": holding(LOGGING), "PUT /sandboxes/realm-h1": {} });
+    const opts = BlaxelSandboxOptionsSchema.parse({});
+    const was = { ...SPEC, blaxel: { ...opts, envs: [{ name: "TOKEN", secret: true }] } };
+    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...was, blaxel: { ...opts, envs: [...was.blaxel.envs, { name: "NEW", value: "n3w", secret: false }] } }, was);
+    expect(sentEnvs(b)).toEqual([{ name: "NEW", value: "n3w", secret: false }, LOGGING]);
+  });
+
+  it("changes nothing when the names cannot be read", async () => {
+    const opts = BlaxelSandboxOptionsSchema.parse({});
+    const next = { ...SPEC, blaxel: { ...opts, envs: [{ name: "NEW", value: "n3w", secret: false }] } };
+    for (const [answer, why] of [[SANDBOX, /did not say which variables/], [500, /Blaxel refused GET/], [404, /Blaxel has no sandbox realm-h1/]] as const) {
+      const b = fakeBlaxel({ "GET /sandboxes/realm-h1": answer });
+      await expect(new BlaxelProvider(signedIn, b.http).update("realm-h1", next, SPEC)).rejects.toThrow(why);
+      expect(b.said()).toEqual(["GET /sandboxes/realm-h1"]);
+    }
+  });
+
   it("sends the list with only Realm's variable when the person removed theirs, and keeps it whatever case a name used", async () => {
-    const b = fakeBlaxel({ "PUT /sandboxes/realm-h1": {} });
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": holding({ name: "TOKEN", value: "****", secret: true }, LOGGING), "PUT /sandboxes/realm-h1": {} });
     const opts = BlaxelSandboxOptionsSchema.parse({});
     const was = { ...SPEC, blaxel: { ...opts, envs: [{ name: "TOKEN", secret: true }, { name: "sandbox_disable_process_logging", secret: false }] } };
     await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...was, blaxel: { ...opts, envs: [] } }, was);
-    expect((b.calls[0]!.body as { spec: { runtime: { envs: unknown } } }).spec.runtime.envs).toEqual([{ name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false }]);
+    expect(sentEnvs(b)).toEqual([LOGGING]);
   });
 
   it("leaves Blaxel's answer out of a refused change that carried variable values", async () => {
-    const refusing = (async () => new Response("bad value n3w", { status: 400 })) as unknown as typeof fetch;
+    const refusing = (async (_url: string, init: RequestInit) => (init.method === "GET" ? Response.json(holding(LOGGING)) : new Response("bad value n3w", { status: 400 }))) as unknown as typeof fetch;
     const opts = BlaxelSandboxOptionsSchema.parse({});
     const next = { ...SPEC, blaxel: { ...opts, envs: [{ name: "NEW", value: "n3w", secret: true }] } };
     const failed = new BlaxelProvider(signedIn, refusing).update("realm-h1", next, SPEC);
@@ -242,6 +274,7 @@ describe("BlaxelProvider", () => {
     await expect(failed).rejects.not.toThrow(/n3w/);
     await expect(new BlaxelProvider(signedIn, refusing).update("realm-h1", { ...SPEC, size: "8192" }, SPEC)).rejects.toThrow(/400 bad value/);
   });
+
 
   it("grows the volume with its whole spec in megabytes, and says when Blaxel has no such volume", async () => {
     const b = fakeBlaxel({ "PUT /volumes/realm-h1-home": {} });
