@@ -154,6 +154,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "session-view", tab: "appearance", label: "Session view", terms: "terminal view chat native terminal tui claude codex cli mono" },
   { id: "terminal-prompter", tab: "appearance", label: "Terminal prompter", terms: "terminal view prompter compact raised input composer" },
   { id: "chat-pictures", tab: "appearance", label: "Pictures in a chat", terms: "pictures images screenshots thumbnails cards files reply transcript" },
+  { id: "tool-thumbnails", tab: "appearance", label: "Pictures in tool calls", terms: "pictures images screenshots thumbnails pdf video read tool calls ledger transcript" },
   { id: "app-icon", tab: "appearance", label: "App icon", terms: "dock logo alternate custom realm",
     available: () => capabilities().dockIcons && typeof window.realm?.appIcon?.set === "function" },
   { id: "background", tab: "appearance", section: "Background", label: "New sessions", terms: "background backdrop wallpaper picture image gallery dither halftone shuffle off" },
