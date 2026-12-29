@@ -270,7 +270,7 @@ async function main() {
   await traceLatexRpc(c, evalIn);
   const stalled = async (e) => { console.log("STATE " + js(await jumpState(c))); await latexStall(c, evalIn, api, { root: space.folderPath, view: `${VIEW}(${js(SOURCE)})` }); throw e; };
   const upToDate = () => until(async () => { const s = await jumpState(c); return s.state?.endsWith("PDF up to date") ? s : null; }, 120000, "up to date").catch(stalled);
-  const focusAt = (line) => evalIn(c, `(() => { const v = ${VIEW}(${js(SOURCE)}); const at = v.state.doc.line(${line}).to; v.dispatch({ selection: { anchor: at } }); v.focus(); return true; })()`);
+  const focusAt = (line) => evalIn(c, `(() => { const v = ${VIEW}(${js(SOURCE)}); const at = v.state.doc.line(${line}).to; v.dispatch({ selection: { anchor: at }, scrollIntoView: true }); v.focus(); return true; })()`);
   const paper = { spaceId: space.id, project: dir, main: "main.tex" };
 
   /* The timers, in the page: from the double-click to the caret on the line asked for, and from ⌘J to

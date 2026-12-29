@@ -294,8 +294,8 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   };
   /* Each jump's hint, until the person has made that jump once: "Show in PDF" by the caret while there
      is a PDF to show, and the double-click one over the PDF while it is on screen. */
-  const pdfHintWanted = useJumpHint("toPdf") && !!lastGood;
-  const sourceHintShown = useJumpHint("toSource") && !!lastGood && pdfShown;
+  const showInPdfHint = useJumpHint("toPdf") && !!lastGood;
+  const doubleClickHint = useJumpHint("toSource") && !!lastGood && pdfShown;
   useEffect(() => {
     const side = sourceSide.current;
     const m = marks.current;
@@ -303,14 +303,14 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     const show = () => {
       const v = m.editorIn(side);
       if (!v) return false;
-      m.showPdfHint(v, pdfHintWanted, IS_MAC ? "⌘J" : "Ctrl+J");
+      m.showPdfHint(v, showInPdfHint, IS_MAC ? "⌘J" : "Ctrl+J");
       return true;
     };
-    if (show() || !pdfHintWanted) return;
+    if (show() || !showInPdfHint) return;
     const drawn = new MutationObserver(() => { if (show()) drawn.disconnect(); });
     drawn.observe(side, { childList: true, subtree: true });
     return () => drawn.disconnect();
-  }, [pdfHintWanted, file, marksReady]);
+  }, [showInPdfHint, file, marksReady]);
   const toSourceRef = useRef(toSource);
   toSourceRef.current = toSource;
   const jumps = useMemo<PdfJumps>(() => ({
@@ -366,7 +366,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMending(false); }}>{source}</div>
         <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>
           {pdf}
-          {sourceHintShown ? <div className="latex-hint latex-pdf-hint" aria-hidden="true">Double-click any spot to find its line</div> : null}
+          {doubleClickHint ? <div className="latex-hint latex-pdf-hint" aria-hidden="true">Double-click any spot to find its line</div> : null}
         </div>
         {logOpen && failedLog ? <LogDrawer log={failedLog} name={`${paperMain.replace(/\.tex$/i, "")}.log`} onClose={closeLog} /> : null}
       </div>
