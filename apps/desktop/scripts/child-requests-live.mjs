@@ -14,7 +14,7 @@
  *   3. Settings ▸ General ▸ Sub-agents has the switch, on from the stored true the check wrote, then off
  *      once switched, which is what a fresh home shows.
  *
- * Captures each in One light and Rosé Pine dark, to LIVE_OUT_DIR, unflattened (the window's material is not in the
+ * Captures each in One light and Atomize dark, to LIVE_OUT_DIR, unflattened (the window's material is not in the
  * DOM), with each face's page colour in pages.json. Every port is a free one. Nothing is billed.
  */
 import { spawn } from "node:child_process";
@@ -67,7 +67,13 @@ const app = await launchLiveApp({ name: "child-requests", rendererUrl, env: { RE
 const page = app.page;
 
 /** The owner's look in each face, and the page colour a viewer lays the PNG over. */
-const LOOKS = { light: "one", dark: "rosepine" };
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
+const LOOKS = { light: "one", dark: ATOMIZE.id };
 const faces = async (api, shoot) => {
   for (const [face, theme] of Object.entries(LOOKS)) {
     await api.call("settings.set", { key: `ui.themeName.${face}`, value: theme });
@@ -98,6 +104,14 @@ try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
+  // His dark theme is an imported one: put it in this home before the window loads it.
+  fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(app.home, "themes", `${ATOMIZE.id}.json`), JSON.stringify(ATOMIZE, null, 2));
+  await api.call("settings.set", { key: "ui.themeName.dark", value: ATOMIZE.id });
+  await page.send("Page.reload");
+  await until(() => page.eval(`!!document.querySelector(".app") && !document.querySelector(".onboarding")`), 30_000, "the window after the theme");
+  await sleep(1500);
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
 
   const [space] = await api.call("spaces.list", {});
   // Setup's first session runs a real engine; it goes before anything is typed, so nothing is billed.
