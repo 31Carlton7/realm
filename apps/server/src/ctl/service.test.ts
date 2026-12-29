@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { existsSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
+import { tempDir } from "@realm/test-utils";
 import { join } from "node:path";
+import { SANDBOX_GRANT_FILE } from "../access/listen";
+import { PROCESS_LOGGING_OFF } from "../cloud/blaxel";
 import { encode } from "uqr";
 import { connect } from "./client";
 import { runCtl, type CtlIo } from "./commands";
@@ -244,5 +248,46 @@ describe("the pairing code in a terminal", () => {
     const narrow = terminalQr(link, { columns: 80, color: false }).split("\n")[0]!;
     expect([...wide].length).toBeGreaterThan(80);
     expect([...narrow].length).toBeLessThanOrEqual(80);
+  });
+});
+
+describe("a plain listener on a Blaxel sandbox's own address, from the command line", () => {
+  const listen = "[2001:db8:1::5]:8787";
+  /** A sandbox home holding the grant setup writes, and `realm` run there with everything else faked. */
+  async function there(argv: string[], grant: boolean) {
+    const home = tempDir("realm-grant-");
+    if (grant) writeFileSync(join(home, SANDBOX_GRANT_FILE), JSON.stringify({ host: "2001:db8:1::5", port: 8787 }), { mode: 0o600 });
+    const out: string[] = [];
+    const files = new Map<string, string>();
+    const served: unknown[] = [];
+    const { exec } = fakeExec((cmd) => (cmd === "loginctl" ? { stdout: "yes\n" } : {}));
+    const code = await runCtl(["--json", ...argv], {
+      out: (s) => out.push(s), err: (s) => out.push(s), cwd: home, connect,
+      env: { REALM_HOME: home, PATH: "/usr/bin", [PROCESS_LOGGING_OFF.name]: PROCESS_LOGGING_OFF.value },
+      serve: async (_home, o) => { served.push(o); },
+      exec, self: { execPath: "/opt/node/bin/node", script: "/srv/realm/dist/realm.js", runAsNode: false },
+      service: { platform: "linux", userHome: home, uid: 501, writeFile: (p, t) => files.set(p, t), removeFile: (p) => files.delete(p), mkdir: () => {} },
+    });
+    const left = existsSync(join(home, SANDBOX_GRANT_FILE));
+    return { code, out: out.join("\n"), files, served, left };
+  }
+
+  it("is refused when typed by hand, with no grant from setup", async () => {
+    const r = await there(["serve", "--listen", listen, "--allow-plaintext"], false);
+    expect(r.out).toContain("LISTEN_REFUSED");
+    expect(r.served).toEqual([]);
+  });
+
+  it("starts with setup's grant, which realm serve leaves for the server to take, and hands nothing more over", async () => {
+    const r = await there(["serve", "--listen", listen, "--allow-plaintext"], true);
+    expect(r.code).toBeNull();
+    expect(r.served).toEqual([{ port: null, listen: { host: "2001:db8:1::5", port: 8787, tls: null, allowPlaintext: true } }]);
+    expect(r.left).toBe(true);
+  });
+
+  it("is never installed as a service, grant or not, and nothing is written", async () => {
+    const r = await there(["service", "install", "--listen", listen, "--allow-plaintext"], true);
+    expect(r.out).toContain("LISTEN_REFUSED");
+    expect(r.files.size).toBe(0);
   });
 });

@@ -38,6 +38,7 @@ import { turnEdits, undoOffer, type TurnEdits } from "./turn-edits";
 import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
+import { Finding, Fold, useFinding } from "../../find/fold";
 import { useEnterTracker } from "./transcript-enter";
 import { TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
@@ -115,7 +116,7 @@ function Thinking({ text, enter, live }: { text: string; enter?: boolean; live: 
   return (
     <div className="msg-thinking" data-enter={enter || undefined}>
       <button className="thinking-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="idea" size={12} /><span>{live ? "Thinking…" : "Thought"}</span></button>
-      {open && <Markdown text={text} className="thinking-body" />}
+      <Fold open={open} onOpen={() => setOpen(true)}><Markdown text={text} className="thinking-body" /></Fold>
     </div>
   );
 }
@@ -179,7 +180,7 @@ function GoalTurn({ kind, text }: { kind: "continuation" | "budget"; text: strin
         {goalTurnLabel(kind)}
         <Icon name="chevronRight" size={12} className="msg-goal-caret" />
       </button>
-      {open && <div className="msg-user msg-goal-prompt">{text}</div>}
+      <Fold open={open} onOpen={() => setOpen(true)}><div className="msg-user msg-goal-prompt">{text}</div></Fold>
     </>
   );
 }
@@ -1073,6 +1074,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      under the prompter. Without the top end a message scrolling up to the bar arrives at a hard cut. */
   useEdgeBlur(ref, useDissolve(ref, "y", () => !!colRef.current?.querySelector(LEAVING_ROWS)));
   const wrap = useRef<HTMLDivElement>(null);
+  const finding = useFinding(wrap);
   // The reader's day, for choosing how each timestamp is said — never for what time it says.
   const now = useNow();
   /* What a bare file name in the prose may resolve to. Kept as the SAME set while its contents hold:
@@ -1129,6 +1131,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
       <div className="transcript" ref={ref} onScroll={onScroll} onWheel={cancelLanding} onPointerDown={cancelLanding} onKeyDown={cancelLanding} role="log" aria-live="polite" aria-label="Transcript">
         <LeadSessionContext.Provider value={sessionId}>
         <div className="transcript-col" ref={colRef}>
+        <Finding.Provider value={finding}>
         <ToolCwd.Provider value={cwd}>
         <DrawnToolSteps.Provider value={drawnToolSteps.current}>
         <ToolChanges.Provider value={onOpenChanges ?? null}>
@@ -1426,6 +1429,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         </ToolChanges.Provider>
         </DrawnToolSteps.Provider>
         </ToolCwd.Provider>
+        </Finding.Provider>
         </div>
         </LeadSessionContext.Provider>
         {(landing || landedPrompt.current) && <div ref={tailRef} aria-hidden="true" />}

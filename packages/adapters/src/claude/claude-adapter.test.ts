@@ -2219,6 +2219,9 @@ describe("read-only gateway allowedTools (Plan 11 W4)", () => {
       "mcp__realm__realm-memory__memory_read",
       "mcp__realm__realm-memory__memory_search",
       "mcp__realm__realm-goal__goal_status",
+      "mcp__realm__realm-schedule__run_list",
+      "mcp__realm__realm-workspace__environment_list",
+      "mcp__realm__realm-workspace__worktree_status",
     ]);
   });
 

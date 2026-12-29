@@ -418,12 +418,15 @@ function sandbox(rules: Rule[] = [], o: { deps?: Partial<SetupDeps>; env?: strin
   ], { deps: { sandbox: () => true, machine: { create: async () => {}, wait: async () => {} }, ...o.deps } });
   t.shell.spawn = async (name, cmd) => { spawned.push([name, cmd]); };
   t.shell.running = async () => true;
+  const stdins: Array<[string, string]> = [];
+  const run = t.shell.run.bind(t.shell);
+  t.shell.run = async (cmd, ro) => { if (ro?.stdin !== undefined) stdins.push([cmd, ro.stdin]); return run(cmd, ro); };
   t.shell.read = async (path) => {
     const text = files.get(path);
     if (text === undefined) throw new Error(`no ${path}`);
     return text;
   };
-  return { ...t, files, spawned };
+  return { ...t, files, spawned, stdins };
 }
 
 /** What the shared probe prints on a Mac: no os-release, ldd or systemctl. */
@@ -701,14 +704,38 @@ describe("setting Realm up in a sandbox", () => {
     expect(store.f.remotePort).toBe(8787);
   });
 
-  it("refuses to listen in plaintext on an address that is not private, and starts nothing", async () => {
-    for (const address of ["0.0.0.0", "203.0.113.9", "", "not an address"]) {
+  it("refuses to listen in plaintext on an address that is not private or the sandbox's own IPv6, and starts nothing", async () => {
+    for (const address of ["0.0.0.0", "::", "203.0.113.9", "::ffff:203.0.113.9", "", "not an address"]) {
       const { runner, store, spawned } = sandbox([], { address });
       runner.start("h1", "machine");
       await runner.settled("h1");
       expect(store.rows.get("start")?.error).toMatch(/is not a private one/);
       expect(spawned).toEqual([]);
     }
+  });
+
+  it("on the sandbox's own IPv6 address, writes a grant for exactly it over stdin, then starts realm serve there", async () => {
+    const { runner, store, spawned, stdins, ran: cmds } = sandbox([], { address: "2001:db8:1::5" });
+    runner.start("h1", "machine");
+    await runner.settled("h1");
+    expect(store.state).toBe("ready");
+    expect(stdins).toEqual([[
+      'umask 077 && h="${REALM_HOME:-$HOME/Realm}" && mkdir -p "$h" && cat > "$h/listen-grant.json.part" && mv -f "$h/listen-grant.json.part" "$h/listen-grant.json"',
+      JSON.stringify({ host: "2001:db8:1::5", port: 8787 }),
+    ]]);
+    expect(cmds.indexOf(stdins[0]![0])).toBeGreaterThan(cmds.findIndex((c) => /SANDBOX_DISABLE_PROCESS_LOGGING/.test(c)));
+    expect(spawned).toEqual([["realm-serve", 'PATH="$HOME/.realm/bin:$PATH" exec "$HOME/.realm/app/current/bin/realm" serve --listen [2001:db8:1::5]:8787 --allow-plaintext']]);
+    expect([...cmds, ...spawned.map(([, c]) => c)].join("\n")).not.toContain('"host"');
+  });
+
+  it("writes a new grant on every start, and none on a private address", async () => {
+    const v6 = sandbox([], { address: "2001:db8:1::5" });
+    await serveInSandbox(v6.shell, new AbortController().signal);
+    await serveInSandbox(v6.shell, new AbortController().signal);
+    expect(v6.stdins).toHaveLength(2);
+    const v4 = sandbox();
+    await serveInSandbox(v4.shell, new AbortController().signal);
+    expect(v4.stdins).toEqual([]);
   });
 
   it("never lets the token reach stdout there: it is written to a private file, read without a process, then removed", async () => {

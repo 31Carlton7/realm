@@ -20,6 +20,7 @@ import { creditOf, goalTurnLabel, type Block } from "./transcript-model";
 import type { FileLinkContext } from "./file-links";
 import type { TurnEdits } from "./turn-edits";
 import { tildePath } from "../documents/home-model";
+import { Fold } from "../../find/fold";
 
 /**
  * Terminal view: the session's transcript drawn as a terminal agent's lines rather than as chat.
@@ -110,7 +111,7 @@ function Clipped({ id, lines, render }: { id: string; lines: readonly string[]; 
       <button type="button" className="l expander" aria-expanded={open} onClick={toggle}>
         {open ? `− ${n} lines · Show less` : `… +${n} lines`}
       </button>
-      {open && clip.hidden.map((l, i) => <OutLine key={`h${i}`}>{render(l, CLIP_HEAD + i)}</OutLine>)}
+      <Fold open={open} onOpen={toggle}>{clip.hidden.map((l, i) => <OutLine key={`h${i}`}>{render(l, CLIP_HEAD + i)}</OutLine>)}</Fold>
       {clip.tail.map((l, i) => <OutLine key={`t${i}`}>{render(l, lines.length - CLIP_TAIL + i)}</OutLine>)}
     </div>
   );
@@ -288,7 +289,7 @@ function Thought({ id, text, ms, live }: { id: string; text: string; ms: number 
         <button type="button" className="think-toggle" aria-expanded={open} onClick={toggle}>
           {live ? "Thinking…" : ms !== null ? `Thought for ${formatDuration(ms)}` : "Thought"}
         </button>
-        {open && <div className="think-body">{text}</div>}
+        <Fold open={open} onOpen={toggle}><div className="think-body">{text}</div></Fold>
       </div>
     </div>
   );
