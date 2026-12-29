@@ -46,17 +46,6 @@ struct RootView: View {
                         }
                         .backOnGround()
                         .toolbar(.visible, for: .navigationBar)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarLeading) {
-                                Button("Work") {
-                                    model.workTabShown = true
-                                    model.tab = .home
-                                    model.path.removeAll()
-                                }
-                                .accessibilityIdentifier("return-to-work")
-                            }
-                            .sharedBackgroundVisibility(.hidden)
-                        }
                     }
                 }
                 .renameSheet()
