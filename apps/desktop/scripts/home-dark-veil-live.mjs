@@ -179,12 +179,6 @@ async function shoot(state) {
       await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && ${PANE}?.querySelector('canvas.hero-backdrop')?.dataset.look === ${js(picture)}`), 15_000, `${picture} ${mode}`);
       await settled();
       const name = `${state}-${picture}-${mode}`;
-      const seen = () => ev(`(() => { const h = window.__heroBackdrop; const groups = {}; for (const r of h.runs()) groups[r.group] = (groups[r.group] ?? 0) + 1;
-        const r = h.renders.at(-1); const brief = (rs) => rs.filter((x) => x.group.startsWith('picture')).map((x) => [x.group, Math.round(x.rect.y), Math.round(x.rect.h), x.color.map((v) => Math.round(v * 100) / 100).join('/'), x.need]);
-        return JSON.stringify({ renders: h.renders.length, groups, last: { veils: r.veils.length, hushes: r.hushes.length, ms: Math.round(r.composeMs), runs: brief(r.runs ?? []) }, now: brief(h.runs()), mode: document.documentElement.dataset.mode }); })()`);
-      console.log("DIAG", name, await seen());
-      await sleep(3000);
-      console.log("DIAG+3s", name, await seen());
       await app.screenshot(path.join(OUT, `${name}.page.png`));
       const guard = await chosen();
       const measured = await behind(guard.lines);
@@ -216,8 +210,8 @@ const variant = (id) => {
   return h % 8;
 };
 
-/** A session whose greeting is the longest line, "Good evening, <name> — what's next in <space>?",
- *  which runs widest over the picture: it is what a draw of the rows home first missed the names on. */
+/** A session whose greeting is the longest line (the one that greets the person by name and asks
+ *  what's next), so every run shoots the same words, and the widest of them over the picture. */
 async function openFresh(spaceId, title) {
   let fresh = await api.call("sessions.create", { spaceId, agentKind: "fake", permissionMode: "default", title });
   for (let tries = 0; variant(fresh.session.id) !== 6 && tries < 64; tries++) {
@@ -229,7 +223,6 @@ async function openFresh(spaceId, title) {
   await emulate();
   await until(() => ev(`(async () => { const s = ${STORE}.getState(); if (!s.items.some((i) => i.id === ${js(fresh.itemId)})) return false; await s.openItem(${js(fresh.itemId)}); return true; })()`), 20_000, "the fresh session");
   await until(() => ev(`!!${PANE}?.querySelector('.hero-greeting')`), 20_000, "the greeting");
-  console.log("GREETING", await ev(`${PANE}.querySelector('.hero-greeting').textContent`));
 }
 
 try {
