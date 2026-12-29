@@ -14,14 +14,12 @@ vi.mock("../../../rpc/client", () => ({
     },
   }),
 }));
-// pdf.js never loads into jsdom: the viewer is a stand-in, counted each time it mounts and renders.
+// pdf.js never loads into jsdom: the viewer is a stand-in, counted each time it mounts.
 let pdfMounts = 0;
-let pdfRenders = 0;
 vi.mock("../PdfView", async () => {
   const { useEffect } = await import("react");
   return {
     PdfView: ({ path, version }: { path: string; version: string | null }) => {
-      pdfRenders++;
       useEffect(() => { pdfMounts++; }, []);
       return <div data-testid="pdf" data-path={path} data-version={version ?? ""} />;
     },
@@ -54,16 +52,19 @@ function fakeLatex() {
   const compile = vi.fn((params: LatexCompileParams) => new Promise<LatexCompileResult>((resolve) => {
     asked.push({ params, answer: (r) => act(async () => { resolve(r(params)); }) });
   }));
+  const compiled = new Set<(r: LatexCompileResult) => void>();
   const client: LatexClient = {
     status: async () => status("ready"),
     install: async () => status("installing"),
     cancelInstall: async () => status("missing"),
     compile,
     onChanged: () => () => {},
+    onCompiled: (fn) => { compiled.add(fn); return () => { compiled.delete(fn); }; },
     onReconnected: () => () => {},
   };
   setLatexClient(client);
-  return { compile, asked };
+  const finish = (r: LatexCompileResult) => act(async () => { for (const fn of [...compiled]) fn(r); });
+  return { compile, asked, finish };
 }
 
 const realWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
@@ -74,7 +75,7 @@ beforeAll(() => {
   });
 });
 afterAll(() => { if (realWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", realWidth); });
-beforeEach(() => { localStorage.clear(); listeners.clear(); pdfMounts = 0; pdfRenders = 0; });
+beforeEach(() => { localStorage.clear(); listeners.clear(); pdfMounts = 0; });
 afterEach(() => { cleanup(); setLatexClient(null); });
 
 function renderPane() {
@@ -170,17 +171,79 @@ describe("the live PDF", () => {
     expect(head()).toHaveTextContent("Saved · PDF up to date");
   });
 
-  it("does not render the PDF viewer for a keystroke", async () => {
+  it("puts a new PDF in once the keys have rested, not between two of them", async () => {
+    const latex = fakeLatex();
+    const { api } = renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(ok);
+    const pdf = await screen.findByTestId("pdf");
+    writeOutside(api, `${PAPER}% one\n`);
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    const v = await source();
+    fireEvent.keyDown(v.contentDOM, { key: "a" });
+    await latex.asked[1]!.answer(ok);
+    expect(pdf).toHaveAttribute("data-version", "0");
+    expect(head()).toHaveTextContent("Saved · Updating the PDF…");
+    await waitFor(() => expect(pdf).toHaveAttribute("data-version", "1"));
+    expect(head()).toHaveTextContent("Saved · PDF up to date");
+  });
+
+  it("shows the newer compile's PDF when another pane's compile of the same file stops this one's", async () => {
     const latex = fakeLatex();
     renderPane();
     await waitFor(() => expect(latex.asked).toHaveLength(1));
-    await latex.asked[0]!.answer(ok);
-    await screen.findByTestId("pdf");
+    const { params, answer } = latex.asked[0]!;
+    await answer((p) => ({ ...ok(p), state: "superseded", pdfPath: null }));
+    await latex.finish({ ...ok(params), main: `${params.project}/other.tex` });
+    expect(screen.queryByTestId("pdf")).toBeNull();
+    await latex.finish(ok(params));
+    expect(await screen.findByTestId("pdf")).toBeInTheDocument();
+    expect(latex.asked).toHaveLength(1);
+  });
+
+  it("compiles once when the PDF is opened with typing not yet saved", async () => {
+    localStorage.setItem("realm.latex.view", JSON.stringify({ wide: "source", narrow: "pdf" }));
+    const latex = fakeLatex();
+    const { api } = renderPane();
     const v = await source();
-    const before = pdfRenders;
-    for (const ch of "abc") act(() => { v.dispatch({ changes: { from: v.state.doc.length, insert: ch } }); });
-    expect(head()).toHaveTextContent("Saving…");
-    expect(pdfRenders).toBe(before);
+    act(() => { v.dispatch({ changes: { from: 0, insert: "% mine\n" } }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Both" }));
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    expect(api.data.documentFiles[DOCS_ID]![PATH]).toBe(`% mine\n${PAPER}`);
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(latex.asked).toHaveLength(1);
+  });
+
+  it("is up to date again when the file goes back to what the PDF was made from", async () => {
+    const latex = fakeLatex();
+    const { api } = renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(ok);
+    await waitFor(() => expect(head()).toHaveTextContent("Saved · PDF up to date"));
+    writeOutside(api, `${PAPER}% one\n`);
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    writeOutside(api, PAPER);
+    await waitFor(() => expect(head()).toHaveTextContent("Saved · PDF up to date"));
+    expect(latex.asked).toHaveLength(2);
+  });
+
+  it("leaves the source up while the keyboard is in it, when the error that brought it up is mended", async () => {
+    localStorage.setItem("realm.latex.view", JSON.stringify({ wide: "pdf", narrow: "pdf" }));
+    const latex = fakeLatex();
+    const { api } = renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(failed);
+    const view = document.querySelector(".latex-view");
+    expect(view).toHaveAttribute("data-view", "source");
+    const v = await source();
+    act(() => { v.contentDOM.focus(); });
+    writeOutside(api, `${PAPER}% mended\n`);
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    expect(view).toHaveAttribute("data-view", "source");
+    await latex.asked[1]!.answer(ok);
+    expect(view).toHaveAttribute("data-view", "source");
+    act(() => { v.contentDOM.blur(); });
+    expect(view).toHaveAttribute("data-view", "pdf");
   });
 
   it("says nothing about the PDF while only the source is shown", async () => {

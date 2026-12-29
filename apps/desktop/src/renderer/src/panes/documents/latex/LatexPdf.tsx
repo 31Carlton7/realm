@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import type { LatexCompileResult, LatexEngineStatus } from "@realm/contracts";
 import { cancelLatexInstall, compileLatex, installLatex, latexBuildPath, useLatexEngine } from "./engine";
@@ -8,6 +8,10 @@ const PdfView = lazy(() => import("../PdfView").then((m) => ({ default: m.PdfVie
 
 /** The preview server's owner segment for compiled PDFs (documents/preview.ts). */
 const LATEX_OWNER = "_latex";
+
+/** How long the keys rest before a new PDF goes in. The viewer lays out and draws every page in reach
+ *  on the thread that types, so a swap between two keys holds up the next one. */
+const SWAP_REST_MS = 300;
 
 /**
  * A `.tex` file inside the space: its source and its PDF, shown as `view` says. Both sides stay
@@ -33,8 +37,8 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   /** The file's disk hash: a new one is a new compile. */
   version: string | null;
   headSlot: HTMLElement | null;
-  /** Writes what was typed, so the compile reads what the person sees. */
-  save: () => Promise<boolean>;
+  /** Writes what was typed, so the compile reads what the person sees. Answers with the disk hash after. */
+  save: () => Promise<string | null>;
   onPlainText: () => void;
   /** Where the PDF stands, for the head beside Saved; null while no PDF side is showing. */
   onState: (state: LatexPdfState | null) => void;
@@ -46,6 +50,8 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   const status = useLatexEngine();
   const ready = status?.state === "ready";
   const [shown, setShown] = useState<Shown>({ state: "making", pdf: null });
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   const [attempt, setAttempt] = useState(0);
   const failed = ready && shown.state === "failed";
   // Another file's PDF is never this one's last good PDF.
@@ -53,7 +59,10 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   const lastGood = shown.pdf?.doc === doc ? shown.pdf : null;
   // Until the engine has answered, or while no compile has ever worked, there is nothing to put
   // beside the source.
-  const sides = (failed && !lastGood) || !status ? "source" : view;
+  const unmade = failed && !lastGood;
+  /** The keyboard was in the source when the error that brought it up went, so it stays until they leave it. */
+  const [mending, setMending] = useState(false);
+  const sides = unmade || !status || (mending && view === "pdf") ? "source" : view;
   const pdfShown = sides !== "source";
   // Still wanted under a failed compile's error, so the file mended on disk makes the PDF again.
   const pdfWanted = view !== "source";
@@ -64,27 +73,43 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   saveRef.current = save;
   /** What the PDF on screen was made from. Set only when a compile lands, so one left behind by a
    *  switch away runs again on the way back. */
-  const made = useRef<string | null>(null);
+  const made = useRef<{ key: string; shown: Shown } | null>(null);
+  const sourceSide = useRef<HTMLDivElement>(null);
+  const lastKey = useRef(-Infinity);
+  const unmadeRef = useRef(unmade);
+  unmadeRef.current = unmade;
   useEffect(() => {
     if (!ready || !pdfWanted) return;
     const key = JSON.stringify([spaceId, project, main, version, attempt]);
     // Already made from this file on disk: only what was typed since needs writing, and that write
     // brings a new version, which comes back here as a new compile.
-    if (made.current === key) { void saveRef.current().catch(() => false); return; }
+    if (made.current?.key === key) {
+      setShown(made.current.shown);
+      void saveRef.current().catch(() => null);
+      return;
+    }
     let live = true;
+    if (unmadeRef.current && sourceSide.current?.contains(document.activeElement)) setMending(true);
     setShown((prev) => prev.state === "making" ? prev : { state: "making", pdf: prev.pdf });
     void (async () => {
-      await saveRef.current().catch(() => false);
+      const saved = await saveRef.current().catch(() => null);
+      // The write made a new version, which comes back here as its own compile.
+      if (!live || (saved !== null && saved !== version)) return;
       const result = await compileLatex({ spaceId, project, main }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
       // A newer version of the file is on its way: this result is older than the newest edit.
       if (!live) return;
-      if (!(result instanceof Error) && result.state === "superseded") return;
-      made.current = key;
-      if (result instanceof Error) { setShown((prev) => ({ state: "failed", message: result.message, pdf: prev.pdf })); return; }
-      const path = result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
-      // The same path each time with a new `seq`: the open viewer reads the file again in place.
-      if (path) setShown((prev) => ({ state: "ok", pdf: { doc: `${project}/${main}`, path, seq: (prev.pdf?.seq ?? -1) + 1 } }));
-      else setShown((prev) => ({ state: "failed", message: firstMessage(result), pdf: prev.pdf }));
+      const path = !(result instanceof Error) && result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
+      if (path) {
+        for (let rest; (rest = lastKey.current + SWAP_REST_MS - performance.now()) > 0;) await new Promise((r) => setTimeout(r, rest));
+        if (!live) return;
+      }
+      const prev = shownRef.current.pdf;
+      const next: Shown = path
+        // The same path each time with a new `seq`: the open viewer reads the file again in place.
+        ? { state: "ok", pdf: { doc: `${project}/${main}`, path, seq: (prev?.seq ?? -1) + 1 } }
+        : { state: "failed", message: result instanceof Error ? result.message : firstMessage(result), pdf: prev };
+      made.current = { key, shown: next };
+      setShown(next);
     })();
     return () => { live = false; };
   }, [ready, pdfWanted, spaceId, project, main, version, attempt]);
@@ -92,7 +117,6 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
      a wider pane or the switch in another pane shows the source too, and the person may be typing
      elsewhere, so those leave the keyboard where it is. */
-  const sourceSide = useRef<HTMLDivElement>(null);
   const answered = useRef(sourceAsk);
   useEffect(() => {
     if (answered.current === sourceAsk) return;
@@ -101,7 +125,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   }, [sourceAsk]);
 
   // The file on disk changed and its compile has not answered yet (the effect above starts it).
-  const behind = made.current !== JSON.stringify([spaceId, project, main, version, attempt]);
+  const behind = made.current?.key !== JSON.stringify([spaceId, project, main, version, attempt]);
   const state: LatexPdfState | null = !ready || !pdfShown || !lastGood ? null
     : behind || shown.state === "making" ? "updating"
     : shown.state;
@@ -110,17 +134,14 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   useEffect(() => { onStateRef.current(state); }, [state]);
   useEffect(() => () => onStateRef.current(null), []);
 
-  // The pane renders on every keystroke; the viewer only when its PDF, place or head slot changes.
-  const viewer = useMemo(() => lastGood && (
-    <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
-      <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
-        scrollKey={`doc:${documentsId}:latex:${lastGood.doc}`} head={pdfShown ? headSlot : null} filePath={null} />
-    </Suspense>
-  ), [lastGood, documentsId, pdfShown, headSlot]);
   const pdf = !status ? null
     : !ready ? <FirstUse status={status} onPlainText={onPlainText} />
-    : viewer ? viewer
-    : shown.state === "making" ? (
+    : lastGood ? (
+      <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
+        <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
+          scrollKey={`doc:${documentsId}:latex:${project}/${main}`} head={pdfShown ? headSlot : null} filePath={null} />
+      </Suspense>
+    ) : shown.state === "making" ? (
       <Offer role="status" title="Making the PDF">
         <p className="latex-first-use-cap">The first time, Tectonic also fetches the packages this paper uses.</p>
       </Offer>
@@ -136,7 +157,9 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
         </div>
       ) : null}
       <div className="latex-split">
-        <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined}>{source}</div>
+        <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined}
+          onKeyDownCapture={() => { lastKey.current = performance.now(); }}
+          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMending(false); }}>{source}</div>
         <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>{pdf}</div>
       </div>
     </div>

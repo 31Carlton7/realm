@@ -660,7 +660,7 @@ export function DocumentsPane({ item }: PaneProps) {
                 <div className="documents-surface">
                   <LatexPdf spaceId={item.spaceId} documentsId={documentsId}
                     project={`${root.replace(/\/$/, "")}/${buf.path}`.replace(/\/[^/]*$/, "")} main={baseName(buf.path)}
-                    version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path)}
+                    version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path).then(() => buffersRef.current[buf.path]?.baseHash ?? null)}
                     onPlainText={() => setPlainLatex(true)} onState={setLatexPdfState}
                     source={editor("source")} view={latexView.view} sourceAsk={sourceAsk} />
                 </div>

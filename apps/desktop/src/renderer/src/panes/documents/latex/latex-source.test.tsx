@@ -59,6 +59,7 @@ function fakeLatex(state: LatexEngineStatus["state"]) {
     cancelInstall: async () => status("missing"),
     compile,
     onChanged: () => () => {},
+    onCompiled: () => () => {},
     onReconnected: () => () => {},
   };
   setLatexClient(client);
