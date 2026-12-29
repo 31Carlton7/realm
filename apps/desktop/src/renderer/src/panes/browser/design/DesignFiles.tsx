@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { SYSTEM_BROWSER_FRAME, connectorServerName, type AgentKind, type Connector, type McpServer } from "@realm/contracts";
+import { SYSTEM_BROWSER_FRAME, connectorServerName, type Connector, type McpServer } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useApp } from "../../../state/store";
 import { McpSignInSheet } from "../../../components/sidebar/McpSignInSheet";
 import { AddConnectionSheet } from "../../connections/AddConnectionSheet";
 import { ConnectionMark } from "../../connections/ConnectionMark";
 import { connectionStatus } from "../../connections/connection-state";
-import { designSources, type DesignSource } from "./design-sources";
+import { designSources, type DesignSession, type DesignSource } from "./design-sources";
 import { ColumnScroll } from "./ChangeList";
 
 /** The card's name: the vendor where the agent holds it, the market's tile name for one of Realm's servers. */
@@ -21,13 +21,22 @@ function cardLine(s: DesignSource, refusal: string | undefined): string {
   return s.connector.needs ?? (s.state === "signedOut" ? "Signed out" : "Not connected");
 }
 
-function SourceCard({ source, refusal, onConnect, onRetry }: { source: DesignSource; refusal?: string; onConnect(): void; onRetry(): void }) {
+/** The tooltip on a card's button: the steps its one line leaves out, and, on a Claude session whose
+ *  tools Realm has not seen list claude.ai's connector, that the agent may reach the app that way. */
+function buttonTip(s: DesignSource): string | undefined {
+  const lines = [s.state === "none" ? s.connector.setup : undefined,
+    s.agentMay ? `A Claude session can also use claude.ai's ${cardName({ ...s, via: "claudeAi" })} connector, if it is on in your claude.ai account.` : undefined];
+  return lines.filter(Boolean).join(" ") || undefined;
+}
+
+function SourceCard({ source, refusal, busy, onConnect, onRetry }: { source: DesignSource; refusal?: string; busy: boolean; onConnect(): void; onRetry(): void }) {
   const name = cardName(source);
+  const tip = buttonTip(source);
   return <div className="dm-cxc" role="group" aria-label={name}>
     <ConnectionMark icon={source.connector.icon} size={28} />
     <div className="dm-cxc-b"><div className="dm-cxc-n">{name}</div><div className="dm-cxc-a">{cardLine(source, refusal)}</div></div>
-    {source.state === "offline" && <button type="button" className="btn sm" onClick={onRetry}>Try again</button>}
-    {(source.state === "signedOut" || source.state === "none") && <button type="button" className="btn sm" onClick={onConnect}>Connect</button>}
+    {source.state === "offline" && <button type="button" className="btn sm" title={tip} disabled={busy} aria-busy={busy || undefined} onClick={onRetry}>{busy ? "Trying…" : "Try again"}</button>}
+    {(source.state === "signedOut" || source.state === "none") && <button type="button" className="btn sm" title={tip} disabled={busy} aria-busy={busy || undefined} onClick={onConnect}>{busy ? "Connecting…" : "Connect"}</button>}
   </div>;
 }
 
@@ -36,10 +45,12 @@ function SourceCard({ source, refusal, onConnect, onRetry }: { source: DesignSou
  * Paper as the space's connections leave them, each with the one action its state needs, and the way
  * into the rest of the market.
  */
-export function DesignFiles({ sources, refused = {}, onConnect, onRetry, onMarket }: {
+export function DesignFiles({ sources, refused = {}, busy = {}, onConnect, onRetry, onMarket }: {
   sources: DesignSource[];
   /** A sign-in refusal's sentence, by connector id, until Connect is pressed again. */
   refused?: Readonly<Record<string, string | undefined>>;
+  /** The connectors whose Connect or Try again is still running, by id. */
+  busy?: Readonly<Record<string, boolean | undefined>>;
   onConnect(source: DesignSource): void;
   onRetry(source: DesignSource): void;
   onMarket(): void;
@@ -54,7 +65,7 @@ export function DesignFiles({ sources, refused = {}, onConnect, onRetry, onMarke
     </div>
     <div className="dm-sec">
       <div className="dm-sec-t">Connections</div>
-      {sources.map((s) => <SourceCard key={s.vendor} source={s} refusal={refused[s.connector.id]} onConnect={() => onConnect(s)} onRetry={() => onRetry(s)} />)}
+      {sources.map((s) => <SourceCard key={s.vendor} source={s} refusal={refused[s.connector.id]} busy={busy[s.connector.id] === true} onConnect={() => onConnect(s)} onRetry={() => onRetry(s)} />)}
       <button type="button" className="btn sm ghost dm-market" onClick={onMarket}>Open the connector market</button>
     </div>
   </ColumnScroll>;
@@ -64,7 +75,7 @@ export function DesignFiles({ sources, refused = {}, onConnect, onRetry, onMarke
  * The Design tab wired to the space's servers. Connect and Try again go through the market's own
  * path (`connectApp`, `retryMcpServer`), and the market opens here as the Add a connection sheet.
  */
-export function DesignConnections({ spaceId, agentKind }: { spaceId: string; agentKind: AgentKind | null }) {
+export function DesignConnections({ spaceId, session }: { spaceId: string; session: DesignSession }) {
   const servers = useApp((s) => s.connectors[spaceId]);
   const refreshConnectors = useApp((s) => s.refreshConnectors);
   const connectApp = useApp((s) => s.connectApp);
@@ -76,11 +87,17 @@ export function DesignConnections({ spaceId, agentKind }: { spaceId: string; age
   const spaceName = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.name ?? "");
   const [market, setMarket] = useState(false);
   const [refused, setRefused] = useState<Record<string, string | undefined>>({});
+  const [busy, setBusy] = useState<Record<string, boolean | undefined>>({});
+  /** Runs one card's action with its button busy until the card has settled. */
+  const working = (id: string, act: () => Promise<void>) => run(async () => {
+    setBusy((b) => ({ ...b, [id]: true }));
+    try { await act(); } finally { setBusy((b) => ({ ...b, [id]: undefined })); }
+  });
   const [signIn, setSignIn] = useState<{ serverId: string; reason?: string } | null>(null);
   useEffect(() => { run(() => refreshConnectors(spaceId)); }, [spaceId, run, refreshConnectors]);
   const list: readonly McpServer[] = servers ?? [];
 
-  const connect = (c: Connector, addTo?: "every" | "space", onStarted?: () => void) => run(async () => {
+  const connect = (c: Connector, addTo?: "every" | "space", onStarted?: () => void) => working(c.id, async () => {
     const existed = list.some((s) => s.name === connectorServerName(c));
     setRefused((r) => ({ ...r, [c.id]: undefined }));
     const started = await connectApp(spaceId, c.id);
@@ -89,7 +106,7 @@ export function DesignConnections({ spaceId, agentKind }: { spaceId: string; age
     if (started.kind === "browser") window.open(started.authUrl, SYSTEM_BROWSER_FRAME);
     else if (started.kind === "choose") setSignIn({ serverId: started.serverId, reason: started.reason });
     if (addTo === "every" && !existed) await promoteMcpServer(spaceId, started.serverId);
-    await check(started.serverId, started.kind === "added");
+    await check(started.serverId, started.kind === "added" || started.kind === "connected");
   });
   /** Re-reads the space's servers, asking the hub for a server's tools first where that is what
    *  connects it, so a card says Ready or offline rather than not checked yet. */
@@ -101,9 +118,9 @@ export function DesignConnections({ spaceId, agentKind }: { spaceId: string; age
   const signInServer = signIn ? list.find((s) => s.id === signIn.serverId) : undefined;
 
   return <>
-    <DesignFiles sources={designSources(list, { agentKind })} refused={refused}
+    <DesignFiles sources={designSources(list, session)} refused={refused} busy={busy}
       onConnect={(s) => connect(s.connector)}
-      onRetry={(s) => { const id = s.server?.id; if (id) run(async () => { await retryMcpServer(id); await check(id, true); }); }}
+      onRetry={(s) => { const id = s.server?.id; if (id) working(s.connector.id, async () => { await retryMcpServer(id); await check(id, true); }); }}
       onMarket={() => setMarket(true)} />
     {market && <AddConnectionSheet spaceName={spaceName} servers={list} refused={refused}
       onClose={() => setMarket(false)} onOpen={toPage} onServer={toPage} onImport={toPage}

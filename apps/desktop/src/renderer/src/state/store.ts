@@ -8564,8 +8564,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // One row per app, however many times Connect is pressed: a second press on a row whose
         // OAuth was abandoned restarts the flow on the SAME row rather than minting a twin.
         const name = connectorServerName(c);
-        // The Connections page holds the space's list in `mcpServers`; design mode's Design tab, in `connectors`.
-        const existing = get().mcpServers.find((s) => s.name === name) ?? get().connectors[spaceId]?.find((s) => s.name === name);
+        // `connectors` is keyed by space; `mcpServers` is whichever space's Connections page was
+        // mounted last, so it is read only when that is this space.
+        const panel = get().mcpPanelSpaceId === spaceId ? get().mcpServers : [];
+        const existing = get().connectors[spaceId]?.find((s) => s.name === name) ?? panel.find((s) => s.name === name);
+        // A row switched off in this space is switched back on: Connect never leaves it as it was.
+        if (existing && !existing.enabled) {
+          try { await api.setMcpEnabled(spaceId, existing.id, true); }
+          catch (error) {
+            return { kind: "refused", serverId: existing.id, reason: `Realm couldn't turn ${c.name} on in this space: ${error instanceof Error ? error.message : String(error)}` };
+          }
+          const on = (list: McpServer[]) => list.map((s) => (s.id === existing.id ? { ...s, enabled: true } : s));
+          set({ mcpServers: on(get().mcpServers), connectors: { ...get().connectors, [spaceId]: on(get().connectors[spaceId] ?? []) } });
+        }
         const server = existing ?? await get().addMcpServer({ spaceId, name, transport: c.transport, url: c.url });
         if (c.oauth === "none") return { kind: "added", serverId: server.id };
         // A vendor that issues no client on the fly gets the one the user registered, and the

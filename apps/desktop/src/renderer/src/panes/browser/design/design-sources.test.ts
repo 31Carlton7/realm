@@ -9,7 +9,8 @@ const row = (id: string, extra: Parameters<typeof mcpServer>[1] = {}) => {
   return mcpServer(`m-${id}`, { name: connectorServerName(c), transport: "http", url: c.url, enabled: true, status: "connected", ...extra });
 };
 const codex = { agentKind: "codex" as const };
-const claude = { agentKind: "claude" as const };
+const figmaTools = ["Read", "mcp__claude_ai_Figma__get_screenshot", "mcp__claude_ai_Figma__get_design_context"];
+const claude = { agentKind: "claude" as const, agentTools: figmaTools };
 const pick = (sources: ReturnType<typeof designSources>, vendor: "figma" | "paper") => sources.find((s) => s.vendor === vendor)!;
 
 describe("what design mode can see", () => {
@@ -55,6 +56,17 @@ describe("what design mode can see", () => {
     // claude.ai carries no Paper connector, and other agents do not have claude.ai's.
     expect(pick(designSources([], claude), "paper").state).toBe("none");
     expect(pick(designSources([], codex), "figma").state).toBe("none");
+  });
+
+  it("says Connected through Claude only when the session's tools list claude.ai's Figma connector", () => {
+    // Before its first start Realm has seen no tools; a session whose list lacks it has no such connector
+    // signed in. Either way the card offers the desktop app and says only that a Claude session may use it.
+    for (const agentTools of [null, ["Read", "mcp__claude_ai_Linear__save_issue"]]) {
+      expect(pick(designSources([], { agentKind: "claude", agentTools }), "figma")).toMatchObject({ via: "desktop", state: "none", agentMay: true });
+    }
+    expect(pick(designSources([row("figma-desktop", { status: "error" })], { agentKind: "claude", agentTools: null }), "figma")).toMatchObject({ state: "offline", agentMay: true });
+    expect(pick(designSources([], { agentKind: "codex", agentTools: figmaTools }), "figma").agentMay).toBeUndefined();
+    expect(pick(designSources([], claude), "paper").agentMay).toBeUndefined();
   });
 
   it("ignores every other connection", () => {

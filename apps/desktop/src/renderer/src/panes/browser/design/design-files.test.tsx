@@ -45,7 +45,7 @@ describe("the Design tab's connections", () => {
     const onRetry = vi.fn(), onConnect = vi.fn();
     render(<DesignFiles sources={designSources([row("paper-desktop", { status: "error" })], { agentKind: "codex" })} onConnect={onConnect} onRetry={onRetry} onMarket={noop} />);
     const paper = card("Paper desktop");
-    expect(within(paper).getByText("Paper Desktop isn't running, or no file is open.")).toBeTruthy();
+    expect(within(paper).getByText("Paper Desktop isn't open with a file.")).toBeTruthy();
     expect(within(paper).queryByRole("button", { name: "Connect" })).toBeNull();
     fireEvent.click(within(paper).getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledWith(expect.objectContaining({ vendor: "paper", state: "offline" }));
@@ -70,13 +70,36 @@ describe("the Design tab's connections", () => {
     expect(onConnect).toHaveBeenCalledWith(expect.objectContaining({ vendor: "paper", state: "signedOut" }));
   });
 
-  it("a Claude session with no Figma server of Realm's has Figma through claude.ai's connector", () => {
-    render(<DesignFiles sources={designSources([], { agentKind: "claude" })} onConnect={noop} onRetry={noop} onMarket={noop} />);
+  it("a Claude session whose tools list claude.ai's Figma connector has Figma through it", () => {
+    render(<DesignFiles sources={designSources([], { agentKind: "claude", agentTools: ["mcp__claude_ai_Figma__get_screenshot"] })} onConnect={noop} onRetry={noop} onMarket={noop} />);
     const figma = card("Figma");
     expect(within(figma).getByText("Connected through Claude")).toBeTruthy();
     expect(within(figma).queryByRole("button")).toBeNull();
     // Realm itself cannot bring a frame in through the agent's connector.
     expect(screen.getByText("Connect Figma or Paper to bring a frame in.")).toBeTruthy();
+  });
+
+  it("a Claude session Realm cannot vouch for never says Connected through Claude, and Connect's tooltip says what is true", () => {
+    render(<DesignFiles sources={designSources([], { agentKind: "claude", agentTools: null })} onConnect={noop} onRetry={noop} onMarket={noop} />);
+    expect(screen.queryByText("Connected through Claude")).toBeNull();
+    const connect = within(card("Figma desktop")).getByRole("button", { name: "Connect" });
+    expect(connect.getAttribute("title")).toContain(connectorById("figma-desktop")!.setup!);
+    expect(connect.getAttribute("title")).toContain("A Claude session can also use claude.ai's Figma connector");
+  });
+
+  it("a card's lines are short enough for two lines beside its button", () => {
+    // ~20 characters a line fit beside Connect or Try again in the 300px column; the live check measures the rendered lines.
+    for (const id of ["figma-desktop", "paper-desktop"]) {
+      const c = connectorById(id)!;
+      for (const line of [c.needs!, c.offline!]) expect(line.length, line).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it("Connect and Try again are busy while they run", () => {
+    render(<DesignFiles sources={designSources([row("figma-desktop", { status: "error" })], { agentKind: "codex" })} busy={{ "figma-desktop": true, "paper-desktop": true }} onConnect={noop} onRetry={noop} onMarket={noop} />);
+    const retry = within(card("Figma desktop")).getByRole("button", { name: "Trying…" });
+    const connect = within(card("Paper desktop")).getByRole("button", { name: "Connecting…" });
+    for (const b of [retry, connect]) { expect((b as HTMLButtonElement).disabled).toBe(true); expect(b.getAttribute("aria-busy")).toBe("true"); }
   });
 });
 
@@ -87,7 +110,7 @@ describe("the Design tab, wired to the market", () => {
     await store.getState().boot();
     const opened: string[] = [];
     vi.stubGlobal("open", (url: string) => { opened.push(url); return null; });
-    render(<StoreContext.Provider value={store}><DesignConnections spaceId="s1" agentKind="codex" /></StoreContext.Provider>);
+    render(<StoreContext.Provider value={store}><DesignConnections spaceId="s1" session={{ agentKind: "codex" }} /></StoreContext.Provider>);
     await waitFor(() => expect(api.calls).toContain("listMcpServers:s1"));
     return { api, store, opened };
   }
@@ -99,6 +122,35 @@ describe("the Design tab, wired to the market", () => {
     expect(api.calls.filter((c) => c.startsWith("addMcpServer:"))).toEqual([`addMcpServer:${connectorServerName(connectorById("paper-desktop")!)}`]);
     // Added with no sign-in, the card now reads the new row rather than offering Connect again.
     await waitFor(() => expect(within(card("Paper desktop")).queryByRole("button", { name: "Connect" })).toBeNull());
+    // The hub connects when asked for the new row's tools, after the row exists, so the card settles.
+    const added = api.calls.findIndex((c) => c.startsWith("addMcpServer:"));
+    const listed = api.calls.findIndex((c) => c.startsWith("mcpToolsList:"));
+    expect(listed).toBeGreaterThan(added);
+  });
+
+  it("Connect on a server switched off in this space switches it on, rather than doing nothing", async () => {
+    const { api } = await mount({ mcpServers: [row("paper-desktop", { enabled: false })] });
+    fireEvent.click(within(await screen.findByRole("group", { name: "Paper desktop" })).getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(api.calls).toContain("setMcpEnabled:s1:m-paper-desktop=true"));
+    expect(api.calls.filter((c) => c.startsWith("addMcpServer:"))).toHaveLength(0);
+    await waitFor(() => expect(within(card("Paper desktop")).queryByRole("button", { name: "Connect" })).toBeNull());
+    expect(within(card("Paper desktop")).getByText(/^Ready/)).toBeTruthy();
+  });
+
+  it("says why when the server cannot be switched on", async () => {
+    const { api } = await mount({ mcpServers: [row("paper-desktop", { enabled: false })] });
+    api.setMcpEnabled = async () => { throw new Error("The server is gone."); };
+    fireEvent.click(within(await screen.findByRole("group", { name: "Paper desktop" })).getByRole("button", { name: "Connect" }));
+    expect(await within(card("Paper desktop")).findByText("Realm couldn't turn Paper (desktop app) on in this space: The server is gone.")).toBeTruthy();
+  });
+
+  it("never takes a row from another space's Connections page for this space's", async () => {
+    const { api, store } = await mount();
+    // The Connections page last showed space s2, whose list holds a Paper Desktop row of its own.
+    store.setState({ mcpPanelSpaceId: "s2", mcpServers: [row("paper-desktop", { id: "m-other" } as never)] });
+    fireEvent.click(within(screen.getByRole("group", { name: "Paper desktop" })).getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(api.calls).toContain(`addMcpServer:${connectorServerName(connectorById("paper-desktop")!)}`));
+    expect(api.calls.some((c) => c.includes("m-other"))).toBe(false);
   });
 
   it("Connect on a signed-out card signs that row in again rather than adding a twin", async () => {

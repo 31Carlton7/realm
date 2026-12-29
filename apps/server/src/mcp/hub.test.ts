@@ -452,7 +452,7 @@ describe("invalidate", () => {
 describe("sanitized errors", () => {
 
   it("says the desktop app is closed when nothing answers at its server, and leaves other servers' failures as they were", async () => {
-    /* The mutant: forward Node's bare "fetch failed", or say "isn't running" for every server. */
+    /* The mutant: forward Node's bare "fetch failed", or say the app is off for every server. */
     const deadUrl = await new Promise<string>((res) => {
       const srv = createServer().listen(0, "127.0.0.1", () => {
         const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/mcp`;
@@ -462,7 +462,7 @@ describe("sanitized errors", () => {
     const hub = new McpHub({ servers, onStatus: () => {}, authHeaders: noAuth });
     const desktop = servers.create({ name: "realm-figma-desktop", transport: "http", command: "", args: [], url: deadUrl, secrets: {} });
     const other = servers.create({ name: "local-thing", transport: "http", command: "", args: [], url: deadUrl, secrets: {} });
-    await expect(hub.tools(desktop.id)).rejects.toThrow(/^The Figma app isn't running, or its desktop MCP server is off\.$/);
+    await expect(hub.tools(desktop.id)).rejects.toThrow(/^The Figma app or its MCP server is off\.$/);
     await expect(hub.tools(other.id)).rejects.toThrow(/fetch failed/);
   });
 
@@ -474,7 +474,7 @@ describe("sanitized errors", () => {
       const desktop = servers.create({ name: "realm-figma-desktop", transport: "http", command: "", args: [], url, secrets: {} });
       const err = (await hub.tools(desktop.id).catch((e: unknown) => e)) as Error;
       expect(err.message).toMatch(/^mcp server /);
-      expect(err.message).not.toContain("isn't running");
+      expect(err.message).not.toContain("MCP server is off");
     } finally { srv.close(); }
   });
 

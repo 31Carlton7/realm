@@ -581,7 +581,16 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       return (st && id ? st.sessions[id]?.agentKind : undefined) ?? null;
     }, [store, designSessionId]),
   );
-  const designFiles = store && designTab === "design" ? <DesignConnections spaceId={item.spaceId} agentKind={designAgentKind} /> : undefined;
+  // The tools its harness listed at its last start: how the Design tab tells whether claude.ai's Figma connector is on.
+  const designAgentTools = useSyncExternalStore(
+    useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]),
+    useCallback(() => {
+      const st = store?.getState();
+      const id = designSessionId ?? (st ? sessionForPick(st.items, st.layout, st.focusedLeafId)?.refId : undefined);
+      return (st && id ? st.transcripts[id]?.t.init?.tools : undefined) ?? null;
+    }, [store, designSessionId]),
+  );
+  const designFiles = store && designTab === "design" ? <DesignConnections spaceId={item.spaceId} session={{ agentKind: designAgentKind, agentTools: designAgentTools }} /> : undefined;
   const copyDesignChanges = () => {
     const css = designMode.groups.map((g) => changesCss(g.element.selector, Object.values(g.changes))).join("\n\n");
     void navigator.clipboard.writeText(css)

@@ -36,9 +36,13 @@ export type Connector = {
   oauth?: "dynamic" | "app" | "none";
   /** For `oauth: "app"`: where to create the app, and what to set there, in one line each. */
   app?: { url: string; steps: string[] };
-  /** What the connection needs that Realm cannot set up for you, in one line under the blurb. */
+  /** What the connection needs that Realm cannot set up for you, in one line under the blurb. Short
+   *  enough for two lines on design mode's card beside its Connect. */
   needs?: string;
-  /** For a server an app on this Mac serves: what is wrong when nothing answers at `url`. */
+  /** The steps behind `needs`, for Connect's tooltip, where `needs` alone leaves them out. */
+  setup?: string;
+  /** For a server an app on this Mac serves: what is wrong when nothing answers at `url`. Two lines
+   *  at most on design mode's card beside its Try again. */
   offline?: string;
   /** The id of the connector for this vendor's desktop app, offered when this one's sign-in is refused. */
   desktop?: string;
@@ -100,8 +104,9 @@ export const CONNECTORS: readonly Connector[] = [
   { id: "figma-desktop", name: "Figma (desktop app)", blurb: "The same designs through the Figma app on this Mac, with no sign-in.",
     icon: "figma", url: "http://127.0.0.1:3845/mcp", transport: "http", docs: "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/", link: "figma",
     oauth: "none",
-    needs: "Needs the Figma app open with Enable desktop MCP server turned on in Dev Mode, and a Dev or Full seat on a paid plan.",
-    offline: "The Figma app isn't running, or its desktop MCP server is off." },
+    needs: "Needs Figma's desktop MCP server on.",
+    setup: "Open the Figma app and turn on Enable desktop MCP server in Dev Mode. It needs a Dev or Full seat on a paid plan.",
+    offline: "The Figma app or its MCP server is off." },
   // paper.design/docs/mcp, checked 2026-12-28: the remote server is in early access and signs in to
   // Paper. Its authorization server lists a registration endpoint (login.paper.design's metadata,
   // same day); whether that registration takes Realm is unchecked without a sign-in, and a refusal
@@ -115,7 +120,7 @@ export const CONNECTORS: readonly Connector[] = [
     icon: "paper", url: "http://127.0.0.1:29979/mcp", transport: "http", docs: "https://paper.design/docs/mcp",
     oauth: "none",
     needs: "Needs Paper Desktop open with a file.",
-    offline: "Paper Desktop isn't running, or no file is open." },
+    offline: "Paper Desktop isn't open with a file." },
   { id: "sentry", name: "Sentry", blurb: "Issues, stack traces and releases, so an error link is a starting point.",
     icon: "sentry", url: "https://mcp.sentry.dev/mcp", transport: "http", docs: "https://docs.sentry.io/product/sentry-mcp/", link: "sentry" },
 ];
