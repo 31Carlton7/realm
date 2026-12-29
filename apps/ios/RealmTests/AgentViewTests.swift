@@ -217,7 +217,7 @@ struct AgentViewTests {
     func aLoadedViewIsHeard() async throws {
         let (web, heard, coordinator) = try await Self.host(#"<script>parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#)
         defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
-        let ok = await Self.until(5) { heard.heights.contains(42) }
+        let ok = await Self.until { heard.heights.contains(42) }
         let seen = await Self.seen(web)
         #expect(ok, "\(seen) heights \(heard.heights) left \(heard.left) stopped \(heard.stopped)")
     }
