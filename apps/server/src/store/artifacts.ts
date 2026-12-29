@@ -1,4 +1,4 @@
-import { artifactsFromEvent, extsOfType, KNOWN_EXTS, LibraryBrowseSchema, libraryFilterKey, LibraryQuerySchema, type Artifact, type ArtifactKind, type ArtifactType, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryFileDetails, type LibraryFileKind, type LibraryQuery, type LibraryStarInput } from "@realm/contracts";
+import { artifactsFromEvent, extsOfType, KNOWN_EXTS, LIBRARY_VIEW_PATH, LibraryBrowseSchema, libraryFilterKey, LibraryQuerySchema, type Artifact, type ArtifactKind, type ArtifactType, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryFileDetails, type LibraryFileKind, type LibraryQuery, type LibraryStarInput } from "@realm/contracts";
 import type { Db } from "../db/database";
 import type { LibraryFileDetailsIndex } from "./library-file-details";
 import type { SettingsStore } from "./settings";
@@ -33,7 +33,7 @@ const toEntry = (r: Row): LibraryEntry => ({
  * made and were given, joined to its session for the title and the space, and `library_files` holds
  * what a person put in the Library, which belongs to a profile and to no session.
  */
-type Source = { t: "a" | "f"; select: string; where: string[]; args: (string | number)[] };
+type Source = { t: "a" | "f" | "v"; select: string; where: string[]; args: (string | number)[] };
 
 const MADE = `SELECT a.id AS id, a.session_id AS session_id, a.kind AS kind, a.path AS path, a.name AS name, a.ext AS ext, a.ts AS ts,
   s.title AS session_title, s.agent_kind AS agent_kind, s.space_id AS space_id
@@ -41,15 +41,21 @@ const MADE = `SELECT a.id AS id, a.session_id AS session_id, a.kind AS kind, a.p
 const ADDED = `SELECT f.id AS id, NULL AS session_id, 'added' AS kind, f.path AS path, f.name AS name, f.ext AS ext, f.ts AS ts,
   NULL AS session_title, NULL AS agent_kind, NULL AS space_id
   FROM library_files f`;
+/** Views saved to the Library (`library_views`): a row, not a file, under a path no disk has. Named by its
+ *  session while the session exists. */
+const SAVED = `SELECT v.id AS id, s.id AS session_id, 'view' AS kind, v.path AS path, v.name AS name, v.ext AS ext, v.ts AS ts,
+  s.title AS session_title, s.agent_kind AS agent_kind, s.space_id AS space_id
+  FROM (SELECT id, profile_id, session_id, '${LIBRARY_VIEW_PATH}' || id AS path, title AS name, '' AS ext, ts FROM library_views) v
+  LEFT JOIN sessions s ON s.id = v.session_id`;
 
 /**
  * The sources a query can find rows in, each narrowed to the query's scope. An added file is in no space
  * and no session and is only ever `added`, so a query for a space, a session or another kind leaves that
  * source out altogether — and one for `added` leaves out the index.
  */
-function sourcesFor(q: { spaceId: string | null; profileId: string | null; sessionId: string | null; kind: ArtifactKind | null }): Source[] {
+function sourcesFor(q: { spaceId: string | null; profileId: string | null; sessionId: string | null; kind: ArtifactKind | null; views?: boolean }): Source[] {
   const out: Source[] = [];
-  if (q.kind !== "added") {
+  if (q.kind !== "added" && q.kind !== "view") {
     const made: Source = { t: "a", select: MADE, where: [], args: [] };
     if (q.spaceId !== null) { made.where.push("s.space_id = ?"); made.args.push(q.spaceId); }
     if (q.profileId !== null) { made.where.push("s.space_id IN (SELECT id FROM spaces WHERE profile_id = ?)"); made.args.push(q.profileId); }
@@ -61,6 +67,13 @@ function sourcesFor(q: { spaceId: string | null; profileId: string | null; sessi
     const added: Source = { t: "f", select: ADDED, where: [], args: [] };
     if (q.profileId !== null) { added.where.push("f.profile_id = ?"); added.args.push(q.profileId); }
     out.push(added);
+  }
+  // Only the Library's own page and its stars list saved views: every other reader of these sources hands
+  // what it finds to something that opens files.
+  if (q.views && (q.kind === null || q.kind === "view") && q.spaceId === null && q.sessionId === null) {
+    const saved: Source = { t: "v", select: SAVED, where: [], args: [] };
+    if (q.profileId !== null) { saved.where.push("v.profile_id = ?"); saved.args.push(q.profileId); }
+    out.push(saved);
   }
   return out;
 }
@@ -89,6 +102,7 @@ type BrowseRow = Row & { file_kind: LibraryFileKind; starred: number; day: strin
 const extensionList = (type: "document" | "image" | "video") =>
   extsOfType(type).map((ext) => `'${ext}'`).join(", ");
 const FILE_KIND = `CASE
+  WHEN kind = 'view' THEN 'view'
   WHEN substr(path, -1) = '/' THEN 'folder'
   WHEN ext = 'pdf' THEN 'pdf'
   WHEN ext IN ('html', 'htm') AND (instr(path, '/guides/') > 0 OR name LIKE '%.guide.html') THEN 'guide'
@@ -150,7 +164,7 @@ export class ArtifactsStore {
     // One session's outputs are the Sessions facet narrowed to that session, so the facet counts
     // describe what the tab shows rather than the whole profile.
     const session = q.filter.by === "session" ? q.filter.sessionId : null;
-    const sources = sourcesFor({ profileId: q.profileId, spaceId: null, sessionId: session, kind: session === null ? null : "output" });
+    const sources = sourcesFor({ profileId: q.profileId, spaceId: null, sessionId: session, kind: session === null ? null : "output", views: true });
     for (const src of sources) {
       narrow(src, { type: null, query: q.query });
       if (q.paths) {
@@ -228,7 +242,7 @@ export class ArtifactsStore {
       this.db.prepare("DELETE FROM library_stars WHERE profile_id = ? AND path = ?").run(profileId, path);
       return false;
     }
-    const sources = sourcesFor({ profileId, spaceId: null, sessionId: null, kind: null });
+    const sources = sourcesFor({ profileId, spaceId: null, sessionId: null, kind: null, views: true });
     for (const src of sources) {
       src.where.push(`${src.t}.path = ?`);
       src.args.push(path);

@@ -1,5 +1,6 @@
 import type { AgentViewPlace, AgentViewTheme, MethodResult } from "@realm/contracts";
 import type { AgentViewsStore } from "../store/agent-views";
+import type { LibraryViewsStore } from "../store/library-views";
 import { agentViewPage } from "./agent-view";
 import { RpcError } from "../store/rows";
 import type { McpGateway } from "../mcp/gateway";
@@ -23,7 +24,7 @@ import type { AppViews } from "./views";
  */
 export class AppViewService {
   constructor(private readonly d: {
-    views: AppViews; agentViews: AgentViewsStore; hub: McpHub; mcp: McpService; servers: McpServersStore; sessions: SessionsStore; server: AppViewServer;
+    views: AppViews; agentViews: AgentViewsStore; libraryViews?: LibraryViewsStore; hub: McpHub; mcp: McpService; servers: McpServersStore; sessions: SessionsStore; server: AppViewServer;
     /** Where a view's own tool call goes once the user has allowed it — the gateway's policy and
      *  Activity, exactly as an agent's call meets them. */
     gateway: Pick<McpGateway, "callForView">;
@@ -58,7 +59,13 @@ export class AppViewService {
 
   /** A view the agent wrote in its reply: wrapped in the theme it starts in, served under the fixed
    *  policy. Nothing of the session goes with it. */
-  agentView(html: string, theme: AgentViewTheme, place?: AgentViewPlace): { url: string; origin: string; kept: boolean; ref: string | null } {
+  agentView(html: string, theme: AgentViewTheme, place?: AgentViewPlace, saved?: string): { url: string; origin: string; kept: boolean; ref: string | null } {
+    if (place && saved) throw new RpcError("BAD_VIEW", "A view is in a session or saved in the Library, not both.");
+    // A saved view is served its own row's state, and nothing of any session's.
+    if (saved) {
+      const state = this.d.libraryViews?.state(saved) ?? null;
+      return { ...this.d.server.serveAgentView(agentViewPage(html, theme, state)), kept: state !== null, ref: null };
+    }
     const row = place ? this.d.agentViews.get(place) : null;
     const state = row?.state ?? null;
     return { ...this.d.server.serveAgentView(agentViewPage(html, theme, state)), kept: state !== null, ref: row?.ref ?? null };
@@ -66,6 +73,9 @@ export class AppViewService {
 
   /** The kept views themselves (`store/agent-views.ts`). */
   get agentViews(): AgentViewsStore { return this.d.agentViews; }
+
+  /** Views saved to the Library (`store/library-views.ts`). */
+  get libraryViews(): LibraryViewsStore | undefined { return this.d.libraryViews; }
 
   release(url: string): void {
     this.d.server.release(url);

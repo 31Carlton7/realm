@@ -4,7 +4,7 @@ import { tempDir } from "@realm/test-utils";
 import { AGENT_VIEW_STATE_MAX, AGENT_VIEWS_PER_SESSION, ItemSchema, agentViewId } from "@realm/contracts";
 import { describe, expect, it } from "vitest";
 import { openDatabase } from "../db/database";
-import { migrations } from "../db/migrations";
+import { agentViewsMigration, migrations } from "../db/migrations";
 import { AgentViewsStore } from "./agent-views";
 
 /** A database as it stood before agent views, by hand: the sessions table and nothing of this slice. */
@@ -13,7 +13,7 @@ function previous(): string {
   const old = new DatabaseSync(path);
   old.exec(`
     CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
-    INSERT INTO schema_version VALUES (${migrations.length - 1}, 100);
+    INSERT INTO schema_version VALUES (${migrations.indexOf(agentViewsMigration)}, 100);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
     CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at INTEGER NOT NULL);
     INSERT INTO sessions VALUES ('a', 'A', 1), ('b', 'B', 2);
@@ -33,7 +33,7 @@ describe("views the agent wrote that Realm keeps", () => {
     const store = new AgentViewsStore(db);
     const ref = store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
     expect(store.save({ sessionId: "a", viewId: one }, { controls: { b: "7" } })).toBe(true);
-    db.exec(migrations[migrations.length - 1]!);
+    db.exec(agentViewsMigration);
     expect(store.get({ sessionId: "a", viewId: one })).toEqual({ ref, title: "Tip", source: view, state: { controls: { b: "7" } } });
     db.close();
   });
