@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync, readdirSync, realpathSync, statSync, type Stats } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { isSecretPath } from "@realm/contracts";
+import { isSecretPath, refsInLine, uncommented, type TexRef } from "@realm/contracts";
 import { relInRoot } from "../documents/paths";
 
 /**
@@ -21,7 +21,7 @@ const MAX_KEPT = 2 * MAX_FILES;
 export type Paper = { project: string; main: string; files: string[] };
 
 /** What the search needs to know of one file's text. */
-type Source = { documentclass: boolean; root: string | null; refs: Ref[] };
+type Source = { documentclass: boolean; root: string | null; refs: TexRef[] };
 
 /** Files already read, kept from one search to the next: a paper is looked up on every save, and all
  *  but the saved file are as they were. Only what a file says is kept, never which files there are. */
@@ -116,7 +116,7 @@ export class MainFileSearch {
    * name with `.tex` first. \subfile is relative to the file that names it. The import package's
    * \import{dir}{file} and \subimport{dir}{file} make `dir` the base for what that file pulls in.
    */
-  private resolveRef(ref: Ref, from: string, base: string): { file: string; base: string } | null {
+  resolveRef(ref: TexRef, from: string, base: string): { file: string; base: string } | null {
     const names = (path: string) => extname(path).toLowerCase() === ".tex" ? [path] : ref.kind === "include" ? [`${path}.tex`] : [`${path}.tex`, path];
     const tries: { path: string; base: string }[] = [];
     if (ref.kind === "import") {
@@ -135,7 +135,7 @@ export class MainFileSearch {
   }
 
   /** The path with symlinks followed, when it is a file inside the space's folders and not a secret. */
-  private allowed(path: string): string | null {
+  allowed(path: string): string | null {
     if (path.includes("\0") || !isAbsolute(path)) return null;
     let real: string;
     try {
@@ -184,19 +184,6 @@ export class MainFileSearch {
   }
 }
 
-type Ref =
-  | { kind: "input" | "include" | "subfile"; name: string }
-  | { kind: "import"; dir: string; name: string; relative: boolean };
-
-/** A line with its comment cut off: TeX's comment starts at a `%` that is not escaped as `\%`. */
-function uncommented(line: string): string {
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === "\\") i++;
-    else if (line[i] === "%") return line.slice(0, i);
-  }
-  return line;
-}
-
 function hasDocumentclass(text: string): boolean {
   return text.includes("\\documentclass") && text.split("\n").some((line) => /\\documentclass(?![A-Za-z])/.test(uncommented(line)));
 }
@@ -210,25 +197,11 @@ function texRoot(text: string): string | null {
   return null;
 }
 
-/* Each pattern has one bounded way to match: a command name, optional spaces, then braces holding no
-   brace. None can backtrack more than a line's length, whatever the file holds. */
-const BRACED = /\\(input|include|subfile|import|subimport|inputfrom|includefrom|subinputfrom|subincludefrom)\*?[ \t]*\{([^{}]*)\}(?:[ \t]*\{([^{}]*)\})?/g;
-const BARE = /\\input[ \t]+([^\s{}%\\]+)/g;
-
-function includes(text: string): Ref[] {
-  const refs: Ref[] = [];
+function includes(text: string): TexRef[] {
+  const refs: TexRef[] = [];
   for (const raw of text.split("\n")) {
     const line = uncommented(raw);
-    if (!line.includes("\\")) continue;
-    for (const m of line.matchAll(BRACED)) {
-      const [, command, first, second] = m as unknown as [string, string, string, string | undefined];
-      if (command === "input" || command === "include" || command === "subfile") {
-        if (first.trim()) refs.push({ kind: command as "input" | "include" | "subfile", name: first.trim() });
-      } else if (second !== undefined && second.trim()) {
-        refs.push({ kind: "import", dir: first.trim() || ".", name: second.trim(), relative: command.startsWith("sub") });
-      }
-    }
-    for (const m of line.matchAll(BARE)) refs.push({ kind: "input", name: m[1]! });
+    if (line.includes("\\")) refs.push(...refsInLine(line));
   }
   return refs;
 }

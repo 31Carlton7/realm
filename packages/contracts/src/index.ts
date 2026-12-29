@@ -53,6 +53,7 @@ export * from "./agent-marks";
 export * from "./computer-use";
 export * from "./laya";
 export * from "./latex";
+export * from "./latex-outline";
 export * from "./notebooks";
 export * from "./resources";
 /* Colour maths, the shape of a palette, and reading a VS Code theme into one. Down here rather than

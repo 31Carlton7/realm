@@ -60,6 +60,7 @@ import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
+import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
 import { StorageCleanResultSchema, StorageKindSchema, StorageReportSchema } from "./storage";
@@ -2465,6 +2466,17 @@ export const Methods = {
   "latex.mainFile": { params: LatexMainFileParamsSchema, result: LatexMainFileSchema.nullable() },
   "latex.syncToPdf": { params: LatexSyncToPdfParamsSchema, result: LatexPdfPlaceSchema.nullable() },
   "latex.syncToSource": { params: LatexSyncToSourceParamsSchema, result: LatexSourcePlaceSchema.nullable() },
+  /**
+   * The paper's files and outline as on disk (`latex/paper-files.ts`), for the files and outline column.
+   * Each file is cut at 512 KB; at most 200 `.tex` files and 200 pictures and bibliographies are listed.
+   */
+  "latex.paperFiles": { params: LatexPaperFilesParamsSchema, result: LatexPaperFilesSchema },
+  /**
+   * A new paper from one of Realm's templates, in a new folder at the top of the workspace's folder
+   * (the first free name from `name`), then opened in that workspace. Answers with main.tex's path,
+   * relative to the workspace's folder. Never writes over a file.
+   */
+  "latex.newDocument": { params: LatexNewDocumentParamsSchema, result: z.object({ path: z.string() }) },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },

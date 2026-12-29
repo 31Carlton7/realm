@@ -104,6 +104,7 @@ import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
 import type { LatexService } from "../latex/service";
+import { newLatexDocument } from "../latex/new-document";
 import type { CloudService } from "../cloud/service";
 import type { ResourceControls } from "../resources/controls";
 import type { StorageService } from "../storage/service";
@@ -1609,6 +1610,15 @@ export function registerMethods(d: Deps): void {
   reg("latex.mainFile", (p) => latex().mainFile(p));
   reg("latex.syncToPdf", (p) => latex().syncToPdf(p));
   reg("latex.syncToSource", (p) => latex().syncToSource(p));
+  reg("latex.paperFiles", (p) => latex().paperFiles(p));
+  reg("latex.newDocument", async (p) => {
+    const ws = d.documents.get(p.documentsId);
+    const root = d.documents.rootOfWorkspace(p.documentsId);
+    if (!root) throw new RpcError("NOT_FOUND", `no such workspace: ${p.documentsId}`);
+    const path = await newLatexDocument(root, p.template, p.name);
+    await d.documents.openPath({ spaceId: ws.spaceId, environmentId: ws.environmentId, path: join(root, path) });
+    return { path };
+  });
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

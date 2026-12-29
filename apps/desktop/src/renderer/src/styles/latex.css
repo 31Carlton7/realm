@@ -89,3 +89,63 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .cm-latex-hint kbd { padding: 0 4px; border-radius: var(--r-xs); background: var(--tooltip-border); color: var(--tooltip-muted);
   font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: var(--t-tracking-micro); }
 .latex-pdf-hint { position: absolute; left: 16px; bottom: 72px; z-index: var(--z-local-overlay); max-width: 150px; padding-block: 8px; text-wrap: pretty; }
+
+/* The files and outline column (mockup 5a): the paper's files, then its outline, beside the source.
+   Rows are the mockup's f-row: 28 tall, the body type, the chosen one on --fill-3. In a narrow pane it
+   floats over the source as a popover does, and goes once a row is picked. */
+.latex-files { width: 208px; flex: none; box-sizing: border-box; padding: 4px 8px 16px; display: flex; flex-direction: column; gap: 1px;
+  overflow-y: auto; scrollbar-width: none; }
+.latex-files[data-floating] { position: absolute; left: 0; top: 0; bottom: 0; width: 224px; z-index: var(--z-local-overlay); background: var(--canvas); box-shadow: var(--shadow-float); }
+.latex-files-cap { display: flex; align-items: center; min-height: 24px; padding: 12px 8px 6px; }
+.latex-files-cap h3 { margin: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.latex-files-cap-outline { padding-top: 20px; }
+.latex-files-end { margin-left: auto; display: flex; gap: 2px; }
+.latex-files .latex-files-add { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--ink-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.latex-files-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.latex-files-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; background: none; text-align: left;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap; cursor: default; }
+.latex-files-row:hover { background: var(--fill-2); }
+.latex-files-row[data-on] { background: var(--fill-3); }
+.latex-files-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.latex-files-mark, .latex-files-glyph { flex: none; }
+.latex-files-glyph { color: var(--ink-2); }
+.latex-files-chev { display: flex; flex: none; margin-left: -4px; color: var(--ink-3); }
+.latex-files-chev[data-closed] { transform: rotate(-90deg); }
+.latex-files-main { margin-left: auto; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
+.latex-files-sec { color: var(--ink-2); }
+.latex-files-sec[data-on] { color: var(--ink); }
+.latex-files-sec[data-depth] { padding-left: 22px; }
+.latex-files-num { flex: none; font-variant-numeric: tabular-nums; }
+.latex-files-count { margin-left: auto; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.latex-files-more { padding: 4px 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+
+/* New LaTeX document (mockup 5b): a sheet of six starting points, each a small page, then the name. */
+.latex-new { box-sizing: border-box; padding: 24px; background: var(--canvas); box-shadow: var(--shadow-sheet);
+  border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k)); max-height: calc(100vh - 32px); }
+.latex-new-form { display: flex; flex-direction: column; gap: 16px; }
+.latex-new h2 { margin: 0; font: var(--t-weight-semibold) var(--t-title-s)/var(--t-title-s-line) var(--font-ui); letter-spacing: -0.01em; color: var(--ink); }
+.latex-new-lede { margin: -10px 0 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.latex-new-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.latex-new-tpl { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 10px; border: 0; background: none; color: var(--ink);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.latex-new-tpl:hover { background: var(--fill-2); }
+.latex-new-tpl[aria-checked="true"] { background: var(--fill-3); }
+.latex-new-tbox { height: 116px; display: grid; place-items: center; }
+.latex-new-thumb { box-sizing: border-box; aspect-ratio: 8.5 / 11; height: 116px; padding: 12px 11px; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+  background: #fff; border-radius: 4px; box-shadow: var(--object-lift); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.latex-new-thumb[data-wide] { aspect-ratio: 4 / 3; height: auto; width: 120px; }
+.latex-new-thumb i { display: block; flex: none; height: 3px; border-radius: 2px; background: #d9dadc; }
+.latex-new-thumb i[data-bar="t"] { height: 5px; width: 60%; align-self: center; background: #2a2c30; margin-bottom: 4px; }
+.latex-new-thumb i[data-bar="h"] { height: 4px; width: 40%; background: #55575c; margin-top: 4px; }
+.latex-new-thumb i[data-bar="c"] { align-self: center; width: 50%; }
+.latex-new-thumb i[data-bar="eq"] { width: 46%; align-self: center; background: #9a9ca0; margin: 2px 0; }
+.latex-new-thumb i[data-bar="box"] { height: 26px; width: 70%; align-self: center; background: #eceef0; margin: 3px 0; }
+.latex-new-nm { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); text-align: center; }
+.latex-new-ds { margin-top: -6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); text-align: center; }
+.latex-new-flabel { margin-bottom: -8px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.latex-new-field { box-sizing: border-box; height: var(--h-lg); padding: 0 14px; border: 0; background: var(--fill-2); color: var(--ink); outline: none;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.latex-new-field:focus { box-shadow: 0 0 0 2px var(--accent); }
+.latex-new-foot { display: flex; align-items: center; gap: 8px; }
+.latex-new-note { flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.latex-new-note[data-tone="danger"] { color: var(--red); }
