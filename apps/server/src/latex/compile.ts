@@ -289,24 +289,20 @@ export class LatexCompiler {
  * by the person alone. It outlives a restart, so the next server names the same folders and finds
  * each paper's last good PDF. A file that is not 32 bytes is replaced, and the papers recompile.
  */
-export function buildSecret(home: string): Buffer {
+function buildSecret(home: string): Buffer {
   const file = join(latexDir(home), "build-key");
-  const kept = readBytes(file);
-  if (kept?.length === 32) return kept;
+  try {
+    const kept = readFileSync(file);
+    if (kept.length === 32) return kept;
+  } catch {
+    // None yet.
+  }
   const secret = randomBytes(32);
   const part = `${file}.${randomUUID()}`;
   mkdirSync(latexDir(home), { recursive: true });
   writeFileSync(part, secret, { mode: 0o600 });
   renameSync(part, file);
   return secret;
-}
-
-function readBytes(path: string): Buffer | null {
-  try {
-    return readFileSync(path);
-  } catch {
-    return null;
-  }
 }
 
 const killGroup = (pid: number, signal: NodeJS.Signals) => {
