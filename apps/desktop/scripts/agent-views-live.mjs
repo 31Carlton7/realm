@@ -334,8 +334,9 @@ const HOLDS = CLICKS + String.raw`<p id="hmstill">Holds the mouse</p><button id=
 <script>window.__keys = []; addEventListener("keydown", (e) => __keys.push(e.key), true); addEventListener("mousedown", (e) => e.preventDefault(), true); setInterval(() => hm.focus(), 50);</script>`;
 /** A still line, then one button that sends: Tab from Realm lands on the button. */
 const TAB_IN = CLICKS + String.raw`<p id="tstill">Tab in</p><button id="tb" onclick="realm.send('tabbed in')">Send</button>`;
-/** Short when it loads, then a good deal taller: a view whose page takes its height a while after it is drawn. */
-const GROWS_LATE = CLICKS + String.raw`<div id="late" style="height:60px">Grows late</div><script>addEventListener("load", () => setTimeout(() => { document.getElementById("late").style.height = "340px"; }, 2500));</script>`;
+/** Short when it loads; the check makes it a good deal taller once the pointer is on its head, as a page that
+ *  takes its height a while after it is drawn. */
+const GROWS_LATE = CLICKS + String.raw`<div id="late" style="height:60px">Grows late</div>`;
 const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
 const SCRIPT = [
   { on: "plan budget", emit: [{ kind: "text", text: "Here is a budget to play with.\n\n" + fence("Trip budget", BUDGET) + "\n\nMove the sliders to see the total." }] },
@@ -1715,6 +1716,12 @@ async function headWhileGrowing() {
   await sleep(300);
   await send("grows late");
   await until(() => loadedWith("late"), 20_000, "Grows late loaded");
+  // Its frame at the height the page asked for, holding still.
+  let last = null;
+  await until(async () => {
+    const h = await ev(`(${sectionOf("Grows late")}).querySelector("iframe").getBoundingClientRect().height`);
+    const still = h !== 160 && h === last; last = h; await sleep(200); return still || null;
+  }, 10_000, "Grows late at its own height");
   const code = `(${sectionOf("Grows late")}).querySelector('[aria-label$="its code"]')`;
   const at = await ev(`(() => { const b = ${code}.getBoundingClientRect(); const f = (${sectionOf("Grows late")}).querySelector("iframe").getBoundingClientRect();
     window.__aim = { heard: false }; ${code}.addEventListener("pointermove", () => { window.__aim.heard = true; });
@@ -1735,6 +1742,7 @@ async function headWhileGrowing() {
   const layout = () => ev(`(() => { const t = document.querySelector(".transcript"); return { top: Math.round(t.scrollTop), height: t.scrollHeight, box: Math.round(t.getBoundingClientRect().top),
     rows: [...t.querySelectorAll(".transcript-col > *")].slice(-8).map((r) => (r.className.split(" ")[0] || r.tagName) + ":" + Math.round(r.getBoundingClientRect().height) + (r.querySelector(".app-view-name") ? "[" + [...r.querySelectorAll(".app-view-name")].map((n) => n.textContent).join(",") + "]" : "")) }; })()`);
   const layoutAtAim = await layout();
+  await frames(`document.getElementById("late") ? (document.getElementById("late").style.height = "340px", "grown") : null`);
   const grown = await until(async () => {
     const r = await ev(`(() => { const s = ${sectionOf("Grows late")}; const f = s.querySelector("iframe").getBoundingClientRect().height; const b = ${code}.getBoundingClientRect();
       const under = document.elementFromPoint(${at.x}, ${at.y}); return { frame: f, headY: b.y + b.height / 2, under: under?.closest("button")?.getAttribute("aria-label") ?? under?.tagName ?? null }; })()`);
@@ -1745,7 +1753,7 @@ async function headWhileGrowing() {
   await sleep(300);
   const after = await ev(`(() => { const b = ${code}; return { pressed: b.getAttribute("aria-pressed"), headY: b.getBoundingClientRect().y + b.getBoundingClientRect().height / 2 }; })()`);
   const inFrame = (await frames(`document.getElementById("late") ? String(window.__clicks) : null`)).map((f) => f.data).find(Boolean) ?? null;
-  row("a press on a view's head as the view takes its height lands on the head", heard === true && grown !== null && after.pressed === "true" && inFrame === "0",
+  row("a press on a view's head as the view takes its height lands on the head", heard === true ? grown !== null && after.pressed === "true" && inFrame === "0" : false,
     { aimedAt: at, heard, grown, after, clicksInFrame: inFrame, layoutAtAim, moves: await ev(`window.__writes.slice(0, 30)`) });
   // The pointer leaves the head: the transcript catches up with the end and keeps following it.
   const end = `(() => { const t = document.querySelector(".transcript"); return Math.round(t.scrollHeight - t.scrollTop - t.clientHeight); })()`;
