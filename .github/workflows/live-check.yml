@@ -1,324 +1,193 @@
-# Runs hidden live checks (apps/desktop/scripts/*-live.mjs) on a Mac or Linux runner, against any branch
-# or sha. Each check boots the built app through scripts/lib/live-app.mjs on a scratch home with
-# the scripted agent, so it needs no sign-in and touches nobody's data. Its rows and captures come back
-# as the artifact live-<script>.
-#
-# Need more than one check on a Mac? Name them all in scripts, in one run: the app is installed and built
-# once and the checks run in turn, where a run each would build it, and wait for a Mac, every time. Linux
-# runners are plentiful, so there a run each answers sooner, and a batch takes about half the machine time.
-#
-# Only checks that run quietly and need no macOS grant are listed: realm-keys-live.mjs needs an event
-# tap, and quick-chat-panel-live.mjs is seen on screen. The exceptions are seen on the runner alone:
-# app-icon-live.mjs, because the Dock tile it photographs is only on the screen, and
-# floating-pane-live.mjs, because so is the side panel's native web view.
-#
-#   gh workflow run live-check.yml -f ref=<branch or sha> -f script=<check>
-#   gh workflow run live-check.yml -f ref=<branch or sha> -f script=library-flip-live.mjs -f parts=mid,timed
-#   gh workflow run live-check.yml -f ref=<branch or sha> -f scripts=web-loading-live.mjs,icon-row-live.mjs,tab-drag-still-live.mjs
-#
-# A run of several (scripts/live-checks.mjs) is at most one job per OS. A check that fails, or is still
-# going after CHECK_MINUTES, does not stop the ones after it, and whatever it started is killed before the
-# next. The job fails if any did, and its summary is a table of them. The artifacts are live-batch-linux and
-# live-batch-macos, with a folder for each check.
-#
-# Where it runs (the os input): auto, the default, runs a check on Linux only when it is in LINUX_CHECKS
-# below, and on a Mac otherwise. macos and linux pick one for this run. GitHub runs five Mac jobs at once
-# for the account and twenty Linux ones, so a check that tests behaviour moves to Linux once it passes the
-# same rows there as on the Mac, and fails there when the behaviour breaks. A check of how something
-# looks, of speed or frames, or of a Mac part (native menus, VoiceOver, the Keychain, signing, windows)
-# stays on the Mac. On Linux the app runs under Xvfb.
+# Throwaway (branch tmp/speed-resize-mac-test, never merged): builds #1504's before and after for the Mac
+# resize test, and rehearses the test on Mac runners.
+#   gh workflow run live-check.yml --ref tmp/speed-resize-mac-test                       build + every rehearsal
+#   gh workflow run live-check.yml --ref tmp/speed-resize-mac-test -f builds_run=<id> -f scenarios=normal
 name: Live check
 
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: Branch or sha to check out
-        required: true
-        type: string
-      script:
-        description: The live check to run
-        required: false
-        type: choice
-        options:
-          - add-computer-live.mjs
-          - app-icon-live.mjs
-          - archive-pane-live.mjs
-          - assistant-model-live.mjs
-          - aws-gate-off-live.mjs
-          - back-home-live.mjs
-          - browser-design-live.mjs
-          - browser-menu-live.mjs
-          - blaxel-options-live.mjs
-          - chip-computer-live.mjs
-          - clone-signin-live.mjs
-          - cloud-accounts-live.mjs
-          - cloud-cli-disconnect-live.mjs
-          - cloud-disconnect-live.mjs
-          - cloud-left-billing-live.mjs
-          - close-tab-live.mjs
-          - code-review-button-live.mjs
-          - codex-approval-live.mjs
-          - cloud-machines-live.mjs
-          - computers-section-live.mjs
-          - doc-readonly-strip-live.mjs
-          - docs-home-first-grid-live.mjs
-          - docs-library-live.mjs
-          - docs-nav-live.mjs
-          - docs-outside-images-live.mjs
-          - docs-tabs-viewer-live.mjs
-          - documents-open-live.mjs
-          - edge-band-live.mjs
-          - edit-computer-live.mjs
-          - effort-sparks-live.mjs
-          - empty-pane-ground-live.mjs
-          - fast-bolt-live.mjs
-          - file-cards-live.mjs
-          - flat-controls-live.mjs
-          - floating-chat-live.mjs
-          - floating-pane-live.mjs
-          - frame-edge-live.mjs
-          - generating-row-live.mjs
-          - header-prompter-live.mjs
-          - host-key-live.mjs
-          - hover-all-live.mjs
-          - hover-audit-live.mjs
-          - hover-fade-live.mjs
-          - hover-reveal-live.mjs
-          - hover-latency-live.mjs
-          - icon-row-live.mjs
-          - idle-stop-live.mjs
-          - incognito-live.mjs
-          - label-contrast-live.mjs
-          - library-flip-live.mjs
-          - library-press-live.mjs
-          - long-chat-return-live.mjs
-          - markdown-math-live.mjs
-          - markdown-viewer-live.mjs
-          - meeting-assistant-live.mjs
-          - modal-over-web-live.mjs
-          - notebook-kernel-live.mjs
-          - notebook-viewer-live.mjs
-          - notify-done-live.mjs
-          - opaque-menus-live.mjs
-          - opaque-surfaces-live.mjs
-          - open-turn-live.mjs
-          - page-entrance-live.mjs
-          - pane-top-band-live.mjs
-          - pdf-bar-click-live.mjs
-          - pdf-map-live.mjs
-          - picker-about-hover-live.mjs
-          - picker-contrast-live.mjs
-          - picker-signin-live.mjs
-          - plain-button-live.mjs
-          - plan-implement-narrow-live.mjs
-          - pr-status-live.mjs
-          - pr-tab-live.mjs
-          - prompter-one-row-live.mjs
-          - prompter-stack-live.mjs
-          - real-screen-live.mjs
-          - realm-menus-live.mjs
-          - realm-menus-pixels-live.mjs
-          - report-line-live.mjs
-          - running-sessions-live.mjs
-          - safari-tabs-live.mjs
-          - schedule-form-agent-live.mjs
-          - schedule-mode-live.mjs
-          - session-ground-live.mjs
-          - session-menu-move-live.mjs
-          - session-open-motion-live.mjs
-          - settings-border-live.mjs
-          - settings-set-live.mjs
-          - setup-node-notice-live.mjs
-          - show-all-refresh-live.mjs
-          - sidebar-scheduled-switch-live.mjs
-          - sidebar-subagents-cap-live.mjs
-          - sidebar-width-live.mjs
-          - smooth-pills-live.mjs
-          - space-first-visit-live.mjs
-          - space-pages-flat-live.mjs
-          - space-team-icons-live.mjs
-          - skipped-claude-live.mjs
-          - stopped-send-live.mjs
-          - subagent-loading-live.mjs
-          - subagent-tables-live.mjs
-          - team-board-columns-live.mjs
-          - team-board-live.mjs
-          - team-dividers-live.mjs
-          - team-fyi-live.mjs
-          - teammate-cost-live.mjs
-          - study-guide-theme-live.mjs
-          - tab-drag-order-live.mjs
-          - tab-drag-still-live.mjs
-          - tab-hover-fade-live.mjs
-          - title-band-live.mjs
-          - transcript-fade-live.mjs
-          - tray-settle-live.mjs
-          - viewer-ground-live.mjs
-          - viewer-over-split-live.mjs
-          - waiting-line-live.mjs
-          - wave-background-live.mjs
-          - web-loading-live.mjs
-      scripts:
-        description: Several live checks to run from one build, comma separated. Used instead of script when it is filled in.
+      builds_run:
+        description: A run whose mac-test-builds to use; blank builds them here
         required: false
         default: ""
         type: string
-      parts:
-        description: For one check, not several. For checks that read LIVE_PARTS, the parts to run, comma separated. Blank runs the check's own default.
+      scenarios:
+        description: Rehearsals, comma separated (normal,deadline,input,kill,frozen); blank for none
         required: false
-        default: ""
+        default: normal,deadline,input,kill,frozen
         type: string
-      os:
-        description: Where to run. auto runs the checks in LINUX_CHECKS on Linux and the rest on a Mac.
-        required: false
-        default: auto
-        type: choice
-        options:
-          - auto
-          - macos
-          - linux
 
 permissions:
   contents: read
+  actions: read
 
 env:
-  # Unsigned: never go looking for a signing identity in the runner's keychain.
-  CSC_IDENTITY_AUTO_DISCOVERY: "false"
-  # How long one check may take.
-  CHECK_MINUTES: "12"
-  # The checks auto runs on Linux.
-  LINUX_CHECKS: >-
-    add-computer-live.mjs
-    aws-gate-off-live.mjs
-    back-home-live.mjs
-    browser-design-live.mjs
-    chip-computer-live.mjs
-    clone-signin-live.mjs
-    cloud-accounts-live.mjs
-    cloud-machines-live.mjs
-    computers-section-live.mjs
-    docs-library-live.mjs
-    documents-open-live.mjs
-    host-key-live.mjs
-    idle-stop-live.mjs
-    incognito-live.mjs
-    label-contrast-live.mjs
-    modal-over-web-live.mjs
-    notebook-kernel-live.mjs
-    picker-about-hover-live.mjs
-    pr-tab-live.mjs
-    settings-set-live.mjs
-    report-line-live.mjs
-    sidebar-subagents-cap-live.mjs
-    space-first-visit-live.mjs
-    stopped-send-live.mjs
-    subagent-loading-live.mjs
+  BEFORE: 240e335287db242d2a1e245c2ba89ad0a36736fd
+  AFTER: 707b443430a06dd8810d35b9a2c397c626855054
 
 jobs:
-  plan:
-    name: Plan
-    runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    outputs:
-      jobs: ${{ steps.plan.outputs.jobs }}
+  build:
+    if: inputs.builds_run == ''
+    runs-on: macos-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: |
-            .github/workflows
-            scripts
+          path: tool
           persist-credentials: false
-
-      - id: plan
-        env:
-          SCRIPT: ${{ inputs.script }}
-          SCRIPTS: ${{ inputs.scripts }}
-          PARTS: ${{ inputs.parts }}
-          WHERE: ${{ inputs.os }}
-        run: node scripts/live-checks.mjs plan
-
-  live:
-    name: Live (${{ matrix.label }})
-    needs: plan
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
-    runs-on: ${{ matrix.os == 'Linux' && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
-    timeout-minutes: ${{ matrix.minutes }}
-    steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ env.AFTER }}
+          fetch-depth: 0
           persist-credentials: false
-
-      # The script that runs the checks comes with this workflow: the ref above may be from before it.
-      - uses: actions/checkout@v4
-        with:
-          path: .live-check
-          sparse-checkout: scripts
-          persist-credentials: false
-
       - uses: ./.github/actions/setup
         with:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
-
-      # The setup wrote the Hugeicons token to ~/.npmrc for the install (and checkout keeps no token in
-      # .git/config). The check runs a branch's code, so nothing it can read, and nothing it can put in the
-      # artifact, may hold a secret.
-      - name: Remove the Hugeicons token
+      # The builds go into a public artifact: no token kept, and no Pro icons in them (the free pack, same names).
+      - name: Free icon pack only
         run: |
           sed -i.bak '/_authToken/d' ~/.npmrc && rm ~/.npmrc.bak
-          if grep -q '_authToken' ~/.npmrc; then echo "::error::~/.npmrc still holds a token"; exit 1; fi
-
-      # Another check of a commit already built here takes that build. ref may be a branch, so the key is
-      # the commit it stood at. Saved before the check runs, so nothing a check writes gets into it.
-      - id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore this commit's build
-        id: build
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            apps/desktop/out
-            apps/desktop/native/bin
-            apps/server/dist
-          key: live-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.commit.outputs.sha }}
-
-      - name: Build
-        if: steps.build.outputs.cache-hit != 'true'
-        run: pnpm build
-
-      - name: Save this commit's build
-        if: steps.build.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            apps/desktop/out
-            apps/desktop/native/bin
-            apps/server/dist
-          key: ${{ steps.build.outputs.cache-primary-key }}
-
-      # Ubuntu's AppArmor keeps an unprivileged process from making the user namespaces Chromium's sandbox
-      # runs in, and Electron exits at launch without them.
-      - name: Let Electron start on Linux
-        if: runner.os == 'Linux'
+          rm -rf packages/ui/node_modules/@hugeicons-pro
+      - name: Same dependencies on both
         run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
-
-      - name: Run ${{ matrix.label }}
+          git diff --quiet "$BEFORE" "$AFTER" -- pnpm-lock.yaml '**/package.json' && echo "lockfile and package.json files identical"
+          git diff --stat "$BEFORE" "$AFTER"
+      - name: Tests covering the change, and typecheck (after)
         env:
-          CHECKS: ${{ matrix.checks }}
-          FOLDERS: ${{ matrix.folders }}
-          PARTS: ${{ inputs.parts }}
-          OUT: ${{ github.workspace }}/live-out
-        run: node .live-check/scripts/live-checks.mjs run
+          SHELL: /bin/bash
+        run: |
+          files=$(git grep -l -e window-resize -e width-skip -e tab-strip -e pane-bar-fit -e WallBackdrop -e wall-backdrop -e edge-blur -e ScrollFades -e scroll-fades -e '"./caret"' -e '/caret"' -e keybindings -- '*.test.ts' '*.test.tsx')
+          echo "$files"
+          pnpm vitest run --maxWorkers=2 $files
+          pnpm -r typecheck
+      - name: Build after
+        run: pnpm build 2>&1 | tee build-after.log | tail -20; grep -q "Pro pack is not installed" build-after.log
+      - name: Stage after, and the server's modules
+        run: |
+          stage() {
+            d="$RUNNER_TEMP/stage/$1"; mkdir -p "$d/apps/desktop/native/bin" "$d/apps/server"
+            cp -R apps/desktop/out "$d/apps/desktop/out"
+            cp apps/desktop/package.json "$d/apps/desktop/"
+            for h in scrollphase backdropstate; do cp "apps/desktop/native/bin/$h" "$d/apps/desktop/native/bin/"; done
+            cp -R apps/server/dist "$d/apps/server/dist"
+            cp apps/server/package.json "$d/apps/server/"
+            ln -s ../../../server-node_modules "$d/apps/server/node_modules"
+            if grep -rl "hugeicons-pro" "$d/apps/desktop/out" | head -1 | grep -q .; then echo "::error::Pro icons in the build"; exit 1; fi
+          }
+          stage after
+          node -e 'import("./apps/desktop/scripts/lib/stage-server.mjs").then((m) => m.stageServer(process.cwd(), process.env.RUNNER_TEMP + "/server-deploy", console.log))'
+          mv "$RUNNER_TEMP/server-deploy/node_modules" "$RUNNER_TEMP/stage/server-node_modules"
+          echo "natives:"; find "$RUNNER_TEMP/stage/server-node_modules" -name '*.node' -exec sh -c 'echo "$1 $(lipo -archs "$1" 2>/dev/null)"' _ {} \;
+          du -sh "$RUNNER_TEMP/stage/server-node_modules"; du -sh "$RUNNER_TEMP"/stage/server-node_modules/.pnpm/* | sort -h | tail -8
+          git rev-parse HEAD > "$RUNNER_TEMP/stage/after/SHA"
+      - name: Build before
+        run: |
+          git checkout --force "$BEFORE"
+          test "$(git rev-parse HEAD)" = "$BEFORE"
+          pnpm install --frozen-lockfile --offline >/dev/null 2>&1 || pnpm install --frozen-lockfile
+          rm -rf packages/ui/node_modules/@hugeicons-pro
+          pnpm build 2>&1 | tee build-before.log | tail -20; grep -q "Pro pack is not installed" build-before.log
+          d="$RUNNER_TEMP/stage/before"; mkdir -p "$d/apps/desktop/native/bin" "$d/apps/server"
+          cp -R apps/desktop/out "$d/apps/desktop/out"
+          cp apps/desktop/package.json "$d/apps/desktop/"
+          for h in scrollphase backdropstate; do cp "apps/desktop/native/bin/$h" "$d/apps/desktop/native/bin/"; done
+          cp -R apps/server/dist "$d/apps/server/dist"
+          cp apps/server/package.json "$d/apps/server/"
+          ln -s ../../../server-node_modules "$d/apps/server/node_modules"
+          git rev-parse HEAD > "$d/SHA"
+          echo "out/ files that differ between the builds:"; diff -rq "$RUNNER_TEMP/stage/before/apps" "$RUNNER_TEMP/stage/after/apps" | head -30
+      - name: Hashes and the tarball
+        run: |
+          version=$(node -p 'require("./node_modules/electron/package.json").version')
+          zip=$(ls ~/Library/Caches/electron/*/electron-v$version-darwin-arm64.zip | head -1)
+          node tool/.mac-test/shas.mjs "$RUNNER_TEMP/stage" "$BEFORE" "$AFTER" "$version" "$zip"
+          du -sh "$RUNNER_TEMP"/stage/*
+          tar -czf "$RUNNER_TEMP/mac-test-builds.tar.gz" -C "$RUNNER_TEMP/stage" before after server-node_modules SHAS.json
+          ls -la "$RUNNER_TEMP/mac-test-builds.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-test-builds
+          path: ${{ runner.temp }}/mac-test-builds.tar.gz
+          retention-days: 5
+          compression-level: 0
 
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      scenarios: ${{ steps.s.outputs.list }}
+    steps:
+      - id: s
+        env:
+          S: ${{ inputs.scenarios }}
+        run: echo "list=$(jq -cn --arg s "$S" '$s | split(",") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+
+  rehearse:
+    needs: [build, plan]
+    if: always() && needs.plan.outputs.scenarios != '[]' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(needs.plan.outputs.scenarios) }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-test-builds
+          path: ${{ runner.temp }}/dl
+          run-id: ${{ inputs.builds_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Install the test as on the Mac
+        run: |
+          mt="$RUNNER_TEMP/mac-test"; mkdir -p "$mt"
+          cp -R tool/.mac-test/lib tool/.mac-test/run.sh tool/.mac-test/fetch-builds.sh tool/.mac-test/rehearse.sh "$mt/"
+          mkdir -p ~/realm-scratch/tools && cp tool/.mac-test/suite-locked.sh ~/realm-scratch/tools/ && chmod +x ~/realm-scratch/tools/suite-locked.sh
+          "$mt/fetch-builds.sh" --tar "$RUNNER_TEMP/dl/mac-test-builds.tar.gz"
+          node --test "$mt/lib/analyze.test.mjs"
+          system_profiler SPDisplaysDataType | grep -E "Resolution|Refresh|Display Type" || true
+          sysctl -n hw.model; sysctl -n hw.ncpu
+      # The runner's screen starts small; the GitHub version of this test set a larger mode the same way.
+      # Done here, by the workflow, never by the test: on the Mac it must not change a display setting.
+      - name: A 1920x1080 screen for the runner
+        run: |
+          cat > "$RUNNER_TEMP/modes.swift" <<'SWIFT'
+          import CoreGraphics
+          let opts = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+          let d = CGMainDisplayID()
+          let modes = (CGDisplayCopyAllDisplayModes(d, opts) as? [CGDisplayMode]) ?? []
+          let best = modes.filter { $0.pixelWidth == $0.width && $0.width <= 2048 }.max { $0.width * $0.height < $1.width * $1.height }
+          if let b = best, b.width > CGDisplayPixelsWide(d) {
+            var cfg: CGDisplayConfigRef?
+            CGBeginDisplayConfiguration(&cfg)
+            CGConfigureDisplayWithDisplayMode(cfg, d, b, nil)
+            print("set \(b.width)x\(b.height) -> \(CGCompleteDisplayConfiguration(cfg, .forSession).rawValue)")
+          }
+          SWIFT
+          swiftc -o "$RUNNER_TEMP/modes" "$RUNNER_TEMP/modes.swift" && "$RUNNER_TEMP/modes"
+          sleep 3
+      - name: Rehearse ${{ matrix.scenario }}
+        env:
+          REALM_HOME: /should/never/be/used
+        run: |
+          "$RUNNER_TEMP/mac-test/run.sh" plan
+          "$RUNNER_TEMP/mac-test/rehearse.sh" "$RUNNER_TEMP/mac-test" "${{ matrix.scenario }}" 2>&1 | tee "$RUNNER_TEMP/rehearse.log"
+          exit ${PIPESTATUS[0]}
+      - name: "Collect, with no recordings (they stay on the machine that made them)"
+        if: always()
+        run: |
+          mkdir -p out
+          cp "$RUNNER_TEMP/rehearse.log" out/ 2>/dev/null || true
+          cp "$RUNNER_TEMP/mac-test/state/manifest.json" out/ 2>/dev/null || true
+          cd "$RUNNER_TEMP/mac-test" && find runs -type f ! -name '*.mov' -print0 2>/dev/null | xargs -0 -I{} rsync -R {} "$GITHUB_WORKSPACE/out/" || true
+          ls -la runs/*/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.artifact }}
-          path: live-out
+          name: rehearse-${{ matrix.scenario }}
+          path: out
+          retention-days: 7
