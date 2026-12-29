@@ -40,6 +40,7 @@ import { FolderCrumb } from "./FolderCrumb";
 import { LatexPdf } from "./latex/LatexPdf";
 import { useLatexEngineState } from "./latex/engine";
 import { setPlainLatex, usePlainLatex } from "./latex/plain-text";
+import { useLatexView, type LatexView } from "./latex/view";
 
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
@@ -366,7 +367,9 @@ export function DocumentsPane({ item }: PaneProps) {
   const latexState = useLatexEngineState(kind === "latex");
   const plainLatex = usePlainLatex();
   const latexHere = buf && kind === "latex" && !readsOnly(buf.path) && root !== null && latexState !== null && latexState !== "unsupported";
-  const latex = latexHere ? { pdf: !plainLatex, makePdf: plainLatex ? () => { setPlainLatex(false); setMode("rich"); } : null } : null;
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const latexView = useLatexView(body);
+  const latex = latexHere ? { pdf: !plainLatex, makePdf: plainLatex ? () => setPlainLatex(false) : null, ...latexView } : null;
 
   const tabs = Object.keys(buffers);
   const pinned = (ws?.pinnedPaths ?? []).filter((p) => tabs.includes(p));
@@ -608,7 +611,7 @@ export function DocumentsPane({ item }: PaneProps) {
 
       {/* The page under the two strips. The strips stand on the panes' own ground, as a session does,
           and the page is the canvas whatever the pane slider says. */}
-      <div className="documents-body">
+      <div className="documents-body" ref={setBody}>
         {error && <div className="documents-error">{error}</div>}
 
         {showingHome && ws && (
@@ -641,14 +644,14 @@ export function DocumentsPane({ item }: PaneProps) {
                 ) : <span>This file was deleted on disk.</span>}
               </div>
             )}
-            {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : latex?.pdf && mode === "rich" && root ? (
+            {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : latex?.pdf && root ? (
               <div className="documents-editor" data-kind={kind}>
                 <div className="documents-surface">
                   <LatexPdf spaceId={item.spaceId} documentsId={documentsId}
                     project={`${root.replace(/\/$/, "")}/${buf.path}`.replace(/\/[^/]*$/, "")} main={baseName(buf.path)}
                     version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path)}
                     onPlainText={() => setPlainLatex(true)}
-                    source={editor("source")} />
+                    source={editor("source")} view={latex.view} />
                 </div>
               </div>
             ) : editor(mode)}
@@ -808,9 +811,9 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   filePath: string | null;
   /** Open one of the file's folders in the home. */
   onFolder: (folder: string) => void;
-  /** A .tex file's PDF side: shown with a Source and PDF switch, or turned down for plain text with
-   *  the way back in More. Null where there is no PDF to make. */
-  latex: { pdf: boolean; makePdf: (() => void) | null } | null;
+  /** A .tex file's PDF side: shown with the Source, Both and PDF switch, or turned down for plain
+   *  text with the way back in More. Null where there is no PDF to make. */
+  latex: { pdf: boolean; makePdf: (() => void) | null; view: LatexView; views: readonly LatexView[]; choose: (v: LatexView) => void } | null;
 }) {
   const structured = structuredViewFor(kind);
   /* Realm never writes a PDF, and outside the space nothing is saved, so "Saved" beside either would
@@ -855,12 +858,13 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
       {/* Last in the row, after the view's own controls: leaving the pane for the file's folder, then the rest. */}
       <span className="documents-end">
         {/* A PDF's pages toggle and search sit here; its page and zoom float over the pages (PdfView.tsx portals both). */}
-        {(structured === "pdf" || (latex?.pdf && mode === "rich")) && <span className="documents-head-tools" ref={onToolsSlot} />}
+        {(structured === "pdf" || (latex?.pdf && latex.view !== "source")) && <span className="documents-head-tools" ref={onToolsSlot} />}
         {latex?.pdf && (
           <>
             <span className="documents-modes" role="group" aria-label="View">
-              <button type="button" aria-pressed={mode === "source"} onClick={() => onSetMode("source")}>Source</button>
-              <button type="button" aria-pressed={mode === "rich"} onClick={() => onSetMode("rich")}>PDF</button>
+              {latex.views.map((v) => (
+                <button key={v} type="button" aria-pressed={latex.view === v} onClick={() => latex.choose(v)}>{LATEX_VIEW_LABELS[v]}</button>
+              ))}
             </span>
             <span className="documents-vr" />
           </>
@@ -951,6 +955,7 @@ function structuredViewFor(kind: DocumentKind): StructuredView | null {
     : kind === "sheet" ? "grid" : kind === "html" ? "preview"
     : kind === "pdf" ? "pdf" : kind === "preview" ? "render" : kind === "notebook" ? "notebook" : null;
 }
+const LATEX_VIEW_LABELS: Record<LatexView, string> = { source: "Source", both: "Both", pdf: "PDF" };
 const structuredLabel = (v: StructuredView): string =>
   v === "grid" ? "Grid" : v === "preview" ? "Preview" : v === "pdf" ? "PDF" : v === "render" ? "Preview" : v === "notebook" ? "Notebook" : "Rich";
 
@@ -1069,7 +1074,7 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
                   root={root} path={buffer.path} outside={outside}
                   scrollKey={`doc:${documentsId}:rich:${buffer.path}`} />}
           </Suspense>
-        ) : kind === "code" || kind === "notebook" ? (
+        ) : kind === "code" || kind === "notebook" || kind === "latex" ? (
           <Suspense fallback={<div className="pane-placeholder muted">Loading editor…</div>}>
             {/* Keyed by path for the same reason the rich editor is: a new file gets a new editor
                 rather than one document's undo history diffed onto another's. */}

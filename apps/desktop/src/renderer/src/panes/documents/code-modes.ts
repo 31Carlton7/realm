@@ -1,6 +1,7 @@
 import type { Extension } from "@codemirror/state";
 import { StreamLanguage } from "@codemirror/language";
 import type { CodeLanguage } from "./code-languages";
+import { latexLanguage } from "./latex/source-mode";
 
 /**
  * Grammar id → the CodeMirror extension that parses it, loaded on demand.
@@ -63,6 +64,7 @@ export async function loadCodeMode(language: CodeLanguage): Promise<Extension | 
     case "csharp": return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/clike")).csharp);
     case "objectivec": return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/clike")).objectiveC);
     case "dart": return StreamLanguage.define((await import("@codemirror/legacy-modes/mode/clike")).dart);
+    case "latex": return latexLanguage((await import("@codemirror/legacy-modes/mode/stex")).stex);
 
     // Not a missing grammar — the absence of one. The editor is still an editor.
     case "text": return null;

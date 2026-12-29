@@ -13,8 +13,8 @@
  * The split is safe in one direction and only one: a file the contracts table calls `code` and this
  * table has never heard of opens in the editor with no highlighting, which is a degradation a person
  * can read. The reverse — a grammar here for an extension contracts does not route to `code` — is
- * simply unreachable, and the two lists below that are NOT code (`md`, `html`, `tex`) are here for
- * exactly that reason: they are claimed by richer editors, and are listed so a reader can see the
+ * simply unreachable, and the three below that are NOT code (`md`, `html`, `tex`) are here for
+ * exactly that reason: they are claimed by richer views, and are listed so a reader can see the
  * overlap is deliberate rather than an omission.
  */
 
@@ -27,6 +27,7 @@ export type CodeLanguage =
   | "rust" | "go" | "c" | "cpp" | "java" | "kotlin" | "scala" | "csharp" | "objectivec" | "dart"
   | "swift" | "ruby" | "php" | "perl" | "lua" | "r" | "haskell"
   | "sql" | "dockerfile" | "properties" | "diff" | "protobuf"
+  | "latex"
   | "text";
 
 /**
@@ -51,6 +52,8 @@ const BY_EXTENSION: Record<string, CodeLanguage> = {
   css: "css", scss: "css", less: "css", sass: "css",
   // Claimed by the guide preview as `html`, for the same reason as `md` above.
   html: "html", htm: "html", vue: "html", svelte: "html",
+  // A `latex` document; its source view is this editor beside the PDF (latex/LatexPdf.tsx).
+  tex: "latex",
   xml: "xml", svg: "xml", xsd: "xml", xsl: "xml", plist: "xml", storyboard: "xml", xib: "xml",
   py: "python", pyi: "python", pyw: "python",
   sh: "shell", bash: "shell", zsh: "shell", ksh: "shell", fish: "shell", command: "shell",

@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "rea
 import { Icon } from "@realm/ui";
 import type { LatexCompileResult, LatexEngineStatus } from "@realm/contracts";
 import { cancelLatexInstall, compileLatex, installLatex, latexBuildPath, useLatexEngine } from "./engine";
+import type { LatexView } from "./view";
 
 const PdfView = lazy(() => import("../PdfView").then((m) => ({ default: m.PdfView })));
 
@@ -9,14 +10,16 @@ const PdfView = lazy(() => import("../PdfView").then((m) => ({ default: m.PdfVie
 const LATEX_OWNER = "_latex";
 
 /**
- * A `.tex` file's PDF side. Until the engine is on this machine it is the offer to get it, and nothing
- * downloads until the person presses the button. Once it is there, the file is saved and compiled,
- * and the PDF is drawn by the documents pane's own viewer.
+ * A `.tex` file inside the space: its source and its PDF, shown as `view` says. Both sides stay
+ * mounted whichever is shown, so a switch keeps the source's caret, undo history, scroll and unsaved
+ * text, and the PDF viewer its page; the hidden side is laid out out of sight (latex.css).
  *
- * Compiles run when this view opens and when the file on disk changes under it, never per keystroke:
- * typing happens in the source view.
+ * The PDF side is the offer to get the engine until it is on this machine, and nothing downloads until
+ * the person presses the button. Once it is there, the file is saved and compiled whenever the view
+ * has a PDF side and the file on disk has changed since the last compile, never per keystroke. A
+ * compile that fails puts its first error over the source, which stays editable under it.
  */
-export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, source }: {
+export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, source, view }: {
   spaceId: string;
   documentsId: string;
   /** The folder the main file sits in, absolute on the server. */
@@ -29,71 +32,90 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   /** Writes what was typed, so the compile reads what the person sees. */
   save: () => Promise<boolean>;
   onPlainText: () => void;
-  /** The source editor, kept editable under a compile's error. */
+  /** The source editor. */
   source: ReactNode;
+  view: LatexView;
 }) {
   const status = useLatexEngine();
-  if (!status) return null;
-  if (status.state !== "ready") return <FirstUse status={status} onPlainText={onPlainText} />;
-  return <Compiled spaceId={spaceId} documentsId={documentsId} project={project} main={main} version={version}
-    headSlot={headSlot} save={save} source={source} />;
+  const ready = status?.state === "ready";
+  const [shown, setShown] = useState<Shown>({ state: "making" });
+  const [attempt, setAttempt] = useState(0);
+  const failed = ready && shown.state === "failed";
+  const sides = failed ? "source" : view;
+  const pdfShown = sides !== "source";
+  // Still wanted under a failed compile's error, so the file mended on disk makes the PDF again.
+  const pdfWanted = view !== "source";
+  const sourceShown = sides !== "pdf";
+
+  // The pane hands a new `save` every render; the compile follows the file, not the closure.
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  /** What the PDF on screen was made from. Set only when a compile lands, so one left behind by a
+   *  switch away runs again on the way back. */
+  const made = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || !pdfWanted) return;
+    const key = JSON.stringify([spaceId, project, main, version, attempt]);
+    // Already made from this file on disk: only what was typed since needs writing, and that write
+    // brings a new version, which comes back here as a new compile.
+    if (made.current === key) { void saveRef.current().catch(() => false); return; }
+    let live = true;
+    void (async () => {
+      await saveRef.current().catch(() => false);
+      const result = await compileLatex({ spaceId, project, main }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
+      if (!live) return;
+      if (!(result instanceof Error) && result.state === "superseded") return;
+      made.current = key;
+      if (result instanceof Error) { setShown({ state: "failed", message: result.message }); return; }
+      const path = result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
+      if (path) setShown((prev) => ({ state: "pdf", path, seq: prev.state === "pdf" ? prev.seq + 1 : 0 }));
+      else setShown({ state: "failed", message: firstMessage(result) });
+    })();
+    return () => { live = false; };
+  }, [ready, pdfWanted, spaceId, project, main, version, attempt]);
+
+  /* Back to the source by the switch: the keyboard goes with it, to the caret it left. */
+  const sourceSide = useRef<HTMLDivElement>(null);
+  const sourceWas = useRef(sourceShown);
+  useEffect(() => {
+    if (sourceShown && !sourceWas.current) sourceSide.current?.querySelector<HTMLElement>(".cm-content")?.focus();
+    sourceWas.current = sourceShown;
+  }, [sourceShown]);
+
+  const pdf = !status ? null
+    : !ready ? <FirstUse status={status} onPlainText={onPlainText} />
+    : shown.state === "pdf" ? (
+      <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
+        <PdfView documentsId={LATEX_OWNER} path={shown.path} version={String(shown.seq)}
+          scrollKey={`doc:${documentsId}:latex:${project}/${main}`} head={pdfShown ? headSlot : null} filePath={null} />
+      </Suspense>
+    ) : shown.state === "making" ? (
+      <Offer role="status" title="Making the PDF">
+        <p className="latex-first-use-cap">The first time, Tectonic also fetches the packages this paper uses.</p>
+      </Offer>
+    ) : null;
+
+  return (
+    <div className="latex-view" data-view={sides}>
+      {failed && shown.state === "failed" ? (
+        <div className="documents-bar warn" role="alert">
+          <Icon name="alert" size={12} />
+          <span>{shown.message}</span>
+          <button type="button" className="btn-quiet" onClick={() => { setShown({ state: "making" }); setAttempt((n) => n + 1); }}>Try again</button>
+        </div>
+      ) : null}
+      <div className="latex-split">
+        <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined}>{source}</div>
+        <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>{pdf}</div>
+      </div>
+    </div>
+  );
 }
 
 type Shown =
   | { state: "making" }
   | { state: "pdf"; path: string; seq: number }
   | { state: "failed"; message: string };
-
-function Compiled({ spaceId, documentsId, project, main, version, headSlot, save, source }: {
-  spaceId: string; documentsId: string; project: string; main: string; version: string | null;
-  headSlot: HTMLElement | null; save: () => Promise<boolean>; source: ReactNode;
-}) {
-  const [shown, setShown] = useState<Shown>({ state: "making" });
-  const [attempt, setAttempt] = useState(0);
-  // The pane hands a new `save` every render; the compile follows the file, not the closure.
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      await saveRef.current().catch(() => false);
-      const result = await compileLatex({ spaceId, project, main }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
-      if (!live) return;
-      if (result instanceof Error) { setShown({ state: "failed", message: result.message }); return; }
-      if (result.state === "superseded") return;
-      const path = result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
-      if (path) setShown((prev) => ({ state: "pdf", path, seq: prev.state === "pdf" ? prev.seq + 1 : 0 }));
-      else setShown({ state: "failed", message: firstMessage(result) });
-    })();
-    return () => { live = false; };
-  }, [spaceId, project, main, version, attempt]);
-
-  if (shown.state === "failed") {
-    return (
-      <div className="latex-failed">
-        <div className="documents-bar warn" role="alert">
-          <Icon name="alert" size={12} />
-          <span>{shown.message}</span>
-          <button type="button" className="btn-quiet" onClick={() => { setShown({ state: "making" }); setAttempt((n) => n + 1); }}>Try again</button>
-        </div>
-        {source}
-      </div>
-    );
-  }
-  if (shown.state === "making") {
-    return (
-      <Offer role="status" title="Making the PDF">
-        <p className="latex-first-use-cap">The first time, Tectonic also fetches the packages this paper uses.</p>
-      </Offer>
-    );
-  }
-  return (
-    <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
-      <PdfView documentsId={LATEX_OWNER} path={shown.path} version={String(shown.seq)}
-        scrollKey={`doc:${documentsId}:latex:${project}/${main}`} head={headSlot} filePath={null} />
-    </Suspense>
-  );
-}
 
 /** The first plain line of what went wrong, with its place in the source when TeX gave one. */
 function firstMessage(result: LatexCompileResult): string {

@@ -2198,7 +2198,8 @@ state change.
 - A text file is looked at as text. QuickLook's picture of a page of source is black type on a grey
   sheet in both faces; the viewer draws it with the documents pane's own editors instead. Source is
   highlighted with its line numbers on a sheet as tall as the file; code and plain text never
-  soft-wrap, and scroll sideways under a gutter that stays put. Markdown is read as a page, not as a
+  soft-wrap, and scroll sideways under a gutter that stays put. LaTeX source wraps: its lines are a
+  paper's paragraphs, so nothing scrolls under its line numbers and they stand with no rail. Markdown is read as a page, not as a
   card in a pane (the owner, 12-04: "having a card and displaying the rich markdown here is not it"):
   a column at a reading measure on the stage's own ground, the whole stage scrolling it, and its
   front-matter folded into one quiet line over the title instead of a fenced block of YAML. A file in

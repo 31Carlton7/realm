@@ -1,5 +1,5 @@
-/* A .tex file's PDF side (panes/documents/latex/LatexPdf.tsx): the engine offer, its download, and a
-   compile's error over the source. */
+/* A .tex file (panes/documents/latex/LatexPdf.tsx): its source and its PDF side by side or one at a
+   time, the engine offer and its download, and a compile's error over the source. */
 
 .latex-first-use { height: 100%; display: grid; place-items: center; padding-bottom: calc(var(--sp-8) + var(--sp-2)); }
 .latex-first-use-in { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(var(--sp-2) + var(--sp-0-5)); max-width: 380px; padding: 0 var(--sp-6); }
@@ -13,6 +13,20 @@
 .latex-track { width: 260px; max-width: 100%; height: 4px; border-radius: var(--r-pill); background: var(--fill-3); overflow: hidden; }
 .latex-track > i { display: block; height: 100%; background: var(--accent); border-radius: var(--r-pill); }
 
-/* A compile's error is a status row over the source, which stays editable under it. */
-.latex-failed { height: 100%; display: flex; flex-direction: column; }
-.latex-failed > .documents-source { flex: 1; min-height: 0; height: auto; }
+/* Source | PDF. A side out of view keeps its box at the split's size, so the editor keeps its scroll
+   and the viewer its page: display: none would drop both. A compile's error row stands over the two. */
+.latex-view { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.latex-split { flex: 1; min-height: 0; display: flex; position: relative; }
+.latex-side { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.latex-side > * { flex: 1; min-height: 0; }
+.latex-side[data-hidden] { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+/* Side by side, the PDF stands on the step the viewer's own stage takes, so the two read as two areas
+   with no rule between them. */
+.latex-view[data-view="both"] .latex-pdf-side { background: var(--fill-1); }
+
+/* The source wraps, as prose does, so nothing scrolls under the line numbers: no rail and no rule
+   (design.md). A wrapped paragraph takes the body's leading, as the mockup draws it. */
+.documents-editor[data-kind="latex"] .cm-scroller { line-height: calc(var(--t-body-line) * var(--code-text-scale, 1)); }
+.documents-editor[data-kind="latex"] .cm-gutters { background: transparent; border-right: none; }
+.documents-editor[data-kind="latex"] .cm-lineNumbers .cm-gutterElement { min-width: calc(var(--sp-8) + var(--sp-3)); padding: 0 calc(var(--sp-2) + var(--sp-0-5)) 0 0; box-sizing: border-box; }
+.documents-editor[data-kind="latex"] .cm-line { padding: 0 var(--sp-4) 0 var(--sp-3); }
