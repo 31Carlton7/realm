@@ -94,9 +94,10 @@ async function film(page, name, ms, { during } = {}) {
     keep(data);
   });
   await page.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
-  let duringDone = !during;
-  const side = during?.().finally(() => { duringDone = true; });
-  while (Date.now() - t0 < ms || !duringDone) {
+  // `during` done at, and a second after it, so the film ends on what came of it.
+  let doneAt = during ? Infinity : t0;
+  const side = during?.().finally(() => { doneAt = Date.now(); });
+  while (Date.now() - t0 < ms || Date.now() - doneAt < 1000) {
     state = (await timed(page.eval(STATE), 1000)) ?? state;
     // A still page sends no frames; a screenshot keeps the film's state rows coming through it.
     if (Date.now() - t0 - (frames.at(-1)?.at ?? 0) > 400) {
