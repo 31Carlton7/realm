@@ -79,7 +79,9 @@ function rpc(port, token) {
 const app = await launchLiveApp({ name: "sent-markdown", args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"] });
 const page = app.page;
 const ev = (expr) => page.eval(expr);
-const metrics = (scale) => page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: scale, mobile: false });
+/* Tall enough that the whole log is in view: the transcript follows its end, so a message scrolled to
+   for a capture is scrolled away again before the picture is taken. */
+const metrics = (scale) => page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 2400, deviceScaleFactor: scale, mobile: false });
 
 try {
   await setupLiveSpace(page, "Trails");
@@ -122,11 +124,11 @@ try {
   await sleep(800);
 
   const settle = () => ev(`Promise.race([Promise.all(document.getAnimations().filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => null))), new Promise((r) => setTimeout(r, 1500))]).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))).then(() => true)`);
-  /** Bring an element to the middle of the transcript and capture it with a margin of the pane round it. */
+  /** Capture an element with a margin of the pane round it. */
   const shot = async (name, sel, pad = 16, scale = 1) => {
-    await ev(`(() => { const s = document.querySelector(".session-pane .transcript"), el = ${sel};
-      s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top - 120; return true; })()`);
     await settle();
+    const seen = await ev(`(() => { const s = document.querySelector(".session-pane .transcript").getBoundingClientRect(), r = (${sel}).getBoundingClientRect(); return r.top >= s.top && r.bottom <= s.bottom; })()`);
+    if (!seen) console.log(`  ${name}: not wholly in view`);
     const clip = await ev(`(() => { const r = (${sel}).getBoundingClientRect(); return { x: Math.max(0, r.left - ${pad}), y: Math.max(0, r.top - ${pad}), width: r.width + ${pad * 2}, height: r.height + ${pad * 2} }; })()`);
     await app.screenshot(path.join(OUT, `${name}.png`), { ...clip, scale });
   };
