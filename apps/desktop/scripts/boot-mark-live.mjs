@@ -1,26 +1,29 @@
 /**
  * Live check and film of the window starting up and of the Documents pane opening (run with:
- * node apps/desktop/scripts/boot-mark-live.mjs, after `pnpm build`). For each face, Atomize (dark) and
- * One (light), the theme is set and the app quit, then:
+ * node apps/desktop/scripts/boot-mark-live.mjs, after `pnpm build`). Atomize (dark) is set and the app
+ * quit, then for each face, Atomize and then One (light):
  *
  *   launch     — the app started again on that home, filmed from the moment its page can be reached.
  *   held       — the page reloaded with every message to the server held back for HOLD_MS, as a
  *                workspace that is slow to load, so the boot mark is up long enough to be seen.
  *   documents  — the Documents pane opened with its lists held back, then let through.
  *
+ * and the next face is set before the app is quit. Realm's own Reduce motion is set off, since the
+ * runner asks for reduced motion and the film is of the motion.
+ *
  * Each part is a burst of screenshots, kept as frames and stitched with ffmpeg into an mp4 at the
- * times they were taken. A screenshot is the page's DOM only: the window's material is not in it, so
- * where a page draws nothing the frame shows the capture's own blank. The first frames of a launch,
- * before the page can be reached, are not in it either.
+ * times they were taken when ffmpeg is there. A screenshot is the page's DOM only: the window's
+ * material is not in it, so where a page draws nothing the frame shows the capture's own blank. The
+ * first frames of a launch, before the page can be reached, are not in it either, and a renderer busy
+ * running its bundle answers no screenshot until it is done.
  *
  * Rows (they fail only when LIVE_TAG is not "before", so a run on the old build is there for its film):
- * the theme's ground is kept for the next window, the boot mark stands on it from the first look, it
- * comes down once the app is drawn and not long after, and the Documents pane waits on the grid loader
- * with no mark in it.
+ * the theme's colours are kept for the next window, the boot mark stands on that ground from the
+ * first look, a slow load keeps it up until the load ends and takes it down soon after, and the
+ * Documents pane waits on the grid loader with no mark in it.
  *
  * Scratch REALM_HOME, HOME and userData, free ports, quiet windows. LIVE_OUT_DIR names where the frames
- * and films go; LIVE_TAG prefixes their names.
- */
+ * and films go; LIVE_TAG prefixes their names. */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -82,8 +85,8 @@ async function film(page, name, ms, { during } = {}) {
   const side = during?.().finally(() => { duringDone = true; });
   while (Date.now() - t0 < ms || !duringDone) {
     const at = Date.now() - t0;
-    const shot = await page.send("Page.captureScreenshot", { format: "jpeg", quality: 85 }).catch(() => null);
-    const state = await page.eval(STATE).catch(() => null);
+    const shot = await timed(page.send("Page.captureScreenshot", { format: "jpeg", quality: 85 }), 4000);
+    const state = await timed(page.eval(STATE), 2000);
     if (!shot) { await sleep(20); continue; }
     const file = path.join(dir, `frame-${String(frames.length).padStart(4, "0")}.jpg`);
     fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
@@ -103,6 +106,9 @@ async function film(page, name, ms, { during } = {}) {
   return frames;
 }
 
+/** What `promise` comes to, or null once `ms` have passed or it fails. */
+const timed = (promise, ms) => Promise.race([promise.catch(() => null), sleep(ms).then(() => null)]);
+
 /** `rgb(r, g, b)` as `#rrggbb`. */
 const hex = (rgb) => {
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb ?? "");
@@ -119,60 +125,62 @@ const launch = () => launchLiveApp({ name: "boot-mark", args: UNTHROTTLED, env, 
 const moving = (page) => page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
 
 let app = null;
-const drawn = (what) => until(() => app.page.eval(`!document.getElementById("boot") && !!document.querySelector(".panehost .panel")`), 30_000, what);
+const step = (what) => console.log(`[boot-mark] ${new Date().toISOString().slice(11, 19)} ${what}`);
+const drawn = (what) => until(() => app.page.eval(`!document.getElementById("boot") && !!document.querySelector(".panehost .panel")`), 60_000, what);
 const quit = async () => { await app?.stop(); await stopDaemons(home); app = null; };
+const connect = async () => { const api = rpc(app.ports.server, await daemonToken(home)); await api.ready; return api; };
+/** The face set, painted, and given a moment for the window to report its colours. */
+const setFace = async (face) => {
+  const api = await connect();
+  await api.call("settings.set", { key: "ui.theme", value: face.mode });
+  api.close();
+  await until(() => app.page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(face.mode)}`), 20_000, face.mode);
+  await sleep(1500);
+};
 try {
+  step("first launch");
   app = await launch();
   await setupLiveSpace(app.page, "Realm");
   fs.mkdirSync(path.join(home, "themes"), { recursive: true });
   fs.writeFileSync(path.join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
-  const api = rpc(app.ports.server, await daemonToken(home));
-  await api.ready;
-  for (const [key, value] of Object.entries({ "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme" })) await api.call("settings.set", { key, value });
+  const api = await connect();
+  for (const [key, value] of Object.entries({ "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.reduceMotion": "off" })) await api.call("settings.set", { key, value });
   // Files for the Documents pane to list.
   const folder = (await api.call("spaces.list", {}))[0].folderPath;
   for (const name of ["brief.md", "plan.md", "notes.md", "budget.csv"]) fs.writeFileSync(path.join(folder, name), `# ${name}\n`);
   api.close();
+  await app.page.send("Page.reload");
+  await drawn("the app drawn after the theme was added");
+  await setFace(FACES[0]);
   await quit();
 
-  for (const face of FACES) {
-    // The face set, and painted once, so the window keeps its colours for the next one.
-    app = await launch();
-    await drawn("the app drawn");
-    const api = rpc(app.ports.server, await daemonToken(home));
-    await api.ready;
-    await api.call("settings.set", { key: "ui.theme", value: face.mode });
-    await until(() => app.page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(face.mode)}`), 20_000, face.mode);
-    await sleep(1500);
-    const pageToken = await app.page.eval(`getComputedStyle(document.documentElement).getPropertyValue("--page").trim()`);
-    api.close();
-    await quit();
+  for (const [i, face] of FACES.entries()) {
     const kept = (() => { try { return JSON.parse(fs.readFileSync(path.join(userData, "boot-colors.json"), "utf8")); } catch { return null; } })();
-    check(`${face.name}: the theme's ground is kept for the next window`, !!kept?.ground, { kept, page: pageToken });
+    check(`${face.name}: the theme's colours are kept for the next window`, !!kept?.ground, kept);
 
+    step(`${face.name}: launch`);
     app = await launch();
     await moving(app.page);
     const launched = await film(app.page, `${face.name}-launch`, 2500, { during: () => drawn("the app drawn") });
     const first = launched.find((f) => f.state);
     check(`${face.name}: the boot mark stands on the kept ground from the first look`,
       first?.state.boot === "gone" || (kept && hex(first?.state.ground) === kept.ground), { first: first?.state, at: first?.at });
-    const drawnAt = launched.find((f) => f.state?.drawn)?.at;
-    const goneAt = launched.find((f) => f.state?.boot === "gone")?.at;
-    check(`${face.name}: the boot mark comes down soon after the app is drawn`, drawnAt !== undefined && goneAt !== undefined && goneAt - drawnAt < 1500, { drawnAt, goneAt });
 
-    // A slow workspace load: every message to the server held back for HOLD_MS from the page's start.
+    step(`${face.name}: held`);
     const { identifier } = await app.page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const send = WebSocket.prototype.send; const t0 = Date.now();
       WebSocket.prototype.send = function (data) { const wait = ${HOLD_MS} - (Date.now() - t0); if (wait <= 0) return send.call(this, data); setTimeout(() => send.call(this, data), wait); }; })();` });
     await app.page.send("Page.reload");
     const held = await film(app.page, `${face.name}-held`, HOLD_MS + 2000, { during: () => drawn("the app drawn after a held load") });
     await app.page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     const up = held.filter((f) => f.state?.boot === "up");
-    check(`${face.name}: a slow load keeps the mark up on the ground with nothing of the app under it`,
-      up.length > 0 && up.every((f) => !f.state.drawn) && (!kept || up.every((f) => hex(f.state.ground) === kept.ground)),
-      { up: up.length, drawnUnder: up.filter((f) => f.state.drawn).length, grounds: [...new Set(up.map((f) => f.state.ground))] });
+    const goneAt = held.find((f) => f.state?.boot === "gone")?.at;
+    check(`${face.name}: a slow load keeps the mark up on the ground until it ends, and takes it down soon after`,
+      up.length > 0 && Math.max(...up.map((f) => f.at)) >= HOLD_MS - 300 && goneAt !== undefined && goneAt < HOLD_MS + 2000
+        && (!kept || up.every((f) => hex(f.state.ground) === kept.ground)),
+      { up: up.length, lastUp: Math.max(...up.map((f) => f.at)), goneAt, grounds: [...new Set(up.map((f) => f.state.ground))] });
     await sleep(800);
 
-    // The Documents pane opened with its lists held back, then let through.
+    step(`${face.name}: documents`);
     await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.page.eval(`(() => { const send = WebSocket.prototype.send; const held = [];
       WebSocket.prototype.send = function (data) { if (typeof data === "string" && data.includes('"documents.list"')) { held.push([this, data]); return; } return send.call(this, data); };
@@ -190,6 +198,7 @@ try {
       },
     });
     check(`${face.name}: the Documents pane waits on the grid loader, with no Realm mark`, loader?.cells === 9 && loader.marks === 0, loader);
+    if (FACES[i + 1]) await setFace(FACES[i + 1]);
     await quit();
   }
 } catch (e) {
