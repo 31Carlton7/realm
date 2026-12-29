@@ -1727,7 +1727,10 @@ async function headWhileGrowing() {
   await ev(`(() => { const t = document.querySelector(".transcript"); const d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"); window.__writes = [];
     Object.defineProperty(t, "scrollTop", { configurable: true, get() { return d.get.call(this); },
       set(v) { window.__writes.push({ to: Math.round(v), stack: String(new Error().stack).split("\\n").slice(2, 7).map((l) => l.trim()).join(" < ") }); d.set.call(this, v); } });
-    t.addEventListener("scroll", () => window.__writes.push({ scrolled: Math.round(t.scrollTop), landing: t.hasAttribute("data-landing") })); return true; })()`);
+    t.addEventListener("scroll", () => window.__writes.push({ scrolled: Math.round(t.scrollTop), landing: t.hasAttribute("data-landing") }));
+    const name = (el) => el ? (el.tagName + "." + String(el.className?.baseVal ?? el.className ?? "").slice(0, 40) + (el.isConnected ? "" : " (gone)")) : null;
+    for (const type of ["pointerover", "pointerout"]) document.addEventListener(type, (e) => window.__writes.push({ [type]: name(e.target), related: name(e.relatedTarget), x: e.clientX, y: e.clientY }), true);
+    return true; })()`);
   // The rows of the transcript with their heights, to tell which one moved the head when the transcript did not scroll.
   const layout = () => ev(`(() => { const t = document.querySelector(".transcript"); return { top: Math.round(t.scrollTop), height: t.scrollHeight, box: Math.round(t.getBoundingClientRect().top),
     rows: [...t.querySelectorAll(".transcript-col > *")].slice(-8).map((r) => (r.className.split(" ")[0] || r.tagName) + ":" + Math.round(r.getBoundingClientRect().height) + (r.querySelector(".app-view-name") ? "[" + [...r.querySelectorAll(".app-view-name")].map((n) => n.textContent).join(",") + "]" : "")) }; })()`);
