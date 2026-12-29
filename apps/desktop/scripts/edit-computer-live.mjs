@@ -18,7 +18,19 @@
  *   rolled-back  an update whose check failed and went back, with the error and Try again.
  *   remove       Remove's confirm listing exactly what goes; confirming deletes the machine and the row.
  *
- * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
+ * Then a sandbox made with a port and a secret variable, in the default look and in the owner's
+ * (Atomize by night, One by day):
+ *
+ *   sandbox-editing     its volume grown, its name in Blaxel, expiry and a new variable changed, with
+ *                       the restart its variables cause said before Save.
+ *   sandbox-fixed       the read-only line: region, ports and both graces, set when it was made.
+ *   sandbox-realm-var   a variable named like Realm's process logging one, refused before Save.
+ *   sandbox-restarting  after a memory Save, Restarting until Realm there answers, which the page is
+ *                       told it never does.
+ *   sandbox-part-save   on a second app whose fake Blaxel refuses every change but a volume's growth:
+ *                       Save didn't finish, naming what changed and what did not.
+ *
+ * Every capture is taken dark and light. PNGs and results.json go to LIVE_OUT_DIR.
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -30,7 +42,9 @@ import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-a
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/edit-computer");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const js = (v) => JSON.stringify(v);
+const rows = [];
 const check = (name, ok, detail) => {
+  rows.push({ name, pass: Boolean(ok), ...(ok ? {} : { detail }) });
   if (!ok) process.exitCode = 1;
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail !== undefined ? ` ${js(detail)}` : ""}`);
 };
@@ -61,7 +75,7 @@ function rpc(port, token) {
 }
 
 let app = null, api = null;
-const watchdog = setTimeout(() => { console.error("FAIL watchdog: six minutes"); void teardown().finally(() => process.exit(9)); }, 360_000);
+const watchdog = setTimeout(() => { console.error("FAIL watchdog: eleven minutes"); void teardown().finally(() => process.exit(9)); }, 660_000);
 
 async function teardown() {
   clearTimeout(watchdog);
@@ -92,12 +106,32 @@ async function type(selector, text) {
   await app.page.send("Input.insertText", { text });
 }
 
+/** A see-through window's page is clear, which a CDP capture does not hold, so the page is laid over
+ *  its own colour, made solid over a ground like the window's. */
+async function flatten() {
+  const { r, g, b } = await evalIn(`(() => {
+    const probe = document.createElement("div");
+    probe.style.background = "var(--page)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+    ctx.fillStyle = document.documentElement.dataset.mode === "light" ? "rgb(246 246 246)" : "rgb(30 30 30)";
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return { r, g, b };
+  })()`);
+  await app.page.send("Emulation.setDefaultBackgroundColorOverride", { color: { r, g, b, a: 1 } });
+}
+
 /** The sheet's own box, in each face, and the notices' too when `withToasts`. */
 async function shots(tag, name, withToasts = false) {
   for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
     await sleep(400);
+    await flatten();
     const b = await evalIn(`(() => { const d = __live.box(${dialog(name)}); const t = ${withToasts} && document.querySelector('.toasts .toast');
       if (!t) return d; const n = __live.box(t); const x = Math.min(d.x, n.x), y = Math.min(d.y, n.y);
       return { x, y, w: Math.max(d.x + d.w, n.x + n.w) - x, h: Math.max(d.y + d.h, n.y + n.h) - y }; })()`);
@@ -131,18 +165,20 @@ async function closeEdit(name) {
 
 const sql = (text) => execFileSync("sqlite3", [path.join(app.home, "realm.db"), text]);
 
-async function main() {
-  app = await launchLiveApp({
-    name: "edit-computer", inspect: true, rendererUrl, timeoutMs: 60_000,
-    args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-    env: { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), SHELL: "/usr/bin/false", REALM_FAKE_CLOUD: "gcp,blaxel", REALM_LIVE_SCRATCH: "1", REALM_HTML_MENUS: "1" },
-  });
-  api = rpc(app.ports.server, await daemonToken(app.home));
-  await api.ready;
-  const profile = (await api.call("profiles.list", {}))[0];
-  const space = await api.call("spaces.create", { profileId: profile.id, name: "Computers check" });
-  await api.call("settings.set", { key: "ui.activeSpaceId", value: space.id });
-  await until(() => app.main.eval(`require("electron").BrowserWindow.getAllWindows().some((w) => w.isResizable() && !w.webContents.isLoading())`), 30_000, "the window's first load");
+/** The owner's look: Atomize by night, One by day, a see-through window over a wallpaper. */
+const HIS_LOOK = {
+  "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.background": "sky-canyon",
+  "ui.paneAlpha": 0, "ui.groundAlpha": 55, "ui.backgroundOriginal": false,
+};
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
+
+/** Loads the window again on the space, focused, at a fixed size, with the scratch banner held off. */
+async function reloadWindow() {
   await app.page.send("Page.reload");
   await until(() => evalIn(`document.readyState === "complete" && document.body.innerText.includes("Computers check")`), 30_000, "the window on its space");
   await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 2, mobile: false });
@@ -150,6 +186,129 @@ async function main() {
   await evalIn(`(() => { const r = document.documentElement; const hold = () => r.removeAttribute('data-window-inactive'); hold();
     new MutationObserver(hold).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] });
     const banner = () => document.getElementById('live-scratch-banner')?.remove(); banner(); new MutationObserver(banner).observe(document.body, { childList: true }); return true; })()`);
+}
+
+/** The built app on a scratch home with fake clouds, `trouble` as REALM_FAKE_CLOUD_TROUBLE, on a new space. */
+async function boot(trouble = "") {
+  app = await launchLiveApp({
+    name: "edit-computer", inspect: true, rendererUrl, timeoutMs: 60_000,
+    args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
+    env: { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), SHELL: "/usr/bin/false", REALM_FAKE_CLOUD: "gcp,blaxel", REALM_FAKE_CLOUD_TROUBLE: trouble, REALM_LIVE_SCRATCH: "1", REALM_HTML_MENUS: "1" },
+  });
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  const profile = (await api.call("profiles.list", {}))[0];
+  const space = await api.call("spaces.create", { profileId: profile.id, name: "Computers check" });
+  await api.call("settings.set", { key: "ui.activeSpaceId", value: space.id });
+  await until(() => app.main.eval(`require("electron").BrowserWindow.getAllWindows().some((w) => w.isResizable() && !w.webContents.isLoading())`), 30_000, "the window's first load");
+  await reloadWindow();
+  return space;
+}
+
+async function wearHisLook() {
+  fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+  for (const [key, value] of Object.entries(HIS_LOOK)) await api.call("settings.set", { key, value });
+  await reloadWindow();
+  await sleep(1_500);
+}
+
+/** A sandbox made with a port and a secret variable, under a made-up name. */
+async function addSandbox(space) {
+  const spec = { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false,
+    blaxel: { ports: [{ target: 3000, protocol: "HTTP" }], envs: [{ name: "API_TOKEN", value: "stub-value", secret: true }] } };
+  const { hosts } = await api.call("cloud.hosts.add", { provider: "blaxel", spaceId: space.id, spec });
+  const made = hosts.filter((h) => h.provider === "blaxel").at(-1);
+  sql(`UPDATE cloud_hosts SET name = 'web-sbx' WHERE id = '${made.id}';`);
+  return made;
+}
+
+const SBX = "web-sbx";
+/** A field of the open Edit window by the start of its label. */
+const fieldOf = (label) => `[...${dialog(SBX)}.querySelectorAll('.cc-fld')].find((f) => f.querySelector('.cc-lb')?.textContent.startsWith(${js(label)}))?.querySelector('input, select')`;
+const named = (label) => `${dialog(SBX)}.querySelector('[aria-label=${js(label)}]')`;
+
+/** Sets a field the way typing would, so React hears it. */
+const setValue = (find, value) => evalIn(`(() => {
+  const el = ${find};
+  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${js(value)});
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+})()`);
+
+/** Every cloud.hosts.answers the page sends is answered no, so a restart never ends. */
+const neverAnswers = () => evalIn(`(() => {
+  window.__unanswered = 0;
+  const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (frame) {
+    const msg = JSON.parse(frame);
+    if (msg.method !== "cloud.hosts.answers") return send.call(this, frame);
+    window.__unanswered++;
+    setTimeout(() => this.onmessage?.(new MessageEvent("message", { data: JSON.stringify({ id: msg.id, ok: true, result: { answers: false } }) })), 50);
+  };
+  return true;
+})()`);
+
+async function sandboxStates(look, sandbox, memory) {
+  await openEdit(SBX);
+  await setValue(fieldOf("Volume"), "80");
+  await setValue(fieldOf("Name in Blaxel"), "Web preview");
+  await setValue(fieldOf("Delete after"), "7d");
+  await press(button("Add a variable", dialog(SBX)));
+  await setValue(named("Variable 2 name"), "MODE");
+  await setValue(named("Variable 2 value"), "preview");
+  const editing = await dialogText(SBX);
+  check(`${look}: editing names the restart its variables cause before Save`, editing.includes("Changing its variables restarts it") && await evalIn(`!!${button("Save and restart", dialog(SBX))}`), editing);
+  check(`${look}: a kept secret shows no value`, await evalIn(`${named("Variable 1 value")}.value === "" && ${named("Variable 1 value")}.placeholder === "Unchanged"`));
+  await evalIn(`${dialog(SBX)}.querySelector('.cc-fld')?.scrollIntoView({ block: 'start' }), true`);
+  await shots(`sandbox-editing-${look}`, SBX);
+  const fixed = await evalIn(`[...${dialog(SBX)}.querySelectorAll('*')].find((n) => n.textContent === "Set when it was made")?.parentElement?.textContent ?? ""`);
+  check(`${look}: region, ports and both graces read as set when it was made`, ["Region us-pdx-1", "Ports 3000 HTTP", "Standby grace, seconds 30", "Termination grace, seconds 30"].every((t) => fixed.includes(t)), fixed);
+  await evalIn(`[...${dialog(SBX)}.querySelectorAll('*')].find((n) => n.textContent === "Set when it was made").scrollIntoView({ block: 'center' }), true`);
+  await shots(`sandbox-fixed-${look}`, SBX);
+  await setValue(named("Variable 2 name"), "sandbox_disable_process_logging");
+  await until(async () => (await dialogText(SBX)).includes("Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself"), 5_000, "Realm's variable refused");
+  check(`${look}: Realm's logging variable is refused before Save`, await evalIn(`${button("Save and restart", dialog(SBX))}.disabled`));
+  await evalIn(`${dialog(SBX)}.querySelector('[role="alert"]').scrollIntoView({ block: 'center' }), true`);
+  await shots(`sandbox-realm-var-${look}`, SBX);
+  await closeEdit(SBX);
+
+  await neverAnswers();
+  await openEdit(SBX);
+  await setValue(fieldOf("Memory"), memory);
+  await press(button("Save and restart", dialog(SBX)));
+  await until(async () => (await dialogText(SBX)).includes(`Restarting ${SBX}`), 10_000, "Restarting");
+  await until(() => evalIn(`window.__unanswered > 0`), 10_000, "a readiness check");
+  const state = await api.call("computers.state", { id: sandbox.id });
+  check(`${look}: Save changes the sandbox's memory, and Edit says Restarting while Realm there does not answer`,
+    state.options.size === memory && (await dialogText(SBX)).includes("Waiting for Realm on it to answer."), state.options);
+  await evalIn(`${dialog(SBX)}.scrollTo?.(0, 0), true`);
+  await shots(`sandbox-restarting-${look}`, SBX);
+  await closeEdit(SBX);
+}
+
+async function partSave(look, sandbox, gb) {
+  await openEdit(SBX);
+  const was = (await api.call("computers.state", { id: sandbox.id })).options;
+  await setValue(fieldOf("Volume"), String(gb));
+  await setValue(fieldOf("Memory"), was.size === "16384" ? "8192" : "16384");
+  await press(button("Save and restart", dialog(SBX)));
+  await until(async () => (await dialogText(SBX)).includes("Save didn't finish"), 15_000, "the part-save said");
+  const now = (await api.call("computers.state", { id: sandbox.id })).options;
+  const said = await dialogText(SBX);
+  check(`${look}: a part-save says the volume grew and the memory did not change`, said.includes(`Its volume grew to ${gb} GB. Its memory did not change.`), said);
+  check(`${look}: and Blaxel's row and the window hold what it has`, now.diskGb === gb && now.size === was.size
+    && await evalIn(`${fieldOf("Volume")}.value === ${js(String(gb))}`), now);
+  check(`${look}: the part-save names no variable value`, !said.includes("stub-value"));
+  await evalIn(`[...${dialog(SBX)}.querySelectorAll('*')].find((n) => n.textContent === "Save didn't finish")?.scrollIntoView({ block: 'center' }), true`);
+  await shots(`sandbox-part-save-${look}`, SBX);
+  await closeEdit(SBX);
+}
+
+async function main() {
+  const space = await boot();
 
   await api.call("cloud.hosts.add", { provider: "gcp", spaceId: space.id });
   const blaxelSpec = { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false };
@@ -251,6 +410,19 @@ async function main() {
   await until(() => evalIn(`!document.querySelector('.cc-sheet')`), 15_000, "the window closed after Remove");
   const left = (await api.call("cloud.status", {})).hosts.map((h) => h.name);
   check("Remove deletes the machine and its row, and leaves the other", js(left) === js(["sandbox-ui"]), left);
+
+  const made = await addSandbox(space);
+  await sandboxStates("default", made, "16384");
+  await wearHisLook();
+  await sandboxStates("his", made, "8192");
+
+  api.close();
+  await app.stop();
+  const second = await boot("blaxel:update-fails");
+  const failing = await addSandbox(second);
+  await partSave("default", failing, 80);
+  await wearHisLook();
+  await partSave("his", failing, 90);
 }
 
 try {
@@ -259,5 +431,6 @@ try {
   process.exitCode = 1;
   console.error(`FAIL ${e instanceof Error ? e.stack : String(e)}`);
 } finally {
+  fs.writeFileSync(path.join(OUT_DIR, "results.json"), JSON.stringify({ pass: process.exitCode !== 1 && rows.length > 0, rows }, null, 2));
   await teardown();
 }

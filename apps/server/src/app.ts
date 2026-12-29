@@ -98,7 +98,7 @@ import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, callThrough, idleStopSetting, serveInSandbox, turnsRunning, type DaemonInfo } from "./computers/setup";
+import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox, turnsRunning, type DaemonInfo } from "./computers/setup";
 import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
@@ -1126,7 +1126,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     setup: (hostId) => computerSetup.setup(hostId).state,
     secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
     idleStop: async (hostId, minutes) => { await callComputer(hostId, "settings.set", idleStopSetting(minutes)); },
-    busy: async (hostId) => turnsRunning(await callComputer<DaemonInfo>(hostId, "daemon.info")),
+    busy: (hostId) => busyThere(hostId),
     forget: async (hostId) => {
       await computerSecrets?.delete(sshKeyService(hostId));
       await hostTokens.delete(hostId);
@@ -1182,6 +1182,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       client.close();
     }
   };
+  // A sandbox has no tunnel: it is asked through its preview, which starts realm serve again if a restart lost it.
+  const busyThere = async (hostId: string) => (isSandbox(hostId)
+    ? turnsRunning(await callComputer<DaemonInfo>(hostId, "daemon.info"))
+    : busyThrough(tunnels, hostId, await hostToken(hostId)));
   const setupRunner = new SetupRunner({
     store: computerSetup,
     sandbox: isSandbox,
@@ -1230,7 +1234,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
       return { version, protocol };
     },
-    busy: async (hostId) => turnsRunning(await callComputer<DaemonInfo>(hostId, "daemon.info")),
+    busy: (hostId) => busyThere(hostId),
     idleStop: async (hostId) => {
       const minutes = computerEdits.idleStop(hostId);
       if (minutes !== undefined) await callComputer(hostId, "settings.set", idleStopSetting(minutes));
