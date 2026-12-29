@@ -55,10 +55,14 @@
 .board-note .md h1, .board-note .md h2, .board-note .md h3, .board-note .md h4 { margin: 0 0 6px; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); letter-spacing: 0; }
 .board-note .md ul, .board-note .md ol { padding-left: var(--sp-4); }
 .board-note .md li + li { margin-top: var(--sp-1); }
-/* A note that is one table, diagram or chart is that drawing, edge to edge on the card. */
-.board-note[data-drawn] { padding: 0; background: none; box-shadow: none; }
-.board-note[data-drawn] .md, .board-note[data-drawn] .md > div { height: 100%; }
-.board-note[data-drawn] :is(.md-table-frame, .md-table, .ui-block) { margin: 0; height: 100%; }
+/* A note that is one table, diagram or chart is that drawing, edge to edge: the card is the one
+   surface, so the drawing's own panel, on another curve, never shows inside it. */
+.board-face.board-note[data-drawn] { padding: 0; background: var(--fill-1-solid); box-shadow: none; }
+.board-note[data-drawn] :is(.md, .md > div, .md-block, .md-table-frame, .md-table, .ui-block) { margin: 0; height: 100%; }
+.board-note[data-drawn] .md-table { box-shadow: none; }
+.board-note[data-drawn] .md-scroll { max-height: none; }
+.board-note[data-drawn] .ui-block { background: none; display: flex; flex-direction: column; }
+.board-note[data-drawn] .ui-diagram { margin-block: auto; }
 /* A table on the board is the card itself: its toolbar row would stand inside the card, over nothing. */
 .board-note[data-drawn] .md-table-tools { display: none; }
 

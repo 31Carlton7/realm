@@ -870,7 +870,7 @@ function FolderItem({ folder, onOpen }: { folder: Folder; onOpen: () => void }) 
   return (
     <div className="li folder" role="listitem">
       <button type="button" className="library-open" data-press-row="" aria-label={folder.name} onClick={onOpen} />
-      <FileMark path={folder.path} folder size={18} />
+      <FileMark path={folder.path} folder={!folder.path.endsWith(".board")} size={18} />
       <span className="nm">{folder.name}</span>
       {folder.items !== null && <span className="n">{folder.items.toLocaleString()}<span className="visually-hidden">{folder.items === 1 ? " item" : " items"}</span></span>}
       <span className="chev"><Icon name="chevronRight" size={14} /></span>

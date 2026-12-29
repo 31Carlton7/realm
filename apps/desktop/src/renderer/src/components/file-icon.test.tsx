@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { FILE_MARK_IDS, FileMark, fileMarkId } from "./file-icon";
+import { FILE_MARK_IDS, FileMark, fileIconFor, fileMarkId } from "./file-icon";
 
 const VENDORED = import.meta.glob<string>("../assets/file-icons/*.svg", { query: "?raw", import: "default", eager: true });
 
@@ -66,5 +66,12 @@ describe("FileMark", () => {
     const { container } = render(<FileMark path="mystery.qqq" size={16} />);
     expect(container.querySelector(".file-mark")!.hasAttribute("data-glyph")).toBe(true);
     expect(container.querySelector(".file-mark svg")).not.toBeNull();
+  });
+
+  it("draws a board as a board, not as a document or a folder", () => {
+    const drawn = (path: string, folder = false) => render(<FileMark path={path} folder={folder} size={16} />).container.querySelector("svg")!.innerHTML;
+    expect(drawn("boards/launch.board")).not.toBe(drawn("mystery.qqq"));
+    expect(drawn("boards/launch.board")).not.toBe(drawn("boards/launch.board", true));
+    expect(fileIconFor("boards/launch.board")).toBe("board");
   });
 });

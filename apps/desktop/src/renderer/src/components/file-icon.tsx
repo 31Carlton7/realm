@@ -42,7 +42,9 @@ export function fileIconFor(path: string): IconName {
   const name = nameOf(path);
   const own = BY_EXT[extOf(name)];
   if (own) return own;
-  if (documentKindFor(name) === "code") return "fileCode";
+  const kind = documentKindFor(name);
+  if (kind === "code") return "fileCode";
+  if (kind === "board") return "board";
   return TYPE_ICON[artifactTypeOf(extOf(name))];
 }
 
@@ -164,7 +166,8 @@ export function FileMark({ path, folder = false, size, type, className }: {
   const src = id ? asset(id) : undefined;
   const cls = `file-mark${className ? ` ${className}` : ""}`;
   if (!src) {
-    const glyph: IconName = folder ? "folder" : TYPE_ICON[type ?? artifactTypeOf(extOf(nameOf(path)))];
+    const name = nameOf(path);
+    const glyph: IconName = folder ? "folder" : documentKindFor(name) === "board" ? "board" : TYPE_ICON[type ?? artifactTypeOf(extOf(name))];
     return <span className={cls} data-glyph=""><Icon name={glyph} size={size} /></span>;
   }
   const light = id ? asset(`${id}_light`) : undefined;

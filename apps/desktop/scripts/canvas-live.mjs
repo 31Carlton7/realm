@@ -339,6 +339,15 @@ async function main() {
     check("the note's Markdown is drawn", /offline sync/.test(b.cards.find((x) => x.id === "a10001").text), b.cards.find((x) => x.id === "a10001").text);
     check("the picture comes through the documents preview", await evalIn(c, `(() => { const i = document.querySelector('[data-card="a10003"] img'); return !!i && i.complete && i.naturalWidth > 0; })()`));
 
+    const surfaces = await evalIn(c, `Object.fromEntries(['a10002', 'a10004', 'a10005'].map((id) => {
+      const face = document.querySelector('[data-card="' + id + '"] .board-face'), drawing = face.querySelector('.md-table, .ui-block');
+      const f = face.getBoundingClientRect(), d = drawing.getBoundingClientRect();
+      const probe = document.body.appendChild(document.createElement('i')); probe.style.background = 'var(--fill-1-solid)';
+      const solid = getComputedStyle(probe).backgroundColor; probe.remove();
+      return [id, { gap: Math.max(...['left', 'top', 'right', 'bottom'].map((k) => Math.abs(f[k] - d[k]))), fill: getComputedStyle(face).backgroundColor, solid }];
+    }))`);
+    check("a table, a diagram and a chart each fill their card, on one surface", Object.values(surfaces).every((s) => s.gap < 1 && s.fill === s.solid), surfaces);
+
     /* pictures: the launch board fitted to the pane */
     await fit(c); await settle();
     await shot(c, "launch-one-light");
