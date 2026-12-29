@@ -1823,7 +1823,10 @@ export const Methods = {
     remoteUrl: z.string().nullable().optional(),
     /** Who started this server: `app` is Realm's window, `terminal` is `realm serve`. The CLI's token
      *  may accept a phone only on a `terminal` one. Optional: a server from before does not say. */
-    owner: z.enum(["app", "terminal"]).optional() }) },
+    owner: z.enum(["app", "terminal"]).optional(),
+    /** What this server honours that a Mac must know of before it relies on it (`HOST_FEATURES`).
+     *  Optional: a server from before does not say, and has none of them. */
+    features: z.array(z.string()).optional() }) },
 
   /**
    * What the daemon is doing, for the app that is attached to it.
