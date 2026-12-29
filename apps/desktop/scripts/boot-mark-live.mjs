@@ -186,11 +186,13 @@ try {
     step(`${face.name}: held`);
     const { identifier } = await app.page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const send = WebSocket.prototype.send; const t0 = Date.now();
       WebSocket.prototype.send = function (data) { const wait = ${HOLD_MS} - (Date.now() - t0); if (wait <= 0) return send.call(this, data); setTimeout(() => send.call(this, data), wait); }; })();` });
-    await app.page.send("Page.reload");
-    const held = await film(app.page, `${face.name}-held`, HOLD_MS + 2000, { during: () => drawn("the app drawn after a held load") });
+    // Reloaded once the screencast is going: started during a navigation, it finds no page to film.
+    const held = await film(app.page, `${face.name}-held`, HOLD_MS + 2000, {
+      during: async () => { await app.page.send("Page.reload"); await drawn("the app drawn after a held load"); },
+    });
     await app.page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     const up = held.filter((f) => f.state?.boot === "up");
-    const goneAt = held.find((f) => f.state?.boot === "gone")?.at;
+    const goneAt = held.find((f) => f.state?.boot === "gone" && f.at > (up[0]?.at ?? Infinity))?.at;
     check(`${face.name}: a slow load keeps the mark up on the ground until it ends, and takes it down soon after`,
       up.length > 0 && Math.max(...up.map((f) => f.at)) >= HOLD_MS - 300 && goneAt !== undefined && goneAt < HOLD_MS + 2000
         && (!kept || up.every((f) => hex(f.state.ground) === kept.ground)),
