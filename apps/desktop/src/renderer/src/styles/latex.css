@@ -25,8 +25,9 @@
 .latex-view[data-view="both"] .latex-pdf-side { background: var(--fill-1); }
 
 /* The view switch and the PDF's own controls leave a narrow bar little room. The path gives way first,
-   then the state, then the name, so Show in Finder and More never leave the pane. */
-.documents-crumb:has(~ .documents-state[data-pdf]) { flex-shrink: 100000; min-width: var(--sp-8); }
+   then the state, then the name, so Show in Finder and More never leave the pane. Each share is large
+   enough to leave the next under 1/64 px: any more and the state ends in an ellipsis with room to spare. */
+.documents-crumb:has(~ .documents-state[data-pdf]) { flex-shrink: 100000000; min-width: var(--sp-8); }
 .documents-state[data-pdf] { display: block; flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .documents-name:has(~ .documents-state[data-pdf]) { flex-shrink: 1; }
 
