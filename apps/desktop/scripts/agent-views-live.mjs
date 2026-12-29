@@ -1255,64 +1255,67 @@ const followed = async () => (await frames(`JSON.stringify({ live: window.__live
 const realmOwn = () => ev(`(() => { const s = ${STORE}.getState(); const u = s.transcripts[${js(sessionId)}]?.t.usage;
   return { usage: u ? { costUsd: u.costUsd, context: u.contextTokens ?? 0, output: u.outputTokens, turns: u.numTurns } : null, kids: (s.subagents[${js(sessionId)}] ?? []).map((c) => ({ title: c.session.title, status: s.sessionStatus[c.session.id] ?? c.session.status, outcome: c.outcome })) }; })()`);
 
+/** The board brought on screen first: a view scrolled far away has no frame, and the transcript grows under it. */
+const board = async () => { await reveal("Run board"); return followed(); };
+
 async function liveFollow() {
   await send("follow the run");
   await until(() => reveal("Run board"), 20_000, "the run board");
-  let v = await until(async () => { const x = await followed(); return x?.live?.tests && x.live.spend && x.live.agents ? x : null; }, 15_000, "the first values");
+  let v = await until(async () => { const x = await board(); return x?.live?.tests && x.live.spend && x.live.agents ? x : null; }, 15_000, "the first values");
   row("live: the view is told all three at once, before anything ran", v.live.tests.state === "none" && v.live.agents.length === 0, v);
   const shown = JSON.stringify(v.live);
   row("live: no ids, paths or command line in what a view is told", !/sessionId|\/Users|\/home|API_KEY|[0-9A-HJKMNP-TV-Z]{26}/.test(shown), shown.slice(0, 400));
 
   await send("tests go red");
-  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "running" ? x : null; }, 10_000, "running");
+  v = await until(async () => { const x = await board(); return x?.live?.tests?.state === "running" ? x : null; }, 10_000, "running");
   row("live: running while the test command runs", v.live.tests.command === "vitest" && v.live.tests.endedAt === null, v.live.tests);
-  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "failed" ? x : null; }, 20_000, "red");
+  v = await until(async () => { const x = await board(); return x?.live?.tests?.state === "failed" ? x : null; }, 20_000, "red");
   row("live: the failed run, its counts and failing name, in the view's text", v.live.tests.failed === 1 && v.live.tests.passed === 6 && v.live.tests.failing[0] === "src/cart.test.ts > cart > totals with tax" && /failed · 6 passed, 1 failed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
   row("live: the command line is never told, only the runner", !JSON.stringify(v.live).includes("never-shown"), v.live.tests.command);
   await settle();
-  v = await followed();
+  v = await board();
   let own = await realmOwn();
   row("live: spend is Realm's own number for the session", own.usage && v.live.spend.context === own.usage.context && v.live.spend.output === own.usage.output && v.live.spend.turns === own.usage.turns && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null)  && !("estimated" in v.live.spend), { view: v.live.spend, realm: own.usage, text: v.text[2] });
   await pictureSet("live-mid", (tag) => shot(tag, sectionOf("Run board")));
 
   await send("tests go green");
-  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "passed" ? x : null; }, 20_000, "green");
+  v = await until(async () => { const x = await board(); return x?.live?.tests?.state === "passed" ? x : null; }, 20_000, "green");
   row("live: the next run passes, and the view says so", v.live.tests.passed === 7 && v.live.tests.failed === 0 && /^passed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
   await settle();
 
   await send("tests in the background");
-  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "unknown" ? x : null; }, 15_000, "the background run");
+  v = await until(async () => { const x = await board(); return x?.live?.tests?.state === "unknown" ? x : null; }, 15_000, "the background run");
   row("live: a run sent to the background is unknown, not passed: Realm never sees it end", v.live.tests.passed === null && v.live.tests.failed === null && /^unknown/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
   await settle();
   // What the session and its last command items were when a run did not reach the view.
   const lastRuns = async () => ({ status: (await api.call("sessions.get", { id: sessionId })).status, queued: (await api.call("sessions.queued", { id: sessionId })).queued.length,
-    view: (await followed())?.live?.tests ?? null,
+    view: (await board())?.live?.tests ?? null,
     items: await ev(`(${STORE}.getState().transcripts[${js(sessionId)}]?.t.blocks ?? []).filter((b) => b.kind === "tool").slice(-3).map((b) => ({ name: b.name, input: b.input, result: b.result ?? null, ts: b.ts, endedAt: b.endedAt ?? null }))`) });
   const since = v.live.tests.startedAt;
   await send("tests piped");
-  const piped = await until(async () => { const x = await followed(); return x?.live?.tests?.startedAt !== since ? x : null; }, 15_000, "the piped run").catch(() => null);
+  const piped = await until(async () => { const x = await board(); return x?.live?.tests?.startedAt !== since ? x : null; }, 15_000, "the piped run").catch(() => null);
   if (piped) row("live: a piped run whose counts were cut off is unknown: the exit is tail's", piped.live.tests.state === "unknown" && piped.live.tests.passed === null && piped.live.tests.command === "vitest", { tests: piped.live.tests, text: piped.text[0] });
   else row("live: a piped run whose counts were cut off is unknown: the exit is tail's", false, { reached: "no", ...(await lastRuns()) });
   await settle();
   await send("tests as Codex runs them");
-  const codex = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "passed" ? x : null; }, 15_000, "the Codex-shaped run").catch(() => null);
+  const codex = await until(async () => { const x = await board(); return x?.live?.tests?.state === "passed" ? x : null; }, 15_000, "the Codex-shaped run").catch(() => null);
   row("live: a Codex-shaped command (/bin/zsh -lc '...') is read as the run inside it", !!codex && codex.live.tests.passed === 7 && codex.live.tests.command === "vitest" && /^passed/.test(codex.text[0]),
     codex ? { tests: codex.live.tests, text: codex.text[0] } : { reached: "no", ...(await lastRuns()) });
   await settle();
 
   await send("two helpers");
-  v = await until(async () => { const x = await followed(); return x?.live?.agents?.length === 2 ? x : null; }, 30_000, "two sub-agents");
+  v = await until(async () => { const x = await board(); return x?.live?.agents?.length === 2 ? x : null; }, 30_000, "two sub-agents");
   row("live: two sub-agents appear, by their titles", v.live.agents.map((a) => a.title).sort().join("|") === "Check Linux|Check the parser", v.live.agents);
-  v = await until(async () => { const x = await followed(); return x?.live?.agents?.length === 2 && x.live.agents.every((a) => a.state === "done") ? x : null; }, 60_000, "both done");
+  v = await until(async () => { const x = await board(); return x?.live?.agents?.length === 2 && x.live.agents.every((a) => a.state === "done") ? x : null; }, 60_000, "both done");
   own = await realmOwn();
   row("live: both finish, as the Agents tab has them", own.kids.length === 2 && own.kids.every((k) => k.outcome === "done") && v.live.agents.every((a) => a.endedAt !== null) && /Check the parser: done/.test(v.text[3]), { view: v.live.agents, realm: own.kids, text: v.text[3] });
   await settle();
-  v = await followed();
+  v = await board();
   own = await realmOwn();
   row("live: spend still matches after the run", v.live.spend.context === own.usage.context && v.live.spend.output === own.usage.output && v.live.spend.turns === own.usage.turns && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null), { view: v.live.spend, realm: own.usage });
   const told = v.told;
   await sleep(4000);
-  row("live: nothing is sent when nothing changed", (await followed()).told === told, { before: told, after: (await followed()).told });
+  row("live: nothing is sent when nothing changed", (await board()).told === told, { before: told, after: (await board()).told });
   await pictureSet("live-done", (tag) => shot(tag, sectionOf("Run board")));
 
   await clickPage(`(${sectionOf("Run board")}).querySelector('[aria-label="Open in a tab"]')`, "Open the board in a tab");
