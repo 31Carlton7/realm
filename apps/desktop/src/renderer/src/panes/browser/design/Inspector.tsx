@@ -198,7 +198,7 @@ function Foot({ file, groups, local, model, onSend, onApply, onCopy }: {
   </div>;
 }
 
-export type DesignTab = "element" | "changes";
+export type DesignTab = "element" | "changes" | "design";
 
 /** The column's head: Realm's one segmented control, with the count of pending edits riding Changes. */
 function Tabs({ tab, count, onTab }: { tab: DesignTab; count: number; onTab(tab: DesignTab): void }) {
@@ -211,6 +211,7 @@ function Tabs({ tab, count, onTab }: { tab: DesignTab; count: number; onTab(tab:
       <legend className="visually-hidden">Show</legend>
       {option("element", "Element")}
       {option("changes", "Changes", count > 0 && <span className="dm-tabs-n">{count}</span>)}
+      {option("design", "Design")}
     </fieldset>
   </div>;
 }
@@ -218,10 +219,11 @@ function Tabs({ tab, count, onTab }: { tab: DesignTab; count: number; onTab(tab:
 /**
  * Design mode's inspector column. Element is what the picked element is, read off the page, in the
  * mock's compact rows: each value can be changed in place, and the change shows on the page at once.
- * Changes is every pending edit on the page, with Versions under them. The foot says where the edits go.
+ * Changes is every pending edit on the page, with Versions under them. Design is the design files the
+ * page is compared with and the two design connections. The foot says where the edits go.
  */
 export function Inspector({ element, tab = "element", onTab = () => {}, runs = [], sessionId = null, pending = {}, groups = [], local = false, model = null,
-  onEdit = () => {}, onDrop = () => {}, onDropComment = () => {}, onSend = () => {}, onApply = () => {}, onCopy = () => {}, onPin, versions }: {
+  onEdit = () => {}, onDrop = () => {}, onDropComment = () => {}, onSend = () => {}, onApply = () => {}, onCopy = () => {}, onPin, versions, design }: {
   element: DesignElement | null;
   tab?: DesignTab;
   onTab?(tab: DesignTab): void;
@@ -244,10 +246,19 @@ export function Inspector({ element, tab = "element", onTab = () => {}, runs = [
   /** Pins several elements to send together instead (annotate), from the empty state. */
   onPin?(): void;
   versions?: ReactNode;
+  /** The Design tab's body: the design files and the two design connections. */
+  design?: ReactNode;
 }) {
   const count = groups.reduce((n, g) => n + Object.keys(g.changes).length, 0);
   const file = element?.source ? element.source.file.split("/").pop() ?? null : null;
   const foot = <Foot file={file} groups={groups} local={local} model={model} onSend={onSend} onApply={onApply} onCopy={onCopy} />;
+  if (tab === "design") {
+    return <aside className="dm-insp" aria-label="Inspector">
+      <Tabs tab={tab} count={count} onTab={onTab} />
+      {design}
+      {foot}
+    </aside>;
+  }
   if (tab === "changes") {
     return <aside className="dm-insp" aria-label="Inspector">
       <Tabs tab={tab} count={count} onTab={onTab} />

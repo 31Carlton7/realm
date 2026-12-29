@@ -262,7 +262,15 @@
 .dm-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 0 24px; }
 .dm-tile { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .dm-empty-title { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
-.dm-empty-cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); max-width: 320px; }
+.dm-empty-cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); max-width: 320px; text-wrap: balance; }
+/* The Design tab's two connections, the mockup's .cxc rows: the vendor's tile, its name, its one line, and the action its state needs. */
+.dm-cxc { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.dm-cxc + .dm-cxc { margin-top: 6px; }
+.dm-cxc-b { flex: 1; min-width: 0; }
+.dm-cxc-n { font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.dm-cxc-a { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
+.dm-cxc > .btn { flex: none; }
+.btn.dm-market { margin: 6px 0 0 calc(-1 * var(--sp-2)); }
 .dm-src, .dm-mono, .dm-note b, .dm-input.dm-mono { letter-spacing: normal; }
 
 .dm-versions { display: flex; align-items: center; gap: 4px; }

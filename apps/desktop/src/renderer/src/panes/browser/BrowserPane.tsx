@@ -14,6 +14,7 @@ import { PageIcon } from "../../components/PageIcon";
 import { browserMenuItems, type BrowserMenuChoice } from "./browser-menu";
 import { Inspector, type DesignTab } from "./design/Inspector";
 import { Versions } from "./design/Versions";
+import { DesignConnections } from "./design/DesignFiles";
 import { changeRequest, changesCss, isLocalPage } from "./design/changes";
 import { elementName } from "./design/read-styles";
 import { useDesignMode, type DesignSelection } from "./design/use-design-mode";
@@ -571,6 +572,16 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       return session ? modelLabel(session.agentKind, session.model ?? null, st!.agentProbe ?? []) || null : null;
     }, [store, designSessionId]),
   );
+  // The Design tab offers claude.ai's Figma connector only where the session picking is Claude's.
+  const designAgentKind = useSyncExternalStore(
+    useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]),
+    useCallback(() => {
+      const st = store?.getState();
+      const id = designSessionId ?? (st ? sessionForPick(st.items, st.layout, st.focusedLeafId)?.refId : undefined);
+      return (st && id ? st.sessions[id]?.agentKind : undefined) ?? null;
+    }, [store, designSessionId]),
+  );
+  const designFiles = store && designTab === "design" ? <DesignConnections spaceId={item.spaceId} agentKind={designAgentKind} /> : undefined;
   const copyDesignChanges = () => {
     const css = designMode.groups.map((g) => changesCss(g.element.selector, Object.values(g.changes))).join("\n\n");
     void navigator.clipboard.writeText(css)
@@ -1207,9 +1218,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         ? <Inspector key={`${design.element.selector}:${designMode.reads}`} element={design.element} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} sessionId={design.sessionId}
           pending={designMode.current} groups={designMode.groups} local={isLocalPage(url)} model={designModel}
           onEdit={designMode.edit} onDrop={designMode.drop} onDropComment={designMode.dropComment} onSend={sendDesignChanges} onApply={applyDesignChanges} onCopy={copyDesignChanges}
-          versions={<Versions sessionId={design.sessionId} applying={designRun !== null} onRestore={() => nav("reload")} onError={sayError} />} />
+          versions={<Versions sessionId={design.sessionId} applying={designRun !== null} onRestore={() => nav("reload")} onError={sayError} />} design={designFiles} />
         : <Inspector element={null} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} groups={designMode.groups} local={isLocalPage(url)} model={designModel} onDrop={designMode.drop}
-          onDropComment={designMode.dropComment} onSend={sendDesignChanges} onApply={applyDesignChanges} onCopy={copyDesignChanges} onPin={() => { designMode.end(); void annotate.toggle(); }} />)}
+          onDropComment={designMode.dropComment} onSend={sendDesignChanges} onApply={applyDesignChanges} onCopy={copyDesignChanges} onPin={() => { designMode.end(); void annotate.toggle(); }} design={designFiles} />)}
       </div>
     </div>
   );
