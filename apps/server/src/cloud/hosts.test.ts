@@ -283,8 +283,8 @@ describe("CloudHostService", () => {
     const blaxel = new FakeCloudProvider("blaxel");
     const { store, hosts } = setup(undefined, blaxel);
     const made = await hosts.add("blaxel", null);
-    expect(JSON.parse(JSON.stringify(store.get(made.id)!.spec)).blaxel).toMatchObject({ standbyGraceSeconds: 30, terminationGraceSeconds: 30 });
-    expect([...blaxel.machines.values()][0]!.spec.blaxel).toMatchObject({ standbyGraceSeconds: 30, terminationGraceSeconds: 30 });
+    expect(JSON.parse(JSON.stringify(store.get(made.id)!.spec)).blaxel).toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 0 });
+    expect([...blaxel.machines.values()][0]!.spec.blaxel).toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 0 });
   });
 
   it("keeps a sandbox made before the graces without them through a change, so Blaxel is never sent one it was not made with", async () => {

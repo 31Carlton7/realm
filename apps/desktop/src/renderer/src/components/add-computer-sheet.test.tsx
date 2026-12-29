@@ -84,7 +84,7 @@ describe("Add a computer sheet", () => {
       blaxel: {
         image: "team/realm-image:1", displayName: null, labels: { team: "web", stage: "dev" },
         ports: [{ target: 3000, protocol: "TCP" }], envs: [{ name: "API_KEY", value: "s3cret", secret: true }],
-        maxAge: "7d", idleDelete: null, deleteAt: null, standbyGraceSeconds: 15, terminationGraceSeconds: 30,
+        maxAge: "7d", idleDelete: null, deleteAt: null, standbyGraceSeconds: 15, terminationGraceSeconds: 0,
       },
     });
   });

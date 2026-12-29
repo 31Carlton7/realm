@@ -323,10 +323,12 @@ async function startService(d: SetupDeps, run: Run): Promise<number> {
  * Starts realm serve in a sandbox as the process `realm-serve`, in place of one running, and waits for
  * it to answer. It has no keep-alive, so the sandbox still goes to standby. It listens on the sandbox's
  * own address, which the private preview reaches it on, in plaintext, so an address that is not a
- * private one is refused before anything listens: the token would cross a network in the clear.
+ * private one is refused before anything listens: the token would cross a network in the clear. An
+ * Edit may have changed the sandbox since setup, so its process logging is checked again here.
  */
 export async function serveInSandbox(shell: Shell, signal: AbortSignal): Promise<number> {
   if (!shell.spawn) throw new SetupError("Realm cannot start a process of its own on this computer");
+  await processLoggingOff(shell, signal);
   const address = (await must(shell, OWN_ADDRESS, signal, "Could not read the sandbox's own address")).stdout.trim();
   if (isIP(address) === 0 || classifyAddress(address) !== "private") {
     throw new SetupError(`The sandbox's address ${address || "(none)"} is not a private one, so Realm will not listen on it without TLS`);
@@ -339,7 +341,7 @@ export async function serveInSandbox(shell: Shell, signal: AbortSignal): Promise
 }
 
 /** Stops setup unless the sandbox says Blaxel's export of what processes print is off. Token makes
- *  Realm's access token in a process, so nothing secret runs before this passes. */
+ *  Realm's access token in a process, and realm serve runs in one, so neither runs before this passes. */
 async function processLoggingOff(shell: Shell, signal: AbortSignal): Promise<void> {
   const r = await shell.run(`printf %s "\${${PROCESS_LOGGING_OFF.name}-}"`, { signal });
   if (r.code !== 0 || !["true", "1"].includes(r.stdout.trim())) {

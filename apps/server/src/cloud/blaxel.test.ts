@@ -97,17 +97,17 @@ describe("BlaxelProvider", () => {
     expect(sandbox.spec.runtime.envs).toEqual([{ name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false }]);
   });
 
-  it("gives a new sandbox both graces, so Blaxel sends its standby and delete signals, and leaves out one the person set to 0", async () => {
+  it("sends a grace only when the person set one, so Blaxel signals no realm serve that would end on it", async () => {
     const runtime = async (blaxel?: object) => {
       const b = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } } });
       await new BlaxelProvider(signedIn, b.http).create("realm-h1", { ...SPEC, ...(blaxel && { blaxel: BlaxelSandboxOptionsSchema.parse(blaxel) }) });
       return (b.calls[1]!.body as { spec: { runtime: Record<string, unknown> } }).spec.runtime;
     };
-    expect(await runtime()).toMatchObject({ standbyGracePeriodSeconds: 30, terminationGracePeriodSeconds: 30 });
-    const none = await runtime({ standbyGraceSeconds: 0, terminationGraceSeconds: 0 });
-    expect(none).not.toHaveProperty("standbyGracePeriodSeconds");
-    expect(none).not.toHaveProperty("terminationGracePeriodSeconds");
-    expect(await runtime({ terminationGraceSeconds: 300 })).toMatchObject({ standbyGracePeriodSeconds: 30, terminationGracePeriodSeconds: 300 });
+    for (const none of [await runtime(), await runtime({ standbyGraceSeconds: 0, terminationGraceSeconds: 0 })]) {
+      expect(none).not.toHaveProperty("standbyGracePeriodSeconds");
+      expect(none).not.toHaveProperty("terminationGracePeriodSeconds");
+    }
+    expect(await runtime({ standbyGraceSeconds: 30, terminationGraceSeconds: 300 })).toMatchObject({ standbyGracePeriodSeconds: 30, terminationGracePeriodSeconds: 300 });
   });
 
   it("always turns Blaxel's process logging off, whatever variables the person adds, and no variable of theirs can drop or change it", async () => {
@@ -190,7 +190,7 @@ describe("BlaxelProvider", () => {
       spec: {
         region: "us-pdx-1",
         runtime: {
-          image: "blaxel/base-image:latest", memory: 4096, generation: "mk3", standbyGracePeriodSeconds: 5, terminationGracePeriodSeconds: 30,
+          image: "blaxel/base-image:latest", memory: 4096, generation: "mk3", standbyGracePeriodSeconds: 5,
           ports: [{ name: "realm", target: BLAXEL_REALM_PORT, protocol: "HTTP" }, { name: "port-3000", target: 3000, protocol: "HTTP" }],
         },
         lifecycle: { expirationPolicies: [{ type: "ttl-idle", value: "1h", action: "delete" }] },

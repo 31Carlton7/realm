@@ -87,10 +87,10 @@ const blaxelDuration = (minSeconds: number, min: string) => z.string()
 
 /** Seconds a sandbox has after Blaxel's standby (SIGUSR2) and delete (SIGTERM) signals before it is
  *  frozen or deleted. Blaxel sends neither signal at 0, its own default, and refuses over 300
- *  (docs.blaxel.ai/Sandboxes/Lifecycle-signals). Realm makes sandboxes with time to flush. */
+ *  (docs.blaxel.ai/Sandboxes/Lifecycle-signals). Realm's default is 0 too: realm serve handles neither
+ *  signal yet, so SIGUSR2 would end it, or the sandbox would bill the whole wait at every standby. */
 export const BLAXEL_GRACE_MAX_SECONDS = 300;
-export const BLAXEL_GRACE_SECONDS = 30;
-const graceSeconds = z.number().int().min(0).max(BLAXEL_GRACE_MAX_SECONDS).default(BLAXEL_GRACE_SECONDS);
+const graceSeconds = z.number().int().min(0).max(BLAXEL_GRACE_MAX_SECONDS).default(0);
 
 /**
  * Everything about a Blaxel sandbox besides its region, memory and volume size, which are the spec's

@@ -9,7 +9,7 @@ import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
 import { COMPUTER_FETCH_SECONDS, installFileName, type ServerInstall } from "./install-file";
 import { ComputerLog } from "./log";
-import { busyThrough, SetupRunner, STEP_TIMEOUT_MS, switchVersion, unpack, type SetupDeps, type SetupStore } from "./setup";
+import { busyThrough, serveInSandbox, SetupRunner, STEP_TIMEOUT_MS, switchVersion, unpack, type SetupDeps, type SetupStore } from "./setup";
 import type { TunnelManager } from "./tunnels";
 
 const VERSION = "3.2.0";
@@ -487,6 +487,15 @@ describe("setting Realm up in a sandbox", () => {
     expect(store.rows.get("token")?.error).toMatch(/SANDBOX_DISABLE_PROCESS_LOGGING is not set/);
     expect(ran(cmds, /token create/)).toEqual([]);
     expect(saved).toEqual([]);
+  });
+
+  it("starts no realm serve again in a sandbox whose process logging came back on", async () => {
+    const off = sandbox();
+    await serveInSandbox(off.shell, new AbortController().signal);
+    expect(off.spawned).toHaveLength(1);
+    const on = sandbox([], { env: "" });
+    await expect(serveInSandbox(on.shell, new AbortController().signal)).rejects.toThrow(/SANDBOX_DISABLE_PROCESS_LOGGING is not set/);
+    expect(on.spawned).toEqual([]);
   });
 
   it("still refuses a musl sandbox at Connect, with the reason", async () => {
