@@ -94,7 +94,10 @@ export async function inlineAssets(html: string, boardDir: string): Promise<stri
     const refs = [...css.matchAll(CSS_URL)].map((m) => m[1] ?? m[2] ?? m[3] ?? "");
     const urls = new Map(await Promise.all(refs.map(async (r) => [r, await data(r)] as const)));
     // Unquoted, so it is safe inside a quoted style attribute: base64 has no quote, space or bracket.
-    return css.replace(CSS_URL, (whole, a, b, c) => urls.get(a ?? b ?? c ?? "") ? `url(${urls.get(a ?? b ?? c ?? "")})` : whole);
+    return css.replace(CSS_URL, (whole, a, b, c) => {
+      const url = urls.get(a ?? b ?? c ?? "");
+      return url ? `url(${url})` : whole;
+    });
   };
 
   const pending: Promise<Splice | null>[] = [];
