@@ -275,11 +275,13 @@ async function codeBlocks(api, space) {
       await ev(`(() => { ${PICK} pick(${JSON.stringify(SURFACES[surface].scroller)}).scrollTop += 360; return true; })()`);
       await sleep(500);
       const pinned = await ev(`(() => { ${PICK} const s = pick(${JSON.stringify(SURFACES[surface].scroller)}).getBoundingClientRect(), b = ${block(surface, "ts")};
-        const bar = b.querySelector(".md-code-bar") ?? b.querySelector(".md-code-head");
-        return { blockTop: Math.round(b.getBoundingClientRect().top - s.top), copyTop: Math.round(b.querySelector(".md-copy").getBoundingClientRect().top - s.top),
+        const head = b.querySelector(".md-code-head"), bar = b.querySelector(".md-code-bar") ?? head;
+        return { blockTop: Math.round(b.getBoundingClientRect().top - s.top), stickAt: getComputedStyle(head).top,
+          barTop: Math.round(bar.getBoundingClientRect().top - s.top), copyTop: Math.round(b.querySelector(".md-copy").getBoundingClientRect().top - s.top),
           ground: getComputedStyle(bar).backgroundColor }; })()`);
+      // The head stops where its rule says (under the scroller's dissolve in chat, at the edge in a document).
       if (mode === "dark") row(`${surface}: scrolled into the long block, its head stays at the top on the block's face`,
-        pinned.blockTop < -100 && pinned.copyTop >= 0 && pinned.copyTop <= 80 && !/rgba\(0, 0, 0, 0\)|transparent/.test(pinned.ground), pinned);
+        pinned.blockTop < -100 && Math.abs(pinned.barTop - parseFloat(pinned.stickAt)) <= 1 && pinned.copyTop > pinned.barTop && !/rgba\(0, 0, 0, 0\)|transparent/.test(pinned.ground), pinned);
       await shot(`${tag}-pinned`, surface);
     }
   }

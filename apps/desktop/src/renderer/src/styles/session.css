@@ -618,12 +618,14 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    at the right, both a gap in from the block's edges so neither sits in the corner's curve. It sticks
    to the top of the pane's scroller (under its dissolve, where there is one) while the block is in
    view, and only while it is stuck does its bar take the block's face, solid, so the code passing
-   under it never shows through. The bar's own corner keeps it inside the block's curve when the
-   block's foot pushes it up. */
-.md-code-head { position: sticky; top: 0; z-index: var(--z-local-overlay); container-type: scroll-state; padding: var(--sp-2) var(--sp-2) 0; }
+   under it never shows through. The gap over Copy is the bar's own padding, so that face reaches the
+   top edge with no strip of code above it, and its lower corners keep it inside the block's curve
+   when the block's foot pushes it up. */
+.md-code-head { position: sticky; top: 0; z-index: var(--z-local-overlay); container-type: scroll-state; padding: 0 var(--sp-2); }
 :where([data-dissolve]) .md-code-head { top: var(--fade-top-h); }
-.md-code-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-sm); padding-left: calc(var(--md-code-inset) - var(--sp-2));
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.md-code-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: calc(var(--h-sm) + var(--sp-2));
+  padding: var(--sp-2) 0 0 calc(var(--md-code-inset) - var(--sp-2));
+  border-radius: 0 0 var(--sq-sm) var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 @container scroll-state(stuck: top) { .md-code-bar { background: var(--fill-1-solid); } }
 .md-code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
