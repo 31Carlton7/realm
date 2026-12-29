@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 vi.mock("../rpc/client", () => ({
   rpc: () => ({
@@ -41,7 +41,7 @@ function turns(from: number, to: number, hit: { seq: number; text: string }): Bl
  * A session whose store holds its last 300 turns, with 150 more still on the server; the transcript
  * draws its newest 400 blocks.
  */
-async function mount(hit: { seq: number; text: string }, face: "chat" | "terminal" = "chat") {
+async function mount(hit: { seq: number; text: string }, face: "chat" | "terminal" = "chat", unread = false) {
   const store = createAppStore(fakeApi({
     sessions: [session("sess1", "s1", { status: "idle" })],
     items: { s1: [item("i1", "s1", { kind: "session" as const, refId: "sess1", title: "Agent" })] },
@@ -51,7 +51,9 @@ async function mount(hit: { seq: number; text: string }, face: "chat" | "termina
   let reads = 0;
   function Pane() {
     const pane = useRef<HTMLDivElement>(null);
-    const [t, setT] = useState(() => model(newer, { earlier: { from: 300, settledAt: null } }));
+    const [t, setT] = useState(() => model(unread ? [] : newer, unread ? {} : { earlier: { from: 300, settledAt: null } }));
+    // A session opened for the first time draws nothing until its log is read.
+    useEffect(() => { if (unread) setTimeout(() => setT(model(newer, { earlier: { from: 300, settledAt: null } })), 50); }, []);
     const onEarlier = async () => {
       reads++;
       await Promise.resolve();
@@ -104,5 +106,12 @@ describe("a hit picked from All sessions", () => {
     // THE MUTANT: going back to This session without the hit's seq, on the newest match drawn.
     fireEvent.click(await screen.findByRole("option", { name: /Agent/ }));
     await expectOn("alpha the old answer");
+  }, 15_000);
+
+  it("waits for a session opened for the first time to read its log", async () => {
+    await mount({ seq: 40, text: "alpha the old prompt" }, "chat", true);
+    // THE MUTANT: giving up on the hit while nothing is drawn yet.
+    act(() => finderFor("i1")!.open({ query: "alpha", scope: "session", seq: 40 }));
+    await expectOn("alpha the old prompt");
   }, 15_000);
 });

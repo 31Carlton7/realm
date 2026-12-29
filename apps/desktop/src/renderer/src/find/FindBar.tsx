@@ -88,13 +88,22 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
     const list = ranges.current;
     if (landOn.current !== null && col) {
       const from = messageAtOrBefore(col, landOn.current);
-      if (!from && earlier) { show(-1, false); earlier.click(); return; }
-      landOn.current = null;
-      if (from && list.length > 0) {
-        const at = list.findIndex((r) => from.contains(r.startContainer) || (from.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-        show(at === -1 ? list.length - 1 : at, true);
+      if (from) {
+        landOn.current = null;
+        if (list.length > 0) {
+          const at = list.findIndex((r) => from.contains(r.startContainer) || (from.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+          show(at === -1 ? list.length - 1 : at, true);
+          return;
+        }
+      } else if (earlier) {
+        show(-1, false);
+        earlier.click();
         return;
+      } else if (col.querySelector("[data-seq]")) {
+        // The whole log is drawn and every message in it comes after the hit.
+        landOn.current = null;
       }
+      // Nothing drawn yet: a session opened for the first time is still reading its log.
     }
     if (list.length === 0) { show(-1, false); return; }
     const back = backFrom.current;
