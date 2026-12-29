@@ -171,8 +171,9 @@ try {
   await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
   await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   for (const [key, value] of Object.entries(HIS)) await api.call("settings.set", { key, value });
-  await ev(`(() => { ${STORE}.getState().openSpacePage(${js(space.id)}, "team"); return true; })()`);
-  await until(() => ev(`!!document.querySelector(".tm-board .tm-col-card")`), 15_000, "the board");
+  // Asked again until it shows: the setup session can still take the pane just after boot.
+  await until(() => ev(`(() => { if (document.querySelector(".tm-board .tm-col-card")) return true;
+    ${STORE}.getState().openSpacePage(${js(space.id)}, "team"); return false; })()`), 30_000, "the board");
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: W - 4, y: H - 4 });
 
   for (const [mode, reduced] of [["dark", false], ["light", false], ["dark", true], ["light", true]]) {
