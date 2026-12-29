@@ -3982,11 +3982,22 @@ describe("what changed while you were away", () => {
       expect(isUnread(store.getState().sessions["sx"]!)).toBe(false);
     });
 
-    it("is read again by a message the person sends in it", async () => {
+    it("is read again by a message the person sends in it, and not by one that arrives from elsewhere", async () => {
+      // THE MUTANT: release on any user_message event, which a phone or a teammate also writes.
+      const { api, store } = await open();
+      await store.getState().markSessionUnread("sx");
+      await store.getState().sendMessage("sx", "carry on");
+      said(store, 4, "user_message");
+      await vi.waitFor(() => expect(api.calls).toContain("markSessionSeen:sx@4"));
+    });
+
+    it("stays unread through a user message that arrives from another client", async () => {
       const { api, store } = await open();
       await store.getState().markSessionUnread("sx");
       said(store, 4, "user_message");
-      await vi.waitFor(() => expect(api.calls).toContain("markSessionSeen:sx@4"));
+      await new Promise((r) => setTimeout(r, 300));
+      expect(api.calls.some((c) => c.startsWith("markSessionSeen"))).toBe(false);
+      expect(isUnread(store.getState().sessions["sx"]!)).toBe(true);
     });
 
     it("goes back when the server refuses", async () => {

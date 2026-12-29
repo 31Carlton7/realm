@@ -7564,7 +7564,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            session being watched went unread and read again on every event, and the rows the sidebar
            derives from were rewritten twice per event of the very session on screen. */
         const held = get().transcripts[ev.sessionId];
-        if (!ev.ephemeral && ev.event.type === "user_message") heldUnread.delete(ev.sessionId);
         const reads = !ev.ephemeral && ev.seq > 0 && !loading.has(ev.sessionId) && held !== undefined && ev.seq > held.lastSeq && isFocusedSession(ev.sessionId) && !heldUnread.has(ev.sessionId);
         const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq, reads) : undefined;
         /* …and, for a prompt or a reply, the session's activity: the conversation moved, so its row
@@ -7766,6 +7765,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async sendMessage(id, text, afterGroupId, drivenBy) {
         // A delegated child the user writes to is theirs from here on — see `delegatedChildren`.
         delegatedChildren.delete(id);
+        // Speaking in a session is reading it: a session marked unread while on screen is read again.
+        heldUnread.delete(id);
         /* The row comes to the top as the prompt goes, not when the server's echo arrives. Not while a
            turn is in flight: the message may be queued, and a queued message moves its session when
            it goes out (the server's `user_message`), not when it is written. */
