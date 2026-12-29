@@ -37,6 +37,12 @@ export const tectonicDir = (home: string) => join(latexDir(home), `tectonic-${TE
 export const tectonicBinary = (home: string, platform: string) => join(tectonicDir(home), platform === "win32" ? "tectonic.exe" : "tectonic");
 /** Tectonic's package cache, passed as TECTONIC_CACHE_DIR so it never lands in the user's Library. */
 export const tectonicCacheDir = (home: string) => join(latexDir(home), "cache");
+/** Where each project's compiles land (compile.ts); the preview server serves PDFs from here alone. */
+export const latexBuildsDir = (home: string) => join(latexDir(home), "builds");
+
+/** How long the whole download may take. macCopy's own default is 10 minutes, which cuts off 21.7 MB
+ *  below about 36 KB/s; the person can always press Cancel, so the limit only catches a stalled link. */
+export const INSTALL_TIMEOUT_MS = 60 * 60_000;
 
 /** Unpacks `archive` into the empty folder `dir`. bsdtar on macOS and Windows reads the zip too. */
 export type Unpack = (archive: string, dir: string) => Promise<void>;
@@ -57,6 +63,8 @@ export interface TectonicEngineDeps {
   /** Whether compiles here run in a sandbox; carried on the status for the first-use screen. */
   confined: () => boolean;
   publish: (status: LatexEngineStatus) => void;
+  /** The download itself; a test stands in for it to see what it was asked. */
+  copy?: typeof macCopy;
 }
 
 export class TectonicEngine {
@@ -131,11 +139,17 @@ export class TectonicEngine {
     const downloads = join(root, "downloads");
     // macCopy streams to its own .part, checks the sha256 before renaming it into place, and removes
     // the .part on a mismatch, an error or an abort.
-    const archive = await macCopy({
+    // Progress goes out once per whole percent: the network hands over hundreds of chunks (667 for
+    // the macOS download), and each one published would be a render of every pane listening.
+    let shown = 0;
+    const archive = await (this.d.copy ?? macCopy)({
       url: tectonicUrl(asset), name: asset.name, hash: asset.sha256, cacheDir: downloads,
-      fetch: this.d.fetch, signal,
+      fetch: this.d.fetch, signal, timeoutMs: INSTALL_TIMEOUT_MS,
       onProgress: (bytes) => {
         this.receivedBytes = bytes;
+        const percent = Math.floor((bytes * 100) / asset.bytes);
+        if (percent === shown) return;
+        shown = percent;
         this.d.publish(this.status());
       },
     });

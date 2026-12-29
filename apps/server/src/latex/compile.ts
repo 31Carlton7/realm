@@ -8,7 +8,7 @@ import { killTree } from "@realm/adapters";
 import type { ExecutionSandboxPolicy, LatexCompileParams, LatexCompileResult, LatexError } from "@realm/contracts";
 import { sandboxCommand } from "../sandbox/spawn";
 import { RpcError } from "../store/rows";
-import { latexDir } from "./engine";
+import { latexBuildsDir } from "./engine";
 import { parseTexLog } from "./log";
 
 export const COMPILE_TIMEOUT_MS = 60_000;
@@ -78,7 +78,7 @@ export class LatexCompiler {
     this.slots.set(key, slot);
     const seq = ++slot.latest;
     const started = (this.d.now ?? Date.now)();
-    const build = join(latexDir(this.d.home), "builds", key);
+    const build = join(latexBuildsDir(this.d.home), key);
     const stem = basename(main, extname(main));
     const lastGood = () => {
       const pdf = join(build, "current", `${stem}.pdf`);

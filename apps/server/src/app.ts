@@ -240,6 +240,7 @@ import { AppViewServer } from "./apps/server";
 import { AppViewService } from "./apps/service";
 import { ExecutionSandboxService } from "./sandbox/service";
 import { LatexService } from "./latex/service";
+import { latexBuildsDir } from "./latex/engine";
 import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
@@ -1391,7 +1392,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // the service below (a workspace id → its checkout), which is the only thing it needs to know.
   const preview = new DocumentPreviewServer({ rootOf: (id) => documents.rootOfWorkspace(id), readsOutside: (id, abs) => documents.readsOutside(id, abs),
     readsBesidePage: (id, abs) => documents.readsBesidePage(id, abs),
-    viewerReads: (abs) => documents.viewerReads(abs) });
+    viewerReads: (abs) => documents.viewerReads(abs), latexBuilds: latexBuildsDir(opts.home) });
   const documents: DocumentService = new DocumentService({
     db, rpc, spaces, items, environments, documents: new DocumentsStore(db), preview,
     // Late-bound like `preview`: the index is built further down, and is asked only once a pane reads.

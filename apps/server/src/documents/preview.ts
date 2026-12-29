@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { DOCUMENT_MAX_BYTES, isPreviewKind } from "@realm/contracts";
@@ -51,6 +51,9 @@ export type PreviewDeps = {
   /** Whether the media viewer may frame this absolute path: a file a session or the Library recorded
    *  (`DocumentService.viewerReads`). Served under the reserved `_viewer` owner, which has no root. */
   viewerReads?(abs: string): boolean;
+  /** `<REALM_HOME>/latex/builds`, where the LaTeX compiles put their PDFs (latex/compile.ts). Served
+   *  under the reserved `_latex` owner, PDFs only and nothing outside it; absent, that owner is a 404. */
+  latexBuilds?: string | null;
   /** Directory holding `katex.min.js`, `katex.min.css`, `contrib/`, `fonts/`; null disables KaTeX. */
   katexDir?: string | null;
   /** Directory holding `vis-network.min.js`; null leaves a remote bundle URL alone. */
@@ -62,6 +65,8 @@ export type PreviewDeps = {
 
 /** The owner segment the media viewer frames a file under: no workspace, only absolute paths. */
 const VIEWER_OWNER = "_viewer";
+/** The owner segment a compiled LaTeX PDF is framed under, by its path inside `latexBuilds`. */
+export const LATEX_OWNER = "_latex";
 
 const MIME: Record<string, string> = {
   html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8",
@@ -177,6 +182,7 @@ export class DocumentPreviewServer {
     const owner = parts[2]!;
     const rel = parts.slice(3).join("/");
     if (owner === "_realm") return this.serveHelper(res, rel);
+    if (owner === LATEX_OWNER) return this.serveLatexPdf(req, res, url.pathname, rel);
     const viewing = owner === VIEWER_OWNER;
     const root = viewing ? null : this.d.rootOf(owner);
     if (!viewing && !root) return this.fail(res, 404, "no such workspace");
@@ -226,6 +232,24 @@ export class DocumentPreviewServer {
     res.writeHead(200, { "content-type": mime, "content-length": st.size, "accept-ranges": "none" });
     if (req.method === "HEAD") { res.end(); return; }
     createReadStream(abs).on("error", () => res.destroy()).pipe(res);
+  }
+
+  /** A compiled PDF, by its path inside the builds folder. The renderer reads it through this server
+   *  rather than off its own disk because the server may be on another machine. Nothing else under
+   *  `<REALM_HOME>` is reachable: PDFs only, inside the folder once symlinks are followed. */
+  private async serveLatexPdf(req: IncomingMessage, res: ServerResponse, pathname: string, rel: string): Promise<void> {
+    const builds = this.d.latexBuilds;
+    if (!builds || new RegExp("^/p/[^/]+/[^/]+//").test(pathname) || extname(rel).toLowerCase() !== ".pdf") return this.fail(res, 404, "not found");
+    let abs: string;
+    try { abs = resolveInRoot(builds, rel); } catch { return this.fail(res, 400, "bad path"); }
+    const [real, root] = await Promise.all([realpath(abs).catch(() => null), realpath(builds).catch(() => null)]);
+    if (real === null || root === null || !real.startsWith(root + sep)) return this.fail(res, 404, "not found");
+    let st;
+    try { st = await stat(real); } catch { return this.fail(res, 404, "not found"); }
+    if (!st.isFile()) return this.fail(res, 404, "not found");
+    res.writeHead(200, { "content-type": MIME.pdf!, "content-length": st.size, "accept-ranges": "none" });
+    if (req.method === "HEAD") { res.end(); return; }
+    createReadStream(real).on("error", () => res.destroy()).pipe(res);
   }
 
   private async serveHelper(res: ServerResponse, rel: string): Promise<void> {
