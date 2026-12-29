@@ -1,9 +1,10 @@
-import { createContext, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Picture } from "../../components/file-card/PictureStrip";
 import { useDissolve } from "../../components/ScrollFades";
 import { useThumbnail } from "../../components/use-thumbnail";
 import { useCardPreview } from "../documents/card-preview";
 import type { ToolThumb } from "./tool-thumbs";
+import { scrollParent } from "./tool-steps-window";
 
 /**
  * Where a read's thumbnail opens its file, beside the session as a reply's picture does. Null where
@@ -13,6 +14,25 @@ import type { ToolThumb } from "./tool-thumbs";
 export const ToolThumbOpen = createContext<((path: string) => void) | null>(null);
 
 const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Whether a line has come within a screen of the transcript's view, once and for good. A screen
+ * ahead, so a run's pictures arrive above the reader before it scrolls to them: content that grows
+ * out of sight is what the scroller's anchoring holds still, and a strip appearing at the top of
+ * the view would push the words under the reader down.
+ */
+export function useNearView(ref: RefObject<HTMLElement | null>, watch: boolean): boolean {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!watch || near || !el) return;
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setNear(true); },
+      { root: scrollParent(el), rootMargin: "100% 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref, watch, near]);
+  return near;
+}
 
 /**
  * The files a call or a folded run read, small, under its line: the reply's picture strip at the

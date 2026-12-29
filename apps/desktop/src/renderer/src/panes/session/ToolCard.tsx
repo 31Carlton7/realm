@@ -17,8 +17,7 @@ import { STEP_ESTIMATE, STEP_GAP, STEP_OVERSCAN, STEPS_WINDOW_MIN, offsetIn, scr
 import { Finding, Fold, useFold } from "../../find/fold";
 import { AppView } from "../app-view/AppView";
 import { prefersReducedMotion } from "../../reduced-motion";
-import { useSeen } from "../../components/FileCard";
-import { ToolThumbOpen, ToolThumbs } from "./ToolThumbs";
+import { ToolThumbOpen, ToolThumbs, useNearView } from "./ToolThumbs";
 import { runThumbs, toolThumb, viewedOf } from "./tool-thumbs";
 
 type ToolState = "running" | "waiting" | "ok" | "error" | "none";
@@ -289,7 +288,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   const thumbOpen = useContext(ToolThumbOpen);
   const thumb = thumbOpen ? toolThumb(block) : null;
   const cardRef = useRef<HTMLDivElement>(null);
-  const near = useSeen(cardRef, thumb !== null);
+  const near = useNearView(cardRef, thumb !== null);
   const thumbGiven = open && toolMediaPath(block.name, block.input) !== null;
   return (
     /* The id on the element, so anything that needs to point AT a specific call can find it. */
@@ -452,7 +451,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, sessionStatus, subagen
   const label = working && summary.liveStep ? summary.liveStep : groupLabel(summary, blocks.length, thumbOpen ? viewedOf(blocks) : NOTHING_VIEWED);
   const thumbs = thumbOpen && !open ? runThumbs(blocks) : [];
   const groupRef = useRef<HTMLDivElement>(null);
-  const near = useSeen(groupRef, thumbs.length > 0);
+  const near = useNearView(groupRef, thumbs.length > 0);
   return (
     <div className="tool-group" ref={groupRef} data-subagent={subagent || undefined} data-open={open || undefined} data-working={working || undefined}>
       <button className="tool-group-row" aria-expanded={open} aria-label={`${blocks.length} ${subagent ? "sub-agent " : ""}tool calls`}
