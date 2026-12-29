@@ -800,3 +800,39 @@ describe("taking a file back out of the Library", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("a view saved to the Library", () => {
+  const ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const saved = file({ id: ID, kind: "view", path: `realm-view:${ID}`, name: "Loan calculator", ext: "" });
+
+  it("is one item among the files, by its title, made by the agent, drawn as Realm's own mark", async () => {
+    await mount({ artifacts: [saved, file({ id: "report.md" })], settings: { "ui.libraryView": "grid" } });
+    const open = await screen.findByRole("button", { name: "Loan calculator, Made by the agent" });
+    const tile = open.closest("[data-entry]")!;
+    // THE MUTANT: the file's mark for a name with no extension, which says nothing of what it is.
+    expect(tile.querySelector(".pv-mark > svg")).not.toBeNull();
+    expect(tile.querySelector(".pv-mark .file-mark")).toBeNull();
+    expect(tile.querySelector("iframe")).toBeNull();
+    expect(within(tile as HTMLElement).getByText("View · Made by the agent")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "report.md, Made in The parser rewrite" })).toBeTruthy();
+  });
+
+  it("opens as a tab of its own frame, and is never handed to the viewer, a file opener or a drag", async () => {
+    const realm = bridge({ files: { ...bridge().files, startDrag: vi.fn() } });
+    const { api } = await mount({ artifacts: [saved, file({ id: "report.md" })] });
+    const open = await screen.findByRole("button", { name: "Loan calculator, Made by the agent" });
+    // THE MUTANT: open it the way a file opens, and its HTML runs outside the sandbox.
+    expect(open.getAttribute("draggable")).toBeNull();
+    fireEvent.click(open);
+    await waitFor(() => expect(api.calls).toContain(`createItem:s1|app-view|${ID}`));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(realm.openAttachment).not.toHaveBeenCalled();
+    fireEvent.keyDown(open, { key: " " });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.contextMenu(open, { clientX: 40, clientY: 50 });
+    const menu = await screen.findByRole("menu", { name: "Loan calculator" });
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent?.replace("⌫", "").trim()))
+      .toEqual(["Star", "Open", "Remove from Library"]);
+  });
+});

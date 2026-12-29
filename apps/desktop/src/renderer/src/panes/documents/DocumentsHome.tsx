@@ -536,7 +536,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
 
   const filterItems: MenuItem[] = [
     { kind: "header", label: "Kind" },
-    ...LIBRARY_FILE_KINDS.filter((k) => k !== "other" && k !== "folder").map((kind): MenuItem => ({
+    ...LIBRARY_FILE_KINDS.filter((k) => k !== "other" && k !== "folder" && k !== "view").map((kind): MenuItem => ({
       label: <>{LIBRARY_KINDS[kind].label}<span className="n">{kindCount(kind)}</span></>, icon: <Icon name={LIBRARY_KINDS[kind].icon} size={16} />,
       checked: browse.kind === kind, keepOpen: true, onSelect: () => choose({ kind: browse.kind === kind ? "all" : kind }),
     })),

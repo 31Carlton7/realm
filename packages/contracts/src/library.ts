@@ -32,8 +32,12 @@ import { IdSchema } from "./ids";
  * A URL the agent linked is deliberately NOT here, though the per-session summary lists them: a link
  * is not a file, it has no size, no kind and no place on disk, and a Drive-shaped browser listing
  * bare URLs among documents would be a list of two unrelated things.
+ *
+ * `view`: a view the agent wrote (```realm-view), saved to the Library with its head's Save to Library.
+ * It is not a file and is never written as one: it is a row Realm keeps (`library_views`), drawn again
+ * only through the same sandboxed frame, so its `path` is `libraryViewPath(id)`, a name no disk has.
  */
-export const ARTIFACT_KINDS = ["output", "upload", "added"] as const;
+export const ARTIFACT_KINDS = ["output", "upload", "added", "view"] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
 export const ArtifactSchema = z.object({
@@ -105,7 +109,7 @@ export const LibraryQuerySchema = z.object({
 });
 export type LibraryQuery = z.input<typeof LibraryQuerySchema>;
 
-export const LIBRARY_FILE_KINDS = ["document", "pdf", "image", "video", "guide", "web", "folder", "other"] as const;
+export const LIBRARY_FILE_KINDS = ["document", "pdf", "image", "video", "guide", "web", "folder", "view", "other"] as const;
 export type LibraryFileKind = (typeof LIBRARY_FILE_KINDS)[number];
 
 const libraryFilter = z.discriminatedUnion("by", [
@@ -273,6 +277,12 @@ export const LibraryRestoreResultSchema = z.object({
   renamed: z.array(z.object({ from: z.string(), to: z.string() })),
 });
 export type LibraryRestoreResult = z.infer<typeof LibraryRestoreResultSchema>;
+
+/** A saved view's place in the Library's lists, which key every item by path. Not absolute, so no call
+ *  that reads, reveals or opens a file on disk can take it for one. */
+export const LIBRARY_VIEW_PATH = "realm-view:";
+export const libraryViewPath = (id: string): string => `${LIBRARY_VIEW_PATH}${id}`;
+export const libraryViewIdOf = (path: string): string | null => path.startsWith(LIBRARY_VIEW_PATH) ? path.slice(LIBRARY_VIEW_PATH.length) || null : null;
 
 /** The extension a name ends in, lowercased and dotless. `""` for a name with none — never null, so
  *  the column has one type and the filter has one comparison. */

@@ -103,7 +103,7 @@ const sessionForkedFromSeqMigration = "ALTER TABLE sessions ADD COLUMN forked_fr
 
 /** Views the agent wrote that Realm keeps: opened as a tab, or holding state they saved
  *  (`store/agent-views.ts`). Keyed by session and view; the rows go with their session. */
-const agentViewsMigration = `
+export const agentViewsMigration = `
   CREATE TABLE IF NOT EXISTS agent_views (
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
@@ -113,6 +113,25 @@ const agentViewsMigration = `
     state_json TEXT,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (session_id, id));
+`;
+
+/** Views saved to the Library (`store/library-views.ts`): a copy per profile, never a file. The session it
+ *  came from is read through a join, so it is named while it exists and the copy outlives it. One copy per
+ *  view, so saving twice is one item.
+ *  Exported so its test finds it wherever it stands in the list: a migration merged on main goes before it. */
+export const libraryViewsMigration = `
+  CREATE TABLE IF NOT EXISTS library_views (
+    id TEXT PRIMARY KEY,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    session_id TEXT,
+    view_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source TEXT NOT NULL,
+    state_json TEXT,
+    ts INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL);
+  CREATE UNIQUE INDEX IF NOT EXISTS library_views_origin ON library_views(profile_id, session_id, view_id);
+  CREATE INDEX IF NOT EXISTS library_views_profile ON library_views(profile_id, ts);
 `;
 
 /** `forked_from_seq` again, at the end of the list. `migrations` runs by position, and a database that
@@ -1667,6 +1686,7 @@ export const migrations: string[] = [
   sessionForkedFromSeqMigration,
   agentViewsMigration,
   sessionForkedFromSeqRepairMigration,
+  libraryViewsMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column

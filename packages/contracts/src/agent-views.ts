@@ -222,7 +222,19 @@ export type AgentViewPlace = z.infer<typeof AgentViewPlaceSchema>;
  * MCP view it does not have and says so. (Its schema is in rpc.ts: this file is in the preload's
  * bundle, which may require nothing but electron, and an id schema brings ulid and crypto.)
  */
-export type AgentViewKept = { ref: string; sessionId: string; viewId: string; title: string; source: string; kept: boolean };
+export type AgentViewKept = { ref: string; sessionId: string; viewId: string; title: string; source: string; kept: boolean; saved?: false }
+  | { ref: string; sessionId: null; viewId: null; title: string; source: string; kept: boolean; saved: true };
+
+/**
+ * A view saved to the Library (slice 5): a copy Realm keeps for the profile, with the state it had when
+ * saved, which is its own from then on. Its tab's refId is the saved row's id, as a kept view's is its
+ * ref. It has no session: what it saves goes to its own row, and fill, send and live values are not
+ * offered to it. Saving is Realm's button alone; no bridge message asks for it.
+ */
+export const LIBRARY_VIEW_UNTIED = "Saved in the Library, away from its session: its buttons can't fill or send a message, and it hears nothing live.";
+
+/** Whether a view's source reaches for anything a saved view is not given: fill, send or a live value. */
+export const usesSessionControls = (source: string): boolean => /\brealm\s*\.\s*(fill|send|live)\b/.test(source);
 
 /**
  * Controls (slice 3). A view can put text in its session's prompter (`realm.fill`), or send it as the

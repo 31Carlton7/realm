@@ -1618,7 +1618,8 @@ export const Methods = {
    * fragment and the theme go in. Released with `apps.release` when the frame goes.
    */
   "apps.agentView": {
-    params: z.object({ html: z.string().min(1).max(AGENT_VIEW_SOURCE_MAX), theme: AgentViewThemeSchema, place: AgentViewPlaceSchema.optional() }),
+    /** `saved`: a view saved to the Library, served with its own row's state. Never with `place`. */
+    params: z.object({ html: z.string().min(1).max(AGENT_VIEW_SOURCE_MAX), theme: AgentViewThemeSchema, place: AgentViewPlaceSchema.optional(), saved: IdSchema.optional() }),
     /** `kept`: the page was served with state the view saved before (Start over is offered). `ref`: the
      *  kept row's id, the refId of its tab, when Realm keeps the view. */
     result: z.object({ url: z.string(), origin: z.string(), kept: z.boolean(), ref: IdSchema.nullable() }),
@@ -1644,8 +1645,28 @@ export const Methods = {
   /** The kept view a tab's refId names, or null when it is not one (an MCP view's tab) or is gone. */
   "agentViews.byRef": {
     params: z.object({ ref: IdSchema }),
-    result: z.object({ ref: IdSchema, sessionId: z.string(), viewId: z.string(), title: z.string(), source: z.string(), kept: z.boolean() }).nullable(),
+    result: z.union([
+      z.object({ ref: IdSchema, sessionId: z.string(), viewId: z.string(), title: z.string(), source: z.string(), kept: z.boolean(), saved: z.literal(false).optional() }),
+      z.object({ ref: IdSchema, sessionId: z.null(), viewId: z.null(), title: z.string(), source: z.string(), kept: z.boolean(), saved: z.literal(true) }),
+    ]).nullable(),
   },
+  /**
+   * Save to Library: a copy of the view, its state as it stands, in the Library of the profile whose
+   * space holds the session. Saving the same view again makes nothing new and gives the same id.
+   */
+  "libraryViews.save": {
+    params: AgentViewPlaceSchema.extend({ title: z.string().min(1).max(AGENT_VIEW_TITLE_MAX), source: z.string().min(1).max(AGENT_VIEW_SOURCE_MAX) }),
+    result: z.object({ id: IdSchema, path: z.string(), profileId: IdSchema }),
+  },
+  /** The Library's copy of this view, if it has one: what its Save to Library button reads. */
+  "libraryViews.find": {
+    params: AgentViewPlaceSchema,
+    result: z.object({ id: IdSchema, path: z.string(), profileId: IdSchema }).nullable(),
+  },
+  /** What a saved view handed Realm through the bridge, to its own row. Refused over the limit. */
+  "libraryViews.state": { params: z.object({ id: IdSchema, state: AgentViewStateSchema }), result: z.object({ ok: z.boolean() }) },
+  /** Start over, on a saved view. */
+  "libraryViews.clear": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** What the view handed Realm through the bridge. Refused over the limit; the last good state stays. */
   "agentViews.save": {
     params: AgentViewPlaceSchema.extend({ state: AgentViewStateSchema }),

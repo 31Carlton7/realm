@@ -3267,6 +3267,9 @@ export type AppState = TeammatesSlice & {
   /** A view the agent wrote, as a tab of its session's side pane: one tab per view, an "app-view"
    *  item whose refId is the kept view's `ref` (`store/agent-views.ts` on the server). */
   openAgentView(sessionId: string, ref: string, title: string): Promise<void>;
+  /** A view saved to the Library, drawn again as a tab beside the Library in `spaceId`. It has no session
+   *  to sit beside, and is never handed to the documents viewer. */
+  openLibraryView(spaceId: string, id: string, title: string): Promise<void>;
   /** Everything the session made, as a Library tab of its side pane narrowed to it: the session
    *  summary's See all. One tab per session, found by its refId. */
   openSessionOutputs(sessionId: string): Promise<void>;
@@ -9474,6 +9477,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (!itemId) itemId = (await api.createItem(sid, "app-view", title, ref)).id;
         if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
         await adoptItem(sid, itemId, null, { sessionId });
+      },
+      async openLibraryView(spaceId, id, title) {
+        let itemId = get().items.find((i) => i.kind === "app-view" && i.refId === id && !i.archived)?.id;
+        if (!itemId) itemId = (await api.createItem(spaceId, "app-view", title, id)).id;
+        if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
+        await adoptItem(spaceId, itemId, null, true);
       },
       async openSessionOutputs(sessionId) {
         const sid = get().sessions[sessionId]?.spaceId ?? get().allSessions[sessionId]?.spaceId;

@@ -240,6 +240,7 @@ import type { ServerOwner } from "./rpc/cli-methods";
 import { registerMethods } from "./rpc/methods";
 import { AppViewsStore } from "./store/app-views";
 import { AgentViewsStore } from "./store/agent-views";
+import { LibraryViewsStore } from "./store/library-views";
 import { SavedTurnsStore } from "./store/saved-turns";
 import { AppViews } from "./apps/views";
 import { AppViewServer } from "./apps/server";
@@ -1758,7 +1759,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   hubElicit = createHubElicitation({ broker: browserBroker, serverName: (id) => mcpServersStore.get(id)?.name ?? null });
   const libraryDetails = new LibraryFileDetailsIndex(db, () => rpc.broadcast("library.details.changed", {}), process.env.REALM_VIDEO_METADATA_BIN);
   const artifacts = new ArtifactsStore(db, settings, libraryDetails);
-  const libraryFiles = new LibraryFilesStore(db, opts.home, (path) => libraryDetails.enqueue(path));
+  const libraryViews = new LibraryViewsStore(db);
+  const libraryFiles = new LibraryFilesStore(db, opts.home, (path) => libraryDetails.enqueue(path), libraryViews);
   const sessionEvents = new SessionEventsStore(db, artifacts);
   // Hoisted: `defaultAdapters()` builds live adapter instances, and failover must check membership
   // against the SAME registry the session service starts agents from — two registries would let a
@@ -2526,7 +2528,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     access: () => (access ? { url: access.url } : null),
     deliveries,
     owner,
-    appViews: new AppViewService({ views: appViews, agentViews: new AgentViewsStore(db), hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
+    appViews: new AppViewService({ views: appViews, agentViews: new AgentViewsStore(db), libraryViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
     prWatcher,
     appDrives,
