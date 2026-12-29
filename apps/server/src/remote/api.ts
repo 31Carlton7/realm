@@ -415,6 +415,10 @@ export class MobileApi {
         case "session.cancelMove": return await rpc.call("sessions.cancelMove", { id: p.id as string });
         case "session.delete": await rpc.call("sessions.delete", { id: p.id as string }); return { ok: true };
         case "session.fork": return await this.fork(rpc, p as MobileParams<"session.fork">);
+        case "session.sideChat": {
+          const { session } = await refusable(rpc.call("sessions.sideChat", { id: p.id as string }));
+          return { session: await this.listedRow(rpc, session.id) };
+        }
         case "session.moveToSpace": {
           await rpc.call("sessions.moveToSpace", { id: p.id as string, spaceId: p.spaceId as string });
           return { session: await this.listedRow(rpc, p.id as string) };

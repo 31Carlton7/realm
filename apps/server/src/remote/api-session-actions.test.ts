@@ -67,6 +67,24 @@ describe("session.fork", () => {
   });
 });
 
+describe("session.sideChat", () => {
+  it("opens a side chat of the session by the desktop's own Side chat", async () => {
+    const sessions = [session("a", "s1", { agentKind: "claude" })];
+    const { rpc, asked } = rig(sessions, {
+      "sessions.sideChat": (() => { sessions.push(session("c", "s1", { title: "Side chat: a title", agentKind: "claude", dispatchedBy: { kind: "side_chat", sessionId: "a" } })); return { session: sessions.at(-1), itemId: "i-c" }; }) as never,
+    });
+    const got = await attempt(rpc, "session.sideChat", { id: "a" });
+    expect(asked).toEqual([["sessions.sideChat", { id: "a" }]]);
+    expect(got.ok && MobileCalls["session.sideChat"].result.parse(got.result).session).toMatchObject({ id: "c", agent: "claude" });
+  });
+
+  it("refuses in the Mac's words", async () => {
+    const words = "there is no session a to fork";
+    const { rpc } = rig([session("a", "s1")], { "sessions.sideChat": refusing("FORK_SESSION_GONE", words) as never });
+    expect(await attempt(rpc, "session.sideChat", { id: "a" })).toEqual({ ok: false, code: "FORBIDDEN", message: words });
+  });
+});
+
 describe("session.moveToSpace", () => {
   it("moves it by the sidebar's own call and answers its row in the space it is in now", async () => {
     const sessions = [session("a", "s1")];
