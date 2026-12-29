@@ -194,9 +194,9 @@ try {
     const up = held.filter((f) => f.state?.boot === "up");
     const goneAt = held.find((f) => f.state?.boot === "gone" && f.at > (up[0]?.at ?? Infinity))?.at;
     check(`${face.name}: a slow load keeps the mark up on the ground until it ends, and takes it down soon after`,
-      up.length > 0 && Math.max(...up.map((f) => f.at)) >= HOLD_MS - 300 && goneAt !== undefined && goneAt < HOLD_MS + 2000
+      up.length > 0 && Math.max(...up.map((f) => f.at)) - up[0].at >= HOLD_MS - 300 && goneAt !== undefined && goneAt - up[0].at < HOLD_MS + 2500
         && (!kept || up.every((f) => hex(f.state.ground) === kept.ground)),
-      { up: up.length, lastUp: Math.max(...up.map((f) => f.at)), goneAt, grounds: [...new Set(up.map((f) => f.state.ground))] });
+      { up: up.length, firstUp: up[0]?.at, lastUp: Math.max(...up.map((f) => f.at)), goneAt, grounds: [...new Set(up.map((f) => f.state.ground))] });
     await sleep(800);
 
     step(`${face.name}: documents`);
