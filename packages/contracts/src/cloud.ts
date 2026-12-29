@@ -63,6 +63,14 @@ export const BLAXEL_REGIONS = ["us-pdx-1", "us-was-1", "eu-lon-1", "eu-fra-1"] a
 /** Sandbox memory sizes in MB that Realm offers. Blaxel's docs give 8 GB 4 CPUs and 16 GB 6 CPUs, and no count for the other sizes. */
 export const BLAXEL_MEMORY_MB = [2048, 4096, 8192, 16384, 32768] as const;
 
+const DOCUMENTED_CPUS: Record<number, number> = { 8192: 4, 16384: 6 };
+
+/** "8 GB, 4 CPUs": a memory size as Realm says it everywhere, with the CPU count where Blaxel's docs give one. */
+export const blaxelMemoryWord = (mb: number) => {
+  const cpus = DOCUMENTED_CPUS[mb];
+  return `${mb / 1024} GB${cpus ? `, ${cpus} CPUs` : ""}`;
+};
+
 /** Blaxel's public sandbox images (docs.blaxel.ai/Sandboxes/Templates). Any other image the workspace
  *  can pull, one built with `bl deploy` included, is typed in instead. */
 export const BLAXEL_IMAGES = [

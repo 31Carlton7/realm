@@ -262,7 +262,11 @@ async function sandboxStates(look, sandbox, memory) {
   await setValue(named("Variable 2 name"), "MODE");
   await setValue(named("Variable 2 value"), "preview");
   const editing = await dialogText(SBX);
-  check(`${look}: editing names the restart its variables cause before Save`, editing.includes("Changing its variables restarts it") && await evalIn(`!!${button("Save and restart", dialog(SBX))}`), editing);
+  check(`${look}: editing names the restart its variables cause, that Save is refused mid-turn, and what some sandboxes lose`,
+    editing.includes("Changing its variables restarts it. Save is refused while a turn is running there. Files on its volume stay. On some sandboxes, anything installed outside its volume is lost too.")
+    && await evalIn(`!!${button("Save and restart", dialog(SBX))}`), editing);
+  const memories = await evalIn(`[...${fieldOf("Memory")}.options].map((o) => o.textContent)`);
+  check(`${look}: memory reads as the Add sheet says it`, memories.includes("8 GB, 4 CPUs") && memories.includes("16 GB, 6 CPUs") && !memories.some((m) => /^\d+$/.test(m)), memories);
   check(`${look}: a kept secret shows no value`, await evalIn(`${named("Variable 1 value")}.value === "" && ${named("Variable 1 value")}.placeholder === "Unchanged"`));
   await evalIn(`${dialog(SBX)}.querySelector('.cc-fld')?.scrollIntoView({ block: 'start' }), true`);
   await shots(`sandbox-editing-${look}`, SBX);
@@ -273,8 +277,21 @@ async function sandboxStates(look, sandbox, memory) {
   await setValue(named("Variable 2 name"), "sandbox_disable_process_logging");
   await until(async () => (await dialogText(SBX)).includes("Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself"), 5_000, "Realm's variable refused");
   check(`${look}: Realm's logging variable is refused before Save`, await evalIn(`${button("Save and restart", dialog(SBX))}.disabled`));
+  check(`${look}: the refusal sits under the variables and is read with them`, await evalIn(`(() => {
+    const group = ${named("Variable 2 name")}.closest('[role="group"]'); const alert = ${dialog(SBX)}.querySelector('[role="alert"]');
+    return group.contains(alert) && group.getAttribute('aria-describedby') === alert.id && ${named("Variable 2 name")}.getAttribute('aria-invalid') === 'true';
+  })()`));
   await evalIn(`${dialog(SBX)}.querySelector('[role="alert"]').scrollIntoView({ block: 'center' }), true`);
   await shots(`sandbox-realm-var-${look}`, SBX);
+  await closeEdit(SBX);
+
+  await openEdit(SBX);
+  await setValue(fieldOf("Image"), "blaxel/node:latest");
+  const imaged = await dialogText(SBX);
+  check(`${look}: a new image says it restarts the sandbox and loses what is outside its volume`,
+    imaged.includes("Changing its image restarts it. Save is refused while a turn is running there. Files on its volume stay. Anything installed outside its volume is lost."), imaged);
+  await evalIn(`[...${dialog(SBX)}.querySelectorAll('*')].find((n) => n.textContent === ${js(`Saving restarts ${SBX}`)})?.scrollIntoView({ block: 'center' }), true`);
+  await shots(`sandbox-image-${look}`, SBX);
   await closeEdit(SBX);
 
   await neverAnswers();

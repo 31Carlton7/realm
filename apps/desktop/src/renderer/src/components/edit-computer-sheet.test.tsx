@@ -221,7 +221,12 @@ describe("Edit computer sheet", () => {
     const { api, sheet } = await mount(sandbox());
     const volume = sheet.getByRole("spinbutton", { name: /Volume, GB/ });
     fireEvent.change(volume, { target: { value: "40" } });
-    expect(sheet.getByRole("alert")).toHaveTextContent("Volume only grows: 50 GB or more.");
+    const problem = sheet.getByRole("alert");
+    expect(problem).toHaveTextContent("Volume only grows: 50 GB or more.");
+    // Said right under the volume, and read out with it.
+    expect(volume.closest("label")!.nextElementSibling).toBe(problem);
+    expect(volume).toHaveAttribute("aria-invalid", "true");
+    expect(volume).toHaveAttribute("aria-describedby", problem.id);
     expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
     fireEvent.change(volume, { target: { value: "80" } });
     expect(sheet.queryByText(/Saving restarts/)).toBeNull();
@@ -234,7 +239,12 @@ describe("Edit computer sheet", () => {
     fireEvent.click(sheet.getByRole("button", { name: "Remove variable 2" }));
     fireEvent.click(sheet.getByRole("button", { name: "Add a variable" }));
     fireEvent.change(sheet.getByRole("textbox", { name: "Variable 2 name" }), { target: { value: "NEW" } });
-    expect(sheet.getByRole("alert")).toHaveTextContent("A new variable needs a name and a value.");
+    const problem = sheet.getByRole("alert");
+    expect(problem).toHaveTextContent("A new variable needs a name and a value.");
+    expect(problem.parentElement).toBe(sheet.getByRole("group", { name: "Variables" }));
+    expect(sheet.getByRole("group", { name: "Variables" })).toHaveAttribute("aria-describedby", problem.id);
+    expect(sheet.getByLabelText("Variable 2 value")).toHaveAttribute("aria-describedby", problem.id);
+    expect(sheet.getByRole("textbox", { name: "Variable 2 name" })).not.toHaveAttribute("aria-invalid");
     fireEvent.change(sheet.getByLabelText("Variable 2 value"), { target: { value: "n3w" } });
     expect(sheet.queryByRole("alert")).toBeNull();
     expect(sheet.getByText(/Changing its variables restarts it/)).toBeInTheDocument();
@@ -255,7 +265,10 @@ describe("Edit computer sheet", () => {
     fireEvent.click(sheet.getByRole("button", { name: "Add a variable" }));
     fireEvent.change(sheet.getByRole("textbox", { name: "Variable 3 name" }), { target: { value: "sandbox_disable_process_logging" } });
     fireEvent.change(sheet.getByLabelText("Variable 3 value"), { target: { value: "false" } });
-    expect(sheet.getByRole("alert")).toHaveTextContent("Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself, so Blaxel keeps no log of what runs there.");
+    const problem = sheet.getByRole("alert");
+    expect(problem).toHaveTextContent("Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself, so Blaxel keeps no log of what runs there.");
+    expect(problem.parentElement).toBe(sheet.getByRole("group", { name: "Variables" }));
+    expect(sheet.getByRole("textbox", { name: "Variable 3 name" })).toHaveAttribute("aria-invalid", "true");
     expect(sheet.getByRole("button", { name: "Save and restart" })).toBeDisabled();
   });
 
@@ -263,7 +276,16 @@ describe("Edit computer sheet", () => {
     const { sheet } = await mount(sandbox());
     fireEvent.change(sheet.getByRole("combobox", { name: /Memory/ }), { target: { value: "16384" } });
     fireEvent.change(sheet.getByLabelText("Variable 1 value"), { target: { value: "t0ken" } });
-    expect(sheet.getByText("Changing its memory and variables restarts it, and not while a turn runs there. Files on its volume stay.")).toBeInTheDocument();
+    expect(sheet.getByText("Changing its memory and variables restarts it. Save is refused while a turn is running there. Files on its volume stay. Anything installed outside its volume is lost.")).toBeInTheDocument();
+  });
+
+  it("says what a restart loses outside the volume as far as Blaxel's docs say it", async () => {
+    const { sheet } = await mount(sandbox());
+    fireEvent.change(sheet.getByRole("combobox", { name: /Image/ }), { target: { value: "blaxel/node:latest" } });
+    expect(sheet.getByText(/Changing its image restarts it/)).toHaveTextContent(/Files on its volume stay\. Anything installed outside its volume is lost\.$/);
+    fireEvent.change(sheet.getByRole("combobox", { name: /Image/ }), { target: { value: "blaxel/base-image:latest" } });
+    fireEvent.change(sheet.getByLabelText("Variable 1 value"), { target: { value: "t0ken" } });
+    expect(sheet.getByText(/Changing its variables restarts it/)).toHaveTextContent(/Files on its volume stay\. On some sandboxes, anything installed outside its volume is lost too\.$/);
   });
 
   it("sends a day to delete on as that day's local midnight, and Never as none", async () => {

@@ -1,6 +1,6 @@
 import {
   BLAXEL_IDLE_CHOICES, BLAXEL_IMAGES, BLAXEL_LOGGING_VARIABLE, BLAXEL_MAX_AGE_CHOICES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS,
-  BlaxelSandboxOptionsSchema, blaxelEstimate, isRealmVariable,
+  BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelMemoryWord, isRealmVariable,
   type BlaxelSandboxOptions, type CloudHost, type CloudHostSpec,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
@@ -8,14 +8,6 @@ import { useState } from "react";
 import { Sheet } from "../../components/Sheet";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
-
-/** CPU counts Blaxel's docs give for a memory size (docs.blaxel.ai/Sandboxes/Overview). The other sizes are shown by memory alone. */
-const DOCUMENTED_CPUS: Record<number, number> = { 8192: 4, 16384: 6 };
-
-const memoryWord = (mb: number) => {
-  const cpus = DOCUMENTED_CPUS[mb];
-  return `${mb / 1024} GB${cpus ? `, ${cpus} CPUs` : ""}`;
-};
 
 const OTHER_IMAGE = "other";
 
@@ -139,8 +131,8 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
   const memory = (
     <label className="field"><span>{made ? "Memory · Restarts the sandbox" : "Memory"}</span>
       <select aria-label="Memory" value={d.memory} onChange={(e) => set({ memory: e.target.value })}>
-        {!(BLAXEL_MEMORY_MB as readonly number[]).includes(Number(d.memory)) && <option value={d.memory}>{memoryWord(Number(d.memory))}</option>}
-        {BLAXEL_MEMORY_MB.map((mb) => <option key={mb} value={String(mb)}>{memoryWord(mb)}</option>)}
+        {!(BLAXEL_MEMORY_MB as readonly number[]).includes(Number(d.memory)) && <option value={d.memory}>{blaxelMemoryWord(Number(d.memory))}</option>}
+        {BLAXEL_MEMORY_MB.map((mb) => <option key={mb} value={String(mb)}>{blaxelMemoryWord(mb)}</option>)}
       </select>
     </label>
   );
