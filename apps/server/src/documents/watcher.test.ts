@@ -1,10 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
 import { rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { waitFor } from "../test-utils";
 import { hashText, writeAtomic } from "./files";
 import { DocumentWatcher } from "./watcher";
+
+// A switch for the tests of a write the FSEvents stream dropped: while `deaf`, a new watch hears nothing.
+const fsWatch = vi.hoisted(() => ({ deaf: false }));
+vi.mock("node:fs", async (actual) => {
+  const fs = await actual<typeof import("node:fs")>();
+  const watch = (...args: Parameters<typeof fs.watch>) =>
+    fsWatch.deaf ? Object.assign(new EventEmitter(), { close() {} }) : fs.watch(...args);
+  return { ...fs, watch };
+});
 
 let dir: string;
 let events: { path: string; hash: string | null }[];
@@ -134,5 +144,97 @@ describe("DocumentWatcher", () => {
 
   it("does not throw when asked to watch inside a directory that does not exist", async () => {
     await expect(w.watch(join(dir, "gone", "a.md"))).resolves.toBeUndefined();
+  });
+
+  it("keeps watching a file when its neighbour is closed while both are still being opened", async () => {
+    await writeFile(p("a.md"), "a");
+    await writeFile(p("b.md"), "v1");
+    const opening = [w.watch(p("a.md")), w.watch(p("b.md"))];
+    w.unwatch(p("a.md"));
+    await Promise.all(opening);
+    await writeFile(p("b.md"), "v2");
+    await settled(1);
+    expect(events).toEqual([{ path: p("b.md"), hash: hashText("v2") }]);
+  });
+});
+
+/**
+ * On macOS a write that lands just before any watch in the process opens or closes can go unreported,
+ * at random. Here every watch is deaf, so each write is one of those, and only the look the watcher
+ * takes after a watch opens or closes can find it.
+ */
+describe("DocumentWatcher after a write no event reported", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  beforeEach(() => {
+    fsWatch.deaf = true;
+    w.close();
+    // A 5 ms wait before the look and a 30 ms debounce after it, so a test can act in between.
+    w = new DocumentWatcher((path, hash) => { events.push({ path, hash }); }, 30, 5);
+  });
+  afterEach(() => { fsWatch.deaf = false; });
+
+  it("reports it once another folder's watch opens", async () => {
+    await writeFile(p("a.md"), "v1");
+    await w.watch(p("a.md"));
+    await writeFile(p("a.md"), "v2");
+    await w.watch(join(dir, "other", "b.md"));
+    await settled(1);
+    expect(events).toEqual([{ path: p("a.md"), hash: hashText("v2") }]);
+  });
+
+  it("reports it once another folder's watch closes", async () => {
+    await writeFile(p("a.md"), "v1");
+    await w.watch(p("a.md"));
+    await w.watch(join(dir, "other", "b.md"));
+    await quiet();
+    await writeFile(p("a.md"), "v2");
+    w.unwatch(join(dir, "other", "b.md"));
+    await settled(1);
+    expect(events).toEqual([{ path: p("a.md"), hash: hashText("v2") }]);
+  });
+
+  /* Realm records its own save after the write lands. The look can fall between the two, so what it
+     finds has to wait out the debounce like an event does, not be reported on the spot. */
+  it("stays silent for Realm's own save recorded after the look", async () => {
+    await writeFile(p("a.md"), "v1");
+    await w.watch(p("a.md"));
+    await w.watch(join(dir, "other", "b.md"));
+    await quiet();
+    await writeAtomic(p("a.md"), "our own save");
+    w.unwatch(join(dir, "other", "b.md")); // the look is due in 5 ms, and what it finds settles 30 ms later
+    await sleep(15);
+    w.noteWrite(p("a.md"), hashText("our own save"));
+    await quiet();
+    expect(events).toEqual([]);
+  });
+
+  it("stays silent for a file touched without its content changing", async () => {
+    await writeFile(p("a.md"), "same");
+    await w.watch(p("a.md"));
+    await writeFile(p("a.md"), "same");
+    await w.watch(join(dir, "other", "b.md"));
+    await quiet();
+    expect(events).toEqual([]);
+  });
+
+  it("stays silent for a file closed before the look", async () => {
+    await writeFile(p("a.md"), "v1");
+    await w.watch(p("a.md"));
+    await writeFile(p("a.md"), "v2");
+    await w.watch(join(dir, "other", "b.md"));
+    w.unwatch(p("a.md"));
+    await quiet();
+    expect(events).toEqual([]);
+  });
+
+  it("says nothing after close", async () => {
+    await writeFile(p("a.md"), "v1");
+    await w.watch(p("a.md"));
+    await writeFile(p("a.md"), "v2");
+    await w.watch(join(dir, "other", "b.md"));
+    w.close();
+    await quiet();
+    expect(events).toEqual([]);
   });
 });
