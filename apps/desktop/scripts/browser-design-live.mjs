@@ -494,7 +494,8 @@ try {
     const r = c.getBoundingClientRect();
     const a = c.querySelector(".dm-cxc-a");
     return { name: c.querySelector(".dm-cxc-n").textContent, line: a.textContent, button: c.querySelector(".btn")?.textContent ?? null, h: Math.round(r.height), w: Math.round(r.width),
-      lines: Math.round(a.getBoundingClientRect().height / parseFloat(getComputedStyle(a).lineHeight)), tip: c.querySelector(".btn")?.title ?? null };
+      lines: Math.round(a.getBoundingClientRect().height / parseFloat(getComputedStyle(a).lineHeight)), tip: c.querySelector(".btn")?.title ?? null,
+      corner: parseFloat(getComputedStyle(c.querySelector(".brand")).borderTopLeftRadius) };
   })`);
   const press = (name, label) => page.eval(`(() => {
     const button = [...document.querySelectorAll(".dm-insp .dm-cxc")].find((c) => c.querySelector(".dm-cxc-n").textContent === ${JSON.stringify(name)})?.querySelector(".btn");
@@ -522,6 +523,7 @@ try {
       }
       for (const c of drawn) {
         assert.ok(c.h >= 40 && c.w >= 240, `${c.name}'s card is drawn: ${c.w} x ${c.h}`);
+        assert.ok(c.corner > 0, `${c.name}'s logo has rounded corners`);
         assert.ok(c.lines <= 2, `${c.name}'s line keeps to two lines: ${c.lines} lines for "${c.line}"`);
       }
       console.log(`CARDS ${shot}-${mode} ${JSON.stringify(drawn)}`);
