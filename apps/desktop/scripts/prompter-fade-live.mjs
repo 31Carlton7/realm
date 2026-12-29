@@ -31,7 +31,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
-import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9336), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8902);
@@ -76,6 +77,26 @@ function cdp(wsUrl) {
     send: (method, params) => new Promise((res, rej) => {
       const i = ++id;
       pending.set(i, (msg) => (msg.error ? rej(new Error(msg.error.message)) : res(msg.result)));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  const ready = new Promise((res) => ws.addEventListener("open", res));
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(msg.id)?.(msg);
+  });
+  return {
+    ready,
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
       ws.send(JSON.stringify({ id: i, method, params }));
     }),
     close: () => ws.close(),
@@ -128,8 +149,10 @@ async function main() {
     "import fs from \"node:fs\";",
     'app.setPath("userData", process.env.LIVE_USER_DATA);',
     "await import(process.env.LIVE_MAIN);",
-    "let applied = null;",
+    "let applied = null, sized = false;",
     "setInterval(() => {",
+    "  const first = BrowserWindow.getAllWindows()[0];",
+    "  if (first && !sized) { sized = true; first.setSize(1600, 900); }",
     "  const want = fs.readFileSync(process.env.LIVE_ZOOM_FILE, \"utf8\").trim();",
     "  if (!want || want === applied) return;",
     "  applied = want;",
@@ -198,8 +221,13 @@ async function main() {
      element paints, so the only way the prompter survives is by not being inside one. */
   check("the dissolve is on the scroller, and no ancestor of the prompter carries a mask",
     geo.onScroller && geo.maskedAncestors.length === 0, { onScroller: geo.onScroller, masked: geo.maskedAncestors });
-  check("its bottom ramp reaches the card (so the measure below means something)",
-    geo.ramp.top < geo.card.bottom && geo.ramp.bottom > geo.card.top, geo);
+  /* In the hero the card floats mid-pane over an empty transcript, so the scroller's own bottom ramp
+     lies below it (`geo.ramp`) and cannot reach it. What can is the mutant's ramp, which is drawn from
+     the pane's box, so that is what has to reach the card for the measure below to mean something. */
+  const pane = await evalIn(c, `(() => { const r = document.querySelector('.session-pane').getBoundingClientRect(); return { top: Math.round(r.top), height: Math.round(r.height) }; })()`);
+  const mutantRamp = { top: pane.top + 0.2 * pane.height, bottom: pane.top + 0.7 * pane.height };
+  check("the mutant's ramp reaches the card (so the measure below means something)",
+    mutantRamp.top < geo.card.bottom && mutantRamp.bottom > geo.card.top, { ...geo, mutantRamp });
 
   /* The measure: the card's own mean luminance. A mask takes ALPHA, so a card caught inside one
      fades toward the pane behind it — which moves the mean, while leaving every edge as sharp as it
@@ -229,6 +257,17 @@ async function main() {
   const fixedShot = await shotOf();
   const fixed = await evalIn(c, MEAN(fixedShot, geo.card));
 
+  /* The reference for "untouched": the same card with every mask in the page switched off. Which way a
+     fade moves the mean depends on whether the card is lighter or darker than the ground it fades
+     into, so the card is compared with itself, not with a guess at the ground. */
+  await evalIn(c, `(() => { const st = document.createElement('style'); st.id = 'no-masks';
+    st.textContent = '*, *::before, *::after { mask-image: none !important; -webkit-mask-image: none !important; }';
+    document.head.appendChild(st); return true; })()`);
+  await sleep(350);
+  const bare = await evalIn(c, MEAN(await shotOf(), geo.card));
+  await evalIn(c, `(() => { document.getElementById('no-masks').remove(); return true; })()`);
+  await sleep(350);
+
   /* The mutant: put the mask on the box that holds BOTH — the pane itself. `.transcript-wrap` was
      tried here first and could not reproduce anything, which is the finding rather than a failed
      mutant: the dock is the wrapper's sibling, so the nearest element a dissolve could be moved to
@@ -247,7 +286,7 @@ async function main() {
   check("the mutant reproduces the bug (a mask on the pane ⇒ the card fades into it)",
     Math.abs(broken - fixed) > 2, { fixed: +fixed.toFixed(2), broken: +broken.toFixed(2) });
   check("with the dissolve where it belongs, the card is untouched by it",
-    fixed > broken, { fixed: +fixed.toFixed(2), broken: +broken.toFixed(2) });
+    Math.abs(fixed - bare) < 1, { fixed: +fixed.toFixed(2), withNoMasks: +bare.toFixed(2), broken: +broken.toFixed(2) });
 
   for (const [tag, data] of [["fixed", fixedShot], ["broken", brokenShot]]) {
     const out = path.join(process.env.LIVE_OUT ?? os.tmpdir(), `realm-prompter-fade-${tag}.png`);
@@ -259,6 +298,15 @@ async function main() {
   /* The metrics override has to go first: it pins the viewport in CSS pixels, and a pinned viewport
      is one that does not change when the zoom does — which is the very event this section is about. */
   await c.send("Emulation.clearDeviceMetricsOverride");
+  await sleep(400);
+
+  /* First run's Ready frame sets its own `--prompter-w: 700px` (onboarding.css), so the column there does
+     not follow the zoom. A session's does, so the column is read in one: a scripted session in a window the
+     wrapper made 1600 wide, where the 720px cap is what limits the column rather than the pane. */
+  const api = rpc(SERVER_PORT, await daemonToken(path.join(scratch, "home")));
+  await api.ready;
+  await openFakeSession({ eval: (e) => evalIn(c, e) }, api.call);
+  api.close();
   await sleep(400);
 
   const column = () => evalIn(c, `(() => {
