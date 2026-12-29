@@ -131,3 +131,16 @@ export function fenceLanguageName(fence: string): string {
   if (Object.hasOwn(LANGUAGE_NAMES, key)) return LANGUAGE_NAMES[key as CodeLanguage];
   return Object.hasOwn(BY_EXTENSION, key) ? LANGUAGE_NAMES[BY_EXTENSION[key]!] : word;
 }
+
+/** Each grammar's first extension in the table: `python` is a `.py`, `shell` a `.sh`. */
+const FIRST_EXTENSION = new Map<string, string>();
+for (const [ext, language] of Object.entries(BY_EXTENSION)) if (!FIRST_EXTENSION.has(language)) FIRST_EXTENSION.set(language, ext);
+
+/**
+ * The extension a fence's word stands for, so its head can wear the logo a file of that kind wears:
+ * ```python is a `.py`, ```py is already one, and a word that is no grammar is taken as an extension.
+ */
+export function fenceExtension(fence: string): string {
+  const key = fence.trim().toLowerCase();
+  return FIRST_EXTENSION.get(key) ?? key;
+}

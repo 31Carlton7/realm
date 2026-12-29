@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { FILE_MARK_IDS, FileMark, fileMarkId } from "./file-icon";
+import { FILE_MARK_IDS, FenceMark, FileMark, fenceMark, fileMarkId } from "./file-icon";
 
 const VENDORED = import.meta.glob<string>("../assets/file-icons/*.svg", { query: "?raw", import: "default", eager: true });
 
@@ -66,5 +66,29 @@ describe("FileMark", () => {
     const { container } = render(<FileMark path="mystery.qqq" size={16} />);
     expect(container.querySelector(".file-mark")!.hasAttribute("data-glyph")).toBe(true);
     expect(container.querySelector(".file-mark svg")).not.toBeNull();
+  });
+});
+
+describe("fenceMark", () => {
+  it("finds a fence's logo by the language's name or by its extension", () => {
+    // THE mutants: the word read only as a file name (```python finds nothing), or only as a grammar.
+    for (const [fence, id] of [["python", "python"], ["py", "python"], ["typescript", "typescript"], ["ts", "typescript"],
+      ["json", "json"], ["sh", "console"], ["bash", "console"], ["shell", "console"], ["Dockerfile", "docker"], ["graphql", "graphql"]]) {
+      expect(fenceMark(fence)?.id, fence).toBe(id);
+      expect(fenceMark(fence)?.src, fence).toBeTruthy();
+    }
+  });
+  it("has none for a word the set does not draw, nor for no word", () => {
+    expect(fenceMark("mermaidish")).toBeNull();
+    expect(fenceMark("objectivec")).toBeNull();
+    expect(fenceMark("")).toBeNull();
+    expect(fenceMark("constructor")).toBeNull();
+  });
+  it("draws the logo with no name of its own, and the </> glyph where there is no logo", () => {
+    const { container } = render(<><FenceMark fence="py" /><FenceMark fence="mermaidish" /></>);
+    const [logo, glyph] = [...container.children];
+    expect(logo).toHaveAttribute("data-mark", "python");
+    expect(logo?.querySelector("img")).toHaveAttribute("alt", "");
+    expect(glyph?.matches("svg.md-code-mark")).toBe(true);
   });
 });

@@ -24,7 +24,7 @@
 .nb-body { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 /* `[12]`, or `[ ]` before the cell has run: what a Jupyter reader looks for, in the ink they may skip.
    It stands level with the first line of code, under the source panel's head. */
-.nb-count { padding-top: calc(var(--sp-2) + var(--h-sm) + var(--sp-1)); padding-right: var(--sp-3); text-align: right; white-space: pre;
+.nb-count { padding-top: calc(var(--sp-1) + var(--h-sm) + var(--sp-1)); padding-right: var(--sp-3); text-align: right; white-space: pre;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink-3); }
 .nb-count, .nb-text, .nb-raw { letter-spacing: normal; }
 

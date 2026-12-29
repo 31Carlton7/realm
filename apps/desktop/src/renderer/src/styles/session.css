@@ -611,32 +611,36 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    the language label and the copy control are chrome for this block, not a section of it. */
 /* Its ground is the ink's tint, so the block follows the pane under it (thinned, solid, or over a
    picture) instead of standing on it as a slab of the surface colour. */
-/* `clip`, not `hidden`: a hidden overflow is a scroll container, and the head could not stick to the
+/* One corner wherever a fence is drawn, in chat, a document and a notebook: the card rung's squircle.
+   `clip`, not `hidden`: a hidden overflow is a scroll container, and the head could not stick to the
    pane's scroller through one. */
-.md-code { --md-code-inset: 18px; margin: 6px 0 8px; padding-bottom: 6px; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1); overflow: clip; }
-/* The head is a row of its own over the code: the language at the code's left edge, the copy control
-   at the right, both a gap in from the block's edges so neither sits in the corner's curve. It sticks
+.md-code { --md-code-inset: 18px; margin: 6px 0 8px; padding-bottom: 6px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--fill-1); overflow: clip; }
+/* The head is a row of its own over the code: the language's logo at the code's left edge and its name
+   beside it, and Copy one gap in from the block's top and right, its corner nested in the block's
+   (`--r-sm` on its fit, since a 28px box cannot hold `--sq-sm` twice). It sticks
    to the top of the pane's scroller (under its dissolve, where there is one) while the block is in
    view, and only while it is stuck does its bar take the block's face, solid, so the code passing
    under it never shows through. The gap over Copy is the bar's own padding, so that face reaches the
    top edge with no strip of code above it, and its lower corners keep it inside the block's curve
    when the block's foot pushes it up. */
-.md-code-head { position: sticky; top: 0; z-index: var(--z-local-overlay); container-type: scroll-state; padding: 0 var(--sp-2); }
+.md-code-head { position: sticky; top: 0; z-index: var(--z-local-overlay); container-type: scroll-state; padding: 0 var(--sp-1); }
 :where([data-dissolve]) .md-code-head { top: var(--fade-top-h); }
-.md-code-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: calc(var(--h-sm) + var(--sp-2));
-  padding: var(--sp-2) 0 0 calc(var(--md-code-inset) - var(--sp-2));
+.md-code-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: calc(var(--h-sm) + var(--sp-1));
+  padding: var(--sp-1) 0 0 calc(var(--md-code-inset) - var(--sp-1));
   border-radius: 0 0 var(--sq-sm) var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 @container scroll-state(stuck: top) { .md-code-bar { background: var(--fill-1-solid); } }
+.md-code-mark { flex: none; color: var(--ink-3); }
 .md-code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
 /* Copy is the tool row's copy (`.tool-copy`: its hover, press and glyph swap) at the toolbar's height,
-   and once pressed it says so in a word beside the check until the swap turns it back. */
+   saying Copy beside its glyph and Copied beside the check. Both words hold one cell, so the box is as
+   wide as the longer at rest, under the pointer and pressed, and only the glyph and the word change. */
 .md-copy.tool-copy { margin-left: auto; flex: none; display: inline-grid; grid-auto-flow: column; align-items: center; justify-content: center; gap: var(--sp-1-5);
-  width: auto; min-width: var(--h-sm); height: var(--h-sm); padding: 0; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  width: auto; height: var(--h-sm); padding: 0 var(--sp-2); border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); white-space: nowrap; color: var(--ink-2); }
-.md-copy.tool-copy[data-copied] { padding-inline: var(--sp-2); }
-.md-copy:not([data-copied]) .md-copy-word { display: none; }
-/* 18px in, as the language over it is, because a 36px corner eats the first character of a line set at 12.
+.md-copy-word { grid-area: 1 / 2; }
+.md-copy:not([data-copied]) .copied-word, .md-copy[data-copied] .copy-word { visibility: hidden; }
+/* 18px in, as the language's logo over it is, because the corner eats the first character of a line set at 12.
    The inset is the pre's margin, not its padding: the pre is what scrolls, and its bar runs the width
    of its own box, so a pre the panel's full width laid its bar into both of the panel's corners. On
    the 18px inset, 6px above the panel's foot, the bar sits in the straight run between them. The 12px
@@ -2465,6 +2469,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   background: var(--tx-face); backdrop-filter: var(--tx-blur);
   box-shadow: var(--tx-edge); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
 }
+/* The block's own corner, restated over the card rung above: its face here is a blur the painter
+   cannot draw, so it keeps the CSS corner where the painter would set it to 0. */
 :root .session-pane .transcript-col .md-code { border-radius: var(--sq-md); padding-bottom: 0; }
 .session-pane .transcript-col .md-code { --md-code-inset: 16px; }
 /* A sticky offset counts from inside the scroller's padding, so the transcript's own top padding comes

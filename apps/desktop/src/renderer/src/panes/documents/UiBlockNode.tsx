@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { DrawnBlock, useUiBlock, type BlockState } from "../session/rich/UiBlock";
 import { codeHighlight } from "./code-highlight";
 import { fenceLanguageName } from "./code-languages";
+import { FenceMark } from "../../components/file-icon";
 import { openFence } from "./markdown-model";
 
 /**
@@ -61,12 +62,12 @@ function CodeNodeView({ node }: ReactNodeViewProps) {
     <NodeViewWrapper className="md-code">
       <div className="md-code-head" contentEditable={false}>
         <div className="md-code-bar">
-          {language && <span className="md-code-lang">{fenceLanguageName(language)}</span>}
-          <button type="button" className="md-copy tool-copy" aria-label="Copy code" title="Copy" data-tip-sides="left above"
-            data-copied={copied || undefined} onClick={copy}>
+          {language && <><FenceMark fence={language} /><span className="md-code-lang">{fenceLanguageName(language)}</span></>}
+          <button type="button" className="md-copy tool-copy" aria-label="Copy code" data-copied={copied || undefined} onClick={copy}>
             <Icon name="copy" size={14} className="copy-icon" />
             <Icon name="check" size={14} className="copied-icon" />
-            <span className="md-copy-word">Copied</span>
+            <span className="md-copy-word copy-word">Copy</span>
+            <span className="md-copy-word copied-word">Copied</span>
           </button>
         </div>
       </div>

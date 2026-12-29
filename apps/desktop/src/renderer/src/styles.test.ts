@@ -2642,7 +2642,7 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
       "these wear the signature curve but are never painted — they will render as round rects").toEqual([]);
   });
 
-  it("fenced code is a ringless panel on the prompter's curve, with the small mono rung", () => {
+  it("fenced code is a ringless panel on the card rung's curve, with the small mono rung", () => {
     /* Changed deliberately from the hairline-ringed 12px card this used to pin. A fenced block is
        the same KIND of surface the composer is — a machine-text panel the eye rests in — so it
        wears the same corner; and a ring around a large radius is the one thing that makes the
@@ -2650,8 +2650,8 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
        from prose, and it is doing that job alone now. */
     const panel = bodiesFor(".md-code").join(" ");
     expect(panel).toContain("background: var(--fill-1)");
-    expect(panel).toContain("border-radius: var(--r-squircle)");
-    expect(panel).toContain("corner-shape: var(--corner-xl)");
+    expect(panel).toContain("border-radius: var(--sq-md)");
+    expect(panel).toContain("corner-shape: superellipse(var(--sq-k))");
     expect(panel).not.toContain("box-shadow: var(--shadow-hairline)");
     // And the painted path, because `corner-shape` is inert in the Chromium this ships on: without
     // this the block would render a plain round rect beside a composer wearing a real squircle.
@@ -2673,8 +2673,38 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     const label = bodiesFor(".md-code-lang").join(" ");
     expect(label).toContain("var(--font-ui)");
     expect(label).toContain("color: var(--ink-2)");
-    expect(bodiesFor(".md-copy.tool-copy").join(" ")).toContain("min-width: var(--h-sm)");
-    expect(bodiesFor(".md-copy:not([data-copied]) .md-copy-word").join(" ")).toContain("display: none");
+  });
+
+  /* The owner, 12-29: "The rounding of the card changes when we press it copy." Copy is one box at rest,
+     under the pointer and pressed: both words hold one cell and the one not in force is hidden, not
+     taken out, so the box is always as wide as "Copied". THE mutants: a word taken out of the layout
+     (`display: none`), the box's size or padding set per state, or the words in cells of their own. */
+  it("a fenced block's Copy keeps one box in every state, with only its glyph and word changing", () => {
+    expect(bodiesFor(".md-copy-word").join(" ")).toContain("grid-area: 1 / 2");
+    expect(bodiesFor(".md-copy:not([data-copied]) .copied-word").join(" ")).toBe("visibility: hidden;");
+    expect(bodiesFor(".md-copy[data-copied] .copy-word").join(" ")).toBe("visibility: hidden;");
+    const states = RULES.filter((r) => partsOf(r).some((sel) => /\.md-copy\b/.test(sel) && /\[data-copied\]|:hover|\[data-pressed\]|:active/.test(sel)));
+    for (const r of states) expect(r.body, partsOf(r).join(", ")).not.toMatch(/(^|[;\s])(display|width|min-width|max-width|height|padding[\w-]*|margin[\w-]*|border-radius|corner-shape):/);
+    const box = bodiesFor(".md-copy.tool-copy").join(" ");
+    expect(box).toContain("height: var(--h-sm)");
+    expect(box).toContain("padding: 0 var(--sp-2)");
+    // A 28px box cannot hold `--sq-sm` twice, so it states its rung's fit; on the card rung less one gap.
+    expect(box).toContain("border-radius: var(--r-sm); corner-shape: var(--corner-sm)");
+    expect(bodiesFor(".md-code-head").join(" ")).toContain("padding: 0 var(--sp-1)");
+    expect(bodiesFor(".md-code-bar").join(" ")).toContain("padding: var(--sp-1) 0 0 calc(var(--md-code-inset) - var(--sp-1))");
+  });
+
+  /* The owner, 12-29, on three corners for one block: chat on --sq-md, a document on --sq-lg and a notebook
+     on the prompter's rung. THE mutant: any place back on a corner of its own. The terminal view draws
+     no card, so it has no corner; the painter's own list zeroes every surface it paints. */
+  it("a fenced block wears one corner wherever it is drawn, painted or not", () => {
+    const PAINTER_LIST = RULES.find((r) => partsOf(r).includes(":root[data-squircle] .md-code") && r.body.includes("paint(rl-squircle)"))!;
+    const radii = RULES.filter((r) => r !== PAINTER_LIST && /border-radius:/.test(r.body))
+      .flatMap((r) => partsOf(r).filter((sel) => /(^|[\s(,])\.md-code\)?$/.test(sel) && !sel.includes(".terminal-view"))
+        .map((sel) => [sel, /border-radius: ([^;]+)/.exec(r.body)![1]] as const));
+    expect(radii.map(([sel]) => sel)).toEqual(expect.arrayContaining([".md-code", ":root .session-pane .transcript-col .md-code"]));
+    expect(radii.filter(([, r]) => r !== "var(--sq-md)")).toEqual([]);
+    expect(bodiesFor(":root[data-squircle] .md-code").join(" ")).toContain("--sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md)");
   });
 
   it("diff lines carry the CodeBlock diff treatment: token tints, a 3px bar (solid green add, red hatch delete), coloured gutters", () => {
