@@ -62,6 +62,8 @@ export const CapabilitiesSchema = z.object({
   shell: z.enum(["ssh", "exec"]),
   /** How the Mac reaches realm serve afterwards: its tailnet name, an SSH tunnel, or the provider's preview URL. */
   link: z.enum(["tailnet", "ssh-tunnel", "preview"]),
+  /** Whether Edit lists the machine's previews of its own ports (a Blaxel sandbox's). */
+  previews: z.boolean().optional(),
 });
 export type Capabilities = z.infer<typeof CapabilitiesSchema>;
 

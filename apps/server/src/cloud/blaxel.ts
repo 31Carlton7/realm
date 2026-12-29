@@ -5,13 +5,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   BLAXEL_AUTO_REGION, BLAXEL_HOME, BLAXEL_LOGGING_VARIABLE, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelHasProxySecrets, isRealmVariable,
-  type BlaxelNetwork, type BlaxelSandboxOptions, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
+  type BlaxelNetwork, type BlaxelSandboxOptions, type CloudPreviewInput, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
 import type { Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
 import { blaxelShell } from "./blaxel-shell";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
-import type { CloudProvider, CreatedHost } from "./provider";
+import type { CloudProvider, CreatedHost, ListedPreview } from "./provider";
 
 export type BlaxelSignIn = { workspace: string; token: string };
 export type BlaxelAuth = () => Promise<BlaxelSignIn | null>;
@@ -98,7 +98,10 @@ const STATES: Record<string, CloudHostState> = {
 
 type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null; runtime?: { envs?: { name: string; secret?: boolean }[] | null } }; status?: string };
 type Volume = { spec?: { region?: string } };
-type Preview = { spec: { url?: string; public?: boolean } };
+type Preview = {
+  metadata?: { name?: string };
+  spec: { url?: string; public?: boolean; port?: number; expires?: string; ttl?: string; requestHeaders?: Record<string, string> | null; responseHeaders?: Record<string, string> | null };
+};
 type PreviewToken = { spec: { token?: string; expiresAt?: string } };
 
 class Missing extends Error {}
@@ -243,6 +246,43 @@ export class BlaxelProvider implements CloudProvider {
       if (e instanceof Missing) return null;
       throw e;
     }
+  }
+
+  /** Every preview Blaxel has on the sandbox, header values left behind. */
+  async listPreviews(ref: string): Promise<ListedPreview[]> {
+    let listed: Preview[] | null;
+    try {
+      listed = await this.api("GET", `/sandboxes/${ref}/previews`, undefined, false) as Preview[] | null;
+    } catch (e) {
+      if (e instanceof Missing) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
+      throw e;
+    }
+    return (listed ?? []).map((p) => ({
+      name: p.metadata?.name ?? "",
+      port: typeof p.spec.port === "number" ? p.spec.port : null,
+      url: p.spec.url ?? null,
+      public: p.spec.public === true,
+      expires: p.spec.expires ?? null,
+      ttl: p.spec.ttl ?? null,
+      headerNames: [...Object.keys(p.spec.requestHeaders ?? {}), ...Object.keys(p.spec.responseHeaders ?? {})],
+    }));
+  }
+
+  /** Makes a preview. Blaxel's refusal (a prefix taken, a domain not verified, a quota) is passed on
+   *  with every header value in it masked, since a value can be a credential. */
+  async addPreview(ref: string, name: string, preview: CloudPreviewInput): Promise<void> {
+    try {
+      await this.api("POST", `/sandboxes/${ref}/previews`, { metadata: { name }, spec: preview });
+    } catch (e) {
+      if (e instanceof Missing) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
+      const values = [...Object.values(preview.requestHeaders ?? {}), ...Object.values(preview.responseHeaders ?? {})].filter((v) => v !== "");
+      if (e instanceof CtlError) throw new CtlError(e.code, values.reduce((said, v) => said.split(v).join(KEPT_VALUE), e.message));
+      throw e;
+    }
+  }
+
+  async removePreview(ref: string, name: string): Promise<void> {
+    await this.forget(`/sandboxes/${ref}/previews/${encodeURIComponent(name)}`);
   }
 
   /** A token for the private preview, sent as `X-Blaxel-Preview-Token`. Realm's own access token is the

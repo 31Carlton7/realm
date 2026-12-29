@@ -146,7 +146,7 @@ export const BLAXEL_DRIVER: DriverMeta = {
     { key: "network", label: "Network", type: "string", group: "advanced", mutable: "no" },
   ],
   presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.blaxel, 4, 8)],
-  capabilities: { stop: false, resize: "cold", growDisk: "hot", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
+  capabilities: { stop: false, resize: "cold", growDisk: "hot", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview", previews: true },
 };
 
 /** A computer the person already has, reached over SSH with their own keys first and Realm's after.
