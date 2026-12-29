@@ -61,7 +61,10 @@ export class SyncTex {
       if (!tags.includes(r[o + 1]!) || r[o + 2] !== best || r[o + 8] === VBOX || r[o + 8] === KERN) continue;
       if (page < 0) page = r[o]!;
       if (r[o] !== page) continue;
-      const box = r[o + 8] === HBOX ? this.tight(i) : r[o + 9]! >= 0 ? this.tight(r[o + 9]!) : this.box(i);
+      // An empty box inside a line (a paragraph's indent) stands for the line it opens: TeX credits the
+      // paragraph's text to the line it was reading when it set it, often the blank line after.
+      const opens = r[o + 8] === HBOX && !this.inside(i + 1, i) && r[o + 9]! >= 0 && r[r[o + 9]! * F + 8] === HBOX;
+      const box = opens ? this.tight(r[o + 9]!) : r[o + 8] === HBOX ? this.tight(i) : r[o + 9]! >= 0 ? this.tight(r[o + 9]!) : this.box(i);
       if (box) boxes.push(box);
     }
     // A line that opened a page-sized box (\begin{document}, a float) would ring the whole page: its

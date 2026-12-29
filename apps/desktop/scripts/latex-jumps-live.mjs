@@ -416,6 +416,7 @@ async function main() {
     await upToDate();
 
     // 5. ⌘J from Source alone brings the PDF up; ⌘J outside the source is not taken.
+    await sleep(2600);
     await pick(c, "Source");
     await until(async () => (await jumpState(c)).sides === "source", 10000, "source alone");
     await focusAt(FAR);

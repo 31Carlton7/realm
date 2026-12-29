@@ -81,6 +81,17 @@ describe("parseSynctex on Tectonic's output", () => {
     expect(at.h).toBeCloseTo(22, 1);
   });
 
+  it("rings the line a paragraph's indent opens when TeX credits its text to the line after", () => {
+    const sp = (pt: number) => Math.round(pt * 65536 * 72.27 / 72);
+    // Line 36's only box is the empty indent; the line it sits in, and the text, are credited to line 37.
+    const text = ["SyncTeX Version:1", "Input:1:/paper/main.tex", "Output:pdf", "Magnification:1000", "Unit:1", "X Offset:0", "Y Offset:0", "Content:",
+      "{1", `[1,37:0,0:${sp(612)},${sp(792)},0`, `(1,37:${sp(72)},${sp(300)}:${sp(400)},${sp(8)},${sp(2)}`,
+      `(1,36:${sp(72)},${sp(300)}:${sp(15)},0,0`, ")", `g1,37:${sp(200)},${sp(300)}`, `g1,37:${sp(460)},${sp(300)}`, ")", "]", "}1", ""].join("\n");
+    const at = parseSynctex(text, "/paper", same)!.toPdf("/paper/main.tex", 36)!;
+    expect(at.w).toBeGreaterThan(100);
+    expect(at.y).toBeCloseTo(292, 1);
+  });
+
   it("reads a relative input against the paper's folder", () => {
     const rel = FIXTURE.replace("Input:54:/paper/sections/model.tex", "Input:54:sections/model.tex");
     expect(parseSynctex(rel, "/paper", same)!.toPdf("/paper/sections/model.tex", 6)?.page).toBe(0);
