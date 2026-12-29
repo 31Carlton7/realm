@@ -60,7 +60,11 @@ jobs:
       # The builds go into a public artifact: no token kept, and no Pro icons in them (the free pack, same names).
       - name: Free icon pack only (the tests ran with what main's cache has)
         run: |
-          rm -rf packages/ui/node_modules/@hugeicons-pro
+          # Run 52442437935: removing packages/ui's link alone left the pack reachable from the bundled build
+          # config through pnpm's node_modules/.pnpm, so every copy and link goes.
+          find node_modules packages apps -name '@hugeicons-pro' -prune -exec rm -rf {} +
+          rm -rf node_modules/.pnpm/@hugeicons-pro+*
+          left=$(find node_modules packages apps -name '*hugeicons-pro*' -prune | head -5); test -z "$left" || { echo "::error::still there: $left"; exit 1; }
       - name: Build after
         run: pnpm build 2>&1 | tee build-after.log | tail -20; grep -q "Pro pack is not installed" build-after.log
       - name: Stage after, and the server's modules
@@ -86,7 +90,9 @@ jobs:
           git checkout --force "$BEFORE"
           test "$(git rev-parse HEAD)" = "$BEFORE"
           pnpm install --frozen-lockfile --offline >/dev/null 2>&1 || pnpm install --frozen-lockfile
-          rm -rf packages/ui/node_modules/@hugeicons-pro
+          find node_modules packages apps -name '@hugeicons-pro' -prune -exec rm -rf {} +
+          rm -rf node_modules/.pnpm/@hugeicons-pro+*
+          left=$(find node_modules packages apps -name '*hugeicons-pro*' -prune | head -5); test -z "$left" || { echo "::error::still there: $left"; exit 1; }
           pnpm build 2>&1 | tee build-before.log | tail -20; grep -q "Pro pack is not installed" build-before.log
           d="$RUNNER_TEMP/stage/before"; mkdir -p "$d/apps/desktop/native/bin" "$d/apps/server"
           cp -R apps/desktop/out "$d/apps/desktop/out"
