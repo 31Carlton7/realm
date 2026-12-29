@@ -200,7 +200,7 @@ async function boot() {
   await c.ready;
   await c.send("Runtime.enable"); await c.send("Page.enable");
   await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await c.send("Emulation.setDeviceMetricsOverride", { width: 1800, height: 1000, deviceScaleFactor: 2, mobile: false });
   await evalIn(c, `(() => { const r = document.documentElement; r.removeAttribute('data-window-inactive');
     new MutationObserver(() => r.removeAttribute('data-window-inactive')).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] }); return true; })()`);
   await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
@@ -347,6 +347,12 @@ async function main() {
       return [id, { gap: Math.max(...['left', 'top', 'right', 'bottom'].map((k) => Math.abs(f[k] - d[k]))), fill: getComputedStyle(face).backgroundColor, solid }];
     }))`);
     check("a table, a diagram and a chart each fill their card, on one surface", Object.values(surfaces).every((s) => s.gap < 1 && s.fill === s.solid), surfaces);
+    const spill = await evalIn(c, `Object.fromEntries([['a10004', '.ui-diagram svg'], ['a10005', '.ui-chart .chart, .chart-legend']].map(([id, parts]) => {
+      const face = document.querySelector('[data-card="' + id + '"] .board-face'), f = face.getBoundingClientRect();
+      return [id, [...face.querySelectorAll(parts)].map((el) => { const d = el.getBoundingClientRect();
+        return Math.max(f.left - d.left, f.top - d.top, d.right - f.right, d.bottom - f.bottom); })];
+    }))`);
+    check("the diagram, and the chart with its legend, are whole inside their cards", spill.a10004.length === 1 && spill.a10005.length === 2 && Object.values(spill).flat().every((d) => d <= 0), spill);
 
     /* pictures: the launch board fitted to the pane */
     await fit(c); await settle();
@@ -397,6 +403,10 @@ async function main() {
     await settle();
     const close = await board(c);
     check("zoomed in, fewer cards are mounted", close.mounted < 6 && close.cards.length === close.mounted, { mounted: close.mounted, scale: close.view.scale, cards: close.cards.map((x) => x.id) });
+
+    /* pictures: the board at its own size */
+    await fit(c); await settle();
+    await key(c, "0", "Digit0", 48); await settle();
     await shot(c, "zoomed-one-light");
     await look("dark");
     await shot(c, "zoomed-atomize");
@@ -434,7 +444,7 @@ async function main() {
     await openOnHome("kinds.board");
     const k = await opened("kinds", 2);
     const screen = k.cards.find((x) => x.id === "b20001"), unknown = k.cards.find((x) => x.id === "b20002");
-    check("a screen card is a placeholder with its title and size", screen?.label === "Screen" && /Home/.test(screen.text) && /390 × 844/.test(screen.text), screen);
+    check("a screen card is a placeholder under its title and width, with its size", screen?.label === "Home" && screen.aside === "390" && /390 × 844/.test(screen.text), screen);
     check("a card of an unknown kind keeps its place, with its title and a plain line", unknown?.label === "Card" && /Whiteboard sketch/.test(unknown.text) && /does not show sketch cards/.test(unknown.text), unknown);
 
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));

@@ -62,7 +62,12 @@
 .board-note[data-drawn] .md-table { box-shadow: none; }
 .board-note[data-drawn] .md-scroll { max-height: none; }
 .board-note[data-drawn] .ui-block { background: none; display: flex; flex-direction: column; }
-.board-note[data-drawn] .ui-diagram { margin-block: auto; }
+/* Nothing in a card scrolls, so a drawing taller than its card is drawn smaller, whole. */
+.board-note[data-drawn] :is(.ui-diagram, .ui-chart) { flex: 1; min-height: 0; }
+.board-note[data-drawn] .ui-diagram { overflow: hidden; }
+.board-note[data-drawn] .ui-diagram svg { min-width: 0; height: 100%; }
+.board-note[data-drawn] .chart-wrap { flex: 0 1 240px; min-height: 0; }
+.board-note[data-drawn] .ui-chart .chart { width: auto; max-width: 100%; height: 100%; margin-inline: auto; }
 /* A table on the board is the card itself: its toolbar row would stand inside the card, over nothing. */
 .board-note[data-drawn] .md-table-tools { display: none; }
 

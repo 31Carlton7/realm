@@ -68,10 +68,10 @@ describe("FileMark", () => {
     expect(container.querySelector(".file-mark svg")).not.toBeNull();
   });
 
-  it("draws a board as a board, not as a document or a folder", () => {
-    const drawn = (path: string, folder = false) => render(<FileMark path={path} folder={folder} size={16} />).container.querySelector("svg")!.innerHTML;
-    expect(drawn("boards/launch.board")).not.toBe(drawn("mystery.qqq"));
-    expect(drawn("boards/launch.board")).not.toBe(drawn("boards/launch.board", true));
+  it("draws a board as a board, not as the file it falls back to", () => {
+    const glyph = (path: string) => render(<FileMark path={path} size={16} />).container.querySelector("[data-glyph] svg")?.innerHTML;
+    expect(glyph("boards/launch.board")).toBeTruthy();
+    expect(glyph("boards/launch.board")).not.toBe(glyph("mystery.qqq"));
     expect(fileIconFor("boards/launch.board")).toBe("board");
   });
 });
