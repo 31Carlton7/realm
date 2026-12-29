@@ -11,6 +11,7 @@ import { resetTerminalFolds } from "../panes/session/TerminalTranscript";
 import type { Block, Transcript as TranscriptModel } from "../panes/session/transcript-model";
 import { FindBar } from "./FindBar";
 import { finderFor } from "./finders";
+import { findRanges, matchTop } from "./text-find";
 
 afterEach(() => { cleanup(); resetTerminalFolds(); });
 
@@ -90,5 +91,23 @@ describe("find in folded text", () => {
     const field = screen.getByLabelText("Find in session");
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(screen.getByRole("button", { name: /Show less/ })).toBeTruthy());
+  });
+});
+
+describe("matchTop", () => {
+  it("puts a match in a hidden fold where the fold is", () => {
+    // jsdom lays nothing out, so the boxes are given: the fold's parent is drawn, the fold is not.
+    const root = document.createElement("div");
+    root.innerHTML = "<section><div class='fold' hidden><p>the needle</p></div></section>";
+    const section = root.querySelector("section")!;
+    const box = (top: number) => ({ top, bottom: top + 20, left: 0, right: 100, width: 100, height: 20, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
+    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
+      return (this === section ? [box(300)] : []) as unknown as DOMRectList;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) { return this === section ? box(300) : new DOMRect(); });
+    // THE MUTANT: reading the hidden match's own empty box, which puts it at the window's top.
+    expect(matchTop(findRanges(root, "needle")[0]!)).toBe(300);
+    vi.restoreAllMocks();
   });
 });
