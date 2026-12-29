@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import WebSocket from "ws";
@@ -28,6 +28,7 @@ async function connect() {
   const profile = new ProfilesStore(app.db).create({ name: "P", icon: "x", color: "#000" });
   const space = new SpacesStore(app.db, home).create({ profileId: profile.id, name: "S", icon: "folder" });
   writeFileSync(join(space.folderPath, "notes.md"), "lecture one\nlecture two\n");
+  mkdirSync(join(space.folderPath, "plan.board"));
   // The team tools are only listed in a space with teammates, the memory tools where it has a repo.
   const writer = app.team.create({ spaceId: space.id, name: "Writer", brief: "Write.", agentKind: "fake", lead: true });
   await new Promise<void>((resolve, reject) => {
@@ -86,6 +87,7 @@ describe("Realm's read-only tools, through the real gateway", () => {
       "realm-browser__browser_snapshot": { browserId: "b_none" },
       "realm-browser__browser_read": { browserId: "b_none" },
       "realm-browser__browser_screenshot": { browserId: "b_none" },
+      "realm-canvas__board_read": { board: "plan.board" },
     };
     const answered = new Map<string, boolean>();
     for (const name of REALM_READ_ONLY_TOOLS) {

@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { copyFile, lstat, mkdir, realpath, rename, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { BOARD_SUFFIX, BoardSchema, USER_IMPORT, isSecretPath, type Board } from "@realm/contracts";
+import { readIfExists, writeAtomic, type ReadResult } from "../documents/files";
 import { RpcError } from "../store/rows";
 
 export const BOARD_JSON = "board.json";
@@ -86,6 +87,23 @@ function checked(dir: string, real: string, rel: string, userImport: ReadonlySet
   return real;
 }
 
+/**
+ * The path of board.json, comments.json or tokens.json, refused when a link or anything but a file has
+ * the name. A board comes from git and from other people, and through a link Realm would show or
+ * rewrite whatever file of this Mac it leads to.
+ */
+async function ownFile(dir: string, name: string): Promise<string> {
+  const abs = join(dir, name);
+  const st = await lstat(abs).catch(() => null);
+  if (st?.isSymbolicLink()) throw new RpcError("BAD_PATH", `${name} is a link, which Realm does not follow`);
+  if (st && !st.isFile()) throw new RpcError("BAD_PATH", `${name} is not a file`);
+  return abs;
+}
+
+/** `null` when the board has no file by that name. */
+export const readOwn = async (dir: string, name: string): Promise<ReadResult | null> => readIfExists(await ownFile(dir, name));
+export const writeOwn = async (dir: string, name: string, text: string): Promise<void> => writeAtomic(await ownFile(dir, name), text);
+
 /** Why a board.json cannot be used, with its line when JSON.parse gave a position. */
 export type Broken = { file: string; line: number | null; message: string };
 
@@ -145,10 +163,11 @@ export async function moveFromBin(dir: string, binRel: string, rel: string, user
  * there. The copy is exclusive, so an earlier broken file is never written over.
  */
 export async function keepBroken(dir: string): Promise<string> {
+  const from = await ownFile(dir, BOARD_JSON);
   for (let i = 1; ; i++) {
     const name = i === 1 ? `${BOARD_JSON}.broken` : `${BOARD_JSON}-${i}.broken`;
     try {
-      await copyFile(join(dir, BOARD_JSON), join(dir, name), constants.COPYFILE_EXCL);
+      await copyFile(from, join(dir, name), constants.COPYFILE_EXCL);
       return name;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
