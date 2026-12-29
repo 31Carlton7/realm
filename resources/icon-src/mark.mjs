@@ -9,9 +9,11 @@
 // the facets crisp. The mark is drawn two ways, both flat:
 //   - in three planes: the cube's top, left and right faces each one flat blue, light to dark, with the
 //     doorway knocked out of the right wall so whatever is behind the mark shows through it. This is
-//     the mark wherever the brand is the subject: the app icon, the boot mark, onboarding.
-//   - in one ink: the silhouette with the doorway knocked out, `currentColor`, for every small glyph,
-//     for loading and for the menu bar, where three tones would blur into one.
+//     the app icon's mark.
+//   - in one ink: the silhouette with a smaller doorway knocked out (`GLYPH_DOOR`), the mark the site
+//     wears. In its own blue it is Realm's logo in the window (onboarding, what's new, a space with no
+//     icon of its own); in `currentColor` every small glyph and the menu bar; in a tint of the theme's
+//     ground the boot mark.
 // The shaded mark (gradient faces, a lit doorway with its jamb and floor) is kept only for the Dock
 // alternates Settings still offers; nothing else draws it.
 
@@ -26,6 +28,8 @@ const CORNER = 1.8;
  *  top) to 1 (the floor), and how deep it goes into the cube. It stops short of the floor, so the
  *  wall runs unbroken along the hexagon's edge. */
 export const DOOR = { across: [0.31, 0.69], down: [0.13, 0.9], depth: 0.13 };
+/** The one-ink mark's doorway, narrower and shorter than the icon's, as the site draws the mark. */
+export const GLYPH_DOOR = { across: [0.33, 0.67], down: [0.15, 0.67] };
 
 /** The corners: V0 right, then anticlockwise on screen — V1 upper right, V2 upper left, V3 left,
  *  V4 lower left, V5 lower right. */
@@ -127,8 +131,11 @@ export function markLayer(tones, prefix) {
   return { defs, body };
 }
 
-/** The silhouette with the doorway cut out of it, as one even-odd path. */
-export const FLAT_PATH = `${MARK.silhouette}${polygon(MARK.front)}`;
+/** The silhouette less the icon's doorway, as one even-odd path, which the icon's planes are cut to. */
+const PLANES_PATH = `${MARK.silhouette}${polygon(MARK.front)}`;
+const [g0, g1] = GLYPH_DOOR.across, [h0, h1] = GLYPH_DOOR.down;
+/** The one-ink mark: the silhouette less its smaller doorway, as one even-odd path. */
+export const FLAT_PATH = `${MARK.silhouette}${polygon([P(g0, 0, h0), P(g1, 0, h0), P(g1, 0, h1), P(g0, 0, h1)])}`;
 
 /**
  * The mark in three flat planes as SVG elements in the box's units: `defs` for the document's <defs>,
@@ -137,7 +144,7 @@ export const FLAT_PATH = `${MARK.silhouette}${polygon(MARK.front)}`;
  * `prefix`.
  */
 export function planesLayer(colors = PLANES, prefix = "realm-") {
-  const defs = [`<clipPath id="${prefix}shape"><path clip-rule="evenodd" d="${FLAT_PATH}"/></clipPath>`];
+  const defs = [`<clipPath id="${prefix}shape"><path clip-rule="evenodd" d="${PLANES_PATH}"/></clipPath>`];
   const body = [
     `<g clip-path="url(#${prefix}shape)">`,
     ...["top", "left", "right"].map((k) => `  <path fill="${colors[k]}" d="${polygon(MARK[k])}"/>`),
