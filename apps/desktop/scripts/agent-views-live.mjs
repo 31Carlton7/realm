@@ -1739,12 +1739,12 @@ async function headWhileGrowing() {
   const end = `(() => { const t = document.querySelector(".transcript"); return Math.round(t.scrollHeight - t.scrollTop - t.clientHeight); })()`;
   const held = await ev(end);
   await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: Math.round(at.y) });
-  await sleep(500);
-  const left = await ev(end);
-  await send("tab in");
-  await until(() => loadedWith("tb"), 20_000, "Tab in loaded");
-  await sleep(500);
-  const next = await ev(end);
+  const atEnd = async () => { const d = await ev(end); return d <= 2 ? d : null; };
+  const left = await until(atEnd, 3000, "the transcript at its end").catch(async () => ev(end));
+  const before = await ev(`document.querySelectorAll(".md-block-reason").length`);
+  await send("broken view");
+  await until(async () => (await ev(`document.querySelectorAll(".md-block-reason").length`)) > before, 20_000, "the next reply");
+  const next = await until(atEnd, 3000, "the transcript at its end").catch(async () => ev(end));
   row("the pointer off the head, the transcript follows the end again", left <= 2 && next <= 2, { fromEndWhileHeld: held, fromEndAfterLeaving: left, fromEndAfterNextReply: next });
   await shot("headgrow-pressed", sectionOf("Grows late"));
 }
