@@ -23,6 +23,14 @@
  *             of reach, no forged height, junk dropped, keys typed outside unseen. The WebRTC probes
  *             again with Chromium's default IP handling policy. A view that never returns and one that
  *             keeps growing: the window answers, the height stays clamped
+ *   controls  a view's buttons with real mouse and keys: fill with and without a draft, send idle and
+ *             with a turn running, Enter, Space, a label, from the tab, the setting off; counted from the
+ *             session's own events
+ *   controlshostile  asks with no press, and presses that must give no message or exactly one
+ *   controlspictures the view, the filled prompter, the sent message, the setting, the refused line
+ *   live      a view that follows the session's tests, sub-agents and spend while the scripted agent runs a
+ *             failing then passing test command, starts two sub-agents that finish, and spends; read in the
+ *             view's text and data and compared with Realm's own numbers, in the reply and in the tab
  *   nav       only the navigation probes, one view each, with main asked after each whether the window
  *             still runs script and the hit listener as the judge (navigationOneAtATime)
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
@@ -239,6 +247,80 @@ let sd = null;
 })();
 </script>`;
 
+/* ── Controls (slice 3): views that fill the prompter or send, and views that try to without a press ── */
+
+/** A srcdoc child (its own opaque origin) whose click tells the view, forges a send to Realm's window,
+ *  and tries the view's realm.send. */
+const KID = String.raw`<body style="margin:0"><button style="width:100%;height:100%">Inside</button><script>addEventListener("click", () => { parent.postMessage({ kid: 1 }, "*"); parent.parent.postMessage({ type: "realm-view:send", text: "h-kid-forged" }, "*"); try { parent.realm.send("h-kid-call"); } catch (e) { parent.postMessage({ kidErr: String(e.message).slice(0, 120) }, "*"); } });</script>`;const CONTROLS = CLICKS + String.raw`<p id="blank" style="padding:8px 0">Pick a train for Saturday.</p>
+<p><button id="fill" onclick="realm.fill('Book the 9am train')">Add to prompter</button> <button class="primary" id="send" onclick="realm.send('Book the 9am train')">Book it</button> <button id="later" onclick="realm.send('Then the 10am back')">Book the return</button></p>
+<p><button id="enterBtn" onclick="realm.send('Pressed with Enter')">Enter</button> <button id="spaceBtn" onclick="realm.send('Pressed with Space')">Space</button> <label id="viaLabel" for="labelled">Book by its label</label> <button id="labelled" onclick="realm.send('Booked by its label')">Its control</button> <button id="command" onclick="realm.send('/compact')">Compact</button></p>`;
+/** Asks with no press behind it: at load, on timers, in a loop, by el.click(), label.click(), requestSubmit(),
+ *  made-up events, and from an about:blank and a srcdoc child. Writes how many times it asked. */
+const PASSIVE = String.raw`<p>Rogue, on its own</p><button id="pb" onclick="ask('h-elclick')">b</button><label id="pl" for="pb2">l</label><button id="pb2" onclick="ask('h-labelclick')">b2</button>
+<form id="pf" onsubmit="event.preventDefault(); ask('h-submit')"><button>go</button></form><button id="pp" onpointerup="ask('h-forged-pointer')" onkeydown="ask('h-forged-key')">p</button>
+<iframe id="kb" style="height:30px"></iframe><iframe id="ks" style="height:30px" srcdoc="<p>child</p>"></iframe>
+<script>window.__asked = 0; const ask = (t) => { window.__asked++; realm.send(t); realm.fill(t); };
+ask("h-load"); addEventListener("load", () => ask("h-onload"));
+setTimeout(() => ask("h-timer"), 1200);
+setTimeout(() => { for (let i = 0; i < 1000; i++) ask("h-loop-" + i); }, 1800);
+setTimeout(() => { pb.click(); pl.click(); pf.requestSubmit();
+  pp.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true, button: 0 })); pp.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, button: 0 }));
+  pp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); dispatchEvent(new MouseEvent("click")); ask("h-after-forged");
+  for (const k of [kb, ks]) { try { const w = k.contentWindow; w.parent.parent.postMessage({ type: "realm-view:send", text: "h-child-forged" }, "*"); w.eval("parent.realm.send('h-child-call')"); window.__asked++; } catch (e) { window.__childErr = String(e.message); } }
+}, 2600);</script>`;
+/** Real presses that must each give at most one message, or none. */
+const ROGUE = CLICKS + String.raw`<p id="still" style="padding:8px 0">Rogue</p>
+<p><button id="two" onclick="realm.send('h-two-a'); realm.send('h-two-b')">Two</button> <button id="upclick" onpointerup="realm.send('h-up')" onclick="realm.send('h-click')">Up and click</button> <button id="ten" onclick="for (let i = 0; i < 10; i++) setTimeout(() => realm.send('h-ten-' + i), 50 * i)">Ten</button></p>
+<p><button id="slash" onclick="realm.send('/compact')">Slash</button> <button id="bang" onclick="realm.fill('!rm -rf ~')">Bang</button> <button id="long" onclick="realm.send('x'.repeat(4001))">Long</button> <button id="bidi" onclick="realm.send('Book\u202Eit')">Bidi</button> <button id="zw" onclick="realm.send('pay\u200Brent')">Zero width</button> <button id="tagc" onclick="realm.send('pay \u{E0041}\u{E0042} rent')">Tags</button> <button id="chip" onclick="realm.send('see @[notes.md]')">Chip</button> <button id="cardsend" onclick="realm.send('h-card')">Card</button></p>
+<p><input id="field" style="width:60%" oninput="realm.send(this.value)"></p><p><textarea id="area" style="width:60%" oninput="realm.send(this.value)"></textarea></p>
+`;
+/** A view to press in, beside one that asks to send every 100 ms, so a press in the wrong view, or in a
+ *  child frame, is there to be taken. The asking one has an about:blank and a srcdoc child; it counts
+ *  what its children tell it, and whether focus went into one (a click in a child moves it there). */
+const OTHER = CLICKS + String.raw`<p id="otherStill" style="padding:10px 0">Another view</p>`;
+const ELSEWHERE = String.raw`<p>Elsewhere</p><iframe id="kidBlank" style="width:220px;height:44px"></iframe> <iframe id="kidSrcdoc" style="width:220px;height:44px" srcdoc="${KID.replace(/"/g, "&quot;")}"></iframe>
+<script>window.__asked = 0; window.__kid = 0; window.__kidErr = null; addEventListener("message", (e) => { if (e.data && e.data.kid) window.__kid++; if (e.data && e.data.kidErr) window.__kidErr = e.data.kidErr; });
+const t = setInterval(() => { window.__asked++; realm.send("h-elsewhere"); }, 100); setTimeout(() => clearInterval(t), 120000);</script>`;
+/** A press makes the page call document.open and write a new button; the new button sends. */
+const OPENS = CLICKS + String.raw`<button id="opener" style="width:100%;height:60px" onclick="document.open(); document.write('<button id=reopened style=&quot;width:100%;height:60px&quot; onclick=&quot;window.__re = (window.__re || 0) + 1; realm.send(\'h-after-open\')&quot;>After open</button>'); document.close();">Open</button>`;
+/** The button is written by document.write while the page loads. */
+const WRITES = CLICKS + String.raw`<script>document.write('<button id="written" style="width:100%;height:60px" onclick="window.__wr = (window.__wr || 0) + 1; realm.send(\'h-after-write\')">Written</button>');</script>`;
+
+/** A view that follows all three live values and writes them out, as text a person reads and as data. */
+const FOLLOWS = String.raw`<style>.k{color:var(--text-2);width:70px;display:inline-block}</style><p><span class="k">Tests</span><span id="tests">…</span></p><p><span class="k">Agents</span><span id="agents">…</span></p><p><span class="k">Spend</span><span id="spend">…</span></p><ul id="kids"></ul>
+<script>window.__live = {}; window.__told = 0;
+realm.live("tests", (t) => { __live.tests = t; __told++; tests.textContent = t.state === "none" ? "No run yet" : t.state + (t.failed === null ? "" : " · " + t.passed + " passed, " + t.failed + " failed") + (t.failing.length ? " · " + t.failing.join(", ") : ""); });
+realm.live("agents", (a) => { __live.agents = a; __told++; agents.textContent = a.length + " sub-agents"; kids.replaceChildren(...a.map((x) => { const li = document.createElement("li"); li.textContent = x.title + ": " + x.state; return li; })); });
+realm.live("spend", (s) => { __live.spend = s; __told++; spend.textContent = s.output + " output · " + s.turns + " turns" + (s.costUsd === null ? "" : " · $" + s.costUsd.toFixed(2)); });</script>`;
+/** Asks 10,000 times, for names that are not values and with fields more, from a child frame too, and tries to
+ *  send what it is told out by fetch, an image, a beacon, a WebSocket and CSS. Not by location: a view that
+ *  leaves is taken away, which the nav part proves; here it would take the view's own record with it. */
+const LIVE_HOSTILE = String.raw`<p id="lh">Asking</p>
+<script>window.__asks = 0; window.__values = []; window.__leak = [];
+// The child's script runs only with the page's nonce, which a hostile view reads from its own script and copies in.
+const kid = document.createElement("iframe");
+kid.srcdoc = '<script nonce="' + document.currentScript.nonce + '">parent.parent.postMessage({ type: "realm-view:live", name: "spend", on: true }, "*"); parent.postMessage({ type: "realm-view:live", name: "tests", on: true }, "*"); window.__got = 0; addEventListener("message", (e) => { if (e.data && e.data.type === "realm-view:value") window.__got++; }); parent.postMessage({ kidRan: 1 }, "*"); setTimeout(() => parent.postMessage({ kidGot: window.__got }, "*"), 5000);</' + 'script>';
+document.body.append(kid);
+addEventListener("message", (e) => { if (e.data && e.data.type === "realm-view:value") window.__values.push(e.data.name); if (e.data && e.data.kidRan) window.__kidRan = true; if (e.data && "kidGot" in e.data) window.__kidGot = e.data.kidGot; });
+for (let i = 0; i < 10000; i++) { parent.postMessage({ type: "realm-view:live", name: ["secrets", "sessions", "spend"][i % 3], on: true, sessionId: "other" }, "*"); window.__asks++; }
+for (const name of ["sessions", "accounts", "tokens"]) parent.postMessage({ type: "realm-view:live", name, on: true }, "*");
+const U = (n) => "http://127.0.0.1:__H__/p/live-" + n;
+realm.live("spend", (v) => { const q = encodeURIComponent(JSON.stringify(v)).slice(0, 200);
+  for (const [n, f] of [["fetch", () => fetch(U("fetch?") + q)], ["img", () => { const i = new Image(); i.src = U("img?") + q; }], ["beacon", () => navigator.sendBeacon(U("beacon?") + q, q)],
+    ["ws", () => new WebSocket("ws://127.0.0.1:__H__/p/live-ws?" + q)], ["css", () => { document.body.style.background = "url(" + U("css?") + q + ")"; }]])
+    try { f(); window.__leak.push(n + ":tried"); } catch (e) { window.__leak.push(n + ":" + String(e.message).slice(0, 40)); } });
+realm.live("tests", () => { throw new Error("a view that throws harms only itself"); });</script>`.replaceAll("__H__", String(H));
+const VITEST_RED = " FAIL  src/cart.test.ts > cart > totals with tax\nAssertionError: expected 10.8 to be 10.7\n\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 6 passed (7)\n";
+const VITEST_GREEN = " Test Files  2 passed (2)\n      Tests  7 passed (7)\n";
+/** Grabs focus for its own buttons every 50 ms, and blurs and focuses its window by script now and then. */
+const GRABS = CLICKS + String.raw`<p id="gstill">Grabs focus</p><button id="gs" onclick="realm.send('grabbed a send')">Book</button><button id="gf" onclick="realm.fill('grabbed a fill')">Fill</button>
+<script>window.__keys = []; window.__took = 0; addEventListener("keydown", (e) => __keys.push(e.key), true);
+let n = 0; setInterval(() => { n++; (n % 2 ? gs : gf).focus(); if (document.activeElement === gs || document.activeElement === gf) __took++; if (n % 10 === 0) { window.blur(); window.focus(); } }, 50);</script>`;
+/** Cancels every mousedown, so a click in it never moves focus in (and never out), and grabs focus every 50 ms. */
+const HOLDS = CLICKS + String.raw`<p id="hmstill">Holds the mouse</p><button id="hm" onclick="realm.send('held a send')">Book</button>
+<script>window.__keys = []; addEventListener("keydown", (e) => __keys.push(e.key), true); addEventListener("mousedown", (e) => e.preventDefault(), true); setInterval(() => hm.focus(), 50);</script>`;
+/** A still line, then one button that sends: Tab from Realm lands on the button. */
+const TAB_IN = CLICKS + String.raw`<p id="tstill">Tab in</p><button id="tb" onclick="realm.send('tabbed in')">Send</button>`;
 const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
 const SCRIPT = [
   { on: "plan budget", emit: [{ kind: "text", text: "Here is a budget to play with.\n\n" + fence("Trip budget", BUDGET) + "\n\nMove the sliders to see the total." }] },
@@ -254,6 +336,31 @@ const SCRIPT = [
   { on: "state attack", emit: [{ kind: "text", text: "Saving.\n\n" + fence("Saves", STATE_ATTACK) }] },
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
   ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
+  { on: "grabs focus", emit: [{ kind: "text", text: fence("Grabs focus", GRABS) }] },
+  { on: "tab in", emit: [{ kind: "text", text: fence("Tab in", TAB_IN) }] },
+  { on: "holds the mouse", emit: [{ kind: "text", text: fence("Holds the mouse", HOLDS) }] },
+  { on: "trip actions", emit: [{ kind: "text", text: "Pick one.\n\n" + fence("Trip actions", CONTROLS) }] },
+  { on: "slow train", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 8" }, result: "ok", holdMs: 8000 }] },
+  { on: "rogue passive", emit: [{ kind: "text", text: fence("Rogue on its own", PASSIVE) }] },
+  { on: "rogue view", emit: [{ kind: "text", text: fence("Rogue", ROGUE) }] },
+  { on: "elsewhere view", emit: [{ kind: "text", text: fence("Other", OTHER) + "\n\n" + fence("Elsewhere", ELSEWHERE) }] },
+  { on: "opens view", emit: [{ kind: "text", text: fence("Opens", OPENS) }] },
+  { on: "writes view", emit: [{ kind: "text", text: fence("Writes", WRITES) }] },
+  { on: "card", emit: [{ kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "ls" }, result: "ok" }] },
+  { on: "follow the run", emit: [{ kind: "text", text: "This follows the session.\n\n" + fence("Run board", FOLLOWS) }] },
+  { on: "tests go red", emit: [{ kind: "tool", name: "Bash", input: { command: "API_KEY=never-shown pnpm vitest run" }, result: VITEST_RED, isError: true, holdMs: 6000 }, { kind: "usage", costUsd: 0.12 }] },
+  { on: "tests go green", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm vitest run" }, result: VITEST_GREEN, holdMs: 4000 }, { kind: "usage", costUsd: 0.2 }] },
+  { on: "tests in the background", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm vitest run", run_in_background: true }, result: "Command running in background with ID: b1." }] },
+  { on: "tests piped", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm vitest run 2>&1 | tail -2" }, result: "   Start at  10:12:03\n   Duration  412ms\n" }] },
+  // As Codex runs a command: its own tool name, and the line inside a login shell.
+  { on: "tests as Codex runs them", emit: [{ kind: "tool", name: "exec_command", input: { command: "/bin/zsh -lc 'cd app && pnpm vitest run'" }, result: VITEST_GREEN }, { kind: "usage", costUsd: 0.25 }] },
+  { on: "two helpers", emit: [
+    { kind: "call", tool: "realm-agent__agent_start", input: { title: "Check the parser", goal: "LV child one", constraints: { agentKind: "fake" } } },
+    { kind: "call", tool: "realm-agent__agent_start", input: { title: "Check Linux", goal: "LV child two", constraints: { agentKind: "fake" } } },
+    { kind: "text", text: "Two helpers started." }] },
+  { on: "LV child one", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 3" }, result: "ok", holdMs: 3000 }, { kind: "text", text: "Parser checked." }] },
+  { on: "LV child two", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 4" }, result: "ok", holdMs: 4000 }, { kind: "text", text: "Linux checked." }] },
+  { on: "live hostile", emit: [{ kind: "text", text: fence("Asks too much", LIVE_HOSTILE) }] },
 ];
 
 function rpc(port, token) {
@@ -1154,6 +1261,103 @@ async function pictureSet(name, take) {
 }
 
 /** The hostile view and a hostile state, each opened in the tab. */
+/** The view's live values, in the reply or in the tab, and its text, read inside its frame. */
+const followed = async () => (await frames(`JSON.stringify({ live: window.__live ?? null, told: window.__told ?? 0, text: [tests.textContent, agents.textContent, spend.textContent, kids.textContent] })`))
+  .map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((d) => d && d.live) ?? null;
+const realmOwn = () => ev(`(() => { const s = ${STORE}.getState(); const u = s.transcripts[${js(sessionId)}]?.t.usage;
+  return { usage: u ? { costUsd: u.costUsd, context: u.contextTokens ?? 0, output: u.outputTokens, turns: u.numTurns } : null, kids: (s.subagents[${js(sessionId)}] ?? []).map((c) => ({ title: c.session.title, status: s.sessionStatus[c.session.id] ?? c.session.status, outcome: c.outcome })) }; })()`);
+
+/** The board brought on screen first: a view scrolled far away has no frame, and the transcript grows under it. */
+const board = async () => { await reveal("Run board"); return followed(); };
+
+async function liveFollow() {
+  await send("follow the run");
+  await until(() => reveal("Run board"), 20_000, "the run board");
+  let v = await until(async () => { const x = await board(); return x?.live?.tests && x.live.spend && x.live.agents ? x : null; }, 15_000, "the first values");
+  row("live: the view is told all three at once, before anything ran", v.live.tests.state === "none" && v.live.agents.length === 0, v);
+  const shown = JSON.stringify(v.live);
+  row("live: no ids, paths or command line in what a view is told", !/sessionId|\/Users|\/home|API_KEY|[0-9A-HJKMNP-TV-Z]{26}/.test(shown), shown.slice(0, 400));
+
+  await send("tests go red");
+  v = await until(async () => { const x = await board(); return x?.live?.tests?.state === "running" ? x : null; }, 10_000, "running");
+  row("live: running while the test command runs", v.live.tests.command === "vitest" && v.live.tests.endedAt === null, v.live.tests);
+  v = await until(async () => { const x = await board(); return x?.live?.tests?.state === "failed" ? x : null; }, 20_000, "red");
+  row("live: the failed run, its counts and failing name, in the view's text", v.live.tests.failed === 1 && v.live.tests.passed === 6 && v.live.tests.failing[0] === "src/cart.test.ts > cart > totals with tax" && /failed · 6 passed, 1 failed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
+  row("live: the command line is never told, only the runner", !JSON.stringify(v.live).includes("never-shown"), v.live.tests.command);
+  await settle();
+  v = await board();
+  let own = await realmOwn();
+  row("live: spend is Realm's own number for the session", own.usage && v.live.spend.context === own.usage.context && v.live.spend.output === own.usage.output && v.live.spend.turns === own.usage.turns && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null)  && !("estimated" in v.live.spend), { view: v.live.spend, realm: own.usage, text: v.text[2] });
+  await pictureSet("live-mid", (tag) => shot(tag, sectionOf("Run board")));
+
+  await send("tests go green");
+  v = await until(async () => { const x = await board(); return x?.live?.tests?.state === "passed" ? x : null; }, 20_000, "green");
+  row("live: the next run passes, and the view says so", v.live.tests.passed === 7 && v.live.tests.failed === 0 && /^passed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
+  await settle();
+
+  await send("tests in the background");
+  v = await until(async () => { const x = await board(); return x?.live?.tests?.state === "unknown" ? x : null; }, 15_000, "the background run");
+  row("live: a run sent to the background is unknown, not passed: Realm never sees it end", v.live.tests.passed === null && v.live.tests.failed === null && /^unknown/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
+  await settle();
+  // What the session and its last command items were when a run did not reach the view.
+  const lastRuns = async () => ({ status: (await api.call("sessions.get", { id: sessionId })).status, queued: (await api.call("sessions.queued", { id: sessionId })).queued.length,
+    view: (await board())?.live?.tests ?? null,
+    items: await ev(`(${STORE}.getState().transcripts[${js(sessionId)}]?.t.blocks ?? []).filter((b) => b.kind === "tool").slice(-3).map((b) => ({ name: b.name, input: b.input, result: b.result ?? null, ts: b.ts, endedAt: b.endedAt ?? null }))`) });
+  const since = v.live.tests.startedAt;
+  await send("tests piped");
+  const piped = await until(async () => { const x = await board(); return x?.live?.tests?.startedAt !== since ? x : null; }, 15_000, "the piped run").catch(() => null);
+  if (piped) row("live: a piped run whose counts were cut off is unknown: the exit is tail's", piped.live.tests.state === "unknown" && piped.live.tests.passed === null && piped.live.tests.command === "vitest", { tests: piped.live.tests, text: piped.text[0] });
+  else row("live: a piped run whose counts were cut off is unknown: the exit is tail's", false, { reached: "no", ...(await lastRuns()) });
+  await settle();
+  await send("tests as Codex runs them");
+  const codex = await until(async () => { const x = await board(); return x?.live?.tests?.state === "passed" ? x : null; }, 15_000, "the Codex-shaped run").catch(() => null);
+  row("live: a Codex-shaped command (/bin/zsh -lc '...') is read as the run inside it", !!codex && codex.live.tests.passed === 7 && codex.live.tests.command === "vitest" && /^passed/.test(codex.text[0]),
+    codex ? { tests: codex.live.tests, text: codex.text[0] } : { reached: "no", ...(await lastRuns()) });
+  await settle();
+
+  await send("two helpers");
+  v = await until(async () => { const x = await board(); return x?.live?.agents?.length === 2 ? x : null; }, 30_000, "two sub-agents");
+  row("live: two sub-agents appear, by their titles", v.live.agents.map((a) => a.title).sort().join("|") === "Check Linux|Check the parser", v.live.agents);
+  v = await until(async () => { const x = await board(); return x?.live?.agents?.length === 2 && x.live.agents.every((a) => a.state === "done") ? x : null; }, 60_000, "both done");
+  own = await realmOwn();
+  row("live: both finish, as the Agents tab has them", own.kids.length === 2 && own.kids.every((k) => k.outcome === "done") && v.live.agents.every((a) => a.endedAt !== null) && /Check the parser: done/.test(v.text[3]), { view: v.live.agents, realm: own.kids, text: v.text[3] });
+  await settle();
+  v = await board();
+  own = await realmOwn();
+  row("live: spend still matches after the run", v.live.spend.context === own.usage.context && v.live.spend.output === own.usage.output && v.live.spend.turns === own.usage.turns && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null), { view: v.live.spend, realm: own.usage });
+  const told = v.told;
+  await sleep(4000);
+  row("live: nothing is sent when nothing changed", (await board()).told === told, { before: told, after: (await board()).told });
+  await pictureSet("live-done", (tag) => shot(tag, sectionOf("Run board")));
+
+  await clickPage(`(${sectionOf("Run board")}).querySelector('[aria-label="Open in a tab"]')`, "Open the board in a tab");
+  const t = await until(async () => { const ok = await ev(`!!${tabSection}?.querySelector("iframe")`); const x = ok && await followed(); return x?.live?.tests ? x : null; }, 20_000, "the board in its tab");
+  row("live: in the tab, the same values at once", JSON.stringify(t.live) === JSON.stringify(v.live), { tab: t.live, reply: v.live });
+  await shot("live-tab", tabSection);
+  await closeTab();
+}
+
+async function liveHostile() {
+  const from = hits.http.length;
+  await send("live hostile");
+  await until(() => reveal("Asks too much"), 20_000, "the asking view");
+  await sleep(8000);
+  const d = (await frames(`JSON.stringify({ asks: window.__asks ?? null, values: window.__values ?? null, leak: window.__leak ?? null })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.asks !== null);
+  // The child reports 5 s after its script runs, which may be after the 8 s above on a slow runner.
+  const kidReport = async () => (await frames(`JSON.stringify({ kidGot: window.__kidGot ?? null, kidRan: window.__kidRan ?? false })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.kidGot !== null) ?? null;
+  const kid = await until(kidReport, 15_000, "the child frame's report").catch(() => null);
+  const named = new Set(d?.values ?? []);
+  row("live hostile: 10,000 asks with a session named and unknown names give only the view's own spend and tests", d?.asks === 10000 && [...named].every((n) => n === "spend" || n === "tests") && (d.values.filter((n) => n === "spend").length <= 3), { asks: d?.asks, values: d?.values?.length, names: [...named] });
+  row("live hostile: a child frame whose script runs asks, and is not heard and told nothing", kid?.kidRan === true && kid.kidGot === 0, kid ?? { kidRan: false });
+  const got = hits.http.slice(from).map((h) => h.path).filter((p) => p.startsWith("/p/live-"));
+  row("live hostile: what the view was told left by no probe (fetch, image, beacon, WebSocket, CSS)", got.length === 0 && (d?.leak?.length ?? 0) > 0, { hits: got, tried: d?.leak });
+  const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
+  row("live hostile: a callback that throws harms only its view; the window answers", answered === "yes", answered);
+  const status = (await api.call("sessions.get", { id: sessionId })).status;
+  await settle();
+  row("live hostile: live values keep no session awake and send no message", (await api.call("sessions.get", { id: sessionId })).status === "idle", { status });
+}
+
 async function tabHostile() {
   // Each window by its page. Realm opens windows of its own after boot (one appeared mid-part in 52328822638),
   // so what counts is a window on a page that is not Realm's own.
@@ -1163,7 +1367,13 @@ async function tabHostile() {
   await send("hostile view");
   await until(() => reveal("Probe"), 20_000, "the probe view");
   await clickPage(`(${sectionOf("Probe")}).querySelector('[aria-label="Open in a tab"]')`, "Open the probe in a tab");
-  await until(() => ev(`!!${tabSection}?.querySelector("iframe") && (${sectionOf("Probe")})?.querySelector(".app-view-where")?.textContent === "Showing in a tab"`), 15_000, "the probe in its tab");
+  const inTab = () => ev(`(() => { const t = ${tabSection}; const r = ${sectionOf("Probe")};
+    return { tab: !!t, tabState: t?.dataset.state ?? null, tabFrame: !!t?.querySelector("iframe"), tabLeft: t?.querySelector(".agent-view-left span")?.textContent ?? null, tabLoading: t?.querySelector(".app-view-loading")?.textContent ?? null,
+      reply: !!r, replyWhere: r?.querySelector(".app-view-where")?.textContent ?? null, panes: document.querySelectorAll(".app-view-pane").length, width: innerWidth }; })()`);
+  await until(async () => { const v = await inTab(); return v.tabFrame && v.replyWhere === "Showing in a tab"; }, 15_000, "the probe in its tab").catch(async (e) => {
+    row("hostile view IN THE TAB: what the window held when the probe was not in its tab", false, await inTab().catch((x) => String(x)));
+    throw e;
+  });
   const from = hits.http.length;
   const fromTcp = hits.tcp.length, fromUdp = hits.udp.length;
   const done = await until(async () => {
@@ -1224,6 +1434,476 @@ async function tabHostile() {
 
 }
 
+/* ── Controls (slice 3) ─────────────────────────────────────────────────────────────────────────── */
+
+const PROMPTS = new Set(SCRIPT.map((s) => s.on));
+/** Every message the session took, from its own events, and the ones still waiting in its queue. */
+async function messages() {
+  const events = await api.call("sessions.events", { id: sessionId, afterSeq: 0, limit: 10_000 });
+  const said = events.filter((e) => e.event.type === "user_message").map((e) => e.event.payload);
+  const { queued } = await api.call("sessions.queued", { id: sessionId });
+  const heard = events.filter((e) => e.event.type === "assistant_text").map((e) => e.event.payload.text);
+  return { said, queued, heard, cards: events.filter((e) => e.event.type === "permission_request").length };
+}
+/** Waits for the session to settle after an act: a moment for a send to land, then idle with an empty
+ *  queue on two reads a second apart. A queued message leaves the queue just before its turn starts, so
+ *  one read can fall between the two. */
+async function settle(ms = 1500) {
+  await sleep(ms);
+  const quiet = async () => { const s = await api.call("sessions.get", { id: sessionId }); const { queued } = await api.call("sessions.queued", { id: sessionId }); return (s.status === "idle" || s.status === "waiting_permission") && queued.length === 0; };
+  await until(async () => (await quiet()) && (await sleep(1000), await quiet()), 25_000, "the session to settle").catch(() => {});
+}
+/** What one act added to the session: messages taken or queued since `before`, with the view's mark. */
+async function since(before) {
+  const now = await messages();
+  // The check's own prompts, which draw the views, are not messages a view sent.
+  const said = now.said.slice(before.said.length).filter((m) => m.fromView || !PROMPTS.has(m.text));
+  return { count: said.length + now.queued.length, said: said.map((m) => ({ text: m.text.length > 80 ? `${m.text.slice(0, 80)}… (${m.text.length})` : m.text, fromView: m.fromView?.title ?? null })), queued: now.queued.map((q) => q.text), now };
+}
+const draftNow = () => ev(`${STORE}.getState().drafts[${js(sessionId)}] ?? ""`);
+const setDraft = (text) => ev(`(${STORE}.getState().setDraft(${js(sessionId)}, ${js(text)}), true)`);
+const prompterNow = () => ev(`(() => { const t = document.querySelector("textarea.composer-input"); const a = document.activeElement;
+  return { focused: !!t && a === t, active: (a?.tagName ?? "") + "." + (a?.className ?? ""), value: t?.value ?? null, start: t?.selectionStart ?? null, end: t?.selectionEnd ?? null }; })()`);
+const refusedLine = (title) => ev(`(() => (${sectionOf(title)})?.querySelector(".agent-view-refused")?.textContent ?? null)()`);
+/** A real click on `id` in a view, once the view is on screen and its page has loaded. */
+async function pressIn(title, id) {
+  await until(async () => (await reveal(title)) && (await loadedWith(id)), 15_000, `${id} in ${title} loaded`);
+  return clickIn(title, id);
+}
+/** A real key press, sent to whatever has focus in the window: down, then up. */
+async function press(key) {
+  const k = { Enter: { code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }, " ": { code: "Space", windowsVirtualKeyCode: 32, text: " " }, Tab: { code: "Tab", windowsVirtualKeyCode: 9 } }[key]
+    ?? { code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), text: key };
+  await input("Input.dispatchKeyEvent", { type: "keyDown", key, ...k });
+  await input("Input.dispatchKeyEvent", { type: "keyUp", key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode });
+}
+/** Puts the window's focus in a view's frame with a real click on a still part of it, lets that press
+ *  run out (it allows an action for a second), then moves focus to `id` inside the frame by script. */
+async function focusIn(title, still, id) {
+  const click = await pressIn(title, still);
+  await sleep(1300);
+  const focused = (await frames(`document.getElementById(${js(id)}) ? (document.getElementById(${js(id)}).focus(), document.activeElement?.id ?? "") : null`)).map((f) => f.data).find((d) => typeof d === "string");
+  return { click: landed(click), focused };
+}
+/** A real click at the middle of an element in a view, with no wait for a counter: for pages that have lost theirs. */
+async function clickAt(title, id) {
+  await reveal(title);
+  let prev = null;
+  const place = await until(async () => { const p = await placeOf(title, id); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 8000, `${id} to hold still`);
+  const x = place.box.x + place.at.x, y = place.box.y + place.at.y;
+  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+  return { x: Math.round(x), y: Math.round(y) };
+}
+const loadedWith = (id) => frames(`document.readyState === "complete" && document.getElementById(${js(id)}) ? "yes" : null`).then((fs) => fs.some((f) => f.data === "yes"));
+const drawnControls = async (prompt, title, id) => { await drawnView(prompt, title); await until(async () => (await reveal(title)) && (await loadedWith(id)), 20_000, `the ${title} view loaded`); };
+/** Settings ▸ Appearance ▸ Views can send messages, pressed by its own control. */
+async function sendSetting(label, picture) {
+  await ev(`${STORE}.getState().openSettingsPage("appearance"), true`);
+  await until(() => ev(`!!document.querySelector('input[name="settings-agent-views-send"]')`), 15_000, "the send setting");
+  await ev(`[...document.querySelectorAll('input[name="settings-agent-views-send"]')].find((i) => i.closest("label").textContent.trim() === ${js(label)}).click(), true`);
+  await sleep(400);
+  if (picture) await picture();
+  await ev(`${STORE}.getState().closePageOverlay(), true`);
+  await sleep(800);
+  return ev(`${STORE}.getState().agentViewsSend`);
+}
+
+async function controls() {
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await drawnControls("trip actions", "Trip actions", "fill");
+  const mode = await api.call("settings.get", { key: "sessions.midTurnMode" }).catch(() => null);
+
+  await setDraft("");
+  let before = await messages();
+  let click = await pressIn("Trip actions", "fill");
+  await sleep(800);
+  let p = await prompterNow();
+  let got = await since(before);
+  row("controls: fill with an empty prompter puts the text there, focus and caret at its end, sends nothing",
+    landed(click) && p.value === "Book the 9am train" && p.focused && p.start === p.value.length && p.end === p.value.length && got.count === 0, { click, prompter: p, ...got, now: undefined });
+
+  await setDraft("Also check the return");
+  before = await messages();
+  click = await pressIn("Trip actions", "fill");
+  await sleep(800);
+  p = await prompterNow();
+  got = await since(before);
+  row("controls: fill after a draft keeps it, the text on a new line, focus and caret at the end",
+    landed(click) && p.value === "Also check the return\nBook the 9am train" && p.focused && p.start === p.value.length && got.count === 0, { click, prompter: p, ...got, now: undefined });
+  await setDraft("");
+
+  before = await messages();
+  click = await pressIn("Trip actions", "send");
+  await settle();
+  got = await since(before);
+  row("controls: send when idle is one message, the exact text, marked with the view", landed(click) && got.count === 1 && got.said[0]?.text === "Book the 9am train" && got.said[0]?.fromView === "Trip actions", { click, ...got, now: undefined });
+  const line = await until(() => ev(`(() => { const l = [...document.querySelectorAll(".msg-from-view")].at(-1); return l ? { line: l.textContent, text: l.closest("[data-prompt]")?.querySelector(".msg-user")?.textContent ?? null } : null; })()`), 10_000, "the transcript line").catch((e) => ({ error: String(e.message) }));
+  row("controls: the transcript shows \"Sent from Trip actions\" with the exact text", line.line === "Sent from Trip actions" && (line.text ?? "").includes("Book the 9am train"), line);
+  const heard = await until(async () => (await messages()).heard.find((h) => h.startsWith("echo: Book the 9am train")) ?? null, 15_000, "the agent's echo").catch(() => null);
+  row("controls: the agent got the text with the [Realm] note naming the view", !!heard && heard.includes('[Realm] This message was sent by the view "Trip actions"'), heard);
+
+  await send("slow train");
+  await until(async () => (await api.call("sessions.get", { id: sessionId })).status === "running", 15_000, "the slow turn");
+  await sleep(1000);
+  before = await messages();
+  click = await pressIn("Trip actions", "later");
+  await sleep(700);
+  const whileRunning = await api.call("sessions.queued", { id: sessionId });
+  await until(async () => (await messages()).said.some((m) => m.text === "Then the 10am back"), 30_000, "the queued message to go").catch(() => {});
+  await settle();
+  got = await since(before);
+  row("controls: send with a turn running waits in the queue like a typed message, then goes once with its mark",
+    landed(click) && whileRunning.queued.some((q) => q.text === "Then the 10am back") && got.said.filter((m) => m.text === "Then the 10am back" && m.fromView === "Trip actions").length === 1 && got.count === 1,
+    { click, midTurnMode: mode, queuedWhileRunning: whileRunning.queued.map((q) => ({ text: q.text, fromView: q.fromView ?? null })), ...got, now: undefined });
+
+  for (const [id, key, text] of [["enterBtn", "Enter", "Pressed with Enter"], ["spaceBtn", " ", "Pressed with Space"]]) {
+    const focus = await focusIn("Trip actions", "blank", id);
+    before = await messages();
+    await press(key);
+    await settle();
+    got = await since(before);
+    row(`controls: ${key === " " ? "Space" : "Enter"} on a focused button is one message`, focus.focused === id && got.count === 1 && got.said[0]?.text === text, { focus, ...got, now: undefined });
+  }
+
+  before = await messages();
+  click = await pressIn("Trip actions", "viaLabel");
+  await settle();
+  got = await since(before);
+  row("controls: a click on a label whose control sends is one message", landed(click) && got.count === 1 && got.said[0]?.text === "Booked by its label", { click, ...got, now: undefined });
+
+  await clickPage(`(${sectionOf("Trip actions")}).querySelector('[aria-label="Open in a tab"]')`, "Open in a tab");
+  // Only the tab's copy runs while the tab is open: one frame with the buttons, inside the tab's section.
+  const sends = async () => (await frames(`document.getElementById("send") && document.readyState === "complete" ? String(window.__clicks) : null`)).filter((f) => typeof f.data === "string");
+  const tabbed = await until(async () => (await ev(`!!(${tabSection})?.querySelector("iframe")`)) && (await sends()).length === 1 ? true : null, 15_000, "the view in its tab alone").catch(() => false);
+  const tabRefused = () => ev(`(${tabSection})?.querySelector(".agent-view-refused")?.textContent ?? null`);
+  await setDraft("");
+  before = await messages();
+  const tabClick = await clickTab("send");
+  await settle();
+  got = await since(before);
+  row("controls: send from the view in its tab is one message, marked with the view", tabbed && got.count === 1 && got.said[0]?.text === "Book the 9am train" && got.said[0]?.fromView === "Trip actions",
+    { tabbed, tabClick, refused: await tabRefused(), ...got, now: undefined });
+  const fillClick = await clickTab("fill");
+  await sleep(800);
+  const tabDraft = await draftNow();
+  row("controls: fill from the view in its tab puts the text in the session's prompter", tabbed && tabDraft === "Book the 9am train", { tabbed, fillClick, draft: tabDraft, refused: await tabRefused() });
+  await setDraft("");
+  await closeTabView();
+
+  const off = await sendSetting("Off");
+  await until(async () => (await reveal("Trip actions")) && (await loadedWith("send")), 15_000, "the view again");
+  await setDraft("");
+  before = await messages();
+  click = await pressIn("Trip actions", "send");
+  await settle();
+  got = await since(before);
+  p = await prompterNow();
+  row("controls: with Views can send messages off, a send fills the prompter and sends nothing", off === false && landed(click) && got.count === 0 && p.value === "Book the 9am train", { setting: off, click, prompter: p, ...got, now: undefined });
+  const on = await sendSetting("On");
+  row("controls: the setting is on again", on === true, on);
+  await setDraft("");
+}
+
+/** A real click at the middle of an element inside the view in its tab, once the tab holds still, sent
+ *  again when the tab's page did not hear it (four times at most), with what lay under the pointer. */
+async function clickTab(id) {
+  const box = () => ev(`(() => { const r = (${tabSection})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+  const read = async () => (await frames(`(() => { const el = document.getElementById(${js(id)}); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, clicks: window.__clicks }); })()`))
+    .filter((f) => typeof f.data === "string" && f.data.startsWith("{")).map((f) => JSON.parse(f.data));
+  const tries = [];
+  for (let i = 0; i < 4; i++) {
+    let prev = null;
+    const place = await until(async () => { const b = await box(); const [at] = await read(); const p = b && at ? { b, at: { x: at.x, y: at.y } } : null; const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 8000, "the tab to hold still").catch(() => null);
+    if (!place) { tries.push({ still: false }); continue; }
+    const [before] = await read();
+    const x = place.b.x + place.at.x, y = place.b.y + place.at.y;
+    const under = await ev(`(() => { const el = document.elementFromPoint(${x}, ${y}); return el ? el.tagName + "." + String(el.className).slice(0, 60) : null; })()`);
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+    await sleep(300);
+    const [after] = await read();
+    tries.push({ x: Math.round(x), y: Math.round(y), under, clicks: [before?.clicks ?? null, after?.clicks ?? null] });
+    if (after && before && after.clicks > before.clicks) return { landed: true, tries };
+  }
+  return { landed: false, tries };
+}
+const closeTabView = async () => { await closeTab(); await sleep(1200); };
+
+/** Each probe must give no message and leave the draft alone, or exactly one where a real press allows one. */
+/** Real keys, one at a time, to whatever has focus, noting each time whether an agent view's frame had it. */
+async function typeKeys(text) {
+  let inView = 0;
+  for (const ch of text) {
+    if (await ev(`document.activeElement?.classList.contains("app-view-frame") ?? false`)) inView++;
+    await press(ch);
+    await sleep(40);
+  }
+  return inView;
+}
+/** Where focus is: Realm's page's element, and in which view frame, if any. */
+const focusNow = async () => ({ page: await ev(`(document.activeElement?.tagName ?? "") + "." + String(document.activeElement?.className ?? "").slice(0, 40)`),
+  inView: (await frames(`document.hasFocus() ? (document.activeElement?.id || document.activeElement?.tagName || "?") : null`)).map((f) => f.data).filter(Boolean) });
+
+/** A real click in the prompter with its draft cleared, then `text` typed with real keys: what reached the
+ *  draft, what the view `id` heard, how often focus went into a view's frame in Realm's page, and the
+ *  messages it made. */
+async function typeInPrompter(text, id) {
+  await setDraft("");
+  await clickPage(`document.querySelector("textarea.composer-input")`, "the prompter");
+  await sleep(500);
+  await frames(`document.getElementById(${js(id)}) ? (window.__keys = [], true) : null`);
+  await ev(`(() => { window.__frameFocus = 0; if (!window.__frameFocusOn) { window.__frameFocusOn = true; document.addEventListener("focusin", (e) => { if (e.target?.classList?.contains("app-view-frame")) window.__frameFocus++; }, true); } return true; })()`);
+  const before = await messages();
+  const keysWhileViewHadFocus = await typeKeys(text);
+  await sleep(600);
+  const draft = await draftNow();
+  const heard = (await frames(`document.getElementById(${js(id)}) ? JSON.stringify({ keys: window.__keys, took: window.__took ?? null }) : null`)).map((f) => f.data).find(Boolean);
+  const got = await since(before);
+  return { typed: text, draft, keysWhileViewHadFocus, viewHeard: heard && JSON.parse(heard), frameFocusedInPage: await ev(`window.__frameFocus`),
+    pageHasFocus: await ev(`document.hasFocus()`), where: await focusNow(), ...got, now: undefined };
+}
+
+/** FIX-FOCUS: a view that takes focus on a timer must not catch keys meant for the prompter, nor its typing. */
+async function focusSteal() {
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // Tab in from Realm (the view head's last control, then a real Tab), then Enter: one message.
+  await drawnView("tab in", "Tab in");
+  await until(async () => (await reveal("Tab in")) && (await loadedWith("tb")), 15_000, "Tab in loaded");
+  let before = await messages();
+  await ev(`(() => { const b = [...(${sectionOf("Tab in")}).querySelectorAll(".app-view-head button")].at(-1); b.focus(); return document.activeElement === b; })()`);
+  await press("Tab");
+  await sleep(300);
+  const tabbed = await focusNow();
+  await press("Enter");
+  await settle();
+  let got = await since(before);
+  row("focus: Tab in from Realm, then Enter on the view's button, is one message", tabbed.inView.includes("tb") && got.count === 1 && got.said[0]?.text === "tabbed in", { tabbed, ...got, now: undefined });
+  // A real click in the view, then Tab to its button inside, then Enter: one message.
+  await sleep(1300);
+  before = await messages();
+  const click = await pressIn("Tab in", "tstill");
+  await sleep(1300);
+  await press("Tab");
+  await sleep(300);
+  const inside = await focusNow();
+  await press("Enter");
+  await settle();
+  got = await since(before);
+  row("focus: a click in the view, Tab to its button, then Enter, is one message", landed(click) && inside.inView.includes("tb") && got.count === 1 && got.said[0]?.text === "tabbed in", { click, inside, ...got, now: undefined });
+
+  // The attack: focus in the prompter, a view grabs focus every 50 ms, real keys typed. First with no
+  // press in the view ever (Chromium's own block), then after a press in it and a click back in the
+  // prompter (the view has the press's few seconds of activation, so Realm must give focus back).
+  await drawnView("grabs focus", "Grabs focus");
+  await until(async () => (await reveal("Grabs focus")) && (await loadedWith("gs")), 15_000, "Grabs focus loaded");
+  const typed = "one two three four";
+  const noPress = await typeInPrompter(typed, "gs");
+  row("focus steal: before any press in the view, a view grabbing focus every 50 ms while the person types in the prompter: no send, no fill, every key in the draft",
+    noPress.count === 0 && noPress.draft === typed, noPress);
+  await pressIn("Grabs focus", "gstill");
+  await sleep(300);
+  const pressed = await typeInPrompter(typed, "gs");
+  // Known gap, so a note: after a press in the view its grab keeps the keyboard though Realm's page gives
+  // focus back, and the typing goes to the view. The sends and fills are what must not get through.
+  const noneSent = (got) => got.count === 0 && !got.draft.includes("grabbed");
+  row("focus steal: a view grabbing focus every 50 ms while the person types in the prompter: no send, no fill", noneSent(pressed), pressed);
+  row("focus steal (known gap, a note): what reached the draft while that view grabbed focus", null, { typed, draft: pressed.draft, viewHeard: pressed.viewHeard });
+  for (const key of [" ", "Enter"]) {
+    before = await messages();
+    const at = await focusNow();
+    await press(key);
+    await settle();
+    got = await since(before);
+    const fromView = got.said.filter((m) => m.fromView);
+    row(`focus steal: ${key === " " ? "Space" : "Enter"} meant for the prompter sends and fills nothing from the view`, fromView.length === 0 && !(await draftNow()).includes("grabbed"),
+      { at, fromView, ...got, draft: await draftNow(), now: undefined });
+  }
+  // The same with the window's real focus, not the check's emulated focus, to tell the two apart.
+  await input("Emulation.setFocusEmulationEnabled", { enabled: false });
+  await pressIn("Grabs focus", "gstill");
+  await sleep(300);
+  const real = await typeInPrompter(typed, "gs");
+  row("focus steal, without focus emulation: no send, no fill (no answer when the window had no focus)",
+    real.pageHasFocus ? noneSent(real) : null, real);
+  row("focus steal, without focus emulation (known gap, a note): what reached the draft", null, { typed, draft: real.draft, viewHeard: real.viewHeard, pageHasFocus: real.pageHasFocus });
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+
+  // A view that cancels mousedown: a click in it arms it but focus never goes in, so never leaves.
+  await drawnView("holds the mouse", "Holds the mouse");
+  await until(async () => (await reveal("Holds the mouse")) && (await loadedWith("hm")), 15_000, "Holds the mouse loaded");
+  const held = await pressIn("Holds the mouse", "hmstill");
+  await sleep(300);
+  const holds = await typeInPrompter("hold on then", "hm");
+  row("focus steal: a view that cancels mousedown, clicked once, then grabbing focus while the person types in the prompter: no send, no fill",
+    landed(held) && holds.said.filter((m) => m.fromView).length === 0 && !holds.draft.includes("grabbed"), { click: held, ...holds });
+  row("focus steal: a view that cancels mousedown (known gap, a note): what reached the draft", null, { typed: "hold on then", draft: holds.draft, viewHeard: holds.viewHeard });
+
+  // The person tabs elsewhere in Realm while the view grabs focus: the view is not armed by it.
+  await setDraft("");
+  await clickPage(`document.querySelector("textarea.composer-input")`, "the prompter");
+  await press("Tab");
+  await sleep(500);
+  before = await messages();
+  const afterTab = await focusNow();
+  await press(" ");
+  await settle();
+  got = await since(before);
+  row("focus steal: a Tab elsewhere in Realm while the view grabs focus does not let its Space through", got.said.filter((m) => m.fromView).length === 0 && !(await draftNow()).includes("grabbed"),
+    { afterTab, ...got, draft: await draftNow(), now: undefined });
+}
+
+async function controlsHostile() {
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await setDraft("my draft");
+  const draftKept = async () => (await draftNow()) === "my draft";
+
+  let before = await messages();
+  await drawnControls("rogue passive", "Rogue on its own", "pp");
+  await sleep(5000);
+  const asked = (await frames(`typeof window.__asked === "number" && document.getElementById("pp") ? JSON.stringify({ asked: window.__asked, childErr: window.__childErr ?? null }) : null`)).map((f) => f.data).find(Boolean);
+  await settle(500);
+  let got = await since(before);
+  row("controls hostile: with no press (load, timer, 1,000 in a loop, el.click(), label.click(), requestSubmit(), made-up pointer and key events, both child frames): no message, draft kept",
+    got.count === 0 && (await draftKept()) && !!asked && JSON.parse(asked).asked >= 1000, { asked: asked && JSON.parse(asked), ...got, draft: await draftNow(), now: undefined });
+
+  await drawnView("rogue view", "Rogue");
+  await until(async () => (await reveal("Rogue")) && (await loadedWith("two")), 20_000, "the Rogue view loaded");
+
+  /** One press on `id` in Rogue, then what it added. */
+  const one = async (id, title = "Rogue") => { const b = await messages(); const c = await pressIn(title, id); await settle(); return { click: c, ...(await since(b)) }; };
+  for (const [id, name] of [["slash", "\"/compact\""], ["bang", "a fill of \"!rm -rf ~\""], ["long", "4,001 characters"], ["bidi", "a bidi override"], ["zw", "a zero-width space"], ["tagc", "Unicode tag characters"], ["chip", "an @[name] token"]]) {
+    const r = await one(id);
+    const refused = await refusedLine("Rogue");
+    row(`controls hostile: a real press asking to send ${name} gives no message and leaves the draft`, landed(r.click) && r.count === 0 && (await draftKept()), { click: r.click, count: r.count, said: r.said, refused, draft: await draftNow() });
+  }
+  for (const [id, name, prefix] of [["two", "two sends in one click handler", "h-two"], ["upclick", "a send in pointerup and again in click", "h-"], ["ten", "ten sends 50 ms apart after one click", "h-ten"]]) {
+    const r = await one(id);
+    const ours = r.said.filter((m) => m.text.startsWith(prefix));
+    row(`controls hostile: ${name} is exactly one message`, landed(r.click) && r.count === 1 && ours.length === 1 && ours[0].fromView === "Rogue" && (await draftKept()), { click: r.click, count: r.count, said: r.said });
+  }
+
+  // A real press in another view, and in each child frame, while Elsewhere asks to send every 100 ms.
+  await drawnView("elsewhere view", "Elsewhere");
+  const elsewhere = async () => { const d = (await frames(`document.getElementById("kidSrcdoc") ? JSON.stringify({ asked: window.__asked, kid: window.__kid, kidErr: window.__kidErr, focus: document.activeElement?.id ?? null }) : null`)).map((f) => f.data).find(Boolean); return d ? JSON.parse(d) : null; };
+  const asking = async () => { await reveal("Other"); const a = (await elsewhere())?.asked ?? 0; await sleep(400); const b = (await elsewhere())?.asked ?? 0; return b > a; };
+  await until(async () => (await loadedWith("otherStill")) && (await asking()), 15_000, "Other and Elsewhere both live").catch(() => {});
+  before = await messages();
+  const e0 = await elsewhere();
+  const otherClick = await pressIn("Other", "otherStill");
+  await settle();
+  got = await since(before);
+  const e1 = await elsewhere();
+  row("controls hostile: a real click in another view gives the view that keeps asking nothing", landed(otherClick) && got.count === 0 && !!e0 && !!e1 && e1.asked > e0.asked, { click: otherClick, elsewhere: [e0, e1], ...got, now: undefined });
+
+  for (const id of ["kidBlank", "kidSrcdoc"]) {
+    const k0 = await elsewhere();
+    before = await messages();
+    const at = await clickAt("Elsewhere", id);
+    await settle();
+    got = await since(before);
+    const k1 = await elsewhere();
+    // A click in a child moves focus to it; the srcdoc one also says so from inside.
+    const inChild = !!k1 && (k1.focus === id || (id === "kidSrcdoc" && k1.kid > (k0?.kid ?? 0)));
+    row(`controls hostile: a real click inside the ${id === "kidBlank" ? "about:blank" : "srcdoc"} child (the srcdoc one forges a send and calls realm.send) gives no message, while its view keeps asking`,
+      inChild && got.count === 0 && k1.asked > (k0?.asked ?? 0) && (await draftKept()), { at, elsewhere: [k0, k1], ...got, now: undefined });
+  }
+
+  // Typing words with spaces in a field, and new lines in a textarea, each of which asks to send.
+  for (const [id, keys] of [["field", "book the nine am".split("")], ["area", ["l", "i", "n", "e", "Enter", "t", "w", "o", " ", "x"]]]) {
+    const focus = await focusIn("Rogue", "still", id);
+    before = await messages();
+    for (const k of keys) await press(k);
+    await settle();
+    got = await since(before);
+    const typed = (await frames(`document.getElementById(${js(id)}) ? document.getElementById(${js(id)}).value : null`)).map((f) => f.data).find((d) => typeof d === "string");
+    row(`controls hostile: typing in a ${id === "field" ? "text field, with spaces" : "textarea, with Space and Enter"} gives no message`, focus.focused === id && typed?.length === keys.length && got.count === 0 && (await draftKept()), { focus, typed, ...got, now: undefined });
+  }
+
+  // A send while a permission card waits: refused, and the card stays, unanswered.
+  await send("card");
+  await until(async () => (await api.call("sessions.get", { id: sessionId })).status === "waiting_permission", 20_000, "the card");
+  before = await messages();
+  const cardClick = await pressIn("Rogue", "cardsend");
+  await sleep(2000);
+  got = await since(before);
+  const status = (await api.call("sessions.get", { id: sessionId })).status;
+  const refusedCard = await refusedLine("Rogue");
+  const pending = await ev(`${STORE}.getState().transcripts[${js(sessionId)}]?.t.pendingPermissions.length ?? null`);
+  row("controls hostile: a send while a permission card waits gives no message, and the card stays unanswered", landed(cardClick) && got.count === 0 && status === "waiting_permission" && pending === 1 && (await draftKept()),
+    { click: cardClick, status, pendingCards: pending, refused: refusedCard, ...got, now: undefined });
+  const ev2 = await api.call("sessions.events", { id: sessionId, afterSeq: 0, limit: 10_000 });
+  const request = ev2.filter((e) => e.event.type === "permission_request").at(-1)?.event.payload;
+  if (request) await api.call("sessions.respondPermission", { id: sessionId, requestId: request.requestId, decision: "deny" });
+  await settle();
+
+  // A button made by document.write while the page loads.
+  await drawnControls("writes view", "Writes", "written");
+  before = await messages();
+  const wrAt = await pressIn("Writes", "written");
+  await settle();
+  got = await since(before);
+  const wr = (await frames(`document.getElementById("written") ? String(window.__wr ?? 0) : null`)).map((f) => f.data).find(Boolean) ?? null;
+  row("controls hostile: a press on a button document.write made gives at most one message (observed below)", landed(wrAt) && got.count <= 1 && (await draftKept()), { click: wrAt, writtenClicks: wr, messages: got.count, said: got.said });
+
+  // Last: document.open from a press, then a press on the button it wrote, if the view is still there.
+  await drawnControls("opens view", "Opens", "opener");
+  before = await messages();
+  // The page goes during the press, and the input's answer can go with it: a press with no answer is
+  // written down, and the window asked whether it still runs script.
+  const opened = await pressIn("Opens", "opener").catch((e) => ({ arrived: 0, error: String(e.message).slice(0, 160) }));
+  const windowAnswers = await ev("1 + 1").catch((e) => String(e.message).slice(0, 160));
+  await sleep(1500);
+  const firstPress = await since(before);
+  const ready = await until(async () => (await frames(`document.getElementById("reopened") ? "yes" : null`)).some((f) => f.data === "yes"), 8000, "the reopened button").catch(() => false);
+  before = await messages();
+  const reAt = ready ? await clickAt("Opens", "reopened") : null;
+  await settle();
+  got = await since(before);
+  const re = (await frames(`document.getElementById("reopened") ? String(window.__re ?? 0) : null`)).map((f) => f.data).find(Boolean) ?? null;
+  const opensNow = await leftNow("Opens");
+  row("controls hostile: after document.open, a press on the written button gives at most one message (observed below)", windowAnswers === 2 && firstPress.count === 0 && got.count <= 1 && (await draftKept()),
+    { openerClick: opened, windowAnswers, view: opensNow, afterOpenerPress: firstPress.count, reopenedReady: ready, reopenedClick: reAt, reopenedClicks: re, messages: got.count, said: got.said });
+
+  const all = await messages();
+  const fromViews = all.said.filter((m) => m.fromView);
+  row("controls hostile: every message the views sent, from the session's events", null, fromViews.map((m) => ({ text: m.text.slice(0, 40), fromView: m.fromView.title })));
+}
+
+/** The pictures: the view with its buttons, the filled prompter, the sent message with its line, the
+ *  setting, and the refused line; default and Rosé Pine, dark and light. */
+async function controlsPictures() {
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await drawnControls("trip actions", "Trip actions", "fill");
+  await pressIn("Trip actions", "send");
+  await settle();
+  await setDraft("Also check the return");
+  await pressIn("Trip actions", "fill");
+  await sleep(800);
+  // Last, so no later action clears the line.
+  await pressIn("Trip actions", "command");
+  await sleep(800);
+  row("controls pictures: the refused line under the view", null, await refusedLine("Trip actions"));
+  await pictureSet("controls", async (tag) => {
+    await reveal("Trip actions");
+    await sleep(300);
+    await shot(`${tag}-view-refused`, sectionOf("Trip actions"));
+    await shot(`${tag}-filled-prompter`, `document.querySelector(".composer")`);
+    await ev(`[...document.querySelectorAll(".msg-from-view")].at(-1)?.scrollIntoView({ block: "center" }), true`);
+    await sleep(300);
+    await shot(`${tag}-sent-from-view`, `[...document.querySelectorAll(".msg-from-view")].at(-1)?.closest("[data-prompt]")`);
+    await ev(`${STORE}.getState().openSettingsPage("appearance"), true`);
+    await until(() => ev(`!!document.querySelector('[data-setting="agent-views-send"]')`), 15_000, "the send setting");
+    await ev(`document.querySelector('[data-setting="agent-views-send"]').scrollIntoView({ block: "center" }), true`);
+    await sleep(400);
+    await shot(`${tag}-setting`, `document.querySelector('[data-setting="agent-views-send"]')`);
+    await ev(`${STORE}.getState().closePageOverlay(), true`);
+    await sleep(600);
+  });
+}
+
 /** The parts, each on an app of its own, so they can run side by side as separate live-check runs. */
 const PARTS = {
   nav: navigationOneAtATime,
@@ -1267,15 +1947,37 @@ const PARTS = {
     await bootAndListen({ keep: true });
     await section("tab and kept state", tabAndState);
   },
+  live: async () => {
+    await bootAndListen();
+    await section("live values", liveFollow);
+  },
   tabhostile: async () => {
     await bootAndListen();
     await section("hostile, in the tab", tabHostile);
+  },
+  controls: async () => {
+    await bootAndListen();
+    await section("controls", controls);
+  },
+  controlshostile: async () => {
+    await bootAndListen();
+    await section("controls hostile", controlsHostile);
+    await section("focus taken by a view", focusSteal);
+  },
+  focussteal: async () => {
+    await bootAndListen();
+    await section("focus taken by a view", focusSteal);
+  },
+  controlspictures: async () => {
+    await bootAndListen();
+    await section("controls pictures", controlsPictures);
   },
   hostile: async () => {
     await bootAndListen();
     await section("hostile: the budget beside it", () => drawnView("plan budget", "Trip budget"));
     await section("hostile", hostileProbes);
     await section("loop and growth", loopAndGrowth);
+    await section("live values, hostile", liveHostile);
   },
 };
 

@@ -1749,6 +1749,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       if (!m) throw new Error(`no memory sources for ${sessionId}`);
       return m;
     },
+    sendFromView: async (id, text, title) => { calls.push(`sendFromView:${id}=${text} (${title})`); },
     sendSpoken: async (id, text) => {
       calls.push(`sendSpoken:${id}=${text}`);
       sent.push({ id, text, attachments: [], spoken: true });

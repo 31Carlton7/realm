@@ -1,5 +1,5 @@
 import { logUncaught } from "./uncaught";
-import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
+import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
 import { BrowserCredentialInputSchema, DesignThemeSchema, type DesignEdit, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
@@ -16,7 +16,7 @@ import { SERVER_ENTRY_SUFFIX, STOP_WAIT_MS, realProcessOps, runsServer, stopServ
 import { ProfileDirectory, isBrowserPartition, type ProfileFacts } from "./profile-directory";
 import { IncognitoJars, isIncognitoPartition } from "./incognito-jars";
 import { decideHandoff, handoffCopy, type DaemonWork } from "./handoff-policy";
-import { bundleIdOf, DAEMON_HANDOFF_MODE_DEFAULT, DAEMON_HANDOFF_MODE_KEY, platformCapabilities, resolveHandoffMode, type DaemonState, type MethodResult } from "@realm/contracts";
+import { AGENT_VIEW_BLINK_FEATURES, bundleIdOf, DAEMON_HANDOFF_MODE_DEFAULT, DAEMON_HANDOFF_MODE_KEY, platformCapabilities, resolveHandoffMode, type DaemonState, type MethodResult } from "@realm/contracts";
 import { closeDaemonLog, daemonLogPath, launcherLog, openDaemonLog } from "./daemon-log";
 import { DaemonSupervisor, type DaemonUiState } from "./daemon-supervisor";
 import { SessionTray, traySessions, type TraySession } from "./session-tray";
@@ -55,6 +55,7 @@ import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retain
 import { clearBrowsingData, saveBrowserScreenshot } from "./browser-controls";
 import { BrowserAgentHost } from "./browser-agent-host";
 import { AppDriveHost } from "./app-drive";
+import { agentViewGestures } from "./agent-view-gestures";
 import { registerAppPick } from "./app-pick";
 import { startBrowserAgentBridge } from "./browser-agent-bridge";
 import { TCC_SETTINGS_URLS, isTccPermissionId, probeTcc, type TccRow } from "./tcc";
@@ -655,6 +656,9 @@ const appPicks = registerAppPick({
    `forget()` clears the snapshot index whenever the window it indexes changes or goes away. It stands
    down while anyone is picking, so an agent's click can never land as the person's pick. */
 let appDriveWindow: number | null = null;
+const agentViewGestureBook = agentViewGestures();
+/** Windows with gestures in the book, each cleared from it when it goes. */
+const gestureWindows = new Set<number>();
 const appDriveHost = new AppDriveHost({
   picking: () => appPicks.any(),
   attach: () => {
@@ -792,7 +796,7 @@ async function createWindow(info: { port: number; home: string; token: string },
     // Sandboxed, with the preload built as one CommonJS file (electron.vite.config.ts): it runs in every
     // frame (nodeIntegrationInSubFrames, so it can take WebRTC out of a view's children before their
     // first script), and a sandboxed preload is loaded at once and gives no frame a Node environment.
-    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true, enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: windowArguments({ ...info, profileId, spaceId, land }) },
   });
@@ -928,7 +932,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
     // window material: macOS's is a rectangle, so the material is cut to each shape the page draws
     // (panel-material.ts) and the window round them stays clear.
     ...(process.platform === "darwin" ? { type: "panel" as const } : {}),
-    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true, enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: [...windowArguments({ ...info, profileId: null, spaceId: null, land: null }), `--realm-surface=${QUICK_CHAT_SURFACE}`] },
   });
@@ -2505,6 +2509,47 @@ ipcMain.handle("daemon:endpoint", () => {
 /** The token a window's preload dials with, synchronously so `window.realm.token` is there when the
  *  page's first script runs. Only app windows load a preload; browser panes have none to ask with. */
 ipcMain.on("daemon:token", (e) => { e.returnValue = serverEndpoint()?.token ?? null; });
+/** A real click or key press in an agent view, heard by the frame preload in its isolated world. Kept
+ *  only when it came from an agent view's own frame directly inside a Realm window, and not while an
+ *  agent's act is driving the window (app_act's input is trusted too). Answered at once: the frame
+ *  waits on it, so the gesture is in the book before the page's own handler can ask to spend it. */
+function viewFrameOf(e: IpcMainEvent): string | null {
+  const frame = e.senderFrame;
+  if (!frame || frame.parent === null || frame.parent.parent !== null || appDriveHost.acting) return null;
+  const windowId = e.sender.id;
+  if (!gestureWindows.has(windowId)) {
+    gestureWindows.add(windowId);
+    e.sender.once("destroyed", () => { gestureWindows.delete(windowId); agentViewGestureBook.forget(windowId); });
+  }
+  return frame.url;
+}
+ipcMain.on("agent-view:gesture", (e, by: unknown) => {
+  e.returnValue = null;
+  const url = viewFrameOf(e);
+  if (url) agentViewGestureBook.record(e.sender.id, url, by === "key" ? "key" : "pointer");
+});
+/** The person pressed in a view (arm) or focus left its frame (disarm), as the frame preload heard it.
+ *  A disarm is kept even while an agent acts. */
+ipcMain.on("agent-view:arm", (e, on: unknown) => {
+  e.returnValue = null;
+  if (on !== true) { const frame = e.senderFrame; if (frame) agentViewGestureBook.arm(e.sender.id, frame.url, false); return; }
+  const url = viewFrameOf(e);
+  if (url) agentViewGestureBook.arm(e.sender.id, url, true);
+});
+const fromPage = (e: IpcMainEvent | IpcMainInvokeEvent) => e.senderFrame === e.sender.mainFrame;
+/** Realm's page heard the person's Tab move focus into the view at `url`, which arms it. */
+ipcMain.on("agent-view:tabbed-in", (e, url: unknown) => {
+  e.returnValue = null;
+  if (fromPage(e) && typeof url === "string" && !appDriveHost.acting) agentViewGestureBook.arm(e.sender.id, url, true);
+});
+/** Realm's page heard a key or a focus change of its own: no view keeps the person's focus. */
+ipcMain.on("agent-view:disarm", (e) => { if (fromPage(e)) agentViewGestureBook.disarmAll(e.sender.id); });
+ipcMain.on("agent-view:armed", (e, url: unknown) => {
+  e.returnValue = fromPage(e) && typeof url === "string" && agentViewGestureBook.armed(e.sender.id, url);
+});
+/** Realm's page spends a view's gesture on one fill or send. Only a window's own page may. */
+ipcMain.handle("agent-view:spend", (e, url: unknown) =>
+  fromPage(e) && typeof url === "string" && agentViewGestureBook.spend(e.sender.id, url));
 ipcMain.handle("daemon:restart", () => restartRealmServer());
 ipcMain.handle("daemon:state-now", () => lastDaemonState);
 ipcMain.handle("notify:show", (_e, input: DesktopNotificationInput) => desktopNotifier.show(input));

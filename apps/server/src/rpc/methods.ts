@@ -686,6 +686,7 @@ export function registerMethods(d: Deps): void {
   });
   reg("apps.view", (p) => d.appViews.open(p.viewId));
   reg("apps.agentView", (p) => d.appViews.agentView(p.html, p.theme, p.place));
+  reg("agentViews.page", (p) => d.appViews.agentViewPage(p.html, p.theme, p.place));
   reg("agentViews.keep", (p) => ({ ref: d.appViews.agentViews.keep(p) }));
   reg("agentViews.byRef", (p) => d.appViews.agentViews.byRef(p.ref));
   reg("agentViews.save", (p) => ({ ok: d.appViews.agentViews.save(p, p.state) }));
@@ -1446,7 +1447,7 @@ export function registerMethods(d: Deps): void {
   reg("sessions.send", async (p, ctx) => {
     confirm(ctx, p.confirmedDeliveries);
     const message = { text: p.text, attachments: p.attachments, mentions: p.mentions, elements: p.elements,
-      sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, tabRefs: p.tabs, ...(p.spoken ? { spoken: p.spoken } : {}),
+      sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, tabRefs: p.tabs, ...(p.spoken ? { spoken: p.spoken } : {}), ...(p.fromView ? { fromView: p.fromView } : {}),
       // `relayed`: the Mac forwarding a message that is not the person's to the session it hosts here.
       ...(p.relayed ? relayedSender(p.relayed) : senderOf(p.drivenBy, ctx)) };
     if (p.afterGroupId) await d.sessions.sendAfterGroup(p.id, p.afterGroupId, message, p.deliveryId);

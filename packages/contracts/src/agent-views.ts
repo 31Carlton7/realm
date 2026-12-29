@@ -28,6 +28,11 @@ export function isAgentViewUrl(url: string): boolean {
  *  view has no storage, no cookies and no way to reach Realm's page; no forms, popups, modals, top
  *  navigation or downloads. */
 export const AGENT_VIEW_SANDBOX = "allow-scripts";
+/** The frame's permissions: none, and no moving focus into itself without a press in it, so a view
+ *  on a timer cannot take the keys the person types elsewhere. Chromium keeps that check behind
+ *  `AGENT_VIEW_BLINK_FEATURES`, which every window that draws views turns on. */
+export const AGENT_VIEW_ALLOW = "focus-without-user-activation 'none'";
+export const AGENT_VIEW_BLINK_FEATURES = "BlockingFocusWithoutUserActivation";
 
 /**
  * The response header every agent view is served under, with `NONCE` replaced by a fresh nonce for
@@ -157,9 +162,10 @@ export const AGENT_VIEW_STATE_MAX = 16_384;
 export const AGENT_VIEWS_PER_SESSION = 200;
 export const AGENT_VIEW_STATE_MESSAGE = "realm-view:state";
 
-/** Whether the characters of `value`'s strings and keys alone pass `max`. Each is in its JSON, so this
- *  never says yes for a value whose JSON is within it; it stops as soon as it passes, so a state of many
- *  megabytes is turned away without writing it out. */
+/** Whether the characters of `value`'s strings and object keys alone pass `max`. Each is in its JSON, so
+ *  this never says yes for a value whose JSON is within it; it stops as soon as it passes, so a state of
+ *  many megabytes is turned away without writing it out. An array's indexes are not in its JSON, so they
+ *  are not counted. */
 function surelyOver(value: unknown, max: number): boolean {
   let n = 0;
   const seen = new Set<object>();
@@ -167,6 +173,7 @@ function surelyOver(value: unknown, max: number): boolean {
     if (typeof v === "string") return (n += v.length) > max;
     if (!v || typeof v !== "object" || seen.has(v)) return false;
     seen.add(v);
+    if (Array.isArray(v)) return v.some(walk);
     for (const [k, c] of Object.entries(v)) if ((n += k.length) > max || walk(c)) return true;
     return false;
   };
@@ -216,3 +223,124 @@ export type AgentViewPlace = z.infer<typeof AgentViewPlaceSchema>;
  * bundle, which may require nothing but electron, and an id schema brings ulid and crypto.)
  */
 export type AgentViewKept = { ref: string; sessionId: string; viewId: string; title: string; source: string; kept: boolean };
+
+/**
+ * Controls (slice 3). A view can put text in its session's prompter (`realm.fill`), or send it as the
+ * person's message (`realm.send`), and only on a real click or key press in its own frame: the frame
+ * preload hears the gesture in its isolated world and tells main, and main spends it on one action
+ * within `AGENT_VIEW_GESTURE_MS`. The page's word that it was clicked proves nothing.
+ *
+ * The text is plain text, refused whole when it breaks a rule (`agentViewTextRefusal`), never cut.
+ */
+export const AGENT_VIEW_FILL_MESSAGE = "realm-view:fill";
+export const AGENT_VIEW_SEND_MESSAGE = "realm-view:send";
+export const AGENT_VIEW_TEXT_MAX = 4_000;
+export const AGENT_VIEW_GESTURE_MS = 1_000;
+/** Whether a send from a view goes as a message. On unless switched off; off, it fills the prompter. */
+export const AGENT_VIEWS_SEND_KEY = "ui.agentViewsSend";
+
+export const AgentViewActionSchema = z.object({
+  type: z.enum([AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE]),
+  text: z.string(),
+}).strict();
+export type AgentViewAction = z.infer<typeof AgentViewActionSchema>;
+
+/** A message a view sent on the person's click names the view: shown on it in the transcript ("Sent
+ *  from Trip budget") and told to the agent with it. */
+export const AgentViewSenderSchema = z.object({ title: z.string().min(1).max(AGENT_VIEW_TITLE_MAX) }).strict();
+export type AgentViewSender = z.infer<typeof AgentViewSenderSchema>;
+
+/** Characters a person cannot see: controls other than tab and new line, the line and paragraph
+ *  separators, bidi marks, embeddings, overrides and isolates, zero-width and joiner characters, soft
+ *  hyphen, fillers, variation selectors, interlinear annotation marks, and Unicode tags. Each can make
+ *  the text a person reads differ from the text that is sent. */
+const HIDDEN_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{1D173}-\u{1D17A}\u{E0000}-\u{E007F}]|\p{Variation_Selector}|\u034F|\u17B4|\u17B5/u;
+/** The two of them an emoji needs, one at a time: a joiner between two emoji, and the selector that
+ *  asks for an emoji's colour picture right after it. Anywhere else they hide data. */
+const EMOJI_JOINER = /(?<=\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})?)\u200D(?=\p{Extended_Pictographic})/gu;
+const EMOJI_SELECTOR = /(?<=\p{Emoji})\u{FE0F}/gu;
+const CHIP_TOKEN = /@\[[^\][\n]+\]/;
+
+/** Whether `text` holds a character the person would not see, emoji sequences aside. */
+export function hasHiddenChars(text: string): boolean {
+  return HIDDEN_CHARS.test(text.replace(EMOJI_JOINER, "").replace(EMOJI_SELECTOR, ""));
+}
+
+/**
+ * Why a view's text is refused, or null when it may be filled or sent. Nothing is stripped or cut. A
+ * text that starts with "/" or "!" is refused too: the prompter and the agents' own CLIs read those as
+ * a command or a shell line, and a view's text is never either. So is an `@[name]` token, which the
+ * prompter would turn back into a file, app or picked element the person once named.
+ */
+export function agentViewTextRefusal(text: string): string | null {
+  if (text.trim() === "") return "the text is empty";
+  if (text.length > AGENT_VIEW_TEXT_MAX) return `the text is longer than ${AGENT_VIEW_TEXT_MAX.toLocaleString("en-US")} characters`;
+  if (hasHiddenChars(text)) return "the text has characters that would not show";
+  if (/^\s*[/!]/.test(text)) return "the text starts with / or !, which Realm would read as a command";
+  if (CHIP_TOKEN.test(text)) return "the text names a file or item with @[...], which Realm would attach";
+  return null;
+}
+
+/** Why a view's title may not name a message it sent, or null. The agent writes it too: one line, every
+ *  character visible. */
+export function agentViewTitleRefusal(title: string): string | null {
+  if (title.trim() === "" || title.length > AGENT_VIEW_TITLE_MAX) return "the view's title is empty or too long";
+  if (/[\n\r]/.test(title) || hasHiddenChars(title)) return "the view's title has characters that would not show";
+  return null;
+}
+
+/**
+ * Live values. A view can follow three things about the session it sits in, and only these:
+ * its latest test run, its sub-agents and its spend. Rule 6 said no Realm data goes into a view but
+ * theme values; this is the one loosening of it, and these three shapes are all of it.
+ *
+ * The view asks by name over the bridge (`realm.live(name, callback)`), Realm answers that frame's own
+ * window with `AGENT_VIEW_VALUE_MESSAGE`, at most once a second and only when the value changed. A view
+ * names no session: the values are always its own session's. Nothing in them names a session, item or
+ * agent by id, a token, an account or a plan: titles and states, counts, the test runner's name, money,
+ * and failing tests' names as the runner prints them, which often begin with the test file's path inside
+ * the project (an absolute path is cut to the file's name). They cannot leave the view by any way the
+ * policy and main's request guard leave open, and the one way out a view has, `realm.send` and
+ * `realm.fill` on a real press, shows its text to the person.
+ */
+export const AGENT_VIEW_LIVE_MESSAGE = "realm-view:live";
+export const AGENT_VIEW_VALUE_MESSAGE = "realm-view:value";
+export const AGENT_VIEW_LIVE_NAMES = ["tests", "agents", "spend"] as const;
+export type AgentViewLiveName = (typeof AGENT_VIEW_LIVE_NAMES)[number];
+/** How often one view is told a value, at most. */
+export const AGENT_VIEW_LIVE_MS = 1_000;
+export const AGENT_VIEW_LIVE_LIST_MAX = 50;
+export const AGENT_VIEW_LIVE_TEXT_MAX = 200;
+
+/** A view asks for a value (`on: true`) or stops asking (`on: false`). Nothing else is heard. */
+export const AgentViewLiveAskSchema = z.object({
+  type: z.literal(AGENT_VIEW_LIVE_MESSAGE),
+  name: z.enum(AGENT_VIEW_LIVE_NAMES),
+  on: z.boolean(),
+}).strict();
+
+export type AgentViewLiveAgentState = "waiting" | "running" | "needs you" | "done" | "failed" | "stopped";
+export type AgentViewLiveAgents = { title: string; state: AgentViewLiveAgentState; startedAt: number; endedAt: number | null }[];
+/** The numbers the session panel shows, by its names: Context, Output and Turns, and Cost when the agent
+ *  reported one (Claude's cost is its list-price figure for the tokens, whatever the plan; null if none). */
+export type AgentViewLiveSpend = { context: number; output: number; turns: number; costUsd: number | null };
+export type AgentViewLiveTests = {
+  /** "unknown" when Realm cannot tell: the output says nothing it reads and the exit is not the test
+   *  command's own (a pipe, `;`, `||`), or the run was refused, cut short or sent to the background. */
+  state: "running" | "passed" | "failed" | "unknown" | "none";
+  passed: number | null; failed: number | null; skipped: number | null;
+  /** The test runner's name ("vitest", "pytest", "go test"), never the command line: a command can hold
+   *  a secret in an environment assignment or an argument, and the runner is what a view needs. */
+  command: string | null;
+  startedAt: number | null; endedAt: number | null;
+  failing: string[];
+};
+export type AgentViewLiveValue = AgentViewLiveTests | AgentViewLiveAgents | AgentViewLiveSpend;
+
+const HIDDEN_ALL = new RegExp(HIDDEN_CHARS.source, "gu");
+/** Text for a live value: the characters a person cannot see taken out, and cut to length. */
+export function liveText(text: string): string {
+  return [...text.replace(HIDDEN_ALL, "")].slice(0, AGENT_VIEW_LIVE_TEXT_MAX).join("");
+}
+/** A count, time or amount for a live value: a finite number, or null. */
+export const liveNumber = (n: unknown): number | null => (typeof n === "number" && Number.isFinite(n) ? n : null);

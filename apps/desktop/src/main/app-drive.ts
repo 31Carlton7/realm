@@ -92,6 +92,10 @@ export class AppDriveHost {
    *  another's geometry read and its click would send that click somewhere else. */
   private readonly turns = new ActTurns(TURN_EXPIRED);
 
+  /** Acts under way. While one is, a click or key in an agent view is the agent's, not the person's. */
+  private running = 0;
+  get acting(): boolean { return this.running > 0; }
+
   constructor(private readonly d: AppDriveDeps) {}
 
   async snapshot(scope: BrowserSnapshotScope = {}): Promise<BrowserSnapshotResult> {
@@ -122,6 +126,7 @@ export class AppDriveHost {
          renderer did not acknowledge does not happen: unmarked, the Enter would be the person's. */
       const sessionId = typeof driver === "string" && driver ? driver : who?.sessionId ?? "";
       const token = randomUUID();
+      this.running++;
       try {
         if (!(await beginDrive(send, sessionId, token))) return { ok: false, error: UNMARKED_REFUSAL };
         return await this.drive(send, action, who);
@@ -130,6 +135,7 @@ export class AppDriveHost {
         // by the deadline: a window left marked as mid-act would take the person's own keys for the
         // agent's until the renderer's own limit ran out.
         await endDrive(raw, token);
+        this.running--;
       }
     });
   }

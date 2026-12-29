@@ -1,0 +1,38 @@
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90m/work/realm[39m
+
+ [32m✓[39m [30m[42m server [49m[39m src/remote/api-fixtures.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 277[2mms[22m[39m
+ [32m✓[39m [30m[42m server [49m[39m src/laya/shadow.test.ts [2m([22m[2m55 tests[22m[2m)[22m[33m 993[2mms[22m[39m
+ [32m✓[39m [30m[46m contracts [49m[39m src/view.test.ts [2m([22m[2m56 tests[22m[2m)[22m[32m 165[2mms[22m[39m
+ [32m✓[39m [30m[46m contracts [49m[39m src/presets.test.ts [2m([22m[2m59 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m [30m[45m desktop [49m[39m src/renderer/src/panes/browser/design/inspector.test.tsx[2m > [22mthe design inspector[2m > [22mdraws Text only for an element with no element children, since the page writes text to no other
+[31m[1mAssertionError[22m: expected <input …(4)></input> to be null[39m
+
+[32m- Expected:[39m 
+null
+
+[31m+ Received:[39m 
+<input
+  aria-label="Text"
+  class="dm-v dm-input"
+  spellcheck="false"
+  value="Start free trial"
+/>
+
+[36m [2m❯[22m src/renderer/src/panes/browser/design/inspector.test.tsx:[2m122:45[22m[39m
+    [90m120| [39m    [34mexpect[39m(screen[33m.[39m[34mgetByLabelText[39m([32m"Text"[39m))[33m.[39m[34mtoBeTruthy[39m()[33m;[39m
+
+    [90m121| [39m    rerender(<Inspector element={{ ...element, text: "Start trial Watc…
+    [90m122| [39m    [34mexpect[39m(screen[33m.[39m[34mqueryByLabelText[39m([32m"Text"[39m))[33m.[39m[34mtoBeNull[39m()[33m;[39m
+    [90m   | [39m                                            [31m^[39m
+    [90m123| [39m    expect([...container.querySelectorAll(".dm-sec-t")].map((t) => t.t…
+    [90m124| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m201 passed[39m[22m[90m (202)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m3089 passed[39m[22m[2m | [22m[33m53 skipped[39m[90m (3143)[39m
+[2m   Start at [22m 23:28:24
+[2m   Duration [22m 267.40s[2m (transform 16.58s, setup 44.51s, collect 127.98s, tests 262.49s, environment 46.98s, prepare 18.46s)[22m

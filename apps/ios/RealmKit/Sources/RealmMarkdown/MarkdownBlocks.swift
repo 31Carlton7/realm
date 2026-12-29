@@ -22,6 +22,8 @@ public indirect enum MarkdownBlock: Hashable, Sendable {
     case chart(ChartBlock, source: String)
     /// A ```realm-compare body, and the JSON it was read from.
     case comparison(CompareBlock, source: String)
+    /// A ```realm-view body: a page the agent wrote, for the app to draw in a web view of no network.
+    case agentView(AgentViewBlock)
     /// A block fence whose body is not a block: shown as the code it is, with why.
     case undrawn(language: String, text: String, reason: String)
 }
@@ -75,6 +77,12 @@ public enum MarkdownBlocks {
     struct Source {
         var math = MathSpans()
         var lines: [Substring] = []
+        /// The closed realm-view fences met so far, in the order written: a view's place in its message.
+        let views = Counter()
+    }
+
+    final class Counter {
+        var count = 0
     }
 
     /// The text of a block run with every mark removed, for accessibility and copying.
@@ -84,6 +92,7 @@ public enum MarkdownBlocks {
             case .paragraph(let text), .heading(_, let text): String(text.characters)
             case .code(_, let text), .html(let text), .math(let text), .diagram(let text), .undrawn(_, let text, _),
                  .chart(_, let text), .comparison(_, let text): text
+            case .agentView(let view): view.source
             case .quote(let inner): plainText(inner)
             case .list(let list): list.items.map { plainText($0.blocks) }.joined(separator: "\n")
             case .table(let table): ([table.head] + table.rows).map { $0.map { String($0.characters) }.joined(separator: "\t") }
@@ -133,6 +142,13 @@ public enum MarkdownBlocks {
         case let code as CodeBlock:
             let language = code.language?.trimmingCharacters(in: .whitespaces)
             let text = source.math.restore(trimmingFinalNewline(code.code))
+            if let language, AgentViews.isFence(info: language), fenceClosed(code, source) {
+                let index = source.views.count
+                source.views.count += 1
+                let reason = index >= AgentViews.perMessage ? "only the first \(AgentViews.perMessage) views in a message are drawn" : AgentViews.refusal(text)
+                if let reason { return .undrawn(language: language, text: text, reason: reason) }
+                return .agentView(AgentViewBlock(title: AgentViews.title(info: fenceInfo(code, source) ?? language), source: text, index: index))
+            }
             if let language, let kind = UiBlocks.kind(info: language), fenceClosed(code, source) {
                 switch UiBlocks.parse(kind, text) {
                 case .success(let block): return block
@@ -161,6 +177,16 @@ public enum MarkdownBlocks {
             let text = source.math.restore(markup.format()).trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : .paragraph(AttributedString(text))
         }
+    }
+
+    /// The fence's info string as written, after its run of backticks or tildes: swift-markdown's
+    /// `language` keeps only the first word, and a view's title is in the rest.
+    static func fenceInfo(_ code: CodeBlock, _ source: Source) -> String? {
+        guard let range = code.range, source.lines.indices.contains(range.lowerBound.line - 1) else { return nil }
+        let line = source.lines[range.lowerBound.line - 1]
+        guard let start = line.firstIndex(where: { $0 == "`" || $0 == "~" }) else { return nil }
+        let mark = line[start]
+        return line[start...].drop { $0 == mark }.trimmingCharacters(in: .whitespaces)
     }
 
     /// Whether a fenced block's closing fence has arrived. Nothing is drawn from half a body: a
