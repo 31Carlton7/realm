@@ -1,6 +1,7 @@
 import { Icon } from "@realm/ui";
 import type { Item } from "@realm/contracts";
 import { useApp } from "../state/store";
+import { isUnread } from "../state/attention";
 import type { MenuItem } from "./Menu";
 
 /**
@@ -22,7 +23,7 @@ export type SessionActionsInput = {
 };
 
 export type SessionActionRows = {
-  pin: MenuItem; rename: MenuItem; archive: MenuItem; delete: MenuItem;
+  pin: MenuItem; rename: MenuItem; markUnread: MenuItem; archive: MenuItem; delete: MenuItem;
 };
 
 const PEEK_REASON = "Open the session to change it; a peek is for reading";
@@ -34,6 +35,9 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const archiveItem = useApp((s) => s.archiveItem);
   const deleteItem = useApp((s) => s.deleteItem);
   const run = useApp((s) => s.run);
+  const markSessionUnread = useApp((s) => s.markSessionUnread);
+  const markSessionRead = useApp((s) => s.markSessionRead);
+  const session = useApp((s) => (item.kind === "session" ? s.allSessions[item.refId] ?? s.sessions[item.refId] : undefined));
   const write = (fn: () => Promise<unknown>) => run(async () => { await fn(); onChanged?.(); });
   const off = peek ? { disabled: true, title: PEEK_REASON } : {};
 
@@ -50,6 +54,16 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     disabled: peek || undefined,
     onSelect: () => write(() => archiveItem(item.id, !item.archived)),
   };
+  /* Unread is a mark on the session, so it is read off the session row the sidebar draws its dot from. A
+     session with under two events has nothing to be behind, and the row says so rather than going. */
+  const unread = session !== undefined && isUnread(session);
+  const tooShort = session === undefined || (!unread && session.lastEventSeq < 2);
+  const markUnread: MenuItem = unread
+    ? { label: "Mark as read", letter: "U", icon: <Icon name="check" size={16} />, ...off, title: peek ? PEEK_REASON : "Clear the dot: this session's news counts as read",
+        onSelect: () => run(() => markSessionRead(item.refId)) }
+    : { label: "Mark as unread", letter: "U", icon: <Icon name="mail" size={16} />,
+        title: peek ? PEEK_REASON : tooShort ? "Nothing to come back to yet: the session has said less than two things" : "Show the dot again until you leave this session and come back",
+        disabled: peek || tooShort || undefined, onSelect: () => run(() => markSessionUnread(item.refId)) };
   /* Two steps unless the person turned the asking off: the first press arms the row in place. */
   const trash = <Icon name="trash" size={16} />;
   const del: MenuItem = peek
@@ -59,7 +73,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
       : confirmDelete
         ? { label: "Delete", icon: trash, danger: true, keepOpen: true, onSelect: () => setConfirmingDelete(true) }
         : { label: "Delete", icon: trash, danger: true, onSelect: () => write(() => deleteItem(item.id)) };
-  return { pin, rename: renameRow, archive, delete: del };
+  return { pin, rename: renameRow, markUnread, archive, delete: del };
 }
 
 /** The title menu's rows in the reference's order and groups. A group whose rows are not built yet
@@ -67,6 +81,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
 export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
   const groups: MenuItem[][] = [
     [rows.pin, rows.rename],
+    [rows.markUnread],
     [rows.archive, rows.delete],
   ];
   return groups.filter((g) => g.length > 0).flatMap((g, i) => (i === 0 ? g : [{ kind: "separator" as const }, ...g]));

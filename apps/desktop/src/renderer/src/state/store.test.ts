@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
-import { createAppStore, hasLeafIn, patchKey, spaceIsPlainFolder, worktreeTitleFrom, BROWSER_ACTIONS_MAX, COMPUTER_ACCESS_POLL_MS, COMPUTER_ACCESS_WATCH_MS, PERSIST_DEBOUNCE_MS, SETTING_FILES_VIEW, type DropEdge } from "./store";
+import { isUnread } from "./attention";
+import { createAppStore, sessionCounts, hasLeafIn, patchKey, spaceIsPlainFolder, worktreeTitleFrom, BROWSER_ACTIONS_MAX, COMPUTER_ACCESS_POLL_MS, COMPUTER_ACCESS_WATCH_MS, PERSIST_DEBOUNCE_MS, SETTING_FILES_VIEW, type DropEdge } from "./store";
 import { PANE_DIVIDER, PANE_MIN, allItems, findLeaf, findLeafOfItem, findSidePane, firstLeaf, itemIdOfLeaf, primaryLeaves, ElementChipSchema, MAX_ELEMENT_CHIPS, scanElementChips, sessionEvent, PAGE_REF_IDS, type BrowserPickedElement, type DevicePickedElement, type Environment, type Item, type Layout, type StoredSessionEvent } from "@realm/contracts";
 import { fakeApi, iconAsset, item, mcpServer, profile, session, skillRow, space, type FakeApi } from "./store.test-fakes";
 import { DEFAULT_GROUND_ALPHA } from "@realm/ui";
@@ -3941,6 +3942,82 @@ describe("what changed while you were away", () => {
       event: { type: "assistant_text", ts: 2000, payload: { messageId: "m9", text: "new" } } } as never);
     await new Promise((r) => setTimeout(r, 20));
     expect(api.calls.some((c) => c.startsWith("markSessionSeen"))).toBe(false);
+  });
+
+  describe("marked unread while on screen", () => {
+    const open = async (last = 3, seen = 3) => {
+      const api = seeded(last, seen);
+      const store = createAppStore(api);
+      await store.getState().boot();
+      await store.getState().openItem("ix");
+      await store.getState().openSession("sx");
+      api.calls.length = 0;
+      return { api, store };
+    };
+    const said = (store: ReturnType<typeof createAppStore>, seq: number, type = "assistant_text") => store.getState().applySessionEvent({ seq, sessionId: "sx", ephemeral: false,
+      event: { type, ts: 2000 + seq, payload: { messageId: `m${seq}`, text: "more", attachments: [] } } } as never);
+
+    it("shows the dot at once, one event behind, and tells the server", async () => {
+      const { api, store } = await open();
+      const marked = store.getState().markSessionUnread("sx");
+      expect(isUnread(store.getState().sessions["sx"]!)).toBe(true);
+      expect(sessionCounts(store.getState(), "sx")).toEqual({ last: 3, seen: 2 });
+      await marked;
+      expect(api.calls).toContain("markSessionUnread:sx");
+    });
+
+    it("stays unread while agent output arrives and the pane reads again, until the session is left", async () => {
+      // THE MUTANTS: no hold (the next event, or the pane's own read, puts the dot out at once), or a hold
+      // nothing ever releases (coming back would never read it).
+      const { api, store } = await open();
+      await store.getState().markSessionUnread("sx");
+      said(store, 4);
+      await store.getState().markSessionSeen("sx");
+      await new Promise((r) => setTimeout(r, 300));
+      expect(api.calls.some((c) => c.startsWith("markSessionSeen"))).toBe(false);
+      expect(sessionCounts(store.getState(), "sx").seen).toBe(2);
+      store.getState().releaseUnreadHold("sx");
+      await store.getState().markSessionSeen("sx");
+      expect(api.calls).toContain("markSessionSeen:sx@4");
+      expect(isUnread(store.getState().sessions["sx"]!)).toBe(false);
+    });
+
+    it("is read again by a message the person sends in it", async () => {
+      const { api, store } = await open();
+      await store.getState().markSessionUnread("sx");
+      said(store, 4, "user_message");
+      await vi.waitFor(() => expect(api.calls).toContain("markSessionSeen:sx@4"));
+    });
+
+    it("goes back when the server refuses", async () => {
+      const { api, store } = await open();
+      api.markSessionUnread = async () => { throw new Error("no"); };
+      await expect(store.getState().markSessionUnread("sx")).rejects.toThrow("no");
+      expect(sessionCounts(store.getState(), "sx")).toEqual({ last: 3, seen: 3 });
+      expect(isUnread(store.getState().sessions["sx"]!)).toBe(false);
+    });
+
+    it("leaves a session with one event alone", async () => {
+      const { api, store } = await open(1, 1);
+      await store.getState().markSessionUnread("sx");
+      expect(api.calls).not.toContain("markSessionUnread:sx");
+      expect(sessionCounts(store.getState(), "sx")).toEqual({ last: 1, seen: 1 });
+    });
+
+    it("follows another window's mark down, where a read it merely hears of only moves it on", async () => {
+      const { store } = await open();
+      store.getState().applySessionSeen({ sessionId: "sx", seenSeq: 2 });
+      expect(sessionCounts(store.getState(), "sx").seen).toBe(3);
+      store.getState().applySessionSeen({ sessionId: "sx", seenSeq: 2, unread: true });
+      expect(sessionCounts(store.getState(), "sx").seen).toBe(2);
+    });
+
+    it("marks a row read through the newest event, held transcript or not", async () => {
+      const { api, store } = await open(5, 2);
+      await store.getState().markSessionRead("sx");
+      expect(api.calls).toContain("markSessionSeen:sx@5");
+      expect(isUnread(store.getState().sessions["sx"]!)).toBe(false);
+    });
   });
 });
 

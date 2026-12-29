@@ -608,7 +608,7 @@ export class SessionService {
   markUnread(id: string): void {
     if (!this.d.sessions.markUnread(id)) return;
     const session = this.get(id);
-    this.d.rpc.broadcast("session.seen", { sessionId: id, seenSeq: session.seenSeq });
+    this.d.rpc.broadcast("session.seen", { sessionId: id, seenSeq: session.seenSeq, unread: true });
     this.d.teammateHome?.seen(session);
   }
   /** Going quiet for a handoff: finish what is running, start nothing new. */

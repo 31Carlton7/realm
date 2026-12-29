@@ -100,6 +100,7 @@ function ItemContextMenuBody({ menu, close, onRename, onChanged, confirmingDelet
             // (ItemList explains why), whichever section the row was right-clicked in.
             ...(isSession ? [plainRow(shared.archive)] : []),
             isSession ? plainRow(shared.rename) : { label: "Rename", onSelect: () => onRename(menu.item) },
+            ...(isSession ? [plainRow(shared.markUnread)] : []),
             // A plain row click goes TO the pane, which is right when you meant "take me there" and
             // wrong when you meant "put it in front of me". Naming the focused leaf is what turns
             // openItem's homing into a move.

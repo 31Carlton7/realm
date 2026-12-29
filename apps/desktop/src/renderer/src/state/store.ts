@@ -911,6 +911,8 @@ export type Api = TeammatesApi & {
   removeRemotePhone(phoneId: string): Promise<void>;
   /** `sessions.markSeen` — how far this user has read a session's transcript. */
   markSessionSeen(id: string, seq: number): Promise<void>;
+  /** `sessions.markUnread` — put a session's read mark one event behind its log. */
+  markSessionUnread(id: string): Promise<void>;
   /** `review.request` (Plan 13 W3): spawn the read-only reviewer over this environment. Returns as
    *  soon as the reviewer session exists; the verdict arrives as a `review.changed` broadcast. */
   requestReview(environmentId: string): Promise<{ sessionId: string; itemId: string }>;
@@ -3434,11 +3436,22 @@ export type AppState = TeammatesSlice & {
    * the dot that is the whole point.
    */
   markSessionSeen(sessionId: string): Promise<void>;
+  /**
+   * "Mark as unread": the person's word that a session on screen still has something to read. The dot
+   * shows at once and goes back if the server refuses. While the session is the focused pane it stays
+   * unread (`releaseUnreadHold` ends that): nothing that arrives, and not the pane's own read, clears it.
+   * A session with fewer than two events cannot be marked.
+   */
+  markSessionUnread(sessionId: string): Promise<void>;
+  /** "Mark as read" from a row: the mark to the newest event, whether or not the transcript is held. */
+  markSessionRead(sessionId: string): Promise<void>;
+  /** The person left the session, or spoke in it: reading it clears the dot again. */
+  releaseUnreadHold(sessionId: string): void;
   /** Sends at once the read marks a watched chat's events left waiting. */
   sendReadMarks(): void;
   /** The `session.seen` handler: the read mark moved, here, in another window or on the phone. A
    *  teammate's row follows on the `teammates.changed` the server sends with it. */
-  applySessionSeen(payload: { sessionId: string; seenSeq: number }): void;
+  applySessionSeen(payload: { sessionId: string; seenSeq: number; unread?: true }): void;
   /** The `notifications.changed` handler: applies the server's unread count, folds a surfaced row into
    *  the held feed, and auto-reads a `session_done` for the session pane the user is looking at (the
    *  renderer is the one honest holder of focus — see the server service's doc comment). */
@@ -4659,6 +4672,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        `now` skips the wait, for the events that have the server announce the team: every window re-reads
        it straight away, and a mark still waiting shows the chat on screen as unread until it lands. */
     const pendingReads = new Map<string, { seq: number; timer: ReturnType<typeof setTimeout> }>();
+    /* Sessions the person marked unread while looking at them: nothing reads these until they leave or speak. */
+    const heldUnread = new Set<string>();
     const sendRead = (sessionId: string, seq: number) => void get().run(() => api.markSessionSeen(sessionId, seq));
     const queueRead = (sessionId: string, seq: number, now: boolean) => {
       const waiting = pendingReads.get(sessionId);
@@ -7549,7 +7564,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            session being watched went unread and read again on every event, and the rows the sidebar
            derives from were rewritten twice per event of the very session on screen. */
         const held = get().transcripts[ev.sessionId];
-        const reads = !ev.ephemeral && ev.seq > 0 && !loading.has(ev.sessionId) && held !== undefined && ev.seq > held.lastSeq && isFocusedSession(ev.sessionId);
+        if (!ev.ephemeral && ev.event.type === "user_message") heldUnread.delete(ev.sessionId);
+        const reads = !ev.ephemeral && ev.seq > 0 && !loading.has(ev.sessionId) && held !== undefined && ev.seq > held.lastSeq && isFocusedSession(ev.sessionId) && !heldUnread.has(ev.sessionId);
         const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq, reads) : undefined;
         /* …and, for a prompt or a reply, the session's activity: the conversation moved, so its row
            comes up — the server's `persist` keeps the same rule. */
@@ -9827,7 +9843,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async markSessionSeen(sessionId) {
         const t = get().transcripts[sessionId];
         const row = get().sessions[sessionId] ?? get().allSessions[sessionId];
-        if (!t || !row || t.lastSeq <= sessionCounts(get(), sessionId).seen) return;
+        if (!t || !row || t.lastSeq <= sessionCounts(get(), sessionId).seen || heldUnread.has(sessionId)) return;
         // Optimistic, because the dot is on screen and waiting a round trip to clear it is a flicker
         // the user reads as the app not noticing them. Only the read mark moves: writing the whole row
         // back would write its status over the live one too, and the row is only as fresh as the last
@@ -9836,7 +9852,41 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (patch) set(patch);
         await api.markSessionSeen(sessionId, t.lastSeq);
       },
-      applySessionSeen({ sessionId, seenSeq }) {
+      async markSessionUnread(sessionId) {
+        const before = sessionCounts(get(), sessionId);
+        if (before.last < 2) return;
+        // A read still waiting for its turn would land after this and put the dot out again.
+        const waiting = pendingReads.get(sessionId);
+        if (waiting) { clearTimeout(waiting.timer); pendingReads.delete(sessionId); }
+        if (isFocusedSession(sessionId)) heldUnread.add(sessionId);
+        set(countsMoved(sessionId, { last: before.last, seen: before.last - 1 }));
+        try { await api.markSessionUnread(sessionId); }
+        catch (e) {
+          heldUnread.delete(sessionId);
+          set(countsMoved(sessionId, before));
+          throw e;
+        }
+      },
+      async markSessionRead(sessionId) {
+        const before = sessionCounts(get(), sessionId);
+        heldUnread.delete(sessionId);
+        if (before.last <= before.seen) return;
+        set(countsMoved(sessionId, { last: before.last, seen: before.last }));
+        try { await api.markSessionSeen(sessionId, before.last); }
+        catch (e) { set(countsMoved(sessionId, before)); throw e; }
+      },
+      releaseUnreadHold(sessionId) { heldUnread.delete(sessionId); },
+      applySessionSeen({ sessionId, seenSeq, unread }) {
+        if (unread) {
+          // The person's word, from another window or the phone: the mark as given, down included. A
+          // read still waiting here would put it back.
+          const now = sessionCounts(get(), sessionId);
+          const waiting = pendingReads.get(sessionId);
+          if (waiting) { clearTimeout(waiting.timer); pendingReads.delete(sessionId); }
+          if (isFocusedSession(sessionId)) heldUnread.add(sessionId);
+          if (seenSeq !== now.seen) set(countsMoved(sessionId, { last: Math.max(now.last, seenSeq), seen: seenSeq }));
+          return;
+        }
         const patch = readTo(sessionId, seenSeq);
         if (patch) set(patch);
       },
