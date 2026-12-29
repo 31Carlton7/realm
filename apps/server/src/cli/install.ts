@@ -103,6 +103,8 @@ const MAX_OUTPUT_BYTES = 256 * 1024;
  *    same global prefix.
  *  - **Colour off.** The renderer shows this text in a plain block; ANSI escapes would render as
  *    punctuation. NO_COLOR and FORCE_COLOR=0 are the two spellings npm and brew respectively honour.
+ *  - **No npm notices.** npm ends an install by telling the reader to run `npm install -g npm@…` in
+ *    a terminal; in a setup that promises none, that line is noise at best and an instruction at worst.
  *  - **A re-probe afterwards, always** — including after a failure, because a failed install can
  *    still have changed the machine, and the UI must show what is there rather than what was asked
  *    for.
@@ -136,7 +138,7 @@ export class CliInstaller {
     if (this.jobs.has(kind)) throw new Error(`${kind} is already installing`);
     const id = newId();
     const spawnImpl = this.d.spawnImpl ?? spawn;
-    const env = { ...(this.d.env ?? process.env), NO_COLOR: "1", FORCE_COLOR: "0" };
+    const env = { ...(this.d.env ?? process.env), NO_COLOR: "1", FORCE_COLOR: "0", npm_config_update_notifier: "false", npm_config_fund: "false" };
     // `npm` and `uv` are `.cmd` files on Windows, which only cmd.exe can start (spawn-target.ts).
     const target = spawnTarget(spec.file, spec.args, { env });
     const child = spawnImpl(target.command, target.args, {
