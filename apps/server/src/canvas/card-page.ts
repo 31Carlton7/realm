@@ -119,11 +119,10 @@ export async function inlineAssets(html: string, boardDir: string): Promise<stri
         pending.push(data(attr.value).then((url) => (url ? { start: loc.startOffset, end: loc.endOffset, text: `${name}="${url}"` } : null)));
       }
     }
-    const text = el.tagName === "style" ? el.childNodes[0] : undefined;
-    const loc = text?.sourceCodeLocation;
-    if (loc) {
-      const raw = html.slice(loc.startOffset, loc.endOffset);
-      pending.push(cssWith(raw).then((css) => (css === raw ? null : { start: loc.startOffset, end: loc.endOffset, text: css })));
+    const sheet = el.tagName === "style" ? el.childNodes[0]?.sourceCodeLocation : undefined;
+    if (sheet) {
+      const raw = html.slice(sheet.startOffset, sheet.endOffset);
+      pending.push(cssWith(raw).then((css) => (css === raw ? null : { start: sheet.startOffset, end: sheet.endOffset, text: css })));
     }
   };
   visit(parse(html, { sourceCodeLocationInfo: true }));

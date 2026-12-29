@@ -55,6 +55,7 @@ on:
           - browser-design-live.mjs
           - browser-menu-live.mjs
           - blaxel-options-live.mjs
+          - canvas-cards-live.mjs
           - chip-computer-live.mjs
           - clone-signin-live.mjs
           - cloud-accounts-live.mjs
