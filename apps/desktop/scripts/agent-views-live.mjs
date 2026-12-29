@@ -2085,8 +2085,9 @@ async function libraryPart() {
   await input("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
   const gone = await until(async () => (!(await ev(`!!(${libraryItem("Trip budget")})`)) ? true : null), 10_000, "the item to go").catch(() => false);
   const toasts = await toastsNow();
-  const asked = await ev(`!!document.querySelector('[role="dialog"], [role="alertdialog"]')`);
-  row("library: Delete removes it with no question and a toast with Undo", gone && !asked && toasts.some((t) => t.includes("Trip budget")), { gone, asked, toasts });
+  // A dialog that asks, as unload-guard.ts counts one: the Library page itself is a role="dialog" overlay.
+  const asked = await ev(`[...document.querySelectorAll('[aria-modal="true"], [role="alertdialog"], dialog[open]')].map((d) => d.getAttribute("aria-label") ?? d.className)`);
+  row("library: Delete removes it with no question and a toast with Undo", gone && asked.length === 0 && toasts.some((t) => t.includes("Trip budget")), { gone, asked, toasts });
   await clickPage(`[...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("Trip budget"))?.querySelector(".toast-action")`, "Undo");
   const back = await until(async () => ((await ev(`!!(${libraryItem("Trip budget")})`)) ? true : null), 10_000, "the item back").catch(() => false);
   const restored = back ? await openFromLibrary("Trip budget") : null;
