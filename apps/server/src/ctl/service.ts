@@ -27,9 +27,12 @@ export type ServiceSpec = {
 };
 
 /** The launchd label for a server on `home`: the plain one for ~/Realm, and one of its own for any other
- *  home, so a second Realm on the same Mac (another Mac's setup) never replaces the person's agent. */
-export function launchdLabel(home: string, userHome: string): string {
-  return resolve(home) === join(userHome, "Realm") ? LAUNCHD_LABEL : `${LAUNCHD_LABEL}.${createHash("sha256").update(resolve(home)).digest("hex").slice(0, 8)}`;
+ *  home, so a second Realm on the same Mac (another Mac's setup) never replaces the person's agent.
+ *  `plain` is the plain label's plist, when there is one: a home it already runs keeps it, since every
+ *  home was installed under that label before 3.3. */
+export function launchdLabel(home: string, userHome: string, plain: string | null = null): string {
+  const runs = `<string>--home</string>\n    <string>${xml(resolve(home))}</string>`;
+  return resolve(home) === join(userHome, "Realm") || plain?.includes(runs) ? LAUNCHD_LABEL : `${LAUNCHD_LABEL}.${createHash("sha256").update(resolve(home)).digest("hex").slice(0, 8)}`;
 }
 
 export type ServicePlatform = "linux" | "darwin";
@@ -114,6 +117,8 @@ export type ServiceDeps = {
   exec: Exec;
   writeFile: (path: string, text: string) => void;
   removeFile: (path: string) => boolean;
+  /** A file's text, or null when it is not there. */
+  readFile?: (path: string) => string | null;
   mkdir: (path: string) => void;
   /** The launchd label, `launchdLabel` of the home; LAUNCHD_LABEL when absent. */
   label?: string;

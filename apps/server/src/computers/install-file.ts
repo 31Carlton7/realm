@@ -7,7 +7,7 @@
 // Every copy is checked against the hash this build of the app was given, never one fetched beside it.
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -132,21 +132,21 @@ export async function macCopy(opts: { url: string; name: string; hash: string; d
   return { path, from: "download" };
 }
 
-/** This Mac's Realm.app zipped by `ditto` into `cacheDir` as `name`, for another Mac on the same version. */
-export async function zipMacApp(app: string, cacheDir: string, name: string, signal: AbortSignal): Promise<string> {
-  const path = join(cacheDir, name);
-  // A version's app never changes, so its zip is made once.
-  if (existsSync(path)) return path;
+/** This Mac's Realm.app zipped by `ditto` into `cacheDir`, for another Mac on the same version. The caller
+ *  removes the zip: a version can be built and installed again, so one is never kept for the next setup. */
+export async function zipMacApp(app: string, cacheDir: string, version: string, signal: AbortSignal): Promise<string> {
+  // An update replaces the app under a server that is still running, and then it is not this version's.
+  const there = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]*)<\/string>/.exec(readFileSync(join(app, "Contents", "Info.plist"), "utf8"))?.[1];
+  if (there !== version) throw new Error(`Realm ${version} is running here, but ${app} is now ${there ?? "another version"}. Quit and reopen Realm, then Try again.`);
   mkdirSync(cacheDir, { recursive: true });
-  const part = `${path}.${randomUUID()}.part`;
+  const zip = join(cacheDir, `${macAppFileName(version)}.${randomUUID()}.part`);
   try {
-    await promisify(execFile)("ditto", ["-c", "-k", "--keepParent", app, part], { signal });
+    await promisify(execFile)("ditto", ["-c", "-k", "--keepParent", app, zip], { signal });
   } catch (e) {
-    rmSync(part, { force: true });
+    rmSync(zip, { force: true });
     throw e;
   }
-  renameSync(part, path);
-  return path;
+  return zip;
 }
 
 /** Which way a file reached the computer, for the step to say. */

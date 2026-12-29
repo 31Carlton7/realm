@@ -540,7 +540,7 @@ describe("setting Realm up on another Mac", () => {
     ...rules,
     ...onMac(),
     [/^printf %s "\$HOME"/, () => ({ stdout: "/Users/devuser" })],
-    [/lsof -nP/, () => ({ stdout: "8788" })],
+    [/nc -z -G 2 127\.0\.0\.1/, () => ({ stdout: "8788" })],
     [/claude-agent-sdk-darwin-arm64/, () => ({ stdout: "2.1.0 (Claude Code)\n" })],
     [/service install/, () => ({ stdout: JSON.stringify({ file: "/Users/devuser/Library/LaunchAgents/co.charmtechnologies.realm.server.1a2b3c4d.plist", linger: null }) })],
   ];
@@ -576,6 +576,21 @@ describe("setting Realm up on another Mac", () => {
     expect(ran(cmds, /shasum -a 256 -c/)).toEqual([`echo '${sha256}  /Users/devuser/.realm/download/${macAppFileName(VERSION)}' | shasum -a 256 -c --status`]);
     expect(store.rows.get("install")).toMatchObject({ state: "failed", error: "The copy of this Mac's Realm.app changed on its way there: FAILED" });
     expect(ran(cmds, /ditto -x/)).toEqual([]);
+  });
+
+  it("removes the zip of this Mac's Realm.app once it is sent, and when sending it fails", async () => {
+    const zips: string[] = [];
+    const macApp = async () => { zips.push(zipped()); return zips.at(-1)!; };
+    const install = { ...setup().deps.install, macApp };
+    expect((await setUp([], { install })).store.state).toBe("ready");
+    const cut = setup(onAnotherMac(), { deps: { install } });
+    const open = cut.deps.shell;
+    cut.deps.shell = async (id) => ({ ...(await open(id)), put: async () => { throw new Error("the connection dropped"); } });
+    cut.runner.start("h1", "attach");
+    await cut.runner.settled("h1");
+    expect(cut.store.rows.get("install")).toMatchObject({ state: "failed" });
+    expect(zips).toHaveLength(2);
+    expect(zips.filter((z) => existsSync(z))).toEqual([]);
   });
 
   it("checks the release's zip against the hash this build was given when this Mac runs no Realm.app", async () => {

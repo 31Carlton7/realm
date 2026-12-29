@@ -50,14 +50,13 @@ describe("the service files", () => {
 });
 
 /** `realm service …` with every outside effect faked, on the platform asked for. */
-async function service(platform: string, argv: string[], reply?: Parameters<typeof fakeExec>[0], realmHome = "/home/ada/Realm") {
+async function service(platform: string, argv: string[], reply?: Parameters<typeof fakeExec>[0], realmHome = "/home/ada/Realm", files = new Map<string, string>()) {
   const { exec, ran } = fakeExec(reply);
-  const files = new Map<string, string>();
   const out: string[] = [];
   const io: CtlIo = {
     out: (s) => out.push(s), err: () => {}, env: { PATH: "/opt/node/bin:/usr/bin", USER: "ada", REALM_HOME: realmHome }, cwd: "/home/ada", connect, serve: async () => {},
     exec, self: { execPath: "/opt/node/bin/node", script: "/srv/realm/dist/realm.js", runAsNode: false },
-    service: { platform, userHome: "/home/ada", uid: 501, writeFile: (p, t) => files.set(p, t), removeFile: (p) => files.delete(p), mkdir: () => {} },
+    service: { platform, userHome: "/home/ada", uid: 501, writeFile: (p, t) => files.set(p, t), readFile: (p) => files.get(p) ?? null, removeFile: (p) => files.delete(p), mkdir: () => {} },
   };
   const code = await runCtl(["--json", "service", ...argv], io);
   return { code, json: out.length ? JSON.parse(out.join("\n")) : null, ran, files };
@@ -150,6 +149,20 @@ describe("realm service", () => {
     expect(r.files.get(file)).not.toContain("/home/ada/Realm");
     expect(r.ran.slice(1)).toEqual([["launchctl", "bootout", `gui/501/${label}`], ["launchctl", "bootstrap", "gui/501", file]]);
     expect(launchdLabel("/home/ada/Realm", "/home/ada")).toBe(LAUNCHD_LABEL);
+  });
+
+  it("keeps the plain label for a home whose agent was installed under it before", async () => {
+    const plain = `/home/ada/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`;
+    const old = launchdPlist({ ...spec, argv: ["/opt/node/bin/node", "/srv/realm/dist/realm.js", "serve", "--home", "/srv/realm-data"], home: "/srv/realm-data" });
+    const again = await service("darwin", ["install"], undefined, "/srv/realm-data", new Map([[plain, old]]));
+    expect([...again.files.keys()]).toEqual([plain]);
+    expect(again.ran.slice(1)).toEqual([["launchctl", "bootout", `gui/501/${LAUNCHD_LABEL}`], ["launchctl", "bootstrap", "gui/501", plain]]);
+    const gone = await service("darwin", ["uninstall"], undefined, "/srv/realm-data", new Map([[plain, old]]));
+    expect(gone.files.size).toBe(0);
+    // Another home beside it, even one whose path starts the same, gets its own and leaves that one alone.
+    const other = await service("darwin", ["install"], undefined, "/srv/realm", new Map([[plain, old]]));
+    expect(other.files.get(plain)).toBe(old);
+    expect(other.files.size).toBe(2);
   });
 
   it("uninstalls, and reports status from the service manager", async () => {

@@ -7,7 +7,7 @@ import { createToken, listTokens, revokeToken } from "../access/tokens";
 import { checkServerUrl, CtlError, type CtlClient, type Target } from "./client";
 import { findProfile, profilesFile, readProfiles, removeProfile, saveProfile } from "./profiles";
 import { terminalQr } from "./qr";
-import { installService, launchdLabel, serviceStatus, servicePlatform, uninstallService, type ServiceDeps } from "./service";
+import { installService, launchdLabel, serviceFile, serviceStatus, servicePlatform, uninstallService, type ServiceDeps } from "./service";
 import { tailnetName, tailscaleServe, type Exec } from "./tailscale";
 
 /**
@@ -339,8 +339,9 @@ export async function runCtl(argv: string[], io: CtlIo): Promise<number | null> 
       const exec = io.exec;
       if (!exec) throw new CtlError("SERVICE", "this realm cannot run the service manager");
       const userHome = io.service?.userHome ?? homedir();
+      const plain = platform === "darwin" ? io.service?.readFile?.(serviceFile(platform, userHome, io.env)) ?? null : null;
       const deps: ServiceDeps = {
-        platform, exec, userHome, env: io.env, uid: io.service?.uid ?? process.getuid?.() ?? 0, label: launchdLabel(home, userHome),
+        platform, exec, userHome, env: io.env, uid: io.service?.uid ?? process.getuid?.() ?? 0, label: launchdLabel(home, userHome, plain),
         writeFile: io.service?.writeFile ?? (() => { throw new Error("no file writer"); }),
         removeFile: io.service?.removeFile ?? (() => false),
         mkdir: io.service?.mkdir ?? (() => {}),

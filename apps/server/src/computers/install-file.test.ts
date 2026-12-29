@@ -1,6 +1,6 @@
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import downloads from "./downloads.json";
-import { claudePackage, COMPUTER_FETCH_SECONDS, DOWNLOAD_PAUSED, fetchOnComputerScript, installFileName, installFileUrl, joinUrl, macAppUrl, macCopy, placeInstallFile, SERVER_INSTALL, serverCacheDir, thisMacApp } from "./install-file";
+import { claudePackage, COMPUTER_FETCH_SECONDS, DOWNLOAD_PAUSED, fetchOnComputerScript, installFileName, installFileUrl, joinUrl, macAppUrl, macCopy, placeInstallFile, SERVER_INSTALL, serverCacheDir, thisMacApp, zipMacApp } from "./install-file";
 
 /** Serves `body` the way GitHub serves a release asset: the release URL answers 302 to the file host's. */
 function redirectingServer(body: Buffer) {
@@ -63,6 +63,15 @@ describe("where a computer gets Realm from", () => {
     expect(thisMacApp("/Applications/Realm.app/Contents/MacOS/Realm", "darwin")).toBe("/Applications/Realm.app");
     expect(thisMacApp("/opt/homebrew/bin/node", "darwin")).toBeNull();
     expect(thisMacApp("/Applications/Realm.app/Contents/MacOS/Realm", "linux")).toBeNull();
+  });
+
+  it("is never this Mac's Realm.app once an update has replaced it under the running server", async () => {
+    const app = join(tempDir("realm-mac-app-"), "Realm.app");
+    const cacheDir = tempDir("realm-server-cache-");
+    mkdirSync(join(app, "Contents"), { recursive: true });
+    writeFileSync(join(app, "Contents", "Info.plist"), "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>3.3.1</string>\n</dict>");
+    await expect(zipMacApp(app, cacheDir, "3.3.0", new AbortController().signal)).rejects.toThrow(`Realm 3.3.0 is running here, but ${app} is now 3.3.1. Quit and reopen Realm, then Try again.`);
+    expect(readdirSync(cacheDir)).toEqual([]);
   });
 
   it("is never a placeholder that cannot resolve, so no build ships one", () => {

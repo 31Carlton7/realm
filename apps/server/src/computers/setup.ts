@@ -1,4 +1,5 @@
 import { COMPUTER_IDLE_STOP_KEY, DAEMON_PROTOCOL, realmFit, type ComputerRealm, type ComputerSetup, type SetupState, type SetupStep, type SetupStepId } from "@realm/contracts";
+import { rmSync } from "node:fs";
 import { isIP, isIPv6 } from "node:net";
 import { classifyAddress } from "../access/listen";
 import { PROCESS_LOGGING_OFF } from "../cloud/blaxel";
@@ -81,8 +82,8 @@ export interface SetupDeps {
     registry?: string;
     cacheDir?: string;
     fetch?: typeof fetch;
-    /** Zips this Mac's Realm.app, which is this version, and answers the zip: what another Mac gets in
-     *  place of the release's. Absent when this Mac runs no Realm.app. */
+    /** Zips this Mac's Realm.app, which is this version, and answers the zip, which Install removes: what
+     *  another Mac gets in place of the release's. Absent when this Mac runs no Realm.app. */
     macApp?: (signal: AbortSignal) => Promise<string>;
   };
   /** Keeps the computer's access token, which nothing else sees. */
@@ -193,9 +194,9 @@ const MAC_APP = "Realm.app";
 const MAC_REALM = `${MAC_APP}/Contents/Resources/bin/realm`;
 const realmFor = (run: Run) => (run.mac() ? `REALM_HOME="${MAC_HOME}" "$HOME/.realm/app/current/${MAC_REALM}"` : realm);
 /** Where a Mac's free port is looked for from: past realm serve's own default, which a Realm the person
- *  runs there may hold. */
+ *  runs there may hold. Asked by connecting: `lsof` shows only the user's own processes. */
 const MAC_FIRST_PORT = REMOTE_PORT + 1;
-const FREE_MAC_PORT = `p=${MAC_FIRST_PORT}; while lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; do p=$((p + 1)); done; printf %s "$p"`;
+const FREE_MAC_PORT = `p=${MAC_FIRST_PORT}; while nc -z -G 2 127.0.0.1 "$p" >/dev/null 2>&1; do p=$((p + 1)); done; printf %s "$p"`;
 /** realm serve's process in a sandbox, which a dial that fails asks after. */
 export const SERVE_PROCESS = "realm-serve";
 /** sh that prints the sandbox's own address: the first `hostname -I` gives, else the first non-loopback
@@ -703,8 +704,13 @@ async function installMac(d: SetupDeps, run: Run, shell: Shell, home: string): P
   const dest = `${home}/.realm/download/${name}`;
   if (d.install.macApp) {
     const zip = await d.install.macApp(run.signal);
-    const sha256 = await digestOf(zip, "sha256");
-    await shell.put(zip, dest, { signal: run.signal });
+    let sha256: string;
+    try {
+      sha256 = await digestOf(zip, "sha256");
+      await shell.put(zip, dest, { signal: run.signal });
+    } finally {
+      rmSync(zip, { force: true });
+    }
     await must(shell, `echo ${shellQuote(`${sha256}  ${dest}`)} | shasum -a 256 -c --status`, run.signal, "The copy of this Mac's Realm.app changed on its way there", "Try again.");
     d.log?.(run.hostId, "install: copied this Mac's Realm.app");
   } else {

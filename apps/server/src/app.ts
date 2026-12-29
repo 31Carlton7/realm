@@ -95,7 +95,7 @@ import { RpcError } from "./store/rows";
 import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
 import { TunnelManager, type TunnelOptions } from "./computers/tunnels";
 import type { Shell } from "./computers/driver";
-import { macAppFileName, SERVER_INSTALL, serverCacheDir, thisMacApp, zipMacApp } from "./computers/install-file";
+import { SERVER_INSTALL, serverCacheDir, thisMacApp, zipMacApp } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
 import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox } from "./computers/setup";
@@ -1249,7 +1249,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // A live check points computers at a stand-in for the GitHub release, serving the CI artifact.
     install: {
       version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined,
-      macApp: macApp ? (signal) => zipMacApp(macApp, serverCacheDir(), macAppFileName(SERVER_VERSION), signal) : undefined,
+      macApp: macApp ? (signal) => zipMacApp(macApp, serverCacheDir(), SERVER_VERSION, signal) : undefined,
     },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
