@@ -161,7 +161,7 @@ describe("the rest of a document's place, across the same round trip", () => {
     /* THE MUTANT: skip the selection in `useScrollMemory`'s textarea branch. The offset comes back and
        the caret sits at the top of the file, where the next keystroke lands. */
     const staged = stageSource();
-    const store = makeStore({ "a.md": "# One\nsome text\n" }, ["a.md"], "a.md");
+    const store = makeStore({ "a.md": "# Section One\nsome text\n" }, ["a.md"], "a.md");
     const { unmount } = render(pane(store));
     const ta = await sourceFor("a.md") as HTMLTextAreaElement;
     ta.setSelectionRange(15, 19);

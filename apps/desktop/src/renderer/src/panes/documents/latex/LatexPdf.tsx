@@ -32,7 +32,6 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   /** Writes what was typed, so the compile reads what the person sees. */
   save: () => Promise<boolean>;
   onPlainText: () => void;
-  /** The source editor. */
   source: ReactNode;
   view: LatexView;
 }) {
@@ -98,7 +97,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
 
   return (
     <div className="latex-view" data-view={sides}>
-      {failed && shown.state === "failed" ? (
+      {ready && shown.state === "failed" ? (
         <div className="documents-bar warn" role="alert">
           <Icon name="alert" size={12} />
           <span>{shown.message}</span>
