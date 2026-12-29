@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { CARET_DEFAULT, platformCapabilities, type Item } from "@realm/contracts";
 
 /** The pane subscribes to `documents.fileChanged` through the rpc singleton, which needs a real
@@ -528,6 +528,24 @@ describe("Show in Finder", () => {
     expect(result.current.map((r) => ("label" in r ? r.label : null))).toEqual(["Reveal in Finder"]);
     act(() => { (result.current[0] as { onSelect: () => void }).onSelect(); });
     expect(reveal).toHaveBeenCalledWith(`${ROOT}/a.md`);
+  });
+
+  /* THE mutant: drop the row from the head's ⋯. A picture, a PDF and a Markdown file all take it, and
+     only the picture's info counts pixels. */
+  it("offers Get info in the head's ⋯ for a picture, a PDF and a Markdown file", async () => {
+    const stat = vi.fn(async (path: string) => ({ path, size: 2048, mtimeMs: 1, birthtimeMs: 1 }));
+    vi.stubGlobal("realm", { files: { reveal, stat } });
+    for (const name of ["shot.png", "brief.pdf", "plan.md"]) {
+      const { store } = renderPane({ [name]: "" }, [name], name);
+      withRoot(store);
+      await screen.findByRole("button", { name: `Show ${name} in Finder` });
+      fireEvent.click(document.querySelector<HTMLButtonElement>(".documents-more")!);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Get info" }));
+      const info = await screen.findByRole("dialog", { name: `Info for ${name}` });
+      await waitFor(() => expect(info.querySelector(".file-info-row")).not.toBeNull());
+      expect(stat).toHaveBeenCalledWith(`${ROOT}/${name}`);
+      cleanup();
+    }
   });
 
   /* THE mutants: the row missing beside Reveal, offered without the bridge, or handed another path. */
