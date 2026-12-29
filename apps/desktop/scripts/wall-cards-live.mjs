@@ -117,9 +117,9 @@ async function openSession(title) {
 }
 
 /** A box's drawn edge: its border, or for a painted card the painter's ring. */
-const EDGE = (sel) => `(() => { const el = ${sel}; if (!el) return null; const s = getComputedStyle(el);
+const EDGE = (sel) => `((el) => { if (!el) return null; const s = getComputedStyle(el);
   return { border: s.borderTopWidth + " " + s.borderTopStyle + " " + s.borderTopColor, ring: s.getPropertyValue("--sq-ring").trim(), ringW: s.getPropertyValue("--sq-ring-w").trim(),
-    edgeToken: s.getPropertyValue("--card-edge").trim(), shadow: s.boxShadow }; })()`;
+    edgeToken: s.getPropertyValue("--card-edge").trim(), shadow: s.boxShadow }; })(${sel})`;
 const hasEdge = (e) => !!e && (parseFloat(e.border) > 0 && !/none/.test(e.border) || (parseFloat(e.ringW) > 0 && e.ring !== "transparent" && e.ring !== ""));
 
 async function checkReply(look) {
