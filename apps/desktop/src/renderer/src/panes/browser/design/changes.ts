@@ -11,9 +11,21 @@ export function isLocalPage(url: string): boolean {
   }
 }
 
-/** The inspector's edits as the change request a local page's Send to prompter writes. */
-export function changeRequest(changes: DesignChange[]): string {
-  return ["Make these design changes to it in the source:", ...changes.map((c) => `- ${c.label}: ${c.from} → ${c.to}`)].join("\n");
+const requestLines = (changes: DesignChange[]) => changes.map((c) => `- ${c.label}: ${c.from} → ${c.to}`);
+
+/** The edits as the change request a local page's Send to prompter writes. One element's reads as it
+ *  always has; several are each headed by the chip that carries the element, in the order given. */
+export function changeRequest(elements: { chip: string; changes: DesignChange[] }[]): string {
+  if (elements.length === 1) return ["Make these design changes to it in the source:", ...requestLines(elements[0]!.changes)].join("\n");
+  return ["Make these design changes to them in the source:", ...elements.flatMap((e) => [`${e.chip}:`, ...requestLines(e.changes)])].join("\n");
+}
+
+/** "to Hero.tsx", "to Hero.tsx and Features.tsx", "to 3 files", or nothing when no file is known. */
+export function filesPhrase(files: (string | null)[]): string {
+  const known = [...new Set(files.filter((f): f is string => f !== null))];
+  if (known.length === 0) return "";
+  if (known.length <= 2) return `to ${known.join(" and ")}`;
+  return `to ${known.length} files`;
 }
 
 /** The inspector's edits as CSS, for Copy changes on a site Realm cannot save to. */

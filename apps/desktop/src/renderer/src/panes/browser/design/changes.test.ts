@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeRequest, changesCss, isLocalPage } from "./changes";
+import { changeRequest, changesCss, filesPhrase, isLocalPage } from "./changes";
 
 const changes = [
   { label: "Corner radius", from: "10", to: "Full", edits: [{ prop: "border-radius" as const, value: "9999px" }] },
@@ -12,7 +12,21 @@ describe("where design edits can go", () => {
     for (const url of ["https://example.com/", "https://localhost.example.com/", "not a url"]) expect(isLocalPage(url), url).toBe(false);
   });
   it("writes the edits as a change request, and as CSS to copy", () => {
-    expect(changeRequest(changes)).toBe("Make these design changes to it in the source:\n- Corner radius: 10 → Full\n- Text: Get started → Start free trial");
+    expect(changeRequest([{ chip: 'a "Get started"', changes }])).toBe("Make these design changes to it in the source:\n- Corner radius: 10 → Full\n- Text: Get started → Start free trial");
     expect(changesCss("main > a", changes)).toBe('main > a {\n  border-radius: 9999px;\n  /* text: "Start free trial" */\n}');
+  });
+  it("writes several elements' edits as one request, each under the chip that carries it", () => {
+    const size = { label: "Font size", from: "40", to: "44", edits: [{ prop: "font-size" as const, value: "44px" }] };
+    expect(changeRequest([{ chip: 'a "Get started"', changes }, { chip: "h1", changes: [size] }])).toBe([
+      "Make these design changes to them in the source:",
+      'a "Get started":', "- Corner radius: 10 → Full", "- Text: Get started → Start free trial",
+      "h1:", "- Font size: 40 → 44",
+    ].join("\n"));
+  });
+  it("names the files the edits go to, two by name and more by count", () => {
+    expect(filesPhrase(["Hero.tsx", null, "Hero.tsx"])).toBe("to Hero.tsx");
+    expect(filesPhrase(["Hero.tsx", "Features.tsx"])).toBe("to Hero.tsx and Features.tsx");
+    expect(filesPhrase(["A.tsx", "B.tsx", "C.tsx"])).toBe("to 3 files");
+    expect(filesPhrase([null])).toBe("");
   });
 });
