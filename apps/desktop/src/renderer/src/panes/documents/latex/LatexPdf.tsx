@@ -1,10 +1,13 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Icon } from "@realm/ui";
 import type { LatexCompileResult, LatexEngineStatus, LatexError } from "@realm/contracts";
 import { rpc } from "../../../rpc/client";
 import { useDissolve } from "../../../components/ScrollFades";
 import { useApp } from "../../../state/store";
-import { cancelLatexInstall, compileLatex, findLatexMain, installLatex, latexBuildPath, onLatexReconnected, useLatexEngine } from "./engine";
+import { cancelLatexInstall, compileLatex, findLatexMain, installLatex, latexBuildPath, latexToPdf, latexToSource, onLatexReconnected, useLatexEngine } from "./engine";
+import { mapLine } from "./jumps";
+import { jumpMade, useJumpHint } from "./hints";
+import type { PdfJumps } from "../PdfView";
 import { askToFix, logRuns, texNear } from "./errors";
 import type { LatexView } from "./view";
 
@@ -34,7 +37,7 @@ const LATEX_OWNER = "_latex";
  * then the last paper's PDF stays, so going between a paper's files keeps one viewer at its place.
  * Another of the paper's files changing in a tab that is open somewhere makes the PDF again too.
  */
-export function LatexPdf({ spaceId, documentsId, sessionId, project, main, version, text, typed, headSlot, save, onPlainText, onState, onGoTo, source, view, sourceAsk }: {
+export function LatexPdf({ spaceId, documentsId, sessionId, project, main, version, text, typed, headSlot, save, onPlainText, onState, onGoTo, onShowPdf, source, view, sourceAsk }: {
   spaceId: string;
   documentsId: string;
   /** The session whose side panel this is, which "Ask the agent to fix it" writes to. */
@@ -56,6 +59,8 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   onState: (state: LatexPdfState | null) => void;
   /** Opens the file at the absolute `path` with the caret on `line`, and the keyboard there. */
   onGoTo: (path: string, line: number) => void;
+  /** Brings the PDF up beside the source, or in its place where the pane is too narrow for both. */
+  onShowPdf: () => void;
   source: ReactNode;
   view: LatexView;
   /** Counts the times the switch was used to bring the source back. */
@@ -168,7 +173,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
       const of = { doc: `${paperProject}/${paperMain}`, folder: paperFolder, sent };
       const next: Shown = path
         // The same path each time with a new `seq`: the open viewer reads the file again in place.
-        ? { state: "ok", pdf: { doc: of.doc, path, seq: (prev?.seq ?? -1) + 1 }, failure: null }
+        ? { state: "ok", pdf: { doc: of.doc, path, seq: (prev?.seq ?? -1) + 1, sent }, failure: null }
         : { state: "failed", pdf: prev, failure: result instanceof Error
           ? { ...of, error: { file: null, line: null, plainMessage: result.message, texMessage: "" }, result: null }
           : { ...of, error: result.errors[0] ?? null, result } };
@@ -218,6 +223,102 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     onGoTo(to.path, to.line);
   };
 
+  /* Jumps between the source and the PDF on screen. Nothing is asked of the server until one is made.
+     The PDF can be older than the text: typing since, or a failed compile under the last good PDF.
+     The open file's lines are carried between the text the PDF was made from and the editor's
+     (mapLine); a line inside what changed goes to the nearest one that was compiled. Another of the
+     paper's files is taken as it is on disk. */
+  const [ring, setRing] = useState<PdfJumps["ring"]>(null);
+  const ringSeq = useRef(0);
+  /** A line to show once the file it is in is open in the editor. */
+  const [jumped, setJumped] = useState<{ path: string; line: number; seq: number } | null>(null);
+  const madeFrom = lastGood?.sent ?? null;
+  /* Only the latest jump asked acts on its answer, and only while the same paper and file are open
+     and the same PDF is on screen: a later one, or a change under it, makes the answer out of date. */
+  const askSeq = useRef(0);
+  const nowRef = useRef("");
+  nowRef.current = JSON.stringify([doc, file, lastGood?.seq]);
+  const asking = () => {
+    const mine = ++askSeq.current;
+    const at = nowRef.current;
+    return () => mine === askSeq.current && at === nowRef.current;
+  };
+  const toSource = async (at: { page: number; x: number; y: number }) => {
+    const current = asking();
+    const found = await latexToSource({ spaceId, project: paperProject, main: paperMain, ...at });
+    if (!found || !lastGood || !current()) return;
+    const path = `${paperFolder}/${found.file}`;
+    const line = madeFrom?.file === path ? mapLine(madeFrom.text, textRef.current, found.line) : found.line;
+    jumpMade("toSource");
+    // In the PDF alone, the source comes up for the trip and stays while the keyboard is in it.
+    if (view === "pdf") setMending(true);
+    setJumped({ path, line, seq: (jumped?.seq ?? 0) + 1 });
+    onGoTo(path, line);
+  };
+  useEffect(() => {
+    const side = sourceSide.current;
+    const m = marks.current;
+    if (!jumped || jumped.path !== file || !side || !m) return;
+    const show = () => {
+      const v = m.editorIn(side);
+      if (!v) return false;
+      m.showJumpedLine(v, jumped.line, JUMPED_LINE_MS);
+      return true;
+    };
+    if (show()) return;
+    const drawn = new MutationObserver(() => { if (show()) drawn.disconnect(); });
+    drawn.observe(side, { childList: true, subtree: true });
+    return () => drawn.disconnect();
+  }, [jumped, file, marksReady]);
+  const toPdf = async () => {
+    const v = marks.current?.editorIn(sourceSide.current);
+    if (!v || !lastGood) return;
+    const typedLine = v.state.doc.lineAt(v.state.selection.main.head).number;
+    const line = madeFrom?.file === file ? mapLine(v.state.doc.toString(), madeFrom.text, typedLine) : typedLine;
+    if (view === "source") onShowPdf();
+    const current = asking();
+    const place = await latexToPdf({ spaceId, project: paperProject, main: paperMain, file, line });
+    if (!place || !current()) return;
+    jumpMade("toPdf");
+    setRing({ page: place.page, box: place, seq: ++ringSeq.current });
+  };
+  /* ⌘J in the source. The window's keymap has ⌘J for the terminal (keybindings.ts), and the chord
+     reaches it only when nothing nearer took it: here the source takes it, as the editor takes ⌘F. */
+  const onSourceKey = (e: ReactKeyboardEvent) => {
+    const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+    if (e.key.toLowerCase() !== "j" || !mod || e.shiftKey || e.altKey) return;
+    // No PDF yet: nothing to show, so the chord goes on to the terminal as before.
+    if (!lastGood || !(e.target instanceof Element) || !e.target.closest(".cm-content")) return;
+    e.preventDefault();
+    void toPdf();
+  };
+  /* Each jump's hint, until the person has made that jump once: "Show in PDF" by the caret while there
+     is a PDF to show, and the double-click one over the PDF while it is on screen. */
+  const showInPdfHint = useJumpHint("toPdf") && !!lastGood;
+  const doubleClickHint = useJumpHint("toSource") && !!lastGood && pdfShown;
+  useEffect(() => {
+    const side = sourceSide.current;
+    const m = marks.current;
+    if (!side || !m) return;
+    const show = () => {
+      const v = m.editorIn(side);
+      if (!v) return false;
+      m.showPdfHint(v, showInPdfHint, IS_MAC ? "⌘J" : "Ctrl+J");
+      return true;
+    };
+    if (show() || !showInPdfHint) return;
+    const drawn = new MutationObserver(() => { if (show()) drawn.disconnect(); });
+    drawn.observe(side, { childList: true, subtree: true });
+    return () => drawn.disconnect();
+  }, [showInPdfHint, file, marksReady]);
+  const toSourceRef = useRef(toSource);
+  toSourceRef.current = toSource;
+  const jumps = useMemo<PdfJumps>(() => ({
+    onDoubleClick: (at) => { void toSourceRef.current(at); },
+    ring,
+    onRinged: (seq) => setRing((r) => r?.seq === seq ? null : r),
+  }), [ring]);
+
   /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
      a wider pane or the switch in another pane shows the source too, and the person may be typing
      elsewhere, so those leave the keyboard where it is. */
@@ -243,7 +344,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     : lastGood ? (
       <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
         <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
-          scrollKey={`doc:${documentsId}:latex:${doc}`} head={pdfShown ? headSlot : null} filePath={null} />
+          scrollKey={`doc:${documentsId}:latex:${doc}`} head={pdfShown ? headSlot : null} filePath={null} jumps={jumps} />
       </Suspense>
     ) : shown.state === "making" ? (
       <Offer role="status" title="Making the PDF">
@@ -261,9 +362,12 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
           onAsk={sessionId ? () => fillFromView(sessionId, askToFix(failure.error, paperMain)) : null} />
       ) : null}
       <div className="latex-split">
-        <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined}
+        <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined} onKeyDown={onSourceKey}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMending(false); }}>{source}</div>
-        <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>{pdf}</div>
+        <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>
+          {pdf}
+          {doubleClickHint ? <div className="latex-hint latex-pdf-hint" aria-hidden="true">Double-click any spot to find its line</div> : null}
+        </div>
         {logOpen && failedLog ? <LogDrawer log={failedLog} name={`${paperMain.replace(/\.tex$/i, "")}.log`} onClose={closeLog} /> : null}
       </div>
     </div>
@@ -291,7 +395,12 @@ function folderHere(paper: { project: string; files: string[] }, file: string): 
  *  through the next compile: its first error, the whole result (null when the call itself failed), the
  *  paper it was for, and the open file's text as it was sent, to know whether the error's line numbers
  *  still hold. */
-type Made = { doc: string; path: string; seq: number };
+type Made = { doc: string; path: string; seq: number; sent: { file: string; text: string } };
+
+const IS_MAC = /Mac/.test(globalThis.navigator?.platform ?? "");
+
+/** How long the line a jump from the PDF landed on is shown. */
+const JUMPED_LINE_MS = 1600;
 type Failure = { doc: string; folder: string; sent: { file: string; text: string }; error: LatexError | null; result: LatexCompileResult | null };
 type Shown = { state: "making" | "ok" | "failed"; pdf: Made | null; failure: Failure | null };
 

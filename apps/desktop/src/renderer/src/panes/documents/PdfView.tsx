@@ -17,7 +17,7 @@ import {
 } from "./pdf-map";
 import { usePdfMapOn } from "./pdf-map-choice";
 import { canOpenInPreview, openInPreview } from "./shown-file";
-import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfSource, type PdfTextLayer } from "./pdf-source";
+import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfSource, type PdfTextLayer, type TexBox } from "./pdf-source";
 import { isOutsideTab } from "./home-model";
 import { prefersReducedMotion } from "../../reduced-motion";
 
@@ -45,7 +45,7 @@ const STRIP_MIN_PANE = 560;
  * switch (kept under `scrollKey`), and a rewrite of the file (`version` changes, the file is read
  * again, and the reader lands on the same page — the last one, if the new file is shorter).
  */
-export function PdfView({ documentsId, path, version, scrollKey, head, filePath, onPages }: {
+export function PdfView({ documentsId, path, version, scrollKey, head, filePath, onPages, jumps }: {
   documentsId: string; path: string; version: string | null; scrollKey: string;
   /** The head row's slot for the viewer's controls; null until the head has mounted. */
   head: HTMLElement | null;
@@ -53,6 +53,10 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   filePath: string | null;
   /** Told the page count once the document has opened, for the head's meta line. */
   onPages?: (pages: number) => void;
+  /** A PDF made from LaTeX source (latex/LatexPdf.tsx): a double-click asks for the line under it rather
+   *  than selecting a word, and `ring` is a place to take the reader to and ring. Absent for any other
+   *  PDF, whose double-click selects a word as it always did. */
+  jumps?: PdfJumps;
 }) {
   const previewInfo = useApp((s) => s.previewInfo);
   const name = basenameOf(path);
@@ -245,6 +249,56 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
     setJumped(clampPlace(to, layout.tops.length).page);
     el.scrollTo({ top, behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto" });
   }, [layout]);
+  // ---- jumps from and to a LaTeX source ----------------------------------------------------------
+  /* The place asked for, turned with its page and taken to a third of the way down the view, then
+     ringed for a moment; and the spot a double-click asked about, marked for a moment. */
+  const [sync, setSync] = useState<{ page: number; ring: (TexBox & { seq: number }) | null; spot: { x: number; y: number; seq: number } | null } | null>(null);
+  const jumpsRef = useRef(jumps);
+  jumpsRef.current = jumps;
+  const ring = jumps?.ring ?? null;
+  const laidOut = layout.tops.length > 0;
+  /* Each ring moves the view once. A recompile reads the file again into a new `doc`, and that must
+     leave the reader where they scrolled since. */
+  const ringDone = useRef<number | null>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!doc || !ring || !laidOut || !el || ring.page >= doc.pages || ringDone.current === ring.seq) return;
+    let live = true;
+    void doc.fromTexBox(ring.page, ring.box).then((b) => {
+      if (!live || ringDone.current === ring.seq) return;
+      ringDone.current = ring.seq;
+      jumpsRef.current?.onRinged(ring.seq);
+      setSync({ page: ring.page, ring: { ...b, seq: ring.seq }, spot: null });
+      const page = layout.sizes[ring.page]!;
+      const top = Math.max(0, layout.tops[ring.page]! + b.y * page.h - el.clientHeight / 3);
+      const left = layout.width > el.clientWidth ? Math.max(0, Math.round((Math.max(layout.width, el.clientWidth) - page.w) / 2) + b.x * page.w - el.clientWidth / 3) : el.scrollLeft;
+      setJumped(ring.page);
+      place.current = placeOf(layout, top);
+      // A far place in one step, so a long paper mounts none of the pages in between.
+      const smooth = Math.abs(top - el.scrollTop) < el.clientHeight * 2 && !prefersReducedMotion();
+      el.scrollTo({ top, left, behavior: smooth ? "smooth" : "auto" });
+    }, () => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new ring moves the view, a new layout does not
+  }, [doc, ring?.seq, laidOut]);
+  useEffect(() => {
+    if (!sync) return;
+    const t = setTimeout(() => setSync(null), SYNC_SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [sync]);
+  const spotSeq = useRef(0);
+  const onDoubleClick = useCallback((e: React.MouseEvent) => {
+    const sheet = e.target instanceof Element ? e.target.closest<HTMLElement>(".pdf-page[data-page]") : null;
+    const ask = jumpsRef.current?.onDoubleClick;
+    if (!sheet || !doc || !ask) return;
+    const r = sheet.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return;
+    const index = Number(sheet.dataset.page);
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    setSync({ page: index, ring: null, spot: { x: fx, y: fy, seq: ++spotSeq.current } });
+    void doc.toTexPoint(index, fx, fy).then((at) => ask({ page: index, ...at }), () => {});
+  }, [doc]);
+
   const follow = useCallback(async (link: PdfLink) => {
     if (!doc || link.dest == null) return;
     const to = await doc.resolve(link.dest).catch(() => null);
@@ -436,7 +490,10 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
           the zoom keys and the arrow keys ask about. */}
       <div ref={scroller} id={scrollerId} className="pdf-view" role="region" aria-label={`PDF ${name}`} tabIndex={0} onScroll={onScroll}
         onWheel={endJump} onKeyDown={(e) => { if (SCROLL_KEYS.has(e.key)) endJump(); }}
-        onPointerDown={(e) => { if (e.target === e.currentTarget) endJump(); }}>
+        onPointerDown={(e) => { if (e.target === e.currentTarget) endJump(); }}
+        // A LaTeX PDF's double-click goes to the source; its second press would select a word.
+        onMouseDown={jumps ? (e) => { if (e.detail === 2) e.preventDefault(); } : undefined}
+        onDoubleClick={jumps ? onDoubleClick : undefined}>
         {!doc ? <div className="pane-placeholder muted">Loading preview…</div> : (
           <div className="pdf-pages" style={{ height: layout.height, width: Math.max(layout.width, box.w) }}>
             {layout.sizes.map((size, i) => (
@@ -446,6 +503,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
                 size={size} scale={paintScale}
                 live={i >= view.first && i <= view.last}
                 hits={hitsByPage.get(i) ?? NO_HITS} current={current?.page === i ? current : null}
+                sync={sync?.page === i ? sync : null}
                 onLink={follow} onRevealed={onRevealed} />
             ))}
           </div>
@@ -460,6 +518,20 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
 }
 
 const NO_MARKS: PdfMapMark[] = [];
+
+/** A LaTeX PDF's half of the jumps: what a double-click at a point (PDF points from the page's top
+ *  left, unrotated) asks, and the place to ring, a new `seq` for each jump. */
+export type PdfJumps = {
+  onDoubleClick: (at: { page: number; x: number; y: number }) => void;
+  ring: { page: number; box: TexBox; seq: number } | null;
+  /** The ring with this `seq` has moved the view: it is not to be used again, even by a viewer mounted later. */
+  onRinged: (seq: number) => void;
+};
+
+/** How long a jump's ring and a double-click's spot stay on the page. */
+const SYNC_SHOWN_MS = 2400;
+
+const pct = (f: number) => `${f * 100}%`;
 
 /** The kinds of mark the map draws, in the order they are laid on it: find's current hit over the rest. */
 const MARK_ORDER = ["hit", "current"];
@@ -667,9 +739,11 @@ const NO_HITS: PdfHit[] = [];
  * its bitmap, its text (selectable, and what find marks) and its links. The bitmap is redrawn when the
  * settled scale changes, and until then the one already drawn is stretched to the page's new box.
  */
-const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live, hits, current, onLink, onRevealed }: {
+const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live, hits, current, sync, onLink, onRevealed }: {
   doc: PdfDocument; index: number; top: number; left: number; size: PageSize; scale: number; live: boolean;
   hits: PdfHit[]; current: PdfHit | null;
+  /** A jump's ring and a double-click's spot on this page, in fractions of it. */
+  sync: { ring: (TexBox & { seq: number }) | null; spot: { x: number; y: number; seq: number } | null } | null;
   onLink: (l: PdfLink) => void; onRevealed: (span: HTMLElement) => void;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
@@ -762,9 +836,17 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
   }, [text, hits, current, onRevealed]);
 
   return (
-    <div ref={sheet} className="pdf-page" data-painted={painted || undefined}
+    <div ref={sheet} className="pdf-page" data-page={index} data-painted={painted || undefined}
       style={{ top, left, width: size.w, height: size.h, ["--total-scale-factor" as string]: scale * PT_TO_PX } as React.CSSProperties}>
       <div ref={textBox} className="textLayer pdf-text" />
+      {sync && (
+        // The same layer and box as an agent's marks (#1613), so the two can share it.
+        <div className="pdf-sync-marks" aria-hidden="true">
+          {sync.ring && <span key={`ring-${sync.ring.seq}`} className="pdf-sync-ring" data-sync="ring"
+            style={{ left: pct(sync.ring.x), top: pct(sync.ring.y), width: pct(sync.ring.w), height: pct(sync.ring.h) }} />}
+          {sync.spot && <span key={`spot-${sync.spot.seq}`} className="pdf-sync-spot" data-sync="spot" style={{ left: pct(sync.spot.x), top: pct(sync.spot.y) }} />}
+        </div>
+      )}
       {links.length > 0 && (
         <div className="pdf-links">
           {links.map((l, i) => {

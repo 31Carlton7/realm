@@ -67,9 +67,35 @@ export interface PdfDocument {
   links(index: number): Promise<PdfLink[]>;
   /** Where an internal link goes, as a place in the document. */
   resolve(dest: unknown): Promise<PdfPlace | null>;
+  /** A point on a page, as fractions of the page as shown, in TeX's terms: PDF points from the top
+   *  left of the page as laid out, before any rotation the page has (what SyncTeX records). */
+  toTexPoint(index: number, fx: number, fy: number): Promise<{ x: number; y: number }>;
+  /** A box in TeX's terms as fractions of the page as shown. */
+  fromTexBox(index: number, box: TexBox): Promise<TexBox>;
   /** Let go of a page's decoded resources once it is out of reach. */
   release(index: number): void;
   destroy(): void;
+}
+
+/** A box: `x`, `y` its top left corner. */
+export type TexBox = { x: number; y: number; w: number; h: number };
+
+/** What the conversions need of a pdf.js page viewport at scale 1. */
+type Viewport = { width: number; height: number; convertToPdfPoint(x: number, y: number): number[]; convertToViewportPoint(x: number, y: number): number[] };
+
+/** A point shown at fractions `fx`, `fy` of a page, in PDF points from the top left of the page's
+ *  box (`view`, the crop box pdf.js shows) as TeX laid it out. The viewport undoes any /Rotate. */
+export function texPoint(vp: Viewport, view: number[], fx: number, fy: number): { x: number; y: number } {
+  const [px, py] = vp.convertToPdfPoint(fx * vp.width, fy * vp.height);
+  return { x: px! - view[0]!, y: view[3]! - py! };
+}
+
+/** A box in TeX's terms as fractions of the page as shown, its corners turned with the page. */
+export function shownBox(vp: Viewport, view: number[], box: TexBox): TexBox {
+  const [x1, y1] = vp.convertToViewportPoint(view[0]! + box.x, view[3]! - box.y);
+  const [x2, y2] = vp.convertToViewportPoint(view[0]! + box.x + box.w, view[3]! - box.y - box.h);
+  const left = Math.min(x1!, x2!), top = Math.min(y1!, y2!);
+  return { x: left / vp.width, y: top / vp.height, w: Math.abs(x2! - x1!) / vp.width, h: Math.abs(y2! - y1!) / vp.height };
 }
 
 /** Why a PDF did not open, in the three ways a reader is told apart. */
@@ -279,6 +305,14 @@ function wrap(doc: PDFDocumentProxy): PdfDocument {
     async size(i) {
       const vp = (await page(i)).getViewport({ scale: PT_TO_PX });
       return { w: vp.width, h: vp.height };
+    },
+    async toTexPoint(i, fx, fy) {
+      const p = await page(i);
+      return texPoint(p.getViewport({ scale: 1 }), p.view, fx, fy);
+    },
+    async fromTexBox(i, box) {
+      const p = await page(i);
+      return shownBox(p.getViewport({ scale: 1 }), p.view, box);
     },
     async render(i, canvas, scale, signal) {
       if (!(await turn(i, signal))) return;

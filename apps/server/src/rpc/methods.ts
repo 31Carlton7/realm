@@ -1611,6 +1611,8 @@ export function registerMethods(d: Deps): void {
   reg("latex.cancelInstall", () => latex().cancelInstall());
   reg("latex.compile", (p) => latex().compile(p));
   reg("latex.mainFile", (p) => latex().mainFile(p));
+  reg("latex.syncToPdf", (p) => latex().syncToPdf(p));
+  reg("latex.syncToSource", (p) => latex().syncToSource(p));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

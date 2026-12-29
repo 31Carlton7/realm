@@ -1,5 +1,5 @@
 import { MapMode, RangeSet, StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, GutterMarker, gutterLineClass } from "@codemirror/view";
+import { Decoration, EditorView, GutterMarker, WidgetType, gutterLineClass } from "@codemirror/view";
 
 /** Where a compile stopped in this file: the start of its line, and the character TeX stopped after
  *  when the log shows it. Kept as positions so they follow the edits made since. */
@@ -74,4 +74,85 @@ export function markLatexError(view: EditorView, at: { line: number; near: strin
     mark = { line: line.from, spot: stop > 0 ? { from: line.from + stop - 1, to: line.from + stop } : null };
   }
   view.dispatch({ effects: setMark.of(mark) });
+}
+
+const setShown = StateEffect.define<number | null>();
+/** The start of the line a jump from the PDF landed on, shown for a moment. */
+const shownField = StateField.define<number | null>({
+  create: () => null,
+  update(at, tr) {
+    for (const e of tr.effects) if (e.is(setShown)) return e.value;
+    if (at === null || !tr.docChanged) return at;
+    const moved = tr.changes.mapPos(at, -1, MapMode.TrackDel);
+    return moved === null ? null : tr.state.doc.lineAt(moved).from;
+  },
+});
+class ShownLine extends GutterMarker {
+  override elementClass = "cm-latex-sync";
+}
+const shownLine = new ShownLine();
+const shownMark = Decoration.line({ class: "cm-latex-sync-line" });
+const shown: Extension = [
+  shownField,
+  EditorView.decorations.compute([shownField], (state) => {
+    const at = state.field(shownField);
+    return at === null ? Decoration.none : Decoration.set([shownMark.range(at)]);
+  }),
+  gutterLineClass.compute([shownField], (state) => {
+    const at = state.field(shownField);
+    return at === null ? RangeSet.empty : RangeSet.of([shownLine.range(at)]);
+  }),
+];
+
+/** Shows `line` (1-based) for `ms`, as the place a jump from the PDF landed. */
+export function showJumpedLine(view: EditorView, line: number, ms: number): void {
+  if (line < 1 || line > view.state.doc.lines) return;
+  if (view.state.field(shownField, false) === undefined) view.dispatch({ effects: StateEffect.appendConfig.of(shown) });
+  const from = view.state.doc.line(line).from;
+  view.dispatch({ effects: setShown.of(from) });
+  setTimeout(() => {
+    if (view.state.field(shownField, false) === from) view.dispatch({ effects: setShown.of(null) });
+  }, ms);
+}
+
+const setHint = StateEffect.define<boolean>();
+const hintField = StateField.define<boolean>({
+  create: () => false,
+  update(on, tr) {
+    for (const e of tr.effects) if (e.is(setHint)) return e.value;
+    return on;
+  },
+});
+/** "Show in PDF ⌘J" after the end of the caret's line: past the text, so it never covers what is typed,
+ *  and outside the text, so it takes no click and no caret. */
+class PdfHint extends WidgetType {
+  constructor(readonly key: string) { super(); }
+  override eq(other: PdfHint) { return other.key === this.key; }
+  override toDOM() {
+    const chip = document.createElement("span");
+    chip.className = "latex-hint cm-latex-hint";
+    chip.setAttribute("aria-hidden", "true");
+    const key = document.createElement("kbd");
+    key.textContent = this.key;
+    chip.append("Show in PDF", key);
+    return chip;
+  }
+  override ignoreEvent() { return true; }
+}
+const pdfHint = (key: string): Extension => [
+  hintField,
+  EditorView.decorations.compute([hintField, "selection"], (state) => {
+    if (!state.field(hintField)) return Decoration.none;
+    const end = state.doc.lineAt(state.selection.main.head).to;
+    return Decoration.set([Decoration.widget({ widget: new PdfHint(key), side: 1 }).range(end)]);
+  }),
+];
+
+/** Shows or takes away the "Show in PDF" hint by the caret's line. `key` is the chord as the platform spells it. */
+export function showPdfHint(view: EditorView, on: boolean, key: string): void {
+  if (view.state.field(hintField, false) === undefined) {
+    if (!on) return;
+    view.dispatch({ effects: StateEffect.appendConfig.of(pdfHint(key)) });
+  }
+  if (view.state.field(hintField) !== on) view.dispatch({ effects: setHint.of(on) });
 }

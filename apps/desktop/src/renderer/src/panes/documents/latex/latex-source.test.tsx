@@ -60,6 +60,8 @@ function fakeLatex(state: LatexEngineStatus["state"]) {
     compile,
     // Each file is a paper of its own.
     mainFile: async () => null,
+    syncToPdf: async () => null,
+    syncToSource: async () => null,
     onChanged: () => () => {},
     onCompiled: () => () => {},
     onReconnected: () => () => {},

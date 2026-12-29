@@ -670,6 +670,7 @@ export function DocumentsPane({ item }: PaneProps) {
                       const path = abs.slice(top.length);
                       run(async () => { await openPath(path); setReveal({ path, line }); });
                     }}
+                    onShowPdf={() => chooseLatexView(latexView.views.includes("both") ? "both" : "pdf")}
                     source={editor("source")} view={latexView.view} sourceAsk={sourceAsk} />
                 </div>
               </div>

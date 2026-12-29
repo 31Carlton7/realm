@@ -44,7 +44,7 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => {
   };
 });
 
-import { openPdf } from "./pdf-source";
+import { openPdf, shownBox, texPoint } from "./pdf-source";
 
 /* The PDF's work goes a piece a task, after the typing rests: the clock is the test's. */
 let hour = 0;
@@ -182,5 +182,53 @@ describe("a new PDF put in beside typing", () => {
     await settle();
     expect(await made).toBeNull();
     expect(box!.innerHTML).toBe("<i></i>");
+  });
+});
+
+/** pdf.js's PageViewport at scale 1, as its constructor builds the transform for each rotation. */
+function viewport(view: number[], rotation: 0 | 90 | 180 | 270) {
+  const [x0, y0, x1, y1] = view as [number, number, number, number];
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const turns: Record<number, [number, number, number, number]> = { 0: [1, 0, 0, -1], 90: [0, 1, 1, 0], 180: [-1, 0, 0, 1], 270: [0, -1, -1, 0] };
+  const [a, b, c, d] = turns[rotation]!;
+  const turned = a === 0;
+  const ox = turned ? Math.abs(cy - y0) : Math.abs(cx - x0), oy = turned ? Math.abs(cx - x0) : Math.abs(cy - y0);
+  const m: [number, number, number, number, number, number] = [a, b, c, d, ox - a * cx - c * cy, oy - b * cx - d * cy];
+  const det = m[0] * m[3] - m[1] * m[2];
+  return {
+    width: turned ? y1 - y0 : x1 - x0, height: turned ? x1 - x0 : y1 - y0,
+    convertToViewportPoint: (x: number, y: number) => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]],
+    convertToPdfPoint: (x: number, y: number) => [((x - m[4]) * m[3] - (y - m[5]) * m[2]) / det, ((y - m[5]) * m[0] - (x - m[4]) * m[1]) / det],
+  };
+}
+
+describe("TeX's page points and the page as shown", () => {
+  const letter = [0, 0, 612, 792];
+  const box = { x: 72, y: 72, w: 100, h: 10 };
+
+  it("puts a box TeX laid out at the top left where it is shown on an upright page", () => {
+    const at = shownBox(viewport(letter, 0), letter, box);
+    expect(at.x).toBeCloseTo(72 / 612);
+    expect(at.y).toBeCloseTo(72 / 792);
+    expect(at.w).toBeCloseTo(100 / 612);
+  });
+
+  it("turns the box with a page rotated a quarter turn, so it shows at the top right", () => {
+    const at = shownBox(viewport(letter, 90), letter, box);
+    expect(at.x + at.w).toBeCloseTo(720 / 792);
+    expect(at.y).toBeCloseTo(72 / 612);
+    expect(at.h).toBeCloseTo(100 / 612);
+  });
+
+  it("reads a point back to the same TeX place at every rotation and with a crop box off the origin", () => {
+    for (const view of [letter, [18, 36, 630, 828]]) {
+      for (const r of [0, 90, 180, 270] as const) {
+        const vp = viewport(view, r);
+        const shown = shownBox(vp, view, box);
+        const back = texPoint(vp, view, shown.x + shown.w / 2, shown.y + shown.h / 2);
+        expect(back.x).toBeCloseTo(box.x + box.w / 2);
+        expect(back.y).toBeCloseTo(box.y + box.h / 2);
+      }
+    }
   });
 });
