@@ -82,7 +82,7 @@ export function fenceOf(line: string): string | null {
   return m[2]!;
 }
 
-function closesFence(line: string, fence: string): boolean {
+export function closesFence(line: string, fence: string): boolean {
   const m = CLOSE_RE.exec(line);
   return !!m && m[1]![0] === fence[0] && m[1]!.length >= fence.length;
 }
@@ -93,11 +93,15 @@ export function fenceLanguage(open: string): string {
   return m ? (m[3]!.trim().split(/\s+/)[0] ?? "") : "";
 }
 
+/** Quotes this deep are drawn; a marker further in stays the characters it is. Each level is a call
+ *  inside the last, and a pasted line can hold thousands of `>`. */
+const QUOTE_DEPTH = 16;
+
 export function parseDraft(text: string): PMNode {
-  return draftSchema.nodes.doc!.create(null, parseBlocks(text.split("\n")));
+  return draftSchema.nodes.doc!.create(null, parseBlocks(text.split("\n"), 0));
 }
 
-function parseBlocks(lines: string[]): PMNode[] {
+function parseBlocks(lines: string[], depth: number): PMNode[] {
   const out: PMNode[] = [];
   for (let i = 0; i < lines.length;) {
     const line = lines[i]!;
@@ -112,14 +116,14 @@ function parseBlocks(lines: string[]): PMNode[] {
       i = close === null ? j : j + 1;
       continue;
     }
-    if (QUOTE_RE.test(line)) {
+    if (depth < QUOTE_DEPTH && QUOTE_RE.test(line)) {
       const prefixes: string[] = [];
       const inner: string[] = [];
       for (let m: RegExpExecArray | null; i < lines.length && (m = QUOTE_RE.exec(lines[i]!)); i++) {
         prefixes.push(m[0]);
         inner.push(lines[i]!.slice(m[0].length));
       }
-      out.push(QUOTE!.create({ prefixes }, parseBlocks(inner)));
+      out.push(QUOTE!.create({ prefixes }, parseBlocks(inner, depth + 1)));
       continue;
     }
     out.push(LINE!.create(null, parseInline(line)));
@@ -199,9 +203,10 @@ const SPACE = /\s/;
 const WORD = /\w/;
 
 function emphasis(m: string, from: number, to: number, kinds: ("bold" | "italic")[], spans: Span[]): void {
+  const unclosed = new Set<string>();
   for (let i = from; i < to;) {
     let found: Span | null = null;
-    for (const kind of kinds) if ((found = emphasisAt(m, i, from, to, kind))) break;
+    for (const kind of kinds) if ((found = emphasisAt(m, i, from, to, kind, unclosed))) break;
     if (!found) { i++; continue; }
     const inner: Span[] = [];
     emphasis(m, found.from + found.open, found.to - found.close, kinds.filter((k) => k !== found!.mark.type.name), inner);
@@ -210,12 +215,14 @@ function emphasis(m: string, from: number, to: number, kinds: ("bold" | "italic"
   }
 }
 
-function emphasisAt(m: string, i: number, from: number, to: number, kind: "bold" | "italic"): Span | null {
+/** `unclosed` holds the markers with no closer left in the range: one opener's search to the end
+ *  answers for every later one, so a long line of openers is read once, not once each. */
+function emphasisAt(m: string, i: number, from: number, to: number, kind: "bold" | "italic", unclosed: Set<string>): Span | null {
   const c = m[i];
   if (c !== "*" && c !== "_") return null;
   const n = kind === "bold" ? 2 : 1;
   const delim = c.repeat(n);
-  if (!m.startsWith(delim, i) || (i > from && m[i - 1] === c)) return null;
+  if (unclosed.has(delim) || !m.startsWith(delim, i) || (i > from && m[i - 1] === c)) return null;
   const first = m[i + n];
   if (i + n >= to || first === undefined || first === c || SPACE.test(first)) return null;
   if (c === "_" && i > 0 && WORD.test(m[i - 1]!)) return null;
@@ -227,6 +234,7 @@ function emphasisAt(m: string, i: number, from: number, to: number, kind: "bold"
     if (c === "_" && j + n < m.length && WORD.test(m[j + n]!)) continue;
     return { from: i, to: j + n, open: n, close: n, mark: MARK[kind]!.create({ delim }) };
   }
+  unclosed.add(delim);
   return null;
 }
 
@@ -256,6 +264,19 @@ class Writer {
   }
 }
 
+/** The block's own fence lines, or longer ones when a line of its code would close them early: code
+ *  pasted into a block can hold a fence of its own. */
+function fencesAround(node: PMNode): { open: string; close: string | null } {
+  const { open, close } = node.attrs as { open: string; close: string | null };
+  const fence = fenceOf(open)!;
+  let longest = 0;
+  for (const line of node.textContent.split("\n")) if (closesFence(line, fence)) longest = Math.max(longest, line.trim().length);
+  if (!longest) return { open, close };
+  const more = fence[0]!.repeat(longest + 1 - fence.length);
+  const longer = (line: string) => line.replace(fence[0]!, fence[0]! + more);
+  return { open: longer(open), close: close === null ? null : fence[0]!.repeat(longest + 1) };
+}
+
 type Prefix = (empty: boolean) => void;
 const NO_PREFIX: Prefix = () => {};
 
@@ -264,7 +285,8 @@ function writeBlock(node: PMNode, pos: number, w: Writer, prefix: Prefix): void 
     w.line(prefix, node.content.size === 0);
     writeInline(node, pos + 1, w);
   } else if (node.type === CODE_BLOCK) {
-    const { open, close, bare } = node.attrs as { open: string; close: string | null; bare: boolean };
+    const { bare } = node.attrs as { bare: boolean };
+    const { open, close } = fencesAround(node);
     w.line(prefix, false);
     w.hidden(open);
     w.visible("", pos + 1, 0);

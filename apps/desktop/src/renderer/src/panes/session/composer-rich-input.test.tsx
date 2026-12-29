@@ -64,16 +64,25 @@ describe("the rich box", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(el.getAttribute("aria-multiline")).toBe("true");
     expect(el.getAttribute("aria-describedby")).toBe("hint-1");
+    expect(el.getAttribute("aria-placeholder")).toBe("Ask anything");
     expect(el.classList.contains("composer-input")).toBe(true);
   });
 
   it("draws the value's quote and code block, and leaves lists and headings as typed", () => {
     const { pm } = box("> said\n```typescript\nconst a = 1;\n```\n- item\n# head");
     expect(pm.dom.querySelector(".cr-quote")?.textContent).toBe("said");
-    expect(pm.dom.querySelector(".cr-code-lang")?.textContent).toBe("TypeScript");
+    expect(pm.dom.querySelector(".md-code-lang")?.textContent).toBe("TypeScript");
     expect(pm.dom.querySelector(".cr-code-body")?.textContent).toBe("const a = 1;");
     expect(pm.dom.textContent).toContain("- item");
     expect(pm.dom.textContent).toContain("# head");
+  });
+
+  it("heads a code block with its language's logo, and draws no head for a fence with no language", () => {
+    const { pm } = box("```py\nx\n```\n```\ny\n```");
+    const [python, bare] = [...pm.dom.querySelectorAll<HTMLElement>(".cr-code-head")];
+    expect(python!.querySelector(".md-code-mark")?.getAttribute("data-mark")).toBe("python");
+    expect(python!.hidden).toBe(false);
+    expect(bare!.hidden).toBe(true);
   });
 
   it("reports the markdown and the caret as offsets into it", () => {
@@ -128,7 +137,7 @@ describe("rules as typed", () => {
     const enter = box("");
     type(enter.pm, "```ts");
     key(enter.pm, "Enter");
-    expect(enter.pm.dom.querySelector(".cr-code-lang")?.textContent).toBe("ts");
+    expect(enter.pm.dom.querySelector(".md-code-lang")?.textContent).toBe("TypeScript");
     expect(enter.md()).toBe("```ts\n\n```");
     key(enter.pm, "Backspace");
     expect(enter.pm.dom.querySelector(".cr-code")).toBeNull();
@@ -142,6 +151,30 @@ describe("rules as typed", () => {
     expect(space.pm.dom.querySelector(".cr-code")).toBeNull();
     type(space.pm, "x");
     expect(space.md()).toBe("``` x");
+  });
+
+  it("ends a code block at the closing fence typed on its last line, and Backspace gives the backticks back", () => {
+    const { ref, pm, md } = box("");
+    type(pm, "```ts");
+    key(pm, "Enter");
+    type(pm, "a");
+    key(pm, "Enter");
+    type(pm, "``");
+    expect(ref.current!.inCodeBlock()).toBe(true);
+    type(pm, "`");
+    expect(ref.current!.inCodeBlock()).toBe(false);
+    expect(md()).toBe("```ts\na\n```\n");
+    key(pm, "Backspace");
+    expect(ref.current!.inCodeBlock()).toBe(true);
+    expect(pm.dom.querySelector(".cr-code-body")?.textContent).toBe("a\n```");
+
+    const longer = box("````\nx\n````");
+    caretToEnd(longer.pm);
+    key(longer.pm, "Enter");
+    type(longer.pm, "```");
+    expect(longer.ref.current!.inCodeBlock()).toBe(true);
+    type(longer.pm, "`");
+    expect(longer.md()).toBe("````\nx\n````\n");
   });
 
   it("leaves code alone: no rule runs inside a code block or inline code", () => {
@@ -202,7 +235,7 @@ describe("paste", () => {
     expect(md()).toBe("x **bold** and\n> a quote\n```js\nlet a\n```");
     expect(pm.dom.querySelector("strong")?.textContent).toBe("bold");
     expect(pm.dom.querySelector(".cr-quote")?.textContent).toBe("a quote");
-    expect(pm.dom.querySelector(".cr-code-lang")?.textContent).toBe("js");
+    expect(pm.dom.querySelector(".md-code-lang")?.textContent).toBe("JavaScript");
     key(pm, "z", MOD);
     expect(md()).toBe("x ");
   });
@@ -212,6 +245,13 @@ describe("paste", () => {
     act(() => { pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 1))); });
     paste(pm, "> not a quote **here**");
     expect(md()).toBe("```\n> not a quote **here**\n```");
+  });
+
+  it("lengthens a block's fences when code pasted into it holds a fence of its own", () => {
+    const { pm, md } = box("```md\n\n```");
+    act(() => { pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 1))); });
+    paste(pm, "```js\nx\n```\nafter");
+    expect(md()).toBe("````md\n```js\nx\n```\nafter\n````");
   });
 });
 

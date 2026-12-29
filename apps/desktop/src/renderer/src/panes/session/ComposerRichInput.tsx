@@ -1,11 +1,12 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type RefObject } from "react";
-import { iconSvg } from "@realm/ui";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutationRecord } from "@tiptap/pm/view";
+import { fenceLanguageName } from "../documents/code-languages";
 import { type ComposerInput, type ComposerTextarea, type DraftRange } from "./ComposerInput";
 import { DraftMap, draftSchema, fenceLanguage, parseDraft } from "./draft-doc";
 import { draftCommands, draftPlugins, inCodeBlock, type DraftCommand } from "./draft-editing";
+import { codeMark } from "./Markdown";
 import { usePlaceholderFit } from "./placeholder-fit";
 
 /** The rich box takes exactly the textarea's props, so the prompter can swap one for the other. */
@@ -21,24 +22,21 @@ export interface ComposerRichHandle extends ComposerInput {
 /** Marks a transaction that takes in a value from outside: no report back, no undo entry. */
 const FROM_OUTSIDE = "draft-from-outside";
 
-const SOURCE_CODE_HTML = iconSvg("sourceCode", 14, "cr-code-mark");
-
-/** A fenced block drawn as the reply draws one: its language over the code, with no Copy. */
+/** A fenced block drawn as the reply draws one: its language's logo and name over the code, with no
+ *  Copy. A fence with no language has no head. */
 class CodeCard implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
-  private label: HTMLElement;
+  private head: HTMLElement;
   private lang: string | null = null;
 
   constructor(node: PMNode) {
     this.dom = document.createElement("div");
     this.dom.className = "cr-code";
-    const head = this.dom.appendChild(document.createElement("div"));
-    head.className = "cr-code-head";
-    head.contentEditable = "false";
-    head.setAttribute("aria-hidden", "true");
-    this.label = head.appendChild(document.createElement("span"));
-    this.label.className = "cr-code-lang";
+    this.head = this.dom.appendChild(document.createElement("div"));
+    this.head.className = "cr-code-head";
+    this.head.contentEditable = "false";
+    this.head.setAttribute("aria-hidden", "true");
     const pre = this.dom.appendChild(document.createElement("pre"));
     pre.className = "cr-code-body";
     this.contentDOM = pre.appendChild(document.createElement("code"));
@@ -50,8 +48,11 @@ class CodeCard implements NodeView {
     const lang = fenceLanguage(node.attrs.open as string);
     if (lang !== this.lang) {
       this.lang = lang;
-      this.label.innerHTML = SOURCE_CODE_HTML;
-      this.label.append(lang === "typescript" ? "TypeScript" : lang);
+      this.head.hidden = !lang;
+      const name = document.createElement("span");
+      name.className = "md-code-lang";
+      name.textContent = fenceLanguageName(lang);
+      this.head.replaceChildren(codeMark(document, lang), name);
     }
     return true;
   }
@@ -65,10 +66,11 @@ function rangeIn(map: DraftMap, state: EditorState): DraftRange {
   return { start: map.offsetAt(state.selection.from), end: map.offsetAt(state.selection.to) };
 }
 
-function attributesOf(p: Props): Record<string, string> {
+function attributesOf(p: Props, placeholder: string): Record<string, string> {
   const attrs: Record<string, string> = {
     class: "composer-input composer-rich", role: "textbox", "aria-multiline": "true", "aria-label": "Message",
   };
+  if (placeholder) attrs["aria-placeholder"] = placeholder;
   if (p["aria-describedby"]) attrs["aria-describedby"] = p["aria-describedby"];
   if (p["aria-controls"]) attrs["aria-controls"] = p["aria-controls"];
   if (p["aria-activedescendant"]) attrs["aria-activedescendant"] = p["aria-activedescendant"];
@@ -131,7 +133,7 @@ export const ComposerRichInput = forwardRef<ComposerRichHandle, Props>(function 
     const v = new EditorView(mount.current!, {
       state: EditorState.create({ doc: parseDraft(current.current), plugins: draftPlugins() }),
       nodeViews: { code_block: (node) => new CodeCard(node) },
-      attributes: () => attributesOf(latest.current),
+      attributes: () => attributesOf(latest.current, fittedRef.current),
       editable: () => latest.current.heard === null,
       decorations: (state) => {
         const only = state.doc.childCount === 1 ? state.doc.firstChild! : null;

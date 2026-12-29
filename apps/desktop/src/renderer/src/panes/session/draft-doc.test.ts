@@ -133,6 +133,24 @@ describe("the draft's markdown", () => {
   });
 });
 
+describe("a pasted line no person would type", () => {
+  it("keeps thousands of quote markers, drawing the outer ones and leaving the rest as characters", () => {
+    const text = `${"> ".repeat(20_000)}deep`;
+    const doc = parseDraft(text);
+    expect(serializeDraft(doc)).toBe(text);
+    let depth = 0;
+    doc.descendants((node) => { if (node.type.name === "quote") depth++; });
+    expect(depth).toBe(16);
+  });
+
+  it("reads a long line of markers that never close once, not once each", () => {
+    const text = "(_name *x ".repeat(20_000);
+    const started = performance.now();
+    expect(serializeDraft(parseDraft(text))).toBe(text);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
 describe("offsets between the markdown and the document", () => {
   it("map a caret place to the markdown and back to the same place", () => {
     for (const text of SAMPLES) {

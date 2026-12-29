@@ -1,11 +1,11 @@
 import { baseKeymap, chainCommands, lift, liftEmptyBlock, newlineInCode, splitBlock, toggleMark, wrapIn } from "@tiptap/pm/commands";
 import { closeHistory, history, redo, undo } from "@tiptap/pm/history";
 import { keymap } from "@tiptap/pm/keymap";
-import { Fragment, Slice, type Mark, type MarkType, type Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, Slice, type Mark, type MarkType, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type Command, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { findWrapping } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
-import { draftSchema, fenceOf, parseDraft, serializeDraft } from "./draft-doc";
+import { closesFence, draftSchema, fenceOf, parseDraft, serializeDraft } from "./draft-doc";
 
 /**
  * How the rich prompter edits its draft: the rules that turn markdown into formatting as it is
@@ -63,6 +63,7 @@ function typedRule(state: EditorState, from: number, to: number, text: string): 
   if (from !== to) return null;
   const $from = state.doc.resolve(from);
   const parent = $from.parent;
+  if (parent.type === CODE_BLOCK) return closingFence(state, $from, text);
   if (parent.type !== LINE || $from.marks().some((m) => m.type.spec.code)) return null;
   const startOffset = Math.max(0, $from.parentOffset - 500);
   const before = parent.textBetween(startOffset, $from.parentOffset, undefined, "\ufffc");
@@ -160,6 +161,22 @@ function fence(state: EditorState, before: string, start: number, caret: number)
   const run = /^ {0,3}(`{3,}|~{3,})([^`\s]*)$/.exec(before);
   if (!run) return null;
   return state.tr.delete(start, caret).setBlockType(start, start, CODE_BLOCK!, { open: before, close: run[1], bare: false });
+}
+
+/** The last backtick of a closing fence, on the code's last line: the block ends there, with the fence
+ *  as typed, and the caret goes to a line under it. */
+function closingFence(state: EditorState, $from: ResolvedPos, text: string): Transaction | null {
+  const code = $from.parent;
+  const open = code.attrs.open as string;
+  if ((text !== "`" && text !== "~") || $from.parentOffset !== code.content.size) return null;
+  const cut = code.textContent.lastIndexOf("\n");
+  const close = code.textContent.slice(cut + 1) + text;
+  if (!closesFence(close, fenceOf(open)!)) return null;
+  const at = $from.before();
+  const tr = state.tr.delete($from.start() + Math.max(cut, 0), $from.pos).setNodeMarkup(at, null, { open, close, bare: cut < 0 });
+  const below = at + tr.doc.nodeAt(at)!.nodeSize;
+  tr.insert(below, LINE!.create());
+  return tr.setSelection(TextSelection.create(tr.doc, below + 1)).scrollIntoView();
 }
 
 /** Enter at the end of a line that is a whole opening fence: the same rule, ended by Enter. */

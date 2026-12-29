@@ -30,14 +30,11 @@
    rather than scrolling sideways: a box inside the editor that scrolls on its own would take the
    caret out of view. */
 .composer-rich .cr-code { margin: 4px 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--stripe); }
-.composer-rich .cr-code-head {
-  display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 16px; user-select: none;
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2);
-}
-.composer-rich .cr-code-lang { display: inline-flex; align-items: center; gap: 6px; }
-.composer-rich .cr-code-mark { color: var(--ink-3); }
+.composer-rich .cr-code-head { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: var(--sp-1) 18px 0; user-select: none; }
+.composer-rich .cr-code-head[hidden] { display: none; }
+.composer-rich .cr-code-head[hidden] + .cr-code-body { padding-top: 12px; }
 .composer-rich .cr-code-body {
-  margin: 0; padding: 0 16px 12px; background: none; tab-size: 2;
+  margin: 0; padding: 4px 18px 12px; background: none; tab-size: 2;
   font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
   white-space: pre-wrap; overflow-wrap: break-word;
 }
