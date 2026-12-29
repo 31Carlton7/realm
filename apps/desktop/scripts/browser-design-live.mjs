@@ -528,17 +528,14 @@ try {
   assert.equal(await press("Paper desktop", "Connect"), true, "Connect on Paper's card");
   const added = await until(paperRow, 10_000, "the Paper desktop row Connect added");
   assert.equal(added.url, "http://127.0.0.1:29979/mcp");
-  // The hub connects when it is asked for tools. Nothing answers on Paper Desktop's port yet, so the
-  // check leaves the row offline.
-  await call("mcp.tools.list", { id: added.id }).catch(() => {});
+  // The tab asks the hub for the new row's tools, which connects it. Nothing answers on Paper Desktop's
+  // port yet, so the row is offline.
   await until(async () => ["error", "circuit_open"].includes((await paperRow()).status), 20_000, "the Paper row offline");
   await designTab("21-design-offline", (got) => paperIs(got, "Paper Desktop isn't running, or no file is open.", "Try again"));
   step("design tab, Paper desktop ready");
   paperStub = await startPaperStub(app.scratch);
   assert.equal(await press("Paper desktop", "Try again"), true, "Try again on Paper's card");
-  // Try again reached the hub: it drops the failed client and the row waits for its next check.
-  await until(async () => (await paperRow()).status === "idle", 10_000, "the Paper row reset by Try again");
-  await call("mcp.tools.list", { id: added.id });
+  // Try again drops the failed client and asks for the tools again, which reach the stub.
   await until(async () => (await paperRow()).status === "connected", 20_000, "the Paper row connected");
   assert.ok(paperStub.lines.includes("rpc tools/list"), "the hub listed the stub's tools");
   await designTab("22-design-ready", (got) => paperIs(got, "Ready · 1 tool", null));

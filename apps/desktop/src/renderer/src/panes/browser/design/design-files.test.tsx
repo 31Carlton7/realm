@@ -113,6 +113,8 @@ describe("the Design tab, wired to the market", () => {
     const { api } = await mount({ mcpServers: [row("paper-desktop", { status: "error" })] });
     fireEvent.click(within(await screen.findByRole("group", { name: "Paper desktop" })).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(api.calls).toContain("retryMcpServer:m-paper-desktop"));
+    // The hub connects when asked for tools, so the card settles rather than reading not checked yet.
+    await waitFor(() => expect(api.calls).toContain("mcpToolsList:m-paper-desktop"));
   });
 
   it("Open the connector market opens the Add a connection sheet", async () => {

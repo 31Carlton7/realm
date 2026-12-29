@@ -69,6 +69,7 @@ export function DesignConnections({ spaceId, agentKind }: { spaceId: string; age
   const refreshConnectors = useApp((s) => s.refreshConnectors);
   const connectApp = useApp((s) => s.connectApp);
   const retryMcpServer = useApp((s) => s.retryMcpServer);
+  const refreshMcpTools = useApp((s) => s.refreshMcpTools);
   const promoteMcpServer = useApp((s) => s.promoteMcpServer);
   const openDestinationPage = useApp((s) => s.openDestinationPage);
   const run = useApp((s) => s.run);
@@ -88,15 +89,21 @@ export function DesignConnections({ spaceId, agentKind }: { spaceId: string; age
     if (started.kind === "browser") window.open(started.authUrl, SYSTEM_BROWSER_FRAME);
     else if (started.kind === "choose") setSignIn({ serverId: started.serverId, reason: started.reason });
     if (addTo === "every" && !existed) await promoteMcpServer(spaceId, started.serverId);
-    await refreshConnectors(spaceId);
+    await check(started.serverId, started.kind === "added");
   });
+  /** Re-reads the space's servers, asking the hub for a server's tools first where that is what
+   *  connects it, so a card says Ready or offline rather than not checked yet. */
+  const check = async (serverId: string, connects: boolean) => {
+    if (connects) await refreshMcpTools(serverId);
+    await refreshConnectors(spaceId);
+  };
   const toPage = () => { setMarket(false); openDestinationPage("connections-page"); };
   const signInServer = signIn ? list.find((s) => s.id === signIn.serverId) : undefined;
 
   return <>
     <DesignFiles sources={designSources(list, { agentKind })} refused={refused}
       onConnect={(s) => connect(s.connector)}
-      onRetry={(s) => { const id = s.server?.id; if (id) run(async () => { await retryMcpServer(id); await refreshConnectors(spaceId); }); }}
+      onRetry={(s) => { const id = s.server?.id; if (id) run(async () => { await retryMcpServer(id); await check(id, true); }); }}
       onMarket={() => setMarket(true)} />
     {market && <AddConnectionSheet spaceName={spaceName} servers={list} refused={refused}
       onClose={() => setMarket(false)} onOpen={toPage} onServer={toPage} onImport={toPage}
