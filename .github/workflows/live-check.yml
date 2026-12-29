@@ -106,6 +106,7 @@ on:
           - page-entrance-live.mjs
           - pane-top-band-live.mjs
           - pdf-bar-click-live.mjs
+          - pdf-map-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
