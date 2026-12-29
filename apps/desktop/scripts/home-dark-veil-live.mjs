@@ -89,7 +89,8 @@ const ev = (expr) => page.eval(expr);
 const js = (v) => JSON.stringify(v);
 const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
   for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
-const PANE = `document.querySelector('.session-pane[data-composer="hero"]')`;
+/** The hero pane on screen: a session kept warm in a hidden pane is a hero pane too. */
+const PANE = `[...document.querySelectorAll('.session-pane[data-composer="hero"]')].find((p) => p.checkVisibility() && p.getBoundingClientRect().width > 0)`;
 
 let api;
 
