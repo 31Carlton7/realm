@@ -9,3 +9,5 @@ apps/server/bin/realm.cmd text eol=crlf
 # KaTeX and Mermaid as their releases ship them (apps/ios/scripts/blocks-vendor.mjs): trailing spaces
 # inside a minified template literal are part of the program, and nobody reads these as diffs.
 apps/ios/Realm/Blocks/vendor/** -whitespace -diff
+# TeX logs exactly as Tectonic wrote them: the trailing spaces are TeX's, and the parser reads them as they are.
+apps/server/src/latex/fixtures/*.log -whitespace text eol=lf

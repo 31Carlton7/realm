@@ -20,6 +20,8 @@ enum Route: Hashable {
     /// One scheduled task, open to read and change.
     case scheduledTask(String)
     case usage
+    /// The computers the desktop lists, and what runs on each.
+    case computers
     /// The turns saved in the profile Home shows, as the desktop's Library ▸ Saved lists them.
     case saved
     /// Every teammate of the profile Home shows, space by space.
@@ -88,6 +90,10 @@ final class AppModel {
     var tab = MainTab.home
     /// New chat, from the button floating over the tab bar.
     var newChatShown = false
+    /// Voice mode's sheet, and what its words go to, while it is up.
+    var voiceAsk: VoiceAsk?
+    /// Reads the replies to words said aloud, when Settings says to.
+    let reader = ReplyReader(saying: DeviceSpeaker())
     /// Today hands its Search to the Home before it, which searches in place.
     var todaySearching = false
     /// The permission, plan or question each waiting session asks, by session, as Today last read it.
@@ -661,6 +667,7 @@ final class AppModel {
             await deliverOutsideOpenSessions()
         }
         Task { await loadAgents() }
+        Task { await loadTheme() }
         if LaunchOptions.autoDiagnostics, !autoDiagnosticsStarted {
             autoDiagnosticsStarted = true
             Task {
@@ -676,6 +683,7 @@ final class AppModel {
         let started = Self.turnStarted(event, was: store.transcripts)
         noteArrivals(event)
         store.apply(event)
+        if case .sessionRows(let update) = event { reader.received(update.rows, in: update.id) }
         if store.outbox != outbox { saveOutbox() }
         if let started, visibleSessions.contains(started) { startActivity(started, .startedWhileViewing) }
         updateActivities()
@@ -686,6 +694,8 @@ final class AppModel {
             Task { await work.refresh() }
         case .workChanged:
             Task { await work.refresh() }
+        case .themeChanged(let theme):
+            ThemeStore.shared.receive(theme)
         case .sessionSubagents(let id) where visibleSessions.contains(id):
             Task { await work.loadSubagents(id) }
         case .sessionRows(let update) where visibleSessions.contains(update.id):
@@ -774,6 +784,19 @@ final class AppModel {
             try await work.reorder(team, in: spaceId)
         } catch {
             report(error)
+        }
+    }
+
+    /// The Mac's theme, which the phone wears from then on. A Mac from before it sends none, and the phone
+    /// wears its own; anything else leaves the theme it last had.
+    private func loadTheme() async {
+        guard let api, isConnected else { return }
+        do {
+            ThemeStore.shared.receive(try await api.theme())
+        } catch ChannelError.rpc(let refusal) where refusal.code == "METHOD_NOT_FOUND" {
+            ThemeStore.shared.forgetMacTheme()
+        } catch {
+            log.info("No theme from the Mac: \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -905,12 +928,15 @@ final class AppModel {
     }
 
     /// A message, in line behind anything already waiting, with the files it takes and what it does if
-    /// a turn is under way when it arrives. It shows as Sending… until the Mac has it.
+    /// a turn is under way when it arrives. It shows as Sending… until the Mac has it. Words said aloud
+    /// (`spoken`) have their replies read aloud when Settings says to; a typed message stops that.
     func send(_ text: String, attachments: [OutgoingAttachment] = [], delivery: Delivery = .auto, mentionRefs: [MentionRef] = [],
-              tabs: [TabRef] = [], to sessionId: String) {
+              tabs: [TabRef] = [], spoken: Bool = false, to sessionId: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !attachments.isEmpty || !tabs.isEmpty else { return }
-        store.enqueueMessage(text, attachments: attachments, delivery: delivery, mentionRefs: mentionRefs, tabs: tabs, in: sessionId)
+        let item = store.enqueueMessage(text, attachments: attachments, delivery: delivery, mentionRefs: mentionRefs, tabs: tabs,
+                                        spoken: spoken, in: sessionId)
+        if spoken { reader.expect(sessionId, after: item.afterSeq) } else { reader.forget(sessionId) }
         saveOutbox()
         startActivity(sessionId, .sent)
         Task { await deliver(sessionId) }

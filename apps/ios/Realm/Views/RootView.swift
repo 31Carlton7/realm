@@ -3,7 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(ThemeStore.classicKey) private var classic = false
+    @AppStorage(ThemeStore.classicKey, store: ThemeStore.defaults) private var classic = false
 
     var body: some View {
         @Bindable var model = model
@@ -31,6 +31,7 @@ struct RootView: View {
                             case .scheduled: ScheduledView()
                             case .scheduledTask(let id): ScheduledTaskView(taskId: id)
                             case .usage: UsageView()
+                            case .computers: ComputersView()
                             case .saved: SavedView()
                             case .team: TeamView()
                             case .spaceTeam(let id): TeamView(spaceId: id)
@@ -97,12 +98,16 @@ struct RootView: View {
         .sheet(isPresented: whatsNewShown) {
             WhatsNewSheet { model.closeWhatsNew() }
         }
+        .sheet(item: Bindable(model).voiceAsk) { ask in
+            VoiceSheet(ask: ask, hearing: model.hearing())
+        }
         // Chrome is monochrome, as iOS draws its own bars: a bar's glyphs and a menu's icons in ink, and
         // the accent kept for what it means — a selection, a link, a switch that is on, the one primary
         // action, the caret — each of which asks for it where it is drawn.
         .tint(Theme.label)
         .labeledContentStyle(ValueInk())
         .modifier(FollowsTheme())
+        .overlay(alignment: .top) { ReadingPill() }
         .overlay(alignment: .top) { ToastView() }
         // Over the top, the pairing sheet asks it instead: one sheet cannot present over another from here.
         .pairConfirmation(shown: !model.settingsShown && !pairingOverTheTop.wrappedValue)

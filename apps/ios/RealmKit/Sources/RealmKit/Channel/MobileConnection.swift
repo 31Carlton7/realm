@@ -458,6 +458,11 @@ public struct MobileAPI: Sendable {
         try await connection.call("home.get", as: Home.self)
     }
 
+    /// The Mac's theme in light and dark. A Mac before it answers `METHOD_NOT_FOUND`.
+    public func theme() async throws -> MacTheme {
+        try await connection.call("theme.get", as: MacTheme.self)
+    }
+
     /// Home, with `recent` gathered for one profile; nil gathers it for every profile.
     public func home(profileId: String?) async throws -> Home {
         struct Params: Encodable, Sendable { let profileId: String? }
@@ -605,8 +610,10 @@ public struct MobileAPI: Sendable {
     /// `mentionRefs` say what each `@[label]` in `text` names; they go only to a Mac that answers
     /// `session.composer`, since an older one refuses a field it does not know. `tabs` go only to a Mac
     /// that answers `session.tabs`. `uploads` name videos that went ahead of the message (`ChunkedUpload`).
+    /// `spoken` says the words were said aloud and transcribed here; an older Mac drops it.
     public func send(id: String, text: String, delivery: Delivery? = nil, attachments: [AttachmentUpload] = [],
-                     mentionRefs: [MentionRef] = [], tabs: [TabRef] = [], uploads: [String] = [], timeout: Duration? = nil) async throws {
+                     mentionRefs: [MentionRef] = [], tabs: [TabRef] = [], uploads: [String] = [], spoken: Bool = false,
+                     timeout: Duration? = nil) async throws {
         struct Params: Encodable, Sendable {
             let id: String
             let text: String
@@ -615,6 +622,7 @@ public struct MobileAPI: Sendable {
             let mentionRefs: [MentionRef]
             let tabs: [TabRef]
             let uploads: [String]
+            let spoken: Bool
             func encode(to encoder: Encoder) throws {
                 var c = encoder.container(keyedBy: Key.self)
                 try c.encode(id, forKey: .id)
@@ -625,12 +633,13 @@ public struct MobileAPI: Sendable {
                 if !mentionRefs.isEmpty { try c.encode(mentionRefs, forKey: .mentionRefs) }
                 if !tabs.isEmpty { try c.encode(tabs, forKey: .tabs) }
                 if !uploads.isEmpty { try c.encode(uploads, forKey: .uploads) }
+                if spoken { try c.encode(true, forKey: .spoken) }
             }
-            enum Key: String, CodingKey { case id, text, delivery, attachments, mentionRefs, tabs, uploads }
+            enum Key: String, CodingKey { case id, text, delivery, attachments, mentionRefs, tabs, uploads, spoken }
         }
         _ = try await connection.call("session.send",
                                       params: Params(id: id, text: text, delivery: delivery, attachments: attachments, mentionRefs: mentionRefs, tabs: tabs,
-                                                     uploads: uploads),
+                                                     uploads: uploads, spoken: spoken),
                                       as: Acknowledged.self, timeout: timeout)
     }
 
@@ -905,13 +914,14 @@ public struct MobileAPI: Sendable {
 
     /// A new session with its first message; what `settings` leaves nil is the Mac's default.
     public func createSession(spaceId: String, agent: String, text: String, settings: SessionChanges,
-                              attachments: [AttachmentUpload] = [], timeout: Duration? = nil) async throws -> CreatedSession {
+                              attachments: [AttachmentUpload] = [], spoken: Bool = false, timeout: Duration? = nil) async throws -> CreatedSession {
         struct Params: Encodable, Sendable {
             let spaceId: String
             let agent: String
             let text: String
             let settings: SessionChanges
             let attachments: [AttachmentUpload]
+            let spoken: Bool
             func encode(to encoder: Encoder) throws {
                 try settings.encode(to: encoder)
                 var c = encoder.container(keyedBy: Key.self)
@@ -919,11 +929,13 @@ public struct MobileAPI: Sendable {
                 try c.encode(agent, forKey: .agent)
                 try c.encode(text, forKey: .text)
                 if !attachments.isEmpty { try c.encode(attachments, forKey: .attachments) }
+                if spoken { try c.encode(true, forKey: .spoken) }
             }
-            enum Key: String, CodingKey { case spaceId, agent, text, attachments }
+            enum Key: String, CodingKey { case spaceId, agent, text, attachments, spoken }
         }
         return try await connection.call("session.create",
-                                         params: Params(spaceId: spaceId, agent: agent, text: text, settings: settings, attachments: attachments),
+                                         params: Params(spaceId: spaceId, agent: agent, text: text, settings: settings, attachments: attachments,
+                                                        spoken: spoken),
                                          as: CreatedSession.self, timeout: timeout)
     }
 
@@ -1053,6 +1065,13 @@ public struct MobileAPI: Sendable {
         try await connection.call("usage.get", as: Usage.self)
     }
 
+    /// The computers the desktop lists, and the sessions working on each. A Mac before it answers
+    /// `METHOD_NOT_FOUND`.
+    public func computers() async throws -> [Computer] {
+        struct Computers: Decodable, Sendable { let computers: [Computer] }
+        return try await connection.call("computers.list", as: Computers.self).computers
+    }
+
     /// What teams have handed back for review and is still open, newest first.
     public func reviews() async throws -> [ReviewSummary] {
         struct Answer: Decodable, Sendable { let reviews: [ReviewSummary] }
@@ -1128,6 +1147,27 @@ public struct MobileAPI: Sendable {
     public func runNow(schedule id: String) async throws -> ScheduledTask {
         struct Answer: Decodable, Sendable { let task: ScheduledTask }
         return try await connection.call("schedules.runNow", params: SessionID(id: id), as: Answer.self).task
+    }
+
+    /// A view the agent wrote in one of the session's replies: the page the desktop frames, the policy it
+    /// is served under, and whether it carries a state the view kept. A Mac before them answers
+    /// `METHOD_NOT_FOUND`, and the phone shows the view's code.
+    public func agentView(id: String, viewId: String, source: String, theme: AgentViewTheme) async throws -> AgentViewPage {
+        struct Params: Encodable, Sendable { let id: String; let viewId: String; let source: String; let theme: AgentViewTheme }
+        return try await connection.call("session.agentView", params: Params(id: id, viewId: viewId, source: source, theme: theme), as: AgentViewPage.self)
+    }
+
+    /// Keeps what the view handed over; false where the Mac refused it.
+    public func saveAgentView(id: String, viewId: String, title: String, source: String, state: JSONValue) async throws -> Bool {
+        struct Params: Encodable, Sendable { let id: String; let viewId: String; let title: String; let source: String; let state: JSONValue }
+        struct Answer: Decodable, Sendable { let ok: Bool }
+        return try await connection.call("session.agentViewSave", params: Params(id: id, viewId: viewId, title: title, source: source, state: state), as: Answer.self).ok
+    }
+
+    /// Start over: the view's kept state goes.
+    public func clearAgentView(id: String, viewId: String) async throws {
+        struct Params: Encodable, Sendable { let id: String; let viewId: String }
+        _ = try await connection.call("session.agentViewClear", params: Params(id: id, viewId: viewId), as: Acknowledged.self)
     }
 
     public func debugReport(name: String, data: JSONValue) async throws {

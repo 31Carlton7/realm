@@ -48,6 +48,17 @@ function bounded(connection) {
 
 const step = (what) => console.log(`STEP ${what}`);
 
+const LOOK = {
+  "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.background": "sky-canyon",
+  "ui.paneAlpha": 0, "ui.groundAlpha": 55, "ui.backgroundOriginal": false,
+};
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
+
 async function screenshot(connection, name) {
   const { data } = await connection.send("Page.captureScreenshot", { format: "png" });
   writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
@@ -97,15 +108,23 @@ try {
       ws.send(JSON.stringify({ id, method, params }));
     });
   }
+  // The owner's look: One in light, Atomize over Sky Canyon in dark, panes solid.
+  mkdirSync(join(home, "themes"), { recursive: true });
+  writeFileSync(join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+  for (const [key, value] of Object.entries(LOOK)) await call("settings.set", { key, value });
+  await page.send("Page.reload", {});
+  await until(() => page.eval("!!document.querySelector('.composer')"), 30_000, "the window after the look's reload");
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
   const space = (await call("spaces.list")).find((s) => s.name === "Marketing site");
   assert.ok(resolve(space.folderPath).startsWith(resolve(home) + sep), "fixture checkout must be inside the scratch home");
   fixture = join(space.folderPath, "index.html");
   writeFileSync(fixture, `<!doctype html>
 <title>Fieldnote</title>
-<style>body{margin:0;font:16px/1.5 system-ui;color:#18181b;background:#fbfaf8}nav{display:flex;gap:28px;align-items:center;padding:20px 32px;font-size:14px}nav b{margin-right:auto;font-size:16px}main{padding:40px 32px}h1{font:700 44px/1.08 system-ui;letter-spacing:-.03em;margin:0 0 16px;max-width:560px}p{color:#52525b;max-width:520px;margin:0 0 24px}button{background:#2f6bdf;color:white;border:0;border-radius:6px;padding:12px 20px;font:600 15px/20px system-ui}.ghost{background:#fff;color:#18181b;box-shadow:inset 0 0 0 1px #e4e4e7;margin-left:8px}</style>
+<style>body{margin:0;font:16px/1.5 system-ui;color:#18181b;background:#fbfaf8}nav{display:flex;gap:28px;align-items:center;padding:20px 32px;font-size:14px}nav b{margin-right:auto;font-size:16px}main{padding:40px 32px}h1{font:700 44px/1.08 system-ui;letter-spacing:-.03em;margin:0 0 16px;max-width:560px}p{color:#52525b;max-width:520px;margin:0 0 24px}button{background:#2f6bdf;color:white;border:0;border-radius:6px;padding:12px 20px;font:600 15px/20px system-ui}.ghost{background:#fff;color:#18181b;box-shadow:inset 0 0 0 1px #e4e4e7}</style>
 <nav><b>Fieldnote</b><span>Product</span><span>Pricing</span><span>Docs</span></nav>
 <main><h1>Notes that keep up with the field.</h1><p>Capture interviews, photos and sketches anywhere. Fieldnote sorts them while you work.</p>
-${original}<button class="ghost">Watch the demo</button></main>
+<div id="ctas" style="display:flex;gap:8px;align-items:center">${original}<button class="ghost">Watch the demo</button></div></main>
 `);
   git(space.folderPath, "init", "-q", "-b", "main");
   git(space.folderPath, "add", "index.html");
@@ -202,6 +221,88 @@ ${original}<button class="ghost">Watch the demo</button></main>
     await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded page");
   }
 
+  // Layout: a flex container and a plain block, read and edited from the inspector's Layout section.
+  const pickAt = async (selector, at) => {
+    const box = await browser.eval(`(() => {
+      const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return ${JSON.stringify(at)} === "end" ? { x: r.right - 24, y: r.y + r.height / 2 } : { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...box });
+    await sleep(250);
+    await clickAt(box);
+  };
+  const inspector = (expr) => page.eval(`(() => { const root = document.querySelector(".dm-insp"); const value = (label) => root.querySelector('[aria-label="' + label + '"]')?.value; return ${expr}; })()`);
+  for (const mode of ["light", "dark"]) {
+    await call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+    await sleep(350);
+    step(`layout, ${mode}`);
+    await pickTrial();
+    await pickAt("#ctas", "end");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent.includes("ctas")`), 10_000, "the flex row selected");
+    assert.deepEqual(await inspector(`[value("Width"), value("Height"), value("Gap"), root.querySelector('input[aria-label="Row"]').checked,
+      root.querySelector('[role=radio][aria-checked=true]')?.getAttribute("aria-label"), getComputedStyle(root).width]`),
+      ["Fill", "Hug", "8", true, "Middle left", "300px"]);
+    await sleep(300);
+    await composite(`07-layout-flex-${mode}`);
+    await page.eval(`document.querySelector('.dm-insp input[aria-label="Column"]').click()`);
+    await page.eval(`document.querySelector('.dm-insp [role=radio][aria-label="Top right"]').click()`);
+    await until(() => browser.eval(`(() => { const s = getComputedStyle(document.querySelector("#ctas"));
+      return s.flexDirection === "column" && s.justifyContent === "flex-start" && s.alignItems === "flex-end"; })()`), 5_000, "column, top right on the page");
+    await sleep(300);
+    await composite(`08-layout-edited-${mode}`);
+    await pickAt("main p", "middle");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent.startsWith("p")`), 10_000, "the paragraph selected");
+    // The paragraph stops at its max-width, so its width is a number unless the page is narrower.
+    const block = await inspector(`[value("Width"), value("Height"), value("Gap"), root.querySelector('input[aria-label="No layout"]').checked, !!root.querySelector(".dm-align")]`);
+    assert.match(block[0], /^(520|Fill)$/);
+    assert.deepEqual(block.slice(1), ["Hug", null, true, false]);
+    await sleep(300);
+    await composite(`09-layout-block-${mode}`);
+    await page.eval("document.querySelector('button[aria-label=Reload]').click()");
+    await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#ctas")).flexDirection === "row"'), 10_000, "reloaded page");
+  }
+
+  // Type and Shape: letter spacing, alignment, a border on a borderless button and opacity, each on the page at once.
+  for (const mode of ["light", "dark"]) {
+    await call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+    await sleep(350);
+    step(`type and shape, ${mode}`);
+    await clickAt(await pickTrial());
+    await until(() => inspector(`value("Letter spacing") !== undefined`), 10_000, "the button's Type section");
+    assert.deepEqual(await inspector(`[value("Text"), value("Letter spacing"), root.querySelector('input[aria-label="Align centre"]').checked, value("Opacity"),
+      root.querySelector('[aria-label="Border width"]').placeholder, root.querySelector('[aria-label="Border colour"]'), root.textContent.includes("No shadow")]`),
+      ["Start trial", "0", true, "100", "No border", null, true]);
+    await setField("Letter spacing", "1");
+    await page.eval(`document.querySelector('.dm-insp input[aria-label="Align right"]').click()`);
+    await setField("Border width", "2");
+    await until(() => inspector(`value("Border colour") !== undefined`), 5_000, "the border's colour once it has a width");
+    await setField("Border colour", "E11D48");
+    await setField("Opacity", "60");
+    assert.deepEqual(await until(() => browser.eval(`(() => { const s = getComputedStyle(document.querySelector("#trial"));
+      const got = [s.letterSpacing, s.textAlign, s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.opacity];
+      return got[5] === "0.6" && got[4] === "rgb(225, 29, 72)" ? got : null; })()`), 5_000, "the type and shape edits on the page"),
+      ["1px", "right", "2px", "solid", "rgb(225, 29, 72)", "0.6"]);
+    await sleep(300);
+    await composite(`10-type-shape-${mode}`);
+    // The ghost button's ring is a shadow: read-only, with Copy.
+    await pickAt("button.ghost", "middle");
+    await until(() => inspector(`value("Text") === "Watch the demo"`), 10_000, "the ghost button selected");
+    assert.equal(await inspector(`!!root.querySelector('button[aria-label="Copy shadow"]') && root.textContent.includes("inset")`), true);
+    await sleep(300);
+    await composite(`11-shadow-${mode}`);
+    // A container's text is its children's, which the page cannot write, so it has no Text field.
+    await pickAt("#ctas", "end");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent.includes("ctas")`), 10_000, "the flex row selected");
+    assert.deepEqual(await inspector(`[!!root.querySelector('[aria-label="Text"]'), [...root.querySelectorAll(".dm-sec-t")].map((t) => t.textContent).slice(0, 4)]`),
+      [false, ["Layout", "Type", "Colour", "Shape"]]);
+    await page.eval("document.querySelector('button[aria-label=Reload]').click()");
+    await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).opacity === "1"'), 10_000, "reloaded page");
+  }
+
   step("ask from the page");
   // Ask from the page's box: Return applies through the session.
   await clickAt(await pickTrial());
@@ -252,7 +353,7 @@ ${original}<button class="ghost">Watch the demo</button></main>
     await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded remote page");
   }
   writeFileSync(join(out, "rects.json"), JSON.stringify(rects, null, 2) + "\n");
-  console.log(`Verified design mode: live edits, Send to prompter, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
+  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, Send to prompter, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
 } finally {
   browser?.close();
   ws?.close();

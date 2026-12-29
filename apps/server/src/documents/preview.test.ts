@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { DocumentPreviewServer, GUIDE_CSP, defaultKatexDir, defaultVisNetworkDir, injectHelpers, localizeVisNetwork, wantsKatex } from "./preview";
@@ -64,6 +64,35 @@ describe("DocumentPreviewServer", () => {
     expect((await fetch(url.replace("ch3%20guide.html", "secret.html"))).status).toBe(404);
     // A relative path under _viewer has no root to resolve against.
     expect((await fetch(url.replace(/_viewer\/.*/, "_viewer/ch3%20guide.html"))).status).toBe(404);
+  });
+
+  it("serves a compiled LaTeX PDF under _latex from the builds folder, and nothing else under the home", async () => {
+    const home = tempDir("realm-latex-home-");
+    const builds = join(home, "latex", "builds");
+    mkdirSync(join(builds, "abc", "current"), { recursive: true });
+    writeFileSync(join(builds, "abc", "current", "main.pdf"), makePdf(["Paper"]));
+    writeFileSync(join(builds, "abc", "current", "main.log"), "the log");
+    writeFileSync(join(home, "realm.db"), "not for the renderer");
+    writeFileSync(join(home, "secret.pdf"), makePdf(["Not a build"]));
+    symlinkSync(join(home, "secret.pdf"), join(builds, "abc", "current", "link.pdf"));
+    const s = new DocumentPreviewServer({ rootOf: () => null, katexDir: null, visNetworkDir: null, latexBuilds: builds });
+    servers.push(s);
+    const port = await s.listen();
+    const get = (rel: string) => fetch(`http://127.0.0.1:${port}/p/${s.token}/_latex/${rel}`);
+    const pdf = await get("abc/current/main.pdf");
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get("content-type")).toBe("application/pdf");
+    expect((await get("abc/current/main.log")).status).toBe(404);
+    expect((await get("..%2F..%2Frealm.db")).status).toBe(404);
+    expect((await get("..%2F..%2Fsecret.pdf")).status).toBe(400);
+    expect((await get("abc/current/link.pdf")).status).toBe(404);
+    expect((await get(`%2F${encodeURIComponent(join(home, "secret.pdf").slice(1))}`)).status).toBe(400);
+    expect((await fetch(`http://127.0.0.1:${port}/p/${s.token}/_latex/${join(home, "secret.pdf")}`)).status).toBe(404);
+    // A server with no builds folder serves nothing under the owner.
+    const none = new DocumentPreviewServer({ rootOf: () => null, katexDir: null, visNetworkDir: null });
+    servers.push(none);
+    const p2 = await none.listen();
+    expect((await fetch(`http://127.0.0.1:${p2}/p/${none.token}/_latex/abc/current/main.pdf`)).status).toBe(404);
   });
 
   it("streams a PDF and other assets with their MIME type and no injection", async () => {

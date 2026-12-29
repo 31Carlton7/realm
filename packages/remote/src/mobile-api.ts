@@ -58,6 +58,22 @@ export const SessionComputerSchema = z.object({
 });
 export type SessionComputer = z.infer<typeof SessionComputerSchema>;
 
+/** A computer the desktop lists (`hosts.list`), as `computers.list` sends it: this Mac first, then the
+ *  rest in the desktop's order. Nothing used to reach one is sent: no address, key, token or account. */
+export const ComputerSchema = SessionComputerSchema.extend({
+  /** The line under its name on the desktop (`hostLine`): this Mac's model and chip, or a computer's
+   *  driver, region and state ("Google Cloud · us-central1 · Running"). */
+  line: z.string(),
+  /** This Mac, or a computer whose provider says it is running: what Home's `computersOn` counts. */
+  on: z.boolean(),
+  /** Where setting Realm up on it is, in the desktop's words, while that is not done: "Setting up",
+   *  "Not set up". */
+  note: z.string().optional(),
+  /** The sessions working or waiting on it, most recently active first; a sub-agent is its lead's. */
+  sessions: z.array(z.object({ id: Id, title: z.string(), spaceName: z.string(), status: SessionStatusSchema })),
+});
+export type Computer = z.infer<typeof ComputerSchema>;
+
 export const SessionRowSchema = z.object({
   id: Id,
   title: z.string(),
@@ -110,6 +126,16 @@ export const SessionRowSchema = z.object({
   /** The computer it runs on, where that is not this Mac. Absent for the Mac's own sessions, and from
    *  a Mac before sessions ran elsewhere. */
   computer: SessionComputerSchema.optional(),
+  /** On a running session, what it is doing now, as the desktop's line for it says: the call's own
+   *  account of itself ("Run the test suite"), a file by its name ("Editing HomeView.swift"), else the
+   *  call's summary. Absent before its turn's first call, on any other row, and from an older Mac. */
+  doing: z.string().optional(),
+  /** On a running session on this Mac, the branch its checkout is on. Absent where it is in no git
+   *  repository, on any other row, and from an older Mac. */
+  branch: z.string().optional(),
+  /** On a running session, how far its newest checklist has got: the steps done and the steps in all.
+   *  Absent with no checklist, on any other row, and from an older Mac. */
+  progress: z.object({ done: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
 });
 export type SessionRow = z.infer<typeof SessionRowSchema>;
 
@@ -285,6 +311,8 @@ export const RowSchema = z.discriminatedUnion("kind", [
     /** Another teammate wrote it, with `team_message`: its words stand under that teammate, not in the
      *  person's bubble. */
     teammateId: Id.optional(),
+    /** Said aloud and transcribed, in voice mode on the Mac or on a phone: a misheard word is not a typo. */
+    spoken: z.literal(true).optional(),
   }),
   z.object({ ...rowBase, kind: z.literal("assistant"), text: z.string(), streaming: z.boolean() }),
   z.object({ ...rowBase, kind: z.literal("thinking"), text: z.string() }),
@@ -601,6 +629,9 @@ export const HomeSchema = z.object({
   forYou: z.array(z.object({
     section: WorkSectionSchema, count: z.number().int().nonnegative(), sessions: z.array(SessionRowSchema),
   })).optional(),
+  /** How many computers are on: this Mac, and each computer the desktop lists that is running. Absent
+   *  when the Mac could not read its computers, and from an older Mac. */
+  computersOn: z.number().int().positive().optional(),
 });
 export type Home = z.infer<typeof HomeSchema>;
 
@@ -932,6 +963,23 @@ export const TerminalOutputSchema = z.object({
 });
 export type TerminalOutput = z.infer<typeof TerminalOutputSchema>;
 
+/** The desktop theme tokens a phone wears, out of every one a theme writes. */
+export const PHONE_THEME_TOKENS = [
+  "--page", "--canvas", "--prompter-ground", "--fill-1", "--fill-3", "--line", "--line-strong",
+  "--ink", "--ink-2", "--ink-3", "--accent", "--accent-ink", "--accent-tint", "--on-accent", "--accent-fill",
+  "--danger-fill", "--on-danger", "--yellow", "--red",
+] as const;
+
+/** One face of the Mac's theme: the palette it wears, and its tokens as `#rrggbb` or `#rrggbbaa`. A token
+ *  whose value is not a plain colour is left out, and the phone draws that role in its own colour. */
+export const MacThemeFaceSchema = z.object({
+  name: z.string(),
+  label: z.string(),
+  tokens: z.record(z.string(), z.string().regex(/^#[0-9a-f]{6}([0-9a-f]{2})?$/)),
+});
+export const MacThemeSchema = z.object({ light: MacThemeFaceSchema, dark: MacThemeFaceSchema });
+export type MacTheme = z.infer<typeof MacThemeSchema>;
+
 /** What a session runs on, as `session.configure` changes it and `session.create` starts it. */
 const sessionChoices = {
   /** A model by its id, or null for the agent's own default. */
@@ -946,10 +994,27 @@ const TaskTitle = z.string().trim().min(1).max(200);
 /** Sent as typed, whitespace and all, as the desktop's sheet sends it: it is somebody's standing instructions. */
 const TaskGoal = z.string().max(20_000).refine((goal) => goal.trim() !== "", "A task needs instructions.");
 
+/** A view the agent wrote, as the desktop holds it (`contracts/agent-views.ts`, which this package does
+ *  not import): the same limits, which a test on the Mac holds equal. The Mac holds the theme and the
+ *  state to its own schemas again. */
+const AGENT_VIEW_SOURCE_MAX = 60_000;
+const AGENT_VIEW_TITLE_MAX = 80;
+const AGENT_VIEW_STATE_MAX = 16_384;
+const AgentViewId = z.string().min(1).max(300);
+const AgentViewSource = z.string().min(1).max(AGENT_VIEW_SOURCE_MAX);
+const AgentViewThemeParam = z.object({ mode: z.enum(["light", "dark"]), variables: z.record(z.string().max(200)) });
+const AgentViewStateParam = z.object({
+  own: z.unknown().optional(),
+  controls: z.record(z.union([z.string().max(AGENT_VIEW_STATE_MAX), z.boolean()])).optional(),
+}).strict();
+
 export const MobileCalls = {
   ping: { params: z.object({}), result: z.object({ at: z.number() }) },
   /** `profileId` scopes `recent` to one profile; everything else is every profile's. */
   "home.get": { params: z.object({ profileId: Id.optional() }), result: HomeSchema },
+  /** The Mac's theme as it paints it in light and in dark. A Mac before it answers METHOD_NOT_FOUND, and
+   *  the phone wears its own. */
+  "theme.get": { params: z.object({}), result: MacThemeSchema },
   /** One page of a space's listed sessions, most recently active first: what Home's few leave out. */
   "space.sessions": {
     params: z.object({ id: Id, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50) }),
@@ -1058,6 +1123,9 @@ export const MobileCalls = {
   },
   /** Every agent's plan limits, and this month's spend. */
   "usage.get": { params: z.object({}), result: z.object({ limits: z.array(PlanLimitsSchema), spend: SpendSchema }) },
+  /** The computers the desktop lists, and what runs on each. Read only: nothing here starts, stops,
+   *  adds or removes one. */
+  "computers.list": { params: z.object({}), result: z.object({ computers: z.array(ComputerSchema) }) },
   /** What teams have handed back for review and is still open, across every space, newest first. */
   "reviews.list": { params: z.object({}), result: z.object({ reviews: z.array(ReviewSummarySchema) }) },
   "review.get": { params: z.object({ id: Id }), result: ReviewDetailSchema },
@@ -1117,6 +1185,8 @@ export const MobileCalls = {
       tabs: z.array(TabRefSchema).max(8).optional(),
       /** A video that went ahead of the message (`session.uploadFinish`), by its upload's id. */
       uploads: z.array(UploadId).max(1).optional(),
+      /** The words were said aloud on the phone and transcribed there, as the desktop's voice mode sends them. */
+      spoken: z.literal(true).optional(),
     }),
     result: Ok,
   },
@@ -1199,6 +1269,8 @@ export const MobileCalls = {
     params: z.object({
       spaceId: Id, agent: z.string().min(1), text: z.string().max(100_000), ...sessionChoices,
       attachments: z.array(AttachmentUploadSchema).max(SEND_LIMITS.maxCount).default([]),
+      /** The first message was said aloud, as `session.send`'s. */
+      spoken: z.literal(true).optional(),
     }),
     result: z.object({ id: Id }),
   },
@@ -1410,6 +1482,22 @@ export const MobileCalls = {
   "session.saved": { params: z.object({ id: Id }), result: z.object({ seqs: z.array(z.number().int()) }) },
   /** Saves or unsaves one turn by its prompt's row; answers with the session's saved turns. */
   "session.setSaved": { params: z.object({ id: Id, seq: z.number().int().min(1), saved: z.boolean() }), result: z.object({ seqs: z.array(z.number().int()) }) },
+  /** A view the agent wrote in a reply of the session (```realm-view): the page the desktop frames, with
+   *  the policy it is served under, for the phone to draw in a web view of its own. The phone names the
+   *  view by the desktop's id (`agentViewId`) and sends its source, title and the theme to start it in;
+   *  the state the view kept, on either side, is in the page. `kept` says there is some (Start over). */
+  "session.agentView": {
+    params: z.object({ id: Id, viewId: AgentViewId, source: AgentViewSource, theme: AgentViewThemeParam }),
+    result: z.object({ html: z.string(), csp: z.string(), kept: z.boolean() }),
+  },
+  /** What a view handed the phone to keep, kept as the desktop keeps it: the view is made a kept view of
+   *  the session the first time. `ok` is false where the Mac refused it, over the limit. */
+  "session.agentViewSave": {
+    params: z.object({ id: Id, viewId: AgentViewId, title: z.string().max(AGENT_VIEW_TITLE_MAX), source: AgentViewSource, state: AgentViewStateParam }),
+    result: z.object({ ok: z.boolean() }),
+  },
+  /** Start over: the view's state goes, as the desktop's Start over takes it. */
+  "session.agentViewClear": { params: z.object({ id: Id, viewId: AgentViewId }), result: Ok },
   /** Every turn saved in a profile's sessions, the newest saved first, as Library ▸ Saved lists them. */
   "saved.list": { params: z.object({ profileId: Id }), result: z.object({ entries: z.array(SavedTurnEntrySchema), total: z.number().int() }) },
   "debug.report": { params: z.object({ name: z.string().regex(/^[\w.-]{1,80}$/), data: z.unknown() }), result: Ok },
@@ -1433,6 +1521,8 @@ export const MobileEvents = {
   "session.saved": z.object({ id: Id, seqs: z.array(z.number().int()) }),
   /** Reviews or scheduled tasks changed somewhere: `reviews.list` and `schedules.list` read them again. */
   "work.changed": z.object({}),
+  /** The Mac's theme changed: a palette, its colours or the contrast. The whole theme, as `theme.get` answers. */
+  "theme.changed": MacThemeSchema,
   /** An open session's goal changed: started, stopped, resumed, counted a turn, or dropped (null). */
   "session.goal": z.object({ id: Id, goal: GoalSchema.nullable() }),
   /** An open session's to-do list changed: the whole list, as the agent's newest TodoWrite has it. */

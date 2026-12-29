@@ -1,0 +1,26 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\title{How Fast Does Coffee Cool?\\\large Problem Set 3, Differential Equations}
+\author{Sam Rivera}
+\date{October 14}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We model a cup of coffee cooling in a room with Newton's law of cooling, solve the equation in closed form, and fit the one unknown constant to five temperature readings. The fitted model predicts the coffee reaches drinking temperature after about 11 minutes.
+\end{abstract}
+
+\section{The model}
+\input{sections/model}
+
+\section{Fitting the constant}
+\input{sections/fit}
+
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

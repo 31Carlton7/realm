@@ -2738,6 +2738,21 @@ export async function disarmElementPick(send: CdpSend): Promise<void> {
 }
 
 /**
+ * How the inspector names an element's size on one axis: `Fill` when it spans its parent's content
+ * box, `Hug` when it is as big as its content, otherwise its pixels. Width asks Fill first, because a
+ * block fills across by default; height asks Hug first, because a block is as tall as its content,
+ * and a parent sized by its only child would otherwise read every such child as Fill.
+ */
+export const AXIS_SIZE_JS = `function axisSize(axis, size, parentContent, fitted) {
+  const near = (a, b) => Math.abs(a - b) < 0.5;
+  const fill = parentContent > 0 && near(size, parentContent);
+  const hug = near(size, fitted);
+  if (axis === "width" ? fill : fill && !hug) return "Fill";
+  if (hug) return "Hug";
+  return String(Math.round(size * 10) / 10);
+}`;
+
+/**
  * The page-side half of a pick: a CSS path, the collapsed text, the markup and the live rect, read
  * off the node in one round trip.
  *
@@ -2806,6 +2821,26 @@ const PICK_DETAIL_JS = `function () {
     if (!source && typeof fiber?._debugStack?.stack === "string") debugStack = fiber._debugStack.stack.slice(0, 4096);
   }
   const box = this.getBoundingClientRect();
+  const parent = this.parentElement;
+  const parentBox = parent ? parent.getBoundingClientRect() : null;
+  const parentStyle = parent ? getComputedStyle(parent) : null;
+  const inset = (a, b) => ["padding-" + a, "padding-" + b, "border-" + a + "-width", "border-" + b + "-width"]
+    .reduce((sum, name) => sum + (parseFloat(parentStyle.getPropertyValue(name)) || 0), 0);
+  // The content's own size, read by sizing the element to max-content, with no max, for one
+  // synchronous layout and putting its style attribute back exactly before anything paints. So text
+  // wrapped at a max-width reads as its width and not as Hug.
+  const fitted = (axis) => {
+    const before = this.getAttribute("style");
+    this.style.setProperty(axis, "max-content", "important");
+    this.style.setProperty("max-" + axis, "none", "important");
+    this.style.setProperty("flex-grow", "0", "important");
+    const size = this.getBoundingClientRect()[axis];
+    if (before === null) this.removeAttribute("style"); else this.setAttribute("style", before);
+    return size;
+  };
+  const axisSize = ${AXIS_SIZE_JS};
+  const sizeOf = (axis) => axisSize(axis, box[axis],
+    parentBox ? parentBox[axis] - (axis === "width" ? inset("left", "right") : inset("top", "bottom")) : 0, fitted(axis));
   return {
     selector,
     debugStack,
@@ -2813,11 +2848,19 @@ const PICK_DETAIL_JS = `function () {
       parents,
       source,
       styles: {
-        type: { family: read("font-family"), size: read("font-size"), weight: read("font-weight"), leading: read("line-height"), tracking: read("letter-spacing") },
+        type: { family: read("font-family"), size: read("font-size"), weight: read("font-weight"), leading: read("line-height"), tracking: read("letter-spacing"), align: read("text-align") },
         colour: { ink: read("color"), fill: read("background-color") },
         spacing: { padding: read("padding"), margin: read("margin") },
-        shape: { radius: read("border-radius"), border: ["top", "right", "bottom", "left"].map((side) => read("border-" + side)) },
+        layout: {
+          display: read("display"), direction: read("flex-direction"), wrap: read("flex-wrap"), gap: read("gap"),
+          justify: read("justify-content"), align: read("align-items"), width: sizeOf("width"), height: sizeOf("height"),
+        },
+        shape: {
+          radius: read("border-radius"), border: ["top", "right", "bottom", "left"].map((side) => read("border-" + side)),
+          opacity: read("opacity"), shadow: style.getPropertyValue("box-shadow").slice(0, 1000),
+        },
       },
+      leaf: this.children.length === 0,
     },
     text: (this.innerText || this.textContent || "").replace(/\\s+/g, " ").trim(),
     html: this.outerHTML || "",

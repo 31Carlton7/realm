@@ -46,6 +46,9 @@ export function sandboxCommand(o: {
   command: string;
   args: readonly string[];
   policy: ExecutionSandboxPolicy;
+  /** SBPL rules appended after the compiled policy, for a caller whose process needs a rule a policy
+   *  cannot say. Constants written in Realm's own code only: a path goes in the policy, never here. */
+  extraRules?: readonly string[];
 }): SandboxedCommand {
   if (o.policy.posture === "off") {
     return {
@@ -57,7 +60,9 @@ export function sandboxCommand(o: {
     };
   }
 
-  const { profile, parameters } = compileSeatbeltProfile(o.policy);
+  const compiled = compileSeatbeltProfile(o.policy);
+  const { parameters } = compiled;
+  const profile = o.extraRules?.length ? `${compiled.profile}\n${o.extraRules.join("\n")}\n` : compiled.profile;
   const args: string[] = ["-p", profile];
   // Sorted so the argv is deterministic; `compileSeatbeltProfile` names them, so nothing here can
   // produce a key the profile does not reference (an unreferenced `-D` is harmless; a referenced

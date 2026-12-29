@@ -23,6 +23,7 @@
     "@realm/adapters": "workspace:*",
     "@realm/contracts": "workspace:*",
     "@realm/remote": "workspace:*",
+    "@realm/ui": "workspace:*",
     "@realm/view": "workspace:*",
     "@xterm/headless": "^5.5.0",
     "jsonc-parser": "^3.3.1",

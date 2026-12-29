@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import {
   appendDelta, bareToolName, goalTurnLabel, hostMark, moveFailedSentence, normalizeHandle, permissionCommand, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords, writeAccessLine,
   type AskCard, type AskQuestion, type Host, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
@@ -56,6 +57,20 @@ export function summarize(name: string, input: Record<string, unknown>): string 
   }
   for (const v of Object.values(input)) { const s = str(v); if (s) return line(s); }
   return name;
+}
+
+/** What a call does to the file it names, as the desktop's line for a running agent says it. */
+const FILE_ACTION: Record<string, string> = { Read: "Reading", Write: "Writing", Edit: "Editing", MultiEdit: "Editing", NotebookEdit: "Editing" };
+
+/** What a running session is doing, from its newest call, as the desktop's line for it says: the call's
+ *  own account of itself where it gives one (Claude's Bash: "Run the test suite"), a file by its name
+ *  with what is being done to it ("Editing HomeView.swift"), else the call's summary. */
+export function doingWords(name: string, input: Record<string, unknown>): string {
+  const said = str(input.description);
+  if (said) return clip(said.split("\n")[0]!.trim(), 120);
+  const path = FILE_ACTION[name] ? str(input.file_path) ?? str(input.notebook_path) ?? str(input.path) : null;
+  if (path) return `${FILE_ACTION[name]} ${basename(path.split("\n")[0]!.trim())}`;
+  return summarize(name, input);
 }
 
 /** The longest command or path a request row carries whole; past it the phone only opens the chat. */
@@ -222,6 +237,7 @@ export class SessionProjector {
         return put({
           key: `u:${seq}`, seq, kind: "user", text: teammateId ? teammateWords(ev.payload.text) : ev.payload.text,
           ...(files.length ? { attachments: files } : {}), ...(tabs.length ? { tabs } : {}), ...(teammateId ? { teammateId } : {}),
+          ...(ev.payload.spoken ? { spoken: true as const } : {}),
         });
       }
       case "assistant_delta": {

@@ -395,6 +395,11 @@ SessionRow {
   moving?: true           being moved to another checkout (`session.move`); absent otherwise
   goal?: {status, objective}
                           the goal it pursues, by `Goal.status`; absent for none
+  doing?: string          running: what it is doing now, in the desktop's words for its newest call
+                          this turn ("Run the test suite", "Editing HomeView.swift")
+  branch?: string         running on this Mac: the branch its checkout is on
+  progress?: {done, total}
+                          running: how far its newest checklist has got
 }
 ```
 
@@ -402,6 +407,9 @@ SessionRow {
 - A session being moved is `running` with `moving: true`: `running` is the word a phone from before
   moves already waits on, and a newer one says Moving.
 - `needsYou` is true exactly when the row is in `home.get`'s `needsYou`.
+- `doing`, `branch` and `progress` are sent only by `home.get`, only on running rows, and only when
+  the Mac has them; a phone shows what it showed before for each one that is absent. Neither side
+  makes up an estimate of time left.
 - **Lists are ordered by `activityAt`**, as the desktop's are, and a row's age is read from it.
   `updatedAt` moves whenever the Mac writes the row, for a change of settings or a rename as much as
   for a message, so a session set up again is not one that moved. A Mac before Plan 29 sends no
@@ -412,7 +420,7 @@ then the fields its kind adds:
 
 | `kind` | Fields |
 |---|---|
-| `user` | `text`, `attachments?: [{path, name, mime}]`, `tabs?: [TabCard]`, `teammateId?` |
+| `user` | `text`, `attachments?: [{path, name, mime}]`, `tabs?: [TabCard]`, `teammateId?`, `spoken?: true` |
 | `assistant` | `text`, `streaming: bool` |
 | `thinking` | `text` |
 | `tool` | `name`, `summary`, `state: "running"\|"done"\|"error"`, `detail: string\|null`, `teammate?: {id: string\|null, handle, message}` |
@@ -528,7 +536,8 @@ else keeps its own name, whatever it looks like.
 | Method | Params | Result |
 |---|---|---|
 | `ping` | `{}` | `{at: ms}`, the Mac's clock |
-| `home.get` | `{profileId?}` | `{mac: {name}, needsYou: [SessionRow], spaces: [Space], profiles?: [Profile], profileId?: string\|null, recent?: [SessionRow]}` |
+| `home.get` | `{profileId?}` | `{mac: {name}, needsYou: [SessionRow], spaces: [Space], profiles?: [Profile], profileId?: string\|null, recent?: [SessionRow], computersOn?: int}`. `computersOn` counts this Mac and each computer the desktop lists that is running; absent when the Mac could not read its computers. |
+| `theme.get` | `{}` | `{light: ThemeFace, dark: ThemeFace}`: the Mac's theme. See below. |
 | `space.sessions` | `{id, offset?: int = 0, limit?: int = 50}` | `{sessions: [SessionRow], more: bool}`. `limit` is at most 100. |
 | `session.open` | `{id, limit?: int = 200, from?: int}` | `{session: SessionRow, rows: [Row], hasMore: bool, hint?: string\|null, queued?: [QueuedMessage], move?: PendingMove\|null, goal?: Goal\|null, todos?: [Todo]}`. `limit` is at most 1,000. `from` is a row's `seq`, a search's match: the rows reach back to it where it is further back than `limit`, up to 1,000 rows in all. An older Mac ignores it. |
 | `search.query` | `{query, profileId?}` | `{hits: [{session: SessionRow, title: Snippet\|null, message: {seq, snippet: Snippet}\|null}]}`. See below. |
@@ -548,6 +557,7 @@ else keeps its own name, whatever it looks like.
 | `teammates.setLead` | `{spaceId, id: string\|null}` | `{teammates: [Teammate]}`: the space's, in order |
 | `teammates.reorder` | `{spaceId, order: [{id, group: string\|null}]}` | `{teammates: [Teammate]}`: the space's, in order |
 | `usage.get` | `{}` | `{limits: [PlanLimits], spend: Spend}` |
+| `computers.list` | `{}` | `{computers: [{id, name, kind, driver: string\|null, mark, line, on: bool, note?, sessions: [{id, title, spaceName, status}]}]}`: this Mac first, then the desktop's computers in its order. See below. |
 | `reviews.list` | `{}` | `{reviews: [ReviewSummary]}` |
 | `review.get` | `{id}` | `{review: ReviewSummary, items: [ReviewItem]}` |
 | `review.decide` | `{id, decision: "approve"\|"changes"\|"reject", note?}` | `{review: ReviewSummary}`, as it now is |
@@ -559,7 +569,7 @@ else keeps its own name, whatever it looks like.
 | `schedules.update` | `{id, spaceId?, title?, goal?, cron?, enabled?, agent?, model?, effort?, newSessionPerRun?, archiveSucceeded?}` | `{task: ScheduledTask}` |
 | `schedules.delete` | `{id}` | `{deleted: bool}` |
 | `teammate.checkIn` | `{id, schedule: {cron?, prompt?, enabled?}\|null}` | `{task: ScheduledTask\|null}` |
-| `session.send` | `{id, text, delivery?: "auto"\|"queue"\|"steer", attachments?: [Upload], mentionRefs?: [MentionRef], tabs?: [TabRef], uploads?: [uploadId]}` | `{ok: true}` |
+| `session.send` | `{id, text, delivery?: "auto"\|"queue"\|"steer", attachments?: [Upload], mentionRefs?: [MentionRef], tabs?: [TabRef], uploads?: [uploadId], spoken?: true}` | `{ok: true}` |
 | `session.uploadBegin` | `{size, sha256, mime: "video/mp4"}` | `{uploadId, size, received: 0}` |
 | `session.uploadChunk` | `{uploadId, offset, data}` | `{received}` |
 | `session.uploadFinish` | `{uploadId}` | `{ok: true}` |
@@ -577,7 +587,7 @@ else keeps its own name, whatever it looks like.
 | `session.answer` | `{id, requestId, decision: "allow"\|"allow_always"\|"deny", answers?: {<question id>: <value> \| [<value>]}}` | `{ok: true}` |
 | `session.stop` | `{id}` | `{ok: true}` |
 | `session.seen` | `{id, seq}` | `{ok: true}`. It marks the session read up to `seq`, and never moves backwards. |
-| `session.create` | `{spaceId, agent, text, model?, effort?, mode?, permission?, attachments?: [Upload]}` | `{id}` |
+| `session.create` | `{spaceId, agent, text, model?, effort?, mode?, permission?, attachments?: [Upload], spoken?: true}` | `{id}` |
 | `agents.list` | `{}` | `{agents: [AgentOptions], defaultAgent: string\|null, midTurn: "queue"\|"steer", attachments: Limits, lastModels?: {[agent]: string\|null}, teammatePermission?}` |
 | `session.changes` | `{id, checkpointId}` | `{checkpointId, files: [{path, oldPath, status, additions, deletions}], totalFiles}` |
 | `session.diff` | `{id, checkpointId, path, from?: int = 0}` | `{path, oldPath, status, binary, additions, deletions, lines: [string], from, next: int\|null, total, truncated, truncatedReason}` |
@@ -606,6 +616,9 @@ else keeps its own name, whatever it looks like.
 | `session.setAccount` | `{id, accountId}` | `{session: SessionRow}` |
 | `session.saved` | `{id}` | `{seqs: [int]}` |
 | `session.setSaved` | `{id, seq, saved: bool}` | `{seqs: [int]}`: the session's saved turns now |
+| `session.agentView` | `{id, viewId, source, theme: {mode: "light"\|"dark", variables: {<name>: string}}}` | `{html, csp, kept: bool}`. See below. |
+| `session.agentViewSave` | `{id, viewId, title, source, state: {own?, controls?}}` | `{ok: bool}`: false where the Mac refused it |
+| `session.agentViewClear` | `{id, viewId}` | `{ok: true}` |
 | `saved.list` | `{profileId}` | `{entries: [SavedTurn], total: int}` |
 | `documents.list` | `{spaceId, dir?: string = "", offset?: int = 0, limit?: int = 100}` | `{folder, entries: [DocumentRow], total: int, next: int\|null}`: `limit` is at most 200; `folder` is the folder's name |
 | `documents.search` | `{spaceId, query}` | `{entries: [DocumentRow], withheld: DocumentRow\|null}`: at most 50 |
@@ -712,6 +725,13 @@ the agent does not offer is `INVALID_PARAMS`, and nothing changes.
 - **A level** must be one the model takes, the model given with it where one is.
 - **`model: null`**, the agent's default, is refused for a session that was given a model: the Mac
   cannot put a session back on its default.
+
+**Words said aloud.** A phone's voice mode hears the person on the phone itself and sends the
+words, never the sound: `session.send` and `session.create` carry `spoken: true`, and the Mac hands
+them on as its own voice mode does (`sessions.send`'s `spoken`), so the agent is told the words were
+transcribed and that its reply may be read aloud. The `user` row then carries `spoken: true`, on a
+phone as on the Mac, so a misheard word reads as one. The phone reads replies aloud itself; nothing
+of either voice crosses the relay. A Mac from before it drops the field and takes the words as typed.
 
 **Files go with a message.** `session.send` and `session.create` take `attachments`, each an `Upload`:
 
@@ -1248,6 +1268,13 @@ savedAt, at, text, attachments: [string], reply: string|null, sessionTitle, spac
 is when the prompt was sent, `attachments` the names of the files an attachment-only prompt carried,
 and `reply` the start of its answer.
 
+**The theme is the Mac's.** `ThemeFace` is `{name, label, tokens: {<token>: "#rrggbb" | "#rrggbbaa"}}`:
+the palette that face of the desktop wears (a built-in name such as `gruvbox`, or an imported theme's
+id) and its colours as the window paints them, contrast and the person's changes included. `tokens`
+holds only `PHONE_THEME_TOKENS` (`--page`, `--canvas`, `--ink`, `--accent` and the rest of the roles a
+phone draws), and leaves out one whose value is not a plain colour. The phone draws a missing token,
+and everything when the Mac answers `METHOD_NOT_FOUND`, in its own theme.
+
 `debug.report` exists only in development builds. The Mac writes it to `<home>/remote/reports/`.
 Phase 1 uses it to bring the phone's measurements back.
 
@@ -1329,6 +1356,13 @@ phone read, and what bounds it:
 - **`teammate.create`**, **`teammate.archive`**, **`teammates.setLead`** and **`teammates.reorder`**:
   a new teammate, in the space's own folder with no clock; a teammate put away or brought back; the
   space's Lead; and the Team list's order. A teammate is never deleted from a phone.
+- **`computers.list`**: the computers the desktop lists (`hosts.list`), each by its name, its kind and
+  driver, the mark its chip draws, the line under its name on the desktop (this Mac's model and chip, or
+  a computer's driver, region and state), whether it is on (this Mac, or a computer whose provider says
+  it is running) and, while setting Realm up on it is not done, "Setting up" or "Not set up". With each,
+  the sessions working or waiting on it by their rows' titles; a sub-agent is its lead's. Each field is
+  picked by name: no address, key, token, account or pairing secret is sent. Nothing here starts, stops,
+  adds or removes a computer.
 - **`usage.get`**: each agent's plan as its provider last reported it, and this month's spend and
   budget (`usage.budget`), with its five heaviest sessions' names and costs.
 - **`reviews.list`**, **`review.get`** and **`review.decide`**: what the space's teams sent to Review,
@@ -1384,6 +1418,18 @@ phone read, and what bounds it:
   when the file has changed since, so a phone's slow edit does not overwrite what an agent just saved.
 - **`session.saved`**, **`session.setSaved`** and **`saved.list`**: which turns are saved, and for each
   saved turn its prompt, the start of its answer, and its session's and space's names.
+- **`session.agentView`**, **`session.agentViewSave`** and **`session.agentViewClear`**: a view the
+  agent wrote in a reply (```` ```realm-view ````), which the phone sends back as it read it, at most
+  60,000 characters, named by the desktop's view id (`agentViewId`: the reply's message id, the fence's
+  place among the message's views and a hash of its body). `session.agentView` answers the page the
+  desktop frames and the CSP it is served under, with the state the view kept in it as data; nothing of
+  the session or the Mac goes in but that state. The phone draws the page in a web view of its own with
+  no network and the same policy (or stricter), and hears from it only the desktop's two messages, its
+  height and its state. A save is held to the desktop's limit (16,384 characters of JSON) and kept in the
+  desktop's own row for the view, made the first time, so the Mac's transcript starts the view with it
+  too. A view of another session is another row.
+- **`theme.get`** and **`theme.changed`**: the names of the palettes the Mac wears in light and dark,
+  and the colours they paint, which carry the contrast setting and any colour the person changed.
 - **`session.screens`** and **`session.screen`**: the simulators and machines open in that session's
   space, by their panes' names, what kind each is and whether it is live; and a picture of one of them
   as it is now, at most 1280 px on its longer side, while it is live. A screen is shared by every
@@ -1407,6 +1453,7 @@ setting, or a key.
 | `session.goal` | `{id, goal: Goal\|null}` | An open session's goal changed: started, stopped, resumed, counted a turn, or dropped. Home's rows change with it (`home.changed`). |
 | `session.todos` | `{id, todos: [Todo]}` | An open session's to-do list changed: the whole list. |
 | `session.saved` | `{id, seqs: [int]}` | An open session's saved turns changed, on the Mac or another phone: the whole set. |
+| `theme.changed` | as `theme.get` | The Mac's theme changed: a palette, a colour or the contrast. Sent only when a colour moved. |
 | `work.changed` | `{}` | Reviews or scheduled tasks changed somewhere: call `reviews.list` and `schedules.list` again. Sent at most once a second. |
 | `pair.result` | see §4.1 | Pairing channels only. |
 

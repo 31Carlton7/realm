@@ -18,7 +18,7 @@ struct TodayView: View {
 
         List {
             Section {
-                AskField { model.newChatShown = true }
+                AskField(type: { model.newChatShown = true }, talk: { model.voiceAsk = .newChat })
                     .listRowInsets(EdgeInsets(top: 0, leading: Spacing.sixteen, bottom: 0, trailing: Spacing.sixteen))
                     .listRowBackground(Color.clear)
             }
@@ -64,7 +64,7 @@ struct TodayView: View {
     private func workingRow(_ row: SessionRow, home: Home) -> some View {
         let progress = TodaySections.progress(row, todos: model.store.transcript(row.id).todos)
         return TodayRow(row: row, space: home.space(of: row), detail: [row.spaceName, progress].compactMap { $0 }.joined(separator: " · "),
-                        trailing: .working) { EmptyView() }
+                        doing: row.doing, trailing: .working) { EmptyView() }
     }
 
     private func readyRow(_ row: SessionRow, home: Home) -> some View {
@@ -145,12 +145,19 @@ struct TodaySections {
         }
     }
 
-    /// How far a working row has got, from what the Mac has sent: its to-do list ("31 of 48 done"), else
-    /// the computer it runs on where that is not the Mac. Nil when it has sent neither.
+    /// How far a working row has got, from what the Mac has sent: the to-do list this phone holds ("31 of
+    /// 48 done"), else the count the row came with while it is under way, else the branch it works on
+    /// ("on lisbon-trip"), else the computer it runs on where that is not the Mac. Nil when it has sent
+    /// none of them. The Mac sends no time left, so none is ever said.
     static func progress(_ row: SessionRow, todos: [TodoItem]) -> String? {
         if !todos.isEmpty {
             return "\(todos.filter { $0.status == .completed }.count) of \(todos.count) done"
         }
+        // A finished count may be an earlier ask's, as the desktop's row reads it.
+        if let progress = row.progress, progress.total > 0, progress.done < progress.total {
+            return "\(progress.done) of \(progress.total) done"
+        }
+        if let branch = row.branch { return "on \(branch)" }
         return row.elsewhere.map { "on \($0.name)" }
     }
 }
@@ -171,30 +178,40 @@ private struct TodayHead: View {
     }
 }
 
-/// The ask field: what starts a chat, first on Today.
+/// The ask field: what starts a chat, first on Today. Its words open typed chat; its mic starts the
+/// chat by voice.
 private struct AskField: View {
-    let action: () -> Void
+    let type: () -> Void
+    let talk: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: Spacing.eight) {
+        HStack(spacing: Spacing.eight) {
+            Button(action: type) {
                 Text("What can I help with?")
                     .typeScale(.body)
                     .foregroundStyle(Theme.tertiary)
-                Spacer(minLength: 0)
-                Hugeicon("mic", size: 24).foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .padding(.leading, Spacing.sixteen)
+                    .contentShape(Rectangle())
             }
-            .padding(.leading, Spacing.sixteen)
-            .padding(.trailing, Spacing.twelve)
-            .frame(minHeight: 48)
-            .background(Theme.raised, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.separatorStrong, lineWidth: 0.5))
-            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ask")
+            .accessibilityHint("Starts a new chat")
+            .accessibilityIdentifier("ask")
+            Button(action: talk) {
+                Hugeicon("mic", size: 24)
+                    .foregroundStyle(Theme.secondary)
+                    .frame(width: 44, height: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, Spacing.four)
+            .accessibilityLabel("Talk")
+            .accessibilityHint("Starts a new chat by voice")
+            .accessibilityIdentifier("ask-mic")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Ask")
-        .accessibilityHint("Starts a new chat")
-        .accessibilityIdentifier("ask")
+        .background(Theme.raised, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.separatorStrong, lineWidth: 0.5))
     }
 }
 
@@ -224,12 +241,13 @@ enum TodayTrailing {
     case time(Date)
 }
 
-/// One of Today's rows: the agent's mark, the title, a second line, and what sits at its end; anything
-/// the row can be answered with goes under its words.
+/// One of Today's rows: the agent's mark, the title, what a working agent is doing now where the Mac said,
+/// the space and how far it has got, and what sits at its end; anything the row can be answered with goes under its words.
 private struct TodayRow<Answers: View>: View {
     let row: SessionRow
     let space: Space?
     let detail: String
+    var doing: String?
     let trailing: TodayTrailing
     @ViewBuilder let answers: Answers
     @Environment(AppModel.self) private var model
@@ -245,6 +263,13 @@ private struct TodayRow<Answers: View>: View {
                             .typeScale(.body, semibold: WorkSection(row: row) == .needsYou)
                             .foregroundStyle(Theme.label)
                             .lineLimit(2)
+                        if let doing {
+                            Text(doing)
+                                .typeScale(.subheadline)
+                                .foregroundStyle(Theme.secondary)
+                                .lineLimit(1)
+                                .accessibilityIdentifier("today-doing")
+                        }
                         Text(detail)
                             .typeScale(.subheadline)
                             .foregroundStyle(Theme.secondary)

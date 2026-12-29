@@ -47,6 +47,45 @@ struct APIFixtureTests {
         #expect(home.spaces[2].hasPicture)
     }
 
+    @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
+    func aWorkingRowCarriesWhatItIsDoingItsBranchAndItsCount() throws {
+        let home = try Self.decode(Home.self, "calls", "home.get:working")
+        #expect(home.computersOn == 2)
+        let rows = try #require(home.recent)
+        let busy = try #require(rows.first { $0.id == "01JBUSY0000000000000000000" })
+        #expect(busy.doing == "Editing queue.test.ts")
+        #expect(busy.branch == "billing-queue")
+        #expect(busy.progress == RowProgress(done: 31, total: 48))
+        // Just started: no call yet this turn, and a checkout outside git.
+        let started = try #require(rows.first { $0.id == "01JSTARTED0000000000000000" })
+        #expect(started.doing == nil && started.branch == nil && started.progress == nil)
+        // A Mac that could not read its computers says nothing of them.
+        #expect(try Self.decode(Home.self, "calls", "home.get").computersOn == nil)
+        // And the copy the cache keeps holds them as they came.
+        #expect(try JSONDecoder().decode(Home.self, from: JSONEncoder().encode(home)) == home)
+    }
+
+    @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
+    func wordsSaidAloudAreMarkedSoAndOnlyThose() throws {
+        let opened = try Self.decode(OpenedSession.self, "calls", "session.open:moved")
+        #expect(opened.rows.filter(\.spoken).map(\.key) == ["u:1"])
+        #expect(try JSONDecoder().decode(TranscriptRow.self, from: JSONEncoder().encode(opened.rows[0])).spoken)
+        #expect(try !Self.opened().rows.contains(where: \.spoken))
+    }
+
+    @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
+    func computersComeMacFirstEachOnOrOffWithWhatWorksOnIt() throws {
+        struct Computers: Decodable { let computers: [Computer] }
+        let computers = try Self.decode(Computers.self, "calls", "computers.list").computers
+        #expect(computers.map(\.id) == ["local", "h-gcp", "h-linux"])
+        #expect(computers.map(\.on) == [true, true, false])
+        #expect(computers[0].isMac && computers[0].driver == nil && computers[0].line == "MacBook Pro · M4 Max")
+        #expect(computers[0].sessions.map(\.id) == ["01JBUSY0000000000000000000", "01JSTARTED0000000000000000"])
+        #expect(computers[0].sessions[0].spaceName == "Realm" && computers[0].sessions[0].status == .running)
+        #expect(computers[1].line == "Google Cloud · us-central1 · Running" && computers[1].mark == "googleCloud")
+        #expect(computers[2].line == "A computer you have · Paused, starts on send" && computers[2].note == nil)
+    }
+
     @Test(.enabled(if: available))
     func workUsesTheSameNeedsYouRowsAsHome() throws {
         let home = try Self.decode(Home.self, "calls", "home.get")
@@ -315,5 +354,20 @@ struct APIFixtureTests {
         }
         #expect(draft.isComplete)
         #expect(draft.values == (try Self.decode([String: AnswerValue].self, "answer", "values")))
+    }
+
+    @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
+    func theMacsThemeDecodesFromTheCallAndTheEvent() throws {
+        let theme = try Self.decode(MacTheme.self, "calls", "theme.get")
+        #expect(theme.light.name == "one")
+        #expect(theme.dark.name == "gruvbox")
+        #expect(theme.dark.tokens["--ink"] == "#ebdbb2")
+        let payload = try JSONSerialization.jsonObject(with: Self.part(["events", "theme.changed"])) as? [Any] ?? []
+        let message = try JSONSerialization.data(withJSONObject: ["event": "theme.changed", "payload": try #require(payload.first)])
+        guard case .event(.themeChanged(let changed)) = Envelope.classify(message) else {
+            Issue.record("theme.changed did not decode")
+            return
+        }
+        #expect(changed == theme)
     }
 }

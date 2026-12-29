@@ -13,11 +13,18 @@ export const DesignSourceSchema = z.object({
 export const BrowserInspectionSchema = z.object({
   parents: z.array(z.string().max(PICK_SELECTOR_MAX)).max(100),
   styles: z.object({
-    type: z.object({ family: css, size: css, weight: css, leading: css, tracking: css }),
+    /** `align` is the computed `text-align`; an element sent by a build from before it was read carries none. */
+    type: z.object({ family: css, size: css, weight: css, leading: css, tracking: css, align: css.optional() }),
     colour: z.object({ ink: css, fill: css }),
     spacing: z.object({ padding: css, margin: css }),
-    shape: z.object({ radius: css, border: z.tuple([css, css, css, css]) }),
+    /** Computed flex layout, and the size on each axis as a number of pixels, `Fill` or `Hug`.
+     *  Optional: an element sent by a build from before it was read carries none. */
+    layout: z.object({ display: css, direction: css, wrap: css, gap: css, justify: css, align: css, width: css, height: css }).optional(),
+    /** Opacity and `box-shadow` are optional for the same reason. */
+    shape: z.object({ radius: css, border: z.tuple([css, css, css, css]), opacity: css.optional(), shadow: z.string().max(1000).optional() }),
   }),
+  /** True when the element has no element children, so its text is the one thing a Text edit replaces. */
+  leaf: z.boolean().optional(),
   source: DesignSourceSchema.nullable(),
 });
 export type BrowserInspection = z.infer<typeof BrowserInspectionSchema>;
@@ -40,7 +47,9 @@ export const DesignThemeSchema = z.object({
 export type DesignTheme = z.infer<typeof DesignThemeSchema>;
 
 /** The CSS properties an inspector edit may set on the selected element. */
-export const DESIGN_EDIT_PROPS = ["font-family", "font-size", "font-weight", "line-height", "color", "background-color", "padding-top", "padding-bottom", "padding-left", "padding-right", "border-radius"] as const;
+export const DESIGN_EDIT_PROPS = ["font-family", "font-size", "font-weight", "line-height", "color", "background-color", "padding-top", "padding-bottom", "padding-left", "padding-right", "border-radius",
+  "width", "height", "display", "flex-direction", "flex-wrap", "gap", "justify-content", "align-items",
+  "letter-spacing", "text-align", "border-width", "border-color", "border-style", "opacity"] as const;
 /** One inspector edit to the live page; `text` replaces the element's text when it has no children. */
 export type DesignEdit = { prop: (typeof DESIGN_EDIT_PROPS)[number] | "text"; value: string };
 /** What the page's Ask box shows while an agent applies an edit to the selection. */

@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import {
-  goalContinuationPrompt, normalizeAnswers, sessionEvent, type AskCard, type DelegatedChild, type FileDiff, type Goal, type Item, type PendingMove, type PlanLimits, type QueuedPrompt, type Run, type Schedule,
+  goalContinuationPrompt, normalizeAnswers, sessionEvent, sessionListRow, type AskCard, type DelegatedChild, type FileDiff, type Goal, type Item, type PendingMove, type PlanLimits, type QueuedPrompt, type Run, type Schedule,
   type Session, type SessionEvent, type Space, type StoredSessionEvent, type Teammate, type TeammateTaskSession, type UsageSessionRow,
 } from "@realm/contracts";
 import { tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
@@ -75,6 +75,9 @@ const STUDIO = "01JMACHINE0000000000000003";
 /** The Realm space's checkouts: its own folder, and a worktree a session was moved to. */
 const CHECKOUT = "01JCHECKOUT000000000000001";
 const WORKTREE = "01JWORKTREE000000000000001";
+/** Home while sessions work: one well into its turn, one just started. */
+const BUSY = "01JBUSY0000000000000000000";
+const STARTED = "01JSTARTED0000000000000000";
 /** The Realm space's teammates and their chats. */
 const CTO = "01JTEAMMATE000000000000001";
 const DESIGNER = "01JTEAMMATE000000000000002";
@@ -219,7 +222,7 @@ async function generate(): Promise<Record<string, unknown>> {
     // The tidy-up session moved to a worktree, a second move found that checkout busy, and a third
     // took it back to the checkout under a fresh conversation.
     ...[
-      sessionEvent("user_message", { text: "Tidy the settings page", attachments: [] }),
+      sessionEvent("user_message", { text: "Tidy the settings page", attachments: [], spoken: true }),
       sessionEvent("moved", {
         moveId: "01JMOVE0000000000000000001", from: { machine: null, environmentId: CHECKOUT, cwd: "/Users/me/realm", branch: "main" },
         to: { machine: null, environmentId: WORKTREE, cwd: "/Users/me/Realm/worktrees/realm/tidy-settings", branch: "tidy-settings" },
@@ -341,8 +344,11 @@ async function generate(): Promise<Record<string, unknown>> {
       "ui.lastModels": { claude: "claude-opus-5-5", codex: null },
       // What Claude Code said its models take: Haiku takes no level.
       "models.efforts": { "claude:claude-haiku-4-5": [], "claude:claude-opus-5-5": ["low", "medium", "high", "xhigh", "max"] },
+      // The Mac wears One in light and Gruvbox in dark.
+      "ui.themeName.light": "one", "ui.themeName.dark": "gruvbox",
     },
   }, {
+    "themes.list": (() => ({ root: "/Users/me/Realm/themes", themes: [] })) as never,
     "sessions.events": ((p: { id: string; afterSeq?: number; limit?: number; types?: string[] }) =>
       log.filter((e) => e.sessionId === p.id && e.seq > (p.afterSeq ?? 0) && (!p.types || p.types.includes(e.event.type))).slice(0, p.limit ?? 2_000)) as never,
     // The desktop's search for "theme": the theme column by its title and its first answer, a pinned
@@ -523,6 +529,11 @@ async function generate(): Promise<Record<string, unknown>> {
     "sessions.setAccount": ((p: { id: string; accountId: string | null }) => ({ ...sessions.find((x) => x.id === p.id)!, accountId: p.accountId })) as never,
     "sessions.saved": (() => ({ seqs: [2] })) as never,
     "sessions.setSaved": ((p: { seq: number; saved: boolean }) => ({ seqs: p.saved ? [2, p.seq] : [2] })) as never,
+    // A view the agent wrote, kept with a state: the page as the Mac hands it, fixed, as its nonce is not.
+    "agentViews.page": (() => ({ html: "<!doctype html><html data-mode=\"dark\"><head></head><body><p>Trip budget</p></body></html>", csp: "default-src 'none'; script-src 'nonce-fixture'", kept: true })) as never,
+    "agentViews.save": (() => ({ ok: true })) as never,
+    "agentViews.keep": (() => ({ ref: "01JAGENTVIEW00000000000000" })) as never,
+    "agentViews.clear": (() => ({ ok: true })) as never,
     "documents.spaceRoot": (() => ({ root: dir })) as never,
     "documents.listInSpace": (() => ({ entries: [
       { path: "drafts", name: "drafts", isDir: true, size: 0 },
@@ -579,6 +590,30 @@ async function generate(): Promise<Record<string, unknown>> {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_790_000_500_000);
   const frame = await frames.handle(channel(rpc), "session.screen", { id: S, screenId: SIM, kind: "simulator", maxSide: 1000 }).finally(() => clock.mockRestore());
 
+  // Home while two sessions work: one editing a file on a branch with its checklist under way, one
+  // that has made no call yet this turn; and a computer that is running beside the Mac, and one that is
+  // paused. `computers.list` reads the same.
+  const busy = [
+    session(BUSY, "sp1", { title: "Fixing the flaky queue test", status: "running", environmentId: WORKTREE, lastEventSeq: 9, activityAt: 1_790_000_400_000 }),
+    session(STARTED, "sp1", { title: "Reviewing pull request 214", status: "running", environmentId: CHECKOUT, lastEventSeq: 3, activityAt: 1_790_000_300_000 }),
+  ];
+  const busyLog: StoredSessionEvent[] = [
+    { seq: 2, sessionId: BUSY, event: sessionEvent("user_message", { text: "Fix the flaky queue test", attachments: [] }, 1_790_000_390_000) },
+    { seq: 9, sessionId: BUSY, event: sessionEvent("tool_call", { toolUseId: "t-edit", name: "Edit", input: { file_path: "/Users/me/realm/apps/server/src/queue.test.ts", old_string: "a", new_string: "b" }, parentToolUseId: null }, 1_790_000_400_000) },
+    { seq: 3, sessionId: STARTED, event: sessionEvent("user_message", { text: "Review pull request 214", attachments: [] }, 1_790_000_300_000) },
+  ];
+  const working = fakeRpc({ profiles: [profile("p1", "Work", "briefcase-01")], spaces: [space("sp1", "Realm", "code")], sessions: busy, items: busy.map((s) => item(s.id, "sp1", s.title)) }, {
+    "hosts.list": (() => ({ hosts: [
+      { id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true, setup: null },
+      { id: "h-gcp", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "gcp-small", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: true, setup: "ready" },
+      { id: "h-linux", kind: "existing", driver: { name: "A computer you have", logo: "linux" }, name: "build-box", machine: null, region: null, state: "paused", pauseKind: "stop", available: false, setup: "ready" },
+    ] })) as never,
+    "sessions.events": ((p: { id: string; beforeSeq?: number; limit: number; types?: string[] }) => busyLog
+      .filter((e) => e.sessionId === p.id && (p.beforeSeq === undefined || e.seq < p.beforeSeq) && (!p.types || p.types.includes(e.event.type))).slice(-p.limit)) as never,
+    "environments.get": ((p: { id: string }) => ({ id: p.id, spaceId: "sp1", path: "/Users/me/realm", branch: p.id === WORKTREE ? "billing-queue" : null, kind: "worktree", portBlockStart: null, createdAt: 0, updatedAt: 0 })) as never,
+    "sessions.listAll": (() => busy.map((s) => ({ ...sessionListRow(s), ...(s.id === BUSY ? { progress: { seq: 8, done: 31, total: 48 } } : {}) }))) as never,
+  });
+
   // What a phone answering the open question sends, as the Mac's own card keeps it.
   const answers = { team: "ops", labels: ["bug", "Regression"], token: "tok_live_123", ship: "no" };
   const fixture = {
@@ -586,6 +621,9 @@ async function generate(): Promise<Record<string, unknown>> {
     calls: {
       "home.get": await call("home.get", {}),
       "home.get:profile": await call("home.get", { profileId: "p1" }),
+      "home.get:working": await api.handle(channel(working), "home.get", {}),
+      "computers.list": await api.handle(channel(working), "computers.list", {}),
+      "theme.get": await call("theme.get", {}),
       "space.sessions": await call("space.sessions", { id: "sp1", offset: 0, limit: 4 }),
       "space.sessions:last": await call("space.sessions", { id: "sp1", offset: 4, limit: 4 }),
       "work.sessions": await call("work.sessions", { spaceId: "sp1", section: "needsYou", limit: 1 }),
@@ -666,6 +704,8 @@ async function generate(): Promise<Record<string, unknown>> {
       "session.update:archived": await call("session.update", { id: OLDER[3]!, archived: true }),
       "session.saved": await call("session.saved", { id: S }),
       "session.setSaved": await call("session.setSaved", { id: S, seq: 5, saved: true }),
+      "session.agentView": await call("session.agentView", { id: S, viewId: "m-1:0:0a1b2c3d", source: "<p>Trip budget</p>", theme: { mode: "dark", variables: { "--bg": "#1c1c1e" } } }),
+      "session.agentViewSave": await call("session.agentViewSave", { id: S, viewId: "m-1:0:0a1b2c3d", title: "Trip budget", source: "<p>Trip budget</p>", state: { controls: { nights: "4" } } }),
       "saved.list": await call("saved.list", { profileId: "p1" }),
       "documents.list": await call("documents.list", { spaceId: "sp1" }),
       "documents.list:page": await call("documents.list", { spaceId: "sp1", offset: 1, limit: 1 }),
@@ -699,6 +739,7 @@ async function generate(): Promise<Record<string, unknown>> {
       "session.queue": [{ id: S, queued: api.queuedMessages(queued) }, { id: S, queued: [] }, { id: OLDER[1]!, queued: [], move: pendingMove(AFTER_TURN) }],
       "session.subagents": [{ id: S }],
       "work.changed": [{}],
+      "theme.changed": [await api.theme(rpc)],
       "session.goal": [{ id: S, goal: phoneGoal(goal) }, { id: S, goal: null }],
       "session.todos": [{ id: S, todos: [{ content: "Add the theme column", status: "completed", activeForm: "Adding the theme column" }] }, { id: S, todos: [] }],
       "session.saved": [{ id: S, seqs: [2, 5] }],
@@ -752,6 +793,7 @@ describe("mobile.v1 fixtures for RealmKit (PROTOCOL.md §9)", () => {
     const plain = ["ping", "session.close", "session.send", "session.answer", "session.stop", "session.seen", "session.create", "debug.report",
       "session.sendQueuedNow", "session.removeQueued", "session.holdQueued", "session.editQueued", "session.goal", "session.delete",
       "session.uploadFinish", "session.uploadAbort",
+      "session.agentViewClear",
       // Review went with the first Teams: these answer only that a review is not found.
       "review.get", "review.decide", "review.file"];
     expect(Object.keys(MobileCalls).filter((m) => !plain.includes(m) && !calls.has(m))).toEqual([]);

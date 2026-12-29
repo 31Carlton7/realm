@@ -146,6 +146,12 @@ describe("CliInstaller", () => {
     expect(h.spawner.calls[0]!.opts.env).toMatchObject({ NO_COLOR: "1", FORCE_COLOR: "0", PATH: "/stub" });
   });
 
+  it("keeps npm's update and funding notices out of the install log", () => {
+    const h = harness();
+    h.installer.start("codex", "install", npmSpec);
+    expect(h.spawner.calls[0]!.opts.env).toMatchObject({ npm_config_update_notifier: "false", npm_config_fund: "false" });
+  });
+
   it("echoes back the exact command it started", () => {
     const h = harness();
     expect(h.installer.start("codex", "install", npmSpec)).toMatchObject({

@@ -23,7 +23,7 @@ struct HomeView: View {
     @State private var searchFilter = SessionSearchFilter()
     @State private var searchSort = SessionSearchSort.relevance
     @AppStorage("home.order") private var order = HomeOrder.forYou
-    @AppStorage(ThemeStore.classicKey) private var classic = false
+    @AppStorage(ThemeStore.classicKey, store: ThemeStore.defaults) private var classic = false
     @AppStorage(RecentSearches.key) private var recentSearches = ""
     @State private var arrivals = Arrivals()
     /// The moment By day reckons its days from, moved on at midnight and on coming back to the app.
@@ -439,10 +439,17 @@ struct MacLine: View {
         return words
     }
 
-    /// Today's line under its title: "Your Mac is on" while it is, else the Mac's name and where it is.
+    /// Today's line under its title: how many computers are on while the Mac is, else the Mac's name and
+    /// where it is.
     @MainActor
     static func todayWords(model: AppModel) -> String {
-        model.shownLinkStatus.isConnected ? "Your Mac is on" : words(model: model, compact: false)
+        model.shownLinkStatus.isConnected ? onWords(model.store.home?.computersOn) : words(model: model, compact: false)
+    }
+
+    /// "Your Mac is on" for the Mac alone, or a Mac that does not count; "3 computers are on" with others.
+    static func onWords(_ computersOn: Int?) -> String {
+        guard let computersOn, computersOn > 1 else { return "Your Mac is on" }
+        return "\(computersOn) computers are on"
     }
 }
 

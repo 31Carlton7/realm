@@ -240,6 +240,8 @@ import { AppViews } from "./apps/views";
 import { AppViewServer } from "./apps/server";
 import { AppViewService } from "./apps/service";
 import { ExecutionSandboxService } from "./sandbox/service";
+import { LatexService } from "./latex/service";
+import { latexBuildsDir } from "./latex/engine";
 import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
@@ -1251,6 +1253,17 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      `realmHome` is passed rather than derived: this process's REALM_HOME and `opts.home` are the same
      directory in production, and a test on a scratch home must protect ITS database, not the real one. */
   const sandbox = new ExecutionSandboxService({ settings, environments, realmHome: opts.home });
+  // Downloads nothing on its own: Tectonic arrives only through latex.install, the first-use button.
+  const latex = new LatexService({
+    home: opts.home, userHome: opts.userHome,
+    sandboxAvailable: () => sandbox.availability().available,
+    spaceFolders: (spaceId) => {
+      if (!spaces.get(spaceId)) throw new RpcError("NOT_FOUND", `no such space: ${spaceId}`);
+      return environments.list(spaceId).map((e) => e.path);
+    },
+    publishStatus: (status) => rpc.broadcast("latex.changed", status),
+    publishCompiled: (result) => rpc.broadcast("latex.compiled", result),
+  });
   // The notifications feed (Plan 12 W5): the ONE writer of notification rows. Every producer below —
   // SessionService's event hook, the hub's onStatus callback, the two stale-ack refusal sites — hands
   // its events here rather than writing rows of its own, so the dedup rule and the category toggles
@@ -1384,7 +1397,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // the service below (a workspace id → its checkout), which is the only thing it needs to know.
   const preview = new DocumentPreviewServer({ rootOf: (id) => documents.rootOfWorkspace(id), readsOutside: (id, abs) => documents.readsOutside(id, abs),
     readsBesidePage: (id, abs) => documents.readsBesidePage(id, abs),
-    viewerReads: (abs) => documents.viewerReads(abs) });
+    viewerReads: (abs) => documents.viewerReads(abs), latexBuilds: latexBuildsDir(opts.home) });
   const documents: DocumentService = new DocumentService({
     db, rpc, spaces, items, environments, documents: new DocumentsStore(db), preview,
     // Late-bound like `preview`: the index is built further down, and is asked only once a pane reads.
@@ -2437,7 +2450,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, latex, cloud, hostProjects: (id) => hostRouter.projects(id),
     held: { of: (id) => hostRouter.heldOf(id), started: (id) => hostRouter.started(id), removed: (id) => hostRouter.removed(id) },
     computerWork: { clone: (id, spaceId, url, branch) => hostRouter.clone(id, spaceId, url, branch), agents: (id) => hostRouter.agents(id), signIn: signInTerminal }, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
@@ -2625,6 +2638,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // a gigabyte of weights — and any install in flight.
     await layaShadow.close();
     await laya.close();
+    latex.stop(); // a compile or a download in flight must not outlive the server
     await quickChats.stop();
     liveAnswers.close();
     meetingNotes.close();

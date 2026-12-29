@@ -40,6 +40,7 @@ struct SettingsSheet: View {
                         case .reviews: ReviewsView()
                         case .review(let id): ReviewView(reviewId: id)
                         case .usage: UsageView()
+                        case .computers: ComputersView()
                         default:
                             Color.clear.onAppear {
                                 model.settingsShown = false
@@ -69,8 +70,19 @@ struct SettingsView: View {
     @AppStorage(ListOptions.Key.spaceOrder) private var spaceOrder = ListOptions().spaceOrder
     @AppStorage(ListOptions.Key.needsYouFirst) private var needsYouFirst = ListOptions().needsYouFirst
     @AppStorage(WorkActivities.enabledKey) private var showOnLockScreen = true
-    @AppStorage(ThemeStore.classicKey) private var classicLook = false
+    @AppStorage(ThemeStore.classicKey, store: ThemeStore.defaults) private var classicLook = false
+    @AppStorage(ThemeStore.choiceKey, store: ThemeStore.defaults) private var themeChoice = ThemeChoice.mac
     @AppStorage(ThemeStore.classicHomeKey) private var classicHome = false
+    @AppStorage(ReplyReader.key) private var readAloud = false
+
+    private var look: Binding<Look> {
+        Binding {
+            classicLook ? .classic : themeChoice == .standard ? .standard : .mac
+        } set: { look in
+            classicLook = look == .classic
+            if look != .classic { themeChoice = look == .standard ? .standard : .mac }
+        }
+    }
 
     var body: some View {
         Form {
@@ -78,6 +90,13 @@ struct SettingsView: View {
                 Section {
                     NavigationLink(value: SettingsRoute.pairedMac) {
                         MacHeader(name: mac.macName, status: model.linkStatus)
+                    }
+                    .settingsRow()
+                    Button {
+                        open(.computers)
+                    } label: {
+                        Label("Computers", hugeicon: "machine")
+                            .foregroundStyle(Theme.label)
                     }
                     .settingsRow()
                     Button {
@@ -168,10 +187,14 @@ struct SettingsView: View {
                 .onChange(of: showOnLockScreen) { _, on in
                     if !on { model.activities.endAll() }
                 }
-                Toggle(isOn: $classicLook) {
-                    Label("Classic look", hugeicon: "layout")
+                Picker(selection: look) {
+                    ForEach(Look.allCases) { look in
+                        Text(look.title).tag(look)
+                    }
+                } label: {
+                    Label("Theme", hugeicon: "layout")
                 }
-                .tint(Theme.accent)
+                .modifier(ChoiceStyle())
                 .settingsRow()
                 if !classicLook {
                     Toggle(isOn: $classicHome) {
@@ -184,6 +207,22 @@ struct SettingsView: View {
                 Text("Preferences").foregroundStyle(Theme.secondary)
             } footer: {
                 Text("Your Mac sends a notification when a session waits on you, finishes or fails, and holds it back while you are at the Mac. A session you start here stays on the Lock Screen while it works, for as long as Realm is open or was just closed.")
+                    .foregroundStyle(Theme.secondary)
+            }
+
+            Section {
+                Toggle(isOn: $readAloud) {
+                    Label("Read replies aloud", hugeicon: "mic")
+                }
+                .tint(Theme.accent)
+                .settingsRow()
+                .onChange(of: readAloud) { _, on in
+                    if !on { model.reader.hush() }
+                }
+            } header: {
+                Text("Voice").foregroundStyle(Theme.secondary)
+            } footer: {
+                Text("When you talk to a session with the mic, its reply is read in the best voice on this iPhone. For a better voice, download an Enhanced or Premium one in iOS Settings ▸ Accessibility ▸ Read & Speak ▸ Voices.")
                     .foregroundStyle(Theme.secondary)
             }
 
@@ -388,6 +427,21 @@ struct SettingsPageRow: View {
 
 /// A choice on a row of its own, its value in a menu; at the accessibility sizes, where that value
 /// is cut short on one line, its options are rows of their own.
+/// The theme picker's choices: the 4.0 look in the Mac's theme or his, or the Classic look.
+private enum Look: CaseIterable, Identifiable {
+    case mac, standard, classic
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .mac: "From your Mac"
+        case .standard: "One and Atomize"
+        case .classic: "Classic"
+        }
+    }
+}
+
 private struct ChoiceStyle: ViewModifier {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 

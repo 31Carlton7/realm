@@ -88,6 +88,17 @@ public struct SessionComputer: Codable, Sendable, Hashable {
     public var isMac: Bool { kind == "mac" }
 }
 
+/// How far a running session's checklist has got: the steps done and the steps in all.
+public struct RowProgress: Codable, Sendable, Hashable {
+    public let done: Int
+    public let total: Int
+
+    public init(done: Int, total: Int) {
+        self.done = done
+        self.total = total
+    }
+}
+
 /// One session in a list.
 public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
     public let id: String
@@ -141,6 +152,13 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
     /// The computer it runs on, where that is not the Mac. Nil for the Mac's own sessions, and from a Mac
     /// before sessions ran elsewhere.
     public let computer: SessionComputer?
+    /// Running, what it is doing now in the desktop's words ("Editing HomeView.swift"). Nil before its
+    /// turn's first call, on any other row, and from an older Mac.
+    public let doing: String?
+    /// Running on the Mac, the branch its checkout is on. Nil outside git, and from an older Mac.
+    public let branch: String?
+    /// Running, how far its newest checklist has got. Nil with none, and from an older Mac.
+    public let progress: RowProgress?
 
     public init(id: String, title: String, spaceId: String, spaceName: String, agent: String, model: String?,
                 status: SessionStatus, needsYou: Bool, unread: Bool, updatedAt: Millis,
@@ -148,7 +166,8 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
                 createdAt: Millis? = nil, effort: String? = nil, permissionMode: String? = nil, activityAt: Millis? = nil, pinned: Bool? = nil,
                 leadId: String? = nil, subagents: Int? = nil, subagentsWaiting: Int? = nil, subagentWaiting: String? = nil,
                 moving: Bool? = nil, goal: GoalMark? = nil, scheduled: Bool? = nil,
-                teammateId: String? = nil, teammateHome: Bool? = nil, computer: SessionComputer? = nil) {
+                teammateId: String? = nil, teammateHome: Bool? = nil, computer: SessionComputer? = nil,
+                doing: String? = nil, branch: String? = nil, progress: RowProgress? = nil) {
         self.id = id
         self.title = title
         self.spaceId = spaceId
@@ -177,6 +196,9 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         self.teammateId = teammateId
         self.teammateHome = teammateHome
         self.computer = computer
+        self.doing = doing
+        self.branch = branch
+        self.progress = progress
     }
 
     /// The computer to name on its row: one that is not the Mac. A Mac's row names none, as it always has.
@@ -200,6 +222,7 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         case createdAt, effort, permissionMode, activityAt, pinned
         case leadId, subagents, subagentsWaiting, subagentWaiting
         case moving, goal, scheduled, teammateId, teammateHome, computer
+        case doing, branch, progress
     }
 
     public init(from decoder: Decoder) throws {
@@ -232,6 +255,9 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         teammateId = try? c.decodeIfPresent(String.self, forKey: .teammateId)
         teammateHome = try? c.decodeIfPresent(Bool.self, forKey: .teammateHome)
         computer = try? c.decodeIfPresent(SessionComputer.self, forKey: .computer)
+        doing = try? c.decodeIfPresent(String.self, forKey: .doing)
+        branch = try? c.decodeIfPresent(String.self, forKey: .branch)
+        progress = try? c.decodeIfPresent(RowProgress.self, forKey: .progress)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -264,6 +290,9 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(teammateId, forKey: .teammateId)
         try c.encodeIfPresent(teammateHome, forKey: .teammateHome)
         try c.encodeIfPresent(computer, forKey: .computer)
+        try c.encodeIfPresent(doing, forKey: .doing)
+        try c.encodeIfPresent(branch, forKey: .branch)
+        try c.encodeIfPresent(progress, forKey: .progress)
     }
 
     /// The mode the session is in, read from its stored permission mode. Nil where the Mac did not say.
@@ -535,12 +564,15 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
     /// A notice that is a turn the session's goal started itself; its `noticeDetail` is the prompt
     /// Realm sent. Nil on every other row, and from a Mac before goals reached the phone.
     public let goalTurn: GoalTurn?
+    /// A user row said aloud in voice mode and transcribed, on the Mac or on this phone: a misheard word
+    /// is not a typo. False on every other row, and from a Mac before voice reached the phone.
+    public let spoken: Bool
 
     public var id: String { key }
 
     public init(key: String, seq: Int, content: Content, checkpointId: String? = nil, madeFiles: [MadeFile]? = nil,
                 sentFiles: [SentFile]? = nil, sentTabs: [TabCard]? = nil, move: MoveMark? = nil, noticeDetail: String? = nil,
-                teammateCall: TeammateCall? = nil, fromTeammate: String? = nil, goalTurn: GoalTurn? = nil) {
+                teammateCall: TeammateCall? = nil, fromTeammate: String? = nil, goalTurn: GoalTurn? = nil, spoken: Bool = false) {
         self.key = key
         self.seq = seq
         self.content = content
@@ -553,10 +585,11 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         self.teammateCall = teammateCall
         self.fromTeammate = fromTeammate
         self.goalTurn = goalTurn
+        self.spoken = spoken
     }
 
     private enum CodingKeys: String, CodingKey {
-        case key, seq, kind, type, goal
+        case key, seq, kind, type, goal, spoken
         case text, streaming, name, summary, state, detail
         case requestId, tool, title, command, questions, steps, hint
         case asker, message, answers, plan, checkpointId, files, move
@@ -588,6 +621,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         teammateCall = try? c.decodeIfPresent(TeammateCall.self, forKey: .teammateCall)
         fromTeammate = try? c.decodeIfPresent(String.self, forKey: .fromTeammate)
         goalTurn = kind == "notice" ? try? c.decodeIfPresent(GoalTurn.self, forKey: .goal) : nil
+        spoken = kind == "user" && (try? c.decodeIfPresent(Bool.self, forKey: .spoken)) == true
     }
 
     private static func decodeContent(kind: String, _ c: KeyedDecodingContainer<CodingKeys>) throws -> Content {
@@ -689,6 +723,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(teammateCall, forKey: .teammateCall)
         try c.encodeIfPresent(fromTeammate, forKey: .fromTeammate)
         try c.encodeIfPresent(goalTurn, forKey: .goal)
+        if spoken { try c.encode(true, forKey: .spoken) }
     }
 }
 
@@ -924,9 +959,12 @@ public struct Home: Codable, Sendable, Hashable {
     /// The listed sessions active most recently in that profile, newest first; nil from an older Mac.
     public let recent: [SessionRow]?
     public let forYou: [WorkPreview]?
+    /// How many computers are on: the Mac, and each computer it lists that is running. Nil when the Mac
+    /// could not say, and from an older Mac.
+    public let computersOn: Int?
 
     public init(mac: MacInfo, needsYou: [SessionRow], spaces: [Space], profiles: [Profile]? = nil, profileId: String? = nil,
-                recent: [SessionRow]? = nil, forYou: [WorkPreview]? = nil) {
+                recent: [SessionRow]? = nil, forYou: [WorkPreview]? = nil, computersOn: Int? = nil) {
         self.mac = mac
         self.needsYou = needsYou
         self.spaces = spaces
@@ -934,6 +972,7 @@ public struct Home: Codable, Sendable, Hashable {
         self.profileId = profileId
         self.recent = recent
         self.forYou = forYou
+        self.computersOn = computersOn
     }
 }
 
@@ -1652,6 +1691,58 @@ public struct Usage: Codable, Sendable, Hashable {
     }
 }
 
+/// A computer the desktop lists (`computers.list`): this Mac first, then the rest in the desktop's order.
+public struct Computer: Codable, Sendable, Hashable, Identifiable {
+    /// "local" for the Mac, else the computer's own id.
+    public let id: String
+    public let name: String
+    /// "mac", or the driver that made it: "gcp", "existing", "aws", "blaxel".
+    public let kind: String
+    /// The driver's name for it ("Google Cloud", "A computer you have"); nil for the Mac.
+    public let driver: String?
+    /// The mark the desktop's chip draws: "apple" for a Mac, else the driver's logo.
+    public let mark: String
+    /// The line under its name on the desktop: this Mac's model and chip, or a computer's driver,
+    /// region and state ("Google Cloud · us-central1 · Running").
+    public let line: String
+    /// This Mac, or a computer whose provider says it is running.
+    public let on: Bool
+    /// "Setting up" or "Not set up", while setting Realm up on it is not done.
+    public let note: String?
+    /// The sessions working or waiting on it, most recently active first.
+    public let sessions: [Session]
+
+    public struct Session: Codable, Sendable, Hashable, Identifiable {
+        public let id: String
+        public let title: String
+        public let spaceName: String
+        public let status: SessionStatus
+
+        public init(id: String, title: String, spaceName: String, status: SessionStatus) {
+            self.id = id
+            self.title = title
+            self.spaceName = spaceName
+            self.status = status
+        }
+    }
+
+    public init(id: String, name: String, kind: String, driver: String? = nil, mark: String, line: String, on: Bool,
+                note: String? = nil, sessions: [Session] = []) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.driver = driver
+        self.mark = mark
+        self.line = line
+        self.on = on
+        self.note = note
+        self.sessions = sessions
+    }
+
+    /// This Mac, rather than another computer.
+    public var isMac: Bool { kind == "mac" }
+}
+
 /// Something a team's role handed back for the person to approve (Teams ▸ Review).
 public struct ReviewSummary: Codable, Sendable, Hashable, Identifiable {
     public let id: String
@@ -2202,6 +2293,8 @@ public enum MobileEvent: Sendable {
     case homeChanged
     /// Reviews or scheduled tasks changed somewhere: they are read again.
     case workChanged
+    /// The Mac's theme changed: both faces, as `theme.get` answers.
+    case themeChanged(MacTheme)
     case pairResult(PairResult)
     /// An event this phone does not know, or one whose payload did not parse.
     case unknown(name: String)

@@ -7,7 +7,7 @@ import type { CallContext, RpcServer } from "./server";
 import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
 import type { ServerOwner } from "./cli-methods";
 import type { ComputerEdits } from "../computers/edit";
-import { LIVE_SETTINGS, REMOTE_RELAY_KEY, TERMINALS_HISTORY_KEY } from "@realm/contracts";
+import { LIVE_SETTINGS, REMOTE_RELAY_KEY, TERMINALS_HISTORY_KEY, THEME_SETTINGS } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
 
 /** When this process came up, for `daemon.info`. A constant for the same reason `BOOT_ID` is one. */
@@ -102,6 +102,7 @@ import type { ShipsStore } from "../store/ships";
 import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
+import type { LatexService } from "../latex/service";
 import type { CloudService } from "../cloud/service";
 import type { ResourceControls } from "../resources/controls";
 import type { StorageService } from "../storage/service";
@@ -142,6 +143,9 @@ export type Deps = {
   teammates?: Teammates;
   board: BoardStore;
   laya: LayaService;
+  /** The LaTeX engine and its compiles (`latex/service.ts`). Optional where a test builds the methods
+   *  without it. */
+  latex?: LatexService;
   /** Cloud machines: the gcloud sign-in, the billing account and project picked, add and remove. */
   cloud: CloudService;
   /** Setting Realm up on a computer (`computers/setup.ts`). */
@@ -426,7 +430,7 @@ export function registerMethods(d: Deps): void {
     d.settings.set(p.key, p.value);
     // A setting windows apply live is announced, as `settings_set` announces it: a value written by a
     // script, the CLI or another window would otherwise reach a window only at its next reload.
-    if (LIVE_SETTINGS.has(p.key)) rpc.broadcast("settings.changed", { key: p.key, value: p.value });
+    if (LIVE_SETTINGS.has(p.key) || THEME_SETTINGS.has(p.key)) rpc.broadcast("settings.changed", { key: p.key, value: p.value });
     // Turning terminal scrollback off purges what was kept. A switch that leaves yesterday's output
     // on disk is not an off switch, and the thing being kept is whatever a shell printed.
     if (p.key === TERMINALS_HISTORY_KEY && p.value !== true) d.terminals.purgeHistory();
@@ -682,6 +686,7 @@ export function registerMethods(d: Deps): void {
   });
   reg("apps.view", (p) => d.appViews.open(p.viewId));
   reg("apps.agentView", (p) => d.appViews.agentView(p.html, p.theme, p.place, p.saved));
+  reg("agentViews.page", (p) => d.appViews.agentViewPage(p.html, p.theme, p.place));
   reg("agentViews.keep", (p) => ({ ref: d.appViews.agentViews.keep(p) }));
   reg("agentViews.byRef", (p) => d.appViews.agentViews.byRef(p.ref) ?? d.appViews.libraryViews?.byRef(p.ref) ?? null);
   // Saving copies the reply's state as it stands; from then on the copy keeps its own.
@@ -1582,6 +1587,14 @@ export function registerMethods(d: Deps): void {
     d.held?.removed(p.id);
     return {};
   });
+  const latex = () => {
+    if (!d.latex) throw new RpcError("UNAVAILABLE", "this server cannot compile LaTeX");
+    return d.latex;
+  };
+  reg("latex.status", () => latex().status());
+  reg("latex.install", () => latex().install());
+  reg("latex.cancelInstall", () => latex().cancelInstall());
+  reg("latex.compile", (p) => latex().compile(p));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

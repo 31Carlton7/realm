@@ -1,0 +1,96 @@
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute } from "node:path";
+import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus } from "@realm/contracts";
+import { relInRoot } from "../documents/paths";
+import { RpcError } from "../store/rows";
+import { LatexCompiler, resolveProject, type LatexCompilerDeps } from "./compile";
+import { TectonicEngine, type TectonicEngineDeps } from "./engine";
+
+/** The `latex.*` methods: the engine's install and the compiles on it. */
+export class LatexService {
+  readonly engine: TectonicEngine;
+  readonly compiler: LatexCompiler;
+  private readonly publishCompiled: (result: LatexCompileResult) => void;
+  private readonly spaceFolders: (spaceId: string) => string[];
+  private readonly userHome: string | undefined;
+  private readonly confined: () => boolean;
+
+  constructor(d: {
+    home: string;
+    /** The person's home folder, which is refused as a project. */
+    userHome?: string;
+    platform?: string;
+    arch?: string;
+    /** Whether macOS's sandbox applies on this machine (`ExecutionSandboxService.availability`). */
+    sandboxAvailable: () => boolean;
+    /** The folders a space works in (its checkout and worktrees). Throws for an unknown space. */
+    spaceFolders: (spaceId: string) => string[];
+    publishStatus: (status: LatexEngineStatus) => void;
+    publishCompiled: (result: LatexCompileResult) => void;
+    fetch?: TectonicEngineDeps["fetch"];
+    unpack?: TectonicEngineDeps["unpack"];
+    compiler?: Partial<Pick<LatexCompilerDeps, "spawn" | "killGroup" | "killChild" | "setTimeout" | "clearTimeout" | "now">>;
+  }) {
+    const platform = d.platform ?? process.platform;
+    const confined = () => platform === "darwin" && d.sandboxAvailable();
+    this.confined = confined;
+    this.spaceFolders = d.spaceFolders;
+    this.userHome = d.userHome;
+    this.engine = new TectonicEngine({ home: d.home, platform, arch: d.arch, fetch: d.fetch, unpack: d.unpack, confined, publish: d.publishStatus });
+    this.compiler = new LatexCompiler({
+      home: d.home, userHome: d.userHome, platform, confined,
+      binary: () => this.engine.binary(),
+      cacheDir: () => this.engine.cacheDir(),
+      installed: () => this.engine.installed(),
+      ...d.compiler,
+    });
+    this.publishCompiled = d.publishCompiled;
+  }
+
+  status(): LatexEngineStatus {
+    return this.engine.status();
+  }
+
+  install(): LatexEngineStatus {
+    return this.engine.install();
+  }
+
+  cancelInstall(): LatexEngineStatus {
+    return this.engine.cancelInstall();
+  }
+
+  /**
+   * Refuses before anything runs when the compile could not be confined: off the Mac a document's
+   * `\openout` writes wherever the person can, so there is no compile there at all. And the project
+   * must sit in one of the space's own folders once symlinks are followed, so a session can only
+   * compile what its space holds, never a secret.
+   */
+  async compile(p: LatexCompileParams): Promise<LatexCompileResult> {
+    if (!this.confined()) throw new RpcError("LATEX_UNCONFINED", "Realm makes PDFs only where it can sandbox the compile, which is macOS with sandbox-exec.");
+    const real = isAbsolute(p.project) ? realOrNull(p.project) : null;
+    const inSpace = real !== null && this.spaceFolders(p.spaceId).some((folder) => {
+      const root = realOrNull(folder);
+      return root !== null && relInRoot(root, real) !== null;
+    });
+    if (!inSpace) throw new RpcError("BAD_PATH", `${p.project} is not in this space's folders`);
+    const { project, main } = resolveProject(p.project, p.main, this.userHome ?? homedir());
+    if (isSecretPath(project) || isSecretPath(main)) throw new RpcError("BAD_PATH", `${p.project} holds secrets, so Realm does not compile it`);
+    const result = await this.compiler.compile(p);
+    if (result.state !== "superseded") this.publishCompiled(result);
+    return result;
+  }
+
+  stop(): void {
+    this.engine.cancelInstall();
+    this.compiler.stopAll();
+  }
+}
+
+function realOrNull(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}

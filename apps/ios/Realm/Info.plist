@@ -40,6 +40,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Realm listens when you tap the mic, so you can talk to a session. What you say is turned into words on this iPhone; only the words go to your Mac.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Realm turns what you say into words on this iPhone when you tap the mic, and sends your Mac the words.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Realm uses the camera to scan the pairing code your Mac shows, and to take photos you send to a session.</string>
 	<key>NSSupportsLiveActivities</key>

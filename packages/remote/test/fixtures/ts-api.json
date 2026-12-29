@@ -1091,6 +1091,301 @@
         }
       ]
     },
+    "home.get:working": {
+      "mac": {
+        "name": "MacBook Pro"
+      },
+      "needsYou": [],
+      "spaces": [
+        {
+          "id": "sp1",
+          "name": "Realm",
+          "icon": "code",
+          "color": "#7c6cff",
+          "iconKind": "glyph",
+          "glyph": "code",
+          "profileId": "p1",
+          "sessions": [
+            {
+              "id": "01JBUSY0000000000000000000",
+              "title": "Fixing the flaky queue test",
+              "spaceId": "sp1",
+              "spaceName": "Realm",
+              "agent": "claude",
+              "model": "claude-opus-5-5",
+              "status": "running",
+              "needsYou": false,
+              "unread": false,
+              "updatedAt": 1790000000000,
+              "agentName": "Claude",
+              "agentMark": "claude",
+              "modelLabel": "Opus 5.5",
+              "createdAt": 0,
+              "effort": null,
+              "permissionMode": "default",
+              "activityAt": 1790000400000,
+              "pinned": false,
+              "doing": "Editing queue.test.ts",
+              "branch": "billing-queue",
+              "progress": {
+                "done": 31,
+                "total": 48
+              }
+            },
+            {
+              "id": "01JSTARTED0000000000000000",
+              "title": "Reviewing pull request 214",
+              "spaceId": "sp1",
+              "spaceName": "Realm",
+              "agent": "claude",
+              "model": "claude-opus-5-5",
+              "status": "running",
+              "needsYou": false,
+              "unread": false,
+              "updatedAt": 1790000000000,
+              "agentName": "Claude",
+              "agentMark": "claude",
+              "modelLabel": "Opus 5.5",
+              "createdAt": 0,
+              "effort": null,
+              "permissionMode": "default",
+              "activityAt": 1790000300000,
+              "pinned": false
+            }
+          ],
+          "more": 0
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "Work",
+          "icon": "briefcase-01",
+          "color": "#6b7280",
+          "iconKind": "glyph",
+          "glyph": "briefcase-01",
+          "needsYou": 0
+        }
+      ],
+      "profileId": null,
+      "recent": [
+        {
+          "id": "01JBUSY0000000000000000000",
+          "title": "Fixing the flaky queue test",
+          "spaceId": "sp1",
+          "spaceName": "Realm",
+          "agent": "claude",
+          "model": "claude-opus-5-5",
+          "status": "running",
+          "needsYou": false,
+          "unread": false,
+          "updatedAt": 1790000000000,
+          "agentName": "Claude",
+          "agentMark": "claude",
+          "modelLabel": "Opus 5.5",
+          "createdAt": 0,
+          "effort": null,
+          "permissionMode": "default",
+          "activityAt": 1790000400000,
+          "pinned": false,
+          "doing": "Editing queue.test.ts",
+          "branch": "billing-queue",
+          "progress": {
+            "done": 31,
+            "total": 48
+          }
+        },
+        {
+          "id": "01JSTARTED0000000000000000",
+          "title": "Reviewing pull request 214",
+          "spaceId": "sp1",
+          "spaceName": "Realm",
+          "agent": "claude",
+          "model": "claude-opus-5-5",
+          "status": "running",
+          "needsYou": false,
+          "unread": false,
+          "updatedAt": 1790000000000,
+          "agentName": "Claude",
+          "agentMark": "claude",
+          "modelLabel": "Opus 5.5",
+          "createdAt": 0,
+          "effort": null,
+          "permissionMode": "default",
+          "activityAt": 1790000300000,
+          "pinned": false
+        }
+      ],
+      "forYou": [
+        {
+          "section": "needsYou",
+          "count": 0,
+          "sessions": []
+        },
+        {
+          "section": "newResults",
+          "count": 0,
+          "sessions": []
+        },
+        {
+          "section": "working",
+          "count": 2,
+          "sessions": [
+            {
+              "id": "01JBUSY0000000000000000000",
+              "title": "Fixing the flaky queue test",
+              "spaceId": "sp1",
+              "spaceName": "Realm",
+              "agent": "claude",
+              "model": "claude-opus-5-5",
+              "status": "running",
+              "needsYou": false,
+              "unread": false,
+              "updatedAt": 1790000000000,
+              "agentName": "Claude",
+              "agentMark": "claude",
+              "modelLabel": "Opus 5.5",
+              "createdAt": 0,
+              "effort": null,
+              "permissionMode": "default",
+              "activityAt": 1790000400000,
+              "pinned": false,
+              "doing": "Editing queue.test.ts",
+              "branch": "billing-queue",
+              "progress": {
+                "done": 31,
+                "total": 48
+              }
+            },
+            {
+              "id": "01JSTARTED0000000000000000",
+              "title": "Reviewing pull request 214",
+              "spaceId": "sp1",
+              "spaceName": "Realm",
+              "agent": "claude",
+              "model": "claude-opus-5-5",
+              "status": "running",
+              "needsYou": false,
+              "unread": false,
+              "updatedAt": 1790000000000,
+              "agentName": "Claude",
+              "agentMark": "claude",
+              "modelLabel": "Opus 5.5",
+              "createdAt": 0,
+              "effort": null,
+              "permissionMode": "default",
+              "activityAt": 1790000300000,
+              "pinned": false
+            }
+          ]
+        },
+        {
+          "section": "recent",
+          "count": 0,
+          "sessions": []
+        }
+      ],
+      "computersOn": 2
+    },
+    "computers.list": {
+      "computers": [
+        {
+          "id": "local",
+          "name": "This Mac",
+          "kind": "mac",
+          "driver": null,
+          "mark": "apple",
+          "line": "MacBook Pro · M4 Max",
+          "on": true,
+          "sessions": [
+            {
+              "id": "01JBUSY0000000000000000000",
+              "title": "Fixing the flaky queue test",
+              "spaceName": "Realm",
+              "status": "running"
+            },
+            {
+              "id": "01JSTARTED0000000000000000",
+              "title": "Reviewing pull request 214",
+              "spaceName": "Realm",
+              "status": "running"
+            }
+          ]
+        },
+        {
+          "id": "h-gcp",
+          "name": "gcp-small",
+          "kind": "gcp",
+          "driver": "Google Cloud",
+          "mark": "googleCloud",
+          "line": "Google Cloud · us-central1 · Running",
+          "on": true,
+          "sessions": []
+        },
+        {
+          "id": "h-linux",
+          "name": "build-box",
+          "kind": "existing",
+          "driver": "A computer you have",
+          "mark": "linux",
+          "line": "A computer you have · Paused, starts on send",
+          "on": false,
+          "sessions": []
+        }
+      ]
+    },
+    "theme.get": {
+      "light": {
+        "name": "one",
+        "label": "One",
+        "tokens": {
+          "--page": "#f6f4f4",
+          "--canvas": "#fafafa",
+          "--prompter-ground": "#ffffff",
+          "--fill-1": "#383a420a",
+          "--fill-3": "#383a421a",
+          "--line": "#383a4214",
+          "--line-strong": "#383a4224",
+          "--ink": "#383a42",
+          "--ink-2": "#666871",
+          "--ink-3": "#797b84",
+          "--accent": "#4078f2",
+          "--accent-ink": "#3367d9",
+          "--accent-tint": "#eaf2ff",
+          "--on-accent": "#ffffff",
+          "--accent-fill": "#3168e0",
+          "--danger-fill": "#c93c32",
+          "--on-danger": "#ffffff",
+          "--yellow": "#9b6000",
+          "--red": "#e45649"
+        }
+      },
+      "dark": {
+        "name": "gruvbox",
+        "label": "Gruvbox",
+        "tokens": {
+          "--page": "#282828",
+          "--canvas": "#2d2d2d",
+          "--prompter-ground": "#363435",
+          "--fill-1": "#ebdbb20d",
+          "--fill-3": "#ebdbb21f",
+          "--line": "#ebdbb214",
+          "--line-strong": "#ebdbb229",
+          "--ink": "#ebdbb2",
+          "--ink-2": "#b0a17a",
+          "--ink-3": "#7f714b",
+          "--accent": "#83a598",
+          "--accent-ink": "#a4bab1",
+          "--accent-tint": "#83a59826",
+          "--on-accent": "#ffffff",
+          "--accent-fill": "#55766a",
+          "--danger-fill": "#d9210d",
+          "--on-danger": "#ffffff",
+          "--yellow": "#d4a000",
+          "--red": "#fb4934"
+        }
+      }
+    },
     "space.sessions": {
       "sessions": [
         {
@@ -5056,7 +5351,8 @@
           "key": "u:1",
           "seq": 1,
           "kind": "user",
-          "text": "Tidy the settings page"
+          "text": "Tidy the settings page",
+          "spoken": true
         },
         {
           "key": "mv:01JMOVE0000000000000000001",
@@ -5305,6 +5601,14 @@
         2,
         5
       ]
+    },
+    "session.agentView": {
+      "html": "<!doctype html><html data-mode=\"dark\"><head></head><body><p>Trip budget</p></body></html>",
+      "csp": "default-src 'none'; script-src 'nonce-fixture'",
+      "kept": true
+    },
+    "session.agentViewSave": {
+      "ok": true
     },
     "saved.list": {
       "entries": [
@@ -5908,6 +6212,60 @@
     ],
     "work.changed": [
       {}
+    ],
+    "theme.changed": [
+      {
+        "light": {
+          "name": "one",
+          "label": "One",
+          "tokens": {
+            "--page": "#f6f4f4",
+            "--canvas": "#fafafa",
+            "--prompter-ground": "#ffffff",
+            "--fill-1": "#383a420a",
+            "--fill-3": "#383a421a",
+            "--line": "#383a4214",
+            "--line-strong": "#383a4224",
+            "--ink": "#383a42",
+            "--ink-2": "#666871",
+            "--ink-3": "#797b84",
+            "--accent": "#4078f2",
+            "--accent-ink": "#3367d9",
+            "--accent-tint": "#eaf2ff",
+            "--on-accent": "#ffffff",
+            "--accent-fill": "#3168e0",
+            "--danger-fill": "#c93c32",
+            "--on-danger": "#ffffff",
+            "--yellow": "#9b6000",
+            "--red": "#e45649"
+          }
+        },
+        "dark": {
+          "name": "gruvbox",
+          "label": "Gruvbox",
+          "tokens": {
+            "--page": "#282828",
+            "--canvas": "#2d2d2d",
+            "--prompter-ground": "#363435",
+            "--fill-1": "#ebdbb20d",
+            "--fill-3": "#ebdbb21f",
+            "--line": "#ebdbb214",
+            "--line-strong": "#ebdbb229",
+            "--ink": "#ebdbb2",
+            "--ink-2": "#b0a17a",
+            "--ink-3": "#7f714b",
+            "--accent": "#83a598",
+            "--accent-ink": "#a4bab1",
+            "--accent-tint": "#83a59826",
+            "--on-accent": "#ffffff",
+            "--accent-fill": "#55766a",
+            "--danger-fill": "#d9210d",
+            "--on-danger": "#ffffff",
+            "--yellow": "#d4a000",
+            "--red": "#fb4934"
+          }
+        }
+      }
     ],
     "session.goal": [
       {

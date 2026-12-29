@@ -269,6 +269,9 @@ importers:
       '@realm/remote':
         specifier: workspace:*
         version: link:../../packages/remote
+      '@realm/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@realm/view':
         specifier: workspace:*
         version: link:../../packages/view

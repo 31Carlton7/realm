@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import {
-  AGENT_MODELS, LOCAL_HOST, MODEL_CATALOG_KEY, PERMISSION_MODES, canonicalModelKey, SELECTABLE_AGENT_KINDS, sessionEvent, steerNote, type DelegatedChild, type FileDiff, type Goal, type Host, type Item, type MethodName, type PlanLimits,
+  AGENT_MODELS, LOCAL_HOST, MODEL_CATALOG_KEY, PERMISSION_MODES, canonicalModelKey, SELECTABLE_AGENT_KINDS, sessionEvent, sessionListRow, steerNote, type DelegatedChild, type FileDiff, type Goal, type Host, type Item, type MethodName, type PlanLimits,
   type QueuedPrompt, type Run, type Schedule, type Session, type StoredSessionEvent, type Teammate, type TeammateTaskSession,
   type TurnChanges, type UsageSessionRow,
 } from "@realm/contracts";
@@ -898,6 +898,15 @@ describe("session.send with files", () => {
     expect(existsSync(join(r.home, "Library"))).toBe(false);
   });
 
+  it("hands on words said aloud on the phone as voice mode's, and typed words as typed", async () => {
+    const r = rig();
+    await r.send({ text: "what changed today", spoken: true });
+    await r.send({ text: "typed" });
+    expect(r.sent[0]).toMatchObject({ text: "what changed today", spoken: true });
+    expect(r.sent[1]).not.toHaveProperty("spoken");
+    expect(await r.send({ text: "x", spoken: false })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
+  });
+
   it("sends files with no words, and refuses a message with neither", async () => {
     const r = rig();
     expect(await r.send({ text: "", attachments: [] })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
@@ -989,6 +998,12 @@ describe("session.create, on what the phone chose", () => {
     expect(got).toEqual({ ok: true, result: { id: "new" } });
     expect(r.created).toEqual([made({ agentKind: "claude", model: "claude-sonnet-5", effort: "max", permissionMode: "bypassPermissions" })]);
     expect(r.sent).toEqual([{ id: "new", text: "", attachments: [{ path: expect.stringMatching(/\/tmp\/attachments\/[0-9a-f]{12}-shot\.png$/), mime: "image/png" }] }]);
+  });
+
+  it("sends a first message said aloud as voice mode's", async () => {
+    const r = rig();
+    await r.create({ agent: "claude", text: "plan the trip", spoken: true });
+    expect(r.sent).toEqual([{ id: "new", text: "plan the trip", attachments: [], spoken: true }]);
   });
 
   it("starts Plan and Ask as their modes, and leaves the rest to the Mac's own defaults", async () => {
@@ -1343,10 +1358,22 @@ describe("the computer a session runs on", () => {
     expect(by.get("on-gone")).toEqual({ id: "h-deleted", name: "Another computer", kind: "unknown", driver: null, mark: "cloud" });
   });
 
-  it("reads the computers only when a session runs on one", async () => {
+  it("reads the computers only when a session runs on one, or Home counts them", async () => {
     const mac = fakeRpc({ sessions: [session("on-mac", "s1")], items: [item("on-mac", "s1", "Mac")] });
-    await api().handle(channel(mac), "home.get", {});
+    await api().handle(channel(mac), "space.sessions", { id: "s1" });
     expect(mac.calls).not.toContain("hosts.list");
+    await api().handle(channel(mac), "home.get", {});
+    expect(mac.calls.filter((c) => c === "hosts.list")).toHaveLength(1);
+  });
+
+  it("counts the Mac and each computer that is running, and says nothing when it cannot read them", async () => {
+    const off: Host = { ...hosts[2]!, id: "h-off", name: "gcp-off", state: "paused" };
+    const count = async (more: Parameters<typeof fakeRpc>[1]) =>
+      HomeSchema.parse(await api().handle(channel(fakeRpc({ sessions: [session("on-mac", "s1")], items: [item("on-mac", "s1", "Mac")] }, more)), "home.get", {})).computersOn;
+    // THE MUTANTS: the Mac left out, a paused computer counted, or a count made up when the list failed.
+    expect(await count({ "hosts.list": (() => ({ hosts: [...hosts, off] })) as never })).toBe(3);
+    expect(await count({ "hosts.list": (() => ({ hosts: [hosts[0]!] })) as never })).toBe(1);
+    expect(await count({})).toBeUndefined();
   });
 
   it("says a Mac session runs on the Mac, in its checkout under ~", async () => {
@@ -2386,5 +2413,105 @@ describe("session.open's from", () => {
     const opened = MobileCalls["session.open"].result.parse(await api().handle(channel(rpc), "session.open", { id: "long", limit: 2, from: log[1]!.seq }));
     expect(opened.rows.map((r) => r.seq)).toEqual(log.slice(1).map((e) => e.seq));
     expect(opened.hasMore).toBe(true);
+  });
+});
+
+describe("what a running row says on Home", () => {
+  const sessions = [
+    session("busy", "s1", { status: "running", environmentId: "e-wt", lastEventSeq: 9, activityAt: 3 }),
+    session("started", "s1", { status: "running", environmentId: "e-plain", lastEventSeq: 4, activityAt: 2 }),
+    session("resting", "s1", { environmentId: "e-wt", lastEventSeq: 7, seenSeq: 7, activityAt: 1 }),
+  ];
+  const log: Record<string, StoredSessionEvent[]> = {
+    busy: [
+      { seq: 5, sessionId: "busy", event: sessionEvent("user_message", { text: "fix the flaky test", attachments: [] }) },
+      { seq: 8, sessionId: "busy", event: sessionEvent("tool_call", { toolUseId: "t1", name: "Edit", input: { file_path: "/Users/me/realm/apps/ios/Realm/Views/HomeView.swift", old_string: "a", new_string: "b" }, parentToolUseId: null }) },
+    ],
+    // A new prompt after its last call: this turn has made no call yet.
+    started: [
+      { seq: 2, sessionId: "started", event: sessionEvent("tool_call", { toolUseId: "t0", name: "Bash", input: { command: "ls" }, parentToolUseId: null }) },
+      { seq: 4, sessionId: "started", event: sessionEvent("user_message", { text: "and now the docs", attachments: [] }) },
+    ],
+    resting: [{ seq: 6, sessionId: "resting", event: sessionEvent("tool_call", { toolUseId: "t2", name: "Bash", input: { command: "ls" }, parentToolUseId: null }) }],
+  };
+  const rpc = () => fakeRpc({ sessions, items: sessions.map((s) => item(s.id, "s1", s.id)) }, {
+    "hosts.list": (() => ({ hosts: [] })) as never,
+    "sessions.events": ((p: { id: string; beforeSeq?: number; limit: number; types?: string[] }) => (log[p.id] ?? [])
+      .filter((e) => (p.beforeSeq === undefined || e.seq < p.beforeSeq) && (!p.types || p.types.includes(e.event.type))).slice(-p.limit)) as never,
+    "environments.get": ((p: { id: string }) => ({ id: p.id, spaceId: "s1", path: "/Users/me/realm", branch: p.id === "e-wt" ? "billing-queue" : null, kind: "worktree", portBlockStart: null, createdAt: 0, updatedAt: 0 })) as never,
+    "sessions.listAll": (() => sessions.map((s) => ({ ...sessionListRow(s), ...(s.id === "busy" ? { progress: { seq: 8, done: 31, total: 48 } } : {}) }))) as never,
+  });
+  const rows = async () => {
+    const home = HomeSchema.parse(await api().handle(channel(rpc()), "home.get", {}));
+    return new Map(home.recent!.map((r) => [r.id, r]));
+  };
+
+  it("carries what it is doing, its branch and how far its checklist has got", async () => {
+    const busy = (await rows()).get("busy")!;
+    // THE MUTANTS: the file's whole path, the first call of the session, the branch of another checkout, or no count.
+    expect(busy).toMatchObject({ doing: "Editing HomeView.swift", branch: "billing-queue", progress: { done: 31, total: 48 } });
+  });
+
+  it("says nothing it does not have: no call yet this turn, no branch, a session at rest", async () => {
+    const by = await rows();
+    expect(by.get("started")).not.toHaveProperty("doing");
+    expect(by.get("started")).not.toHaveProperty("branch");
+    expect(by.get("started")).not.toHaveProperty("progress");
+    for (const key of ["doing", "branch", "progress"]) expect(by.get("resting")).not.toHaveProperty(key);
+  });
+
+  it("still lists Home when the Mac cannot say what a running session is doing", async () => {
+    const bare = fakeRpc({ sessions, items: sessions.map((s) => item(s.id, "s1", s.id)) });
+    const home = HomeSchema.parse(await api().handle(channel(bare), "home.get", {}));
+    expect(home.recent!.find((r) => r.id === "busy")).not.toHaveProperty("branch");
+  });
+});
+
+describe("computers.list", () => {
+  const hosts: Host[] = [
+    { id: "h-linux", kind: "existing", driver: { name: "A computer you have", logo: "linux" }, name: "build-box", machine: null, region: null, state: "running", pauseKind: "stop", available: true, setup: "ready" },
+    { id: LOCAL_HOST, kind: "mac", driver: null, name: "This Mac", machine: "Test Mac · M4", region: null, state: null, pauseKind: null, available: true, setup: null },
+    { id: "h-gcp", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "gcp-small", machine: null, region: "us-central1", state: "paused", pauseKind: "stop", available: false, setup: "failed" },
+  ];
+  const sessions = [
+    session("mac-working", "s1", { status: "running", activityAt: 2 }),
+    session("mac-asking", "s1", { status: "waiting_permission", activityAt: 3 }),
+    session("mac-resting", "s1", { activityAt: 4 }),
+    session("mac-sub", "s1", { status: "running", activityAt: 5, dispatchedBy: { kind: "agent_run", sessionId: "mac-working" } }),
+    session("linux-working", "s1", { status: "running", host: "h-linux", activityAt: 1 }),
+  ];
+  const list = async (more: Parameters<typeof fakeRpc>[1] = {}) => {
+    const got = await api().handle(channel(fakeRpc({ sessions, items: sessions.map((s) => item(s.id, "s1", `${s.id} row`)) }, {
+      // What a later `hosts.list` might carry beside a computer: none of it is the phone's.
+      "hosts.list": (() => ({ hosts: hosts.map((h) => ({ ...h, endpoint: "10.0.0.7:22", token: "tok_live_123", account: "me@example.com" })) })) as never,
+      ...more,
+    })), "computers.list", {});
+    return MobileCalls["computers.list"].result.parse(got).computers;
+  };
+
+  it("lists this Mac first, then the desktop's computers in its order, each on or off in its words", async () => {
+    const computers = await list();
+    // THE MUTANTS: the desktop's order kept with the Mac in the middle, a paused computer said to be on,
+    // or the desktop's line rewritten.
+    expect(computers.map((c) => c.id)).toEqual([LOCAL_HOST, "h-linux", "h-gcp"]);
+    expect(computers.map((c) => c.on)).toEqual([true, true, false]);
+    expect(computers[0]).toMatchObject({ name: "This Mac", kind: "mac", driver: null, mark: "apple", line: "Test Mac · M4" });
+    expect(computers[2]).toMatchObject({ driver: "Google Cloud", mark: "googleCloud", line: "Google Cloud · us-central1 · Paused, starts on send", note: "Not set up" });
+    expect(computers[1]).not.toHaveProperty("note");
+  });
+
+  it("puts each working or waiting session on its computer, newest first, and no sub-agent or resting one", async () => {
+    const computers = await list();
+    // THE MUTANTS: a session on every computer, a waiting one left out, a sub-agent listed, or the order turned.
+    expect(computers[0]!.sessions.map((s) => [s.id, s.status])).toEqual([["mac-asking", "waiting"], ["mac-working", "running"]]);
+    expect(computers[1]!.sessions).toEqual([{ id: "linux-working", title: "linux-working row", spaceName: "Space s1", status: "running" }]);
+    expect(computers[2]!.sessions).toEqual([]);
+  });
+
+  it("sends nothing of a computer but what the page shows", async () => {
+    const computers = await list();
+    // THE MUTANT: the host spread whole, with its address, token and account.
+    for (const c of computers) expect(Object.keys(c).sort()).toEqual(["driver", "id", "kind", "line", "mark", "name", "on", "sessions", ...("note" in c ? ["note"] : [])].sort());
+    expect(JSON.stringify(computers)).not.toMatch(/10\.0\.0\.7|tok_live|example\.com|available|setup|region|state/);
   });
 });

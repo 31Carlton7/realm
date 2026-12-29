@@ -392,6 +392,13 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   const signInNow = () => { onPick(); run(() => startAgentSignIn(kind)); };
   const [details, setDetails] = useState(false);
 
+  /* A signed-out agent's state goes under its name, where the maker usually is: beside Connect, as a
+     pill, it left the name too little of the head and the name was drawn cut short. */
+  const signedOut = a.state === "logged_out" && signIn?.state !== "done";
+  const failed = signIn?.state === "failed";
+  const sub = signedOut
+    ? <small data-tone={failed ? "danger" : undefined} title={signIn?.detail ?? undefined}>{failed ? "The sign-in didn't finish. Try again." : "Installed, not signed in"}</small>
+    : <small>{copy.by}</small>;
   let foot: ReactNode;
   if (job?.state === "running") {
     const tail = job.output.trimEnd().split("\n").at(-1) ?? "";
@@ -410,12 +417,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
       </span>
     );
   } else if (a.state === "logged_out") {
-    foot = (
-      <>
-        <span className="ob-status" data-error={signIn?.state === "failed" || undefined} title={signIn?.detail ?? undefined}>{signIn?.state === "failed" ? "The sign-in didn't finish. Try again." : "Installed, not signed in"}</span>
-        <button type="button" className="ob-btn lg secondary" aria-label={copy.signIn} onClick={signInNow}>Connect</button>
-      </>
-    );
+    foot = <button type="button" className="ob-btn lg secondary" aria-label={copy.signIn} onClick={signInNow}>Connect</button>;
   } else {
     // Missing. The server offers the install it can actually run; where it cannot (no npm on this
     // Mac), it says why, and the honest next step is the thing that provides npm.
@@ -444,7 +446,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
       <label className="ob-choice ob-agent-choice">
         <input type="radio" name="default-agent" value={kind} checked={selected} onChange={onPick} />
         <span className="agent-mark"><OnboardingAgentMark kind={kind} size={23} /></span>
-        <span className="row-copy"><strong>{copy.name}</strong><small>{copy.by}</small></span>
+        <span className="row-copy"><strong>{copy.name}</strong>{sub}</span>
         <RadioMark on={selected} />
       </label>
       {foot}

@@ -209,6 +209,7 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-copy { display: grid; gap: var(--sp-0-5); flex: 1 1 auto; min-width: 0; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--t-weight-semibold); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-copy small { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-copy small[data-tone="danger"] { color: var(--red); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-status {
   flex: none;
   display: inline-flex;
@@ -618,7 +619,6 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   .onboarding-shell .ob-frame { left: 0; }
   .onboarding-shell .ob-stage { justify-items: center; padding: var(--sp-4); }
   .onboarding-shell .onboarding { padding: var(--sp-4); }
-  .agent-card:has(.ob-btn:not(.agent-card-more)) .ob-status:not([data-error]) { display: none; }
 }
 @media (max-height: 560px) {
   :is(.onboarding-shell, .onboarding-ready-shell) .ob-sidebar { overflow: auto; }
