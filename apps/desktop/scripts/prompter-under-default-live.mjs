@@ -174,7 +174,10 @@ const read = () => ev(`(() => {
     labels.push({ text: n.textContent.trim(), ink: [r, g, b], alpha: (a / 255) * alpha, size: parseFloat(getComputedStyle(el).fontSize), rects });
   }
   const b = row.getBoundingClientRect();
+  const pole = document.createElement("span"); pole.style.color = "var(--canvas)"; row.append(pole);
+  const flip = rgba(getComputedStyle(pole).color).slice(0, 3); pole.remove();
   return {
+    flip,
     dock: true, row: true,
     prompter: dock.dataset.prompter ?? "classic", place: row.dataset.place ?? null,
     composer: pane?.dataset.composer ?? null, picture: !!pane?.querySelector(":scope > .hero-backdrop"),
@@ -198,19 +201,21 @@ async function measureLabels(tag, m) {
   const k = img.w / clip.width;
   const out = [];
   for (const l of m.labels) {
-    let worst = Infinity, sum = 0, n = 0;
+    const own = [], flipped = [];
     for (const r of l.rects) {
       const x0 = Math.max(0, Math.floor((r.x - clip.x) * k)), x1 = Math.min(img.w, Math.ceil((r.x + r.w - clip.x) * k));
       const y0 = Math.max(0, Math.floor((r.y - clip.y) * k)), y1 = Math.min(img.h, Math.ceil((r.y + r.h - clip.y) * k));
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         const i = (y * img.w + x) * img.bpp;
         const bg = [img.px[i], img.px[i + 1], img.px[i + 2]];
-        const ink = l.ink.map((c, j) => c * l.alpha + bg[j] * (1 - l.alpha));
-        const c = ratio(ink, bg);
-        worst = Math.min(worst, c); sum += c; n++;
+        own.push(ratio(l.ink.map((c, j) => c * l.alpha + bg[j] * (1 - l.alpha)), bg));
+        flipped.push(ratio(m.flip.map((c, j) => c * l.alpha + bg[j] * (1 - l.alpha)), bg));
       }
     }
-    out.push({ text: l.text, size: l.size, ink: l.ink, alpha: round(l.alpha), worst: round(worst), mean: round(sum / n) });
+    // The worst pixel, the tenth percentile (a dither's lone dot aside) and the mean, in the label's
+    // own ink and in the ground's pole, the ink the greeting flips to.
+    const stats = (v) => { const s = [...v].sort((a, b) => a - b); return { worst: round(s[0]), p10: round(s[Math.floor(s.length / 10)]), mean: round(s.reduce((a, b) => a + b, 0) / s.length) }; };
+    out.push({ text: l.text, size: l.size, ink: l.ink, alpha: round(l.alpha), ...stats(own), flip: stats(flipped) });
   }
   return out;
 }
@@ -261,7 +266,7 @@ try {
     await newSession(++n);
     await judge(mode, "new");
     await api.call("sessions.send", { id: sessionId, text: "Show me the prompter's row.", attachments: [], mentions: [] });
-    await until(() => ev(`document.querySelector(".session-pane")?.dataset.composer !== "hero"`), 20_000, "the chat to begin");
+    await until(() => ev(`(${STORE}.getState().transcripts[${js(sessionId)}]?.lastSeq ?? 0) > 0`), 20_000, "the chat to begin");
     await until(() => statusIs("idle"), 30_000, "the first turn to end");
     await sleep(1500);
     await judge(mode, "chat");
