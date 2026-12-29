@@ -7,21 +7,28 @@
  * (main/agent-view-gestures.ts). Clicks count for nothing: one press makes several (the key's own click,
  * a label's click on its control, a form's click on its submit button), and an accessibility press or an
  * agent's is a click with no hand behind it.
+ * A key press is reported as one, and main keeps it only while the view is armed: a press going down in
+ * the frame arms it, as the person putting focus there themselves, and the frame losing focus disarms
+ * it. Nothing a view can do arms it: its own focus() or a timer is not a press.
  * Frames inside a view (about:blank, srcdoc) report nothing.
  */
-export function reportGestures(target: Pick<Window, "addEventListener">, report: () => void): void {
+export function reportGestures(target: Pick<Window, "addEventListener">, report: (by: "pointer" | "key") => void, arm: (on: boolean) => void): void {
   let down = false;
-  target.addEventListener("pointerdown", (e) => { down = e.isTrusted && e.isPrimary && e.button === 0; }, true);
+  target.addEventListener("pointerdown", (e) => {
+    down = e.isTrusted && e.isPrimary && e.button === 0;
+    if (down) arm(true);
+  }, true);
+  target.addEventListener("blur", (e) => { if (e.target === target) arm(false); }, true);
   target.addEventListener("pointercancel", () => { down = false; }, true);
   target.addEventListener("pointerup", (e) => {
     const pressed = down && e.isTrusted && e.isPrimary && e.button === 0;
     down = false;
-    if (pressed) report();
+    if (pressed) report("pointer");
   }, true);
   target.addEventListener("keydown", (e) => {
     if (!e.isTrusted || e.repeat || e.isComposing) return;
     const typing = typingIn(e);
-    if (e.key === " " ? typing === null : e.key === "Enter" && typing !== "text") report();
+    if (e.key === " " ? typing === null : e.key === "Enter" && typing !== "text") report("key");
   }, true);
 }
 
