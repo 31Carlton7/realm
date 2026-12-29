@@ -33,7 +33,7 @@ import { IdSchema } from "./ids";
  * is not a file, it has no size, no kind and no place on disk, and a Drive-shaped browser listing
  * bare URLs among documents would be a list of two unrelated things.
  *
- * `view` — a view the agent wrote (```realm-view), saved to the Library with its head's Save to Library.
+ * `view`: a view the agent wrote (```realm-view), saved to the Library with its head's Save to Library.
  * It is not a file and is never written as one: it is a row Realm keeps (`library_views`), drawn again
  * only through the same sandboxed frame, so its `path` is `libraryViewPath(id)`, a name no disk has.
  */

@@ -1,5 +1,6 @@
 import { agentViewStateJson, libraryViewPath, newId, type AgentViewKept, type AgentViewPlace, type AgentViewState, type LibraryEntry } from "@realm/contracts";
 import type { Db } from "../db/database";
+import { parseViewState } from "./agent-views";
 import { now } from "./rows";
 
 /** A saved view's row as stored: what an undo puts back whole. */
@@ -9,11 +10,6 @@ export type LibraryViewRow = {
 };
 
 export type LibraryViewSaved = { id: string; path: string; profileId: string };
-
-const parse = (json: string | null): AgentViewState | null => {
-  if (json === null) return null;
-  try { const v: unknown = JSON.parse(json); return v && typeof v === "object" ? v as AgentViewState : null; } catch { return null; }
-};
 
 /**
  * Views saved to the Library (migration `libraryViewsMigration`). A saved view is a row, never a file: its
@@ -60,7 +56,7 @@ export class LibraryViewsStore {
 
   state(id: string): AgentViewState | null {
     const row = this.db.prepare("SELECT state_json FROM library_views WHERE id = ?").get(id) as { state_json: string | null } | undefined;
-    return parse(row?.state_json ?? null);
+    return parseViewState(row?.state_json ?? null);
   }
 
   /** False, and nothing written, for a view not saved or a state over the limit. */
