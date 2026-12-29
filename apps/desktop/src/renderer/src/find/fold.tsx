@@ -51,5 +51,5 @@ export function useFold(open: boolean, onOpen: () => void): { drawn: boolean; re
 /** A fold's body: nothing while shut, unless find is looking, and then drawn hidden. */
 export function Fold({ open, onOpen, children }: { open: boolean; onOpen: () => void; children: ReactNode }) {
   const fold = useFold(open, onOpen);
-  return fold.drawn ? <div className="fold" ref={fold.ref} hidden={!open}>{children}</div> : null;
+  return fold.drawn ? <div className="find-fold" ref={fold.ref} hidden={!open}>{children}</div> : null;
 }
