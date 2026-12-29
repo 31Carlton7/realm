@@ -1,0 +1,41 @@
+# The LaTeX engine end to end (apps/server/src/latex/latex.live.test.ts): downloads the pinned Tectonic from
+# its GitHub release, checks its sha256, installs it into a scratch Realm home, compiles the sample paper
+# (first run fetching its packages, then warm), compiles it broken, replaces a running compile and times
+# one out. Stopping a compile sends real signals, which is why this runs here and not on a person's Mac.
+# On macOS the compiles run in Seatbelt and the job also checks a document cannot write outside its
+# output folder or read outside its project; Linux has no sandbox for it.
+name: LaTeX engine
+
+on:
+  pull_request:
+    paths:
+      - apps/server/src/latex/**
+      - apps/server/src/sandbox/**
+      - apps/server/src/computers/install-file.ts
+      - packages/contracts/src/latex.ts
+      - .github/workflows/latex-engine.yml
+  workflow_dispatch:
+
+concurrency:
+  group: latex-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: LaTeX engine (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - name: Download, check, install and compile with Tectonic
+        env:
+          REALM_LATEX_LIVE: "1"
+        run: pnpm vitest run apps/server/src/latex/latex.live.test.ts --reporter=verbose

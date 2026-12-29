@@ -1,0 +1,18 @@
+Newton's law of cooling \cite{newton1701} says the rate at which an object loses heat is proportional to the difference between its temperature $T(t)$ and the temperature of the room $T_a$:
+\begin{equation}
+  \frac{dT}{dt} = -k\,\bigl(T - T_a\bigr), \qquad k > 0.
+  \label{eq:newton}
+\end{equation}
+Figure~\ref{fig:setup} shows the setup. Separating variables in \eqref{eq:newton} and integrating from $0$ to $t$ gives
+\begin{equation}
+  T(t) = T_a + \bigl(T_0 - T_a\bigr)\,e^{-kt},
+  \label{eq:solution}
+\end{equation}
+where $T_0$ is the temperature when the coffee is poured \cite{boyce2017}.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.42\linewidth]{figures/setup.png}
+  \caption{A mug at temperature $T(t)$ in a room at $T_a$.}
+  \label{fig:setup}
+\end{figure}

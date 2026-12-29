@@ -59,6 +59,7 @@ import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
+import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema } from "./latex";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
 import { StorageCleanResultSchema, StorageKindSchema, StorageReportSchema } from "./storage";
 import { LectureSchema, PlynnImportResultSchema, PlynnMeetingSchema, StartLectureResultSchema } from "./school";
@@ -2397,6 +2398,25 @@ export const Methods = {
   /** Everything on each connected account labelled `made-by=realm` that no computer here holds, read
    *  from the providers that can list it. `problems` names an account that could not be asked. */
   "computers.made": { params: z.object({}), result: z.object({ made: z.array(MadeByRealmSchema), problems: z.array(z.string()) }) },
+  /**
+   * The LaTeX engine (`apps/server/src/latex`). `latex.status` reads what is on disk and never
+   * downloads. `latex.install` is the only thing that does: it starts fetching the pinned Tectonic,
+   * about 22 MB, into `<REALM_HOME>/latex` and answers at once; progress and the end arrive as
+   * `latex.changed`. The download is checked against the checksum pinned in this build before
+   * anything is unpacked or run. `latex.cancelInstall` stops it and removes the partial file.
+   */
+  "latex.status": { params: z.object({}), result: LatexEngineStatusSchema },
+  "latex.install": { params: z.object({}), result: LatexEngineStatusSchema },
+  "latex.cancelInstall": { params: z.object({}), result: LatexEngineStatusSchema },
+  /**
+   * Compile a project with `--untrusted --synctex`, into a fresh folder under `<REALM_HOME>/latex`
+   * that replaces the last good output only on success. One compile per project at a time: a newer
+   * call stops the running one, which then answers `superseded`, and a result older than the newest
+   * call is dropped the same way. Every finished compile that was not superseded is also broadcast
+   * as `latex.compiled`. Refused when the engine is not installed or the main file is outside the
+   * project folder.
+   */
+  "latex.compile": { params: LatexCompileParamsSchema, result: LatexCompileResultSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
@@ -2764,6 +2784,12 @@ export const Events = {
   /** Laya's status changed: an install step moved, the runtime came up or went down, a row was
    *  logged, the log was deleted. Carries the whole status, which is small. */
   "laya.changed": LayaStatusSchema,
+  /** The LaTeX engine's install moved: bytes arrived, it finished, failed or was cancelled. Carries
+   *  the whole status, which is small. */
+  "latex.changed": LatexEngineStatusSchema,
+  /** A compile finished and was the newest for its project. Broadcast, so an open PDF and an agent
+   *  watching the same project both hear it. */
+  "latex.compiled": LatexCompileResultSchema,
   /** A computer's setup moved: a step started, finished or failed, or the run ended. Carries the whole
    *  setup, which is small. Broadcast: setup carries on with the Add modal closed. */
   "computers.setup.changed": ComputerSetupSchema,

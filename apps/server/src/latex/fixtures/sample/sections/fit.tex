@@ -1,0 +1,17 @@
+Taking logarithms of \eqref{eq:solution} turns the fit into a straight line:
+\[
+  \ln\frac{T - T_a}{T_0 - T_a} = -k\,t .
+\]
+With $T_0 = 92^\circ$C, $T_a = 21^\circ$C and readings every two minutes, least squares gives $k \approx 0.081\ \text{min}^{-1}$. Solving $T(t) = 50^\circ$C for $t$,
+\begin{equation}
+  t = \frac{1}{k}\ln\frac{T_0 - T_a}{50 - T_a} \approx 11.1 \text{ minutes}.
+\end{equation}
+
+\begin{table}[h]
+  \centering
+  \begin{tabular}{c|ccccc}
+    $t$ (min) & 0 & 2 & 4 & 6 & 8 \\ \hline
+    $T$ ($^\circ$C) & 92.0 & 81.2 & 71.9 & 64.1 & 57.4
+  \end{tabular}
+  \caption{Readings from a kitchen thermometer.}
+\end{table}
