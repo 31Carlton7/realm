@@ -118,30 +118,28 @@ export async function showScene(page, mateId, shotFile = null) {
   await until(() => page.eval(`Object.values(${STORE}.getState().teammates).flat().length >= 1`), 30_000, "the teammate in the store");
   await page.eval(`(async () => { await ${STORE}.getState().openTeammate(${js(mateId)}); return true; })()`);
   await until(() => page.eval(`(() => { const t = ${SHOWN_TRANSCRIPT}; return !!t && [...(t.querySelector('.transcript-col')?.children ?? [])].slice(-4).some((r) => (r.textContent ?? '').includes(${js(CHAT.end)})); })()`), 120_000, "the long chat drawn");
-  if (!(await page.eval(SIDE_PANEL))) {
-    await page.eval(`(async () => { await ${STORE}.getState().toggleSidePanes(); return true; })()`);
-    await until(() => page.eval(SIDE_PANEL), 10_000, "the side panel");
-    await sleep(800);
-  }
-  // On a relaunch the chat can be gone again after it was drawn, so reopen it until its rows hold still.
+  // On a relaunch the app can switch views after the chat was drawn, which takes the chat and its side panel
+  // away. Put back whichever is missing until both hold still.
   const seen = [];
-  let rows = -1, since = 0, asked = Date.now();
+  let last = "", since = 0, asked = 0;
   try {
     await until(async () => {
       const now = await page.eval(`(() => { const t = ${SHOWN_TRANSCRIPT}; const kids = [...(t?.querySelector('.transcript-col')?.children ?? [])];
         if (!kids.slice(-4).some((r) => (r.textContent ?? '').includes(${js(CHAT.end)}))) return 0;
         t.scrollTop = t.scrollHeight; return kids.length; })()`);
-      if (now !== rows) { rows = now; since = Date.now(); seen.push([since, now]); }
-      if (now === 0 && Date.now() - asked > 2000) {
+      const panel = await page.eval(SIDE_PANEL);
+      if (`${now} ${panel}` !== last) { last = `${now} ${panel}`; since = Date.now(); seen.push([since, now, panel]); }
+      if ((now === 0 || !panel) && Date.now() - asked > 2000) {
         asked = Date.now();
-        await page.eval(`(async () => { await ${STORE}.getState().openTeammate(${js(mateId)}); return true; })()`);
+        const fix = now === 0 ? `openTeammate(${js(mateId)})` : "toggleSidePanes()";
+        await page.eval(`(async () => { await ${STORE}.getState().${fix}; return true; })()`);
       }
-      return now > 0 && Date.now() - since >= 1500;
-    }, 30_000, "the chat to settle at its end");
+      return now > 0 && panel && Date.now() - since >= 1500;
+    }, 30_000, "the chat and its side panel to settle");
   } catch (e) {
     const state = await page.eval(`({ inner: [innerWidth, innerHeight], transcripts: [...document.querySelectorAll('.transcript')].map((t) => [t.getBoundingClientRect().width, t.querySelector('.transcript-col')?.children.length ?? null]), text: document.body.innerText.slice(0, 600) })`).catch(String);
     if (shotFile) await page.send("Page.captureScreenshot", { format: "png" }).then((r) => fs.writeFileSync(shotFile, Buffer.from(r.data, "base64"))).catch(() => {});
-    throw new Error(`${e.message}; row counts seen ${js(seen.slice(-12))}; on screen ${js(state)}`);
+    throw new Error(`${e.message}; rows and side panel seen ${js(seen.slice(-12))}; on screen ${js(state)}`);
   }
   return {
     reopened: seen.some(([, n]) => n === 0),
