@@ -348,7 +348,16 @@ async function previewStates(look, sandbox) {
   check(`${look}: Realm's own and two of the person's are listed`, ["Realm's own, private", "Port 3000 · public · for 24h", "Port 5173 · private · no expiry · headers Authorization"].every((t) => list.includes(t)), list);
   check(`${look}: no header value reaches the window`, !(await dialogText(SBX)).includes("stub-value"));
   check(`${look}: Realm's own has no Remove`, await evalIn(`!${named("Remove the preview of port 8787")} && !!${named("Remove the preview of port 3000")}`));
-  check(`${look}: no preview row cuts off its text`, await evalIn(`[...${previews()}.querySelectorAll('.cc-gone > div, .cc-gone > div > span')].every((n) => n.scrollWidth <= n.clientWidth + 1)`));
+  // Each row's text, measured as laid out, inside its row; and any box whose content is wider than itself.
+  const fit = await evalIn(`(() => {
+    const rows = [...${previews()}.querySelectorAll('.cc-gone > div')];
+    const outside = rows.flatMap((row) => { const r = row.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(row.querySelector('span'));
+      return [...range.getClientRects()].filter((t) => t.right > r.right + 0.5 || t.left < r.left - 0.5).map((t) => ({ text: row.textContent.slice(0, 30), right: t.right, rowRight: r.right })); });
+    const wide = [...${previews()}.querySelectorAll('.cc-gone > div, .cc-gone > div *')].filter((n) => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0)
+      .map((n) => ({ tag: n.tagName, cls: n.className?.baseVal ?? n.className, text: n.textContent.slice(0, 30), sw: n.scrollWidth, cw: n.clientWidth }));
+    return { outside, wide };
+  })()`);
+  check(`${look}: no preview row cuts off its text`, fit.outside.length === 0 && fit.wide.length === 0, fit);
   await evalIn(`${previews()}.scrollIntoView({ block: 'center' }), true`);
   await shots(`previews-list-${look}`, SBX);
 
