@@ -12,7 +12,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
-const TRIALS = Number(process.env.LIVE_TRIALS ?? 15);
+const TRIALS = Number(process.env.LIVE_TRIALS ?? 40);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const server = path.resolve("apps/server");
 const { tsImport } = createRequire(path.join(server, "package.json"))("tsx/esm/api");
