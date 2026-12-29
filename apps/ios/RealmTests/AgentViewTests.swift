@@ -416,10 +416,20 @@ struct AgentViewTests {
         return "page \(String(describing: page)) bridgeFlush \(String(describing: bridge))"
     }
 
+    struct Variant {
+        var realConfiguration = false
+        var realServer = false
+        var coordinatorDelegate = false
+        var viewProperties = false
+        var zeroFrame = false
+        var preferences: Set<String> = []
+    }
+
     /// One load of the test page with only `pieces` of the policy: (a) content rules, (b) the CSP and other
     /// headers from the scheme handler, (c) the meta CSP, (d) the `unreachable` script, (e) the bridge,
-    /// (f) the coordinator's navigation policy, (g) the coordinator as UI delegate.
-    static func diagnose(_ name: String, pieces: Set<Character>, rules: WKContentRuleList, body: String) async -> String {
+    /// (f) the coordinator's navigation policy, (g) the coordinator as UI delegate. `variant` swaps in the
+    /// parts of the real path one at a time.
+    static func diagnose(_ name: String, pieces: Set<Character>, rules: WKContentRuleList, body: String, variant: Variant = Variant()) async -> String {
         let theme = AgentViewThemes.theme(.light)
         let page = Demo.agentViewPage(body, theme: theme)
         let address = AgentViewPolicy.address()
@@ -435,69 +445,106 @@ struct AgentViewTests {
         let coordinator = AgentViewCoordinator(host)
         coordinator.address = address
         trace.keep = coordinator
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.setURLSchemeHandler(trace, forURLScheme: AgentViewPolicy.scheme)
-        let content = WKUserContentController()
-        if pieces.contains("a") { content.add(rules) }
-        if pieces.contains("d") {
-            content.addUserScript(WKUserScript(source: AgentViewPolicy.unreachable, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        let server = AgentViewServer(address: address, html: trace.html, csp: page.csp)
+        let configuration: WKWebViewConfiguration
+        if variant.realConfiguration {
+            configuration = AgentViewPolicy.configuration(rules: rules, served: server, bridge: AgentViewBridgeHandler(coordinator))
+            if !variant.realServer { configuration.setURLSchemeHandler(trace, forURLScheme: AgentViewPolicy.scheme) }
+        } else {
+            configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            if variant.realServer {
+                configuration.setURLSchemeHandler(server, forURLScheme: AgentViewPolicy.scheme)
+            } else {
+                configuration.setURLSchemeHandler(trace, forURLScheme: AgentViewPolicy.scheme)
+            }
+            let content = WKUserContentController()
+            if pieces.contains("a") { content.add(rules) }
+            if pieces.contains("d") {
+                content.addUserScript(WKUserScript(source: AgentViewPolicy.unreachable, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            }
+            if pieces.contains("e") {
+                content.addUserScript(WKUserScript(source: AgentViewPolicy.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true,
+                                                   in: AgentViewPolicy.bridgeWorld))
+                content.add(AgentViewBridgeHandler(coordinator), contentWorld: AgentViewPolicy.bridgeWorld, name: "realmView")
+            }
+            configuration.userContentController = content
+            let prefs = variant.preferences
+            if prefs.contains("windows") { configuration.preferences.javaScriptCanOpenWindowsAutomatically = false }
+            if prefs.contains("fraud") { configuration.preferences.isFraudulentWebsiteWarningEnabled = false }
+            if prefs.contains("fullscreen") { configuration.preferences.isElementFullscreenEnabled = false }
+            if prefs.contains("js") { configuration.defaultWebpagePreferences.allowsContentJavaScript = true }
+            if prefs.contains("media") {
+                configuration.allowsInlineMediaPlayback = true
+                configuration.mediaTypesRequiringUserActionForPlayback = .all
+                configuration.allowsAirPlayForMediaPlayback = false
+                configuration.allowsPictureInPictureMediaPlayback = false
+            }
+            if prefs.contains("detectors") { configuration.dataDetectorTypes = [] }
         }
-        if pieces.contains("e") {
-            content.addUserScript(WKUserScript(source: AgentViewPolicy.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true,
-                                               in: AgentViewPolicy.bridgeWorld))
-            content.add(AgentViewBridgeHandler(coordinator), contentWorld: AgentViewPolicy.bridgeWorld, name: "realmView")
-        }
-        configuration.userContentController = content
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 240), configuration: configuration)
+        let web = WKWebView(frame: variant.zeroFrame ? .zero : CGRect(x: 0, y: 0, width: 320, height: 240), configuration: configuration)
         trace.inner = pieces.contains("f") ? coordinator : nil
-        web.navigationDelegate = trace
+        web.navigationDelegate = variant.coordinatorDelegate ? coordinator : trace
         if pieces.contains("g") { web.uiDelegate = coordinator }
+        if variant.viewProperties {
+            web.isOpaque = false
+            web.backgroundColor = .clear
+            web.scrollView.backgroundColor = .clear
+            web.scrollView.isScrollEnabled = false
+            web.scrollView.bounces = false
+            web.scrollView.contentInsetAdjustmentBehavior = .never
+            web.allowsLinkPreview = false
+            web.allowsBackForwardNavigationGestures = false
+            web.isInspectable = false
+        }
         coordinator.web = web
         window()?.insertSubview(web, at: 0)
+        if variant.zeroFrame { web.frame = CGRect(x: 0, y: 0, width: 320, height: 240) }
         web.load(URLRequest(url: address))
-        let settled = await until(5) { trace.finished || trace.failed != nil }
+        let settled = await until(5) { trace.finished || trace.failed != nil || (variant.coordinatorDelegate && !web.isLoading) }
         try? await Task.sleep(for: .milliseconds(300))
         let state = await pageState(web)
-        let outcome = !settled ? "still loading after 5 s" : trace.finished ? "finished" : "failed \(trace.failed ?? "")"
-        let line = "[\(name)] \(outcome) web.url \(web.url?.absoluteString ?? "nil") loading \(web.isLoading) \(state) events \(trace.events.joined(separator: " | "))"
+        let outcome = !settled ? "still loading after 5 s" : trace.finished ? "finished" : trace.failed.map { "failed \($0)" } ?? "not loading"
+        let line = "[\(name)] \(outcome) loading \(web.isLoading) \(state) events \(trace.events.joined(separator: " | "))"
         web.stopLoading()
         web.removeFromSuperview()
         return line
     }
 
-    @Test(.timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(5)))
     func temporaryWhichPieceHoldsThePageBack() async throws {
         let rules = try #require(await AgentViewPolicy.rules())
         let body = #"<script>window.__ran = 1; parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#
-        var lines: [String] = []
-
-        let control = Trace()
-        let plain = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 240), configuration: WKWebViewConfiguration())
-        plain.navigationDelegate = control
-        Self.window()?.insertSubview(plain, at: 0)
-        plain.loadHTMLString("<p>hi</p><script>window.__ran = 1</script>", baseURL: nil)
-        let controlSettled = await Self.until(5) { control.finished || control.failed != nil }
-        let controlState = await Self.pageState(plain)
-        lines.append("[control loadHTMLString] settled \(controlSettled) finished \(control.finished) \(controlState) events \(control.events.joined(separator: " | "))")
-        plain.removeFromSuperview()
-
         let all = Set("abcdefg")
-        var runs: [(String, Set<Character>)] = [("base: scheme handler only", [])]
-        runs += "abcdefg".map { piece -> (String, Set<Character>) in ("only \(piece)", [piece]) }
-        runs.append(("all", all))
-        runs += "abcdefg".map { piece -> (String, Set<Character>) in ("all but \(piece)", all.subtracting([piece])) }
-        for (name, pieces) in runs {
-            lines.append(await Self.diagnose(name, pieces: pieces, rules: rules, body: body))
+        var runs: [(String, Set<Character>, Variant)] = []
+        for n in 1...3 { runs.append(("only a #\(n)", ["a"], Variant())) }
+        for n in 1...2 { runs.append(("all #\(n)", all, Variant())) }
+        runs.append(("all + real server", all, Variant(realServer: true)))
+        runs.append(("all + coordinator delegate", all, Variant(coordinatorDelegate: true)))
+        runs.append(("all + view properties", all, Variant(viewProperties: true)))
+        runs.append(("all + zero frame", all, Variant(zeroFrame: true)))
+        for pref in ["windows", "fraud", "fullscreen", "js", "media", "detectors"] {
+            runs.append(("all + pref \(pref)", all, Variant(preferences: [pref])))
         }
-
-        let (web, heard, _) = try await Self.host(body)
-        let real = await Self.until(5) { !web.isLoading }
-        try? await Task.sleep(for: .milliseconds(300))
-        let realState = await Self.pageState(web)
-        lines.append("[real AgentWebView.build] settled \(real) heights \(heard.heights) left \(heard.left) stopped \(heard.stopped) \(realState)")
-        web.removeFromSuperview()
-
+        runs.append(("all + every pref", all, Variant(preferences: ["windows", "fraud", "fullscreen", "js", "media", "detectors"])))
+        runs.append(("real configuration, trace server and delegate", all, Variant(realConfiguration: true)))
+        runs.append(("real configuration + real server", all, Variant(realConfiguration: true, realServer: true)))
+        runs.append(("real configuration + server + coordinator delegate", all,
+                     Variant(realConfiguration: true, realServer: true, coordinatorDelegate: true)))
+        runs.append(("real everything", all,
+                     Variant(realConfiguration: true, realServer: true, coordinatorDelegate: true, viewProperties: true, zeroFrame: true)))
+        var lines: [String] = []
+        for (name, pieces, variant) in runs {
+            lines.append(await Self.diagnose(name, pieces: pieces, rules: rules, body: body, variant: variant))
+        }
+        for n in 1...2 {
+            let (web, heard, _) = try await Self.host(body)
+            let real = await Self.until(5) { !web.isLoading }
+            try? await Task.sleep(for: .milliseconds(300))
+            let realState = await Self.pageState(web)
+            lines.append("[real AgentWebView.build #\(n)] settled \(real) heights \(heard.heights) left \(heard.left) stopped \(heard.stopped) \(realState)")
+            web.removeFromSuperview()
+        }
         for line in lines {
             print("DIAG \(line)")
             Issue.record("DIAG \(line)")
