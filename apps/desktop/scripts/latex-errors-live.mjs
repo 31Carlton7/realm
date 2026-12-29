@@ -264,6 +264,9 @@ async function main() {
     await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after a reload");
     await window();
   };
+  /* After a reload the pane sometimes mounts twice, and the unmount between drops the server's watches,
+     which a mount does not put back (#1519). Opening the file again once it is up puts them back. */
+  const settled = async () => { await upToDate(); await open(); };
   const compiled = (since) => api.events.slice(since).filter((e) => e.event === "latex.compiled");
   await traceLatexRpc(c, evalIn);
   const stalled = async (e) => { console.log("STATE " + js(await errorState(c))); await latexStall(c, evalIn, api, { root: space.folderPath, view: `${VIEW}(${js(SOURCE)})` }); throw e; };
@@ -347,7 +350,11 @@ async function main() {
 
     // 5. An error in the section, with the main file open: named by its path, and the way to its line.
     // The section open in a tab too: the pane hears changes to open files only.
+    // Heard before data.tex opens: a new folder watch restarts the server's FSEvents stream, and a write
+    // not yet delivered is lost with it.
+    since = api.events.length;
     fs.writeFileSync(main, GOOD);
+    await until(() => api.events.slice(since).find((e) => e.event === "documents.fileChanged" && e.payload.path.endsWith("main.tex")), 10000, "the mended main.tex heard");
     await open(data);
     await open(main);
     await upToDate();
@@ -450,6 +457,7 @@ async function main() {
     await reload();
     await size(2400, 1200);
     await open();
+    await settled();
     for (const [mode, label] of [["light", "one-light"], ["dark", "atomize"]]) { await look(mode); await shots(label); }
     fs.writeFileSync(main, GOOD);
     await upToDate();

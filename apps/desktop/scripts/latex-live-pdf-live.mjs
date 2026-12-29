@@ -366,6 +366,9 @@ async function main() {
   await traceLatexRpc(c, evalIn);
   const stalled = async (e) => { console.log("PDF SIDE " + js(await pdfSide(c))); await latexStall(c, evalIn, api, { root: space.folderPath, view: `${VIEW}(${js(SOURCE)})` }); throw e; };
   const upToDate = () => until(async () => { const p = await pdfSide(c); return p.state?.endsWith("PDF up to date") && p.pages > 0 ? p : null; }, 120000, "up to date").catch(stalled);
+  /* After a reload the pane sometimes mounts twice, and the unmount between drops the server's watches,
+     which a mount does not put back (#1519). Opening the file again once it is up puts them back. */
+  const settled = async () => { await upToDate(); await open(); };
   const compiled = (since) => api.events.slice(since).filter((e) => e.event === "latex.compiled");
   const focusAt = (line, file = SOURCE) => evalIn(c, `(() => { const v = ${VIEW}(${js(file)}); const at = v.state.doc.line(${line}).to; v.dispatch({ selection: { anchor: at } }); v.focus(); return true; })()`);
   try {
@@ -617,6 +620,7 @@ async function main() {
     await reload();
     await size(2400, 1200);
     await open();
+    await settled();
     for (const [mode, label] of [["light", "one-light"], ["dark", "atomize"]]) { await look(mode); await states(label); }
     for (const [k, value] of Object.entries({ "ui.themeName.light": "codex", "ui.themeName.dark": "realm", "ui.theme": "light" })) await api.call("settings.set", { key: k, value });
     await reload();
