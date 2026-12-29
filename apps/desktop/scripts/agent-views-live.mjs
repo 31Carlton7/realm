@@ -1723,6 +1723,11 @@ async function headWhileGrowing() {
     await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
     return (await ev(`window.__aim.heard`)) || null;
   }, 5000, "the pointer on Show its code").catch(() => false);
+  // What moves the transcript from here on: every write of its offset with where it came from, and its scrolls.
+  await ev(`(() => { const t = document.querySelector(".transcript"); const d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"); window.__writes = [];
+    Object.defineProperty(t, "scrollTop", { configurable: true, get() { return d.get.call(this); },
+      set(v) { window.__writes.push({ to: Math.round(v), stack: String(new Error().stack).split("\\n").slice(2, 7).map((l) => l.trim()).join(" < ") }); d.set.call(this, v); } });
+    t.addEventListener("scroll", () => window.__writes.push({ scrolled: Math.round(t.scrollTop), landing: t.hasAttribute("data-landing") })); return true; })()`);
   const grown = await until(async () => {
     const r = await ev(`(() => { const s = ${sectionOf("Grows late")}; const f = s.querySelector("iframe").getBoundingClientRect().height; const b = ${code}.getBoundingClientRect();
       const under = document.elementFromPoint(${at.x}, ${at.y}); return { frame: f, headY: b.y + b.height / 2, under: under?.closest("button")?.getAttribute("aria-label") ?? under?.tagName ?? null }; })()`);
@@ -1734,7 +1739,7 @@ async function headWhileGrowing() {
   const after = await ev(`(() => { const b = ${code}; return { pressed: b.getAttribute("aria-pressed"), headY: b.getBoundingClientRect().y + b.getBoundingClientRect().height / 2 }; })()`);
   const inFrame = (await frames(`document.getElementById("late") ? String(window.__clicks) : null`)).map((f) => f.data).find(Boolean) ?? null;
   row("a press on a view's head as the view takes its height lands on the head", heard === true && grown !== null && after.pressed === "true" && inFrame === "0",
-    { aimedAt: at, heard, grown, after, clicksInFrame: inFrame });
+    { aimedAt: at, heard, grown, after, clicksInFrame: inFrame, moves: await ev(`window.__writes.slice(0, 30)`) });
   // The pointer leaves the head: the transcript catches up with the end and keeps following it.
   const end = `(() => { const t = document.querySelector(".transcript"); return Math.round(t.scrollHeight - t.scrollTop - t.clientHeight); })()`;
   const held = await ev(end);
