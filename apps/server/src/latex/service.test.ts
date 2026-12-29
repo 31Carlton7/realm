@@ -35,6 +35,7 @@ beforeEach(() => {
 
 function service(o: { platform?: string; sandbox?: boolean; afterCheck?: () => void } = {}) {
   const spawned: string[][] = [];
+  const timers: number[] = [];
   const spawn: SpawnCompile = (_command, args, { cwd }) => {
     spawned.push([cwd, ...args]);
     const child = new FakeChild();
@@ -56,9 +57,13 @@ function service(o: { platform?: string; sandbox?: boolean; afterCheck?: () => v
       throw new Error(`no such space: ${id}`);
     },
     publishStatus: () => {}, publishCompiled: () => {},
-    compiler: { spawn, killGroup: () => { throw new Error("nothing to stop"); } },
+    compiler: {
+      spawn, killGroup: () => { throw new Error("nothing to stop"); },
+      setTimeout: (fn, ms) => { timers.push(ms); return setTimeout(fn, ms); },
+      clearTimeout: (t) => clearTimeout(t as NodeJS.Timeout),
+    },
   });
-  return { latex, spawned };
+  return { latex, spawned, timers };
 }
 
 describe("LatexService.compile", () => {
@@ -67,6 +72,12 @@ describe("LatexService.compile", () => {
     const r = await latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex" });
     expect(r).toMatchObject({ state: "ok", confined: true });
     expect(spawned).toHaveLength(1);
+  });
+
+  it("gives the compile the caller's time limit", async () => {
+    const { latex, timers } = service();
+    await latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex", timeoutMs: 12_345 });
+    expect(timers).toContain(12_345);
   });
 
   it("refuses a folder in another space, a wide folder, a secret one, a symlink out and ..", async () => {

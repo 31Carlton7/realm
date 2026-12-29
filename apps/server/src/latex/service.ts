@@ -78,7 +78,7 @@ export class LatexService {
     // swapped in after the check.
     const { project, main } = resolveProject(real, p.main, this.userHome ?? homedir());
     if (isSecretPath(project) || isSecretPath(main)) throw new RpcError("BAD_PATH", `${p.project} holds secrets, so Realm does not compile it`);
-    const result = await this.compiler.compile({ project, main: relative(project, main) });
+    const result = await this.compiler.compile({ project, main: relative(project, main), timeoutMs: p.timeoutMs });
     if (result.state !== "superseded") this.publishCompiled(result);
     return result;
   }
