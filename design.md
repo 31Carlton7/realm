@@ -721,7 +721,10 @@ Rules:
   picks needs, so the words stand on the picture rather than on a hole cut in it. A name takes its
   quiet ink there, then the body ink, then near-white in a soft dark halo hugging its letters, as macOS
   draws a desktop label: on a mid-tone picture neither dark ink reads, and the halo darkens only the
-  pixels at the letters' edges, where contrast is read, so the patch as a whole stays subtle. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
+  pixels at the letters' edges, where contrast is read, so the patch as a whole stays subtle. The
+  halo stays light, one soft shadow (the owner, 12-29: "the shadow behind the text is too strong"),
+  and the darkened blur under the name carries the rest; where a bright band still beats both, the
+  name stays near-white short of its ratio rather than on a white patch. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
   image should expand towards the bottom"): the pane's edge ends it the way the top edge does, and a
   fade partway down only leaves a band of plain ground that reads as the picture running out. The
   looks are data (`gallery.json`), and the same file, the effects and the settings keys are what the
