@@ -60,25 +60,53 @@ const AWS_LOGIN_USER = "admin";
 const DEBIAN_IMAGE = "resolve:ssm:/aws/service/debian/release/bookworm/latest/arm64";
 const ROOT_DEVICE = "/dev/xvda";
 
-/** EC2 list prices in us-east-1, USD (aws.amazon.com/ec2/pricing/on-demand, Dec 5 2026). A running
- *  instance also pays for its public IPv4 address. Spot is billed at the market price, capped at the
- *  on-demand one, so on-demand is what a spot host costs at most. */
-const ON_DEMAND_HOURLY: Record<string, number> = {
-  "m7g.xlarge": 0.1632,
-  "m7g.2xlarge": 0.3264,
+/**
+ * EC2 on-demand Linux list prices, USD an hour, and gp3 storage, USD a GB-month, by region. Read Dec
+ * 29 2026 from the JSON behind aws.amazon.com/ec2/pricing/on-demand and aws.amazon.com/ebs/pricing
+ * (b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/<region
+ * name>/Linux/index.json and .../ec2/USD/current/ebs.json). These are the regions every account has
+ * unless it is barred from one, and the only ones Realm makes instances in: a region not here has no
+ * price Realm can stand behind. Spot is billed at the market price, capped at the on-demand one, so
+ * on-demand is what a spot host costs at most.
+ */
+const PRICES: Record<string, { hourly: Record<string, number>; gp3PerGbMonth: number }> = {
+  "us-east-1": { hourly: { "t4g.small": 0.0168, "t4g.medium": 0.0336, "m7g.large": 0.0816, "m7g.xlarge": 0.1632, "m7g.2xlarge": 0.3264 }, gp3PerGbMonth: 0.08 },
+  "us-east-2": { hourly: { "t4g.small": 0.0168, "t4g.medium": 0.0336, "m7g.large": 0.0816, "m7g.xlarge": 0.1632, "m7g.2xlarge": 0.3264 }, gp3PerGbMonth: 0.08 },
+  "us-west-1": { hourly: { "t4g.small": 0.02, "t4g.medium": 0.04, "m7g.large": 0.0952, "m7g.xlarge": 0.1904, "m7g.2xlarge": 0.3808 }, gp3PerGbMonth: 0.096 },
+  "us-west-2": { hourly: { "t4g.small": 0.0168, "t4g.medium": 0.0336, "m7g.large": 0.0816, "m7g.xlarge": 0.1632, "m7g.2xlarge": 0.3264 }, gp3PerGbMonth: 0.08 },
+  "ca-central-1": { hourly: { "t4g.small": 0.0184, "t4g.medium": 0.0368, "m7g.large": 0.091, "m7g.xlarge": 0.1819, "m7g.2xlarge": 0.3638 }, gp3PerGbMonth: 0.088 },
+  "sa-east-1": { hourly: { "t4g.small": 0.0268, "t4g.medium": 0.0536, "m7g.large": 0.1301, "m7g.xlarge": 0.2601, "m7g.2xlarge": 0.5202 }, gp3PerGbMonth: 0.152 },
+  "eu-west-1": { hourly: { "t4g.small": 0.0184, "t4g.medium": 0.0368, "m7g.large": 0.091, "m7g.xlarge": 0.1819, "m7g.2xlarge": 0.3638 }, gp3PerGbMonth: 0.088 },
+  "eu-west-2": { hourly: { "t4g.small": 0.0188, "t4g.medium": 0.0376, "m7g.large": 0.0944, "m7g.xlarge": 0.1887, "m7g.2xlarge": 0.3774 }, gp3PerGbMonth: 0.0928 },
+  "eu-west-3": { hourly: { "t4g.small": 0.0188, "t4g.medium": 0.0376, "m7g.large": 0.0952, "m7g.xlarge": 0.1904, "m7g.2xlarge": 0.3808 }, gp3PerGbMonth: 0.0928 },
+  "eu-central-1": { hourly: { "t4g.small": 0.0192, "t4g.medium": 0.0384, "m7g.large": 0.0978, "m7g.xlarge": 0.1955, "m7g.2xlarge": 0.391 }, gp3PerGbMonth: 0.0952 },
+  "eu-north-1": { hourly: { "t4g.small": 0.0172, "t4g.medium": 0.0344, "m7g.large": 0.0867, "m7g.xlarge": 0.1734, "m7g.2xlarge": 0.3468 }, gp3PerGbMonth: 0.0836 },
+  "ap-south-1": { hourly: { "t4g.small": 0.0112, "t4g.medium": 0.0224, "m7g.large": 0.0583, "m7g.xlarge": 0.1166, "m7g.2xlarge": 0.2333 }, gp3PerGbMonth: 0.0912 },
+  "ap-northeast-1": { hourly: { "t4g.small": 0.0216, "t4g.medium": 0.0432, "m7g.large": 0.1054, "m7g.xlarge": 0.2108, "m7g.2xlarge": 0.4216 }, gp3PerGbMonth: 0.096 },
+  "ap-northeast-2": { hourly: { "t4g.small": 0.0208, "t4g.medium": 0.0416, "m7g.large": 0.1003, "m7g.xlarge": 0.2006, "m7g.2xlarge": 0.4012 }, gp3PerGbMonth: 0.0912 },
+  "ap-northeast-3": { hourly: { "t4g.small": 0.0218, "t4g.medium": 0.0435, "m7g.large": 0.1054, "m7g.xlarge": 0.2108, "m7g.2xlarge": 0.4216 }, gp3PerGbMonth: 0.096 },
+  "ap-southeast-1": { hourly: { "t4g.small": 0.0212, "t4g.medium": 0.0424, "m7g.large": 0.102, "m7g.xlarge": 0.204, "m7g.2xlarge": 0.408 }, gp3PerGbMonth: 0.096 },
+  "ap-southeast-2": { hourly: { "t4g.small": 0.0212, "t4g.medium": 0.0424, "m7g.large": 0.102, "m7g.xlarge": 0.204, "m7g.2xlarge": 0.408 }, gp3PerGbMonth: 0.096 },
 };
+/** The same in every region (aws.amazon.com/vpc/pricing, public IPv4 addresses). */
 const PUBLIC_IPV4_HOURLY = 0.005;
-const GP3_PER_GB_MONTH = 0.08;
 
-/** What a running instance of `type` costs an hour with its IPv4 address, null for a type Realm has
- *  no price for. */
-function runningPerHour(type: string): number | null {
-  const hourly = ON_DEMAND_HOURLY[type];
+/** What a running instance of `type` in `region` costs an hour with its IPv4 address, null where
+ *  Realm has no price. */
+function runningPerHour(region: string, type: string): number | null {
+  const hourly = PRICES[region]?.hourly[type];
   return hourly === undefined ? null : Math.round((hourly + PUBLIC_IPV4_HOURLY) * 10_000) / 10_000;
 }
 
-/** The regions Realm makes instances in, and so the only ones it searches for what it made. */
-const REGIONS = ["us-east-1"];
+/** What `gb` of gp3 in `region` costs a month, null where Realm has no price. */
+function diskPerMonth(region: string, gb: number): number | null {
+  const perGb = PRICES[region]?.gp3PerGbMonth;
+  return perGb === undefined ? null : Math.round(perGb * gb * 10_000) / 10_000;
+}
+
+/** How many regions are searched at once. Each search is up to three `aws` processes, so all 17 together
+ *  would start 51. */
+const REGIONS_AT_ONCE = 4;
 
 type Tag = { Key?: string; Value?: string };
 type Instance = {
@@ -178,11 +206,45 @@ export class AwsProvider implements CloudProvider {
   async connect(): Promise<CloudAccount> {
     const account = await awsAccount(this.run);
     if (account === null) throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to AWS. Run aws configure or aws sso login.");
-    return { provider: "aws", label: account, regions: [...REGIONS] };
+    return { provider: "aws", label: account, regions: await this.regions() };
+  }
+
+  /**
+   * The regions Realm has prices for that this account can use, as `describe-regions` lists them: a
+   * region that needs opting in is left out until the account opts in. These are where Realm makes
+   * instances and so where it looks for what it made. A failed call, or an account that can use none
+   * of them, throws rather than answering with no regions.
+   */
+  async regions(): Promise<string[]> {
+    let listed: { Regions?: { RegionName?: string }[] } | null;
+    try {
+      listed = await this.run(["ec2", "describe-regions", "--region", "us-east-1"]) as typeof listed;
+    } catch (e) {
+      if (e instanceof CtlError && e.code === "CLOUD_SIGNED_OUT") throw e;
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `AWS did not say which regions this account can use: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const usable = new Set((listed?.Regions ?? []).flatMap((r) => r.RegionName ?? []));
+    const regions = Object.keys(PRICES).filter((r) => usable.has(r));
+    if (regions.length === 0) throw new CtlError("CLOUD_PROVIDER_FAILED", `This AWS account can use none of the regions Realm makes instances in (${Object.keys(PRICES).join(", ")})`);
+    return regions;
+  }
+
+  /** What `look` finds in each region the account can use, in the regions' order. One failing fails it all. */
+  private async inEachRegion<T>(look: (region: string) => Promise<T[]>): Promise<T[]> {
+    const regions = await this.regions();
+    const found: T[] = [];
+    for (let i = 0; i < regions.length; i += REGIONS_AT_ONCE) {
+      found.push(...(await Promise.all(regions.slice(i, i + REGIONS_AT_ONCE).map(look))).flat());
+    }
+    return found;
   }
 
   async create(name: string, spec: CloudHostSpec, access?: CreateAccess): Promise<CreatedHost> {
     const config = userData(access);
+    this.estimate(spec);
+    if (!(await this.regions()).includes(spec.region)) {
+      throw new CtlError("CLOUD_SPEC_MISMATCH", `This AWS account cannot make instances in ${spec.region}`);
+    }
     const group = await this.securityGroup(spec.region);
     const named = [{ Key: "Name", Value: name }, MADE_BY_REALM];
     const tags = [...named, ...(spec.idleStopMinutes === null ? [] : [{ Key: "realm-idle-stop-minutes", Value: String(spec.idleStopMinutes) }])];
@@ -269,14 +331,14 @@ export class AwsProvider implements CloudProvider {
   /** The instance tagged `Name` = `name` and `made-by=realm` that is not terminated. More than one is
    *  an error: taking either would leave the other billing where nobody sees it. */
   async findByName(name: string): Promise<FoundHost | null> {
-    const found = (await Promise.all(REGIONS.map(async (region) => {
+    const found = await this.inEachRegion(async (region) => {
       const listed = await this.run([
         "ec2", "describe-instances", "--region", region, "--filters", `Name=tag:Name,Values=${name}`, MADE_FILTER, NOT_TERMINATED,
       ]) as Reservations;
       return instancesOf(listed)
         .filter((i) => i.InstanceId && tag(i.Tags, "Name") === name && madeByRealm(i.Tags) && i.State?.Name !== "terminated")
         .map((i): { ref: string; state: CloudHostState } => ({ ref: `${region}/${i.InstanceId}`, state: STATES[i.State?.Name ?? ""] ?? "unknown" }));
-    }))).flat();
+    });
     if (found.length > 1) throw new CtlError("CLOUD_PROVIDER_FAILED", `EC2 has ${found.length} instances named ${name}: ${found.map((f) => f.ref).join(", ")}`);
     const [one] = found;
     return one ? { providerRef: one.ref, endpoint: null, state: one.state } : null;
@@ -286,7 +348,7 @@ export class AwsProvider implements CloudProvider {
    *  terminated, volumes no listed instance holds, and spot requests that can still launch one. The
    *  CLI follows every page of a describe call itself. */
   async listMade(): Promise<MadeThing[]> {
-    return (await Promise.all(REGIONS.map((region) => this.madeIn(region)))).flat();
+    return this.inEachRegion((region) => this.madeIn(region));
   }
 
   private async madeIn(region: string): Promise<MadeThing[]> {
@@ -303,7 +365,7 @@ export class AwsProvider implements CloudProvider {
     const gbOn = (id: string) => volumes.filter((v) => attachedTo(v) === id).reduce((n, v) => n + (v.Size ?? 0), 0);
     const made: MadeThing[] = instances.map((i) => ({
       kind: "machine", name: tag(i.Tags, "Name") ?? i.InstanceId!, ref: at(i.InstanceId!), of: null,
-      perHour: runningPerHour(i.InstanceType ?? ""), perMonth: GP3_PER_GB_MONTH * gbOn(i.InstanceId!), consoleUrl: null,
+      perHour: runningPerHour(region, i.InstanceType ?? ""), perMonth: diskPerMonth(region, gbOn(i.InstanceId!)), consoleUrl: null,
     }));
     const listedIds = new Set(instances.map((i) => i.InstanceId));
     for (const v of volumes) {
@@ -311,7 +373,7 @@ export class AwsProvider implements CloudProvider {
       if (on !== null && listedIds.has(on)) continue;
       made.push({
         kind: "volume", name: tag(v.Tags, "Name") ?? v.VolumeId!, ref: at(v.VolumeId!), of: on === null ? null : at(on),
-        perHour: null, perMonth: GP3_PER_GB_MONTH * (v.Size ?? 0), consoleUrl: null,
+        perHour: null, perMonth: diskPerMonth(region, v.Size ?? 0), consoleUrl: null,
       });
     }
     for (const r of requestList?.SpotInstanceRequests ?? []) {
@@ -402,13 +464,10 @@ export class AwsProvider implements CloudProvider {
   }
 
   estimate(spec: CloudHostSpec): CloudEstimate {
-    const hourly = runningPerHour(spec.size);
-    if (hourly === null) throw new CtlError("CLOUD_NO_PRICE", `Realm has no list price for ${spec.size}`);
-    return {
-      runningPerHour: hourly,
-      pausedPerMonth: GP3_PER_GB_MONTH * spec.diskGb,
-      source: "EC2 on-demand list price, us-east-1, Dec 2026",
-    };
+    const hourly = runningPerHour(spec.region, spec.size);
+    const disk = diskPerMonth(spec.region, spec.diskGb);
+    if (hourly === null || disk === null) throw new CtlError("CLOUD_NO_PRICE", `Realm has no list price for ${spec.size} in ${spec.region}`);
+    return { runningPerHour: hourly, pausedPerMonth: disk, source: `EC2 on-demand list price, ${spec.region}, Dec 2026` };
   }
 
   /** The `realm-hosts` group in the region's default VPC, made the first time: no inbound rule but
