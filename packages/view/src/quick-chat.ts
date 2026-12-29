@@ -52,3 +52,16 @@ export function quickChatModelOf(stored: unknown, probes: readonly Probed[], reg
   const agentKind = offered.find((k) => ready(k, probes)) ?? offered[0] ?? registered[0] ?? FALLBACK_AGENT;
   return { agentKind, model: fastestModel(agentKind, probes) };
 }
+
+/** The setting the meeting assistant's answers are kept under, `{ agentKind: "claude", model }`. Unset,
+ *  the assistant answers on whatever the Quick chat model setting names, as it did before this one. */
+export const ASSISTANT_MODEL_SETTING = "assistantModel";
+
+/** What the assistant answers on: its own stored choice when it names a Claude model, else `fallback`.
+ *  Claude only, since the answer is one turn on the person's Claude login; anything else stored is
+ *  read as unset rather than answered on a model nobody can run it on. */
+export function assistantModelOf(stored: unknown, fallback: QuickChatModel): QuickChatModel {
+  const s = stored && typeof stored === "object" ? (stored as { agentKind?: unknown; model?: unknown }) : null;
+  if (s?.agentKind !== "claude") return fallback;
+  return { agentKind: "claude", model: typeof s.model === "string" && s.model !== "" ? s.model : null };
+}

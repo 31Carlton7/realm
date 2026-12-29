@@ -226,7 +226,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
 
 /** The Team tab: what teammates may do without asking, and the teammates themselves, each row opening
  *  its teammate, under the board of their work and over what they cost. The sidebar's Team header lands here. */
-function TeamTab({ spaceId }: { spaceId: string }) {
+function TeamTab({ spaceId, columns }: { spaceId: string; columns: boolean }) {
   const teammates = useApp((s) => s.teammates[spaceId]);
   const openTeammate = useApp((s) => s.openTeammate);
   const openSheet = useApp((s) => s.openSheet);
@@ -235,7 +235,8 @@ function TeamTab({ spaceId }: { spaceId: string }) {
   const now = Date.now();
   const members = teammates ?? [];
   return (
-    <div className="sf-page space-team">
+    // As columns the board takes the pane's width, and the Team list and the cost under it take the same.
+    <div className="sf-page space-team" data-board={columns || undefined}>
       {members.length > 0 && <TeamBoard spaceId={spaceId} members={members} />}
       <div className="sf-sec">
         <span className="t">Team</span><span className="n">{members.length}</span>
@@ -707,6 +708,7 @@ export function SpacePage({ item }: PaneProps) {
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const tab = useApp((s) => s.spacePageTab[spaceId] ?? "general");
   usePageSection(tab);
+  const boardWide = useApp((s) => s.teamBoardView === "board" && (s.teammates[spaceId]?.length ?? 0) > 0);
   const tint = useSpaceTint(space?.color);
   const picture = useSpacePicture(space?.icon ?? "");
 
@@ -727,7 +729,7 @@ export function SpacePage({ item }: PaneProps) {
           {WORK_PAGES.map((p) => <RailTab key={p.id} spaceId={spaceId} itemId={item.id} page={p} on={page.id === p.id} />)}
         </fieldset>
         </PageRail>
-        <PageScroll wide={page.id === "tasks"}>
+        <PageScroll wide={page.id === "tasks" || (page.id === "team" && boardWide)}>
           {/* A space's page is about one thing, the space, so its head is the space — its icon in its
               colour and its name — and the section it shows is the line under it (design.md). */}
           {page.id !== "general" && (
@@ -742,7 +744,7 @@ export function SpacePage({ item }: PaneProps) {
             </header>
           )}
           {page.id === "general" && <GeneralTab spaceId={spaceId} />}
-          {page.id === "team" && <TeamTab spaceId={spaceId} />}
+          {page.id === "team" && <TeamTab spaceId={spaceId} columns={boardWide} />}
           {tab === "memory" && <MemoryPanel spaceId={spaceId} />}
           {/* Each skill's name opens the Library's one skill viewer: a skill reached from two lists
               has to open ONE way (design.md). */}

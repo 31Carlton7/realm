@@ -23,8 +23,28 @@ When the file is done, call `docs_open` on it so the user sees it.
 ## The file
 
 Self-contained: **no external scripts, stylesheets, fonts or images by URL** — the frame has no
-network access, so a CDN link is a broken link. Inline your own CSS in a `<style>` block if the
-default theme is not enough; inline SVG for diagrams. Keep everything in one file.
+network access, so a CDN link is a broken link. Inline SVG for diagrams. Keep everything in one file.
+
+**The theme is Realm's, not yours.** The default stylesheet draws every component in whichever theme the
+reader picked (light, dark, Rosé Pine, an imported one) and follows when they change it. Keep it that
+way: write no colour, font or corner of your own. If the default is not enough, add a `<style>` block
+that takes every colour from these variables, each with a fallback so the page still reads outside Realm:
+
+| Variable | For |
+|---|---|
+| `--rg-bg`, `--rg-fg`, `--rg-muted`, `--rg-faint` | the page, text, secondary text, a count or hint |
+| `--rg-raised`, `--rg-raised-2`, `--rg-raised-3`, `--rg-line` | a card, a control on a card, its hover, a hairline |
+| `--rg-accent`, `--rg-accent-ink`, `--rg-accent-tint`, `--rg-accent-fill`, `--rg-on-accent` | a mark or border, accent text, a selected wash, a button, a button's label |
+| `--rg-good`, `--rg-good-bg`, `--rg-bad`, `--rg-bad-bg` | right and wrong |
+| `--rg-font`, `--rg-mono` | text and code |
+| `--rg-radius`, `--rg-radius-sm`, `--rg-radius-xs`, `--rg-corner` | card, control and badge corners; set `corner-shape: var(--rg-corner)` beside each radius |
+
+```css
+.my-panel { background: var(--rg-raised, #f5f5f5); color: var(--rg-fg, #1a1c1f); border-radius: var(--rg-radius-sm, 10px); corner-shape: var(--rg-corner, superellipse(0.94)); }
+```
+
+Hover changes a background and nothing else: no shadows, no glass, no transparency beyond these fills.
+Do not set `color-scheme`, and do not pick colours by `prefers-color-scheme`; Realm sets both.
 
 ```html
 <!doctype html>

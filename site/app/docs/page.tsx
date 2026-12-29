@@ -7,12 +7,13 @@ import { Window } from "@/components/ruled/Window"
 import r from "@/components/ruled/ruled.module.css"
 import { DOCS_SUMMARY } from "@/content/docs"
 import { docs, groups, plainText } from "@/lib/docs"
+import { movingCard } from "@/lib/og/moving"
 
 export const metadata: Metadata = {
   title: "Docs",
   description: DOCS_SUMMARY,
   alternates: { canonical: "/docs" },
-  openGraph: { title: "Realm docs", description: DOCS_SUMMARY, url: "/docs" },
+  openGraph: { title: "Realm docs", description: DOCS_SUMMARY, url: "/docs", ...movingCard(`docs-${docs.length}`) },
   twitter: { card: "summary_large_image", title: "Realm docs", description: DOCS_SUMMARY },
 }
 

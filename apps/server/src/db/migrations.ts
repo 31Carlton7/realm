@@ -97,6 +97,9 @@ const cloudHostTunnelBackfill = `UPDATE cloud_hosts SET endpoint_json = '{"kind"
 /** 1 for a session another machine made through its access token: a Mac's link to this computer. Work
  *  such a session starts on its own here never shows on that Mac (`refuseThroughLink`). */
 const sessionThroughLinkMigration = "ALTER TABLE sessions ADD COLUMN made_through_link INTEGER NOT NULL DEFAULT 0;";
+/** How far the source's transcript had got when a fork or side chat was made of it (`forkedFrom`); the
+ *  source itself is `dispatched_by_session_id`. Null for every other session. */
+const sessionForkedFromSeqMigration = "ALTER TABLE sessions ADD COLUMN forked_from_seq INTEGER;";
 
 /** Views the agent wrote that Realm keeps: opened as a tab, or holding state they saved
  *  (`store/agent-views.ts`). Keyed by session and view; the rows go with their session. */
@@ -111,6 +114,12 @@ const agentViewsMigration = `
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (session_id, id));
 `;
+
+/** `forked_from_seq` again, at the end of the list. `migrations` runs by position, and a database that
+ *  ran `next/4.0` before main's `sessionForkedFromSeqMigration` was placed ahead of `agentViewsMigration`
+ *  has that slot already recorded, so it would never add the column. `migrationAdds` skips this where the
+ *  column exists; the SQL differs from the original only so the two keys stay apart. */
+const sessionForkedFromSeqRepairMigration = "ALTER TABLE sessions ADD COLUMN forked_from_seq INTEGER; -- repair";
 
 export const migrations: string[] = [
   // v1
@@ -1655,7 +1664,9 @@ export const migrations: string[] = [
   cloudHostNeverMadeMigration,
   cloudHostTunnelBackfill,
   sessionThroughLinkMigration,
+  sessionForkedFromSeqMigration,
   agentViewsMigration,
+  sessionForkedFromSeqRepairMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1680,6 +1691,8 @@ export const migrationAdds = new Map<string, [string, string]>([
   [sessionHostProjectMigration, ["sessions", "host_project_json"]],
   [cloudHostNeverMadeMigration, ["cloud_hosts", "never_made"]],
   [sessionThroughLinkMigration, ["sessions", "made_through_link"]],
+  [sessionForkedFromSeqMigration, ["sessions", "forked_from_seq"]],
+  [sessionForkedFromSeqRepairMigration, ["sessions", "forked_from_seq"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1711,4 +1724,6 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
   [cloudHostTunnelBackfill, [["cloud_hosts", "setup_state"]]],
   [sessionThroughLinkMigration, [["sessions", "id"]]],
+  [sessionForkedFromSeqMigration, [["sessions", "id"]]],
+  [sessionForkedFromSeqRepairMigration, [["sessions", "id"]]],
 ]);

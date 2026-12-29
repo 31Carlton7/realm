@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@realm/ui";
 import { basenameOf } from "@realm/contracts";
@@ -12,6 +12,10 @@ import {
   scaleFor, scrollTopFor, stripShown, type PageSize, type PdfLayout, type PdfPlace, type PdfZoom,
 } from "./pdf-layout";
 import { findInPage, findLabel, type PdfHit } from "./pdf-find";
+import {
+  MAP_COLUMN, MARK_INSET, contentYAt, frameOf, layoutMap, markRows, pageAtMap, rowsPath, shapesPath, type PdfMapMark,
+} from "./pdf-map";
+import { usePdfMapOn } from "./pdf-map-choice";
 import { canOpenInPreview, openInPreview } from "./shown-file";
 import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfSource, type PdfTextLayer } from "./pdf-source";
 import { isOutsideTab } from "./home-model";
@@ -124,6 +128,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   const [zoom, setZoom] = useState<PdfZoom>(recalled?.zoom ?? "width");
   /* No dissolve on this scroller (styles.css, `.pdf-view`): over white paper the mask is a grey band. */
   const scroller = useRef<HTMLDivElement>(null);
+  const scrollerId = useId();
   const [box, setBox] = useState<PageSize>({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = scroller.current; if (!el) return;
@@ -377,6 +382,19 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // ---- the page map -----------------------------------------------------------------------------
+  /* Out by default, on any file of more than one page, beside the pages in a pane wide enough for
+     them; narrow, it gives way, as the strip's column does. */
+  const mapOn = usePdfMapOn();
+  const showMap = mapOn && !narrow && (doc?.pages ?? 0) > 1;
+  const marks = useMemo<PdfMapMark[]>(() => {
+    if (!finding) return NO_MARKS;
+    const all: PdfMapMark[] = hits.map((h) => ({ page: h.page, at: h.at, kind: "hit" }));
+    if (current) all.push({ page: current.page, at: current.at, kind: "current" });
+    return all;
+  }, [finding, hits, current]);
+  const mapToPage = useCallback((i: number, smooth: boolean) => goTo({ page: i, fraction: 0 }, smooth), [goTo]);
+
   const startFind = useCallback(() => {
     setFinding(true);
     requestAnimationFrame(() => { findField.current?.focus(); findField.current?.select(); });
@@ -410,7 +428,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
       )}
       {/* The scroller is focusable so a click on a page puts the keyboard in it — which is what ⌘F,
           the zoom keys and the arrow keys ask about. */}
-      <div ref={scroller} className="pdf-view" role="region" aria-label={`PDF ${name}`} tabIndex={0} onScroll={onScroll}
+      <div ref={scroller} id={scrollerId} className="pdf-view" role="region" aria-label={`PDF ${name}`} tabIndex={0} onScroll={onScroll}
         onWheel={endJump} onKeyDown={(e) => { if (SCROLL_KEYS.has(e.key)) endJump(); }}
         onPointerDown={(e) => { if (e.target === e.currentTarget) endJump(); }}>
         {!doc ? <div className="pane-placeholder muted">Loading preview…</div> : (
@@ -427,9 +445,145 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
           </div>
         )}
       </div>
+      {doc && showMap && (
+        <PdfPageMap scroller={scroller} scrollerId={scrollerId} sizes={sizes} layout={layout} viewport={box.h}
+          page={page} marks={marks} onPage={mapToPage} onDrag={endJump} />
+      )}
     </div>
   );
 }
+
+const NO_MARKS: PdfMapMark[] = [];
+
+/** The kinds of mark the map draws, in the order they are laid on it: find's current hit over the rest. */
+const MARK_ORDER = ["hit", "current"];
+
+/**
+ * The page map: the whole document down a slim column at the pages' trailing edge, each page a shape
+ * at its own proportion, the part on screen in a frame, find's hits as lines across it. A press goes
+ * to the page under it and a drag scrolls, as a scroll bar's thumb does; the keyboard steps a page at a
+ * time. One tab stop, a slider of pages to a screen reader, whatever the length of the file.
+ *
+ * Built so scrolling costs it nothing it can avoid: the pages are one SVG path drawn when the file or
+ * the column changes, and the frame is one element moved by a transform from the scroller's own scroll
+ * events, a frame at a time — no React render, and no layout read after a write.
+ */
+const PdfPageMap = memo(function PdfPageMap({ scroller, scrollerId, sizes, layout, viewport, page, marks, onPage, onDrag }: {
+  scroller: React.RefObject<HTMLDivElement | null>; scrollerId: string;
+  sizes: PageSize[]; layout: PdfLayout; viewport: number; page: number; marks: PdfMapMark[];
+  onPage: (i: number, smooth: boolean) => void;
+  /** The reader took the pages with the map: a jump's hold on the page indicator ends. */
+  onDrag: () => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const frameEl = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const el = root.current; if (!el) return;
+    const measure = () => setRoom(el.clientHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const map = useMemo(() => layoutMap(sizes, room), [sizes, room]);
+  const pages = useMemo(() => shapesPath(map.shapes), [map]);
+  const rows = useMemo(() => markRows(map, marks), [map, marks]);
+
+  /* The frame follows the scroller. What it last drew is kept, so a press can tell a grab of the frame
+     from a press beside it without reading the element back. */
+  const live = useRef({ map, layout, viewport });
+  live.current = { map, layout, viewport };
+  const drawn = useRef({ y: 0, h: 0 });
+  const place = useCallback((top: number) => {
+    const el = frameEl.current; if (!el) return;
+    const { map: m, layout: l, viewport: v } = live.current;
+    const f = frameOf(m, l, top, v);
+    if (Math.abs(f.h - drawn.current.h) >= 0.5) el.style.height = `${f.h}px`;
+    if (Math.abs(f.y - drawn.current.y) >= 0.25 || f.h !== drawn.current.h) el.style.transform = `translateY(${f.y}px)`;
+    drawn.current = f;
+  }, []);
+  useEffect(() => {
+    const el = scroller.current; if (!el) return;
+    let frame = 0;
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(() => { frame = 0; if (scroller.current) place(scroller.current.scrollTop); });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    // The layout under it changed (a zoom, a page measured, the pane resized): drawn again next frame,
+    // after the viewer has put the reader's place back.
+    onScroll();
+    return () => { el.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
+  }, [scroller, place, map, layout, viewport]);
+
+  /* A press on the frame grabs it; a press beside it goes to the page there, and keeps hold of the frame
+     where it lands. A press on the frame that never moves goes to the page under it too, so a page
+     inside the frame is as much a target as one outside it. */
+  const drag = useRef<{ grab: number; top: number; moved: boolean; page: number | null } | null>(null);
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = root.current;
+    if (e.button !== 0 || !box || !scroller.current) return;
+    // Left to the browser, a press focuses the map as a pointer focuses anything: the arrows step pages
+    // from there, and no focus ring is drawn. Focus put on the pages by script after the find field had
+    // it drew the keyboard's ring round the whole page area.
+    // Read before anything is written, so the press costs no layout of its own.
+    const top = box.getBoundingClientRect().top;
+    const my = e.clientY - top;
+    const f = drawn.current;
+    const i = pageAtMap(map, my);
+    let grab = my - f.y, page: number | null = i;
+    if (my < f.y || my > f.y + f.h) {
+      onPage(i, false);
+      const landed = Math.min(Math.max(0, layout.tops[i]! - PAD_Y), Math.max(0, layout.height - viewport));
+      grab = my - frameOf(map, layout, landed, viewport).y;
+      page = null;
+    }
+    drag.current = { grab, top, moved: false, page };
+    box.setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current, el = scroller.current;
+    if (!d || !el) return;
+    if (!d.moved) { d.moved = true; onDrag(); }
+    el.scrollTop = Math.max(0, contentYAt(live.current.map, live.current.layout, e.clientY - d.top - d.grab));
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    root.current?.releasePointerCapture?.(e.pointerId);
+    if (d && !d.moved && d.page !== null && e.type === "pointerup") onPage(d.page, true);
+  };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const last = sizes.length - 1;
+    const to = e.key === "ArrowDown" || e.key === "PageDown" ? page + 1 : e.key === "ArrowUp" || e.key === "PageUp" ? page - 1
+      : e.key === "Home" ? 0 : e.key === "End" ? last : null;
+    if (to === null) return;
+    e.preventDefault();
+    onPage(Math.max(0, Math.min(last, to)), true);
+  };
+
+  const shown = map.shapes.length > 0;
+  return (
+    <div ref={root} className="pdf-map" role="slider" aria-label="Page map" aria-controls={scrollerId} aria-orientation="vertical"
+      aria-valuemin={1} aria-valuemax={sizes.length} aria-valuenow={page + 1} aria-valuetext={`Page ${page + 1} of ${sizes.length}`}
+      tabIndex={0} data-merged={map.merged || undefined}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onKeyDown={onKeyDown}>
+      {shown && (
+        <svg className="pdf-map-art" width={MAP_COLUMN} height={room} aria-hidden="true">
+          <path className="pdf-map-pages" d={pages} />
+          {[...rows.keys()].sort((a, b) => markRank(a) - markRank(b)).map((kind) => (
+            <path key={kind} className="pdf-map-mark" data-kind={kind} d={kind === "current" ? rowsPath(rows.get(kind)!, 2, MAP_COLUMN - 4, 3) : rowsPath(rows.get(kind)!, MARK_INSET, MAP_COLUMN - 2 * MARK_INSET, 2)} />
+          ))}
+        </svg>
+      )}
+      <div ref={frameEl} className="pdf-map-frame" hidden={!shown} />
+    </div>
+  );
+});
+
+/** A kind the map does not know yet is drawn under find's marks. */
+const markRank = (kind: string): number => MARK_ORDER.indexOf(kind);
 
 /**
  * The page strip: every page small, the one being read wearing the accent ring, a click going there.
@@ -683,6 +837,7 @@ function PageField({ page, pages, onPage }: { page: number; pages: number; onPag
   };
   return (
     <input className="pdf-page-field" aria-label={`Page, of ${pages}`} inputMode="numeric" size={3}
+      style={{ width: `${String(pages).length}ch` }}
       value={draft ?? String(page + 1)}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 5))}

@@ -7,6 +7,7 @@ import { Icon } from "@realm/ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
+import { AssistantModelRow } from "./AssistantModelRow";
 
 /** How long a key chip stays lit after a double-tap is seen. A double-tap has no "held" to show. */
 const DOUBLE_TAP_LIT_MS = 1200;
@@ -181,6 +182,7 @@ export function GlobalKeysRows({ before, afterDoubleTap }: { before?: ReactNode;
             <span className="sp-kbds"><kbd className="sp-kbd">{holdName}</kbd><kbd className="sp-kbd">{key}</kbd></span>
           </div>
         ))}
+        <AssistantModelRow />
         {(state === "denied" || state === "listening") && (
           <div className="sp-row sp-set" data-setting="keys-access">
             <div className="txt">

@@ -181,6 +181,17 @@ describe("the Schedule a task modal", () => {
     return screen.findByRole("dialog", { name: "Schedule a task" });
   };
 
+  it("opens on the space the sidebar's Scheduled + asked for, once", async () => {
+    // THE MUTANTS: the ask never taken; taken but the modal on the page's own space; left set, so
+    // the sheet comes back each time the page is opened.
+    const { store } = await mount();
+    act(() => store.getState().scheduleTaskIn("s2"));
+    const dialog = await screen.findByRole("dialog", { name: "Schedule a task" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advanced" }));
+    expect(within(dialog).getByLabelText("Space")).toHaveValue("s2");
+    expect(store.getState().scheduleTaskFor).toBeNull();
+  });
+
   it("stacks its fields as a Sheet's shared form body", async () => {
     await mount();
     const dialog = await open();

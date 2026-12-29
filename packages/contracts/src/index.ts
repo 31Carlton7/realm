@@ -53,6 +53,7 @@ export * from "./agent-marks";
 export * from "./computer-use";
 export * from "./laya";
 export * from "./latex";
+export * from "./notebooks";
 export * from "./resources";
 /* Colour maths, the shape of a palette, and reading a VS Code theme into one. Down here rather than
    in `@realm/ui` because the SERVER imports all three to translate a theme file on disk, and the ui
@@ -62,6 +63,7 @@ export * from "./theme-seed";
 export * from "./vscode-theme";
 export * from "./delegation";
 export * from "./delegation-report";
+export * from "./fork-tools";
 export * from "./search";
 export * from "./import";
 export * from "./models";

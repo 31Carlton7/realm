@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Account, Checkpoint, MethodName, SavedTurn, Session } from "@realm/contracts";
+import type { Account, MethodName, SavedTurn, Session } from "@realm/contracts";
 import { MobileCalls } from "@realm/remote";
 import { MobileApi, MobileError } from "./api";
 import { channel, fakeRpc, item, session, space } from "./api.test-fakes";
@@ -38,38 +38,31 @@ describe("session.delete", () => {
 });
 
 describe("session.fork", () => {
-  const checkpoint = { id: "cp1", environmentId: "env", sessionId: "a", kind: "manual" } as Checkpoint;
-
-  it("forks the session as it is now: a checkpoint for it this moment, then Fork… from that one", async () => {
+  it("forks the session as it is now, by the desktop's own Fork", async () => {
     const sessions = [session("a", "s1", { environmentId: "env", agentKind: "claude" })];
     const { rpc, asked } = rig(sessions, {
-      "checkpoints.capture": (() => checkpoint) as never,
-      "sessions.fork": (() => { sessions.push(session("f", "s1", { title: "Fork: a title", agentKind: "claude" })); return { session: sessions.at(-1), itemId: "i-f", environment: {} }; }) as never,
+      "sessions.forkNow": (() => { sessions.push(session("f", "s1", { title: "Fork: a title", agentKind: "claude" })); return { session: sessions.at(-1), itemId: "i-f", environment: {} }; }) as never,
     });
     const got = await attempt(rpc, "session.fork", { id: "a" });
-    expect(asked).toEqual([
-      ["checkpoints.capture", { environmentId: "env", sessionId: "a", label: "Fork" }],
-      // Same agent: nothing names it, so the desktop's own default (the ancestor's) holds.
-      ["sessions.fork", { checkpointId: "cp1" }],
-    ]);
+    // Same agent: nothing names it, so the desktop's own default (the ancestor's) holds.
+    expect(asked).toEqual([["sessions.forkNow", { id: "a" }]]);
     expect(got.ok && MobileCalls["session.fork"].result.parse(got.result).session).toMatchObject({ id: "f", agent: "claude" });
   });
 
   it("forks onto another agent where one is named, and the same one as no agent at all", async () => {
     const sessions = [session("a", "s1", { environmentId: "env", agentKind: "claude" }), session("f", "s1")];
     const { rpc, asked } = rig(sessions, {
-      "checkpoints.capture": (() => checkpoint) as never,
-      "sessions.fork": (() => ({ session: sessions[1], itemId: "i-f", environment: {} })) as never,
+      "sessions.forkNow": (() => ({ session: sessions[1], itemId: "i-f", environment: {} })) as never,
     });
     await attempt(rpc, "session.fork", { id: "a", agent: "codex" });
     await attempt(rpc, "session.fork", { id: "a", agent: "claude" });
-    expect(asked.filter(([m]) => m === "sessions.fork").map(([, p]) => p)).toEqual([{ checkpointId: "cp1", agentKind: "codex" }, { checkpointId: "cp1" }]);
+    expect(asked.filter(([m]) => m === "sessions.forkNow").map(([, p]) => p)).toEqual([{ id: "a", agentKind: "codex" }, { id: "a" }]);
     expect(await attempt(rpc, "session.fork", { id: "a", agent: "nobody" })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
   });
 
   it("refuses in the Mac's words where there is nothing to fork", async () => {
-    const words = "/tmp/plain is not a git repository any more; the checkpoint cannot be forked";
-    const { rpc } = rig([session("a", "s1")], { "checkpoints.capture": refusing("NOT_A_REPOSITORY", words) as never });
+    const words = "/tmp/plain is not a git repository, so the session cannot be forked";
+    const { rpc } = rig([session("a", "s1")], { "sessions.forkNow": refusing("NOT_A_REPOSITORY", words) as never });
     expect(await attempt(rpc, "session.fork", { id: "a" })).toEqual({ ok: false, code: "FORBIDDEN", message: words });
   });
 });

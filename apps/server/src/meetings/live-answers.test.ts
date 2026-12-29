@@ -176,6 +176,29 @@ describe("meetings.answer", () => {
     c.close();
   });
 
+  it("answers on the Assistant model when it is set, whatever the Quick chat model names", async () => {
+    const { model, c } = await boot();
+    await c.call("settings.set", { key: "quickChatModel", value: { agentKind: "claude", model: "claude-haiku-5-5" } });
+    await c.call("settings.set", { key: "assistantModel", value: { agentKind: "claude", model: "claude-opus-5-5" } });
+    const { answerId } = (await c.call("meetings.answer", { lines: question, customInfo: "", trigger: "key" })).result;
+    await waitFor(() => settled(c.answers, answerId));
+    expect(model.asked[0]!.model).toBe("claude-opus-5-5");
+    expect(c.answers[0]).toMatchObject({ t: "start", model: "claude-opus-5-5" });
+    await c.call("meetings.prepareAnswers", {});
+    expect(model.prepared).toEqual(["claude-opus-5-5"]);
+    c.close();
+  });
+
+  it("answers on Claude from its own setting even when the Quick chat model names another agent", async () => {
+    const { model, c } = await boot();
+    await c.call("settings.set", { key: "quickChatModel", value: { agentKind: "fake", model: "fake" } });
+    await c.call("settings.set", { key: "assistantModel", value: { agentKind: "claude", model: "claude-sonnet-5-5" } });
+    const { answerId } = (await c.call("meetings.answer", { lines: question, customInfo: "", trigger: "key" })).result;
+    await waitFor(() => settled(c.answers, answerId));
+    expect(model.asked[0]!.model).toBe("claude-sonnet-5-5");
+    c.close();
+  });
+
   it("says so, and asks no model, when the setting names another agent", async () => {
     const { model, c } = await boot();
     await c.call("settings.set", { key: "quickChatModel", value: { agentKind: "fake", model: "fake" } });

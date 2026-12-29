@@ -341,10 +341,10 @@ async function media(c, space) {
     await openAlone(c, title);
     await sleep(800);
     const seen = await evalIn(c, `(() => { const p = document.querySelector('.panel[data-focused] .session-pane') ?? document.querySelector('.session-pane');
-      return { canvas: !!p?.querySelector('.gen-canvas'), cards: p ? p.querySelectorAll('.tool-card').length : 0, lead: p?.querySelector('.tool-card .tool-status[data-on]') ? "turning" : p?.querySelector('.tool-card') ? "glyph" : null }; })()`);
+      return { frame: !!p?.querySelector('.tool-card[data-gen] .tool-status .gen-frame'), cards: p ? p.querySelectorAll('.tool-card').length : 0, canvas: !!p?.querySelector('.gen-canvas') }; })()`);
     note(`${what}`, seen);
-    if (what === "codex-generating") check("Codex's image tool shows the generating canvas while it runs", seen.canvas, seen);
-    check(`${what}: the canvas is the one loader, the row keeping its glyph`, seen.lead === "glyph", seen);
+    if (what === "codex-generating") check("Codex's image tool leads its row with the generating frame while it runs", seen.frame, seen);
+    check(`${what}: no generating card under the row`, !seen.canvas, seen);
     await bothFaces(c, what, () => box(c, "(document.querySelector('.panel[data-focused] .transcript-col') ?? document.querySelector('.transcript-col'))"), 4);
   }
 
@@ -363,7 +363,7 @@ async function media(c, space) {
     await sleep(200);
     await evalIn(c, `(() => { [...document.querySelectorAll('.ip-generate .btn.primary')][0]?.click(); return true; })()`);
     await sleep(700);
-    note("icon picker generating", await evalIn(c, `(() => { const p = document.querySelector('.icon-picker'); return p ? { orb: !!p.querySelector('.spinner'), ring: !!p.querySelector('.gen-spin'), button: p.querySelector('.ip-generate .btn.primary')?.textContent } : null; })()`));
+    note("icon picker generating", await evalIn(c, `(() => { const p = document.querySelector('.icon-picker'); return p ? { orb: !!p.querySelector('.spinner'), frame: !!p.querySelector('.gen-frame'), button: p.querySelector('.ip-generate .btn.primary')?.textContent } : null; })()`));
     await bothFaces(c, "icon-generating", () => box(c, ".icon-picker"), 12);
     await key(c, "Escape", { vk: 27 });
     await sleep(300);
