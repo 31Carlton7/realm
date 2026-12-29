@@ -9,8 +9,12 @@ import type { MacAccessStatus } from "../main/mac-access";
 import type { ComputerAccessStatus } from "../main/computer-access";
 import type { UpdateStatus } from "../main/updater";
 import type { WhatsNew } from "../main/whats-new";
+import { bootColorsCss, parseBootColors, type BootColors } from "../main/boot-colors";
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
 const port = arg("realm-port");
+// The boot mark's ground and ink, before the page draws anything (main/boot-colors.ts).
+const bootColors = parseBootColors(arg("realm-boot"));
+if (bootColors) webFrame.insertCSS(bootColorsCss(bootColors));
 export type PickedFile = { path: string; mime: string; name: string; size: number };
 export type ScrollPhaseMessage = { phase: string; momentum: string; dx: number; dy: number; ts: number };
 export type BrowserViewState = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; device: "phone" | "tablet" | "desktop" | null; favicon: string | null; error: BrowserLoadError | null; ready: boolean; audible: boolean; muted: boolean };
@@ -304,6 +308,8 @@ contextBridge.exposeInMainWorld("realm", {
   },
   /** Realm's theme preference, for the window's native appearance (main/appearance.ts). */
   setAppearance: (pref: string): void => ipcRenderer.send("appearance:set", pref),
+  /** The colours the theme resolved to, for the next window's boot mark (main/boot-colors.ts). */
+  setBootColors: (colors: BootColors): void => ipcRenderer.send("boot-colors:set", colors),
   /** What's new (main/whats-new.ts): this version's notes; whether this window should open them
    *  unasked (true once, after an update); and that they were seen. */
   whatsNew: {

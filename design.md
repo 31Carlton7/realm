@@ -69,16 +69,25 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
 - Marketing tokens and prose styles: `site/app/globals.css`
 - App icon: `resources/icon-src/`
 - The mark is a cube lying on its side with a doorway cut through its right wall
-  (`resources/icon-src/mark.mjs`): a space, and the way into it. It is flat, drawn two ways. Where the
-  brand is the subject — the app icon, the boot mark, onboarding, a pane waiting on its first answer —
-  it is three planes, the top `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4`, with the
-  doorway knocked out so what is behind the mark shows through. Everywhere small — a glyph, the menu
-  bar's template image — it is the silhouette in one ink (`mark-flat.svg`, `currentColor`;
-  `RealmMark.tsx` in the renderer), because three tones blur into one at that size. While Realm or a
-  pane loads, a white glow crosses the blue mark (`LoadingMark.tsx`, and the boot mark's sweep at the
-  same tempo), clipped to it and blooming only where it crosses: a sweep at half strength read as a
-  paler blue rather than light (the owner, 12-05: "it's a blue shimmer… should be a white glow"). Under
-  Reduce motion the mark is simply drawn. Every drawing of the mark is written from that one file.
+  (`resources/icon-src/mark.mjs`): a space, and the way into it. Realm's logo is the flat mark, the
+  silhouette in one ink with a small doorway knocked out (`mark-flat.svg`; `RealmMark.tsx` in the
+  renderer), as the site wears it: in its own blue where the logo stands as itself (onboarding, what's
+  new, a space with no icon of its own) and in `currentColor` as a glyph. The three-plane drawing, the
+  top `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4` around a wider doorway, is the app
+  icon's alone. Every drawing of the mark is written from that one file.
+- The mark is the window starting up, and nothing else that loads. While a window is put together it
+  shows the theme's own page and the mark in a tint of it, the pressed fill laid on the page, with the
+  quiet ink swept across it as a shimmer at the working label's tempo (the owner, 12-29: "instead of
+  blue make it just like white or semi-transparent… use the main theme background"). The ground is
+  there from the first frame, from the colours the last window painted (`main/boot-colors.ts`), or
+  Realm's own theme in the Mac's appearance on a first launch, so no
+  part of the sidebar or panes is seen arriving; the mark itself waits a moment, so a warm launch shows
+  the ground alone. It comes down the frame after the booted window is drawn, growing a little as the
+  ground clears into the app, never on a timer of its own, and a boot that hangs still takes it down.
+  A pane waiting on its first answer (the Documents home, a pull request's tab) shows the grid loader,
+  not the mark (the owner, 12-29: "simply just do the regular grid like loading icon"). The browser
+  pane's error page keeps the mark as its own glyph, in the accent, and its shimmer while Reload is
+  in flight: there the mark is the page's content, not a pane loading.
 - The app icon is the three-plane mark on a near-black body (`#15161a`), one look that holds in a
   light Dock and a dark one. It and its ten Dock alternates (Chalk and Ink, the flat three-plane
   mark in greys alone: white, light and mid grey on black, and black, dark and mid grey on white; and
