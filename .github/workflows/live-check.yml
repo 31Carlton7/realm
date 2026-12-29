@@ -141,6 +141,7 @@ on:
           - subagent-tables-live.mjs
           - team-board-columns-live.mjs
           - team-board-live.mjs
+          - team-dividers-live.mjs
           - team-fyi-live.mjs
           - teammate-cost-live.mjs
           - study-guide-theme-live.mjs
