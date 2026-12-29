@@ -1,0 +1,19 @@
+/* A .tex file's PDF side (panes/documents/latex/LatexPdf.tsx): the engine offer, its download, and a
+   compile's error over the source. Ported from the approved 7-first-use and 7b mockups' `.empty` and
+   `.track`. */
+
+.latex-first-use { height: 100%; display: grid; place-items: center; padding-bottom: calc(var(--sp-8) + var(--sp-2)); }
+.latex-first-use-in { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(var(--sp-2) + var(--sp-0-5)); max-width: 380px; padding: 0 var(--sp-6); }
+.latex-first-use-glyph { display: inline-flex; color: var(--ink-3); margin-bottom: var(--sp-1); }
+.latex-first-use-title { margin: 0; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); text-wrap: balance; }
+.latex-first-use-cap { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: balance; }
+.latex-bytes { font-variant-numeric: tabular-nums; }
+.latex-first-use-acts { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1-5); margin-top: var(--sp-1-5); }
+
+/* A fill, not an edge (design.md): the track is --fill-3 and what has arrived is the accent. */
+.latex-track { width: 260px; max-width: 100%; height: 4px; border-radius: 99px; background: var(--fill-3); overflow: hidden; }
+.latex-track > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+
+/* A compile's error is a status row over the source, which stays editable under it. */
+.latex-failed { height: 100%; display: flex; flex-direction: column; }
+.latex-failed > .documents-source { flex: 1; min-height: 0; height: auto; }
