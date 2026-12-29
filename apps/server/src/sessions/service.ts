@@ -358,6 +358,8 @@ export class SessionService {
   /** The questions open right now, by requestId, from whichever feed raised them — what an answer is
    *  read against to learn which of it is masked. */
   private asked = new Map<string, { sessionId: string; card: AskCard }>();
+  /** A lead's answer to its sub-agent's card, until the card's response is persisted with it. */
+  private answeredByLead = new Map<string, NonNullable<SessionEventPayload<"permission_response">["answeredBy"]>>();
   /** On a computer: the sessions Macs mirror here, and which of those show their sub-agents. */
   readonly macLeads = new MacLeads((id) => this.d.sessions.get(id)?.dispatchedBy?.sessionId ?? null);
   /** Requests `allowInFullAccess` answered, until the adapter's own response to each comes through. */
@@ -505,6 +507,9 @@ export class SessionService {
     /** The `agent_start` agents this session has not collected, as a line for a message from someone
      *  (`AgentRunService.uncollectedNote`). Empty, or absent, when there are none. */
     uncollectedNote?: (sessionId: string) => string;
+    /** A sub-agent's cards, carried to its lead (`delegation/requests.ts`). Told of every card a
+     *  session persists and every answer; it keeps only those of sessions with a lead. */
+    childRequests?: { opened(sessionId: string, card: SessionEventPayload<"permission_request">): void; closed(response: SessionEventPayload<"permission_response">): void };
     deferred?: DeferredDelegation;
     /** The queue on disk. Absent, a restart clears it. */
     queueStore?: QueueStore;
@@ -1792,6 +1797,7 @@ export class SessionService {
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
     const asked = this.asked.get(requestId);
     if (asked && asked.sessionId === id && answers && decision !== "deny") this.secrets.rememberFrom(id, asked.card, answers);
+    if (typeof by === "object") this.answeredByLead.set(requestId, { kind: "lead", sessionId: by.lead, title: this.get(by.lead).title, ...(by.note ? { note: by.note } : {}) });
     // Browser-tool permission requests (Plan 11 W3) are raised by the SERVER, not the adapter — the
     // broker owns their requestIds and routes the answer back to the blocked tool call. Deliberately
     // BEFORE the live-handle check: the prompt blocks an MCP call inside the gateway, which stays
@@ -3628,6 +3634,15 @@ export class SessionService {
     else if (ev.type === "assistant_text") seen.finalText = ev.payload.text;
   }
 
+  /** A card's response, marked as the lead's when its lead answered it (`agent_reply`). */
+  private withAnsweredBy(ev: SessionEvent): SessionEvent {
+    if (ev.type !== "permission_response") return ev;
+    const by = this.answeredByLead.get(ev.payload.requestId);
+    if (!by) return ev;
+    this.answeredByLead.delete(ev.payload.requestId);
+    return { ...ev, payload: { ...ev.payload, answeredBy: by } };
+  }
+
   /** `update` runs in the transaction that records the event. */
   private onEvent(id: string, raw: SessionEvent, update?: () => void): void {
     if (this.closing) return; // shutdown: the row keeps its last real status; markStaleOnBoot resets it
@@ -3637,13 +3652,15 @@ export class SessionService {
     // First, before anything reads it: a masked answer quoted back by the agent never reaches the log,
     // the feed or another window. A no-op for every session that was never asked a secret. Then the
     // view a call drew, if it drew one, rides on its result from here on.
-    const ev = this.withView(id, this.secrets.scrub(id, raw));
+    const ev = this.withAnsweredBy(this.withView(id, this.secrets.scrub(id, raw)));
     const oldMacLead = ev.type === "permission_request" ? this.macLeads.oldMacLead(id) : null;
     // An error line is the one kind every Mac shows, but nothing failed: it goes on the rail as is,
     // never past the delivery, failover and goal checks `onEvent` runs an error through.
     if (oldMacLead) this.publishServerEvent(oldMacLead, sessionEvent("error", { message: `Sub-agent "${before.title}" is waiting for an answer on this computer. Update Realm on your Mac to see and answer it there.` }));
     if (ev.type === "permission_request" && ev.payload.ask) this.asked.set(ev.payload.requestId, { sessionId: id, card: ev.payload.ask });
     else if (ev.type === "permission_response") this.asked.delete(ev.payload.requestId);
+    if (ev.type === "permission_request") this.d.childRequests?.opened(id, ev.payload);
+    else if (ev.type === "permission_response") this.d.childRequests?.closed(ev.payload);
     else if (ev.type === "background_task") this.noteBackground(id, ev.payload.toolUseId, ev.payload.status);
     this.noteScheduling(id, ev);
     const delivery = this.deferredTurns.get(id);

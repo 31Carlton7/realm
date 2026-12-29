@@ -302,7 +302,7 @@ const TOKEN = /\btokens?\b/i;
 const TOKEN_COUNT = /\b(max|min|maximum|minimum|num|number|count|total|limit)\b/i;
 
 const words = (s: string): string => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_\-.]+/g, " ");
-const namesCredential = (s: string): boolean => CREDENTIAL.test(s) || (TOKEN.test(s) && !TOKEN_COUNT.test(s));
+export const namesCredential = (s: string): boolean => CREDENTIAL.test(s) || (TOKEN.test(s) && !TOKEN_COUNT.test(s));
 
 /** Whether a form field plainly asks for a credential. */
 export function asksForCredential(key: string, schema: Record<string, unknown>): boolean {

@@ -178,6 +178,19 @@ describe("loggedShell", () => {
     expect(lines).toEqual(["$ sudo -n true\nexit 3\nout\nno passwordless sudo"]);
   });
 
+  it("keeps an exec Shell's named processes and file reads, logging the process it starts but never what a file holds", async () => {
+    const lines: string[] = [];
+    const spawned: string[] = [];
+    const exec = { ...shellThat({}), spawn: async (name: string, cmd: string) => { spawned.push(`${name}: ${cmd}`); }, running: async () => true, read: async () => `{"token":"${TOKEN}"}` };
+    const logged = loggedShell(exec, (t) => lines.push(t));
+    await logged.spawn!("realm-serve", "exec realm serve");
+    expect(await logged.running!("realm-serve")).toBe(true);
+    expect(await logged.read!("/home/realm/.realm/mac-token.json")).toBe(`{"token":"${TOKEN}"}`);
+    expect(spawned).toEqual(["realm-serve: exec realm serve"]);
+    expect(lines).toEqual(["$ exec realm serve (as realm-serve)"]);
+    expect(loggedShell(shellThat({}), () => {})).not.toHaveProperty("spawn");
+  });
+
   it("keeps the last 4096 characters of output", async () => {
     const lines: string[] = [];
     const stdout = `${Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n")}\nend`;
