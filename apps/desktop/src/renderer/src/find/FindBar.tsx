@@ -5,7 +5,7 @@ import { SearchField } from "../components/SearchField";
 import { useAppStore } from "../state/store";
 import { openFinderWhenReady, registerFinder, type FindScope } from "./finders";
 import { SessionHits, useSessionHits } from "./SessionHits";
-import { clearMatches, findRanges, paintMatches, unfold } from "./text-find";
+import { clearMatches, findRanges, matchTop, paintMatches, revealIn, unfold } from "./text-find";
 
 type Found = { count: number; current: number };
 const NONE: Found = { count: 0, current: -1 };
@@ -54,6 +54,7 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
     unfold(range);
     const box = scroller();
     if (!box) return;
+    revealIn(range, box);
     const r = range.getBoundingClientRect(), b = box.getBoundingClientRect();
     if (r.top < b.top + b.height * 0.2 || r.bottom > b.bottom - b.height * 0.3) {
       box.scrollTop += r.top - (b.top + b.height / 2 - r.height / 2);
@@ -83,7 +84,7 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
       return;
     }
     const top = scroller()?.getBoundingClientRect().top ?? 0;
-    const at = list.findIndex((r) => r.getBoundingClientRect().top >= top);
+    const at = list.findIndex((r) => matchTop(r) >= top);
     show(at === -1 ? list.length - 1 : at, true);
   }, [paneRef, show]);
 

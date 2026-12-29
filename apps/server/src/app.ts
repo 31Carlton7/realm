@@ -2317,6 +2317,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   mcpGateway.registerProvider(createScheduleAgentProvider({
     schedules, mcp, sessions, broker: browserBroker,
     turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    runs,
   }));
   /* Teammates (teammates/service.ts): permanent agents in a space, each with its own chat, kept in the
      table the first Teams' roles were. `realm-team` is listed in every session of a space that has one. */

@@ -69,6 +69,7 @@ const ELSEWHERE = [
   "Settings ▸ Notifications, Usage, Permissions, Computer use, Lab, Keys: the user's. `settings_get` lists the few settings you may change.",
   "A space's Team access: one permission mode for every teammate in the space, set on its Team page. It is the user's alone; no tool reads or sets it.",
   "Schedules page: every schedule in the space, with its history. The `schedule_*` tools change one only in a turn the user started, and ask them first before touching one this session did not make. A teammate's clock is changed on the teammate's page, or with `teammate_update`; `teammate_run_clock` runs it now.",
+  "Tasks lens: answering a run that stopped to ask is the user's alone. `run_cancel` and `run_retry` change a run of this space only in a turn the user started, with their card unless this session is on Full access.",
   "The Team itself in a turn the user did not start: adding, editing, archiving, reordering, choosing the Lead or running a clock is refused when a teammate's message, a schedule or another session started the turn. The user says it in the Lead's chat or their own.",
   "The first teammate in a space with none: the team tools are listed only where a space has teammates, so the user adds it from ••• → Add a teammate….",
   "Other spaces: a Lead sees every team in its profile and can message a teammate there (`space_teams`, and `team_list` or `team_message` with `space`). That space's sessions and schedules, and changing its teammates, are done from inside it; another profile is out of reach.",

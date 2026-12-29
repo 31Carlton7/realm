@@ -405,6 +405,8 @@ describe("SessionPane", () => {
 
   it("the working pill hides while the agent is blocked on the user (waiting_permission is not streaming)", async () => {
     const { store } = await mount("waiting_permission");
+    // Classic's pill: One row, under, the default, draws none at all (prompter-layout.test).
+    act(() => store.setState({ prompterLayout: "classic" }));
     expect(document.querySelector(".composer-status")).toBeNull();
     act(() => store.getState().applySessionStatus("se1", "running"));
     expect(document.querySelector(".composer-status")).toHaveTextContent("Working");
@@ -1204,8 +1206,9 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
   it("left group runs '+' · permission, in that DOM order and nothing else", async () => {
     // The user's row: attach leads, the permission chip sits against it. The branch group moved off
     // it, onto a strip of its own above the card; the cwd, environment and effort chips are gone
-    // outright. An extra child here is a regression.
-    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })] });
+    // outright. An extra child here is a regression. Classic: One row, under moves the permission
+    // chip to the row under the card.
+    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })], settings: { "ui.prompterLayout": "classic" } });
     const store = createAppStore(api); await store.getState().boot();
     store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } },
       gitInfo: { "/tmp": { branch: "main", additions: 0, deletions: 0, dirty: 0, ahead: 0, behind: 0 } } });
@@ -3010,6 +3013,8 @@ describe("under-strip (Plan 12 W1)", () => {
     const api = fakeApi({
       sessions: [session("se1", "s1", { status: "idle", environmentId: "envA", cwd: "/tmp", lastEventSeq: extra.lastEventSeq ?? 0 })],
       environments: { s1: extra.onlyPrimary ? [envA] : [envA, envB] },
+      // Classic's strip, which keeps the workspace selector after the first message.
+      settings: { "ui.prompterLayout": "classic" },
       ...(extra.spaces ? { spaces: extra.spaces } : {}),
       // The space's folder is a repository unless the test says it is a plain one.
       ...(extra.plainFolder ? {} : { gitInfo: { "/tmp": { branch: "main", additions: 0, deletions: 0, dirty: 0, ahead: 0, behind: 0 } } }),

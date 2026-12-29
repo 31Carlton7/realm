@@ -24,6 +24,7 @@ The audit was taken on `integration/v2.3` (Realm 2.2.0) by listing every tool th
 | | docs_progress | **not named** | named |
 | Schedules | schedule_create, schedule_list | covered | covered |
 | | schedule_update, schedule_pause, schedule_resume, schedule_run_now, schedule_delete (added later) | n/a | named |
+| | run_list, run_cancel, run_retry (added later) | n/a | named |
 | Team | team_roles, record_*, review_submit, review_close | covered, but **told to every space**, team or not | only in a team's space (`listsIn`) |
 | | record_types, review_status, policy_read, team_handoff, team_mention | **not named** | named |
 | Vault | vault_list, vault_http | **no block** | block (team spaces) |
@@ -77,6 +78,7 @@ These are deliberate, and `realm_capabilities` names where the user does each on
 - Settings beyond the five in `AGENT_SETTINGS`.
 - Editing, pausing or deleting a schedule outside a turn the user started, or someone else's without their card.
 - Changing a teammate's clock from the schedule tools; the teammate's page or `teammate_update` does it, and `teammate_run_clock` runs it now.
+- Answering a run that stopped to ask the user (`runs.approve`), and cancelling or retrying a run outside a turn the user started or in another space.
 - Changing the Team (add, edit, archive, reorder, choose the Lead, run a clock) in a turn the user did not start, or from a teammate other than the Lead.
 - Adding the first teammate to a space with none: the team tools are listed only where a space has teammates.
 - Linking or unlinking a project outside a turn the user started, or in another profile's space; renaming a project or setting its default branch.

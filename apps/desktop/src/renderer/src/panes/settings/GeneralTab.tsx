@@ -84,8 +84,9 @@ function OpenLinksInRow() {
   );
 }
 
-/** Classic is today's prompter. One row keeps the card to the "+", the words, the mic and send, with a
- *  second row for the model, access, computer and context, in the card or under it. */
+/** Classic is the card with its control row and the strip under it. One row keeps the card to the "+",
+ *  the words, the mic and send, with a second row for the model, access, computer and context, in the
+ *  card or under it (the default). */
 const PROMPTER_LAYOUT_CHOICES: { pref: PrompterLayout; label: string }[] = [
   { pref: "classic", label: "Classic" },
   { pref: "one-row", label: "One row" },

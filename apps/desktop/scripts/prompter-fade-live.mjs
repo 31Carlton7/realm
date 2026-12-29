@@ -31,6 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9336), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8902);
@@ -158,12 +159,7 @@ async function main() {
   await c.send("Runtime.enable");
   await c.send("Page.enable");
 
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    __live.setInput(input, "Live");
-    input.closest("form").requestSubmit();
-    return true; })()`);
+  await setupLiveSpace({ eval: (e) => evalIn(c, e) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
 
   // The narrow, short viewport from the bug report: it trips the hero clamp, which pins the card
@@ -254,7 +250,7 @@ async function main() {
     fixed > broken, { fixed: +fixed.toFixed(2), broken: +broken.toFixed(2) });
 
   for (const [tag, data] of [["fixed", fixedShot], ["broken", brokenShot]]) {
-    const out = path.join(os.tmpdir(), `realm-prompter-fade-${tag}.png`);
+    const out = path.join(process.env.LIVE_OUT ?? os.tmpdir(), `realm-prompter-fade-${tag}.png`);
     fs.writeFileSync(out, Buffer.from(data, "base64"));
     console.log(`SCREENSHOT ${tag} ${out}`);
   }

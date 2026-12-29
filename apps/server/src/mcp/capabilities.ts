@@ -105,7 +105,9 @@ const BLOCKS: Record<string, string> = {
     "the moment you set. It runs in this session's permission mode as it is when you schedule it, never higher. " +
     "`schedule_update`, `schedule_pause`, `schedule_resume`, `schedule_run_now` and `schedule_delete` change one by " +
     "the id `schedule_list` shows, in a turn the user started: one this session made is its own, anyone else's " +
-    "asks the user first.",
+    "asks the user first. " +
+    "`run_list` says what each task did (state, attempts, why it failed); `run_cancel` stops a live run and " +
+    "`run_retry` queues one that ended, in a turn the user started and with their card unless you are on Full access.",
 
   "realm-team":
     "- **This space's teammates.** `team_list` says who is here — each teammate's handle, what it does, whether it " +

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { TurnDeliverables } from "@realm/contracts";
 import { DeliverableCard, SpaceLabel } from "./DeliverableCard";
@@ -15,6 +15,7 @@ import { fileCardFence, useFileCardPortals } from "../../panes/session/rich/file
 import { Icon } from "@realm/ui";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, iconAsset } from "../../state/store.test-fakes";
+import { CHAT_PICTURES_KEY, chatPictures } from "@realm/contracts";
 
 const onDisk = new Set<string>();
 const stat = vi.fn(async (path: string) => (onDisk.has(path) ? { path, size: 7, mtimeMs: 0 } : null));
@@ -294,10 +295,10 @@ describe("realm-file fence", () => {
   });
   it("names no space on its cards, and the folder of a file outside the checkout", async () => {
     // THE MUTANT: the session's own space on every card of the reply, which says nothing about the file.
-    const html = fileCardFence("realm-file", "```realm-file\nplan.md\n/Users/ada/Downloads/hero-dusk.png\n```\n", "plan.md\n/Users/ada/Downloads/hero-dusk.png\n")!;
+    const html = fileCardFence("realm-file", "```realm-file\nplan.md\n/Users/ada/Downloads/hero-dusk.pdf\n```\n", "plan.md\n/Users/ada/Downloads/hero-dusk.pdf\n")!;
     const files = { cwd: "/w", root: "/w", known: new Set<string>(), onOpen: () => {} };
     const inner = { __html: html };
-    onDisk.add("/w/plan.md").add("/Users/ada/Downloads/hero-dusk.png");
+    onDisk.add("/w/plan.md").add("/Users/ada/Downloads/hero-dusk.pdf");
     function Reply() {
       const body = useRef<HTMLDivElement>(null);
       const portals = useFileCardPortals(body, html, files);
@@ -309,5 +310,88 @@ describe("realm-file fence", () => {
     await waitFor(() => expect(inside!.querySelector(".meta")?.textContent).toBe("Markdown · 7 B"));
     expect(inside!.querySelector(".where, .spc")).toBeNull();
     expect(outside!.querySelector(".meta .where")?.textContent).toBe("~/Downloads");
+  });
+});
+
+describe("a reply's pictures", () => {
+  const lines = ["wide.png", "tall.jpg", "square.webp", "kit.pdf"];
+  const files = (onOpen = vi.fn()) => ({ cwd: "/w", root: "/w", known: new Set<string>(), onOpen });
+  const thumb = vi.fn(async (path: string, size?: string) => `data:image/png;base64,${size}:${path}`);
+  beforeEach(() => {
+    resetThumbnailCache();
+    for (const l of lines) onDisk.add(`/w/${l}`);
+    (window as unknown as { realm: unknown }).realm = { files: { stat, reveal: vi.fn(async () => true) }, attachmentThumbnail: thumb };
+  });
+  const text = `${lines.join("\n")}\n`;
+  const html = fileCardFence("realm-file", `\`\`\`realm-file\n${text}\`\`\`\n`, text)!;
+  const inner = { __html: html };
+  function Reply({ ctx = files(), store = createAppStore(fakeApi()) }: { ctx?: ReturnType<typeof files>; store?: ReturnType<typeof createAppStore> }) {
+    const body = useRef<HTMLDivElement>(null);
+    const [held] = useState(() => ({ ctx, store }));
+    const portals = useFileCardPortals(body, html, held.ctx);
+    return <StoreContext.Provider value={held.store}><div ref={body} dangerouslySetInnerHTML={inner} />{portals}</StoreContext.Provider>;
+  }
+
+  it("are one strip of thumbnails with no name or size, and every other kind keeps its card", async () => {
+    // THE MUTANT: pictures sent back through the card.
+    const { container } = render(<Reply />);
+    await waitFor(() => expect(container.querySelectorAll(".fc-strip img")).toHaveLength(3));
+    const strip = container.querySelector<HTMLElement>(".fc-strip")!;
+    expect(strip.textContent).toBe("");
+    expect([...strip.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["wide.png", "tall.jpg", "square.webp"]);
+    expect([...container.querySelectorAll(".fcs > .fc")].map((c) => c.querySelector(".nm")?.textContent)).toEqual(["kit.pdf"]);
+    expect(strip.querySelector(".fc, .meta, .nm")).toBeNull();
+  });
+  it("draws each from a thumbnail, never the file itself", async () => {
+    const { container } = render(<Reply />);
+    await waitFor(() => expect(container.querySelector<HTMLImageElement>(".fc-strip img")?.src).toContain("card-top:/w/wide.png"));
+    expect(thumb).toHaveBeenCalledWith("/w/wide.png", "card-top");
+  });
+  it("leaves a picture that is not there yet, or has gone, on today's row", async () => {
+    onDisk.delete("/w/tall.jpg");
+    const { container } = render(<Reply />);
+    await waitFor(() => expect(container.querySelectorAll(".fcs > .fc")).toHaveLength(2));
+    expect(container.querySelector(".fcs .fc.missing .nm")?.textContent).toBe("tall.jpg");
+    expect([...container.querySelectorAll(".fc-strip button")].map((b) => b.getAttribute("aria-label"))).toEqual(["wide.png", "square.webp"]);
+  });
+  it("brings back today's cards under the Cards setting", async () => {
+    // THE MUTANT: the setting not consulted.
+    const store = createAppStore(fakeApi());
+    await act(async () => { await store.getState().setChatPictures("cards"); });
+    const { container } = render(<Reply store={store} />);
+    await waitFor(() => expect(container.querySelectorAll(".fcs > .fc")).toHaveLength(4));
+    expect(container.querySelector(".fc-strip")).toBeNull();
+    await act(async () => { await store.getState().setChatPictures("thumbnails"); });
+    await waitFor(() => expect(container.querySelectorAll(".fc-strip button")).toHaveLength(3));
+  });
+  it("opens a picture where its card would, from a real button that Enter and Space press too", async () => {
+    const onOpen = vi.fn();
+    render(<Reply ctx={files(onOpen)} />);
+    const pic = await screen.findByRole("button", { name: "tall.jpg" });
+    fireEvent.click(pic);
+    expect(onOpen).toHaveBeenCalledWith("/w/tall.jpg", null);
+    expect(pic.tagName).toBe("BUTTON");
+  });
+  it("keeps the file's menu, Reveal in it, on a right-click and on the menu key", async () => {
+    render(<Reply />);
+    const pic = await screen.findByRole("button", { name: "wide.png" });
+    fireEvent.contextMenu(pic, { clientX: 10, clientY: 10 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in Finder" }));
+    expect((window as unknown as { realm: { files: { reveal: ReturnType<typeof vi.fn> } } }).realm.files.reveal).toHaveBeenCalledWith("/w/wide.png");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.keyDown(pic, { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menuitem", { name: "Copy path" })).toBeTruthy();
+  });
+  it("is stored under its key, thumbnails until a home says otherwise", async () => {
+    expect(chatPictures("bogus")).toBe("thumbnails");
+    const fresh = createAppStore(fakeApi({}));
+    await fresh.getState().boot();
+    expect(fresh.getState().chatPictures).toBe("thumbnails");
+    const api = fakeApi({ settings: { [CHAT_PICTURES_KEY]: "cards" } });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    expect(store.getState().chatPictures).toBe("cards");
+    await store.getState().setChatPictures("thumbnails");
+    expect(api.calls).toContain(`setSetting:${CHAT_PICTURES_KEY}=thumbnails`);
   });
 });

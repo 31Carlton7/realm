@@ -224,6 +224,11 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-memory__memory_save": internal,
   "realm-memory__memory_remove": internal,
   "realm-memory__memory_write_file": internal,
+
+  // `run_list` reads this space's runs: each one's state, attempts and why it failed.
+  "realm-schedule__run_list": read,
+  "realm-schedule__run_cancel": internal,
+  "realm-schedule__run_retry": internal,
 };
 
 /* ─────────────────────────────── names and verbs ─────────────────────────────── */

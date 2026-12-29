@@ -23,8 +23,10 @@ const goal = (status: GoalStatus): Goal => ({
   tokenBudget: null, tokensUsed: 0, turns: 0, note: null, startedAt: 0, updatedAt: 0,
 });
 
-/** The words on the row beside the permission chip, in order. */
-const labels = () => [...document.querySelectorAll(".composer-opts .composer-mode-label")].map((el) => el.textContent);
+/** The words on the row beside the permission chip, in order: the card's row in Classic, the row under
+ *  the card in One row, under (the default). */
+const labels = () => [...screen.getByRole("button", { name: "Permission mode" }).parentElement!.querySelectorAll(":scope > .composer-mode-label")]
+  .map((el) => el.textContent);
 
 afterEach(cleanup);
 
