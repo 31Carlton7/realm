@@ -1098,7 +1098,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
    it (the owner, 12-04: "we probably don't even need that lighter background card"). */
 :is(.subagent-view, .transcript-col) .tool-body > .tool-section + .tool-section,
 :is(.subagent-view, .transcript-col) .tool-body > * + .tool-panel,
-:is(.subagent-view, .transcript-col) .tool-body .tool-raw > .tool-section { box-shadow: var(--tx-top-rule); }
+:is(.subagent-view, .transcript-col) .tool-body .tool-raw .tool-section { box-shadow: var(--tx-top-rule); }
 :is(.subagent-view, .transcript-col) .tool-body .tool-label { height: 36px; margin: 0; padding: 0 6px 0 14px; }
 :is(.subagent-view, .transcript-col) .tool-body .tool-label .tool-copy { width: var(--h-sm); height: var(--h-sm); border-radius: var(--sq-sm); color: var(--ink-3); }
 :is(.subagent-view, .transcript-col) .tool-body .tool-well { padding: 0 14px 12px; border-radius: 0; background: none; color: var(--ink); }
@@ -1426,6 +1426,10 @@ button.edit-file:hover { background: var(--fill-2); }
 .tool-card[data-open] > .tool-body-wrap, .sched-runs-wrap[data-open], .subagent-view-result-wrap[data-open] { grid-template-rows: 1fr; }
 .tool-body-clip, .sched-runs-clip, .subagent-view-result-clip { overflow: hidden; min-height: 0; }
 .tool-card[data-open] > .tool-body-wrap .tool-body { opacity: 1; }
+/* A card find opens to show a match opens at once, so the match is measured where it will rest. */
+.transcript-wrap[data-finding] :is(.tool-body-wrap, .tool-body) { transition: none; }
+/* A fold's body (find/fold.tsx) is a box of its own only while find holds it hidden. */
+.fold:not([hidden]) { display: contents; }
 
 /* Grouped runs: one head line over the run's rows. */
 .tool-group { border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-meta); }

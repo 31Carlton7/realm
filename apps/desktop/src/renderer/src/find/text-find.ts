@@ -8,6 +8,9 @@
  * paints over the text without rewriting a node React owns.
  */
 
+import { flushSync } from "react-dom";
+import { foldOpener } from "./fold";
+
 const SKIP = "button, svg, [aria-hidden='true'], [data-find-skip]";
 
 export function findRanges(root: Element, query: string): Range[] {
@@ -50,11 +53,17 @@ export function findRanges(root: Element, query: string): Range[] {
   return ranges;
 }
 
-/** Open every fold a match sits inside, so the step lands on words that are on screen. */
+/** Open every fold a match sits inside, so the step lands on words that are on screen. A transcript
+ *  fold opens at once rather than on React's next pass, so the match can be scrolled to where it now
+ *  lies. */
 export function unfold(range: Range): void {
+  const shut: (() => void)[] = [];
   for (let el = range.startContainer.parentElement; el; el = el.parentElement) {
     if (el instanceof HTMLDetailsElement && !el.open) el.open = true;
+    const open = foldOpener(el);
+    if (open) shut.push(open);
   }
+  if (shut.length > 0) flushSync(() => { for (const open of shut) open(); });
 }
 
 const ALL = "realm-find";

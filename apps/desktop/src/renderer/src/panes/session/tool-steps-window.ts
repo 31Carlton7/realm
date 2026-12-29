@@ -1,5 +1,3 @@
-import { useEffect, useState, type RefObject } from "react";
-
 /**
  * A run of this many calls or more draws only the rows near the view (ToolSteps). A long agent run is
  * hundreds of calls in one run, and drawn whole its ledger was most of the pane's DOM: 1,500 streamed
@@ -26,23 +24,4 @@ export function scrollParent(el: HTMLElement): HTMLElement | null {
 /** Where `list` starts in its scroller's scrolled content, which is what the window is measured from. */
 export function offsetIn(list: HTMLElement, scroller: HTMLElement): number {
   return list.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop + scroller.scrollTop;
-}
-
-/**
- * Whether ⌘F is finding in this transcript. Find reads the words that are drawn (FindBar), so while it
- * looks a long run draws every row again; the bar marks the transcript with `data-finding` for as long
- * as it has words to find, and a run that is not long does not watch for it.
- */
-export function useFinding(listRef: RefObject<HTMLElement | null>, watch: boolean): boolean {
-  const [finding, setFinding] = useState(false);
-  useEffect(() => {
-    const wrap = watch ? listRef.current?.closest(".transcript-wrap") : null;
-    if (!wrap) { setFinding(false); return; }
-    const read = () => setFinding(wrap.hasAttribute("data-finding"));
-    read();
-    const observer = new MutationObserver(read);
-    observer.observe(wrap, { attributes: true, attributeFilter: ["data-finding"] });
-    return () => observer.disconnect();
-  }, [listRef, watch]);
-  return finding;
 }
