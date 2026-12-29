@@ -15,11 +15,15 @@ const LATEX_OWNER = "_latex";
  * text, and the PDF viewer its page; the hidden side is laid out out of sight (latex.css).
  *
  * The PDF side is the offer to get the engine until it is on this machine, and nothing downloads until
- * the person presses the button. Once it is there, the file is saved and compiled whenever the view
- * has a PDF side and the file on disk has changed since the last compile, never per keystroke. A
- * compile that fails puts its first error over the source, which stays editable under it.
+ * the person presses the button. Once it is there, the file is compiled whenever the view has a PDF
+ * side and the file on disk has changed since the last compile: the pane's save after a pause in
+ * typing or on ⌘S, or a write by an agent or another app. The disk hash is the one trigger, so a save
+ * and the file-changed event it causes are one compile, never one per keystroke.
+ *
+ * The last good PDF stays in the same viewer while the next one is made and after a compile fails,
+ * so the reader keeps their page, scroll and zoom; a failure puts its first error in a row above.
  */
-export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, source, view }: {
+export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, onState, source, view }: {
   spaceId: string;
   documentsId: string;
   /** The folder the main file sits in, absolute on the server. */
@@ -32,16 +36,22 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   /** Writes what was typed, so the compile reads what the person sees. */
   save: () => Promise<boolean>;
   onPlainText: () => void;
+  /** Where the PDF stands, for the head beside Saved; null while no PDF side is showing. */
+  onState: (state: LatexPdfState | null) => void;
   source: ReactNode;
   view: LatexView;
 }) {
   const status = useLatexEngine();
   const ready = status?.state === "ready";
-  const [shown, setShown] = useState<Shown>({ state: "making" });
+  const [shown, setShown] = useState<Shown>({ state: "making", pdf: null });
   const [attempt, setAttempt] = useState(0);
   const failed = ready && shown.state === "failed";
-  // Until the engine has answered there is nothing to put beside the source.
-  const sides = failed || !status ? "source" : view;
+  // Another file's PDF is never this one's last good PDF.
+  const doc = `${project}/${main}`;
+  const lastGood = shown.pdf?.doc === doc ? shown.pdf : null;
+  // Until the engine has answered, or while no compile has ever worked, there is nothing to put
+  // beside the source.
+  const sides = (failed && !lastGood) || !status ? "source" : view;
   const pdfShown = sides !== "source";
   // Still wanted under a failed compile's error, so the file mended on disk makes the PDF again.
   const pdfWanted = view !== "source";
@@ -60,16 +70,19 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
     // brings a new version, which comes back here as a new compile.
     if (made.current === key) { void saveRef.current().catch(() => false); return; }
     let live = true;
+    setShown((prev) => prev.state === "making" ? prev : { state: "making", pdf: prev.pdf });
     void (async () => {
       await saveRef.current().catch(() => false);
       const result = await compileLatex({ spaceId, project, main }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
+      // A newer version of the file is on its way: this result is older than the newest edit.
       if (!live) return;
       if (!(result instanceof Error) && result.state === "superseded") return;
       made.current = key;
-      if (result instanceof Error) { setShown({ state: "failed", message: result.message }); return; }
+      if (result instanceof Error) { setShown((prev) => ({ state: "failed", message: result.message, pdf: prev.pdf })); return; }
       const path = result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
-      if (path) setShown((prev) => ({ state: "pdf", path, seq: prev.state === "pdf" ? prev.seq + 1 : 0 }));
-      else setShown({ state: "failed", message: firstMessage(result) });
+      // The same path each time with a new `seq`: the open viewer reads the file again in place.
+      if (path) setShown((prev) => ({ state: "ok", pdf: { doc: `${project}/${main}`, path, seq: (prev.pdf?.seq ?? -1) + 1 } }));
+      else setShown((prev) => ({ state: "failed", message: firstMessage(result), pdf: prev.pdf }));
     })();
     return () => { live = false; };
   }, [ready, pdfWanted, spaceId, project, main, version, attempt]);
@@ -82,11 +95,21 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
     sourceWas.current = sourceShown;
   }, [sourceShown]);
 
+  // The file on disk changed and its compile has not answered yet (the effect above starts it).
+  const behind = made.current !== JSON.stringify([spaceId, project, main, version, attempt]);
+  const state: LatexPdfState | null = !ready || !pdfShown || !lastGood ? null
+    : behind || shown.state === "making" ? "updating"
+    : shown.state;
+  const onStateRef = useRef(onState);
+  onStateRef.current = onState;
+  useEffect(() => { onStateRef.current(state); }, [state]);
+  useEffect(() => () => onStateRef.current(null), []);
+
   const pdf = !status ? null
     : !ready ? <FirstUse status={status} onPlainText={onPlainText} />
-    : shown.state === "pdf" ? (
+    : lastGood ? (
       <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
-        <PdfView documentsId={LATEX_OWNER} path={shown.path} version={String(shown.seq)}
+        <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
           scrollKey={`doc:${documentsId}:latex:${project}/${main}`} head={pdfShown ? headSlot : null} filePath={null} />
       </Suspense>
     ) : shown.state === "making" ? (
@@ -101,7 +124,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
         <div className="documents-bar warn" role="alert">
           <Icon name="alert" size={12} />
           <span>{shown.message}</span>
-          <button type="button" className="btn-quiet" onClick={() => { setShown({ state: "making" }); setAttempt((n) => n + 1); }}>Try again</button>
+          <button type="button" className="btn-quiet" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
         </div>
       ) : null}
       <div className="latex-split">
@@ -112,10 +135,15 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   );
 }
 
+/** `updating`: a compile is running and the last good PDF is on screen. `ok`: the PDF is made from
+ *  the file on disk. `failed`: the last compile stopped on an error, and the last good PDF shows. */
+export type LatexPdfState = "updating" | "ok" | "failed";
+
+/** The compile in hand, and the last good PDF, which every state keeps. `seq` counts the good PDFs. */
+type Made = { doc: string; path: string; seq: number };
 type Shown =
-  | { state: "making" }
-  | { state: "pdf"; path: string; seq: number }
-  | { state: "failed"; message: string };
+  | { state: "making" | "ok"; pdf: Made | null }
+  | { state: "failed"; message: string; pdf: Made | null };
 
 /** The first plain line of what went wrong, with its place in the source when TeX gave one. */
 function firstMessage(result: LatexCompileResult): string {

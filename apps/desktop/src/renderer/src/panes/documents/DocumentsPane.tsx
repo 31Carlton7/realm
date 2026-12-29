@@ -37,7 +37,7 @@ import { FileManagerMark, fileManagerRowIcon } from "../../components/FileManage
 import { isEditableTarget } from "../../keys/commands";
 import { EMPTY_HISTORY, arrive, renameStops, stepTarget, type History, type Stop } from "./pane-history";
 import { FolderCrumb } from "./FolderCrumb";
-import { LatexPdf } from "./latex/LatexPdf";
+import { LatexPdf, type LatexPdfState } from "./latex/LatexPdf";
 import { useLatexEngineState } from "./latex/engine";
 import { setPlainLatex, usePlainLatex } from "./latex/plain-text";
 import { useLatexView, type LatexView } from "./latex/view";
@@ -45,6 +45,8 @@ import { useLatexView, type LatexView } from "./latex/view";
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
 const AUTOSAVE_MS = 700;
+/** A .tex file is saved sooner, since that save is what makes its PDF (LatexPdf). */
+const LATEX_PAUSE_MS = 600;
 
 /** How many guides stay alive behind the other tabs. Each is a page with scripts and timers of its
  *  own, so the few a reader moves between — a guide and the lecture beside it — and not every guide
@@ -353,7 +355,7 @@ export function DocumentsPane({ item }: PaneProps) {
   const dirtyKey = buf && canSave(buf) ? `${buf.path}:${buf.text.length}:${buf.text}` : null;
   useEffect(() => {
     if (!active || dirtyKey === null) return;
-    const t = setTimeout(() => { void save(active); }, AUTOSAVE_MS);
+    const t = setTimeout(() => { void save(active); }, documentKindFor(active) === "latex" ? LATEX_PAUSE_MS : AUTOSAVE_MS);
     return () => clearTimeout(t);
   }, [active, dirtyKey, save]);
 
@@ -369,7 +371,8 @@ export function DocumentsPane({ item }: PaneProps) {
   const latexHere = buf && kind === "latex" && !readsOnly(buf.path) && root !== null && latexState !== null && latexState !== "unsupported";
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const latexView = useLatexView(body);
-  const latex = latexHere ? { pdf: !plainLatex, makePdf: plainLatex ? () => setPlainLatex(false) : null, ...latexView } : null;
+  const [latexPdfState, setLatexPdfState] = useState<LatexPdfState | null>(null);
+  const latex = latexHere ? { pdf: !plainLatex, makePdf: plainLatex ? () => setPlainLatex(false) : null, pdfState: latexPdfState, ...latexView } : null;
   /* Drawn as source and PDF from the first frame, before the engine has said whether it is there, so
      the editor is not mounted again when it answers. */
   const latexSides = buf && kind === "latex" && !readsOnly(buf.path) && latexState !== "unsupported" && !plainLatex;
@@ -653,7 +656,7 @@ export function DocumentsPane({ item }: PaneProps) {
                   <LatexPdf spaceId={item.spaceId} documentsId={documentsId}
                     project={`${root.replace(/\/$/, "")}/${buf.path}`.replace(/\/[^/]*$/, "")} main={baseName(buf.path)}
                     version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path)}
-                    onPlainText={() => setPlainLatex(true)}
+                    onPlainText={() => setPlainLatex(true)} onState={setLatexPdfState}
                     source={editor("source")} view={latexView.view} />
                 </div>
               </div>
@@ -816,7 +819,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   onFolder: (folder: string) => void;
   /** A .tex file's PDF side: shown with the Source, Both and PDF switch, or turned down for plain
    *  text with the way back in More. Null where there is no PDF to make. */
-  latex: { pdf: boolean; makePdf: (() => void) | null; view: LatexView; views: readonly LatexView[]; choose: (v: LatexView) => void } | null;
+  latex: { pdf: boolean; makePdf: (() => void) | null; pdfState: LatexPdfState | null; view: LatexView; views: readonly LatexView[]; choose: (v: LatexView) => void } | null;
 }) {
   const structured = structuredViewFor(kind);
   /* Realm never writes a PDF, and outside the space nothing is saved, so "Saved" beside either would
@@ -824,7 +827,10 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   const readOnly = readsOnly(buffer.path);
   const outside = isOutsideTab(buffer.path);
   const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
-  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
+  const pdfState = latex?.pdf ? latex.pdfState : null;
+  // A failed compile says only that, since the PDF beside the source is older than the file.
+  const saved = pdfState === "failed" ? LATEX_PDF_LABELS.failed : pdfState ? `Saved · ${LATEX_PDF_LABELS[pdfState]}` : "Saved";
+  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : saved, "read-only": "Read-only" }[state];
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
@@ -848,7 +854,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {/* Shown, never edited: the rename field takes the name, and the extension stays the file's. */}
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
-      <span className="documents-state t-xs muted" data-state={state} role="status">
+      <span className="documents-state t-xs muted" data-state={state} role="status"
+        title={state === "clean" && pdfState === "failed" ? "The PDF shown is the last one that worked." : undefined}>
         {state === "read-only" && <Icon name="padlock" size={12} />}{stateLabel}
       </span>
       {/* Where an outside file lives: the unbounded part of the row, so it yields first. The way to
@@ -959,6 +966,7 @@ function structuredViewFor(kind: DocumentKind): StructuredView | null {
     : kind === "pdf" ? "pdf" : kind === "preview" ? "render" : kind === "notebook" ? "notebook" : null;
 }
 const LATEX_VIEW_LABELS: Record<LatexView, string> = { source: "Source", both: "Both", pdf: "PDF" };
+const LATEX_PDF_LABELS: Record<LatexPdfState, string> = { updating: "Updating the PDF…", ok: "PDF up to date", failed: "Showing the last good PDF" };
 const structuredLabel = (v: StructuredView): string =>
   v === "grid" ? "Grid" : v === "preview" ? "Preview" : v === "pdf" ? "PDF" : v === "render" ? "Preview" : v === "notebook" ? "Notebook" : "Rich";
 
