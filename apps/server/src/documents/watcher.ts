@@ -143,13 +143,13 @@ export class DocumentWatcher {
   private async rescan(): Promise<void> {
     this.rescanTimer = undefined;
     const open = [...this.dirs.values()].flatMap((e) => [...e.files]);
-    const now = await Promise.all(open.map(statOf));
-    open.forEach((abs, i) => {
+    const now = await Promise.all(open.map(async (abs) => [abs, await statOf(abs)] as const));
+    for (const [abs, seen] of now) {
       // `stats` loses a file on unwatch and everything on close, so this skips files closed meanwhile.
-      if (!this.stats.has(abs) || this.stats.get(abs) === now[i]) return;
-      this.stats.set(abs, now[i]);
+      if (!this.stats.has(abs) || this.stats.get(abs) === seen) continue;
+      this.stats.set(abs, seen);
       this.settleSoon(abs);
-    });
+    }
   }
 
   private onDirEvent(dir: string, name: string): void {
