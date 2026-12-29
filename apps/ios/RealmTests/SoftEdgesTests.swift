@@ -69,8 +69,9 @@ private struct SessionStage: View {
             ScrollView {
                 Color.white.frame(height: 3_000)
             }
-            // Scrolled, so the content runs under the bar: at rest it starts below it.
-            .defaultScrollAnchor(.bottom)
+            // Scrolled to the middle, so the content runs under the bar and on under the chip row. At
+            // its foot it would end at the bar's top, and the ground through the chip row reads as a fade.
+            .defaultScrollAnchor(.center)
             .softEdges(.top, ground: .black)
             .scrollEdgeEffectHidden(true, for: .all)
             .safeAreaBar(edge: .bottom) {
