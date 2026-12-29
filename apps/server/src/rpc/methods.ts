@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type SessionHeld, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DAEMON_PROTOCOL, HOST_FEATURES, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type SessionHeld, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
@@ -239,7 +239,7 @@ export function registerMethods(d: Deps): void {
   }, drivenBy, ctx.principal);
 
   reg("hosts.list", () => ({ hosts: d.hosts?.list() ?? [] }));
-  reg("system.info", () => ({ realmHome: d.home, version: d.version, machineName: d.machineName, userName: d.userName, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, detachedSince: d.browserBridge.detachedSince, remoteUrl: d.access?.()?.url ?? null, owner: d.owner }));
+  reg("system.info", () => ({ realmHome: d.home, version: d.version, machineName: d.machineName, userName: d.userName, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, detachedSince: d.browserBridge.detachedSince, remoteUrl: d.access?.()?.url ?? null, owner: d.owner, features: [...HOST_FEATURES] }));
 
   /* The daemon, as seen by the app attached to it. `daemon.stop` signals THIS process rather than
      reaching for a close handle, because that is the same path an external `pnpm daemon:stop`, the
