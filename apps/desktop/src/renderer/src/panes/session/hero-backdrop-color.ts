@@ -69,11 +69,11 @@ export const contrast = (a: Rgb, b: Rgb) => {
  *  colour with alpha, and the ratio it must hold. */
 export type GuardSample = { pixels: Uint8ClampedArray; color: [number, number, number, number]; need: number; halo?: number };
 
-/** What the near-white name ink's halo (`--picture-name-halo`, the on-media shadow laid three times)
- *  takes off the ground's luminance right beside its letters: nine in ten of the pixels one device
- *  pixel out from the ink lose at least this much (0.72 to 0.74 measured on 13px medium text in
- *  Chromium at 2x, over greys from dark to light). The live check reads the same pixels. */
-export const NAME_HALO_SHADE = 0.7;
+/** What the near-white name ink's halo (`--picture-name-halo`, the on-media shadow once) takes off
+ *  the ground's luminance right beside its letters: nine in ten of the pixels one device pixel out
+ *  from the ink lose at least this much (0.35 to 0.37 measured on 13px medium text in Chromium at
+ *  2x, over greys from dark to light). The live check reads the same pixels. */
+export const NAME_HALO_SHADE = 0.34;
 
 /**
  * The highest opacity, up to 1, at which every sample still meets its ratio against the worst
@@ -195,8 +195,14 @@ export function pictureAlpha(x: number, y: number, hushes: Hush[] = []) {
 export type Veil = { rect: Rect; dim: number; reach: number };
 
 /** How dark a veil may be: it starts at `min` and goes only as far as an ink needs, up to `max`,
- *  past which it stops reading as the picture and starts reading as a patch. */
-export const VEIL_DIM = { min: 0.04, max: 0.16 };
+ *  past which it stops reading as the picture and starts reading as a patch. A name in its halo may
+ *  go to `haloed`, since the halo is kept light (the owner, 12-29: "the shadow behind the text is
+ *  too strong"), and where that still misses it stays there in near-white rather than falling back
+ *  to the picture lowered toward the ground, the white patch. */
+export const VEIL_DIM = { min: 0.04, max: 0.16, haloed: 0.24 };
+
+/** How dark a veil under `members` in the other pole may go. */
+const capOf = (members: TextRun[]) => (members.every((m) => m.halo) ? VEIL_DIM.haloed : VEIL_DIM.max);
 
 /** How much of a veil covers (x, y), in the pane's CSS px. */
 export const veilAlpha = (x: number, y: number, v: Veil) => 1 - smoothstep(0, v.reach, outside(x, y, v.rect, Math.min(v.rect.h / 2, 24)));
@@ -269,7 +275,8 @@ export type Under = (rect: Rect, hushes: Hush[], veils: Veil[]) => Uint8ClampedA
  * In a light face a group that takes a veil is never lowered toward the ground while a veil can
  * carry it: under it the picture is blurred and darkened by the least `dim` at which one of its inks
  * holds, in order: its own ink, then its `full` ink, both on the least dim, then its other pole (in
- * its halo, if it wears one) from the least dim up to `VEIL_DIM.max`. Only where none holds is the
+ * its halo, if it wears one) from the least dim up to `VEIL_DIM.max`, or `VEIL_DIM.haloed` in a halo.
+ * A name in its halo stays in it at that cap where none holds; only a group without one has the
  * picture lowered under the veil, as far as its own ink needs.
  */
 export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hush[]; veils: Veil[]; opacity: number; flipped: string[]; full: string[];
@@ -314,11 +321,13 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
         continue;
       }
       // Darker helps only the light pole, so it is tried a percent at a time from the least.
-      for (let pct = VEIL_DIM.min * 100; other && pct <= VEIL_DIM.max * 100; pct++) {
+      const cap = other ? Math.round(capOf(other) * 100) : 0;
+      for (let pct = VEIL_DIM.min * 100; other && pct <= cap; pct++) {
         if (!holds(other, { hushes: [], veils: [veil(pct / 100)] }, 1, true)) continue;
         Object.assign(pick, { veil: veil(pct / 100), ink: "flip", members: other });
         break;
       }
+      if (pick.ink === "own" && other && capOf(other) === VEIL_DIM.haloed) Object.assign(pick, { veil: veil(cap / 100), ink: "flip", members: other });
       if (pick.ink === "own") pick.hush = { rect, level: safeOpacity(sample(members, [], [pick.veil]), ground), reach: HUSH_REACH };
       continue;
     }
@@ -335,7 +344,7 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
   // Each veiled group was judged alone, but a neighbour's veil and hush reach under it too (a hush
   // lowering the picture toward the ground beside a name in the ground's colour washes it out), so
   // each is judged again with all of them in, until none moves: a flipped name darkens its veil, or
-  // gives the flip up past the cap; a name in its full ink gives that up where it no longer holds;
+  // past the cap stays there in its halo, or without one gives the flip up; a name in its full ink gives that up where it no longer holds;
   // and a name in its own ink lowers the picture further. A flipped name's veil only darkens, a hush
   // only lowers and an ink only steps back (flip, full, own), so this ends.
   for (let moved = true; moved;) {
@@ -346,10 +355,16 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
         const opacity = opacityOf();
         const at = (dim: number) => holds(p.members, layers(group, { veil: { ...p.veil!, dim } }), opacity, true);
         if (at(p.veil.dim)) continue;
-        moved = true;
+        const cap = Math.round(capOf(p.members) * 100);
         let pct = Math.round(p.veil.dim * 100) + 1;
-        while (pct <= VEIL_DIM.max * 100 && !at(pct / 100)) pct++;
-        if (pct <= VEIL_DIM.max * 100) { p.veil = { ...p.veil, dim: pct / 100 }; continue; }
+        while (pct <= cap && !at(pct / 100)) pct++;
+        if (pct <= cap) { p.veil = { ...p.veil, dim: pct / 100 }; moved = true; continue; }
+        // A name in its halo stays in it at the cap, short of its ratio, rather than stand on a white patch.
+        if (capOf(p.members) === VEIL_DIM.haloed) {
+          if (Math.round(p.veil.dim * 100) < cap) { p.veil = { ...p.veil, dim: cap / 100 }; moved = true; }
+          continue;
+        }
+        moved = true;
         p.veil = { ...p.veil, dim: VEIL_DIM.min };
         if (p.full && holds(p.full, layers(group, { veil: p.veil }), opacityOf(), false)) {
           Object.assign(p, { ink: "full", members: p.full });

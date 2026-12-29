@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COLOR_LOOKS, GUARD_SPARE, NAME_HALO_SHADE, VEIL_DIM, contrast, luminance, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
 import { FRAG, type Rect, type Rgb } from "./hero-backdrop";
+import { readTokens } from "../../test-utils/read-styles";
 
 const fill = (w: number, h: number, rgb: [number, number, number]) => {
   const px = new Uint8ClampedArray(w * h * 4);
@@ -327,7 +328,7 @@ describe("the veil under a group name", () => {
   };
 
   it("gives a name on a mid-tone picture near-white in its halo on the veil, not a lowering", () => {
-    const pic = striped([150, 150, 150], [175, 175, 175]);
+    const pic = striped([140, 140, 140], [150, 150, 150]);
     const r = guard([named], pic.under, light);
     expect(r.flipped).toEqual(["picture:0"]);
     expect(r.full).toEqual([]);
@@ -349,7 +350,7 @@ describe("the veil under a group name", () => {
       const px: number[] = [];
       for (let y = rect.y; y < rect.y + rect.h; y++) {
         for (let x = rect.x; x < rect.x + rect.w; x++) {
-          const c: Rgb = x < rect.x + rect.w / 2 ? [120, 120, 120] : [214, 214, 214];
+          const c: Rgb = x < rect.x + rect.w / 2 ? [120, 120, 120] : [170, 170, 170];
           px.push(...veiled(c, c, x + 0.5, y + 0.5, veils), 255 * pictureAlpha(x + 0.5, y + 0.5, hushes));
         }
       }
@@ -361,6 +362,55 @@ describe("the veil under a group name", () => {
     expect(dim).toBeGreaterThan(VEIL_DIM.min);
     expect(haloed(under, named.flip!, r, NAME_HALO_SHADE)).toBeGreaterThanOrEqual(named.need + GUARD_SPARE - 0.01);
     expect(haloed(under, named.flip!, { ...r, veils: [{ ...r.veils[0]!, dim: dim - 0.01 }] }, NAME_HALO_SHADE)).toBeLessThan(named.need + GUARD_SPARE);
+  });
+
+  /* The owner, 12-29: "The shadow behind the text is too strong, it can be more subtle." The halo is
+     the on-media shadow once, which the guard counts as about a third of the ground's luminance (it
+     counted 0.7 for three), so the darkened blur under the name carries more of the work. */
+  it("lays the name's halo once and counts it as the one shadow measured", () => {
+    const halo = /--picture-name-halo:\s*([^;]+);/.exec(readTokens())?.[1];
+    expect(halo?.trim()).toBe("var(--on-media-halo)");
+    expect(NAME_HALO_SHADE).toBeGreaterThanOrEqual(0.3);
+    expect(NAME_HALO_SHADE).toBeLessThanOrEqual(0.36);
+  });
+
+  it("lets a haloed name's veil darken past the plain cap, only as far as it needs", () => {
+    const pic = striped([165, 165, 165], [175, 175, 175]);
+    const r = guard([named], pic.under, light);
+    expect(r.flipped).toEqual(["picture:0"]);
+    expect(r.hushes).toEqual([]);
+    const dim = r.veils[0]!.dim;
+    expect(dim).toBeGreaterThan(VEIL_DIM.max);
+    expect(dim).toBeLessThanOrEqual(VEIL_DIM.haloed);
+    expect(haloed(pic.under, named.flip!, r, NAME_HALO_SHADE)).toBeGreaterThanOrEqual(named.need + GUARD_SPARE - 0.01);
+    expect(haloed(pic.under, named.flip!, { ...r, veils: [{ ...r.veils[0]!, dim: dim - 0.01 }] }, NAME_HALO_SHADE)).toBeLessThan(named.need + GUARD_SPARE);
+  });
+
+  /* Sky Canyon's bright band is too light for near-white in the lighter halo even at the cap; the name
+     stays there, short of its ratio, rather than on the picture lowered toward the ground. */
+  it("keeps a haloed name near-white at the cap where nothing holds, with no lowering", () => {
+    // Too dark on the left for either dark ink, too light on the right for near-white at the cap.
+    const pic = { under: (rect: Rect, hushes: Hush[], veils: Veil[]) => {
+      const px: number[] = [];
+      for (let y = rect.y; y < rect.y + rect.h; y++) {
+        for (let x = rect.x; x < rect.x + rect.w; x++) {
+          const c: Rgb = x < rect.x + rect.w / 2 ? [120, 120, 120] : [235, 235, 235];
+          px.push(...veiled(c, c, x + 0.5, y + 0.5, veils), 255 * pictureAlpha(x + 0.5, y + 0.5, hushes));
+        }
+      }
+      return new Uint8ClampedArray(px);
+    } };
+    const r = guard([named], pic.under, light);
+    expect(r.flipped).toEqual(["picture:0"]);
+    expect(r.hushes).toEqual([]);
+    expect(r.veils.map((v) => v.dim)).toEqual([VEIL_DIM.haloed]);
+    expect(r.reads["picture:0"]!.ratio).toBeLessThan(named.need);
+    // The greeting's other pole wears no halo: it keeps the plain cap and is lowered where nothing holds.
+    const greeting: TextRun = { ...name, color: [0.42, 0.43, 0.46, 1], group: "greeting" };
+    const g = guard([greeting], pic.under, light);
+    expect(g.flipped).toEqual([]);
+    expect(g.hushes).toHaveLength(1);
+    for (const v of g.veils) expect(v.dim).toBeLessThanOrEqual(VEIL_DIM.max);
   });
 
   it("gives a name on a pale picture the body ink on the least veil", () => {
