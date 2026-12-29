@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
-import { BACKGROUND_SETTING, DEFAULT_BACKGROUND, ItemKindSchema, openInSidePane, type BackgroundImage, type Layout } from "@realm/contracts";
+import { BACKGROUND_SETTING, DEFAULT_BACKGROUND, ItemKindSchema, SESSION_VIEW_OVERRIDES_KEY, openInSidePane, type BackgroundImage, type Layout, type SessionView } from "@realm/contracts";
 import { PaneHost } from "./PaneHost";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
 import { readStyles } from "../test-utils/read-styles";
 import { setBrowserBridgesForTests } from "../panes/browser/browser-client";
 import { fakeBrowserBridges } from "../panes/browser/browser-bridges.test-fakes";
+import { TerminalHub, setTerminalHubForTests, type TerminalLike } from "../panes/terminal-hub";
 
 /* The owner, 12-22 (3.0.11): a machine opened as a pane of the split, beside a session over a
    wallpaper, showed the desktop through it, as its tab in the side panel had before #1297. Every pane
@@ -194,5 +195,72 @@ describe("an empty pane of the split stands on the canvas over a background", ()
   it("an empty pane paints nothing with the background Off, where the panes' sheet is the canvas", async () => {
     await mountEmpty("off", () => {});
     expect(groundsUnderEmpty()).toEqual([]);
+  });
+});
+
+describe("a session in Native terminal stands on the canvas the other panes do (12-26)", () => {
+  /** A session in `view` beside a machine pane on the background `pref`. Native terminal draws a real
+   *  terminal, so the hub is a fake one, as in session-tui.test.tsx. */
+  async function mountView(view: SessionView, pref: string) {
+    const term: TerminalLike = {
+      cols: 80, rows: 24, open: () => {}, write: () => {}, dispose: () => {}, focus: () => {},
+      onData: () => ({ dispose() {} }), onResize: () => ({ dispose() {} }),
+    };
+    setTerminalHubForTests(new TerminalHub(
+      { on: () => () => {}, call: async (method) => (method === "terminals.read" ? { runId: "r1", seq: 0, live: "", truncated: false, running: true, history: null } : { ok: true }) },
+      () => ({ term, fit: { fit() {} } }),
+    ));
+    const lead = item("i-lead", "s1", { kind: "session", refId: "lead", title: "Lead" });
+    const other = item("i-machine", "s1", { kind: "machine", refId: "r-machine", title: "machine" });
+    const api = fakeApi({ items: { s1: [lead, other] }, sessions: [session("lead", "s1")], settings: { [BACKGROUND_SETTING]: pref, [SESSION_VIEW_OVERRIDES_KEY]: { lead: view } } });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    const layout: Layout = { type: "split", id: "S", dir: "row", sizes: [50, 50], children: [{ type: "leaf", id: "L1", itemId: lead.id }, { type: "leaf", id: "L2", itemId: other.id }] };
+    await act(async () => {
+      render(
+        <StoreContext.Provider value={store}>
+          <PaneHost layout={layout} items={store.getState().items} focusedLeafId="L1" onFocus={() => {}} onClose={() => {}} onSplit={() => {}} />
+        </StoreContext.Provider>,
+      );
+    });
+    return { store, leadId: lead.id };
+  }
+  afterEach(() => setTerminalHubForTests(null));
+
+  // THE MUTANTS: the attribute kept off every session, so the agent's TUI, which draws no wall, showed
+  // the window's material with the line's ground standing inside the line as a second one; or given to a
+  // session in Chat view too, over the wall it lays itself.
+  it("takes the canvas over a wallpaper, and gives it up when the session goes back to Chat view", async () => {
+    const { store, leadId } = await mountView("native", "sky-and-cliffs");
+    expect(groundsUnder(leadId, ".view-main")).toEqual([["var(--canvas)"]]);
+    await act(async () => { await store.getState().setSessionView("lead", "chat"); });
+    expect(groundsUnder(leadId, ".view-main")).toEqual([]);
+    await act(async () => { await store.getState().setSessionView("lead", "native"); });
+    expect(groundsUnder(leadId, ".view-main")).toEqual([["var(--canvas)"]]);
+  });
+
+  // THE MUTANT: the peek clause reverted, so a peeked session in Native terminal, which shows the
+  // transcript and lays its own wall, still took the canvas under it.
+  it("a peeked session in Native terminal lays its wall, and takes the canvas again when not peeked", async () => {
+    const { store, leadId } = await mountView("native", "sky-and-cliffs");
+    const lead = store.getState().items.find((i) => i.id === leadId)!;
+    expect(groundsUnder(leadId, ".view-main")).toEqual([["var(--canvas)"]]);
+    await act(async () => { store.setState({ peek: { item: lead, owner: "i-machine" } }); });
+    expect(groundsUnder(leadId, ".view-main")).toEqual([]);
+    await act(async () => { store.setState({ peek: null }); });
+    expect(groundsUnder(leadId, ".view-main")).toEqual([["var(--canvas)"]]);
+  });
+
+  it("a session in Chat view or Terminal view lays its own wall: nothing is painted under it", async () => {
+    for (const view of ["chat", "terminal"] as const) {
+      const { leadId } = await mountView(view, "sky-and-cliffs");
+      expect(groundsUnder(leadId, ".view-main"), view).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it("paints nothing with no wallpaper, where the panes' sheet is the canvas already", async () => {
+    const { leadId } = await mountView("native", "off");
+    expect(groundsUnder(leadId, ".view-main")).toEqual([]);
   });
 });

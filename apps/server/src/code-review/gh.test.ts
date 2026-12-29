@@ -204,6 +204,25 @@ describe("checks — where each is in its run, and when", () => {
     expect(await c.openNumbers(ref)).toEqual(new Set([42]));
     expect(gh.calls()[0]!.args.slice(0, 6)).toEqual(["pr", "list", "--repo", "acme/widgets", "--state", "open"]);
   });
+
+  it("lists the runs started by hand at one head, and none at another head or from another event", async () => {
+    const HEAD = "ed3a376d4233ea8937d47c2c0aca019501dc92eb";
+    // The fields as `gh api repos/{owner}/{repo}/actions/runs/{id}` gave them for a live check dispatched on a branch.
+    const run = (id: number, over: Record<string, unknown>) => ({ id, name: "Live check", event: "workflow_dispatch", head_sha: HEAD, head_branch: "feature",
+      run_attempt: 1, status: "completed", conclusion: "success", html_url: `https://github.com/acme/widgets/actions/runs/${id}`, pull_requests: [], ...over });
+    const { gh, client: c } = client({ prs: {}, runs: [
+      run(1, {}), run(2, { status: "in_progress", conclusion: null, run_attempt: 2 }), run(3, { conclusion: "timed_out" }), run(4, { conclusion: "cancelled" }),
+      run(5, { status: "queued", conclusion: null }), run(6, { head_sha: "0".repeat(40) }), run(7, { event: "pull_request" }),
+    ] });
+    expect(await c.dispatchedRuns(ref, HEAD)).toEqual([
+      { id: 1, name: "Live check", url: "https://github.com/acme/widgets/actions/runs/1", phase: "done", conclusion: "success" },
+      { id: 2, name: "Live check", url: "https://github.com/acme/widgets/actions/runs/2", phase: "running", conclusion: null },
+      { id: 3, name: "Live check", url: "https://github.com/acme/widgets/actions/runs/3", phase: "done", conclusion: "failure" },
+      { id: 4, name: "Live check", url: "https://github.com/acme/widgets/actions/runs/4", phase: "done", conclusion: "cancelled" },
+      { id: 5, name: "Live check", url: "https://github.com/acme/widgets/actions/runs/5", phase: "queued", conclusion: null },
+    ]);
+    expect(gh.calls()[0]!.args).toEqual(["api", `repos/acme/widgets/actions/runs?event=workflow_dispatch&head_sha=${HEAD}&per_page=100`]);
+  });
 });
 
 describe("files — every page of the files endpoint, with its patches", () => {

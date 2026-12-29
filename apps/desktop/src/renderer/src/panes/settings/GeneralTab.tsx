@@ -4,7 +4,7 @@ import { TERMINAL_COLOR_SCHEMES, TERMINALS_COLORS_COPY, AGENT_META, AGENT_SUPPOR
 import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
 import { useBypassConfirm } from "../session/Composer";
-import { useApp, type SubmitKey } from "../../state/store";
+import { useApp, type PrompterLayout, type SubmitKey } from "../../state/store";
 import { Signature } from "./Signature";
 import { capabilities } from "../../platform";
 
@@ -83,6 +83,13 @@ function OpenLinksInRow() {
   );
 }
 
+/** Classic is today's prompter. One row keeps the card to the "+", the words, the mic and send, with a
+ *  second row for the model, access, computer and context, in the card or under it. */
+const PROMPTER_LAYOUT_CHOICES: { pref: PrompterLayout; label: string }[] = [
+  { pref: "classic", label: "Classic" },
+  { pref: "one-row", label: "One row" },
+  { pref: "one-row-below", label: "One row, under" },
+];
 const SUBMIT_KEY_CHOICES: { pref: SubmitKey; label: string }[] = [
   { pref: "enter", label: "Enter" }, { pref: "cmdEnter", label: "⌘/Ctrl+Enter" },
 ];
@@ -101,6 +108,8 @@ const MID_TURN_CHOICES: { mode: MidTurnMode; label: string }[] = [
 export function GeneralTab() {
   const submitKey = useApp((s) => s.submitKey);
   const setSubmitKey = useApp((s) => s.setSubmitKey);
+  const prompterLayout = useApp((s) => s.prompterLayout);
+  const setPrompterLayout = useApp((s) => s.setPrompterLayout);
   const prefs = useApp((s) => s.settingsPrefs);
   const refreshSettingsPrefs = useApp((s) => s.refreshSettingsPrefs);
   const setDefaultPermissionMode = useApp((s) => s.setDefaultPermissionMode);
@@ -118,6 +127,8 @@ export function GeneralTab() {
   const setTerminalColors = useApp((s) => s.setTerminalColors);
   const lowPower = useApp((s) => s.lowPower);
   const setLowPower = useApp((s) => s.setLowPower);
+  const autoInstallUpdates = useApp((s) => s.autoInstallUpdates);
+  const setAutoInstallUpdates = useApp((s) => s.setAutoInstallUpdates);
   const preventSleep = useApp((s) => s.preventSleep);
   const setPreventSleep = useApp((s) => s.setPreventSleep);
   const terminalDock = useApp((s) => s.terminalDock);
@@ -146,6 +157,22 @@ export function GeneralTab() {
               <label key={k.pref} className="settings-tab" data-selected={submitKey === k.pref || undefined}>
                 <input type="radio" name="settings-submit-key" value={k.pref} checked={submitKey === k.pref}
                   onChange={() => run(() => setSubmitKey(k.pref))} />
+                {k.label}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <div className="settings-row" data-setting="prompter-layout"
+          title="Classic is the prompter as it is. One row keeps the card to the add button, your words, the mic and send, and puts the model, access, computer and context on a second row, inside the card or under it.">
+          <div className="settings-row-main">
+            <span className="settings-row-name">Prompter layout</span>
+            <span className="settings-row-detail">One row moves the model, access and computer under your words</span>
+          </div>
+          <fieldset className="settings-tabs" aria-label="Prompter layout">
+            {PROMPTER_LAYOUT_CHOICES.map((k) => (
+              <label key={k.pref} className="settings-tab" data-selected={prompterLayout === k.pref || undefined}>
+                <input type="radio" name="settings-prompter-layout" value={k.pref} checked={prompterLayout === k.pref}
+                  onChange={() => run(() => setPrompterLayout(k.pref))} />
                 {k.label}
               </label>
             ))}
@@ -256,10 +283,10 @@ export function GeneralTab() {
       <h3 className="settings-head">Storage</h3>
       <ul className="settings-list">
         <li className="settings-row" data-setting="event-retention"
-          title={EVENT_RETENTION_COPY.rule}>
+          title={`${EVENT_RETENTION_COPY.rule} ${EVENT_RETENTION_COPY.timing} ${EVENT_RETENTION_COPY.compaction}`}>
           <div className="settings-row-main">
             <span className="settings-row-name">{EVENT_RETENTION_COPY.label}</span>
-            <span className="settings-row-desc">{EVENT_RETENTION_COPY.detail} {EVENT_RETENTION_COPY.compaction}</span>
+            <span className="settings-row-desc">{EVENT_RETENTION_COPY.detail}</span>
           </div>
           <fieldset className="settings-tabs" aria-label={EVENT_RETENTION_COPY.label}>
             {retentionChoicesFor(eventRetentionDays).map((c) => (
@@ -317,7 +344,18 @@ export function GeneralTab() {
       </ul>
 
       <h3 className="settings-head">Updates</h3>
-      <UpdatesField />
+      <ul className="settings-list">
+        <UpdatesField />
+        <li className="settings-row" data-setting="auto-install-updates" title="Realm downloads updates either way. With this on, a downloaded update installs as Realm quits: ⌘Q with no session or task working, Quit Realm & stop agents, or the Mac logging out or shutting down. Realm never restarts itself for an update. With it off, nothing installs until you press Restart to update.">
+          <div className="settings-row-main">
+            <span className="settings-row-name">Install updates automatically</span>
+            <span className="settings-row-detail">The next time you quit Realm with nothing working</span>
+          </div>
+          <input type="checkbox" role="switch" className="switch" aria-label="Install updates automatically"
+            checked={autoInstallUpdates}
+            onChange={(e) => run(() => setAutoInstallUpdates(e.target.checked))} />
+        </li>
+      </ul>
 
       <h3 className="settings-head">Power</h3>
       <ul className="settings-list">
@@ -507,7 +545,7 @@ function UpdatesField() {
   const run = useApp((s) => s.run);
   useEffect(() => { void run(() => refreshUpdateStatus()); }, [run, refreshUpdateStatus]);
   useEffect(() => watchUpdateStatus(), [watchUpdateStatus]);
-  if (!status) return <p className="env-empty">Loading…</p>;
+  if (!status) return <li className="settings-row"><span className="env-empty">Loading…</span></li>;
   const st = status.state;
   const desc =
     st.kind === "disabled" ? UPDATE_DISABLED_COPY[st.reason]
@@ -521,7 +559,7 @@ function UpdatesField() {
   /* The one row on this tab whose description is the whole point of it: what the updater is doing,
      or why it cannot. The section head above says "Updates", so the row says the version instead. */
   return (
-    <div className="settings-row update-row" data-setting="updates">
+    <li className="settings-row update-row" data-setting="updates">
       <div className="settings-row-main">
         <span className="settings-row-name">Realm v{status.version}</span>
         <span className="settings-row-desc">{desc}</span>
@@ -534,6 +572,6 @@ function UpdatesField() {
             onClick={() => run(() => checkForUpdates())}>
             Check for updates
           </button>}
-    </div>
+    </li>
   );
 }

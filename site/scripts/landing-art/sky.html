@@ -1,0 +1,101 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// The landing page's sky: light streaming out of one point, the way a doorway throws it, through slow
+// painted cloud. scripts/render-sky.mjs draws it once per look at the size asked for and encodes the
+// result, so the page ships a picture and runs no shader. Colours are written as Display P3.
+const FRAG = `#version 300 es
+precision highp float;
+uniform vec2 size, eye;
+uniform float seed;
+uniform vec3 pale, sky, deep, abyss, glow, spark, butter;
+out vec4 color;
+
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * f * (f * (f * 6. - 15.) + 10.);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
+}
+const mat2 turn = mat2(.8, .6, -.6, .8);
+float fbm(vec2 p) {
+  float sum = 0., amp = .5;
+  for (int i = 0; i < 6; i++) { sum += amp * noise(p); p = turn * p * 2.03 + 17.3; amp *= .5; }
+  return sum;
+}
+// Noise round a circle, sampled on the circle so there is no seam where the angle wraps.
+float rays(vec2 dir, float r, float fine) { return fbm(dir * fine + vec2(r * 1.1 + seed, seed * .7)); }
+
+void main() {
+  vec2 p = (gl_FragCoord.xy - vec2(size.x * eye.x, size.y * eye.y)) / size.x;
+  float r = length(p) + 1e-4;
+  vec2 dir = p / r;
+  float far = log(r + .04);
+
+  vec2 q = p * 2.1 + seed;
+  vec2 warp = vec2(fbm(q), fbm(q + 5.2));
+  float cloud = fbm(q * vec2(.8, 1.5) + warp * 2.4);
+  float broad = rays(dir, far, 2.6);
+  float streak = rays(dir, far * .55, 9.);
+  float hair = rays(dir, far * .3, 34.);
+
+  // Wider than tall: the window covers the middle of the page, so the colour gathers at its sides.
+  float reach = smoothstep(.12, .84, length(p * vec2(1.32, .92)) + (cloud - .5) * .66 + (broad - .5) * .5);
+  vec3 c = mix(pale, sky, smoothstep(.0, .5, reach));
+  c = mix(c, deep, smoothstep(.34, .84, reach));
+  c = mix(c, abyss, smoothstep(.76, 1.16, reach + (broad - .5) * .5));
+
+  float lit = smoothstep(.46, .78, streak * .7 + hair * .36) * smoothstep(.10, .42, r);
+  c = mix(c, glow, lit * .6);
+
+  float plume = smoothstep(.47, .74, broad * .56 + cloud * .5) * smoothstep(.14, .5, r) * (1. - smoothstep(.62, 1.1, r));
+  c = mix(c, spark, plume * (.34 + .5 * streak));
+  c = mix(c, butter, plume * smoothstep(.5, .74, streak) * .6);
+
+  // The words stand round the point the light comes from, so the picture is quiet there.
+  c = mix(c, pale, (1. - smoothstep(.08, .42, length(p * vec2(1., 1.7)))) * .8);
+  c += (hash(gl_FragCoord.xy + seed) - .5) / 128.;
+  color = vec4(c, 1.);
+}`
+const LOOKS = {
+  light: { pale: [.93, .965, 1], sky: [.60, .80, .985], deep: [.24, .51, .95], abyss: [.11, .30, .79], glow: [.86, .93, 1], spark: [.99, .74, .69], butter: [1, .925, .79] },
+  dark: { pale: [.043, .062, .135], sky: [.055, .105, .30], deep: [.085, .22, .63], abyss: [.20, .43, .93], glow: [.27, .50, 1], spark: [.86, .47, .50], butter: [1, .80, .62] },
+}
+window.draw = async (look, width, height, eye, seed) => {
+  const canvas = document.getElementById("c")
+  canvas.width = width
+  canvas.height = height
+  const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false })
+  gl.drawingBufferColorSpace = "display-p3"
+  const program = gl.createProgram()
+  for (const [type, source] of [[gl.VERTEX_SHADER, `#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}`], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const shader = gl.createShader(type)
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader))
+    gl.attachShader(program, shader)
+  }
+  gl.linkProgram(program)
+  gl.useProgram(program)
+  gl.viewport(0, 0, width, height)
+  const at = (name) => gl.getUniformLocation(program, name)
+  gl.uniform2f(at("size"), width, height)
+  gl.uniform2f(at("eye"), eye[0], 1 - eye[1])
+  gl.uniform1f(at("seed"), seed)
+  for (const [name, value] of Object.entries(LOOKS[look])) gl.uniform3fv(at(name), value)
+  // One strip at a time, so a long frame never trips the GPU's watchdog.
+  gl.enable(gl.SCISSOR_TEST)
+  for (let y = 0; y < height; y += 256) {
+    gl.scissor(0, y, width, 256)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.finish()
+  }
+  const blob = await new Promise((done) => canvas.toBlob(done, "image/png"))
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let text = ""
+  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768))
+  return btoa(text)
+}
+</script>

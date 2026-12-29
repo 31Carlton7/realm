@@ -1,4 +1,5 @@
 import { DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, newId, type CloudHost, type CloudHostSpec, type CloudHostState } from "@realm/contracts";
+import { refuseUnlisted } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
@@ -123,6 +124,8 @@ export class CloudHostService {
     if (!p.update) throw new CtlError("CLOUD_SPEC_FIXED", `A ${host.provider} machine cannot be changed after it is made`);
     if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
     if (spec.provider !== host.provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot change a ${host.provider} machine`);
+    const driver = this.providers.driver(host.provider);
+    if (driver) refuseUnlisted(driver, host.spec, spec);
     const kept = host.provider === "blaxel" ? sandboxChange(host.spec, spec) : machineTypeChange(host.spec, spec);
     try {
       await p.update(host.providerRef, kept);
@@ -159,6 +162,13 @@ export class CloudHostService {
       return;
     }
     const p = this.providers.get(host.provider, host.accountId);
+    // A provider whose CLI is signed out can delete nothing, so the row stays as it was and says what
+    // to run. Any other trouble connecting is left to the delete, which reports it.
+    await p.connect().catch((e: unknown) => {
+      if (e instanceof CtlError && e.code === "CLOUD_SIGNED_OUT") {
+        throw new CtlError("CLOUD_SIGNED_OUT", `Realm could not delete ${host.name}, so it stays here and may still be billing. ${e.message} Then remove it again.`);
+      }
+    });
     const ref = host.providerRef;
     this.store.setState(id, "destroying", this.clock());
     this.removing.add(id);

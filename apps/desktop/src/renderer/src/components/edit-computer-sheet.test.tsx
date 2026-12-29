@@ -1,6 +1,7 @@
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ComputerState, DriverMeta } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type ComputerState, type DriverMeta } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../state/store";
 import { FAKE_EXISTING_DRIVER, fakeApi } from "../state/store.test-fakes";
 import { EDIT_POLL_MS, EditComputerSheet, lasted, parseLabels } from "./EditComputerSheet";
@@ -248,6 +249,26 @@ describe("Edit computer sheet", () => {
     expect(api.calls).toContain("computerRemove:h1");
   });
 
+  it("opens Remove from the row without asking the provider, and says what to run when it cannot delete the machine", async () => {
+    const signedOut = "Realm could not delete build-box, so it stays here and may still be billing. Not signed in to Google Cloud. Run gcloud auth login. Then remove it again.";
+    const api = fakeApi({ computerStates: { h1: computer({ status: null, setup: "failed" }) } });
+    const stored = api.computerState;
+    api.computerState = async (id, ask) => {
+      if (ask !== false) { api.calls.push(`computerState:${id}`); throw new Error("Not signed in to Google Cloud. Run gcloud auth login."); }
+      return stored(id, ask);
+    };
+    api.computerRemove = async (id) => { api.calls.push(`computerRemove:${id}`); throw new Error(signedOut); };
+    const store = createAppStore(api);
+    await store.getState().boot();
+    store.getState().openSheet({ kind: "edit-computer", hostId: "h1", remove: true });
+    render(<StoreContext.Provider value={store}><EditComputerSheet /></StoreContext.Provider>);
+    const confirm = within(await screen.findByRole("dialog", { name: "Remove build-box?" }));
+    expect(api.calls.filter((c) => c.startsWith("computerState"))).toEqual(["computerState:h1:stored"]);
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Remove build-box?" })).toHaveTextContent(signedOut));
+    expect(store.getState().toasts).toEqual([]);
+  });
+
   it("goes back to Edit from Remove's Cancel, removing nothing", async () => {
     const { api, sheet } = await mount(computer());
     fireEvent.click(sheet.getByRole("button", { name: "Remove…" }));
@@ -267,6 +288,84 @@ describe("Edit computer sheet", () => {
     expect(sheet.queryByRole("button", { name: "Stop" })).toBeNull();
     fireEvent.click(sheet.getByRole("button", { name: "Remove…" }));
     expect(screen.getByText(/homelab and its files stay\. Sessions that ran there stay in Realm to read\./)).toBeInTheDocument();
+  });
+});
+
+/** Remove with the provider refusing it: the cloud list then says the machine may still bill, as the server does. */
+async function refused(state: ComputerState, why = "Google Cloud refused it.") {
+  const api = fakeApi({ computerStates: { [state.id]: state } });
+  api.computerRemove = async (id) => {
+    api.calls.push(`computerRemove:${id}`);
+    api.data.cloud = { ...api.data.cloud, hosts: [{ ...api.data.cloud.hosts[0]!, id, removeUnfinished: { consoleUrl: "https://console.fake.invalid/gcp/gcp-1" } }] };
+    throw new Error(why);
+  };
+  api.data.cloud = { ...api.data.cloud, hosts: [{
+    id: state.id, provider: "gcp", spaceId: null, name: state.name, region: "us-central1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp,
+    providerRef: "gcp-1", endpoint: null, realmVersion: null, lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1,
+    account: null, accountId: null, driver: { name: "Google Cloud", logo: "googleCloud" },
+  }] };
+  const store = createAppStore(api);
+  await store.getState().boot();
+  store.getState().openSheet({ kind: "edit-computer", hostId: state.id, remove: true });
+  // StrictMode, as the app mounts it: its rehearsed unmount must not read as the window closing.
+  render(<StrictMode><StoreContext.Provider value={store}><EditComputerSheet /></StoreContext.Provider></StrictMode>);
+  const confirm = within(await screen.findByRole("dialog", { name: `Remove ${state.name}?` }));
+  return { api, store, confirm };
+}
+
+describe("Remove, when the provider refuses it", () => {
+  it("says so in its own window, that the machine may still bill, and where to look", async () => {
+    const { confirm, store } = await refused(computer());
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    const status = await confirm.findByRole("status");
+    expect(status).toHaveTextContent("Remove didn't finish");
+    expect(status).toHaveTextContent("Google Cloud refused it.");
+    expect(status).toHaveTextContent("build-box may still be billing.");
+    expect(status.textContent!.match(/may still be billing/g)).toHaveLength(1);
+    expect(within(status).getByRole("link", { name: "See it on Google Cloud" })).toHaveAttribute("href", "https://console.fake.invalid/gcp/gcp-1");
+    expect(confirm.getByRole("button", { name: "Remove build-box" })).toBeEnabled();
+    expect(store.getState().toasts).toEqual([]);
+  });
+
+  it("says it once when the provider's own message already does, and still links", async () => {
+    const { confirm } = await refused(computer(), "Removing may not have finished. build-box may still be billing.");
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    const status = await confirm.findByRole("status");
+    expect(status.textContent!.match(/may still be billing/g)).toHaveLength(1);
+    expect(within(status).getByRole("link", { name: "See it on Google Cloud" })).toBeInTheDocument();
+  });
+
+  it("does not mention billing for a computer the person owns", async () => {
+    const { confirm } = await refused(computer({ driver: FAKE_EXISTING_DRIVER, price: null, options: {}, status: null, since: null }));
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    const status = await confirm.findByRole("status");
+    expect(status).toHaveTextContent("Remove didn't finish");
+    expect(status).not.toHaveTextContent(/billing/);
+  });
+
+  it("clears the failure when Remove is tried again, and closes once it works", async () => {
+    const { api, store, confirm } = await refused(computer());
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    await confirm.findByRole("status");
+    let release = () => {};
+    api.computerRemove = () => new Promise<never>((_, no) => { release = () => no(new Error("again")); });
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    expect(confirm.queryByRole("status")).toBeNull();
+    api.computerRemove = async () => {};
+    release();
+    await confirm.findByRole("status");
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    await waitFor(() => expect(store.getState().sheet).toBeNull());
+  });
+
+  it("still shows the failure, as a toast, when the window was closed while Remove ran", async () => {
+    const { api, store, confirm } = await refused(computer());
+    let release = () => {};
+    api.computerRemove = () => new Promise<never>((_, no) => { release = () => no(new Error("Google Cloud refused it.")); });
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    fireEvent.click(confirm.getByRole("button", { name: "Cancel" }));
+    release();
+    await waitFor(() => expect(store.getState().toasts).toMatchObject([{ tone: "error", text: "Remove didn't finish: Google Cloud refused it." }]));
   });
 });
 

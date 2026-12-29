@@ -830,6 +830,9 @@ struct SessionRowView: View {
                     } else {
                         RowAbout(row: row, space: space)
                     }
+                    if let computer = row.elsewhere {
+                        ComputerName(computer: computer, dotted: !dynamicTypeSize.isAccessibilitySize)
+                    }
                     if row.scheduled == true {
                         ScheduledRunMark(dotted: !dynamicTypeSize.isAccessibilitySize)
                     }
@@ -853,6 +856,7 @@ struct SessionRowView: View {
     static func spoken(_ row: SessionRow, now: Date = Date()) -> String {
         var parts = [row.displayTitle]
         if let state = RowState(row) { parts.append(state.word) }
+        if let computer = row.elsewhere { parts.append("On \(computer.name)") }
         if row.scheduled == true { parts.append("Scheduled run") }
         if let subagents = RowSubagents(row), subagents.waiting == 0 { parts.append(subagents.words) }
         if let goal = row.shownGoal { parts.append("Goal \(goal.status.label)") }
@@ -924,6 +928,30 @@ private struct RowAbout: View {
         }
         .font(.footnote)
         .foregroundStyle(Palette.ink2)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The computer a session runs on, where that is not the Mac: its mark and name, as the desktop's
+/// machine chip names it, after what the line says of the session. A Mac's row says nothing of it.
+struct ComputerName: View {
+    let computer: SessionComputer
+    /// After the line's other words; on a line of its own at the accessibility sizes.
+    let dotted: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if dotted { Text("·") }
+            HStack(spacing: Spacing.four) {
+                ComputerMark(mark: computer.mark)
+                Text(computer.name)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(Palette.ink2)
+        .layoutPriority(1)
         .accessibilityHidden(true)
     }
 }

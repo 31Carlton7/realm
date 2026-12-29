@@ -48,16 +48,17 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
      about the file as much as a look at it — and back to the control that opened it on the way out,
      which in a long transcript is nowhere near the top of the document. */
   const opener = useRef(viewer.opener);
+  // Before the first paint: the frame's one sheet and the hidden split come with the viewer's first frame.
+  useLayoutEffect(() => {
+    document.body.dataset["mediaViewer"] = "";
+    return () => { delete document.body.dataset["mediaViewer"]; };
+  }, []);
   useEffect(() => {
     (ref.current?.querySelector<HTMLElement>("textarea.composer-input") ?? ref.current)?.focus();
-    document.body.dataset["mediaViewer"] = "";
     // A playing video goes on playing behind an overlay, and its sound does not care that it cannot be seen.
     for (const v of Array.from(document.querySelectorAll<HTMLVideoElement>(".app video"))) v.pause();
     const back = opener.current;
-    return () => {
-      delete document.body.dataset["mediaViewer"];
-      if (back?.isConnected) back.focus();
-    };
+    return () => { if (back?.isConnected) back.focus(); };
   }, []);
 
   /* A surface opened over the window while the viewer is up — ⌘K, a sheet, a page, the quick chat —

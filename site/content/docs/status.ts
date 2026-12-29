@@ -29,7 +29,7 @@ export default page({
       ["Android, the web", "No app."],
     ),
     p(
-      "Realm's CI builds, tests and packages the previews on Linux and on Windows for every pull request. The tests that must pass there are the ones written for those systems' own code paths; the rest of the suite runs there for information, because it was written on a Mac. Builds of 2.5 ran on GitHub's x86_64 Ubuntu 24.04 runners: the AppImage opens its first window in about 3.3 seconds, its server runs worktree tasks headless (see [Benchmarks](/docs/benchmarks)), and the .deb installs with apt. The packaged [command line](/docs/command-line) has run a worktree command on GitHub's macOS and Windows runners too, but Realm's window on Windows hasn't been measured yet. [Troubleshooting](/docs/troubleshooting#linux-and-windows) covers installing the previews.",
+      "Realm's CI builds, tests and packages the previews on Linux and on Windows for every pull request. The tests that must pass there are the ones written for those systems' own code paths; the rest of the suite runs there for information, because it was written on a Mac. Builds of 2.5 ran on GitHub's x86_64 Ubuntu 24.04 runners: the AppImage opens its first window in about 3.3 seconds, its server runs worktree tasks headless (see [Benchmarks](/docs/benchmarks)), and the .deb installs with apt. The packaged [command line](/docs/command-line) has run a worktree command on GitHub's macOS and Windows runners too, but Realm's window on Windows hasn't been measured yet. [Troubleshooting](/docs/troubleshooting-updates#installing-on-linux-or-windows) covers installing the previews.",
     ),
 
     h2("Licence"),
@@ -66,7 +66,7 @@ export default page({
     ul(
       "Releases are cut by hand and published on [GitHub](https://github.com/31Carlton7/realm/releases). A Mac release is a disk image and a zip for the updater, signed with a Developer ID and notarized by Apple. The Linux and Windows builds come from CI runs on each system and aren't signed.",
       "A release starts its packaged agent server once, to check it runs, before it's published.",
-      "On a Mac, Realm checks for a new version when it opens and every four hours while it runs, downloads it in the background, and asks before restarting into it. Your agents keep working through the restart.",
+      "On a Mac, Realm checks for a new version when it opens and every four hours while it runs, downloads it in the background, and asks before restarting into it. Sessions that are working stop for the restart and pick up where they left off after it.",
       "Every release is in the [changelog](/changelog), and the first window after an update shows that version's notes. When an update can't be undone, the changelog says so: 2.1.0's storage change was one, since an older Realm can't read history it wrote.",
     ),
     p("Found something that isn't here? Open an issue on [GitHub](https://github.com/31Carlton7/realm/issues)."),

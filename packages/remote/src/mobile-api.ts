@@ -44,6 +44,20 @@ export const TodoSchema = z.object({
 });
 export type Todo = z.infer<typeof TodoSchema>;
 
+/** A computer a session runs on, as the desktop's machine chip names and marks it (`hosts.list`). */
+export const SessionComputerSchema = z.object({
+  /** `local` for the Mac this server runs on, else the computer's own id. */
+  id: z.string(),
+  name: z.string(),
+  /** `mac`, or the driver that made it: `gcp`, `existing` (a computer the person already had), `aws`. */
+  kind: z.string(),
+  /** The driver's name for it ("Google Cloud", "A computer you have"); null for the Mac. */
+  driver: z.string().nullable(),
+  /** The mark the chip draws: `apple` for a Mac, else the driver's logo ("googleCloud", "linux"). */
+  mark: z.string(),
+});
+export type SessionComputer = z.infer<typeof SessionComputerSchema>;
+
 export const SessionRowSchema = z.object({
   id: Id,
   title: z.string(),
@@ -93,6 +107,9 @@ export const SessionRowSchema = z.object({
   goal: z.object({ status: GoalStatusSchema, objective: z.string() }).optional(),
   teammateId: Id.optional(),
   teammateHome: z.literal(true).optional(),
+  /** The computer it runs on, where that is not this Mac. Absent for the Mac's own sessions, and from
+   *  a Mac before sessions ran elsewhere. */
+  computer: SessionComputerSchema.optional(),
 });
 export type SessionRow = z.infer<typeof SessionRowSchema>;
 
@@ -393,12 +410,16 @@ const TeammatePermissionSchema = z.enum(["default", "acceptEdits", "bypassPermis
 /** What a session's info sheet says beyond its row. Every part is optional: a Mac leaves out what it
  *  does not know, and a phone draws only what came. */
 export const SessionInfoSchema = z.object({
-  /** Where the session runs: the Mac, and the checkout on it. */
+  /** Where the session runs: the computer, and the checkout on it. */
   runsOn: z.object({
+    /** The computer's name: the Mac's own ("Carlton's MacBook Pro"), or another computer's ("build-box"). */
     machine: z.string(),
+    /** The computer, as the desktop's machine chip names it. Absent from a Mac before sessions ran elsewhere. */
+    computer: SessionComputerSchema.optional(),
     /** The space's own folder, another checkout of it, or a git worktree Realm made. */
     checkout: z.enum(["primary", "checkout", "worktree"]),
-    /** The checkout's folder, under `~` where it is in the person's home. */
+    /** The checkout's folder, under `~` where it is in the person's home. On another computer, the
+     *  project's path there, or "Realm's own folder" when it runs in none. */
     folder: z.string(),
     /** Null until something on the Mac has asked git. */
     branch: z.string().nullable(),

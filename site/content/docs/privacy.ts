@@ -8,7 +8,7 @@ export default page({
   body: [
     h2("Where Realm keeps things"),
     p(
-      "Everything Realm stores is in `~/Realm`, a folder in your home folder. (Set `REALM_HOME` before Realm starts to put it somewhere else.) Inside:",
+      "What Realm stores on your Mac is in `~/Realm`, a folder in your home folder. (Set `REALM_HOME` before Realm starts to put it somewhere else.) Two things are kept outside it: the browser's cookies and site data, with a few of the app's own files such as window positions, in `~/Library/Application Support/@realm/desktop`, and Realm's keys, in your login keychain. A session you run on another computer is kept in `~/Realm` on that computer, with a copy of its transcript here. Inside `~/Realm`:",
     ),
     table(
       ["In ~/Realm", "What it is"],
@@ -26,7 +26,7 @@ export default page({
     p("A space with its own folder works in that folder, wherever it is. Realm adds nothing to your repository; its worktrees live under `~/Realm`, out of your `git status`."),
 
     h2("What leaves your Mac"),
-    p("Realm is local-first: the app, its server and your data are on your computer. These are the things that go elsewhere, and only when they're used:"),
+    p("Realm is local-first: the app and its server run on your computer, and your data stays there unless you run a session on another one. These are the things that go elsewhere, and only when they're used:"),
     table(
       ["What", "Where it goes"],
       ["What you send an agent", "That agent's own service (Anthropic for Claude, OpenAI for Codex, and so on), under your account, as if you used the agent yourself"],
@@ -37,6 +37,7 @@ export default page({
       ["Checking your agents for updates", "Each installed agent's package registry, every few hours"],
       ["Code review", "GitHub, through your own `gh`"],
       ["A Linux VM you start", "Its image, from Debian, Ubuntu or Alpine"],
+      ["A session on your own Linux computer or in Google Cloud", "That computer, over SSH: your messages and the files you attach, your answers to the agent's questions and permission requests, the session's title and settings, its space's name, and the address and branch of a repository you clone there. A message sent by another session or a schedule carries its name too. Setup puts Realm, Claude, Realm's public SSH key and your stop-when-idle time there. The private key stays in your Mac's keychain, and your Mac's sign-ins aren't copied: you sign in to Claude, Codex and GitHub on that computer. For a computer Realm makes in Google Cloud, Google also gets its name, region, size and that public key."],
       ["A font you add", "Google Fonts"],
       ["A text or Slack post when an agent needs you", "Messages on your Mac, or the Slack webhook you set, when you turn them on"],
       ["A paired iPhone's sessions and notifications", "Realm's relay, and Apple's push service for notifications. Both are encrypted on this Mac for the phone, so the relay and Apple carry nothing they can read. With no iPhone paired and none being paired, the Mac doesn't connect to the relay at all."],
@@ -92,7 +93,8 @@ export default page({
       "Archive a session from its row in the sidebar; **Settings ▸ Archived** restores or deletes it for good.",
       "**Delete space…** on a space's General tab deletes the space and its sessions.",
       "Remove a worktree from the space's Worktrees tab, which says first what would be lost.",
-      "To remove everything, quit with **Quit Realm & stop agents** in the menu bar and delete `~/Realm`.",
+      "To remove everything, quit with **Quit Realm & stop agents** in the menu bar, then delete `~/Realm` and `~/Library/Application Support/@realm/desktop`. In Keychain Access, delete `@realm/desktop Safe Storage`, `Realm unlock policy` if it is there, and the items whose names start with `realm-`.",
+      "On another computer you ran sessions on, run `~/.realm/app/current/bin/realm service uninstall` there first, or Realm keeps running. Then delete `~/Realm` and `~/.realm`, and take Realm's line out of `~/.ssh/authorized_keys` if it is there: it ends in `realm-` and an id.",
     ),
   ],
 })

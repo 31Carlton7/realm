@@ -1583,6 +1583,16 @@ describe("default permission mode for new sessions (Plan 12 W6)", () => {
     c.close();
   });
 
+  it("daemon.info counts the terminals running a program, which stopping the daemon would end", async () => {
+    // MUTANT: leave the count out, and ⌘Q quits for an update over a running dev server.
+    const { c } = await boot();
+    expect((await c.call("daemon.info", {})).result.programs).toBe(0);
+    const dev = { id: "node", label: "node", mark: "terminal", agent: false };
+    vi.spyOn(app.terminals, "programs").mockReturnValue({ t1: dev, t2: dev });
+    expect((await c.call("daemon.info", {})).result.programs).toBe(2);
+    c.close();
+  });
+
   it("stops the drain's clock when the app closes before the drain does", async () => {
     // MUTANT: leave the interval to the drain's own close, and its next tick reads a closed database.
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });

@@ -3,7 +3,7 @@ import { AsyncQueue } from "../event-queue";
 import { JsonRpcCallError, isRpcTimeout, type JsonRpcId } from "../jsonrpc/stdio";
 import { newestExecutable } from "../newest-executable";
 import { CodexConnection, type ThreadListener } from "./connection";
-import { createCodexMapper } from "./map-codex";
+import { createCodexMapper, fileChangeTitle } from "./map-codex";
 import { CODEX_FAST_TIER, parseCodexModelPage, probeCodex, type CodexModel } from "./probe";
 import type { AgentAdapter, AgentHandle, McpServerConfig, PermissionDecision, ProbeResult, StartOptions, UserMessage } from "../types";
 import { GATEWAY_TOOL_TIMEOUT_MS } from "../types";
@@ -481,6 +481,8 @@ export class CodexAdapter implements AgentAdapter {
       | { kind: "mcpApproval"; id: JsonRpcId }
       | { kind: "question"; id: JsonRpcId; card: AskCard; accept: (given: AskAnswers) => unknown; decline: () => unknown; cancel: () => unknown };
     const pending = new Map<string, Pending>();
+    /** The changes of each file-change item still open, which its approval names only by id. */
+    const fileChanges = new Map<string, unknown>();
     let held: SharedProcess | null = null;
     let conn: CodexConnection | null = null;
     let threadId: string | null = null;
@@ -651,7 +653,11 @@ export class CodexAdapter implements AgentAdapter {
         // thread/resume rejoins a turn that is already running, and its response carries no turn id — this
         // notification is the only place a rejoined session learns one.
         if (method === "turn/started") activeTurnId = str(obj(p.turn).id) || activeTurnId;
-        if (method === "turn/completed") { activeTurnId = null; endedTurnId = str(obj(p.turn).id) || null; }
+        if (method === "turn/completed") { activeTurnId = null; endedTurnId = str(obj(p.turn).id) || null; fileChanges.clear(); }
+        const item = obj(p.item);
+        if (method === "item/started" && str(item.type) === "fileChange") fileChanges.set(str(item.id), item.changes);
+        if (method === "item/fileChange/patchUpdated") fileChanges.set(str(p.itemId), p.changes);
+        if (method === "item/completed") fileChanges.delete(str(item.id));
         for (const e of mapper.map(method, params)) {
           events.push(e.type === "usage" ? sessionEvent("usage", { ...e.payload, fastModeRequested: turnFast }) : e);
         }
@@ -703,13 +709,20 @@ export class CodexAdapter implements AgentAdapter {
         }
         const p = obj(params);
         const requestId = String(id);
-        const input = approval.toolName === "exec_command"
-          ? { command: str(p.command), cwd: str(p.cwd) }
-          : { itemId: str(p.itemId), grantRoot: p.grantRoot ?? null };
+        const reason = str(p.reason);
+        const command = str(p.command);
+        const exec = approval.toolName === "exec_command";
+        const itemId = str(p.itemId);
+        const writeRoot = str(p.grantRoot);
+        const input = exec ? { command, cwd: str(p.cwd) } : { itemId, grantRoot: p.grantRoot ?? null };
+        // Titled by what it touches: a command by itself, a file change by its files. `reason` is the
+        // model's own words about it, so it rides beside the title.
+        const title = (exec ? command : fileChangeTitle(fileChanges.get(itemId))) || approval.title;
         const decisions = Array.isArray(p.availableDecisions) ? p.availableDecisions : [];
         if (pending.size === 0) events.push(sessionEvent("status", { status: "waiting_permission" }));
         pending.set(requestId, { kind: "approval", id, decisions });
-        events.push(sessionEvent("permission_request", { requestId, toolName: approval.toolName, input, title: str(p.reason) || approval.title, suggestions: decisions }));
+        events.push(sessionEvent("permission_request", { requestId, toolName: approval.toolName, input, title, suggestions: decisions,
+          ...(reason ? { reason } : {}), ...(!exec && writeRoot ? { writeRoot } : {}) }));
       },
       onGone: (reason, wasDisposed) => {
         // `wasDisposed` means Realm shut the process down (app quit, last session closed). Only an actual crash
@@ -739,6 +752,9 @@ export class CodexAdapter implements AgentAdapter {
           cwd: opts.cwd,
           approvalPolicy,
           sandbox, // a SandboxMode STRING here; the structured object is turn/start's `sandboxPolicy` (§8 gotcha 5)
+          // Codex 0.180 routes approvals to its own reviewer by default for eligible accounts, which would
+          // approve requests without Realm's card. Sent in every mode: the reviewer is fixed when the thread starts.
+          approvalsReviewer: "user",
           ...(opts.model ? { model: opts.model } : {}),
           ...(config ? { config } : {}),
         };

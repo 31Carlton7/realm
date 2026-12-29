@@ -100,6 +100,12 @@
   background: var(--chrome-ground); -webkit-app-region: drag;
 }
 .workspace-frame { position: relative; display: flex; flex: 1; min-width: 0; padding-inline: var(--frame-border); }
+/* The frame's own right padding is the window's last point, under the title row. The panes' sheet
+   reaches over it with the panel closed (`.main::before`'s clip runs a frame border past `.main`), but
+   beside the floating panel the gap's ground is the panel column's, which stops at `.main`'s edge, and
+   the window's material showed through as a 1 pt strip down the right side (12-26). The frame grounds
+   that point itself, so it is the gap's colour whatever stands beside it. */
+.workspace-frame { background: linear-gradient(var(--chrome-ground) 0 0) 100% var(--frame-top) / var(--frame-border) 100% no-repeat; }
 
 /* Back the rim and its corner cutouts. The sheets start at the rim's outer edge, under it, rather than
    at its inner edge: two translucent edges that merely meet on one curve each cover a pixel's fraction
@@ -147,7 +153,10 @@
    left line lies on the sidebar's seam, and on the frame's edge with the column folded. Beside the
    floating panel it ends where the main panes do, at `--rim-end` (PaneHost measures it: not
    inherited, so nothing inside is restyled as the panel is dragged). The ground's spread
-   paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. */
+   paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. Its line is
+   laid over the rim's ground, `--page`, as the sidebar's and the side panel's are: over the see-through
+   pane ground alone, a pane at 0 showed the window's material through the line, near black along the
+   top and left where no page or picture lies under it. */
 @property --rim-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .main { position: relative; }
 .main::before, .main::after {
@@ -156,10 +165,18 @@
   border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 .main::before {
-  background: var(--pane-ground);
+  background: var(--pane-ground); border: var(--frame-border) solid var(--page);
   box-shadow: var(--shadow-pane-ground);
   clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) 0);
 }
+/* Where a picture starts inside the line (the left and top), its corner and the line's inner edge are two
+   curves that merely meet, and between their two softened edges the see-through ground showed the
+   window's material as a dark arc (12-26). So the line's ground runs a line's width on inside it, under
+   the panes, where a picture covers it everywhere but in that sliver. Only over a background: with it Off
+   the ground is solid and the panes paint nothing, so the band would show; nor under the media viewer,
+   whose sheet is the opaque canvas (media.css): there is no see-through ground for an arc to show, and
+   its stage paints nothing over the band. */
+:root:not([data-background-off]) body:not([data-media-viewer]) .main::before { box-shadow: var(--shadow-pane-ground), var(--shadow-pane-seat); }
 .main::after {
   content: ""; position: absolute; pointer-events: none; z-index: var(--z-page);
   border: var(--frame-border) solid var(--line-strong); box-shadow: var(--shadow-frame);
@@ -310,16 +327,17 @@ input.sb-space-name { flex: 1; }
 .sb-needs, .sb-pinned, .sb-sessions { display: flex; flex-direction: column; }
 .sb-needs, .sb-sessions, .sb-section { gap: 4px; }
 .sb-section-head { display: flex; align-items: flex-end; height: 28px; }
-.sb-section-head > .icon-btn { margin-left: auto; opacity: 0; }
+.sb-section-head > .icon-btn { margin-left: auto; opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .sb-section-head:hover > .icon-btn { opacity: var(--sb-add-hover-opacity, 1); }
 .sb-section-head:has(> .sb-team-link:hover) { --sb-add-hover-opacity: 0; }
 .sb-section-head:focus-within > .icon-btn, .sb-section-head > .icon-btn[aria-expanded="true"] { opacity: 1; }
 .sb-section-head > .group-label, .sb-needs > .group-label {
   display: flex; align-items: flex-end; gap: 4px; flex: none; height: 28px; padding: 0 10px 6px;
-  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
 }
 .sb-team-link { border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.group-label.sb-team-link:is(:hover, :focus-visible) { color: var(--ink-2); }
+.group-label.sb-team-link:is(:hover, :focus-visible) { color: var(--ink); }
 .sb-team-chevron { opacity: 0; color: var(--ink-3); margin-bottom: 1px; }
 .sb-team-link:is(:hover, :focus-visible) .sb-team-chevron { opacity: 1; }
 .sb-sessions > .item-list, .sb-needs > .item-list { gap: 4px; }
@@ -428,9 +446,11 @@ input.sb-space-name { flex: 1; }
 /* The profile's spaces (RailSpaces), under a divider: a tile each in the space's own colour, the one
    the column shows lit as a destination is, with a mark at the rail's edge as Slack marks its
    workspace. The group scrolls on its own when there are more spaces than the window has room for,
-   so the foot never moves. */
+   so the foot never moves. `no-drag` because the rail is a window-drag region: over a gap between
+   tiles macOS hands the wheel to the window, not the page, and the strip stops whenever a gap sits
+   under a still pointer. */
 .rail-spaces { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
-  width: 100%; margin-block: -3px; padding-block: 3px; overflow-y: auto; scrollbar-width: none; }
+  width: 100%; margin-block: -3px; padding-block: 3px; overflow-y: auto; scrollbar-width: none; -webkit-app-region: no-drag; }
 .rail-divider { flex: none; width: 20px; height: 1px; margin: 2px 0; background: var(--line); }
 .rail-btn { flex: none; }
 .rail-space > .sb-badge { top: -3px; right: -3px; color: var(--on-media); background: var(--orange); box-shadow: none;
@@ -595,50 +615,64 @@ input.sb-space-name { flex: 1; }
 /* Panes are neutral; the row's own pane lifts to ink (accent = ink now, V-C1 kept). */
 .item-glyph rect[data-on] { fill: var(--ink-2); }
 .item[data-active] .item-glyph rect[data-on] { fill: var(--ink); } /* W3: BUI active icons are ink, not accent */
-/* The row's far end is one slot with two occupants: its state at rest (the status dot and the pane
-   glyph, as a pair), and its actions under the pointer. The actions used to sit after the row at
-   opacity 0, which hid them and kept their width, so every row gave up ~50px of title to buttons it
-   was not showing and parked its state in the middle of the line.
-   Now the actions overlay the slot, out of the flow, and the yielding order is stated: under the
-   pointer — or keyboard focus, or an armed delete — the state steps aside and the title gives way by
-   exactly the actions' width (`data-actions`, 22px each and a 2px gap), never more. Keyboard focus is
+/* The row's far end is one slot with two occupants: its state at rest (the age, the status dot and the
+   pane glyph), and its actions under the pointer. The actions overlay the slot, out of the flow, and
+   the two cross-fade there on the hover timing, so nothing moves (design.md, Controls and
+   interaction). The title keeps its width; where it runs under the actions a fade slides in over its
+   end on the same timing: a mask wider than the title, resting with the fade past the title's end.
+   Easing a registered number in the gradient costs more, since Chromium matches every rule again for
+   the elements it reaches on each frame. Keyboard focus is
    `:focus-visible`, not `:focus-within`: a click leaves the row button focused, and a row the user
    just opened would otherwise show its buttons instead of its state until focus moved on. */
-.item-trail { flex: none; display: flex; align-items: center; gap: 10px; }
+.item-trail { flex: none; display: flex; align-items: center; gap: 10px; transition: opacity var(--dur-hover) var(--ease-out); }
 .item-trail:empty { display: none; }
 .item-actions { position: absolute; right: 4px; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: 2px;
-  opacity: 0; pointer-events: none; }
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) var(--ease-out); }
+/* The actions take 22px each and a 2px gap from 4px in; the title clears under them and comes back
+   to full over the 12px before them. */
+.item { --acts-w: 26px; }
+.item[data-actions="2"] { --acts-w: 50px; }
+.item:not([data-actions="0"]) > .item-row { --title-fade: calc(var(--acts-w) - var(--item-end-padding, 8px));
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
+.item:not([data-actions="0"]) > .item-row :is(.item-title, .item-where) {
+  mask: linear-gradient(to left, transparent var(--title-fade), #000 calc(var(--title-fade) + var(--sp-3))) 0 0 / calc(100% + var(--title-fade) + var(--sp-3)) 100% no-repeat;
+  transition: mask-position var(--dur-hover) var(--ease-out); }
 /* …and while a menu one of them opened is up, so the control that opened it is still where it was.
-   Those three states are read off the row by `:has()` ONCE, onto the row itself, as flags its
-   descendants answer through style queries. Written the direct way — `.item:has(:focus-visible)
-   .item-row` — a `:has()` that is not the subject of its selector cannot be traced back from what
-   changed, so Blink restyled every row's parts in the sidebar on ANY insertion or removal anywhere in
-   the window: each key typed in the prompter, each word an agent streamed — 700 elements and about
-   4 ms a time on a 175-row sidebar (the 2026-10-12 power audit). A `:has()` that IS the subject is
-   found by walking up from the change, which never reaches the sidebar from the prompter. */
-.item { --item-focus: 0; --item-confirm: 0; --item-menu: 0; }
+   Those states, and a waiting row's below, are read off the row by `:has()` ONCE, onto the row
+   itself, as flags its descendants answer through style queries. Written the direct way —
+   `.item:has(:focus-visible) .item-row` — a `:has()` that is not the subject of its selector cannot
+   be traced back from what changed, so Blink restyled every row's parts in the sidebar on ANY
+   insertion or removal anywhere in the window: each key typed in the prompter, each word an agent
+   streamed — 700 elements and about 4 ms a time on a 175-row sidebar (the 2026-10-12 power audit).
+   A `:has()` that IS the subject is found by walking up from the change, which never reaches the
+   sidebar from the prompter. */
+.item { --item-focus: 0; --item-confirm: 0; --item-menu: 0; --item-waiting: 0; }
 .item:has(:focus-visible) { --item-focus: 1; }
 .item:has([data-confirming]) { --item-confirm: 1; }
 .item:has(.item-act[aria-expanded="true"]) { --item-menu: 1; }
-.item:hover .item-actions { opacity: 1; pointer-events: auto; }
-.item:hover .item-trail { display: none; }
-:is(.sb-sessions, .sb-needs, .sb-team) .item:hover .item-trail:has(.item-status[data-status="waiting_permission"]) { display: flex; }
-.item:hover .item-row { padding-right: 34px; }
-.item[data-actions="2"]:hover .item-row { padding-right: 58px; }
+/* A row with nothing to offer under the pointer (data-actions="0": a failed row in Needs you, a
+   fan-out) keeps its state there, and the title gives nothing up. */
+.item:not([data-actions="0"]):hover .item-actions { opacity: 1; pointer-events: auto; }
+.item:not([data-actions="0"]):hover .item-trail { opacity: 0; }
+.item:not([data-actions="0"]):hover > .item-row :is(.item-title, .item-where) { mask-position: 100% 0; }
 @container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1) {
-  .item .item-actions { opacity: 1; pointer-events: auto; }
-  .item .item-trail { display: none; }
-  :is(.sb-sessions, .sb-needs, .sb-team) .item .item-trail:has(.item-status[data-status="waiting_permission"]) { display: flex; }
-  .item .item-row { padding-right: 34px; }
-  .item[data-actions="2"] .item-row { padding-right: 58px; }
+  .item:not([data-actions="0"]) .item-actions { opacity: 1; pointer-events: auto; }
+  .item:not([data-actions="0"]) .item-trail { opacity: 0; }
+  .item:not([data-actions="0"]) > .item-row :is(.item-title, .item-where) { mask-position: 100% 0; }
 }
-/* A row with nothing to offer under the pointer keeps its state there: the slot has one occupant,
-   so nothing steps aside and the title gives nothing up — a failed row in Needs you, a fan-out. */
-.item[data-actions="0"]:hover .item-trail:not(:empty) { display: flex; }
-.item[data-actions="0"]:hover .item-row { padding-right: var(--item-end-padding, 8px); }
-@container style(--item-focus: 1) {
-  .item[data-actions="0"] .item-trail:not(:empty) { display: flex; }
-  .item[data-actions="0"] .item-row { padding-right: var(--item-end-padding, 8px); }
+/* …except a row's amber dot in the lists that are about what needs you (Sessions, Needs you, the
+   Team): it stays put under the pointer and while the row's menu or confirm is up, and the actions
+   stand just before it instead of over it, placed off the trail by anchor so nothing moves. The
+   title's end clears under them as on any row, since it ends where the trail begins. */
+:is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card) { anchor-scope: --item-trail; }
+:is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card) .item-trail:has(.item-status[data-status="waiting_permission"]) { anchor-name: --item-trail; }
+:is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card):has(.item-trail .item-status[data-status="waiting_permission"]) { --item-waiting: 1; }
+@container style(--item-waiting: 1) {
+  .item > .item-actions { right: calc(anchor(--item-trail left) + 4px); }
+}
+:is(.sb-sessions, .sb-needs, .sb-team) .item:hover .item-trail:has(.item-status[data-status="waiting_permission"]) { opacity: 1; }
+@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1) {
+  :is(.sb-sessions, .sb-needs, .sb-team) .item .item-trail:has(.item-status[data-status="waiting_permission"]) { opacity: 1; }
 }
 .item-close, .item-shelf, .item-delete, .item-disclose, .item-act { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink-2); }
 .item-close:hover, .item-shelf:hover, .item-disclose:hover, .item-act:hover, .item-act[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
@@ -689,7 +723,7 @@ input.sb-space-name { flex: 1; }
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"]::after { display: none; }
 .sb-section :is(.item-age, .item-count) { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-variant-numeric: normal; }
 .sb-caret { flex: none; width: 12px; display: grid; place-items: center; color: var(--ink-3);
-  transition: transform var(--dur-pop) var(--ease-out-strong); }
+  transition: transform var(--dur-pop) var(--ease-out-strong), opacity var(--dur-hover) var(--ease-out); }
 .sb-caret[data-open] { transform: rotate(90deg); }
 .sb-space-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px;
   color: var(--on-media); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
@@ -701,12 +735,28 @@ input.sb-space-name { flex: 1; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2);
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .sb-more::before { content: ""; width: 16px; flex: none; }
+/* Sessions | Scheduled: the one segmented control (controls.css) in the caption's place, inside the
+   head's 28px, so the list under it does not move. This family states only its size. The side not
+   showing wears the unread dot, a size down to sit beside a word. */
+.sb-section-head[data-side-switch] { align-items: center; container: sb-side-head / inline-size; }
+/* Under the Team list the head sits a spacing step clear of the last teammate, in the one list and in
+   the "Where it runs" group, where the head is the section's own child. */
+.sb-team + .sb-sessions > .sb-section-head[data-side-switch], .sb-team + .sb-section-head[data-side-switch] { margin-top: var(--sp-2); }
+.sb-side-seg { --seg-h: 26px; }
+.sb-side-seg > .seg-opt { display: inline-flex; align-items: center; gap: var(--sp-1-5); padding: 3px 10px;
+  font-size: var(--t-small); line-height: var(--t-small-line); }
+.sb-side-seg .status-dot[data-status="unseen"] { width: 6px; height: 6px; }
+/* Toward the column's narrowest the switch steps down to the meta rung, so it and the "+" still fit
+   side by side rather than running past the column's edge. */
+@container sb-side-head (max-width: 210px) {
+  .sb-side-seg > .seg-opt { gap: var(--sp-1); padding: 3px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); }
+}
 .sb-start { color: var(--ink-3); }
 /* How long ago a row last moved, in the slot its state takes while it has one: quiet, and in figures
    that line up down the column. */
-.item-age { font-size: var(--t-meta); line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.item-age { font-size: var(--t-meta); line-height: 1; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .item-spinner { color: var(--ink); }
-/* A session making sound: a speaker just before its state, in the age's quiet ink. */
+/* A session making sound: a speaker just before its state, in the hint ink. */
 .item-sound { display: grid; place-items: center; color: var(--ink-3); }
 .sb-recent .sb-day:first-child > .group-label { padding-top: 4px; }
 /* The Activity view's cards (the owner, 10-12). A session there carries more than one line — where
@@ -728,21 +778,21 @@ input.sb-space-name { flex: 1; }
 .sb-card-head .sb-card-text { font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .sb-card-marks { flex: none; display: flex; align-items: center; gap: 6px; }
 .sb-card-marks > span { display: grid; place-items: center; }
-.sb-card-when { font-variant-numeric: tabular-nums; }
+.sb-card-when { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sb-card .item-title { line-height: var(--t-body-line); }
 .item[data-active].sb-card .sb-card-head .sb-card-text { color: var(--ink); }
-/* Under the pointer (or the keyboard) the card's action takes the first line's far end and the time
-   steps left by its width; the state on the second line stays where it is — the one thing a card
-   keeps under the pointer that a one-line row gives up, because a card has a slot to spare. */
+/* Under the pointer (or the keyboard) the card's action takes the first line's far end, cross-fading
+   with the marks and the time there; the state on the second line stays where it is, the one thing a
+   card keeps under the pointer that a one-line row gives up, because a card has a slot to spare. */
 .sb-card > .item-actions { top: 4px; translate: none; }
-.sb-card.item:hover .item-trail { display: flex; }
-.sb-card.item:hover > .item-row { padding-right: 8px; }
-.sb-card[data-actions="1"]:hover .sb-card-head { padding-right: 24px; }
-@container style(--item-focus: 1) or style(--item-menu: 1) {
-  .sb-card.item .item-trail { display: flex; }
-  .sb-card.item > .item-row { padding-right: 8px; }
+.sb-card .sb-card-marks { transition: opacity var(--dur-hover) var(--ease-out); }
+.sb-card.item:hover .item-trail { opacity: 1; }
+.sb-card.item:not([data-actions="0"]):hover .sb-card-marks { opacity: 0; }
+.sb-card.item > .item-row :is(.item-title, .item-where) { mask-image: none; }
+@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1) {
+  .sb-card.item .item-trail { opacity: 1; }
+  .sb-card.item:not([data-actions="0"]) .sb-card-marks { opacity: 0; }
 }
-@container style(--item-focus: 1) { .sb-card[data-actions="1"] .sb-card-head { padding-right: 24px; } }
 .sb-card .sb-caret { margin-right: -4px; }
 /* Danger only on the way in and while armed — a row of red trash cans at rest would read as a list
    of problems rather than a list of things. Armed is filled, because the second click is the one

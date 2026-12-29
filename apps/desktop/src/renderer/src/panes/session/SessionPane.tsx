@@ -13,7 +13,7 @@ import { desktopDictation } from "../../voice/use-dictation";
 import { agentAvailability, isBlocked } from "../../state/agent-availability";
 import type { PaneProps } from "../registry";
 import type { MenuItem } from "../../components/Menu";
-import { Composer } from "./Composer";
+import { Composer, checkoutMenuItems } from "./Composer";
 import { HeldSends, StoppedComputer } from "./HeldSends";
 import type { QueueActions } from "./ComposerQueue";
 import { useFileDrop } from "../../components/use-file-drop";
@@ -184,6 +184,29 @@ export function SessionPanelActions({ item, keep }: { item: Item; keep: number }
 /** Each session view's glyph, as the ••• menu draws it. */
 const VIEW_ICONS = { chat: "chat", terminal: "sourceCode", native: "terminal" } as const satisfies Record<SessionView, IconName>;
 
+/**
+ * What the session's ⋯ "Move to" lists, or null when the checkout chip would not offer a move: the
+ * session has not started (the chip switches its checkout outright), it is a teammate's, a move is
+ * waiting or under way, or there is nowhere else to go. The chip reads the same rules in the Composer.
+ */
+function useMoveTargets(item: Item) {
+  const id = item.refId;
+  const session = useApp((s) => s.sessions[id]);
+  const started = useApp((s) => (s.sessions[id]?.lastEventSeq ?? 0) > 0 || (s.transcripts[id]?.lastSeq ?? 0) > 0);
+  const status = useApp((s) => s.sessionStatus[id] ?? s.sessions[id]?.status ?? "idle");
+  const pending = useApp((s) => s.pendingMoves[id] !== undefined);
+  const teammate = useApp((s) => s.teammates[item.spaceId]?.some((t) => t.homeSessionId === id) ?? false);
+  const environments = useApp((s) => s.environments);
+  const space = useApp((s) => s.spaces.find((sp) => sp.id === session?.spaceId));
+  const isRepo = useApp((s) => { const path = session ? spaceCheckoutPath(s, session.spaceId) : null; return path !== null && !!s.gitInfo[path]; });
+  return useMemo(() => {
+    if (item.kind !== "session" || !session || !started || teammate || pending || status === "moving") return null;
+    const own = Object.values(environments).filter((e) => e.spaceId === session.spaceId);
+    if (own.length < 2 && !isRepo) return null;
+    return { environments: own, currentId: session.environmentId, spaceName: space?.name ?? "this space", spaceIcon: space?.icon, hasNewWorktree: isRepo };
+  }, [item.kind, session, started, teammate, pending, status, environments, space, isRepo]);
+}
+
 /** The overflow, as menu rows — the same cluster, continued. The separator goes BELOW them so they
  *  read as the group they came from rather than as the first of the layout rows. */
 export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
@@ -192,6 +215,8 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
   const view = useApp((s) => s.sessionViewOverrides[item.refId] ?? s.sessionViewDefault);
   const setSessionView = useApp((s) => s.setSessionView);
   const run = useApp((s) => s.run);
+  const openSheet = useApp((s) => s.openSheet);
+  const moveTargets = useMoveTargets(item);
   return useMemo(() => {
     if (item.kind !== "session") return [];
     /* Beside Rename: like it, an act on the session itself rather than on the pane showing it. */
@@ -199,12 +224,19 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
     /* Three rows that act as one choice, fenced off as a group, the one in force ticked. */
     const views = SESSION_VIEWS.map((v): MenuItem => ({ label: SESSION_VIEW_COPY.options[v], icon: <Icon name={VIEW_ICONS[v]} size={14} />,
       checked: view === v, onSelect: () => run(() => setSessionView(item.refId, v)) }));
+    /* Beside Share, which is also an act on the session itself. The targets are the checkout chip's. */
+    const move: MenuItem[] = moveTargets
+      ? [{ kind: "submenu", label: "Move to", icon: <Icon name="branch" size={14} />,
+        items: checkoutMenuItems({ ...moveTargets, pick: (envId) => { if (envId !== moveTargets.currentId) openSheet({ kind: "move-session", sessionId: item.refId, to: { kind: "environment", environmentId: envId } }); },
+          newWorktree: () => openSheet({ kind: "move-session", sessionId: item.refId, to: { kind: "worktree" } }) }) }]
+      : [];
     const overflow = actions.slice(keep);
-    if (overflow.length === 0) return [share, { kind: "separator" }, ...views];
+    if (overflow.length === 0) return [share, ...move, { kind: "separator" }, ...views];
     /* Fenced on both sides: these are the bar's cluster, continued, and without the leading rule they
        read as a continuation of the views instead. */
     return [
       share,
+      ...move,
       { kind: "separator" },
       ...views,
       { kind: "separator" },
@@ -217,7 +249,7 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
       })),
       { kind: "separator" },
     ];
-  }, [actions, keep, item.kind, item.refId, shareSession, view, setSessionView, run]);
+  }, [actions, keep, item.kind, item.refId, shareSession, view, setSessionView, run, moveTargets, openSheet]);
 }
 
 /**
@@ -1027,5 +1059,6 @@ function DraftedComposer(props: Omit<ComponentProps<typeof Composer>, "draft" | 
   const draft = useApp((s) => s.drafts[id] ?? "");
   const setDraft = useApp((s) => s.setDraft);
   const onDraftChange = useCallback((text: string) => setDraft(id, text), [setDraft, id]);
-  return <Composer {...props} draft={draft} onDraftChange={onDraftChange} />;
+  const prompterLayout = useApp((s) => s.prompterLayout);
+  return <Composer {...props} draft={draft} onDraftChange={onDraftChange} prompterLayout={prompterLayout} />;
 }

@@ -133,6 +133,12 @@ function answer() {
       const text = found?.contents?.[path];
       return text === undefined ? no(1, "gh: Not Found (HTTP 404)", '{"message":"Not Found"}') : ok(text);
     }
+    const runs = /^repos\/[^/]+\/[^/]+\/actions\/runs\?(.+)$/.exec(route);
+    if (runs) {
+      const q = new URLSearchParams(runs[1]);
+      const rows = (fixture.runs ?? []).filter((r) => r.head_sha === q.get("head_sha") && (!q.has("event") || r.event === q.get("event")));
+      return ok({ total_count: rows.length, workflow_runs: rows });
+    }
     const reviews = flag("--method") === "POST" ? /^repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/reviews$/.exec(route) : null;
     if (reviews) {
       if (fixture.refuseReview) return no(1, "gh: Unprocessable Entity (HTTP 422)", JSON.stringify(fixture.refuseReview));

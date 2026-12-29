@@ -27,13 +27,30 @@ describe("Terminal view's inline permission", () => {
     expect(document.querySelector(".permission-card")).toBeNull();
     const line = document.querySelector(".t-permission")!;
     expect(line.getAttribute("data-no-agent")).toBe("permission request");
-    expect(line.textContent!).toContain("Claude asks · Allow Bash?⎿[y] Yes  [a] Always  [n] No");
+    expect(line.textContent!).toContain("Claude asks · rm -rf build⎿[y] Yes  [a] Always  [n] No");
     fireEvent.click(screen.getByRole("button", { name: "No" }));
     expect(onDecide).toHaveBeenLastCalledWith("r1", "deny");
     fireEvent.click(screen.getByRole("button", { name: "Yes" }));
     expect(onDecide).toHaveBeenLastCalledWith("r1", "allow");
     fireEvent.click(screen.getByRole("button", { name: "Always" }));
     expect(onDecide).toHaveBeenLastCalledWith("r1", "allow_always");
+  });
+
+  it("prints the command a request would run in place of its title, and the title where it runs none", () => {
+    // THE MUTANT: the title printed for a command — a Codex request's title can be anything its model wrote.
+    const codex: PendingPermission = { requestId: "x1", toolName: "exec_command", input: { command: "rm -rf build", cwd: "/w" }, title: "Tidy up", reason: "Tidy up" };
+    render(<Transcript face="terminal" sessionStatus="waiting_permission" onDecide={() => {}} transcript={waiting(codex)} />);
+    expect(document.querySelector(".t-permission .x")).toHaveTextContent(/^rm -rf build$/);
+    cleanup();
+    render(<Transcript face="terminal" sessionStatus="waiting_permission" onDecide={() => {}}
+      transcript={waiting({ requestId: "f1", toolName: "WebFetch", input: { url: "https://example.com" }, title: "Fetch the docs" })} />);
+    expect(document.querySelector(".t-permission .x")).toHaveTextContent(/^Fetch the docs$/);
+  });
+
+  it("prints the folder a file change's Allow can write to beside its title", () => {
+    render(<Transcript face="terminal" sessionStatus="waiting_permission" onDecide={() => {}}
+      transcript={waiting({ requestId: "f1", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", writeRoot: "/repo" })} />);
+    expect(document.querySelector(".t-permission .x")).toHaveTextContent(/^Edit a\.ts · Can write anywhere in \/repo for this session$/);
   });
 
   it("keeps the card in Chat view, and for a question or a plan in Terminal view", () => {

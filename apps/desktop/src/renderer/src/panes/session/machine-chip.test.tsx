@@ -17,9 +17,9 @@ function Ask() {
 
 /** The machine chip under the prompter, opened: every computer on two lines, this Mac checked, the
  *  cloud hosts greyed under their own head, and "Add a computer…" at the foot. */
-async function mount(hosts: Host[], o: { lastEventSeq?: number; computerRealm?: Record<string, ComputerRealm>; hostProjects?: Record<string, HostProject[]> } = {}) {
+async function mount(hosts: Host[], o: { lastEventSeq?: number; host?: string; computerRealm?: Record<string, ComputerRealm>; hostProjects?: Record<string, HostProject[]> } = {}) {
   const api = fakeApi({
-    sessions: [session("se1", "s1", { status: "idle", title: "Train the model", lastEventSeq: o.lastEventSeq ?? 0 })],
+    sessions: [session("se1", "s1", { status: "idle", title: "Train the model", lastEventSeq: o.lastEventSeq ?? 0, host: o.host ?? "local" })],
     items: { s1: [item("i1", "s1", { kind: "session", refId: "se1", title: "Train the model" })] },
     computerRealm: o.computerRealm, hostProjects: o.hostProjects,
   });
@@ -41,7 +41,7 @@ async function mount(hosts: Host[], o: { lastEventSeq?: number; computerRealm?: 
   return { store, chip, api };
 }
 
-const lab: Host = { ...gpu, id: "h4", kind: "existing", driver: { name: "A computer you have", logo: "server" }, name: "lab", region: null, available: true };
+const lab: Host = { ...gpu, id: "h4", kind: "existing", driver: { name: "A computer you have", logo: "linux" }, name: "lab", region: null, available: true };
 const webApp: HostProject = { id: "p1", name: "web-app", path: "/home/realm/web-app", environmentId: null };
 
 async function pick(chip: HTMLElement, name: string) {
@@ -72,6 +72,20 @@ describe("machine chip", () => {
     expect(cloud).toHaveProperty("disabled", true);
     expect(cloud.textContent).toContain("Google Cloud · us-central1 · Running");
     expect(within(menu).getByRole("group", { name: "Cloud" })).toBeTruthy();
+  });
+
+  // A narrow pane drops this Mac's chip and keeps another computer's mark (connections.css, pinned in
+  // styles.test.ts); the class is what that rule keys on, and the name rides on the chip's own name.
+  it("marks a session on another computer so a narrow pane keeps its chip, and names the computer for VoiceOver", async () => {
+    const { chip: mac } = await mount([here, lab]);
+    expect(mac.classList.contains("strip-elsewhere")).toBe(false);
+    expect(mac.getAttribute("aria-label")).toBe("Computer: This Mac");
+    document.body.innerHTML = "";
+    const { chip: away } = await mount([here, lab], { host: "h4", lastEventSeq: 3 });
+    expect(away.classList.contains("strip-elsewhere")).toBe(true);
+    expect(away.getAttribute("aria-label")).toBe("Computer: lab");
+    expect(away.getAttribute("title")).toBe("Runs on lab");
+    expect(away.querySelector('.chip-brand svg[data-brand="linux"]')).not.toBeNull();
   });
 
   it("lists this Mac alone, with no cloud head, where no cloud host is recorded", async () => {

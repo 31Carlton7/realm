@@ -38,6 +38,18 @@ describe("liveApi wire params", () => {
     expect(calls).toEqual([{ method: "delegation.children", params: { sessionId: "se1", limit: null } }]);
   });
 
+  it("asks a computer's provider nothing when Remove's confirm reads it", async () => {
+    calls.length = 0;
+    await liveApi().computerState("h1", false);
+    await liveApi().computerState("h1", true);
+    await liveApi().computerState("h1");
+    expect(calls).toEqual([
+      { method: "computers.state", params: { id: "h1", ask: false } },
+      { method: "computers.state", params: { id: "h1" } },
+      { method: "computers.state", params: { id: "h1" } },
+    ]);
+  });
+
   it("forwards agents.probe's force flag in both directions", async () => {
     calls.length = 0;
     await liveApi().probeAgents(true);

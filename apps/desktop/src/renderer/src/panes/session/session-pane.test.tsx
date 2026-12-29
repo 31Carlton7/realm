@@ -3024,7 +3024,7 @@ describe("under-strip (Plan 12 W1)", () => {
   it("names the computer the session runs on, on a chip that opens the computer menu", async () => {
     await mountStrip();
     const strip = document.querySelector(".composer-understrip") as HTMLElement;
-    const chip = await within(strip).findByRole("button", { name: "Computer" });
+    const chip = await within(strip).findByRole("button", { name: "Computer: This Mac" });
     expect(chip).toHaveTextContent("This Mac");
     expect(chip).toHaveAttribute("aria-haspopup", "menu");
   });
@@ -3206,7 +3206,7 @@ describe("under-strip (Plan 12 W1)", () => {
     expect(document.querySelector(".composer-understrip")).toBe(strip);
     expect(document.querySelector(".composer-overstrip .composer-status")).toHaveTextContent("Working");
     expect(strip).not.toHaveTextContent("Working");
-    expect((await screen.findByRole("button", { name: "Computer" })).closest(".composer-understrip")).toBe(strip);
+    expect((await screen.findByRole("button", { name: "Computer: This Mac" })).closest(".composer-understrip")).toBe(strip);
     expect(screen.getByRole("button", { name: "Workspace" }).closest(".composer-understrip")).toBe(strip);
   });
 });

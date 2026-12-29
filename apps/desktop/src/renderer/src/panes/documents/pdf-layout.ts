@@ -67,7 +67,7 @@ export function scaleFor(zoom: PdfZoom, natural: readonly PageSize[], box: PageS
 }
 
 /** The last page whose box starts at or above `y`, so a gap belongs to the page above it. */
-function pageAt(layout: PdfLayout, y: number): number {
+export function pageAt(layout: PdfLayout, y: number): number {
   const { tops } = layout;
   let lo = 0, hi = tops.length - 1, at = 0;
   while (lo <= hi) {

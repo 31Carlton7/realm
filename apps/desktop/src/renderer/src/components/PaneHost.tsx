@@ -287,6 +287,13 @@ export function PaneHost(p: PaneHostProps) {
   const shared = owners.size > 1;
   const activeOwner = shared && panel && p.focusedLeafId === panel.id && panel.itemId ? tabOwner(panel, panel.itemId) : undefined;
   const overWall = useSessionsOverWall();
+  /* A session lays its own wall, unless it is in Native terminal: that draws the agent's own TUI and
+     no wall, so it stands on the canvas every other pane of the split does. A peeked one shows the
+     transcript instead of the TUI, and lays its wall again. */
+  const viewOverrides = useApp((s) => s.sessionViewOverrides);
+  const viewDefault = useApp((s) => s.sessionViewDefault);
+  const peekedId = useApp((s) => s.peek?.item.id);
+  const laysWall = (it: Item) => it.kind === "session" && ((viewOverrides[it.refId] ?? viewDefault) !== "native" || it.id === peekedId);
   const cue = useCallback((owner: string | null) => {
     const el = host.current; if (!el) return;
     for (const n of el.querySelectorAll("[data-owner-hover]")) n.removeAttribute("data-owner-hover");
@@ -432,7 +439,7 @@ export function PaneHost(p: PaneHostProps) {
           data-rim-right={(floating && n.id === mainTopRightId) || undefined}
           data-owner-active={!n.tabs && n.itemId !== null && n.itemId === activeOwner ? true : undefined}
           data-empty={!item || undefined}
-          data-over-wall={overWall && !isPanel && item && item.kind !== "session" ? true : undefined}
+          data-over-wall={overWall && !isPanel && item && !laysWall(item) ? true : undefined}
           onPointerDownCapture={(e) => {
             // A tab chosen from the panel's strip shows without taking the keyboard from the prompter
             // that has it; a click into the tab itself is what moves it.

@@ -131,6 +131,17 @@ export class FakeCloudProvider implements CloudProvider {
 }
 
 /**
+ * The providers REALM_FAKE_CLOUD names, honoured only by a server booted as a harness
+ * (`REALM_ENABLE_FAKE_AGENT=1`, as every live check that sets it is). An installed `realm serve` has
+ * no packaged flag to check, and a stood-in provider says a real machine is already gone, so Remove
+ * would forget a machine that keeps billing.
+ */
+export function fakeCloudProviders(env: NodeJS.ProcessEnv): Set<string> {
+  if (env.REALM_ENABLE_FAKE_AGENT !== "1") return new Set();
+  return new Set((env.REALM_FAKE_CLOUD ?? "").split(",").map((p) => p.trim()).filter(Boolean));
+}
+
+/**
  * A fake for `id` as REALM_FAKE_CLOUD stands it in, with the trouble `spec` names for it: a comma list
  * of `<provider>:<trouble>`, where trouble is `orphan` (a machine Realm made and has no row for),
  * `create-throws` (it makes the machine, then throws) or `remove-fails` (its delete errors).

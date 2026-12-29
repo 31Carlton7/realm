@@ -89,6 +89,47 @@ export function beforeQuitStep(flags: QuitFlags): "detach" | "go-resident" | "st
   return "stop-server";
 }
 
+/** What `daemon.info` says is running. `programs` is absent from a server older than the count. */
+export type DaemonCounts = { working: number; needsYou: number; activeRuns: number; programs?: number };
+
+/**
+ * Whether ⌘Q quits for real so a downloaded update installs (Settings ▸ General ▸ Updates). Squirrel
+ * installs when Realm's process ends, and ⌘Q otherwise keeps it running in the menu bar, so an update
+ * would wait for the tray's Quit Realm & stop agents or a shutdown. The server has to stop before its
+ * Realm.app is replaced, so only when it is idle by its own test (app.ts `idleStop`): no session
+ * working or waiting on an approval, no run, no program in a terminal. A server that will not say,
+ * or does not count programs, counts as busy, as it does for the launch's handoff.
+ */
+export function quitInstallsUpdate(d: { updateWaits: boolean; counts: DaemonCounts | null }): boolean {
+  const c = d.counts;
+  return d.updateWaits && c !== null && c.working + c.needsYou + c.activeRuns === 0 && c.programs === 0;
+}
+
+/**
+ * What `before-quit` runs after ⌘Q put Realm in the menu bar: install the update that waits, if
+ * `quitInstallsUpdate` allows it and no window came back while the server answered. A second ⌘Q while
+ * the first is still asking does nothing, so the server is stopped once.
+ */
+export function updateOnQuit(d: {
+  installsOnQuit: () => boolean;
+  counts: () => Promise<DaemonCounts | null>;
+  windowShown: () => boolean;
+  install: () => Promise<void>;
+}): () => Promise<void> {
+  let asking = false;
+  return async () => {
+    if (asking || !d.installsOnQuit()) return;
+    asking = true;
+    try {
+      const counts = await d.counts();
+      if (!quitInstallsUpdate({ updateWaits: d.installsOnQuit(), counts }) || d.windowShown()) return;
+      await d.install();
+    } finally {
+      asking = false;
+    }
+  };
+}
+
 /**
  * What Electron's `window-all-closed` does. Before the launch has opened its first Realm window, the
  * only window there can have been is the notice it shows while the server is busy with maintenance

@@ -1,7 +1,7 @@
 import type { CloudHostSpec } from "@realm/contracts";
 import { describe, expect, it } from "vitest";
 import { cloudDrivers } from "../computers/drivers";
-import { FakeCloudProvider } from "./fake";
+import { FakeCloudProvider, fakeCloudProviders } from "./fake";
 import { CloudProviders } from "./provider";
 
 const spec = (provider: CloudHostSpec["provider"]): CloudHostSpec =>
@@ -68,5 +68,14 @@ describe("FakeCloudProvider", () => {
   it("prices a paused host by its disk", () => {
     const p = new FakeCloudProvider("aws", { rates: { runningPerHour: 0.16, diskPerGbMonth: 0.08 } });
     expect(p.estimate({ ...spec("aws"), diskGb: 100 })).toEqual({ runningPerHour: 0.16, pausedPerMonth: 8, source: "fake" });
+  });
+});
+
+describe("fakeCloudProviders", () => {
+  it("names the providers REALM_FAKE_CLOUD lists only for a server booted as a harness", () => {
+    expect(fakeCloudProviders({ REALM_FAKE_CLOUD: "gcp, blaxel", REALM_ENABLE_FAKE_AGENT: "1" })).toEqual(new Set(["gcp", "blaxel"]));
+    expect(fakeCloudProviders({ REALM_FAKE_CLOUD: "gcp,blaxel" })).toEqual(new Set());
+    expect(fakeCloudProviders({ REALM_FAKE_CLOUD: "gcp", REALM_ENABLE_FAKE_AGENT: "0" })).toEqual(new Set());
+    expect(fakeCloudProviders({ REALM_ENABLE_FAKE_AGENT: "1" })).toEqual(new Set());
   });
 });

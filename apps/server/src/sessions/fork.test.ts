@@ -67,6 +67,8 @@ function harness() {
     checkpoints: cpStore, environments, envService, worktrees, sessionsStore, events, settings, git: cpGit,
     rpc: { broadcast: (event: string, payload: unknown) => broadcasts.push({ event, payload }) } as never,
     createSession,
+    capture: async () => { throw new Error("not used here"); },
+    send: async () => {},
   });
 
   const newSession = (title = "Fix the login flow") => sessionsStore.create({

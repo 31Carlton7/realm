@@ -119,7 +119,7 @@ class FakeHost {
 
 let db: Db;
 let router: HostRouter;
-afterEach(() => { router?.close(); db?.close(); });
+afterEach(() => { router?.close(); if (db?.isOpen) db.close(); });
 
 function setup(host: FakeHost, status: Session["status"] = "idle", more: Partial<HostRouterDeps> = {}) {
   const home = tempDir("realm-router-");
@@ -215,6 +215,16 @@ describe("HostRouter", () => {
     expect(late.clients).toEqual([]);
   });
 
+  it("lets a link's close land after the router and the database are closed", async () => {
+    const host = new FakeHost();
+    const { id } = setup(host);
+    await router.ready(id);
+    const link = host.clients[0]!;
+    router.close();
+    db.close();
+    expect(() => link.close()).not.toThrow();
+  });
+
   it("lists a host's projects in every space there, one per folder", async () => {
     const host = new FakeHost();
     host.projects = {
@@ -249,7 +259,7 @@ describe("HostRouter", () => {
     const { local } = setup(host);
     const refused = router.clone("h1", local.session.spaceId, "https://github.com/acme/private-app.git");
     await expect(refused).rejects.toMatchObject({ code: "GIT_AUTH", message: expect.stringContaining("needs a sign-in") });
-    // Only an RpcError's code crosses to the window; any other error reaches it as INTERNAL.
+    // A host's code arrives as a LinkError, which reaches the window as INTERNAL unless it is an RpcError.
     await expect(refused).rejects.toBeInstanceOf(RpcError);
   });
 

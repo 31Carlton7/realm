@@ -146,6 +146,10 @@ Treat a Realm screen as a field of work, not a stack of cards.
   above the pane's middle, and the line under the card hangs below the block. The card is exactly as
   wide as the text column, edge for edge with the prose (the owner, 12-21: "the prompter should be
   just as wide as the text"); a setting that widens the text leaves the card at its own width, centred.
+- Where a started session is moved is not a layout's choice. A layout that drops the checkout chip once
+  the first message is sent (One row, under) leaves the move in the session's ⋯ menu, as Move to beside
+  Share as web page, in every layout: a row that comes and goes with a setting reads as a fault. It lists
+  the chip's own targets in the chip's own words, and opens the same Move sheet.
 - Attached files are one row of squares at the head of the card, every file the same square (the
   owner, 12-21: "square previews instead of pills"). When they do not fit, the row ends in a square
   that counts the rest and opens them in place on more rows, with Show less at the end. They never
@@ -365,7 +369,8 @@ Rules:
   desktop beside a solid Documents pane (the owner, 12-22), and the next new kind would be another.
   A pane of the split that is not a session follows the same rule: over a wallpaper the layout lays
   the canvas under it, whatever its kind, and a session's pane is left to lay its own wall (the
-  owner, 12-22, for the Computers pane and "basically every other pane").
+  owner, 12-22, for the Computers pane and "basically every other pane"). A session in Native
+  terminal lays none, since the agent's own TUI is drawn there, so it takes the canvas too.
   The viewer's prompter stays solid on that ground, as the quick chat's does: nothing of the window
   shows through a field.
   `session-ground.test.ts` and `session-ground-live.mjs` hold them to it. Where the rest of this section describes
@@ -746,8 +751,12 @@ appears on, in both faces, and so does link ink. The light hint tier once measur
 below the floor this file sets and well under its own dark counterpart; a light face may need
 different values from dark to reach the same contrast, and that is a reason to author them, not to
 accept less. That ink is `--ink-2`. `--ink-3` falls short of 4.5:1 in both faces, so it is left to
-what a reader may skip (a row's age, a count, a placeholder), and a section's name, a run's line and
-a session's closing line take `--ink-2`.
+what a reader may skip (a count, a placeholder), and a section's name, a time or an age, a run's line
+and a session's closing line take `--ink-2`. A time looked skippable on paper and was hard to read in
+dark (12-27); its size and its place at the row's end keep it under the title. A theme imported from an
+editor is held to the same 4.5:1, a selected row's age included, because an editor's foreground is
+softer than the inks the ramp was drawn for. Its quiet ink brightens only as far as that needs, and
+never past the theme's own ink.
 
 ## Elevation
 
@@ -770,6 +779,10 @@ and the prompter (`--shadow-frame` and `--shadow-raised`); a popover
   corner, and it is the same line over every full view, the image viewer included, which used to
   paint its head across it. `frame-lift.test.ts` holds the frame to its own value in both faces and
   the prompter to its own, and `frame-edge-live.mjs` measures the line on the screen.
+  Every point of the window is somebody's ground: a box that keeps room for the rim grounds that room
+  itself rather than trusting whatever stands beside it to reach over. The frame's last point on the
+  right showed the window's material beside the floating panel for that reason (12-26), and
+  `frame-edge-live.mjs` reads the last painted column against a ground no theme has.
   What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
@@ -810,7 +823,9 @@ and none is picked per place (the owner chose the small one everywhere, 12-24, o
 with only the window-edge ones nested). The side panel floats on the frame's colour with a gap round
 it, as the sidebar does. A picture laid under a pane or a page stops at that corner, clipped by the
 box that owns the corner. A page over the panes is the whole column, so the rim's outline is the
-page's and runs full width; the rim ending at the chat stood in the page as a stray line. A corner
+page's and runs full width; the rim ending at the chat stood in the page as a stray line. The
+full-window viewer is the same: one sheet with one rim on the canvas, never the split's two (the
+owner, 12-25: the chat's rim and the strip beside it ran across a video). A corner
 written as a number is the failure. Five
 rungs are few enough to remember and to check in review, and menus sit high on the ladder because
 the owner asked for fewer radii and higher ones, menus most of all (12-01).
@@ -931,7 +946,7 @@ Using the same families across the app and site is a brand decision.
 - A page of settings reads at the body: a row's label at `--t-body`, the line under it and a page's
   notes at `--t-small`, all in the secondary ink. The tertiary ink measures 3.5:1 on the dark
   ground, under AA at those sizes, and a page whose explanations were 11px in it is a page people
-  called hard to read. Tertiary is for what a reader may skip (a count, a timestamp), never for what
+  called hard to read. Tertiary is for what a reader may skip (a count, a placeholder), never for what
   they must read.
 - Those eight sizes are the whole ladder, with no named exception. A size between two rungs is not a
   finer distinction, it is a mistake a reader cannot name: the app had grown 11, 11.5, 12, 12.5, 13
@@ -1152,11 +1167,20 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   opacity alone (the owner, 12-25: "I need a hover animation here"). It takes clicks from the frame
   the pointer arrives, so nobody waits for it, and hidden it takes none; focus inside the row reveals
   it too. Nothing changes size or moves. Where the actions stand in for something, a finished
-  sub-agent's time, the two cross-fade in that one spot. Inside a session a button lightens on the
-  see-through step (`--hover`), as a tool row does, so over a session's picture it stays "brighter but
-  still transparent" (12-05) rather than the solid step the transcript turns its fills into.
-- A row chosen from a list — a menu item, a palette result, a segment — changes instantly in both
-  directions. The highlight is the current choice, and a choice is never half-made.
+  sub-agent's time or a sidebar row's age, the two cross-fade in that one spot, and text running
+  under them fades its end out on the same timing rather than giving up width. Inside a session a
+  button lightens on the see-through step (`--hover`), as a tool row does, so over a session's
+  picture it stays "brighter but still transparent" (12-05) rather than the solid step the
+  transcript turns its fills into. That holds for every hover in the app, written today or tomorrow:
+  one list in `styles/motion.css` gives the rung to any control that states no transition of its
+  own, and `hover-motion.test.ts` reads every hover rule and fails one that cuts in or out, with the
+  few that justly do not ease named there with their reason. Under Reduce motion every hover is a
+  plain change.
+- A row in a menu or a list (a menu item, a palette result, a picker's row) lights under the
+  pointer on the same ease as any control (the owner, 12-25: hover animation app wide). The arrow
+  keys move that highlight instantly in both directions: there it is the current choice, and a fill
+  trailing behind the keys reads as the selection lagging. The pointer moving again hands the ease
+  back (`nav-keys.ts`). A segment's choice is a press, so it is instant too; its hover ink eases.
 - A sidebar row lights under the pointer as every control does: a see-through step a rung under
   the selected row's fill, easing in and out (the owner, 12-17: "ensure we can see the background
   change color to be slightly transparent but brighter"). Every kind of row takes it, a session, a
@@ -1648,10 +1672,22 @@ state change.
   ellipsis and every page unreadable. In the panel's bar the tabs are the data of unbounded length,
   so they keep the width and the shown item's own actions go to its menu; its status gives way
   before any tab does (four tabs once read "Do…" and "Ag…" beside a "● not connected" at full width).
-  A tab keeps a readable width, its glyph and its title up to one cap both strips share, and never
-  narrows past it: once the tabs do not fit, the strip scrolls sideways (the owner, 12-21: tabs
-  "should be mostly expanded", "horizontally scrollable"). Narrowing them first squeezed some tabs to
-  a letter while a long title kept its width beside them. What must stay put stands outside the
+  The tabs share their strip evenly, as Safari's do (the owner, 12-25: "expand to fill as much of
+  the area available as possible and then keep on evenly splitting it"): they span the whole strip,
+  one tab as much as twenty, narrowing together as more open, never past one minimum that keeps a
+  tab's glyph and the start of its name. With exactly two tabs in a strip too narrow for both at that
+  minimum, it gives way to half the strip, down to a floor, so they sit side by side; from three on it
+  holds, since one name you can read beats two cut to a letter. A cap per tab left empty bar beside
+  two tabs in a wide pane, the thing the owner's shot showed. A tab's glyph and name stand centred in it, as Safari's titles do,
+  since a name at the left of a wide tab sits far from its close; a name too long for its tab fills it
+  and ends in an ellipsis. The tab showing is the fill step in both faces: light's canvas is the
+  strip's own colour, and a tab spanning the strip on it read as the window's title (12-25). It stays
+  in view as the strip starts to run over and once a resize settles, not only when it changes. Past the minimum the strip scrolls sideways (12-21: "horizontally
+  scrollable") and Show all tabs, a chevron for the list it drops, comes in at its end: every tab with
+  its speaker and its close. Narrowing tabs by their own widths squeezed some to a letter while a long
+  title kept its width beside them, which an equal share down to one minimum cannot do. The split is
+  the stylesheet's, so tabs follow a resize with no script; only whether the strip runs over is
+  measured. What must stay put stands outside the
   scroller: the "+" after the tabs, and pinned tabs before a hairline at the strip's start (in the
   Documents row, after the Library's book, which is a glyph in every state). A pinned tab keeps its
   glyph and the start of its name, because Realm's kinds share glyphs and a row of one mark tells
@@ -1749,6 +1785,13 @@ state change.
   it now lists the rest of the space's own sessions in place, and Activity keeps its own toggle. For
   the same reason a Needs you row drops the name of the space on screen — the column's head already
   says it, and the title needs the width — and keeps it in its accessible name.
+- A space's own sessions and the runs its schedules started are two sides of one list, Sessions |
+  Scheduled, on the one segmented control in the caption's place, so the list does not move down.
+  Each side keeps its own five and its own "Show all", and the "+" makes what that side lists: a
+  session, or a task in the Schedules page's own sheet. A space with no runs shows no switch, only
+  the caption. The side not showing wears the unread dot while something new rests there, so a run
+  that landed is seen without the list being changed for it (the owner: "tab switcher between
+  scheduled and regular messages").
 - A long list of choices folds after three rows (the owner, 11-17, on Appearance's themes and
   backgrounds: "there's just so many lists of items and there's a lot to scroll through"). Under the
   rows a "Show all <n>" names the whole list's count, as the sidebar's does, and opens the rest IN
@@ -1821,6 +1864,12 @@ state change.
 - Provider, model, mode, workspace, and connector context belong near the composer because they
   change what the next send means.
 - Keep raw logs and exhaustive tool detail available without making them compete with the result.
+- A picture or video being made is said in its generator's own row, not in a card under it (the
+  owner: "could we do something different?"). The row reads "Generating image" with the prompt
+  and any stated size, and leads with a frame in the shape of what is coming that fills with the
+  accent a few times, then stands empty beside the spinner every running row has: a frame left full
+  reads as done while the picture is a minute away. Done, it reads "Generated image" at the same
+  height, so nothing below it moves.
 - The files a reply names are one set, and a set lines up: every row the same tile, so every name
   starts at one x, and a picture fills that tile, cropped to its top, rather than widening it or
   shrinking to a strip inside it. A fact every row shares is said once or not at all; the session's
@@ -2023,6 +2072,20 @@ state change.
 - The Lead stands first in the Team list and wears a small star, and is otherwise one of the team.
   What a teammate needs from you is said on its row and in Needs you, as for any session; a question
   it asks is Realm's one question card, which already says who asks.
+- A group in the Team list can be ruled off (the owner, 12-25: "an option to turn on separators"):
+  Show dividers, off until chosen, draws one hairline above each group and none between teammates,
+  since a short list ruled row by row reads as a table. The Lead stays above the first line even when
+  it has a group. A group is made from a teammate's Move to group as well as by dragging, because a
+  feature reached only by a drag onto something that does not exist yet is hidden.
+- A space's team board is columns by stage by default (the owner, 12-28: "can we make it kanban
+  style?"): Working, In review, Needs fixes, Ready to merge, Done this week, every column drawn and an
+  empty one saying so in a quiet line. The list under whoever acts next stays one switch away, and the
+  choice is one setting for every space. Cards are flat fills and are never dragged, since checks and
+  reviews move them. What waits on the person says so first in orange on its card. A column shows its
+  newest five and a "Show all" with the whole column's count, opening the rest in place, so Working
+  never runs the page long. As columns the page takes the pane's width, and every section on it takes
+  the same width and edges: a Team list left at the reading measure under a full-width board reads as
+  a second page.
 - A teammate wears an icon made as Grok's bots are (the owner, 11-02: "very simple static single
   color icons… clean and professional but still cool and cute"): one flat shape in one colour and two
   short slanted eye strokes, and nothing else — no outline, gradient, shading, motion or mood. A
@@ -2199,10 +2262,15 @@ state change.
   a look closed unsaved takes it away. The answer always lands on the surface it was asked from:
   going to the session is a button, never a jump (the owner, 12-04: "keeping us where we're at").
   A page of HTML is rendered, not photographed: a study guide fills the stage as the documents pane
-  frames it. Back and forward through the files sit in the head beside the name, on the row that
+  frames it, and in the window's theme: the pane hands the frame its tokens as the guide's own `--rg-*`
+  variables, live, so a guide is never the grey and purple of a page that knows no theme, and a guide
+  states no colour, font or corner of its own. Back and forward through the files sit in the head beside the name, on the row that
   holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
   reads as noise rather than context. A picture's dotted canvas, like the simulator's pane, is the theme's
   canvas, never the frame's grey (the owner, 12-05), and the middle button pans it at any zoom over any tool.
+  A video or a sound stands on that canvas too, and a clip is fitted to the stage by its own ratio,
+  never by what it happens to show: sized by its poster and then by its frames, it jumped from one
+  size to another as it started (12-25).
 - Measure what every source can report. A metric only some sources emit becomes a chart of which
   source reports it rather than of the thing it names — and where a figure genuinely cannot be
   stated, draw nothing at all rather than an empty meter, which is itself a claim.

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { BAR_CHROME, actionsThatFit } from "./components/pane-bar-fit";
 import { TOOLBAR_BUTTON, TOOLBAR_CHROME } from "./panes/simulator/toolbar-fit";
 import { REALM_SEED, deriveVars } from "@realm/ui";
-import { AGENT_FRAME, contrast, hexToOklch } from "@realm/contracts";
+import { themeVars } from "@realm/ui/src/themes";
+import { AGENT_FRAME, contrast, hexToOklch, parseOklch } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
@@ -722,14 +723,14 @@ describe("§6 motion table", () => {
       ".msg-action:hover:not(:disabled)", ".tool-copy:hover", ".permission-option:hover", ".question-option:hover",
       ".delegation-row:hover", ".delegation-item:hover", ".composer-queue .queue-fold:hover:not(:disabled)",
       ".attachment-more:hover", ".memory-row:hover", ".settings-link-row:hover", ".sm-group > summary:hover",
-      ".sp-engine-open:hover", ".docs-lib .lib-crumb button.seg:hover",
+      ".sp-engine-open:hover", ".lib-crumb button.seg:hover",
     ]) expect(bodiesFor(hovered).join(" "), hovered).not.toMatch(/transition(-duration)?:/);
     expect(RULES.some((r) => partsOf(r).includes(".composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking])"))).toBe(false);
   });
 
-  it("a control revealed by hovering its parent appears on the frame the pointer arrives", () => {
-    const instant = (selector: string) =>
-      RULES.some((r) => r.selectors.includes(selector) && /(^|;)\s*transition-duration: var\(--dur-instant\)/.test(r.body));
+  /* 12-25: a revealed control fades in as well as out. It used to arrive on the frame the pointer did
+     and leave on the fade, which read as a pop. THE mutant: the instant duration back on a shown state. */
+  it("a control revealed by hovering its parent fades in on the hover rung, as it fades out", () => {
     const reveals = [
       ".pane-tab:hover .pane-tab-close",
       ".skill-row:hover .skill-more",
@@ -742,7 +743,11 @@ describe("§6 motion table", () => {
       ".library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption",
       ".cr-check:is(:hover, :focus-within) .cr-check-log",
     ];
-    for (const selector of reveals) expect(instant(selector), selector).toBe(true);
+    for (const selector of reveals) {
+      const on = RULES.filter((r) => r.selectors.includes(selector));
+      expect(on.length, selector).toBeGreaterThan(0);
+      for (const r of on) expect(r.body, selector).not.toMatch(/transition/);
+    }
     // A tab is a div, not a button, so the pressed-control list has to name it for its own press.
     const list = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:active, [data-press-tracking])")));
     expect(list!.selectors.join(", ")).toContain(".pane-tab");
@@ -848,23 +853,59 @@ describe("§6 motion table", () => {
     expect(fills.some((r) => r.selectors.some((sel) => sel.includes(":not([data-resting])") && sel.includes(":focus")))).toBe(true);
   });
 
-  /* A choice is never half-made: the rows a person picks from change instantly in BOTH directions,
-     so the zero sits on their base rule, not only on their hovered state. */
-  it("rows chosen from a list highlight and unhighlight instantly", () => {
-    const rows = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.includes(".palette-opt"));
-    expect(rows, "no instant rule for list rows").toBeTruthy();
-    for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".seg-opt", ".mention-row"])
-      expect(rows!.selectors, sel).toContain(sel);
-    // …and it comes after the shared hover rule it overrides, or the cascade would hand the fade back.
-    const shared = RULES.findIndex((r) => r.selectors.includes(".palette-opt") && r.body.includes("transition: background-color"));
-    expect(RULES.indexOf(rows!)).toBeGreaterThan(shared);
-    // …and no LATER rule for one of them states a transition again: `.seg-opt`'s own rule did, after
-    // this one, and every segmented control in the app faded its choice in and out.
-    const after = RULES.slice(RULES.indexOf(rows!) + 1);
-    for (const sel of rows!.selectors) {
-      const later = after.filter((r) => r.selectors.includes(sel) && /(^|;)\s*transition(-duration)?:/.test(r.body));
-      expect(later.map((r) => r.body), sel).toEqual([]);
+  /* 12-25: a row in a menu or a list eases under the pointer as any control does, and the arrow keys
+     move the highlight instantly both ways, since there it is the current choice. THE mutants: the
+     zero back on the rows themselves, which cuts the pointer's ease; and the keys' zero dropped. */
+  it("rows chosen from a list ease under the pointer and move instantly under the arrow keys", () => {
+    const keys = RULES.filter((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.startsWith(":root[data-nav-keys]")));
+    for (const sel of [".list-row", ".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".seg-opt", ".mention-row", ".skill-picker-row"])
+      expect(keys.some((r) => r.selectors.join(", ").includes(sel)), sel).toBe(true);
+    for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".seg-opt", ".mention-row", ".list-row"]) {
+      const zero = RULES.filter((r) => r.selectors.includes(sel) && /transition-duration: var\(--dur-instant\)/.test(r.body));
+      expect(zero.map((r) => r.body), sel).toEqual([]);
     }
+  });
+
+  /* A menu's row is lit by its focus and a picker's by `data-active`, with no `:hover` fill of its own,
+     so the row under a resting pointer is moved by the keys like any other. Left out of the keys' zero,
+     it faded out on the hover rung while the next row snapped on: two rows lit at once (review,
+     12-25). Only the rows `:hover` itself lights (a ⌘K row, a segment's ink) leave the hovered one
+     out. THE mutant: `:not(:hover)` back on the menu rows' zero. */
+  it("the arrow keys move a menu's or a picker's highlight off the row under the pointer instantly too", () => {
+    const keys = RULES.filter((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.startsWith(":root[data-nav-keys]")))
+      .flatMap((r) => r.selectors);
+    for (const sel of ['.menu [role^="menuitem"]', ".list-row", ".mp-row", ".mention-row", ".skill-picker-row"]) {
+      const naming = keys.filter((s) => s.includes(sel));
+      expect(naming.length, sel).toBeGreaterThan(0);
+      for (const s of naming) expect(s, sel).not.toContain(":hover");
+    }
+    // A ⌘K row is a ListRow too; its own `:hover` fill is what keeps the hovered one out of the zero.
+    const hovered = keys.filter((s) => s.includes(":not(:hover)"));
+    for (const sel of [".palette-opt", ".find-hit", ".space-sessions-row"]) expect(hovered.join(", "), sel).toContain(sel);
+    for (const s of hovered) expect(s).not.toMatch(/\.list-row|menuitem|\.mp-row|\.mention-row|\.skill-picker-row/);
+    expect(keys.some((s) => s.includes(".list-row") && s.endsWith(":not(.palette-opt)"))).toBe(true);
+  });
+
+  /* A choice is never half-made: a segment's chosen fill changes instantly in BOTH directions. The
+     choice lands in onChange after pointer-up, when the press's zero is gone, so a fill ease on the
+     segment faded the old pill out and the new one in. Only its hover ink eases. THE mutant: the
+     segments back in the shared hover list, which eases `background-color` and `--sq-fill`. */
+  it("a segment's choice changes instantly both ways, and only its hover ink eases", () => {
+    for (const cls of [".seg-opt", ".settings-tab"]) {
+      const named = (sel: string) => {
+        const list = /^:(?:where|is)\((.*)\)$/.exec(sel);
+        if (list) return splitSelectors(list[1]!).some((s) => s.trim() === cls);
+        const at = sel.lastIndexOf(cls);
+        return at >= 0 && !/[\w-]/.test(sel[at + cls.length] ?? "") && !/[\s>+~]/.test(sel.slice(at + cls.length));
+      };
+      const stated = RULES.filter((r) => /(^|;)\s*transition(-property)?:/.test(r.body) && partsOf(r).some(named));
+      expect(stated.length, cls).toBeGreaterThan(0);
+      for (const r of stated) {
+        const value = /(?:^|;)\s*transition(?:-property)?:\s*([^;]*)/.exec(r.body)![1]!;
+        expect(value, `${cls} in ${partsOf(r).join(", ").slice(0, 80)}`).not.toMatch(/background|--sq-fill|\ball\b/);
+      }
+    }
+    expect(bodiesFor(":where(.seg-opt, .settings-tab)").join(" ")).toContain("transition: color var(--dur-hover) var(--ease-out)");
   });
 
   it("the send↔stop icon swap cross-fades over 160ms with opacity, scale and blur", () => {
@@ -1091,10 +1132,10 @@ describe("the scroll track (ScrollTrack.tsx)", () => {
     expect(start + lit + px(dot, /left: calc\(100% \+ (\d+)px\)/) + px(dot, /width: (\d+)px/)).toBeLessThanOrEqual(pad - 8);
   });
 
-  it("rests as a mark a rung heavier on the light face, and comes up at once under the pointer", () => {
+  it("rests as a mark a rung heavier on the light face, and comes up on the hover ease under the pointer", () => {
     expect(bodiesFor(".track-line").join(" ")).toContain("background: var(--tick)");
     expect(bodiesFor(':root[data-mode="light"] .scroll-track').join(" ")).toContain("--tick: var(--line-strong)");
-    expect(bodiesFor(".scroll-track:is(:hover, :focus-within) .track-line").join(" ")).toContain("transition-duration: 0s");
+    expect(bodiesFor(".scroll-track:is(:hover, :focus-within) .track-line").join(" ")).not.toContain("transition");
   });
 
   it("puts up its card the way the tooltip comes and goes, and the card takes the pointer only while it is up", () => {
@@ -1872,6 +1913,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
+      // A clip's width over its height (VideoPlayer.tsx), set inline once it loads: the viewer fits the player by it.
+      "--video-ratio",
       // The height the prompter's row of squares stood at when its last square left (Composer.tsx's
       // AttachmentRow), set inline for the fold to start from.
       "--fold-from",
@@ -2095,6 +2138,16 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        see this; the rule is held here. THE mutant: the scroller left to inherit the column's `drag`. */
     expect(bodiesFor(".space-body").join(" ")).toContain("-webkit-app-region: no-drag");
     expect(bodiesFor(".sb-page-nav").join(" ")).toContain("-webkit-app-region: no-drag");
+  });
+
+  it("the rail's spaces scroll with a gap between tiles under the pointer, as over a tile", () => {
+    /* The same fault in the rail: it is a window-drag region and only its buttons opt out, so a wheel
+       over the 8px gaps between space tiles went to the window and the strip stalled each time one
+       passed under a still pointer ("very laggy", 12-28). CDP's wheel events never meet the OS's
+       regions, so no live check sees it. The rest of the rail still drags the window. THE mutant: the
+       strip left to the rail's `drag`. */
+    expect(bodiesFor(".app-rail").join(" ")).toContain("-webkit-app-region: drag");
+    expect(bodiesFor(".rail-spaces").join(" ")).toContain("-webkit-app-region: no-drag");
   });
 
   it("places 40px rail slots in a 52px rail below the title bar", () => {
@@ -2688,10 +2741,25 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
+    // …but not the viewer's own, which is portalled inside `.app` (12-25: its video was controls over nothing).
+    expect(css).toContain("body[data-media-viewer] .app .media-viewer .media-el { visibility: visible; }");
+    /* A clip on the stage is fitted by its ratio, not by what it shows (12-25): sized by that, the
+       player was 300 × 150, then the poster's size, then the frame's once it played. */
+    expect(bodiesFor(".media-viewer-player .media-video").join(" ")).toMatch(/width: min\(1200px, 100cqw, 100cqh \* var\(--video-ratio\)\)/);
+    expect(bodiesFor(".media-viewer-player .media-el").join(" ")).toContain("aspect-ratio: var(--video-ratio)");
+    expect(bodiesFor(".media-viewer-player").join(" ")).toContain("container-type: size");
     // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
     for (const rim of [".workspace-frame::before", ".workspace-frame::after", ".main::after"]) {
       expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
     }
+    /* Over a split it is one sheet on the canvas (12-25): THE mutants are the chat's rim ending at the
+       side panel inside the viewer, the stage on the panes' see-through ground, and the viewer running
+       past the sheet into the gaps (viewer-over-split-live.mjs). */
+    const sheetEnd = "--sheet-end: calc(var(--pane-gap) - var(--frame-border))";
+    expect(bodiesFor("body[data-media-viewer] .main::before").join(";")).toContain(sheetEnd);
+    expect(bodiesFor("body[data-media-viewer] .main::after").join(";")).toContain(sheetEnd);
+    expect(bodiesFor("body[data-media-viewer] .main::before").join(";")).toMatch(/(^|;)\s*background: var\(--canvas\)/);
+    expect(bodiesFor(".main > .media-viewer").join(" ")).toContain(bodiesFor(".main > .page-overlay").join(" "));
   });
 
   it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {
@@ -2730,7 +2798,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        invisible for as long as the window stays unfocused; a transcript an agent was talking into
        went blank. So every selector the quiet rules pause must name an animation that never ends —
        or the shimmer, which ends on purpose (three sweeps, the 2026-10-12 power audit) and has no invisible frame:
-       paused mid-sweep it is the words with the band standing on them. */
+       paused mid-sweep it is the words with the band standing on them. A generating frame's fill is the
+       same: three fills, and paused mid-fill it is the frame partly filled, its outline always drawn. */
     const shimmer = new Set(RULES.find((r) => r.selectors.includes(".shimmer-text"))!.selectors);
     for (const part of paused.flatMap(partsOf)) {
       if (!part.startsWith(":root[data-quiet] ")) continue;
@@ -2741,6 +2810,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
       expect(declaring.length, `${target} is paused when quiet but declares no animation`).toBeGreaterThan(0);
       for (const b of declaring) {
         if (shimmer.has(target)) { expect(b, target).toContain("animation: shimmer-text"); continue; }
+        if (target === ".gen-frame > i") { expect(b, target).toContain("animation: gen-fill"); continue; }
         expect(b, `${target} is paused when quiet but its animation ends`).toContain("infinite");
       }
     }
@@ -3861,23 +3931,59 @@ describe("a side pane's tab strip", () => {
     }
   });
 
-  it("keeps every tab at its label's width up to one cap, in both strips, and scrolls rather than squeezing", () => {
-    /* The owner, 12-21: a computer tab squeezed to "C…" and a Documents tab to "Docu…" while a long
-       GitHub title kept its width. THE MUTANTS: the old `flex: 0 1 auto; min-width: 50px` squeeze, a
-       cap of each strip's own, or the scroller left unable to scroll. */
+  /* A loose strip holding exactly two tabs lets the minimum give way to half the scroller, down to a
+     floor, so both sit side by side before it scrolls; past two the base minimum stands. THE MUTANTS:
+     no two-tab rule, which left one tab showing and blank bar before it with two files open; and the
+     formula on the base rule, which squeezed eight tabs to two cut to a letter each. */
+  const HALF_STRIP_MIN = "min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2)))";
+
+  it("fills a strip with its tabs, split evenly down to one minimum, and scrolls past it", () => {
+    /* The owner, 12-25: tabs that "expand to fill as much of the area available as possible and then
+       keep on evenly splitting it", Safari's. Every tab takes an equal basis and an equal grow, so the
+       widths come out equal from the flex alone and they span the strip; at the minimum the strip
+       scrolls. The owner, 12-21, before it: a computer tab squeezed to "C…" beside a long title at full
+       width, which a shared minimum and an equal start cannot do. THE MUTANTS: a tab sized to its label
+       (`width: auto`, or `flex: none`), a cap that leaves bar empty beside two tabs, a scroller that
+       does not grow, no minimum or a literal one, a basis of its own for the shown tab, or a pin taking
+       a share. */
     const tab = bodiesFor(".pane-tab").join(" ");
-    expect(tab).not.toMatch(/(?:^|;)\s*width:/);
-    expect(tab).not.toMatch(/min-width:/);
-    expect(tab).toMatch(/(?:^|;)\s*flex: none/);
-    expect(tab).toContain("max-width: var(--tab-w-max)");
+    expect(tab).toMatch(/(?:^|;)\s*flex: 1 1 0/);
+    expect(tab).not.toMatch(/(?:^|;)\s*(?:width|max-width)\s*:/);
+    expect(tab).toContain("min-width: var(--tab-w-min)");
+    expect(tab).not.toContain("--tab-w-floor");
+    for (const two of [".pane-tabs > .pane-tab:first-of-type:nth-last-of-type(2)", ".pane-tabs > .pane-tab:nth-of-type(2):last-of-type"]) {
+      expect(bodiesFor(two).join(" "), two).toContain(HALF_STRIP_MIN);
+    }
+    expect(bodiesFor(".pane-tab[data-active]").join(" ")).not.toMatch(/(?:^|;)\s*(?:flex|width|min-width)\s*:/);
+    expect(tokensCss).toMatch(/--tab-w-min: var\(--tab-w-pinned\)/);
+    expect(tokensCss).toMatch(/--tab-w-floor: \d+px/);
+    const pin = bodiesFor(".pane-tab[data-pinned]").join(" ");
+    expect(pin).toMatch(/(?:^|;)\s*flex: none/);
+    expect(pin).toContain("max-width: var(--tab-w-pinned)");
+    // The Documents row's files split the same way, from the same token; its Library tab and its pins
+    // keep their own widths.
     const doc = bodiesFor(".documents-tab").join(" ");
-    expect(doc).toMatch(/(?:^|;)\s*flex: none/);
-    expect(doc).toContain("max-width: var(--tab-w-max)");
-    expect(tokensCss).toMatch(/--tab-w-max: \d+px/);
+    expect(doc).toMatch(/(?:^|;)\s*flex: 1 1 0/);
+    expect(doc).not.toMatch(/(?:^|;)\s*(?:width|max-width)\s*:/);
+    expect(doc).toContain("min-width: var(--tab-w-min)");
+    expect(doc).not.toContain("--tab-w-floor");
+    for (const two of [".documents-tabs-scroll > .documents-tab:first-of-type:nth-last-of-type(2)", ".documents-tabs-scroll > .documents-tab:nth-of-type(2):last-of-type"]) {
+      expect(bodiesFor(two).join(" "), two).toContain(HALF_STRIP_MIN);
+    }
+    expect(bodiesFor(".documents-tab-label").join(" ")).toMatch(/(?:^|;)\s*flex: 1/);
+    for (const own of [".documents-tab[data-pinned]", ".documents-home-tab"]) {
+      expect(bodiesFor(own).join(" "), own).toMatch(/(?:^|;)\s*flex: none/);
+      expect(bodiesFor(own).join(" "), own).toContain("min-width: 0");
+    }
     for (const scroller of [".pane-tabs", ".documents-tabs-scroll"]) {
       const body = bodiesFor(scroller).join(" ");
+      expect(body, scroller).toMatch(/(?:^|;)\s*flex: 1 1 auto/);
       expect(body, scroller).toContain("overflow-x: auto");
       expect(body, scroller).toContain("min-width: 0");
+    }
+    // The glyph and the name stand centred in the tab, Safari's titles; a pin has nothing to centre in.
+    for (const label of [".pane-tab-label", ".documents-tab-label"]) {
+      expect(bodiesFor(label).join(" "), label).toContain("justify-content: center");
     }
     // The strip's status yields before any tab does.
     expect(bodiesFor(".pane-strip ~ .panel-meta").join(" ")).toContain("flex: 0 1000 auto");
@@ -3956,6 +4062,17 @@ describe("the side panel's surfaces", () => {
     const grounds = RULES.filter((r) => r.body.includes("--tabs-ground:")).map((r) => r.body);
     expect(grounds.length).toBeGreaterThan(0);
     for (const body of grounds) expect(body).toMatch(/--tabs-ground: var\(--(chrome-ground|page)\)/);
+  });
+
+  it("fills the tab showing in both faces, a step off the strip's ground", () => {
+    /* In light the tab showing took the canvas, which is the strip's own colour there: one tab spanning
+       the strip read as the window's title, and of two nobody could tell which showed (12-25). It takes
+       the fill step the Documents row's chosen file takes. THE MUTANTS: the light face given the canvas
+       again, or the panel's chosen fill dropped so the light token's canvas comes through. */
+    expect(bodiesFor(".panel[data-tabbed]").join(" ")).toContain("--tab-on: var(--fill-3)");
+    expect(bodiesFor(".pane-tab[data-active]").join(" ")).toContain("background: var(--tab-on)");
+    const canvas = RULES.filter((r) => r.selectors.some((x) => /\.panel|\.pane-tab|\.documents-tab/.test(x)) && /--tab-on: var\(--canvas\)/.test(r.body));
+    expect(canvas.map((r) => r.selectors.join(", "))).toEqual([]);
   });
 
   it("rings a painted tab on the curve it is painted with, never round its square box", () => {
@@ -4963,28 +5080,23 @@ describe("§6 do-NOT-animate list", () => {
     expect(reduced).toContain(".spinner-cell:nth-child(7) { opacity: .36; }");
   });
 
-  it("the generating canvas turns one compositor ring round a still glyph, and stills to the glyph", () => {
-    /* The owner's ask (10-23): the dotted lattice was busy, so the canvas is a quiet well with the
-       kind's glyph and one slow ring. The ring turns by `rotate`, which the compositor takes — a
-       wandering mask or a moving `background-position` repaints the box every frame. */
-    const spin = bodiesFor(".gen-spin").join(" ");
-    expect(spin).toMatch(/animation: gen-turn var\(--gen-turn\) linear infinite/);
-    expect(css).toMatch(/@keyframes gen-turn \{\s*to \{ rotate: 1turn; \}\s*\}/);
-    // On the mark, not the canvas: the icon picker's tile turns the same ring with no canvas round it.
-    expect(bodiesFor(".gen-mark").join(" ")).toMatch(/--gen-turn: 1\.8s/);
-    // The arc's head is one custom property, a rung brighter on the dark face so the turn is seen.
-    expect(spin).toContain("var(--gen-arc) 360deg");
-    expect(bodiesFor(".gen-mark").join(" ")).toContain("--gen-arc: var(--ink)");
-    expect(bodiesFor(':root[data-mode="light"] .gen-mark').join(" ")).toContain("--gen-arc: var(--ink-2)");
-    // Nothing of the lattice is left to repaint.
-    expect(css).not.toMatch(/\.gen-(dots|glow)\b|gen-morph/);
-    // Under Reduce motion the ring goes rather than freezing mid-turn, and the glyph stays.
-    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
-    expect(reduced).toContain(".gen-spin { display: none; }");
-    expect(reduced).not.toContain(".gen-glyph");
-    // A loop that cannot rest pauses when nobody is looking.
-    expect(RULES.flatMap(partsOf)).toContain(":root[data-quiet] .gen-spin");
+  it("a picture on its way fills its frame three times on the compositor, and never rests full", () => {
+    const fill = bodiesFor(".gen-frame > i").join(" ");
+    // Three fills and no fill-mode, so the last one ends on the empty frame: a full frame reads as done.
+    expect(fill).toMatch(/animation: gen-fill 1\.4s var\(--ease-in-out-strong\) 3;/);
+    expect(fill).toContain("transform: scaleY(0)");
+    const frames = blockAfter("@keyframes gen-fill");
+    expect(frames.match(/[a-z-]+(?=:)/g)!.every((p) => p === "transform" || p === "opacity")).toBe(true);
+    expect(frames).toMatch(/100% \{ transform: scaleY\(1\); opacity: 0; \}/);
+    // The shape of what is coming: a square for an image, 16 by 10 for a video.
+    expect(bodiesFor(".gen-frame").join(" ")).toMatch(/width: 13px; height: 13px/);
+    expect(bodiesFor('.gen-frame[data-kind="video"]').join(" ")).toMatch(/width: 16px; height: 10px/);
+    // The ring it replaced is gone, not hidden.
+    expect(css).not.toMatch(/\.gen-(spin|mark|canvas|wrap|glyph)\b|gen-turn/);
+    // A window nobody is looking at pauses it where it stands.
+    expect(RULES.flatMap(partsOf)).toContain(":root[data-quiet] .gen-frame > i");
   });
+
 });
 
 /** The three layout regressions the space page and the icon picker shipped with. All of them are
@@ -5043,23 +5155,30 @@ describe("row and control layout", () => {
     expect(actions).toContain("position: absolute");
     expect(actions).toContain("opacity: 0");
     expect(actions).toContain("pointer-events: none");
-    expect(bodiesFor(".item:hover .item-actions").join(" ")).toContain("opacity: 1");
-    expect(bodiesFor(".item:hover .item-trail").join(" ")).toContain("display: none");
-    expect(bodiesFor(".item:hover .item-row").join(" ")).toContain("padding-right:");
+    // 12-25: the state and the actions cross-fade in the one slot, and nothing moves: the title keeps
+    // its width and a fade slides in over its end, under the actions, on the same timing.
+    const shown = '.item:not([data-actions="0"]):hover';
+    expect(bodiesFor(`${shown} .item-actions`).join(" ")).toContain("opacity: 1");
+    expect(bodiesFor(`${shown} .item-trail`).join(" ")).toContain("opacity: 0");
+    expect(bodiesFor(`${shown} > .item-row :is(.item-title, .item-where)`).join(" ")).toContain("mask-position: 100% 0");
+    expect(bodiesFor('.item:not([data-actions="0"]) > .item-row :is(.item-title, .item-where)').join(" ")).toContain("transition: mask-position var(--dur-hover) var(--ease-out)");
+    // A custom property eased here is matched against every rule on each frame, for the whole row.
+    expect(bodiesFor('.item:not([data-actions="0"]) > .item-row').join(" ").match(/--[\w-]+(?= var\(--dur-hover\))/g)).toEqual(["--sq-fill"]);
+    expect(actions).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
+    expect(bodiesFor(".item-trail").join(" ")).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
+    expect(RULES.filter((r) => r.selectors.some((sel) => /\.item\b[^,]*:hover/.test(sel)) && /padding-right|display:/.test(r.body)).map((r) => r.selectors.join(", "))).toEqual([]);
     // Keyboard focus, an armed delete and an open menu are flagged on the row, and its parts answer.
     expect(bodiesFor(".item:has(:focus-visible)").join(" ")).toContain("--item-focus: 1");
     expect(bodiesFor(".item:has([data-confirming])").join(" ")).toContain("--item-confirm: 1");
     expect(bodiesFor('.item:has(.item-act[aria-expanded="true"])').join(" ")).toContain("--item-menu: 1");
-    expect(bodiesFor(".item").join(" ")).toContain("--item-focus: 0; --item-confirm: 0; --item-menu: 0");
+    expect(bodiesFor(".item").join(" ")).toContain("--item-focus: 0; --item-confirm: 0; --item-menu: 0; --item-waiting: 0");
     const held = blockAfter("@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1)");
-    expect(held).toMatch(/\.item \.item-actions \{[^}]*opacity: 1/);
-    expect(held).toMatch(/\.item \.item-trail \{[^}]*display: none/);
-    expect(held).toMatch(/\.item \.item-row \{[^}]*padding-right: 34px/);
+    expect(held).toMatch(/\.item:not\(\[data-actions="0"\]\) \.item-actions \{[^}]*opacity: 1/);
+    expect(held).toMatch(/\.item:not\(\[data-actions="0"\]\) \.item-trail \{[^}]*opacity: 0/);
     expect(css).not.toMatch(/\.item:focus-within \.item-actions/);
-    // The title gives way by the actions' width, so a row with two takes more than a row with one.
-    const one = parseFloat(/padding-right: ([\d.]+)px/.exec(bodiesFor(".item:hover .item-row").join(" "))![1]!);
-    const two = parseFloat(/padding-right: ([\d.]+)px/.exec(bodiesFor('.item[data-actions="2"]:hover .item-row').join(" "))![1]!);
-    expect(two - one).toBe(24);
+    // The title's clearing is as wide as the actions, so a row with two clears more than a row with one.
+    expect(bodiesFor(".item").join(" ")).toContain("--acts-w: 26px");
+    expect(bodiesFor('.item[data-actions="2"]').join(" ")).toContain("--acts-w: 50px");
     // No button reserves its own width any more: the slot is the overlay's.
     expect(bodiesFor(".item-close, .item-shelf, .item-delete".split(", ")[0]!).join(" ")).not.toContain("opacity: 0");
   });
@@ -5069,10 +5188,18 @@ describe("row and control layout", () => {
        every row's parts in the sidebar on ANY insertion or removal anywhere in the window — each key
        typed in the prompter, each word an agent streamed: 700 elements, about 4 ms a time on a
        175-row sidebar (the 2026-10-12 power audit). The states are flagged on the row by a `:has()`
-       that IS the subject, and its parts answer through style queries. THE mutant: any of the old
-       descendant forms back. */
-    const nonSubjectHas = /:has\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)[^\s>+~,]*\s*[>+~]?\s*[.#[:\w]/;
-    const offenders = RULES.flatMap(partsOf).filter((p) => /^(\.sb-card)?\.item\b/.test(p) && p.includes(":has(") && nonSubjectHas.test(p));
+       that IS the subject, and its parts answer through style queries. THE mutants: any of the old
+       descendant forms back, bare or under a list (`:is(.sb-sessions, …) .item:has(…) > .item-actions`). */
+    const beforeSubject = (sel: string): string => {
+      let depth = 0, cut = 0;
+      for (let i = 0; i < sel.length; i++) {
+        if (sel[i] === "(" || sel[i] === "[") depth++;
+        else if (sel[i] === ")" || sel[i] === "]") depth--;
+        else if (depth === 0 && /[\s>+~]/.test(sel[i]!)) cut = i + 1;
+      }
+      return sel.slice(0, cut);
+    };
+    const offenders = RULES.flatMap(partsOf).filter((sel) => /\.item\b[^\s>+~]*:has\(/.test(beforeSubject(sel)));
     expect(offenders).toEqual([]);
   });
 
@@ -5080,11 +5207,9 @@ describe("row and control layout", () => {
     /* The cross-room rows — a session drawn outside its room, a room with nothing to unfold — have no
        action to show, and W1's rule would still hide their state and pad their title for one. THE
        MUTANT is dropping this pair: the dot vanishes under the pointer for a slot with nothing in it. */
-    expect(bodiesFor('.item[data-actions="0"]:hover .item-trail:not(:empty)').join(" ")).toContain("display: flex");
-    expect(bodiesFor('.item[data-actions="0"]:hover .item-row').join(" ")).toContain("padding-right: var(--item-end-padding, 8px)");
-    const focused = blockAfter("@container style(--item-focus: 1) {");
-    expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-trail:not\(:empty\) \{[^}]*display: flex/);
-    expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-row \{[^}]*padding-right: var\(--item-end-padding, 8px\)/);
+    // Every reveal on a row is scoped past `data-actions="0"`, so such a row's state never fades.
+    for (const r of RULES.filter((r) => r.selectors.some((sel) => /^\.item\S*:hover \.item-(trail|actions)$/.test(sel))))
+      for (const sel of r.selectors) expect(sel).toContain(':not([data-actions="0"])');
     // Keep the resting inset under the pointer and keyboard, including the space column’s wider inset.
     expect(bodiesFor(".item-row").join(" ")).toContain("padding: 5px var(--item-end-padding, 8px) 5px 8px");
     // The disclosure is one of the row's own controls: the same box, the same hit area, the same hover.
@@ -5105,24 +5230,42 @@ describe("row and control layout", () => {
     expect(bodiesFor(".sb-card .item-title").join(" ")).toContain("line-height: var(--t-body-line)");
     expect(row).toContain("gap: 2px");
     expect(bodiesFor(".sb-card-when").join(" ")).toContain("font-variant-numeric: tabular-nums");
-    expect(bodiesFor(".sb-card.item:hover .item-trail").join(" ")).toContain("display: flex");
-    expect(bodiesFor(".sb-card.item:hover > .item-row").join(" ")).toContain("padding-right: 8px");
-    expect(bodiesFor('.sb-card[data-actions="1"]:hover .sb-card-head').join(" ")).toContain("padding-right: 24px");
-    const held = blockAfter("@container style(--item-focus: 1) or style(--item-menu: 1)");
-    expect(held).toMatch(/\.sb-card\.item \.item-trail \{[^}]*display: flex/);
-    expect(held).toMatch(/\.sb-card\.item > \.item-row \{[^}]*padding-right: 8px/);
-    expect(blockAfter("@container style(--item-focus: 1) {")).toMatch(/\.sb-card\[data-actions="1"\] \.sb-card-head \{[^}]*padding-right: 24px/);
+    // The state on the second line stays; the time and the marks cross-fade with the action in place.
+    expect(bodiesFor(".sb-card.item:hover .item-trail").join(" ")).toContain("opacity: 1");
+    expect(bodiesFor('.sb-card.item:not([data-actions="0"]):hover .sb-card-marks').join(" ")).toContain("opacity: 0");
+    expect(bodiesFor(".sb-card .sb-card-marks").join(" ")).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
     // The action sits on the first line, not centred across both.
     expect(bodiesFor(".sb-card > .item-actions").join(" ")).toContain("translate: none");
   });
 
   it("a teammate that needs you keeps its amber dot under the pointer, while its ··· shows beside it", () => {
-    /* The Team's rows have a ··· now (data-actions="1"), so W1's rule would hide the dot on hover as it
-       does for a plain session; the Sessions and Needs you lists keep a waiting row's dot, and the Team
-       is one of them. THE MUTANT is dropping `.sb-team` from either pair: the dot vanishes on hover. */
-    expect(css).toMatch(/:is\([^)]*\.sb-team[^)]*\) \.item:hover \.item-trail:has\(\.item-status\[data-status="waiting_permission"\]\) \{[^}]*display: flex/);
+    /* The Team's rows have a ··· (data-actions="1"), so the row rule would fade the dot out under the
+       pointer as it does a plain session's state; the Sessions and Needs you lists keep a waiting row's
+       dot, and the Team is one of them, under the pointer and while the row's menu or confirm is up.
+       The ··· stands just before the dot, anchored to the trail, so nothing moves. THE MUTANT is
+       dropping `.sb-team` from either rule, or either rule: the dot fades out under the pointer. */
+    const lists = ":is(.sb-sessions, .sb-needs, .sb-team)";
+    const waiting = '.item-trail:has(.item-status[data-status="waiting_permission"])';
+    expect(bodiesFor(`${lists} .item:hover ${waiting}`).join(" ")).toContain("opacity: 1");
     const held = blockAfter("@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1)");
-    expect(held).toMatch(/:is\([^)]*\.sb-team[^)]*\) \.item \.item-trail:has\(\.item-status\[data-status="waiting_permission"\]\) \{[^}]*display: flex/);
+    expect(held.replace(/\s+/g, " ")).toContain(`${lists} .item ${waiting} { opacity: 1; }`);
+    // The actions stand before the dot, off the trail's own edge, in place of over it.
+    expect(bodiesFor(`${lists} .item:not(.sb-card) ${waiting}`).join(" ")).toContain("anchor-name: --item-trail");
+    expect(bodiesFor(`${lists} .item:not(.sb-card):has(.item-trail .item-status[data-status="waiting_permission"])`).join(" ")).toContain("--item-waiting: 1");
+    expect(blockAfter("@container style(--item-waiting: 1)")).toContain(".item > .item-actions { right: calc(anchor(--item-trail left) + 4px); }");
+  });
+
+  it("rules a Team group off with a hairline from the line ramp, a heavier step in light, never under the pointer", () => {
+    /* Show dividers: one line above each group, drawn from the theme's line tokens so every look keeps
+       its own weight. THE MUTANTS: a hand-picked grey; light on the dark step, too faint on near-white;
+       the line drawn as a hover edge or always on. */
+    const line = bodiesFor(".sb-team[data-dividers] > .sb-team-group::after").join(" ");
+    expect(line).toContain("background: var(--line)");
+    expect(line).toContain("height: 1px");
+    expect(line).toContain("pointer-events: none");
+    expect(line).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|oklch\(/i);
+    expect(bodiesFor(':root[data-mode="light"] .sb-team[data-dividers] > .sb-team-group::after').join(" ")).toContain("background: var(--line-strong)");
+    expect(RULES.flatMap((r) => r.selectors).filter((sel) => sel.includes("sb-team-group::after") && (sel.includes(":hover") || !sel.includes("[data-dividers]")))).toEqual([]);
   });
 
   it("the sidebar's list is headed by a caption and a switch, not a segmented control across the column", () => {
@@ -5591,6 +5734,24 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     expect(chip).toContain("height: 24px");
     expect(chip).toContain("line-height: var(--t-meta-line)");
     expect(bodiesFor(".chip-base").join(" ")).toContain("align-items: center");
+  });
+
+  /* A narrow pane dropped the whole machine chip, which was fine while every session ran on this Mac.
+     On a cloud session it was the only sign of where the session runs. THE MUTANTS: the 420px rule
+     reaching a chip on another computer again, or another rule hiding that chip or its mark. */
+  it("keeps the mark of a session on another computer at every width, and drops only this Mac's chip", () => {
+    expect(blockAfter("@container (max-width: 520px)")).toContain(".composer-understrip .strip-machine .chip-label { display: none; }");
+    expect(blockAfter("@container (max-width: 420px)")).toContain(".composer-understrip .strip-machine:not(.strip-elsewhere) { display: none; }");
+    const hides = RULES.filter((r) => /display: none/.test(r.body))
+      .flatMap((r) => r.selectors).filter((sel) => /\.strip-(machine|elsewhere)\b/.test(sel));
+    expect(hides).toEqual([".composer-understrip .strip-machine .chip-label", ".composer-understrip .strip-machine:not(.strip-elsewhere)"]);
+  });
+
+  /* Add a computer cut every row's line to one line, so signed out of Google Cloud it read "Run gcloud
+     auth logi…". THE MUTANTS: the wrap rule gone, or reaching every row's line. */
+  it("lets only a row that cannot add wrap its line in Add a computer", () => {
+    expect(bodiesFor(".cc-ln").join(" ")).toContain("white-space: nowrap");
+    expect(bodiesFor(".cc-blocked .cc-ln").join(" ")).toContain("white-space: normal");
   });
 
   it("stacked above the plan, the over-strip gives up its top corners rather than reaching up for them", () => {
@@ -6451,6 +6612,14 @@ describe("Settings' search and grouped rail", () => {
     expect(bodiesFor(":root[data-squircle] .search-field").join(" ")).toContain("--sq-fill: var(--fill-2)");
   });
 
+  it("never clamps a settings caption", () => {
+    /* Two lines was a clamp on every caption in Settings, and Keep terminal scrollback lost the
+       sentence saying what turning it off deletes. THE mutant: the clamp back on either class. */
+    const captions = RULES.filter((r) => r.selectors.some((s) => /\.settings-row-(?:desc|detail)/.test(s)));
+    expect(captions.length).toBeGreaterThan(0);
+    for (const r of captions) expect(r.body, r.selectors.join(", ")).not.toMatch(/line-clamp|overflow:\s*hidden|white-space:\s*nowrap/);
+  });
+
   it("marks a landed row with an edge down its inside, never a ring", () => {
     /* A ring on a meshed row redraws the box the mesh removed and crosses the dividers either side
        of it. THE mutant: `inset 0 0 0 1.5px`. */
@@ -6643,7 +6812,7 @@ describe("the Mac idiom, continued", () => {
     expect(RULES.some((r) => partsOf(r).some((sel) => sel.startsWith(".item[data-active]") && sel.includes("::before")))).toBe(false);
     for (const r of RULES.filter((r) => partsOf(r).some((sel) => /^\.item\[data-active\]/.test(sel))))
       expect(r.body, partsOf(r).join(", ")).not.toMatch(/transition/);
-    expect(bodiesFor(".item:hover .item-actions").join(" ")).toContain("opacity: 1");
+    expect(bodiesFor('.item:not([data-actions="0"]):hover .item-actions').join(" ")).toContain("opacity: 1");
     expect(bodiesFor(".item[data-active]").join(" ")).toContain("background: var(--fill-3)");
     // A sub-agent row is a row of the same column: the same layer, and its current row the selected fill.
     expect(parts('.sb-subagent-row:not([aria-current="true"])::before')).toContain("background: var(--fill-2)");
@@ -7118,11 +7287,38 @@ it("draws a disclosure with the icon set's chevron, never a typed triangle", () 
 /* Text a person has to read sits in the reading tier, `--ink-2`, which themes.test.ts holds to 4.5:1 on
    every ground in the default faces. The hint tier measured 2.8 to 3.5:1 under these. */
 it("sets what is read in the reading tier, never the hint tier", () => {
-  const read = [".group-label", ".sb-lens-title", ".summary-row-meta", ".msg-run", ".msg-run-at", ".msg-transcript-summary"];
+  const read = [".group-label", ".sb-lens-title", ".summary-row-meta", ".msg-run", ".msg-run-at", ".msg-transcript-summary",
+    ".page-rail-head", ".list-head", ".task-lens-heading", ".spaces-section-head", ".tm-day-label", ".new-tab-label",
+    ".item-age", ".sb-card-when", ".msg-user-at", ".tm-age", ".activity-time", ".cp-when", ".meeting-time", ".sched-card-when"];
   for (const selector of read) {
     // THE MUTANT: any one of them back on `--ink-3`.
     const colours = bodiesFor(selector).join(" ").match(/(?:^|[ ;])color: [^;]+/g) ?? [];
     expect(colours.map((c) => c.trim().replace(/^;\s*/, "")), selector).toEqual(["color: var(--ink-2)"]);
+  }
+});
+
+/* `.group-label` was in the reading tier all along, and a heavier rule for the sidebar's own heads put
+   them back on `--ink-3`: 3.1:1 in dark. So the labels a second rule reaches are read off the cascade. */
+it("keeps section labels and timestamps in the reading tier where a heavier rule reaches them", () => {
+  const host = document.createElement("div");
+  host.innerHTML = `
+    <section class="sb-section sb-sessions"><div class="sb-section-head"><span class="group-label">Sessions</span></div>
+      <div class="sb-row"><button class="item-row"><span class="item-age">2h</span></button></div></section>
+    <section class="sb-needs"><div class="group-label">Needs you</div></section>
+    <div class="sb-page-nav"><nav class="page-rail settings-rail"><div class="page-rail-head">Personal</div></nav></div>
+    <div class="session-pane"><div class="transcript-col"><div class="msg-user-row"><div class="msg-user-meta"><time class="msg-user-at">2:14 PM</time></div></div></div></div>`;
+  for (const words of host.querySelectorAll(".group-label, .item-age, .page-rail-head, .msg-user-at")) {
+    // THE MUTANT: the sidebar's own rule, or any of the others, on `--ink-3`.
+    expect(cascaded(words, "color"), words.textContent!).toBe("var(--ink-2)");
+  }
+});
+
+it("holds that tier to 4.5:1 on the grounds labels stand on, in the default faces, Rosé Pine and One", () => {
+  for (const [name, mode] of [["realm", "dark"], ["realm", "light"], ["rosepine", "dark"], ["one", "light"]] as const) {
+    const vars = name === "realm" ? deriveVars(REALM_SEED[mode], mode) : themeVars(name, mode);
+    for (const ground of ["--page", "--canvas", "--prompter-ground"]) {
+      expect(contrast(parseOklch(vars["--ink-2"]!), parseOklch(vars[ground]!)), `${name} ${mode} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
   }
 });
 
@@ -7512,8 +7708,8 @@ describe("hover", () => {
     expect(chips.length).toBeGreaterThan(0);
     for (const r of chips) expect(r.body).not.toContain("box-shadow");
     // A tab's × had no fill under the pointer at all, only a darker glyph.
-    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close)::before").join(" ")).toContain("background: var(--fill-2)");
-    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close):hover::before").join(" ")).toContain("opacity: 1");
+    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close, .tabs-list-close)::before").join(" ")).toContain("background: var(--fill-2)");
+    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close, .tabs-list-close):hover::before").join(" ")).toContain("opacity: 1");
   });
 
   /* A pull request's checks (PrChecks.tsx) are list rows: lit a step under the pointer and nothing else,
@@ -7789,5 +7985,19 @@ describe("the Running tray", () => {
     const headEnd = /padding:\s*0 var\((--[\w-]+)\) 0/.exec(bodiesFor(".running-tray-space-head").join(" "))?.[1] ?? "--none";
     const count = tokenPx(pad) + tokenPx(headEnd);
     expect(count - (near[0] + step + dot)).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("the session pane's top over its wall", () => {
+  it("is the canvas through the depth the transcript dissolves in, and the wall by twice that", () => {
+    // Mutants: the wash gone (the wall's dots run up to the pane bar and the last line dissolves into
+    // them), a plain fade from the top (the blurred line lies on dots again, only fainter), a depth
+    // other than the dissolve's (dots under the dissolving text, or an edge where one ends before the
+    // other), or the rule without [data-drawn] (a solid strip over the see-through sheet when the wall
+    // could not draw).
+    const wash = bodiesFor("canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap").join(" ");
+    expect(wash).toContain("background: linear-gradient(var(--canvas) var(--fade-top-h),");
+    expect(wash).toMatch(/, transparent calc\(var\(--fade-top-h\) \* 2\)\);?$/);
+    expect(bodiesFor('[data-dissolve~="start"]').join(" ")).toContain("--dissolve-top: var(--fade-top-h");
   });
 });

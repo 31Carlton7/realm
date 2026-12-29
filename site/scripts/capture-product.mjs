@@ -42,12 +42,13 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { CAPTURE_DENSITY, WINDOW } from "../lib/frames.ts"
 import { encode, rawDir } from "./encode-product.mjs"
-import { spawnLiveElectron, reapPort } from "../../apps/desktop/scripts/lib/live-app.mjs"
-import { daemonState } from "../../apps/desktop/scripts/lib/daemon-token.mjs"
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 /** The checkout whose built app is photographed. The site's line isn't a release, so name the tag's worktree here. */
 const buildRoot = path.resolve(process.env.REALM_CAPTURE_BUILD ?? repoRoot)
+const fromBuild = (file) => import(pathToFileURL(path.join(buildRoot, "apps/desktop/scripts/lib", file)).href)
+const { spawnLiveElectron, reapPort } = await fromBuild("live-app.mjs")
+const { daemonState } = await fromBuild("daemon-token.mjs")
 const outputDir = path.join(repoRoot, "site/public/product")
 const sceneRawDir = path.join(rawDir, "scenes")
 const detailRawDir = path.join(rawDir, "details")
@@ -1667,14 +1668,18 @@ async function main() {
     fetch(`http://127.0.0.1:${cdpPort}/json/list`)
       .then((response) => response.json())
       .catch(() => [])
+  // The app's window, and not the quick chat's panel: that is a page of its own, always there and hidden.
+  const windowOf = async (found) => {
+    for (const target of found.filter((candidate) => candidate.type === "page" && candidate.url.startsWith("file://"))) {
+      const page = connectCdp(target.webSocketDebuggerUrl)
+      await page.ready
+      const { result } = await page.send("Runtime.evaluate", { expression: "window.realm && (window.realm.surface ?? 'window')", returnByValue: true })
+      if (result.value === "window") return page
+      page.close()
+    }
+  }
   const attach = async () => {
-    const target = await until(
-      async () => (await targets()).find((candidate) => candidate.type === "page" && candidate.url.startsWith("file://")),
-      40_000,
-      "the renderer",
-    )
-    const page = connectCdp(target.webSocketDebuggerUrl)
-    await page.ready
+    const page = await until(async () => windowOf(await targets()), 40_000, "the renderer")
     await page.send("Runtime.enable")
     await page.send("Page.enable")
     await page.send("Emulation.setDeviceMetricsOverride", { ...VIEWPORT, deviceScaleFactor: CAPTURE_DENSITY, mobile: false })
@@ -1737,29 +1742,34 @@ async function main() {
   }
 
   // ---- first run: the one page, before there is a space -------------------------------------
-  await until(() => ctx.evaluate(`!!document.querySelector('.onboarding input:not([type=radio])')`), 40_000, "onboarding")
+  // 3.2.1's first run is a stepped sheet: welcome, then the agents, then the name. Go on to the agents.
+  await until(() => ctx.evaluate(`!!document.querySelector('.onboarding')`), 40_000, "onboarding")
   await ctx.evaluate(awake)
   await scrub()
+  await ctx.evaluate(`(() => { document.querySelector('.onboarding').requestSubmit(); return true })()`)
   if (!only.length || only.includes("onboarding")) {
     try {
       // The cards are probed ahead of the agents behind the fold; a capture of "Checking…" is not first run.
       await until(() => ctx.evaluate(`!![...document.querySelectorAll('.agent-card-status')].length && ![...document.querySelectorAll('.agent-card-status')].some((e) => e.textContent.includes('Checking'))`), 45_000, "the agents probed")
-      await ctx.evaluate(`(() => { __capture.setInput(document.querySelector('.onboarding input:not([type=radio])'), 'Realm'); return true; })()`)
       await sleep(700)
       await ctx.park()
-      await ctx.shot("onboarding", `!!document.querySelector('.app[data-first-run] .agent-card') && document.querySelector('.onboarding input:not([type=radio])')?.value === 'Realm'`)
+      await ctx.shot("onboarding", `!!document.querySelector('.app[data-first-run] .agent-card')`)
       captured.push("onboarding")
       console.log("  ✓ onboarding")
     } catch (error) {
       console.warn(`  ✗ onboarding — ${error.message}`)
     }
   }
-  await ctx.evaluate(`(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    __capture.setInput(input, 'Realm');
-    input.closest('form').requestSubmit();
-    return true;
-  })()`)
+  for (let step = 0; step < 6 && !(await ctx.evaluate(`!!document.querySelector('.composer')`)); step++) {
+    await ctx.evaluate(`(() => {
+      const form = document.querySelector('.onboarding');
+      const input = form?.querySelector('input:not([type=radio])');
+      if (input) __capture.setInput(input, 'Realm');
+      form?.requestSubmit();
+      return true;
+    })()`)
+    await sleep(1200)
+  }
   await until(() => ctx.evaluate(`!!document.querySelector('.composer')`), 30_000, "the first session")
 
   // ---- stage ---------------------------------------------------------------------------------

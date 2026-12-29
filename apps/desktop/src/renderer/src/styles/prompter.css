@@ -133,7 +133,9 @@
 .hero-greeting-place { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit;
   color: var(--accent); text-align: inherit; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .composer-dock[data-layout="lifted"] .hero-greeting-place { color: inherit; }
-.hero-greeting-place:hover { text-decoration: underline; text-decoration-thickness: 0.06em; text-underline-offset: 0.14em; }
+.hero-greeting-place { text-decoration: underline transparent; text-decoration-thickness: 0.06em; text-underline-offset: 0.14em;
+  transition: text-decoration-color var(--dur-hover) var(--ease-out); }
+.hero-greeting-place:hover { text-decoration-color: currentColor; }
 /* The greeting nods when its emphasised word is clicked (Composer.tsx sets the mark). Pivoting on
    the baseline, so the line dips on the ruler it sits on rather than swinging around its middle;
    the whole line moves rather than the word alone, because a transform needs a block box and giving
@@ -267,7 +269,7 @@
    or not the handle is showing. */
 .composer-queue-item .queue-grip { position: absolute; left: calc(-1 * var(--sp-1-5)); top: var(--sp-2); display: flex; align-items: center; justify-content: center; width: var(--sp-3); height: 20px;
   color: var(--ink-3); cursor: grab; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
-.composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; transition-duration: var(--dur-instant); }
+.composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; }
 
 .composer-queue-item .queue-main { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
 /* The message itself: the user's own words in the card's ink, two lines, and the rest on a click —
@@ -315,7 +317,7 @@
 .composer-queue-item .queue-held-keys { color: var(--ink-3); }
 .composer-queue-item .queue-actions { flex: none; display: flex; align-items: center; gap: var(--sp-0-5); margin-left: auto; }
 .composer-queue-item .queue-steps { display: flex; gap: var(--sp-0-5); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
-.composer-queue-item:is(:hover, :focus-within) .queue-steps { opacity: 1; transition-duration: var(--dur-instant); }
+.composer-queue-item:is(:hover, :focus-within) .queue-steps { opacity: 1; }
 @media (hover: none) {
   .composer-queue-item .queue-steps { opacity: 1; }
   .composer-queue-item .queue-grip { display: none; }
@@ -463,15 +465,14 @@
 /* `width: max-content` is load-bearing: an absolutely positioned box shrink-to-fits against its
    CONTAINING BLOCK, which here is a 44px card's height — so without it the tip wrapped an address
    into a narrow column that ran off the top of the window. */
-.attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%) translateY(2px);
+.attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
   z-index: var(--z-attachment-tooltip); display: flex; flex-direction: column; gap: 1px; width: max-content; max-width: 260px; padding: 5px 8px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
   box-shadow: var(--shadow-float); pointer-events: none; opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out-strong), transform var(--dur-fast) var(--ease-out-strong); }
+  transition: opacity var(--dur-hover) var(--ease-out); }
 .attach-tip-name { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); overflow-wrap: anywhere; }
 .attach-tip-detail { font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--tooltip-muted); }
-.attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip {
-  opacity: 1; transform: translateX(-50%) translateY(0); transition-duration: var(--dur-instant); }
+.attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip { opacity: 1; }
 /* Remove rides the corner and only exists while the pointer or the keyboard is on the tile — at rest
    the tile is the file, not a control. It is the ink on a ring of the ground it stands on, so it reads
    over a white screenshot and a black one in either face, and it presses past its disc. */
@@ -479,7 +480,7 @@
   width: 20px; height: 20px; border-radius: var(--r-pill); corner-shape: round; color: var(--canvas); background: var(--ink);
   box-shadow: var(--shadow-attachment-remove); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .attach-remove::before { content: ""; position: absolute; inset: calc(-1 * var(--sp-1-5)); }
-.attach-tile:is(:hover, :focus-within) .attach-remove { opacity: 1; transition-duration: var(--dur-instant); }
+.attach-tile:is(:hover, :focus-within) .attach-remove { opacity: 1; }
 .attach-remove:hover { background: color-mix(in srgb, var(--ink) 82%, var(--canvas)); }
 /* A square arrives on the spring and leaves the way it came, faster; its neighbours slide
    (AttachmentRow). Under Reduce motion `--travel` is 0, and both are a fade. */
@@ -508,7 +509,8 @@
   position: relative; inset: auto; display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; min-width: 0;
   padding: 0 14px 0 12px; text-align: left; font: inherit;
   border-radius: var(--r-panel); corner-shape: var(--corner-lg); background-color: var(--fill-2); box-shadow: var(--rl-object-shadow); }
-.attach-tile[data-layout="card"] button.attach-open:hover { background-image: linear-gradient(var(--fill-2), var(--fill-2)); }
+.attach-tile[data-layout="card"] .attach-open { transition: background-color var(--dur-hover) var(--ease-out); }
+.attach-tile[data-layout="card"] button.attach-open:hover { background-color: var(--fill-3); }
 /* The mark alone, no well: the card is already the object, and a tile inside a tile is the
    coloured-square icon design.md refuses. */
 .attach-card-mark { flex: none; display: grid; place-items: center; }
@@ -1425,3 +1427,125 @@
 .composer-host-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 0 12px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-host-note > svg { flex: none; color: var(--ink-3); }
 .composer-host-note > .btn { flex: none; white-space: nowrap; }
+
+/* ── One row (Settings ▸ General ▸ Prompter layout) ─────────────────────
+   A choice beside Classic, which stays the default. The card's first row is the message alone: the "+", the
+   words, the mic and send, one line tall when empty. As the draft grows the card grows upward and the
+   "+", the mic and send stay on its last line, as Messages holds them. The second row is everything
+   that sets how the message runs, in one order: the model, the access and the mode it sets aside, the
+   computer and its checkout, and the context meter at the far end. It is the under-strip's quiet row
+   wherever it stands: inside the card under the words (`one-row`), with no rule between them since the
+   card holds none, or under the card on the pane's ground (`one-row-below`), where the strip was. */
+.composer-dock[data-prompter] .composer-line {
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: var(--sp-2);
+}
+/* Each end is one control tall and centres its buttons, so the 28px "+" and mic and the 32px send
+   share a centre line with the draft's line beside them. */
+.composer-dock[data-prompter] .composer-line > :is(.composer-opts, .composer-actions) {
+  flex: none;
+  height: var(--h-md);
+  align-items: center;
+}
+.composer-dock[data-prompter] .composer-line .composer-opts .composer-attach { margin-inline-start: 0; }
+/* The text box is exactly a control tall on one line: its inset is what the line leaves of the send's
+   height, so the first line's centre is the buttons' centre. The scroll fade keeps the same depth. */
+.composer-dock[data-prompter] .composer-line > .composer-editor {
+  --composer-text-inset: calc((var(--h-md) - var(--t-read-line) - 1em * var(--lh-shift)) / 2);
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+}
+.composer-dock[data-prompter] .composer-line :is(.composer-highlight, .composer-input, .composer-hint) {
+  padding: var(--composer-text-inset) var(--sp-1-5);
+}
+
+/* The second row runs the card's full width in both places, so the meter ends on the same line as
+   send, and its chips start one gap in, where the "+" does. */
+.composer-dock[data-prompter] .composer-settings {
+  align-self: stretch;
+  height: auto;
+  min-height: var(--composer-foot-height);
+  gap: 2px;
+  padding: 0 var(--sp-2);
+}
+.composer-dock[data-prompter] .composer-settings > * { flex: none; }
+/* The checkout (and its pull request) is the row's name of unbounded length: it takes the slack and
+   gives it back first, then the model's name does. Everything else keeps its width until its step
+   below. */
+.composer-dock[data-prompter] .composer-settings > .composer-settings-where {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+.composer-dock[data-prompter] .composer-settings-where > .ghost-chip:first-child { flex: 0 1 auto; min-width: 0; }
+.composer-dock[data-prompter] .composer-settings > .model-chip { flex: 0 1 auto; min-width: 0; }
+.composer-dock[data-prompter] .composer-settings .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-dock[data-prompter] .composer-settings > .understrip-end { margin-left: auto; }
+.composer-dock[data-prompter] .composer-settings .composer-dictation-fetching { flex: none; margin: 0; padding: 0 6px; font-size: var(--t-meta); }
+/* Inside the card the row is part of the card's face, with the card's padding under it. Over a
+   picture it takes none of the strip's capsule, ground or blur, since the card is already the ground
+   it stands on, and its chips keep the card's squircle. */
+.composer-dock[data-prompter] .composer-settings[data-place="card"] { padding-bottom: var(--sp-2); }
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter] .composer .composer-settings[data-place="card"] {
+  background: none;
+  backdrop-filter: none;
+  border-radius: 0;
+  padding: 0 var(--sp-2) var(--sp-2);
+}
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter] .composer .composer-settings[data-place="card"] .ghost-chip {
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+}
+
+/* One row, under: the access and the computer stand from the "+" and the model and the meter from
+   send, two groups on one line. On a new session the checkout follows the computer until the first
+   message, and as the row's unbounded name it shortens first; the model's name shortens after it. */
+.composer-dock[data-prompter="one-row-below"] .composer-settings > .understrip-end { flex: 0 1 auto; min-width: 0; gap: 2px; }
+/* Over a new session's picture the row is the strip's capsule, at the card's width; its chips keep the
+   row's own inset, so they still start under the "+" and the meter still ends under send. */
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter="one-row-below"] .composer-settings { padding: 0 var(--sp-2); }
+.composer-dock[data-prompter="one-row-below"] .composer-settings .understrip-end > .model-chip { flex: 0 1 auto; min-width: 0; }
+/* The level stays past Classic's 440px here, so the name keeps its tight join to the dot until the
+   level leaves at 360px. */
+@container (min-width: 361px) {
+  .composer-dock[data-prompter="one-row-below"] .model-chip .chip-label:has(+ .chip-effort) { margin-inline-end: -6px; }
+}
+
+/* What gives way as the pane narrows, in order. In the card (`one-row`) the checkout's name shortens
+   first, as it takes the slack. The computer's name goes to its mark at 520px, by the strip's own
+   rule (connections.css); the access goes to its short word and the mode word leaves (the card's tint
+   still says the mode, as in Classic); the model's level and bolt go; the computer leaves the row at
+   420px for a session on this Mac, again by the strip's rule (one on another computer keeps its mark,
+   the row's only sign of where it runs); then the pull request leaves and the meter keeps its ring
+   without the figure. Under the card (`one-row-below`) a new session's checkout shortens first, the
+   left group then gives way the same way, and the model and the meter only after the computer has
+   left: the checkout leaves at 400px, the level and bolt at 360px, the meter's figure at 340px, then
+   the model's name shortens. The first row never changes. */
+@container (max-width: 500px) {
+  .composer-dock[data-prompter] .composer-settings .perm-long { display: none; }
+  .composer-dock[data-prompter] .composer-settings .perm-short { display: inline; }
+}
+@container (max-width: 440px) {
+  .composer-dock[data-prompter="one-row"] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
+}
+@container (max-width: 400px) {
+  .composer-dock[data-prompter="one-row"] .composer-settings .understrip-pr-slot { display: none; }
+  .composer-dock[data-prompter="one-row"] .composer-settings .usage-pct { display: none; }
+}
+/* Under 400px a new session's checkout would hold only its mark and still cost the model its name, so
+   it leaves the row: the model and the meter are the last to give way. */
+@container (max-width: 400px) {
+  .composer-dock[data-prompter="one-row-below"] .composer-settings > .composer-settings-where { display: none; }
+}
+@container (max-width: 360px) {
+  .composer-dock[data-prompter="one-row-below"] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
+}
+@container (max-width: 340px) {
+  .composer-dock[data-prompter="one-row-below"] .composer-settings .usage-pct { display: none; }
+}

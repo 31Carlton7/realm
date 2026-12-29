@@ -172,6 +172,14 @@ describe("DocumentsPane", () => {
     expect(screen.queryByLabelText("Edit a.md")).toBeNull();
   });
 
+  it("draws a picture beside a Markdown file outside the space from the preview listener (#1621)", async () => {
+    // THE MUTANT: leave an outside file's src as written. The <img> loads `shot.png` against the
+    // app's own origin and draws a broken image.
+    renderPane({ "/tmp/notes/brief.md": "![x](shot.png)\n" }, ["/tmp/notes/brief.md"], "/tmp/notes/brief.md");
+    const surface = await screen.findByLabelText("Rich text editor", {}, { timeout: 4000 });
+    await waitFor(() => expect(surface.querySelector("img")?.getAttribute("src")).toBe(`http://127.0.0.1:4321/p/tok/${DOCS_ID}//tmp/notes/shot.png`));
+  });
+
   it("opens a spreadsheet in the grid, with Source one click away", async () => {
     renderPane({ "q3.csv": "A,B\n1,2\n" }, ["q3.csv"], "q3.csv");
     // The sheet stack is lazy; the formula bar arriving means the chunk loaded and the grid mounted.
@@ -397,6 +405,14 @@ describe("a notebook", () => {
     expect(ui.container.querySelector('.nb-cell[data-kind="code"] .nb-count')!.textContent).toBe("[3]");
     expect(ui.container.querySelector(".cm-content")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+  });
+
+  it("says which of the space's folders it is in, and never that it is outside the space", async () => {
+    // THE MUTANT: the crumb kept for the files the pane writes, which a notebook is not.
+    const { ui } = renderPane({ "week 3/churn.ipynb": nb }, ["week 3/churn.ipynb"], "week 3/churn.ipynb");
+    await screen.findByRole("tab", { name: /^churn\.ipynb/ });
+    await waitFor(() => expect([...ui.container.querySelectorAll(".documents-crumb .seg")].map((n) => n.textContent)).toEqual(["Library", "week 3"]));
+    expect(ui.container.querySelector(".documents-where")).toBeNull();
   });
 
   it("shows its JSON in Source, read-only: typing changes nothing", async () => {

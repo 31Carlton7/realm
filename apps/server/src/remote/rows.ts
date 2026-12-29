@@ -1,9 +1,9 @@
 import {
-  appendDelta, bareToolName, goalTurnLabel, moveFailedSentence, normalizeHandle, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords,
-  type AskCard, type AskQuestion, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
+  appendDelta, bareToolName, goalTurnLabel, hostMark, moveFailedSentence, normalizeHandle, permissionCommand, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords, writeAccessLine,
+  type AskCard, type AskQuestion, type Host, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
 } from "@realm/contracts";
 import { givenAttachmentName } from "@realm/contracts/src/temp-attachments";
-import type { PendingMove as PhonePendingMove, QueuedMessage, Row, TabCard as PhoneTabCard, Todo } from "@realm/remote";
+import type { PendingMove as PhonePendingMove, QueuedMessage, Row, SessionComputer, TabCard as PhoneTabCard, Todo } from "@realm/remote";
 import { parseTodos, questionOf } from "@realm/view";
 
 /**
@@ -101,6 +101,14 @@ export function pendingMove(m: PendingMove | null | undefined): PhonePendingMove
   if (!m) return null;
   const to = m.to.kind === "environment" ? { kind: "checkout" as const, environmentId: m.to.environmentId } : { kind: "worktree" as const };
   return { moveId: m.moveId, to, step: m.step };
+}
+
+/** The computer `hostId` names, as the desktop's machine chip names and marks it. One this Mac has no
+ *  record of any more is "Another computer", as the chip says. */
+export function sessionComputer(hostId: string, hosts: readonly Host[]): SessionComputer {
+  const h = hosts.find((x) => x.id === hostId);
+  if (h) return { id: h.id, name: h.name, kind: h.kind, driver: h.driver?.name ?? null, mark: hostMark(h) };
+  return { id: hostId, name: "Another computer", kind: "unknown", driver: null, mark: "cloud" };
 }
 
 /** A path as the Mac's home shortens it. */
@@ -222,9 +230,13 @@ export class SessionProjector {
         const asked = questionOf(ev.payload);
         const card = asked && asked.refused === undefined ? asked : null;
         const { input } = ev.payload;
+        // A command is read whole before it is allowed, as a plan is.
+        const command = permissionCommand(ev.payload);
+        const summary = command ? clip(command, PLAN_LIMIT)
+          : ev.payload.writeRoot ? writeAccessLine(ev.payload.writeRoot) : summarize(ev.payload.toolName, input);
         return put({
           key: `r:${ev.payload.requestId}`, seq, kind: "request", requestId: ev.payload.requestId, tool: ev.payload.toolName, title: ev.payload.title,
-          summary: summarize(ev.payload.toolName, input), state: "pending", questions: card ? card.questions.map(questionRow) : null,
+          summary, state: "pending", questions: card ? card.questions.map(questionRow) : null,
           ...(card ? { asker: askerOf(card), ...(card.message ? { message: card.message } : {}) } : {}),
           ...(ev.payload.toolName === "ExitPlanMode" ? { plan: {
             text: typeof input.plan === "string" ? clip(input.plan, PLAN_LIMIT) : this.lastPlan?.text ?? null,

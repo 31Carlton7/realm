@@ -90,7 +90,8 @@ describe("releaseServer", () => {
     const exec = (cmd: string, args: string[]) => {
       calls.push([cmd, ...args]);
       const answer = answers[`${cmd} ${args.slice(0, 2).join(" ")}`];
-      if (answer === "fail") throw new Error("release not found");
+      if (answer === "fail") throw Object.assign(new Error("Command failed"), { stderr: "release not found\n" });
+      if (answer === "signed out") throw Object.assign(new Error("Command failed"), { stderr: "HTTP 401: Bad credentials (https://api.github.com/repos/31Carlton7/realm/releases/tags/server-v3.2.0)\nTry authenticating with:  gh auth login -h github.com\n" });
       return answer ?? "";
     };
     return { calls, exec };
@@ -135,6 +136,27 @@ describe("releaseServer", () => {
     }
   });
 
+  it("skips the files already there with the same SHA-256, and refuses one that differs, is unchecked, or never finished", () => {
+    const dir = artifact("3.2.0");
+    const asset = (file: string, over: object = {}) => ({ name: file, state: "uploaded", digest: `sha256:${createHash("sha256").update(readFileSync(join(dir, file))).digest("hex")}`, ...over });
+    const view = (assets: object[]) => ({ "gh release view": JSON.stringify({ isDraft: false, isPrerelease: true, assets }) });
+    const x64 = "realm-server-3.2.0-linux-x64.tar.gz";
+    const { calls, exec } = recorder(view([asset(x64)]));
+    releaseServer({ root: repo("3.2.0", GITHUB), argv: ["--from", dir, "--upload"], exec, log: () => {} });
+    expect(calls.filter((c) => c[2] === "upload").map((c) => c[4])).toEqual(["realm-server-3.2.0-linux-arm64.tar.gz", "claude.json", "SHA256SUMS"].map((file) => join(dir, file)));
+    for (const [bad, why] of [[{ digest: `sha256:${"0".repeat(64)}` }, /already has realm-server-3\.2\.0-linux-x64\.tar\.gz, but it is sha256:0+, the local file is sha256:/], [{ digest: undefined }, /gives no SHA-256/], [{ state: "starter" }, /never finished \(state starter\)/]] as const) {
+      const refused = recorder(view([asset("claude.json"), asset(x64, bad)]));
+      expect(() => releaseServer({ root: repo("3.2.0", GITHUB), argv: ["--from", dir, "--upload"], exec: refused.exec, log: () => {} })).toThrow(why);
+      expect(refused.calls.filter((c) => c[2] === "upload")).toEqual([]);
+    }
+  });
+
+  it("stops on a gh failure that is not a missing release, with gh's message, before creating anything", () => {
+    const { calls, exec } = recorder({ "gh release view": "signed out" });
+    expect(() => releaseServer({ root: repo("3.2.0", GITHUB), argv: ["--from", artifact("3.2.0"), "--upload"], exec, log: () => {} })).toThrow(/release view server-v3\.2\.0 .* failed: HTTP 401: Bad credentials/);
+    expect(calls.map((c) => c[2])).toEqual(["view"]);
+  });
+
   it("downloads the CI artifact first when given --run", () => {
     const { calls, exec } = recorder();
     const dir = artifact("3.2.0");
@@ -148,26 +170,107 @@ describe("pnpm release:server --upload, with a fake gh on PATH", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const version = JSON.parse(readFileSync(join(root, "apps", "desktop", "package.json"), "utf8")).version as string;
 
-  /** Runs the real script with a gh that logs each call and answers `release view` with `view` (a missing release when absent). */
-  function run(dir: string, view?: string) {
+  type Asset = { name: string; state: string; digest?: string };
+  type Gh = { release?: { isDraft: boolean; isPrerelease: boolean; assets: Asset[] }; signedOut?: boolean; failUpload?: { name: string; leave?: string } };
+
+  /** A gh that logs each call and keeps the release in a state file: `release view` answers from it the way gh
+   *  2.97.0 does, `create` and `upload` change it. `failUpload` makes the upload of that file fail once, leaving
+   *  an asset in state `leave` when given. `signedOut` answers every call the way gh does with a bad token. */
+  function fakeGh(state: Gh = {}) {
     const bin = tempDir("realm-fake-gh-");
-    const log = join(bin, "calls");
-    writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1 $2" = "release view" ]; then ${view ? `echo '${view}'` : "echo 'release not found' >&2; exit 1"}; fi\n`);
-    chmodSync(join(bin, "gh"), 0o755);
-    writeFileSync(log, "");
-    const r = spawnSync(process.execPath, [script, "--from", dir, "--upload"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
-    return { status: r.status, stderr: r.stderr, calls: readFileSync(log, "utf8").split("\n").filter(Boolean) };
+    const file = join(bin, "state.json");
+    writeFileSync(file, JSON.stringify({ ...state, calls: [] }));
+    writeFileSync(join(bin, "gh"), `#!${process.execPath}
+const fs = require("node:fs"), crypto = require("node:crypto"), path = require("node:path");
+const file = ${JSON.stringify(file)};
+const state = JSON.parse(fs.readFileSync(file, "utf8"));
+const args = process.argv.slice(2);
+state.calls.push(args.join(" "));
+const fail = (message) => { fs.writeFileSync(file, JSON.stringify(state)); process.stderr.write(message + "\\n"); process.exit(1); };
+if (state.signedOut) fail("HTTP 401: Bad credentials (https://api.github.com/repos/31Carlton7/realm/releases/tags/" + args[2] + ")\\nTry authenticating with:  gh auth login -h github.com");
+if (args[1] === "view") {
+  if (!state.release) fail("release not found");
+  process.stdout.write(JSON.stringify(state.release));
+} else if (args[1] === "create") {
+  state.release = { isDraft: false, isPrerelease: true, assets: [] };
+} else if (args[1] === "upload") {
+  const name = path.basename(args[3]);
+  if (state.release.assets.some((a) => a.name === name)) fail("HTTP 422: Validation Failed: asset already exists");
+  if (state.failUpload?.name === name) {
+    if (state.failUpload.leave) state.release.assets.push({ name, state: state.failUpload.leave, digest: null });
+    delete state.failUpload;
+    fail("upload failed: connection reset");
   }
+  state.release.assets.push({ name, state: "uploaded", digest: "sha256:" + crypto.createHash("sha256").update(fs.readFileSync(args[3])).digest("hex") });
+}
+fs.writeFileSync(file, JSON.stringify(state));
+`);
+    chmodSync(join(bin, "gh"), 0o755);
+    const read = () => JSON.parse(readFileSync(file, "utf8")) as Gh & { calls: string[] };
+    return { bin, read, calls: () => read().calls };
+  }
+
+  /** Runs the real script with `gh` first on PATH. */
+  function runWith(gh: { bin: string }, dir: string) {
+    const r = spawnSync(process.execPath, [script, "--from", dir, "--upload"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${gh.bin}:${process.env.PATH}` } });
+    return { status: r.status, stderr: r.stderr };
+  }
+
+  function run(dir: string, state?: Gh) {
+    const gh = fakeGh(state);
+    return { ...runWith(gh, dir), calls: gh.calls() };
+  }
+
+  const tag = `server-v${version}`;
+  const arm64 = `realm-server-${version}-linux-arm64.tar.gz`;
+  const files = [`realm-server-${version}-linux-x64.tar.gz`, arm64, "claude.json", "SHA256SUMS"];
+  const uploaded = (calls: string[]) => calls.filter((c) => c.startsWith("release upload ")).map((c) => c.split(" ")[3]?.split("/").pop());
 
   it("creates the prerelease, not a draft, and uploads both tarballs and claude.json before SHA256SUMS", () => {
     const dir = artifact(version);
     const { status, stderr, calls } = run(dir);
     expect(status, stderr).toBe(0);
-    const tag = `server-v${version}`;
-    expect(calls[0]).toBe(`release view ${tag} --repo 31Carlton7/realm --json isDraft,isPrerelease`);
+    expect(calls[0]).toBe(`release view ${tag} --repo 31Carlton7/realm --json isDraft,isPrerelease,assets`);
     expect(calls[1]).toMatch(new RegExp(`^release create ${tag.replace(/\./g, "\\.")} --repo 31Carlton7/realm --target [0-9a-f]{40} --prerelease --latest=false `));
     expect(calls[1]).not.toContain("--draft");
-    expect(calls.slice(2).map((c) => c.split(" ")[3]?.split("/").pop())).toEqual([`realm-server-${version}-linux-x64.tar.gz`, `realm-server-${version}-linux-arm64.tar.gz`, "claude.json", "SHA256SUMS"]);
+    expect(uploaded(calls.slice(2))).toEqual(files);
+  });
+
+  it("finishes an upload that stopped part way when run again, uploading only what is missing, SHA256SUMS last", () => {
+    const dir = artifact(version);
+    const gh = fakeGh({ failUpload: { name: "claude.json" } });
+    expect(runWith(gh, dir).status).toBe(1);
+    expect(gh.read().release?.assets.map((a) => a.name)).toEqual(files.slice(0, 2));
+    const before = gh.calls().length;
+    const again = runWith(gh, dir);
+    expect(again.status, again.stderr).toBe(0);
+    const rerun = gh.calls().slice(before);
+    expect(rerun.filter((c) => c.startsWith("release create"))).toEqual([]);
+    expect(uploaded(rerun)).toEqual(["claude.json", "SHA256SUMS"]);
+    expect(gh.read().release?.assets.map((a) => a.name)).toEqual(files);
+    expect(gh.calls().join("\n")).not.toContain("--clobber");
+  });
+
+  it("refuses, naming the file, an asset that differs from the local one or never finished uploading", () => {
+    const dir = artifact(version);
+    const other = { name: arm64, state: "uploaded", digest: `sha256:${"0".repeat(64)}` };
+    const differs = run(dir, { release: { isDraft: false, isPrerelease: true, assets: [other] } });
+    expect(differs.status).toBe(1);
+    expect(differs.stderr).toContain(`${tag} already has ${arm64}, but it is sha256:${"0".repeat(64)}`);
+    expect(uploaded(differs.calls)).toEqual([]);
+    const gh = fakeGh({ failUpload: { name: arm64, leave: "starter" } });
+    expect(runWith(gh, dir).status).toBe(1);
+    const again = runWith(gh, dir);
+    expect(again.status).toBe(1);
+    expect(again.stderr).toContain(`${tag} already has ${arm64}, but its upload never finished (state starter)`);
+    expect(uploaded(gh.calls())).toEqual(files.slice(0, 2));
+  });
+
+  it("stops with gh's message, before creating a release, when gh is signed out", () => {
+    const { status, stderr, calls } = run(artifact(version), { signedOut: true });
+    expect(status).toBe(1);
+    expect(stderr).toContain("HTTP 401: Bad credentials");
+    expect(calls).toEqual([`release view ${tag} --repo 31Carlton7/realm --json isDraft,isPrerelease,assets`]);
   });
 
   it("calls gh for nothing when a tarball does not match SHA256SUMS, or the artifact is another version's", () => {
@@ -180,7 +283,7 @@ describe("pnpm release:server --upload, with a fake gh on PATH", () => {
   });
 
   it("uploads nothing into a draft server-v release", () => {
-    const { status, stderr, calls } = run(artifact(version), JSON.stringify({ isDraft: true, isPrerelease: true }));
+    const { status, stderr, calls } = run(artifact(version), { release: { isDraft: true, isPrerelease: true, assets: [] } });
     expect(status).toBe(1);
     expect(stderr).toContain("is a draft");
     expect(calls).toHaveLength(1);

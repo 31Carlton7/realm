@@ -128,6 +128,21 @@ enum Marks {
         "microscope",
     ]
 
+    /// Every computer's mark the machine chip draws (`hostMark`), drawn from `Computers/<name>`.
+    static let computers: Set<String> = [
+        "apple",
+        "aws",
+        "blaxel",
+        "cloud",
+        "googleCloud",
+        "linux",
+    ]
+
+    /// Computer marks drawn in their vendor's colours rather than the text's.
+    static let computerArt: Set<String> = [
+        "googleCloud",
+    ]
+
     /// Every glyph the app's own views draw (APP_ICONS, and a `Filled` image of each FILLED_ICONS), by its
     /// name in Icon.tsx, drawn from `Icons/<name>`.
     static let icons: Set<String> = [

@@ -148,6 +148,22 @@ describe("ViewerScreen", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("keeps a first frame that lands before the pane's effects have run", async () => {
+    const setAttribute = HTMLImageElement.prototype.setAttribute;
+    // A cached frame loads right after the commit that sets the picture's source, ahead of that commit's passive effects.
+    HTMLImageElement.prototype.setAttribute = function (name: string, value: string) {
+      setAttribute.call(this, name, value);
+      if (name === "src") queueMicrotask(() => this.dispatchEvent(new Event("load")));
+    };
+    try {
+      await showing();
+    } finally {
+      HTMLImageElement.prototype.setAttribute = setAttribute;
+    }
+    await waitFor(() => expect(document.querySelector(".viewer-screen")!.hasAttribute("data-live")).toBe(true));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("sizes the picture to the frame laid whole into its box, once a frame says how big that is", async () => {
     await showing();
     const img = document.querySelector<HTMLImageElement>(".viewer-picture")!;

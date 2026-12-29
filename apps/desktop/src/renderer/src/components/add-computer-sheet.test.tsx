@@ -197,6 +197,19 @@ describe("Add a computer sheet", () => {
     await waitFor(() => expect(api.calls.filter((c) => c === "cloudStatus")).toHaveLength(2));
   });
 
+  // The line is cut to one line on every other row (computers.css, pinned in styles.test.ts); a row
+  // that cannot add wraps its own, so the command to run shows whole.
+  it("signed out of Google Cloud: lets the line with the command wrap, and leaves the other rows on one line", async () => {
+    const base = fakeApi().data.cloud;
+    const cloud: CloudStatus = { ...base, gcp: { ...base.gcp, account: null, problem: "Not signed in to Google Cloud. Run gcloud auth login." } };
+    await mount({ cloud });
+    await screen.findByText("Not signed in to Google Cloud. Run gcloud auth login.");
+    expect(rowEl("Google Cloud").classList.contains("cc-blocked")).toBe(true);
+    await waitFor(() => expect(rowEl("Blaxel")).toBeEnabled());
+    expect(rowEl("Blaxel").classList.contains("cc-blocked")).toBe(false);
+    expect(rowEl("From your SSH config").classList.contains("cc-blocked")).toBe(false);
+  });
+
   it("offers no Add on a disconnected account, only the way to reconnect it", async () => {
     const base = fakeApi().data.cloud;
     const { store } = await mount({ cloud: { ...base, disconnectedAccounts: [{ provider: "blaxel", account: "your-team", disconnectedAt: 1 }] } });
@@ -299,6 +312,18 @@ describe("Add a computer: one you already have", () => {
     expect(setup.getByText("3 of 4")).toBeInTheDocument();
     expect(setup.getByText("Logs in with your key and reads what it runs")).toBeInTheDocument();
     expect(setup.getByText("You can close this. Setup carries on.")).toBeInTheDocument();
+  });
+
+  it("says the server's reason when it refuses a computer already in Realm, and stays on the step", async () => {
+    const refused = "This computer is already in Realm as lab, and is still being set up.";
+    const { store } = await mount({ sshHosts: HOSTS }, (api) => { api.computerAdd = async () => { throw new Error(refused); }; });
+    fireEvent.click(await screen.findByText("From your SSH config"));
+    fireEvent.click(screen.getByRole("radio", { name: /homelab/ }));
+    await screen.findByText("homelab answered with your key");
+    fireEvent.click(screen.getByRole("button", { name: "Set up homelab" }));
+    await waitFor(() => expect(store.getState().toasts).toMatchObject([{ tone: "error", text: refused }]));
+    expect(screen.queryByRole("dialog", { name: /^Setting up/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Set up homelab" })).toBeEnabled();
   });
 
   it("never logs in to a computer it has not seen before until you trust its host key", async () => {

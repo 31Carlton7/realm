@@ -1679,10 +1679,11 @@ describe("trimming old tool output", () => {
     // MUTANT: default it to 30 days, and Realm cuts output nobody agreed to lose.
     expect(within(group).getByRole("radio", { name: "Off" })).toBeChecked();
     const row = group.closest("li")!;
-    expect(row).toHaveTextContent(EVENT_RETENTION_COPY.detail);
-    expect(row).toHaveTextContent(/applies at the next run, within 6 hours/);
-    expect(row).toHaveTextContent(/compacts realm\.db while no agent is working once 64 MB or more is unused/);
-    expect(row.getAttribute("title")).toBe(EVENT_RETENTION_COPY.rule);
+    // MUTANT: put the timing or the compaction back in the caption, and it runs past two lines.
+    expect(row.querySelector(".settings-row-desc")!.textContent).toBe("Cuts long tool output in sessions untouched this long. Messages stay. This can't be undone.");
+    expect(row.getAttribute("title")).toContain(EVENT_RETENTION_COPY.rule);
+    expect(row.getAttribute("title")).toMatch(/applies at the next run, within 6 hours/);
+    expect(row.getAttribute("title")).toMatch(/compacts realm\.db while no agent is working once 64 MB or more is unused/);
     expect(row.getAttribute("title")).not.toMatch(/every event|2,048/);
 
     fireEvent.click(within(group).getByRole("radio", { name: "30 days" }));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs script with no type declarations
 import { readFileSync } from "node:fs";
-import { GLYPH_POINTS, artSvg, brandSvg, build, drift, hugeiconExports, rasterSource, sources, strokeSvg } from "./marks.mjs";
+import { COMPUTER_MARKS, GLYPH_POINTS, artSvg, brandSvg, build, drift, hugeiconExports, rasterSource, sources, strokeSvg } from "./marks.mjs";
 
 const s = await sources();
 
@@ -28,6 +28,18 @@ describe("the iPhone's marks", () => {
       expect(swift).toContain(`"${name}",`);
       expect([...files.keys()].some((path) => path.endsWith(`Spaces/${name}.imageset/${name}.svg`)), name).toBe(true);
     }
+  });
+
+  it("draws every computer mark a driver names, Google Cloud in its own colours and Linux in the text's", () => {
+    const drivers = readFileSync(new URL("../../server/src/computers/drivers.ts", import.meta.url), "utf8");
+    const logos = [...drivers.matchAll(/logo: "(\w+)"/g)].map((m) => m[1]);
+    expect(logos.length).toBeGreaterThan(0);
+    for (const logo of logos) expect(COMPUTER_MARKS, logo).toContain(logo);
+    const files = build(s);
+    const intent = (name: string) => JSON.parse([...files.entries()].find(([path]) => path.endsWith(`Computers/${name}.imageset/Contents.json`))![1] as string).properties["template-rendering-intent"];
+    expect(intent("googleCloud")).toBe("original");
+    expect(intent("linux")).toBe("template");
+    expect(intent("aws")).toBe("template");
   });
 
   it("draws a stroke glyph at the weight the desktop gives its size", () => {

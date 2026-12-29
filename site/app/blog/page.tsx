@@ -21,7 +21,7 @@ export default function BlogPage() {
   const [newest, ...others] = articles
 
   return (
-    <Subpage current="blog" wash>
+    <Subpage wash>
       <main className={`${u.wrap} ${b.journal}`} aria-labelledby="blog-title">
         <div className={b.journalHead}>
           <h1 className={u.display} id="blog-title">

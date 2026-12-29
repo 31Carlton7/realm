@@ -139,8 +139,9 @@ struct SessionInfoSheet: View {
     }
 }
 
-/// Where the session runs: the Mac, the kind of checkout, its folder and its branch. A section of its
-/// own, as one place to say it, which opens the Move sheet where the Mac can move the session.
+/// Where the session runs: the Mac or another computer, the kind of checkout, its folder and its
+/// branch. A section of its own, as one place to say it, which opens the Move sheet where the Mac can
+/// move the session.
 struct RunsOnSection: View {
     let runsOn: RunsOn
     /// Opens where the session could be moved to; nil where its Mac cannot move it.
@@ -148,15 +149,32 @@ struct RunsOnSection: View {
 
     var body: some View {
         Section(head: "Runs on") {
-            LabeledContent("Mac") {
-                Label(runsOn.machine, hugeicon: "laptop")
-                    .labelStyle(.titleAndIcon)
+            if let computer = runsOn.elsewhere {
+                LabeledContent("Computer") {
+                    HStack(spacing: 6) {
+                        ComputerMark(mark: computer.mark, size: 16, relativeTo: .body)
+                        Text(computer.name)
+                    }
+                }
+                if let driver = computer.driver {
+                    LabeledContent("Kind", value: driver)
+                }
+            } else {
+                LabeledContent("Mac") {
+                    Label(runsOn.machine, hugeicon: "laptop")
+                        .labelStyle(.titleAndIcon)
+                }
             }
-            LabeledContent(SessionInfoWords.checkout(runsOn.checkout)) {
-                Text(runsOn.folder)
-                    .mono(.subheadline)
-                    .lineLimit(1)
-                    .truncationMode(.head)
+            LabeledContent(runsOn.elsewhere == nil ? SessionInfoWords.checkout(runsOn.checkout) : "Folder") {
+                // A path is set as code; "Realm's own folder", for a session in no project on another computer, as words.
+                if runsOn.folder.hasPrefix("/") || runsOn.folder.hasPrefix("~") {
+                    Text(runsOn.folder)
+                        .mono(.subheadline)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                } else {
+                    Text(runsOn.folder)
+                }
             }
             if let branch = runsOn.branch {
                 LabeledContent("Branch") {
@@ -166,7 +184,8 @@ struct RunsOnSection: View {
                         .truncationMode(.middle)
                 }
             }
-            if let move {
+            // A move is to another checkout on the Mac, which a session on another computer has none of.
+            if let move, runsOn.elsewhere == nil {
                 Button("Move this session", hugeicon: "branch", action: move)
                     .foregroundStyle(Palette.accent)
             }

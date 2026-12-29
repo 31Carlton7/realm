@@ -40,6 +40,7 @@ export function Figure({ image, phone, alt, caption }: { image: StaticImageData;
             height={height}
             alt={alt}
             decoding="async"
+            draggable={false}
             loading="lazy"
             style={{ width }}
           />

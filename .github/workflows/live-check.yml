@@ -44,6 +44,7 @@ on:
           - add-computer-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
+          - assistant-model-live.mjs
           - aws-gate-off-live.mjs
           - back-home-live.mjs
           - browser-design-live.mjs
@@ -57,10 +58,14 @@ on:
           - cloud-left-billing-live.mjs
           - close-tab-live.mjs
           - code-review-button-live.mjs
+          - codex-approval-live.mjs
           - cloud-machines-live.mjs
+          - computers-section-live.mjs
           - doc-readonly-strip-live.mjs
           - docs-home-first-grid-live.mjs
           - docs-library-live.mjs
+          - docs-nav-live.mjs
+          - docs-outside-images-live.mjs
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
           - edge-band-live.mjs
@@ -73,7 +78,10 @@ on:
           - floating-chat-live.mjs
           - floating-pane-live.mjs
           - frame-edge-live.mjs
+          - generating-row-live.mjs
           - header-prompter-live.mjs
+          - host-key-live.mjs
+          - hover-all-live.mjs
           - hover-audit-live.mjs
           - hover-fade-live.mjs
           - hover-reveal-live.mjs
@@ -81,19 +89,24 @@ on:
           - icon-row-live.mjs
           - idle-stop-live.mjs
           - incognito-live.mjs
+          - label-contrast-live.mjs
           - library-flip-live.mjs
           - library-press-live.mjs
+          - long-chat-return-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
+          - notebook-kernel-live.mjs
           - notebook-viewer-live.mjs
           - notify-done-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
           - open-turn-live.mjs
           - page-entrance-live.mjs
+          - pane-top-band-live.mjs
           - pdf-bar-click-live.mjs
+          - pdf-map-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
@@ -101,18 +114,24 @@ on:
           - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
+          - prompter-one-row-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
           - realm-menus-live.mjs
           - realm-menus-pixels-live.mjs
+          - report-line-live.mjs
           - running-sessions-live.mjs
+          - safari-tabs-live.mjs
           - schedule-form-agent-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
+          - session-menu-move-live.mjs
           - session-open-motion-live.mjs
+          - settings-border-live.mjs
           - settings-set-live.mjs
           - setup-node-notice-live.mjs
           - show-all-refresh-live.mjs
+          - sidebar-scheduled-switch-live.mjs
           - sidebar-subagents-cap-live.mjs
           - sidebar-width-live.mjs
           - smooth-pills-live.mjs
@@ -120,16 +139,23 @@ on:
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
           - skipped-claude-live.mjs
+          - stopped-send-live.mjs
           - subagent-loading-live.mjs
           - subagent-tables-live.mjs
+          - team-board-columns-live.mjs
           - team-board-live.mjs
+          - team-dividers-live.mjs
           - team-fyi-live.mjs
           - teammate-cost-live.mjs
+          - study-guide-theme-live.mjs
+          - tab-drag-order-live.mjs
           - tab-drag-still-live.mjs
+          - tab-hover-fade-live.mjs
           - title-band-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
+          - viewer-over-split-live.mjs
           - waiting-line-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
@@ -171,16 +197,22 @@ env:
     clone-signin-live.mjs
     cloud-accounts-live.mjs
     cloud-machines-live.mjs
+    computers-section-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
+    host-key-live.mjs
     idle-stop-live.mjs
     incognito-live.mjs
+    label-contrast-live.mjs
     modal-over-web-live.mjs
+    notebook-kernel-live.mjs
     picker-about-hover-live.mjs
     pr-tab-live.mjs
     settings-set-live.mjs
+    report-line-live.mjs
     sidebar-subagents-cap-live.mjs
     space-first-visit-live.mjs
+    stopped-send-live.mjs
     subagent-loading-live.mjs
 
 jobs:
@@ -240,7 +272,34 @@ jobs:
           sed -i.bak '/_authToken/d' ~/.npmrc && rm ~/.npmrc.bak
           if grep -q '_authToken' ~/.npmrc; then echo "::error::~/.npmrc still holds a token"; exit 1; fi
 
-      - run: pnpm build
+      # Another check of a commit already built here takes that build. ref may be a branch, so the key is
+      # the commit it stood at. Saved before the check runs, so nothing a check writes gets into it.
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore this commit's build
+        id: build
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            apps/desktop/out
+            apps/desktop/native/bin
+            apps/server/dist
+          key: live-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.commit.outputs.sha }}
+
+      - name: Build
+        if: steps.build.outputs.cache-hit != 'true'
+        run: pnpm build
+
+      - name: Save this commit's build
+        if: steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            apps/desktop/out
+            apps/desktop/native/bin
+            apps/server/dist
+          key: ${{ steps.build.outputs.cache-primary-key }}
 
       # Ubuntu's AppArmor keeps an unprivileged process from making the user namespaces Chromium's sandbox
       # runs in, and Electron exits at launch without them.

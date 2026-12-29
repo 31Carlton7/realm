@@ -44,6 +44,7 @@ function fakeUpdater() {
   const u: UpdaterLike & { checks: number; downloads: number; installed: number; fireDownloaded: (v: string) => void; fireProgress: (percent: number) => void;
     fireError: (message: string) => void; nextResult: { isUpdateAvailable: boolean; updateInfo: { version: string } } | null; fail: Error | null } = {
     autoDownload: false,
+    autoInstallOnAppQuit: true,
     checks: 0,
     downloads: 0,
     installed: 0,
@@ -241,6 +242,7 @@ describe("Restart and update", () => {
     const fake = fakeUpdater();
     const log: string[] = [];
     let squirrelHasIt: () => void = () => { throw new Error("no native listener"); };
+    let handOffs = 0;
     const timers: { fn: () => void; at: number }[] = [];
     let now = 0;
     const failures: { message: string; reopen: boolean }[] = [];
@@ -248,7 +250,10 @@ describe("Restart and update", () => {
     fake.quitAndInstall = () => { log.push("quitAndInstall"); quit(); };
     const opts = {
       version: "2.5.0", decision: { enabled: true } as const, load: async () => fake,
-      native: { on: (_e: "update-downloaded", cb: () => void) => { squirrelHasIt = cb; } },
+      native: {
+        on: (_e: "update-downloaded", cb: () => void) => { squirrelHasIt = cb; },
+        checkForUpdates: () => { handOffs++; log.push("hand to installer"); },
+      },
       beforeInstall: async () => { log.push("stop server"); },
       onInstallFailed: (message: string, d: { reopen: boolean }) => { failures.push({ message, reopen: d.reopen }); log.push(`failed:${d.reopen ? "reopen" : "stay"}`); },
       setTimer: (fn: () => void, ms: number) => { const t = { fn, at: now + ms }; timers.push(t); return t; },
@@ -263,7 +268,7 @@ describe("Restart and update", () => {
       await up.check();
       fake.fireDownloaded("2.5.1");
     };
-    return { fake, log, failures, opts, advance, downloaded, squirrel: () => squirrelHasIt() };
+    return { fake, log, failures, opts, advance, downloaded, squirrel: () => squirrelHasIt(), handOffs: () => handOffs };
   };
 
   it("waits for the installer to hold the update, stops the server, and only then quits", async () => {
@@ -271,6 +276,7 @@ describe("Restart and update", () => {
     // still running it — what the relaunched app found, busy or stuck, on 2026-10-26.
     const r = rig();
     const up = new RealmUpdater(r.opts);
+    up.setAutoInstall(true);
     await r.downloaded(up);
     const installing = up.install();
     await Promise.resolve();
@@ -288,6 +294,7 @@ describe("Restart and update", () => {
     // all. MUTANT: stop the server before this wait, and a failed hand-off also stops every agent.
     const r = rig();
     const up = new RealmUpdater(r.opts);
+    up.setAutoInstall(true);
     await r.downloaded(up);
     const installing = up.install();
     r.advance(INSTALL_HANDOFF_WAIT_MS);
@@ -334,6 +341,76 @@ describe("Restart and update", () => {
     await up.install();
     expect(r.fake.installed).toBe(0);
     expect(r.failures).toEqual([{ message: expect.stringMatching(/^realm-server would not stop\./), reopen: false }]);
+  });
+
+  describe("Install updates automatically", () => {
+    it("electron-updater follows the setting, at load and after", async () => {
+      // MUTANT: leave electron-updater at its own default, and turning the setting off does nothing.
+      const r = rig();
+      const up = new RealmUpdater(r.opts);
+      up.setAutoInstall(false);
+      await r.downloaded(up);
+      expect(r.fake.autoInstallOnAppQuit).toBe(false);
+      up.setAutoInstall(true);
+      expect(r.fake.autoInstallOnAppQuit).toBe(true);
+      up.setAutoInstall(false);
+      expect(r.fake.autoInstallOnAppQuit).toBe(false);
+    });
+
+    it("installs nothing on a quit until the setting has been read", async () => {
+      // MUTANT: start at on, and a stored "off" that could not be read at boot installs anyway.
+      const r = rig();
+      const up = new RealmUpdater(r.opts);
+      await r.downloaded(up);
+      expect(r.fake.autoInstallOnAppQuit).toBe(false);
+      r.squirrel();
+      expect(up.installsOnQuit()).toBe(false);
+      up.setAutoInstall(true);
+      expect(up.installsOnQuit()).toBe(true);
+    });
+
+    it("turned on with a download held back, hands that download to macOS's installer at once", async () => {
+      // electron-updater hands a download to Squirrel only when it finishes with the setting on;
+      // without this, the one already downloaded would wait for Restart to update after all.
+      const r = rig();
+      const up = new RealmUpdater(r.opts);
+      up.setAutoInstall(false);
+      await r.downloaded(up);
+      expect(r.handOffs()).toBe(0);
+      up.setAutoInstall(true);
+      expect(r.handOffs()).toBe(1);
+      r.squirrel();
+      up.setAutoInstall(false);
+      up.setAutoInstall(true);
+      expect(r.handOffs()).toBe(1);
+    });
+
+    it("off, Restart to update hands the download over itself before waiting for the installer", async () => {
+      // MUTANT: wait without handing it over, and with the setting off Restart gives up after a minute.
+      const r = rig();
+      const up = new RealmUpdater(r.opts);
+      up.setAutoInstall(false);
+      await r.downloaded(up);
+      const installing = up.install();
+      await Promise.resolve();
+      expect(r.log).toEqual(["hand to installer"]);
+      r.squirrel();
+      await installing;
+      expect(r.log).toEqual(["hand to installer", "stop server", "quitAndInstall"]);
+    });
+
+    it("a quit installs only with the setting on and the update in the installer's hands", async () => {
+      const r = rig();
+      const up = new RealmUpdater(r.opts);
+      up.setAutoInstall(true);
+      expect(up.installsOnQuit()).toBe(false);
+      await r.downloaded(up);
+      expect(up.installsOnQuit()).toBe(false); // electron-updater has the file; Squirrel does not yet
+      r.squirrel();
+      expect(up.installsOnQuit()).toBe(true);
+      up.setAutoInstall(false);
+      expect(up.installsOnQuit()).toBe(false);
+    });
   });
 });
 

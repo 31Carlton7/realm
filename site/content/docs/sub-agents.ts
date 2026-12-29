@@ -10,10 +10,10 @@ export default page({
       "A sub-agent is a real session in the same space, started by your session's agent with a task of its own. The agent that started it, its lead, splits the work, waits for the reports and answers to you for the result. Every sub-agent's transcript is kept, so you can read exactly what it did.",
     ),
     figure(
-      { part: "delegation" },
-      "A session's Agents tab, with All, Dark-mode toggle and Theme migration across its top. Under Sub-agents, 1 needs you, 1 done: Dark-mode toggle on GPT-6 Luna through Codex is waiting on a permission card, Allow Bash?, with Allow, Allow always and Deny. Theme migration on Fable 5.1 through Claude is Done. Each card names its checkout, its mode and how much of its time budget it used.",
-      "One sub-agent waiting on a permission, and one done.",
-      "One sub-agent waiting on a permission, and one done.",
+      { crop: "delegation" },
+      "A session's Agents tab in the side panel, titled Sub-agents, 2 running, 1 done, with Stop all. Security review on Opus 5.6 is reading src/auth/reset.ts and Docs check on Opus 5.6 is editing README.md, both running. Test coverage on Opus 5.6 is Done after 46s, with its report, 48 tests pass, 1 gap. Each card has Open.",
+      "Two sub-agents running, and one done.",
+      "Two sub-agents running, and one done.",
     ),
 
     h2("Asking for sub-agents"),

@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { basenameOf, mediaUrl, type MediaFile } from "@realm/contracts";
 import { Menu, type MenuItem } from "../Menu";
 import { usePoster } from "../../panes/session/media/use-media";
@@ -60,6 +60,8 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
   const [sound, setSound] = useState(savedVolume);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  /** Width over height, once the clip has said: the viewer's stage fits the player by it. */
+  const [ratio, setRatio] = useState<number | null>(null);
   const [spans, setSpans] = useState<{ from: number; to: number }[]>([]);
   const [rate, setRate] = useState(1);
   const [loop, setLoop] = useState(false);
@@ -242,6 +244,7 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
   return (
     <div ref={root} className="media-video video-player" data-variant={variant} data-playing={playing || undefined}
       data-active={active || undefined} data-full={full || undefined} data-size={size} role="group" aria-label={`Video ${name}`}
+      data-ratio={ratio === null ? undefined : ""} style={ratio === null ? undefined : ({ "--video-ratio": ratio } as CSSProperties)}
       tabIndex={0} autoFocus={autoFocus} onKeyDown={onKeyDown} onPointerMove={wake}>
       <video
         key={`${src}#${attempt}`}
@@ -267,6 +270,7 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
           const el = e.currentTarget;
           // A movie whose picture Chromium cannot decode loads its sound and reports no width.
           if (el.videoWidth === 0 && el.videoHeight === 0) { setFailure("format"); return; }
+          setRatio(el.videoWidth / el.videoHeight);
           setDuration(el.duration);
           const at = savedPosition(file.path, el.duration);
           if (at !== null) { el.currentTime = at; setTime(at); }

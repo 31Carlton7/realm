@@ -42,7 +42,8 @@ describe("live scripts start Electron through lib/live-app.mjs", () => {
     expect(siteScripts.filter((f) => ELECTRON_BINARY.test(siteCode(f)))).toEqual([]);
     const boots = siteScripts.filter((f) => /out\/main\/index\.js/.test(siteCode(f)));
     expect(boots).toContain("capture-product.mjs");
-    expect(boots.filter((f) => !/from "\.\.\/\.\.\/apps\/desktop\/scripts\/lib\/live-app\.mjs"/.test(siteCode(f)))).toEqual([]);
+    // A script photographing another checkout's build loads that checkout's helper, `fromBuild("live-app.mjs")`.
+    expect(boots.filter((f) => !/from "\.\.\/\.\.\/apps\/desktop\/scripts\/lib\/live-app\.mjs"|fromBuild\("live-app\.mjs"\)/.test(siteCode(f)))).toEqual([]);
   });
 
   it("the helper is imported with the script's own imports, not inside a string it writes out", () => {

@@ -6,7 +6,7 @@
  *
  *   BASE=<sha> HEAD=<sha> node scripts/ci-changes.mjs
  *
- * prints the changed files and writes `desktop=true|false` to $GITHUB_OUTPUT. Without BASE (a push to
+ * prints the changed files and writes `desktop=true|false` and `siteScripts=true|false` to $GITHUB_OUTPUT. Without BASE (a push to
  * main, a run by hand) the answer is always true.
  */
 import { execFileSync } from "node:child_process";
@@ -22,6 +22,11 @@ export const IGNORED = [
   /^(README|CONTRIBUTING|AGENTS|CLAUDE|design)\.md$/,
 ];
 
+/** The site's capture scripts boot the built app, and apps/desktop/scripts/live-app.test.ts guards how they do. */
+export function touchesSiteScripts(files) {
+  return files.some((f) => /^site\/scripts\/.*\.mjs$/.test(f));
+}
+
 /** An empty list is a diff that could not be read, not a change to nothing, so it runs everything. */
 export function touchesDesktop(files) {
   return files.length === 0 || files.some((f) => !IGNORED.some((re) => re.test(f)));
@@ -30,13 +35,15 @@ export function touchesDesktop(files) {
 function main() {
   const { BASE, HEAD = "HEAD", GITHUB_OUTPUT } = process.env;
   let desktop = true;
+  let siteScripts = false;
   if (BASE) {
     const files = execFileSync("git", ["diff", "--name-only", `${BASE}...${HEAD}`], { encoding: "utf8" }).split("\n").filter(Boolean);
     console.log(files.join("\n"));
     desktop = touchesDesktop(files);
+    siteScripts = touchesSiteScripts(files);
   }
-  console.log(`desktop=${desktop}`);
-  if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `desktop=${desktop}\n`);
+  console.log(`desktop=${desktop}\nsiteScripts=${siteScripts}`);
+  if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `desktop=${desktop}\nsiteScripts=${siteScripts}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

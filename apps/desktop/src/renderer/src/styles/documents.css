@@ -26,6 +26,9 @@
    where they end. No ground of its own, so it is the session's ground at every slider value; over a
    wallpaper it takes the canvas, as the page under it does (main.css, the page wall's rules). */
 .documents-tabs { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; flex: 0 0 auto; }
+/* Back and Forward through everything the pane has shown, first in the row as the Finder has them. */
+.documents-nav { display: flex; gap: 2px; flex: none; }
+.documents-nav .icon-btn:disabled { color: var(--ink-3); background: transparent; }
 /* The Library and the pinned files stand before a hairline and stay put; the rest scroll after it,
    and New stays put at the end. */
 .documents-tabs-anchored { display: flex; align-items: center; gap: 4px; flex: none; max-width: calc(var(--tab-pins-share) * 100%); }
@@ -33,16 +36,23 @@
 .documents-tabs-pinned { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
-.documents-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
+.documents-tabs-scroll { display: flex; align-items: center; gap: var(--tab-gap); flex: 1 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; height: var(--btn-h); max-width: var(--tab-w-max); padding: 0 6px 0 10px;
+/* The open files fill the row and share it evenly, as the panel's own tabs do (main.css, `.pane-tab`),
+   down to the minimum, past which the row scrolls and Show all tabs comes in. */
+.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0; height: var(--btn-h);
+  min-width: var(--tab-w-min); padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .documents-tab { color: var(--ink-2); }
+/* Two files give way to half the row, down to the floor, so both show before it scrolls. Past two the
+   minimum stands: one name you can read beats two cut to a letter. */
+.documents-tabs-scroll > .documents-tab:first-of-type:nth-last-of-type(2),
+.documents-tabs-scroll > .documents-tab:nth-of-type(2):last-of-type { min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2))); }
 .documents-tab:hover { --fill: var(--fill-2); }
 .documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); color: var(--ink); }
-.documents-tab[data-pinned] { max-width: var(--tab-w-pinned); }
+.documents-tab[data-pinned] { flex: none; width: auto; min-width: 0; max-width: var(--tab-w-pinned); }
 /* The panel's narrow rung, as the top strip's pins take it (main.css): the glyph alone. */
 @container (max-width: 520px) {
   .documents-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
@@ -54,8 +64,9 @@
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label { gap: 0; }
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label > span:not(.file-mark, .documents-dot) { max-width: 0; }
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-close { display: none; }
+/* Centred, as the panel's own tabs' are. */
 .documents-tab-label {
-  display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
 }
 .documents-tab[data-active] .documents-tab-label { color: var(--ink); }
@@ -82,6 +93,10 @@
   display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: 48px; padding: 0 10px 0 16px;
 }
 .documents-head-glyph { display: none; }
+/* Where the file lives, the home's crumb (.lib-crumb) before the name. Its first step's text stands
+   where the name's did, and the name after it keeps every letter while the folders give way. */
+.documents-crumb { flex: 0 1 auto; margin-left: -6px; }
+.documents-crumb ~ .documents-name { flex-shrink: 0; }
 /* The name is a BUTTON, because it is the rename affordance: it has to invite a click on hover
    without looking like a control at rest. */
 .documents-name {
@@ -180,7 +195,7 @@ span.documents-name:hover { background: none; }
 .documents-picker-list button:disabled { opacity: .4; cursor: default; }
 /* The home's tab: a glyph alone in every state, padded evenly. Resting, it is the approved ghost icon
    button (tokens.css .btn.icon.sm.ghost): 16px glyph, ink-2; chosen, the chosen file's flat fill. */
-.documents-home-tab { width: var(--h-sm); padding: 0; justify-content: center; }
+.documents-home-tab { flex: none; width: var(--h-sm); min-width: 0; padding: 0; justify-content: center; }
 .documents-home-tab:not([data-active]) .documents-tab-label > svg { color: var(--ink-2); }
 .documents-home-tab[data-active] .documents-tab-label > svg { color: var(--ink); }
 
@@ -191,26 +206,27 @@ span.documents-name:hover { background: none; }
    view switch are the Library page's (library.css). The bar and the search stand OUTSIDE the
    scroller, so they stay put while the lists move under them. */
 .docs-home { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: docs-home / inline-size; }
-/* One row: Back and Forward, the crumb, the count, then a compact search, the view switch and the
-   bar's actions. The search takes only the room the crumb leaves, down to its magnifier; past that
-   the crumb's ancestors shorten first, then the folder shown. */
+/* One row: the crumb, the count, then a compact search, the view switch and the bar's actions. Back and
+   Forward are the pane's (.documents-nav). The search takes only the room the crumb leaves, down to its
+   magnifier; past that the crumb's ancestors shorten first, then the folder shown. */
 .docs-lib .lib-bar { min-height: 48px; flex: none; display: flex; align-items: center; column-gap: 4px; padding: 0 10px 0 8px; }
-.docs-lib .lib-nav { flex: none; display: flex; gap: 2px; }
-.docs-lib .lib-crumb { flex: 0 1 auto; min-width: 48px; display: flex; align-items: center; gap: 2px; overflow: hidden; }
-.docs-lib .lib-crumb .step { flex: 0 100000 auto; min-width: 32px; display: flex; align-items: center; gap: 2px; color: var(--library-ink-3); }
-.docs-lib .lib-crumb .step:last-child { flex-shrink: 1; }
-.docs-lib .lib-crumb .step > svg { flex: none; }
-.docs-lib .lib-crumb .seg {
+.lib-crumb { flex: 0 1 auto; min-width: 48px; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+.lib-crumb .step { flex: 0 100000 auto; min-width: 32px; display: flex; align-items: center; gap: 2px; color: var(--library-ink-3); }
+.lib-crumb .step.deepest { flex-shrink: 1; }
+.lib-crumb .lib-crumb-fold { flex: none; }
+.lib-crumb .step > svg { flex: none; }
+.lib-crumb > svg { flex: none; color: var(--library-ink-3); }
+.lib-crumb .seg {
   flex: 0 1 auto; min-width: 0; height: var(--h-sm); padding: calc((var(--h-sm) - var(--t-body-line)) / 2) 6px; box-sizing: border-box; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink-2); background: transparent; border: 0;
-  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); transition: background-color var(--dur-hover) var(--ease-out);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
-.docs-lib .lib-crumb button.seg:hover { background-color: var(--library-fill-2); color: var(--library-ink); }
-.docs-lib .lib-crumb button.seg:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
-/* Flex shrinks every item in proportion, so the ancestors' factor is large enough that the folder
-   shown loses nothing while they have anything left to give. */
-.docs-lib .lib-crumb > button.seg { flex-shrink: 100000; min-width: 24px; }
-.docs-lib .lib-crumb .seg[aria-current="page"] { font-weight: var(--t-weight-medium); color: var(--library-ink); }
+.lib-crumb button.seg:hover { background-color: var(--library-fill-2); color: var(--library-ink); }
+.lib-crumb button.seg:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
+/* Flex shrinks every item in proportion, so the folders between have a factor large enough that the
+   deepest loses nothing while they have anything left to give. "Library" and "…" keep every letter. */
+.lib-crumb > .seg { flex: none; }
+.lib-crumb .seg[aria-current="page"] { font-weight: var(--t-weight-medium); color: var(--library-ink); }
 .docs-lib .lib-bar .meta { flex: none; padding-left: 2px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* The minimum is the magnifier and the two buttons, stated because the input's own intrinsic width
    would otherwise be it. */
@@ -530,6 +546,20 @@ span.documents-name:hover { background: none; }
 .pdf-thumb[aria-current="page"] .pdf-thumb-number { color: var(--ink); }
 .pdf-thumb:focus-visible { outline: none; }
 .pdf-thumb:focus-visible .pdf-thumb-page { outline: var(--outline-focus); outline-offset: 2px; }
+/* The page map (PdfPageMap): a slim column at the pages' trailing edge, on the pane's own ground and
+   told apart from the pages by its place, with no rule, as the strip is. Its pages take a scroll bar
+   thumb's fill, a rung toward the ink under the pointer; the frame round what is on screen is drawn
+   in the secondary ink with nothing inside it, so the pages show through it; find's hits are the
+   accent, as they are on the paper, the current one the accent's ink and the column's full width. Contained, so moving the frame lays out nothing outside it. */
+.pdf-map { flex: none; position: relative; width: 40px; contain: strict; outline: none; touch-action: none; }
+.pdf-map:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
+.pdf-map-art { position: absolute; inset: 0; display: block; }
+.pdf-map-pages { fill: var(--fill-3); transition: fill var(--dur-hover) var(--ease-out); }
+.pdf-map:is(:hover, :focus-visible) .pdf-map-pages { fill: var(--line-strong); }
+.pdf-map-frame { position: absolute; top: 0; left: 4px; right: 4px; border-radius: var(--r-xs); pointer-events: none;
+  outline: 1.5px solid var(--ink-2); outline-offset: -1.5px; }
+.pdf-map-mark { fill: var(--accent); }
+.pdf-map-mark[data-kind="current"] { fill: var(--accent-ink); }
 .pdf-message { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
   font-size: var(--t-small); color: var(--ink-2); background: var(--canvas); }
 .pdf-message p { margin: 0; max-width: 52ch; }
@@ -550,7 +580,7 @@ span.documents-name:hover { background: none; }
 .pdf-tools-fit { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.pdf-tools-fit:hover { background: var(--fill-2); color: var(--ink); transition: none; }
+.pdf-tools-fit:hover { background: var(--fill-2); color: var(--ink); }
 /* ── Quick Look renders (QuickLookView.tsx) ──────────────────────────────
    A picture of a document, on the same slate ground Chromium's PDF viewer uses — a rendered page is
    white, and floating a white sheet on the pane's own dark ground reads as a broken layout rather
@@ -713,7 +743,8 @@ span.documents-name:hover { background: none; }
 .pdf-glassbar .pdf-tools-of, .pdf-glassbar .pdf-glass-val { min-width: 48px; text-align: center; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); padding: 0; background: none; border: 0; }
 .pdf-glass-vr { width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }
 .pdf-glassbar .pdf-tools-page { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; }
-.pdf-glassbar .pdf-page-field { width: 2ch; height: auto; padding: 0; background: none; box-shadow: none; font: inherit; text-align: right; }
+/* Its width is the page count's digits, set on the field itself (PageField): two digits showed page 589 of 600 as "58". */
+.pdf-glassbar .pdf-page-field { height: auto; padding: 0; background: none; box-shadow: none; font: inherit; text-align: right; }
 .pdf-glassbar .pdf-page-field:focus { box-shadow: none; }
 .pdf-glassbar .pdf-tools-of { min-width: 0; }
 .pdf-glassbar .pdf-glass-val { min-width: 48px; height: auto; padding: 0; border-radius: 0; background: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }

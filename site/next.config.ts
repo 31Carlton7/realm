@@ -9,7 +9,11 @@ const config: NextConfig = {
   // The features page folded into the landing page, which shows every feature it listed with its
   // capture. Links to it from elsewhere land there rather than on a 404.
   async redirects() {
-    return [{ source: "/features", destination: "/", permanent: true }]
+    return [
+      { source: "/features", destination: "/", permanent: true },
+      // The 3.2 app's "Watch the tour" button opens this page. Remove once app/tour/3-2 exists.
+      { source: "/tour/3-2", destination: "/changelog", permanent: false },
+    ]
   },
   // iOS reads this to let the Realm app open realm.computer/pair links (Plan 28). It has no extension,
   // so without this it would be served as application/octet-stream.
