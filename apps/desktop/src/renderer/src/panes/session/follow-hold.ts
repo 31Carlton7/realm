@@ -30,6 +30,8 @@ export function followHold(scroller: HTMLElement, resume: () => void) {
     wasHeld = now;
   };
   const move = (e: PointerEvent) => {
+    // A press whose release never came here (a Control-click's menu took it) is over once the pointer moves with no button down.
+    if (!e.buttons) pressed = false;
     point = e.target instanceof Element ? { x: e.clientX, y: e.clientY, target: e.target } : null;
     changed();
   };

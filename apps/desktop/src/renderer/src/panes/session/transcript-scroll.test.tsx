@@ -233,6 +233,20 @@ describe("a view's head under the pointer", () => {
     expect(scroller.top).toBe(4300);
   });
 
+  it("lets go of a press whose release was never heard, once the pointer moves with no button down", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    await mountPane();
+    const text = screen.getByText("a long answer");
+    fireEvent.pointerDown(text, { button: 0 });
+    scroller.contentGrowsTo(4300);
+    ro.contentGrew();
+    expect(scroller.top).toBe(4000);
+    // THE MUTANT: wait for the pointerup alone, and a Control-click's menu stops the transcript following.
+    fireEvent.pointerMove(text, { buttons: 0 });
+    expect(scroller.top).toBe(4300);
+  });
+
   it("is still pinned at the end after a hold, so the next block follows with no pill", async () => {
     const ro = stageObserver();
     const scroller = stageTranscript({ height: 4000, view: 600 });
