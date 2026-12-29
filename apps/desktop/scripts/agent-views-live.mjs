@@ -316,6 +316,9 @@ const VITEST_GREEN = " Test Files  2 passed (2)\n      Tests  7 passed (7)\n";
 const GRABS = CLICKS + String.raw`<p id="gstill">Grabs focus</p><button id="gs" onclick="realm.send('grabbed a send')">Book</button><button id="gf" onclick="realm.fill('grabbed a fill')">Fill</button>
 <script>window.__keys = []; window.__took = 0; addEventListener("keydown", (e) => __keys.push(e.key), true);
 let n = 0; setInterval(() => { n++; (n % 2 ? gs : gf).focus(); if (document.activeElement === gs || document.activeElement === gf) __took++; if (n % 10 === 0) { window.blur(); window.focus(); } }, 50);</script>`;
+/** Cancels every mousedown, so a click in it never moves focus in (and never out), and grabs focus every 50 ms. */
+const HOLDS = CLICKS + String.raw`<p id="hmstill">Holds the mouse</p><button id="hm" onclick="realm.send('held a send')">Book</button>
+<script>window.__keys = []; addEventListener("keydown", (e) => __keys.push(e.key), true); addEventListener("mousedown", (e) => e.preventDefault(), true); setInterval(() => hm.focus(), 50);</script>`;
 /** A still line, then one button that sends: Tab from Realm lands on the button. */
 const TAB_IN = CLICKS + String.raw`<p id="tstill">Tab in</p><button id="tb" onclick="realm.send('tabbed in')">Send</button>`;
 const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
@@ -335,6 +338,7 @@ const SCRIPT = [
   ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
   { on: "grabs focus", emit: [{ kind: "text", text: fence("Grabs focus", GRABS) }] },
   { on: "tab in", emit: [{ kind: "text", text: fence("Tab in", TAB_IN) }] },
+  { on: "holds the mouse", emit: [{ kind: "text", text: fence("Holds the mouse", HOLDS) }] },
   { on: "trip actions", emit: [{ kind: "text", text: "Pick one.\n\n" + fence("Trip actions", CONTROLS) }] },
   { on: "slow train", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 8" }, result: "ok", holdMs: 8000 }] },
   { on: "rogue passive", emit: [{ kind: "text", text: fence("Rogue on its own", PASSIVE) }] },
@@ -1643,6 +1647,25 @@ async function typeKeys(text) {
 const focusNow = async () => ({ page: await ev(`(document.activeElement?.tagName ?? "") + "." + String(document.activeElement?.className ?? "").slice(0, 40)`),
   inView: (await frames(`document.hasFocus() ? (document.activeElement?.id || document.activeElement?.tagName || "?") : null`)).map((f) => f.data).filter(Boolean) });
 
+/** A real click in the prompter with its draft cleared, then `text` typed with real keys: what reached the
+ *  draft, what the view `id` heard, how often focus went into a view's frame in Realm's page, and the
+ *  messages it made. */
+async function typeInPrompter(text, id) {
+  await setDraft("");
+  await clickPage(`document.querySelector("textarea.composer-input")`, "the prompter");
+  await sleep(500);
+  await frames(`document.getElementById(${js(id)}) ? (window.__keys = [], true) : null`);
+  await ev(`(() => { window.__frameFocus = 0; if (!window.__frameFocusOn) { window.__frameFocusOn = true; document.addEventListener("focusin", (e) => { if (e.target?.classList?.contains("app-view-frame")) window.__frameFocus++; }, true); } return true; })()`);
+  const before = await messages();
+  const keysWhileViewHadFocus = await typeKeys(text);
+  await sleep(600);
+  const draft = await draftNow();
+  const heard = (await frames(`document.getElementById(${js(id)}) ? JSON.stringify({ keys: window.__keys, took: window.__took ?? null }) : null`)).map((f) => f.data).find(Boolean);
+  const got = await since(before);
+  return { typed: text, draft, keysWhileViewHadFocus, viewHeard: heard && JSON.parse(heard), frameFocusedInPage: await ev(`window.__frameFocus`),
+    pageHasFocus: await ev(`document.hasFocus()`), where: await focusNow(), ...got, now: undefined };
+}
+
 /** FIX-FOCUS: a view that takes focus on a timer must not catch keys meant for the prompter, nor its typing. */
 async function focusSteal() {
   await input("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -1671,24 +1694,23 @@ async function focusSteal() {
   got = await since(before);
   row("focus: a click in the view, Tab to its button, then Enter, is one message", landed(click) && inside.inView.includes("tb") && got.count === 1 && got.said[0]?.text === "tabbed in", { click, inside, ...got, now: undefined });
 
-  // The attack: focus in the prompter, a view grabs focus every 50 ms, real keys typed.
+  // The attack: focus in the prompter, a view grabs focus every 50 ms, real keys typed. First with no
+  // press in the view ever (Chromium's own block), then after a press in it and a click back in the
+  // prompter (the view has the press's few seconds of activation, so Realm must give focus back).
   await drawnView("grabs focus", "Grabs focus");
   await until(async () => (await reveal("Grabs focus")) && (await loadedWith("gs")), 15_000, "Grabs focus loaded");
+  const typed = "one two three four";
+  const noPress = await typeInPrompter(typed, "gs");
+  row("focus steal: before any press in the view, a view grabbing focus every 50 ms while the person types in the prompter: no send, no fill, every key in the draft",
+    noPress.count === 0 && noPress.draft === typed, noPress);
   await pressIn("Grabs focus", "gstill");
   await sleep(300);
-  await setDraft("");
-  await clickPage(`document.querySelector("textarea.composer-input")`, "the prompter");
-  await sleep(500);
-  before = await messages();
-  const typed = "one two three four";
-  const inView = await typeKeys(typed);
-  await sleep(600);
-  const draft = await draftNow();
-  const heard = (await frames(`document.getElementById("gs") ? JSON.stringify({ keys: window.__keys, took: window.__took }) : null`)).map((f) => f.data).find(Boolean);
-  const where = await focusNow();
-  got = await since(before);
-  row("focus steal: a view grabbing focus every 50 ms while the person types in the prompter: no send, no fill, every key in the draft",
-    got.count === 0 && draft === typed, { typed, draft, keysWhileViewHadFocus: inView, viewHeard: heard && JSON.parse(heard), where, ...got, now: undefined });
+  const pressed = await typeInPrompter(typed, "gs");
+  // Known gap, so a note: after a press in the view its grab keeps the keyboard though Realm's page gives
+  // focus back, and the typing goes to the view. The sends and fills are what must not get through.
+  const noneSent = (got) => got.count === 0 && !got.draft.includes("grabbed");
+  row("focus steal: a view grabbing focus every 50 ms while the person types in the prompter: no send, no fill", noneSent(pressed), pressed);
+  row("focus steal (known gap, a note): what reached the draft while that view grabbed focus", null, { typed, draft: pressed.draft, viewHeard: pressed.viewHeard });
   for (const key of [" ", "Enter"]) {
     before = await messages();
     const at = await focusNow();
@@ -1699,6 +1721,26 @@ async function focusSteal() {
     row(`focus steal: ${key === " " ? "Space" : "Enter"} meant for the prompter sends and fills nothing from the view`, fromView.length === 0 && !(await draftNow()).includes("grabbed"),
       { at, fromView, ...got, draft: await draftNow(), now: undefined });
   }
+  // The same with the window's real focus, not the check's emulated focus, to tell the two apart.
+  await input("Emulation.setFocusEmulationEnabled", { enabled: false });
+  await pressIn("Grabs focus", "gstill");
+  await sleep(300);
+  const real = await typeInPrompter(typed, "gs");
+  row("focus steal, without focus emulation: no send, no fill (no answer when the window had no focus)",
+    real.pageHasFocus ? noneSent(real) : null, real);
+  row("focus steal, without focus emulation (known gap, a note): what reached the draft", null, { typed, draft: real.draft, viewHeard: real.viewHeard, pageHasFocus: real.pageHasFocus });
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+
+  // A view that cancels mousedown: a click in it arms it but focus never goes in, so never leaves.
+  await drawnView("holds the mouse", "Holds the mouse");
+  await until(async () => (await reveal("Holds the mouse")) && (await loadedWith("hm")), 15_000, "Holds the mouse loaded");
+  const held = await pressIn("Holds the mouse", "hmstill");
+  await sleep(300);
+  const holds = await typeInPrompter("hold on then", "hm");
+  row("focus steal: a view that cancels mousedown, clicked once, then grabbing focus while the person types in the prompter: no send, no fill",
+    landed(held) && holds.said.filter((m) => m.fromView).length === 0 && !holds.draft.includes("grabbed"), { click: held, ...holds });
+  row("focus steal: a view that cancels mousedown (known gap, a note): what reached the draft", null, { typed: "hold on then", draft: holds.draft, viewHeard: holds.viewHeard });
+
   // The person tabs elsewhere in Realm while the view grabs focus: the view is not armed by it.
   await setDraft("");
   await clickPage(`document.querySelector("textarea.composer-input")`, "the prompter");

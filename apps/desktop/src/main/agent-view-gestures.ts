@@ -37,6 +37,9 @@ export function agentViewGestures(now: () => number = Date.now) {
       else armed.delete(key(windowId, page));
       return true;
     },
+    disarmAll(windowId: number): void {
+      for (const k of armed) if (k.startsWith(`${windowId} `)) armed.delete(k);
+    },
     armed(windowId: number, frameUrl: string): boolean {
       const page = agentViewPage(frameUrl);
       return page !== null && armed.has(key(windowId, page));
