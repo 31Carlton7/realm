@@ -58,6 +58,7 @@ on:
           - cloud-left-billing-live.mjs
           - close-tab-live.mjs
           - code-review-button-live.mjs
+          - composer-bar-live.mjs
           - codex-approval-live.mjs
           - cloud-machines-live.mjs
           - computers-section-live.mjs
@@ -116,6 +117,8 @@ on:
           - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
+          - prompter-fade-live.mjs
+          - prompter-pin-live.mjs
           - prompter-one-row-live.mjs
           - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
