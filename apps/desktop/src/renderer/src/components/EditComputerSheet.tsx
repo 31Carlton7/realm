@@ -180,7 +180,7 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
   const restartWords = listed(changed.filter((o) => o.mutable === "restart").map((o) => o.label.toLowerCase()));
   const shrunk = changeable.find((o) => o.type === "size" && Number(draft.options[o.key]) < Number(computer.options[o.key]));
   const fieldProblem = shrunk ? `${shrunk.label} only grows: ${String(computer.options[shrunk.key])} GB or more.`
-    : draft.vars.some((v) => !v.had && isRealmVariable(v.name)) ? `Realm sets ${BLAXEL_LOGGING_VARIABLE} itself, so Blaxel keeps no log of what runs there.`
+    : draft.vars.some((v) => !v.had && isRealmVariable(v.name)) ? `Realm sets ${BLAXEL_LOGGING_VARIABLE} itself, so ${driver.name} keeps no log of what runs there.`
     : draft.vars.some((v) => !v.had && (v.name.trim() === "" || v.value === "")) ? "A new variable needs a name and a value."
     : null;
   const resized = changed.some((o) => o.key === "size") ? computer.price?.perHourBySize?.[draft.options.size ?? ""] ?? null : null;
@@ -342,7 +342,7 @@ function Variables({ label, vars, onVar, onVars }: { label: ReactNode; vars: Var
             readOnly={v.had} data-ro={v.had ? "" : undefined} onChange={(e) => onVar(i, { name: e.target.value })} />
           <input className="cc-inp" aria-label={`Variable ${i + 1} value`} type={v.secret ? "password" : "text"} value={v.value}
             placeholder={v.had ? "Unchanged" : "value"} spellCheck={false} autoComplete="off" onChange={(e) => onVar(i, { value: e.target.value })} />
-          <label className="blaxel-secret" title={v.had && v.value === "" ? "Give it a new value to change this" : "Blaxel keeps the value as a secret"}>
+          <label className="blaxel-secret" title={v.had && v.value === "" ? "Give it a new value to change this" : "Kept secret on the sandbox"}>
             <input type="checkbox" className="checkbox" checked={v.secret} disabled={v.had && v.value === ""}
               onChange={(e) => onVar(i, { secret: e.target.checked })} />Secret
           </label>
