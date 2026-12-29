@@ -32,6 +32,8 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 const BEFORE = path.join(path.dirname(new URL(import.meta.url).pathname), "home-dark-veil-before.json");
 /** How far a cell of the band may sit from the before, in luminance, and the share of its fine detail it must keep. */
 const BAND_LUM = 0.02, BAND_DETAIL = [0.8, 1.25];
+/** VEIL_REACH in hero-backdrop-color.ts. */
+const REACH = 64;
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-home-dark-veil-live");
 fs.mkdirSync(OUT, { recursive: true });
 const rows = [];
@@ -135,7 +137,7 @@ const chosen = () => ev(`(() => { const r = window.__heroBackdrop.renders.at(-1)
       rect: { x: b.left - box.left, y: b.top - box.top, w: b.width, h: b.height } }; });
   const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   return { opacity: r.opacity, flipped: r.flipped, full: r.full, reads: r.reads,
-    veils: (r.veils ?? []).map((v) => ({ dim: v.dim, over: lines.filter((l) => meets(l.rect, v.rect)).map((l) => l.name) })),
+    veils: (r.veils ?? []).map((v) => ({ dim: v.dim, rect: v.rect, reach: v.reach, over: lines.filter((l) => meets(l.rect, v.rect)).map((l) => l.name) })),
     hushes: r.hushes.map((h) => ({ level: h.level, over: lines.filter((l) => meets(l.rect, h.rect)).map((l) => l.name) })), lines }; })()`);
 
 /** Each line's box shot with the lines' ink set to `css`. */
@@ -169,7 +171,7 @@ async function behind(lines) {
   const out = [];
   for (const [i, l] of lines.entries()) {
     const data = grounds[i];
-    out.push({ name: l.name, flipped: l.flipped, full: l.full, halo: l.halo, ...(await ev(`(async () => {
+    out.push({ name: l.name, flipped: l.flipped, full: l.full, halo: l.halo, rect: l.rect, ...(await ev(`(async () => {
       const read = async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
         const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight); const g = c.getContext('2d'); g.drawImage(img, 0, 0);
         return { w: c.width, h: c.height, px: g.getImageData(0, 0, c.width, c.height).data }; };
@@ -364,6 +366,13 @@ try {
     // A name lowered toward the ground stands on a veil as well: the guard's last resort past the cap.
     const veiled = new Set(r.guard.veils.flatMap((v) => v.over));
     if (light) row(`${name}: no name stands on the picture lowered toward the ground alone`, r.guard.hushes.every((h) => h.over.every((o) => o === "greeting" || veiled.has(o))), r.guard);
+    // Each veil is whole over one name's words and gone VEIL_REACH out from them: no box round it.
+    if (light) {
+      const off = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
+      const gone = r.guard.veils.map((v) => ({ over: v.over, reach: v.reach,
+        off: Math.min(...names.map((m) => off(m.rect, v.rect))) }));
+      row(`${name}: every veil is gone ${REACH}px out from its name's words`, gone.every((g) => g.over.length === 1 && g.reach === REACH && g.off <= 1), gone);
+    }
     else row(`${name}: a dark face lays no veil`, r.guard.veils.length === 0, r.guard.veils);
     // A name in its halo that misses 4.5 at the darkening's cap stays there in near-white (the owner
     // chose that over the white patch, 12-29): it is held to what the guard expects of it instead.

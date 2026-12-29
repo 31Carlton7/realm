@@ -190,13 +190,9 @@ export function pictureAlpha(x: number, y: number, hushes: Hush[] = []) {
 
 /** Where a light face's guard lays the picture's own blur, a shade darker, under a run, rather than
  *  lowering the picture toward a near-white ground (the owner, 12-28: "light blurs simply don't
- *  work"): its box is `rect`, and it is whole from `reach` CSS px inside the box's edge and gone at
- *  the edge, so nothing of it lands past the box. `dim` is how much darker it is. */
+ *  work"): whole over the words' `rect`, and gone `reach` CSS px out from them. `dim` is how much
+ *  darker it is. */
 export type Veil = { rect: Rect; dim: number; reach: number };
-
-/** How far a veil's box stands out from the words it is under, in CSS px, its feather inside that:
- *  the words are on the whole veil, and it is gone this far out from them. */
-export const VEIL_PAD = 24;
 
 /** How dark a veil may be: it starts at `min` and goes only as far as an ink needs, up to `max`,
  *  past which it stops reading as the picture and starts reading as a patch. A name in its halo may
@@ -205,11 +201,16 @@ export const VEIL_PAD = 24;
  *  to the picture lowered toward the ground, the white patch. */
 export const VEIL_DIM = { min: 0.04, max: 0.16, haloed: 0.24 };
 
+/** How far out from a name's words its veil fades to nothing, in CSS px: far enough that no edge
+ *  reads where the dither stops, short enough that one name's veil does not run into the next down
+ *  a column (Sky Canyon, 12-29). */
+export const VEIL_REACH = 64;
+
 /** How dark a veil under `members` in the other pole may go. */
 const capOf = (members: TextRun[]) => (members.every((m) => m.halo) ? VEIL_DIM.haloed : VEIL_DIM.max);
 
 /** How much of a veil covers (x, y), in the pane's CSS px. */
-export const veilAlpha = (x: number, y: number, v: Veil) => 1 - smoothstep(-v.reach, 0, outside(x, y, v.rect, Math.min(v.rect.h / 2, 24)));
+export const veilAlpha = (x: number, y: number, v: Veil) => 1 - smoothstep(0, v.reach, outside(x, y, v.rect, 0));
 
 /** A pixel of the picture as it lands under the veils: `pic` at (x, y), and where a veil covers it,
  *  `soft` (the same pixel of the blurred picture) a shade darker, laid over it in the veil's order. */
@@ -276,9 +277,10 @@ export type Under = (rect: Rect, hushes: Hush[], veils: Veil[]) => Uint8ClampedA
  * to keep its ratio against its worst pixel, and the opacity of the whole canvas if a run still
  * misses with those in.
  *
- * In a light face a group that takes a veil is never lowered toward the ground while a veil can
- * carry it: under it the picture is blurred and darkened by the least `dim` at which one of its inks
- * holds, in order: its own ink, then its `full` ink, both on the least dim, then its other pole (in
+ * In a light face a group that takes a veil and reads on the bare picture in one of its inks (its
+ * own, its `full`, then its other pole) takes that ink and no veil. Otherwise it is never lowered
+ * toward the ground while a veil can carry it: under it the picture is blurred and darkened by the
+ * least `dim` at which one of its inks holds, in order: its own ink, then its `full` ink, both on the least dim, then its other pole (in
  * its halo, if it wears one) from the least dim up to `VEIL_DIM.max`, or `VEIL_DIM.haloed` in a halo.
  * A name in its halo stays in it at that cap where none holds; only a group without one has the
  * picture lowered under the veil, as far as its own ink needs.
@@ -317,8 +319,16 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
     // The other pole is held to the run's full ratio, since on the plain ground it would not read at all.
     const other = members.every((m) => m.flip) ? members.map((m) => ({ ...m, color: m.flip!, halo: m.flipHalo })) : null;
     if (light && members.every((m) => m.veil)) {
-      const box = { x: rect.x - VEIL_PAD, y: rect.y - VEIL_PAD, w: rect.w + 2 * VEIL_PAD, h: rect.h + 2 * VEIL_PAD };
-      const veil = (dim: number): Veil => ({ rect: box, dim, reach: VEIL_PAD });
+      // A name that reads on the bare picture in another of its inks takes that ink and no veil.
+      if (full && holds(full, { hushes: [], veils: [] }, 1, false)) {
+        Object.assign(pick, { ink: "full", members: full });
+        continue;
+      }
+      if (other && holds(other, { hushes: [], veils: [] }, 1, true)) {
+        Object.assign(pick, { ink: "flip", members: other });
+        continue;
+      }
+      const veil = (dim: number): Veil => ({ rect, dim, reach: VEIL_REACH });
       pick.veil = veil(VEIL_DIM.min);
       if (holds(members, { hushes: [], veils: [pick.veil] }, 1, false)) continue;
       if (full && holds(full, { hushes: [], veils: [pick.veil] }, 1, false)) {
@@ -355,6 +365,11 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
   for (let moved = true; moved;) {
     moved = false;
     for (const [group, p] of picks) {
+      // A name that read bare takes the least veil once a neighbour's veil or hush stops it reading.
+      if (!p.veil && light && p.ink !== "own" && p.members.every((m) => m.veil) && !holds(p.members, layers(), opacityOf(), p.ink === "flip")) {
+        p.veil = { rect: p.rect, dim: VEIL_DIM.min, reach: VEIL_REACH };
+        moved = true;
+      }
       if (!p.veil) continue;
       if (p.ink === "flip") {
         const opacity = opacityOf();
@@ -457,10 +472,10 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
   g.imageSmoothingEnabled = false;
   g.drawImage(art.bitmap, 0, 0, art.bitmap.width * look.cell, art.bitmap.height * look.cell);
   g.imageSmoothingEnabled = true;
-  // Each veil over its own box: the blurred cells, darkened by its dim, through its feather.
+  // Each veil over its words and out to its reach: the blurred cells, darkened by its dim, through its feather.
   for (const v of veils) {
-    const x0 = Math.max(0, v.rect.x), y0 = Math.max(0, v.rect.y);
-    const x1 = Math.min(w / dpr, v.rect.x + v.rect.w), y1 = Math.min(h / dpr, v.rect.y + v.rect.h);
+    const x0 = Math.max(0, v.rect.x - v.reach), y0 = Math.max(0, v.rect.y - v.reach);
+    const x1 = Math.min(w / dpr, v.rect.x + v.rect.w + v.reach), y1 = Math.min(h / dpr, v.rect.y + v.rect.h + v.reach);
     if (x1 <= x0 || y1 <= y0) continue;
     const layer = document.createElement("canvas");
     layer.width = Math.ceil((x1 - x0) * dpr);

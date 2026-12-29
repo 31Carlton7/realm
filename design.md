@@ -716,11 +716,13 @@ Rules:
   12-04: "I don't like having a background"), so before the picture comes down under it the guard
   tries the ground's own colour as its ink, and keeps that where it reads in full. A busy picture costs the picture, never the
   words. In the light face, lowering the picture shows near-white paper, and under the home's group
-  names that read as a white patch (the owner, 12-28: "light blurs simply don't work"). There the
-  guard lays the picture's own blur instead, darkened from 4% and only as far as the ink it picks
-  needs, so the words stand on the picture rather than on a hole cut in it. That darkened blur stays
-  in a box 24px out from the name's words, fading out inside the box, so it never runs on down the
-  column. The greeting takes none: it keeps its own ink, its flip and the picture lowered only where
+  names that read as a white patch (the owner, 12-28: "light blurs simply don't work"). A name that
+  already reads on the bare picture, in any of its inks, takes that ink and nothing behind it (the
+  owner, #1555: no blur behind words that read). Where none reads bare the guard lays the picture's
+  own blur instead, darkened from 4% and only as far as the ink it picks needs, so the words stand on
+  the picture rather than on a hole cut in it. That darkened blur is whole over the words and fades
+  to nothing 64px out from them, with no box and no edge: cut off at a box it read as a sticker
+  behind each name, and run out to 160px it joined the names down a column into one smear. The greeting takes none: it keeps its own ink, its flip and the picture lowered only where
   those fail (the owner, #1555: do not change the background behind it). A name takes its quiet ink
   there, then the body ink, then near-white with a halo: one dark shadow round its letters
   (`--picture-name-halo`, the on-media shadow `0 0 3px` at 80% black, laid once), which takes about a

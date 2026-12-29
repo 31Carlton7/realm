@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLOR_LOOKS, GUARD_SPARE, NAME_HALO_SHADE, VEIL_DIM, VEIL_PAD, contrast, luminance, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veilAlpha, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
+import { COLOR_LOOKS, GUARD_SPARE, NAME_HALO_SHADE, VEIL_DIM, VEIL_REACH, contrast, luminance, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veilAlpha, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
 import { FRAG, type Rect, type Rgb } from "./hero-backdrop";
 import { readTokens } from "../../test-utils/read-styles";
 
@@ -224,23 +224,37 @@ describe("the veil under a group name", () => {
     return min;
   };
 
-  /* On Sky Canyon the veil's blur and darkening ran 160px past each name and joined into a dark smear
-     down the left column (@review, 12-29). THE mutant: the feather laid outside the box again. */
-  it("keeps its blur and darkening inside its box, whole over the words", () => {
+  /* At 160px the veils joined into a dark smear down Sky Canyon's left column, and cut off at a box
+     24px out they stood behind each name as a blurred sticker (@review, 12-29). THE mutant: the reach
+     doubled. */
+  it("is whole over the words and gone a reach out from them, with nothing past it", () => {
     const pic = striped([250, 250, 250], [170, 170, 170]);
     const [v] = guard([name], pic.under, light).veils;
-    const { x, y, w, h } = v!.rect;
+    expect(v!.rect).toEqual(name.rect);
+    const { x, y, w, h } = name.rect;
     for (let i = 0; i <= 40; i++) {
       const t = i / 40;
-      // Round the box's edge and past it, and over every point of the words.
-      for (const [px, py] of [[x + t * w, y], [x + t * w, y + h], [x, y + t * h], [x + w, y + t * h], [x - 8, y + t * h], [x + t * w, y + h + 8]]) {
-        expect(veilAlpha(px!, py!, v!)).toBe(0);
+      for (const [px, py] of [[x + t * w, y], [x + t * w, y + h], [x, y + t * h], [x + w, y + t * h]]) expect(veilAlpha(px!, py!, v!)).toBe(1);
+      for (const out of [VEIL_REACH, VEIL_REACH + 8]) {
+        for (const [px, py] of [[x + t * w, y - out], [x + t * w, y + h + out], [x - out, y + t * h], [x + w + out, y + t * h]]) {
+          expect(veilAlpha(px!, py!, v!)).toBe(0);
+        }
       }
-      expect(veilAlpha(name.rect.x + t * name.rect.w, name.rect.y, v!)).toBe(1);
-      expect(veilAlpha(name.rect.x + t * name.rect.w, name.rect.y + name.rect.h, v!)).toBe(1);
-      expect(veilAlpha(name.rect.x, name.rect.y + t * name.rect.h, v!)).toBe(1);
-      expect(veilAlpha(name.rect.x + name.rect.w, name.rect.y + t * name.rect.h, v!)).toBe(1);
+      // Half way out it is still there, fading.
+      expect(veilAlpha(x + t * w, y + h + VEIL_REACH / 2, v!)).toBeGreaterThan(0);
+      expect(veilAlpha(x + t * w, y + h + VEIL_REACH / 2, v!)).toBeLessThan(1);
     }
+    expect(VEIL_REACH).toBe(64);
+  });
+
+  /* #1555: no blur behind words that already read. THE mutant: the bare picture never tried. */
+  it("lays no veil under a name that reads on the bare picture in its other ink", () => {
+    const pic = striped([40, 40, 40], [70, 70, 70]);
+    const r = guard([name], pic.under, light);
+    expect(r.veils).toEqual([]);
+    expect(r.hushes).toEqual([]);
+    expect(r.flipped).toEqual(["picture:0"]);
+    expect(r.opacity).toBe(1);
   });
 
   it("darkens and blurs the picture under a name the theme's ink reads on, and never lowers it", () => {
@@ -250,7 +264,7 @@ describe("the veil under a group name", () => {
     expect(r.flipped).toEqual([]);
     expect(r.opacity).toBe(1);
     const { x, y, w, h } = name.rect;
-    expect(r.veils).toEqual([{ rect: { x: x - VEIL_PAD, y: y - VEIL_PAD, w: w + 2 * VEIL_PAD, h: h + 2 * VEIL_PAD }, dim: VEIL_DIM.min, reach: VEIL_PAD }]);
+    expect(r.veils).toEqual([{ rect: name.rect, dim: VEIL_DIM.min, reach: VEIL_REACH }]);
     const p = pic.under(name.rect, r.hushes, r.veils);
     for (let i = 0; i < p.length; i += 4) {
       // The blur, not the stripes, and darker than the blur: never toward the ground.
@@ -433,13 +447,13 @@ describe("the veil under a group name", () => {
     for (const v of g.veils) expect(v.dim).toBeLessThanOrEqual(VEIL_DIM.max);
   });
 
-  it("gives a name on a pale picture the body ink on the least veil", () => {
+  it("gives a name on a pale picture the body ink, and no veil where that reads bare", () => {
     const pic = striped([215, 215, 215], [235, 235, 235]);
     const r = guard([named], pic.under, light);
     expect(r.full).toEqual(["picture:0"]);
     expect(r.flipped).toEqual([]);
     expect(r.hushes).toEqual([]);
-    expect(r.veils.map((v) => v.dim)).toEqual([VEIL_DIM.min]);
+    expect(r.veils).toEqual([]);
     expect(haloed(pic.under, named.full!, r, 0)).toBeGreaterThanOrEqual(named.need + GUARD_SPARE - 0.01);
     expect(haloed(pic.under, named.color, r, 0)).toBeLessThan(named.need);
   });
