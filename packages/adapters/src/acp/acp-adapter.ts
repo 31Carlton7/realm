@@ -1,7 +1,7 @@
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { readFile, readlink, realpath, stat, writeFile } from "node:fs/promises";
-import { acpAskMode, acpBuildMode, acpPlanMode, acpSessionConfig, askCardFromElicitation, ASK_PERMISSION_MODE, elicitationContent, loggableAnswers, normalizeAnswers, PLAN_PERMISSION_MODE, requiredAnswered, sessionEvent, type AcpSessionMode, type AgentKind, type AskAnswers, type AskCard, type SessionEvent } from "@realm/contracts";
+import { acpAskMode, acpBuildMode, acpPlanMode, acpSessionConfig, askCardFromElicitation, ASK_PERMISSION_MODE, elicitationContent, loggableAnswers, normalizeAnswers, PLAN_PERMISSION_MODE, requiredAnswered, sessionEvent, type AcpSessionMode, type AgentKind, type AskAnswers, type AskCard, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
 import { AsyncQueue } from "../event-queue";
 import { JsonRpcCallError, StdioJsonRpc, withTimeout, type JsonRpcId } from "../jsonrpc/stdio";
 import { createAcpMapper } from "./map-acp";
@@ -46,6 +46,12 @@ export type AcpAgentSpec = {
    * failed"), so the turn's error is where the login hint has to go.
    */
   promptSignInError?: RegExp;
+  /**
+   * True where the `session/prompt` result carries the turn's own token counts (`acpTurnUsage`).
+   * Only set for an agent whose numbers were checked against a real turn: agy 1.5.30 does, and the
+   * other ACP agents were never measured.
+   */
+  promptUsage?: boolean;
 };
 
 /** Copies ClaudeAdapter: app quit awaits every dispose(), so no dispose may depend on a healthy child. */
@@ -163,6 +169,27 @@ const STOP_REASON_ERRORS: Record<string, string> = {
 /** `null` for `end_turn` and `cancelled` — both are normal endings, not failures. */
 export function stopReasonError(stopReason: string): string | null {
   return STOP_REASON_ERRORS[stopReason] ?? null;
+}
+
+/**
+ * The turn's tokens off a `session/prompt` result, in Realm's usage vocabulary, or null when it
+ * carries none.
+ *
+ * This is ACP's unstable session-usage field. Measured on agy 1.5.30 (ACP protocol 1, Dec 2026):
+ * the counts are the turn's own, not a running total; `inputTokens` is already uncached input (it,
+ * `cachedReadTokens` and `outputTokens` sum to `totalTokens`); and `thoughtTokens` sit inside
+ * `outputTokens`, so they are not added again. The `usage_update` notification is left alone: it is
+ * context fill, also sent at 0 when a session opens or loads, and counting it would bill each turn
+ * twice. A replayed session sends no prompt results, so a resume counts nothing again.
+ */
+export function acpTurnUsage(result: unknown): SessionEventPayload<"usage"> | null {
+  const u = obj(obj(result).usage);
+  const input = num(u.inputTokens), output = num(u.outputTokens);
+  if (input === null || output === null) return null;
+  return {
+    costUsd: 0, inputTokens: input, outputTokens: output, numTurns: 1,
+    cacheReadTokens: num(u.cachedReadTokens) ?? 0, cacheWriteTokens: num(u.cachedWriteTokens) ?? 0,
+  };
 }
 
 /** `fs/read_text_file`'s optional window: `line` is 1-based, `limit` is a line count (§5). */
@@ -704,6 +731,8 @@ export class AcpAdapter implements AgentAdapter {
             const stopReason = str(obj(res).stopReason);
             const cancelled = stopReason === "cancelled";
             for (const e of mapper.closeOpenCalls(cancelled ? "interrupted" : `turn ended without a result (${stopReason})`)) events.push(e);
+            const usage = spec.promptUsage ? acpTurnUsage(res) : null;
+            if (usage) events.push(sessionEvent("usage", usage));
             const failure = stopReasonError(stopReason);
             if (failure) events.push(sessionEvent("error", { message: failure }));
             events.push(sessionEvent("status", cancelled ? { status: "idle", interrupted: true } : { status: "idle" }));
