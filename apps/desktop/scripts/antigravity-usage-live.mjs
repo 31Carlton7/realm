@@ -19,7 +19,6 @@ import path from "node:path";
 import { launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
-import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-antigravity-usage-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -78,26 +77,17 @@ const prep = async () => {
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 2, mobile: false });
 };
 
-/** Settings ▸ Usage, opened through the palette, then the rail; leaving to Appearance and back asks again. */
-const openUsage = () => ev(`(async () => {
-  if (!document.querySelector(".settings-page-pane")) {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
-    for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
-    const input = document.querySelector(".palette input");
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "settings");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    for (let i = 0; i < 40; i++) {
-      const hit = [...document.querySelectorAll(".palette-list [role=option], .palette-list button")].find((b) => /open settings/i.test(b.textContent));
-      if (hit) { hit.click(); break; }
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    for (let i = 0; i < 80 && !document.querySelector(".settings-page-pane"); i++) await new Promise((r) => setTimeout(r, 25));
-  }
-  document.querySelector('.settings-rail input[value="appearance"]')?.click();
-  await new Promise((r) => setTimeout(r, 200));
-  document.querySelector('.settings-rail input[value="usage"]')?.click();
-  return !!document.querySelector('[data-setting="usage-plan"]');
-})()`);
+const STORE = `(() => { const el = document.querySelector('.app'); const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el?.[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+
+/** Settings ▸ Usage through the store; going by Appearance first makes the page read its figures again. */
+const openUsage = async () => {
+  await ev(`(() => { ${STORE}.getState().openSettingsPage("appearance"); return true; })()`);
+  await sleep(300);
+  await ev(`(() => { ${STORE}.getState().openSettingsPage("usage"); return true; })()`);
+  await sleep(500);
+  return ev(`!!document.querySelector('[data-setting="usage-plan"]')`);
+};
 
 const antigravity = () => ev(`(() => {
   const card = document.querySelector('[data-setting="usage-plan"]');
