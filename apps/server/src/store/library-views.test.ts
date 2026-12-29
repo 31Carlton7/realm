@@ -82,9 +82,13 @@ describe("views saved to the Library", () => {
     expect(kept.get({ sessionId: a.id, viewId })!.state).toEqual({ own: "reply" });
     kept.save({ sessionId: a.id, viewId }, { own: "reply again" });
     expect(views.state(saved.id)).toEqual({ own: "library" });
+    // Nor does one copy's state reach another's.
+    const other = views.save({ sessionId: a.id, viewId: agentViewId("msg_2", 0, view), title: "Other", source: view, state: { own: "other" } })!;
+    views.setState(saved.id, { own: "library 2" });
+    expect(views.state(other.id)).toEqual({ own: "other" });
     // The same limit as a view in a reply.
     expect(views.setState(saved.id, { own: "x".repeat(20_000) })).toBe(false);
-    expect(views.state(saved.id)).toEqual({ own: "library" });
+    expect(views.state(saved.id)).toEqual({ own: "library 2" });
   });
 
   it("is a row, never a file: nothing is written under the home", () => {

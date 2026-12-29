@@ -809,7 +809,9 @@ describe("a view saved to the Library", () => {
     await mount({ artifacts: [saved, file({ id: "report.md" })], settings: { "ui.libraryView": "grid" } });
     const open = await screen.findByRole("button", { name: "Loan calculator, Made by the agent" });
     const tile = open.closest("[data-entry]")!;
-    expect(tile.querySelector(".pv-mark svg")).not.toBeNull();
+    // THE MUTANT: the file's mark for a name with no extension, which says nothing of what it is.
+    expect(tile.querySelector(".pv-mark > svg")).not.toBeNull();
+    expect(tile.querySelector(".pv-mark .file-mark")).toBeNull();
     expect(tile.querySelector("iframe")).toBeNull();
     expect(within(tile as HTMLElement).getByText("View · Made by the agent")).toBeTruthy();
     expect(screen.getByRole("button", { name: "report.md, Made in The parser rewrite" })).toBeTruthy();
