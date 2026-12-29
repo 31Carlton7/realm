@@ -140,6 +140,7 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-agent__agent_review": internal,
   "realm-agent__agent_ask": internal,
   "realm-agent__agent_answer": internal,
+  "realm-agent__agent_reply": internal,
 
   "realm-ui__ui_ask": internal,
   "realm-ui__ui_choose_folder": internal,

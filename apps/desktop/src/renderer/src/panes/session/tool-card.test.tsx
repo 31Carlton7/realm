@@ -1000,6 +1000,12 @@ describe("a call Full access ran without asking", () => {
     expect(screen.queryByText("Ran without asking")).toBeNull();
   });
 
+  it("says a call its lead allowed was the lead's answer, with the lead's note", () => {
+    render(<ToolCard block={{ ...block("ran"), answeredByLead: { title: "Theme migration", note: "inside the task", decision: "allow" } }} sessionStatus="idle" />);
+    const word = screen.getByText("Allowed by its lead");
+    expect(word.getAttribute("title")).toBe("Theme migration allowed it: inside the task");
+  });
+
   const head = () => screen.getByRole("button", { name: /tool calls/ });
   const unasked = (b: ToolBlock): ToolBlock => ({ ...b, ranUnasked: true });
 
