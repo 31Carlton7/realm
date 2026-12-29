@@ -280,8 +280,9 @@ export type Under = (rect: Rect, hushes: Hush[], veils: Veil[]) => Uint8ClampedA
  * In a light face a group that takes a veil and reads on the bare picture in one of its inks (its
  * own, its `full`, then its other pole) takes that ink and no veil. Otherwise it is never lowered
  * toward the ground while a veil can carry it: under it the picture is blurred and darkened by the
- * least `dim` at which one of its inks holds, in order: its own ink, then its `full` ink, both on the least dim, then its other pole (in
- * its halo, if it wears one) from the least dim up to `VEIL_DIM.max`, or `VEIL_DIM.haloed` in a halo.
+ * least `dim` at which one of its inks holds, in order: its own ink, then its `full` ink, both on
+ * the least dim, then its other pole (in its halo, if it wears one) from the least dim up to
+ * `VEIL_DIM.max`, or `VEIL_DIM.haloed` in a halo.
  * A name in its halo stays in it at that cap where none holds; only a group without one has the
  * picture lowered under the veil, as far as its own ink needs.
  */
@@ -319,7 +320,6 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
     // The other pole is held to the run's full ratio, since on the plain ground it would not read at all.
     const other = members.every((m) => m.flip) ? members.map((m) => ({ ...m, color: m.flip!, halo: m.flipHalo })) : null;
     if (light && members.every((m) => m.veil)) {
-      // A name that reads on the bare picture in another of its inks takes that ink and no veil.
       if (full && holds(full, { hushes: [], veils: [] }, 1, false)) {
         Object.assign(pick, { ink: "full", members: full });
         continue;
