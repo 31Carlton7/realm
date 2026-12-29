@@ -126,6 +126,8 @@ async function pass(l) {
     await page.send("Page.reload");
     await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    // The runner's screen is shorter than the window asked for: the page is laid out at the size it is shot at.
+    await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
     await ev(`(async () => { await ${S}.setBackground("off"); return true; })()`);
     await until(() => ev(`document.documentElement.dataset.mode === ${js(l.mode)}`), 10_000, l.name);
