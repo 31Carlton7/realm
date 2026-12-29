@@ -197,7 +197,7 @@ let pumping: ReturnType<typeof setTimeout> | null = null;
  * work (a page drawn a chunk at a time, a text layer a batch at a time) gives way to typing beside it.
  * A new PDF lands inside a pause in the typing; done in one go, the next key waited for all of it.
  */
-export function whenQuiet(): Promise<void> {
+function whenQuiet(): Promise<void> {
   return new Promise((go) => {
     if (held.length === 0) heldSince = Date.now();
     held.push(go);
