@@ -362,9 +362,10 @@ describe("ComputerEdits", () => {
     expect(askedBusy).toEqual([]);
     // Blaxel can still say standby seconds after a request woke the sandbox, so a turn may be running.
     blaxel.idle(made.providerRef!);
+    const updates = blaxel.calls.filter((c) => c.startsWith("update")).length;
     await expect(edits.edit(made.id, { options: { size: "16384" } })).rejects.toMatchObject({ code: "HOST_BUSY" });
     expect(askedBusy).toEqual([made.id]);
-    expect(blaxel.calls.some((c) => c.startsWith("update"))).toBe(false);
+    expect(blaxel.calls.filter((c) => c.startsWith("update"))).toHaveLength(updates);
   });
 
   it("restarts a sandbox on standby once Realm there says no turn is running", async () => {
