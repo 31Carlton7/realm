@@ -122,8 +122,8 @@ async function shots(tag, name, show = async () => {}) {
     await sleep(200);
     await flatten();
     const b = await evalIn(`__live.box(${dialog(name)})`);
-    // Over the owner's wallpaper a scrolled sheet takes a while to raster on a runner, and a capture
-    // before then has whole tiles blank, so it is taken until two in a row agree.
+    // Taken until two in a row agree, so a sheet still drawing is not the picture. On a Linux runner a
+    // scrolled sheet over the owner's wallpaper settles half drawn; take that look's pictures on macOS.
     const capture = async () => {
       await evalIn(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
       return (await app.page.send("Page.captureScreenshot", { format: "png", clip: { x: Math.max(0, b.x - 24), y: Math.max(0, b.y - 24), width: b.w + 48, height: b.h + 48, scale: 2 } })).data;
