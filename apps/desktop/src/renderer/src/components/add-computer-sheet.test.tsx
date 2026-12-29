@@ -86,6 +86,7 @@ describe("Add a computer sheet", () => {
         ports: [{ target: 3000, protocol: "TCP" }], envs: [{ name: "API_KEY", value: "s3cret", secret: true }],
         maxAge: "7d", idleDelete: null, deleteAt: null, standbyGraceSeconds: 15, terminationGraceSeconds: 0,
         externalId: null, terminatedRetention: null, diskPercent: null, kernel: [], volumeTemplate: null, scratchGb: null, scratchPath: null,
+        network: { vpc: null, subnet: null, egressGateway: null, egressMode: null, allowedDomains: [], forbiddenDomains: [], bypass: [], routing: [], firewall: [] },
       },
     });
   });
@@ -152,6 +153,65 @@ describe("Add a computer sheet", () => {
     fireEvent.click(within(group).getByRole("checkbox", { name: /^NFS/ }));
     expect(sheet.queryByRole("alert")).toBeNull();
     expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeEnabled();
+  });
+
+  it("makes the sandbox with its network filled in, a proxy secret's value sent once", async () => {
+    const { store } = await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    const network = within(sheet.getByRole("group", { name: "Network" }));
+    fireEvent.change(network.getByRole("textbox", { name: "VPC" }), { target: { value: "vpc-a" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Subnet" }), { target: { value: "sub-a" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Egress gateway" }), { target: { value: "gw-a" } });
+    fireEvent.change(network.getByRole("combobox", { name: "Egress mode" }), { target: { value: "dedicated" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Forbidden domains" }), { target: { value: "bad.example.org" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Skip the proxy for" }), { target: { value: "*.s3.example.com, files.example.com" } });
+    fireEvent.click(network.getByRole("button", { name: "Add a proxy rule" }));
+    fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 domains" }), { target: { value: "api.example.com" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 header" }), { target: { value: "Authorization: Bearer {{SECRET:key-one}}" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 secret name" }), { target: { value: "key-one" } });
+    fireEvent.change(network.getByLabelText("Proxy rule 1 secret value"), { target: { value: "pr0xy-v4lue" } });
+    expect(network.getByText(/Realm keeps only the names/)).toBeInTheDocument();
+    fireEvent.click(network.getByRole("checkbox", { name: /only through the proxy/ }));
+    expect(sheet.queryByRole("alert")).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
+    expect(store.getState().cloud!.hosts[0]!.spec.blaxel!.network).toEqual({
+      vpc: "vpc-a", subnet: "sub-a", egressGateway: "gw-a", egressMode: "dedicated", allowedDomains: [], forbiddenDomains: ["bad.example.org"],
+      bypass: ["*.s3.example.com", "files.example.com"],
+      routing: [{ destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, body: {}, secrets: [{ name: "key-one", value: "pr0xy-v4lue" }] }],
+      firewall: ["proxy"],
+    });
+  });
+
+  it("warns, and still lets the sandbox be added, when the allowed domains leave out hosts Realm needs", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    const group = sheet.getByRole("group", { name: "Network" });
+    expect(within(group).queryByRole("status")).toBeNull();
+    fireEvent.change(within(group).getByRole("textbox", { name: "Allowed domains" }), { target: { value: "api.example.com, *.githubusercontent.com, github.com" } });
+    expect(within(group).getByRole("status")).toHaveTextContent("The allowed domains leave out registry.npmjs.org, api.anthropic.com, which Realm needs");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeEnabled();
+    fireEvent.change(within(group).getByRole("textbox", { name: "Allowed domains" }), { target: { value: "*" } });
+    expect(within(group).queryByRole("status")).toBeNull();
+  });
+
+  it("refuses a firewall with a Carbon-only kernel, naming both under Network", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.click(within(sheet.getByRole("group", { name: "Kernel" })).getByRole("checkbox", { name: /^Landlock/ }));
+    const group = sheet.getByRole("group", { name: "Network" });
+    fireEvent.click(within(group).getByRole("checkbox", { name: /only through the proxy/ }));
+    const alerts = sheet.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("A firewall runs only on Mark 3.0, and Landlock needs Carbon.");
+    expect(group).toContainElement(alerts[0]!);
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
   });
 
   it("says a scratch disk cannot go over Realm's own volume", async () => {

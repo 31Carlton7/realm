@@ -177,7 +177,8 @@ export function blaxelHostsLeftOut(allowed: readonly string[]): string[] {
 
 /** Firewall rulesets (`network.firewall.rulesets`). Blaxel's third, `default`, does nothing. */
 export const BLAXEL_FIREWALL_RULESETS = ["proxy", "dedicated-ip"] as const;
-export const BLAXEL_FIREWALL_WORDS: Record<(typeof BLAXEL_FIREWALL_RULESETS)[number], string> = {
+export type BlaxelFirewallRuleset = (typeof BLAXEL_FIREWALL_RULESETS)[number];
+export const BLAXEL_FIREWALL_WORDS: Record<BlaxelFirewallRuleset, string> = {
   proxy: "Only through the proxy", "dedicated-ip": "Only through the egress gateway",
 };
 
