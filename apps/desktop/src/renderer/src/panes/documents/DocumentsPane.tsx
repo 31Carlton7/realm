@@ -5,7 +5,7 @@ import {
   type DocumentEntry, type DocumentKind, type DocumentWorkspace,
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
-import { useApp } from "../../state/store";
+import { useApp, useAppStore } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { downloadPdfItems, revealFile } from "../../components/file-menu";
 import { tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useTabPress, useWheelScrollsSideways } from "../../components/tab-strip";
@@ -30,7 +30,7 @@ import { setPdfMapOn, usePdfMapOn } from "./pdf-map-choice";
 import { QuickLookView } from "./QuickLookView";
 import { PaneStage } from "../../components/viewer/ViewerStage";
 import { NotebookView, useShowsRunButtons } from "../../components/notebook/NotebookView";
-import { useSaveRuns } from "../../components/notebook/save-runs";
+import { forgetRunsBehindReload, useSaveRuns } from "../../components/notebook/save-runs";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
@@ -80,6 +80,9 @@ const SheetEditor = lazy(() => import("./SheetEditor").then((m) => ({ default: m
  *  pay for, and `code-modes.ts` splits the grammars one chunk further. */
 const CodeEditor = lazy(() => import("./CodeEditor").then((m) => ({ default: m.CodeEditor })));
 /** And pdf.js: a megabyte and a half a workspace with no PDF in it never loads. */
+// An outside tab is its own absolute path; one inside the space is relative to the space's folder.
+const onDisk = (path: string, root: string | null) => isOutsideTab(path) ? path : root ? `${root.replace(/\/$/, "")}/${path}` : null;
+
 const PdfView = lazy(() => import("./PdfView").then((m) => ({ default: m.PdfView })));
 
 /**
@@ -151,6 +154,9 @@ export function DocumentsPane({ item }: PaneProps) {
     return it?.kind === "session" ? it.refId : null;
   });
   const root = useApp((s) => (ws ? s.environments[ws.environmentId]?.path ?? null : null));
+  const rootRef = useRef(root);
+  rootRef.current = root;
+  const store = useAppStore();
   const ask = useApp((s) => (s.documentsAsk?.documentsId === documentsId ? s.documentsAsk : null));
   const takeDocumentsAsk = useApp((s) => s.takeDocumentsAsk);
 
@@ -239,11 +245,16 @@ export function DocumentsPane({ item }: PaneProps) {
       // The event carries only a hash; the text is fetched so a clean buffer can adopt it and a
       // dirty one can show a real diff rather than "something changed".
       void readDocument(documentsId, path)
-        .then(({ text, hash: h }: { text: string; hash: string }) => setBuffer(path, (b) => externalChange(b, text, h)))
+        .then(({ text, hash: h }: { text: string; hash: string }) => {
+          const cur = buffersRef.current[path];
+          const file = onDisk(path, rootRef.current);
+          if (file && cur && !cur.dirty && h !== cur.baseHash && text !== cur.text) forgetRunsBehindReload(store, file);
+          setBuffer(path, (b) => externalChange(b, text, h));
+        })
         .catch(() => {});
     });
     return off;
-  }, [readDocument, documentsId, ws, setBuffer]);
+  }, [readDocument, documentsId, ws, setBuffer, store]);
 
   // ---- persist the tab strip ---------------------------------------------------------------------
   const persistTabs = useCallback((paths: string[], activePath: string | null) => {
@@ -365,8 +376,6 @@ export function DocumentsPane({ item }: PaneProps) {
     const row = await setDocumentTabs(documentsId, tabs, activeRef.current, on ? [...pinned, path] : pinned.filter((p) => p !== path));
     setWs(row);
   });
-  // An outside tab is its own absolute path; one inside the space is relative to the space's folder.
-  const onDisk = (path: string) => isOutsideTab(path) ? path : root ? `${root.replace(/\/$/, "")}/${path}` : null;
 
   const pdfPath = buf && kind === "pdf" && !isOutsideTab(buf.path) ? buf.path : null;
   useEffect(() => {
@@ -492,7 +501,7 @@ export function DocumentsPane({ item }: PaneProps) {
   if (shownGuide && !guides.includes(shownGuide)) guides.push(shownGuide);
   /* The file on screen, for the head's Show in Finder and the pane's menu (Reveal in Finder, and a
      PDF's Open in Preview and Share) — which is drawn by the pane's bar, outside this component. */
-  const shownPath = buf && !showingHome ? onDisk(buf.path) : null;
+  const shownPath = buf && !showingHome ? onDisk(buf.path, root) : null;
 
   /* One history for the pane, as a Finder window has one. Whatever the pane comes to show — a file
      opened from anywhere, another tab, the home or one of its folders — is a stop, recorded here rather
@@ -547,7 +556,7 @@ export function DocumentsPane({ item }: PaneProps) {
       tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
       onHome={() => openFolder("")}
       onSelect={(p) => { setRenaming(false); setHome(false); setActive(p); persistTabs(tabs, p); }}
-      onClose={closeTab} onCloseMany={closeTabs} pinned={pinned} onPin={pin} onDisk={onDisk}
+      onClose={closeTab} onCloseMany={closeTabs} pinned={pinned} onPin={pin} onDisk={(path) => onDisk(path, root)}
       menu={<NewMenu variant="strip" folder={rootName} onNewKind={createNew} onNewFile={createNamed}
         onOpenExisting={() => setPicking(true)} taken={takenNames} />}
       nav={<>

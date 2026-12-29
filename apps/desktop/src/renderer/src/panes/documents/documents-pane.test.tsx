@@ -501,6 +501,28 @@ describe("a notebook", () => {
       expect(ui.container.querySelector('.nb-cell[data-cell="cell-1"] .nb-text')!.textContent).toBe("ran\n");
     });
 
+    it("lets a finished run go when the file is rewritten under its tab, and never writes it over the new outputs", async () => {
+      // THE MUTANT: the reload not forgetting the run, and the page writes [7] over the agent's [12] once the tab is shown.
+      const { api, store, ui } = renderPane({ "churn.ipynb": saved, "notes.md": "# N" }, ["churn.ipynb", "notes.md"], "notes.md");
+      inSpace(store);
+      await screen.findByRole("tab", { name: /^churn\.ipynb/ });
+      act(() => store.setState({ notebookRuns: { [ABS]: runOf(ran) } }));
+      const rewritten = JSON.parse(saved);
+      rewritten.cells[1].execution_count = 12;
+      rewritten.cells[1].outputs = [{ output_type: "stream", name: "stdout", text: ["agent\n"] }];
+      const agent = `${JSON.stringify(rewritten, null, 1)}\n`;
+      api.data.documentFiles[DOCS_ID]!["churn.ipynb"] = agent;
+      fireChange({ environmentId: ENV, path: "churn.ipynb", hash: "h-agent" });
+      await waitFor(() => expect(store.getState().notebookRuns[ABS]!.cells["cell-1"]).toBeUndefined());
+
+      fireEvent.click(screen.getByTitle("churn.ipynb"));
+      await waitFor(() => expect(ui.container.querySelector(".nb-page")).not.toBeNull());
+      await new Promise((r) => setTimeout(r, 1200));
+      expect(api.calls.some((c) => c.startsWith("writeDocument"))).toBe(false);
+      expect(api.data.documentFiles[DOCS_ID]!["churn.ipynb"]).toBe(agent);
+      expect(ui.container.querySelector('.nb-cell[data-cell="cell-1"] .nb-count')!.textContent).toBe("[12]");
+    });
+
     it("leaves a run that is still going out of the file", async () => {
       // THE MUTANT: a running cell counted as finished, and its half-printed outputs written.
       const { api, store, ui } = renderPane({ "churn.ipynb": saved }, ["churn.ipynb"], "churn.ipynb");

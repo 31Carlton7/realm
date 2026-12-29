@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import type { StoreApi } from "zustand";
 import type { Buffer } from "../../panes/documents/buffers";
-import { useAppStoreMaybe } from "../../state/store";
+import { useAppStoreMaybe, type AppState } from "../../state/store";
 import type { CellRun } from "../../state/notebooks-slice";
 import { editCells, type CellEdit } from "./nbwrite";
 import { NO_STORE } from "./NotebookView";
@@ -33,4 +34,12 @@ export function useSaveRuns(file: string | null, buffer: Buffer, onChange: (text
     if (next !== text) change.current(next);
     else if (!dirty) for (const [id, cell] of done) store.getState().forgetNotebookCellRun(file, id, cell);
   }, [store, file, cells, text, dirty, conflict, missing]);
+}
+
+/** The file was rewritten from outside under a buffer with nothing unsaved, and the buffer took the new
+ *  text. A finished run held for it was made against the text it had before, so it goes rather than
+ *  being written over whatever outputs the new file holds. */
+export function forgetRunsBehindReload(store: StoreApi<AppState>, file: string): void {
+  const cells = store.getState().notebookRuns[file]?.cells ?? NO_CELLS;
+  for (const [id, cell] of Object.entries(cells)) if (finished(cell)) store.getState().forgetNotebookCellRun(file, id, cell);
 }
