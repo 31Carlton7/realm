@@ -41,6 +41,10 @@ jobs:
         run: |
           sed -i.bak '/_authToken/d' ~/.npmrc && rm ~/.npmrc.bak
           if grep -q '_authToken' ~/.npmrc; then echo "::error::~/.npmrc still holds a token"; exit 1; fi
+      # The profile job's build keeps its names, so a CPU profile reads as functions, not minified letters.
+      - name: Unminified for profiles
+        if: matrix.what == 'profile'
+        run: sed -i.bak 's/build: { minify: "esbuild" }/build: { minify: false }/' apps/desktop/electron.vite.config.ts && grep -n 'minify' apps/desktop/electron.vite.config.ts
       - run: pnpm build
       # The dependencies of the two differ only by a patch to node-pty, so both use the newer one's.
       - name: Build the older release beside it
