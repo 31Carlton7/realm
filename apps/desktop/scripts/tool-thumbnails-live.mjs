@@ -41,9 +41,10 @@ const SCRIPT = [
   { on: "TT gone", emit: [readOf("gone.png"), { kind: "text", text: "That one has been moved since." }] },
   { on: "TT run", emit: [readOf("wide.png"), readOf("tall.png"), readOf("square.png"), readOf("report.pdf"), readOf("gone.png"), readOf("main.ts"), readOf("wide.png"), ls,
     { kind: "text", text: "Three crops, the report and the entry point are all in order." }] },
+  { on: "TT pair", emit: [readOf("tall.png"), readOf("square.png"), { kind: "text", text: "Both crops match the set." }] },
   { on: "TT long", emit: [readOf("far-wide.png"), readOf("far-tall.png"), ls, { kind: "text", text: prose(70) }] },
 ];
-const SESSIONS = { "Single reads": ["TT one", "TT gone"], "A run of reads": ["TT run"], "A long session": ["TT long"] };
+const SESSIONS = { "Single reads": ["TT one", "TT gone"], "A run of reads": ["TT run"], "Two pictures": ["TT pair"], "A long session": ["TT long"] };
 
 const rows = [];
 const row = (name, pass, observed) => {
@@ -209,6 +210,15 @@ async function checkRun(look) {
   await sleep(500);
 }
 
+async function checkPair(look) {
+  await openSession("Two pictures");
+  await loaded(GROUP);
+  const seen = await strip(GROUP, ".tool-group-label");
+  const label = await ev(`${GROUP}?.querySelector(".tool-group-label")?.textContent ?? null`);
+  await shot(`${look}-pair`, GROUP);
+  row(`${look} a run of only pictures: its line says so, over its pictures`, label === "Viewed 2 images" && seen?.pics.length === 2, { label, pics: seen?.pics });
+}
+
 /** The run's pictures arrive while it is above the view: the words under the reader stay where they were. */
 async function checkStill(look) {
   await openSession("A long session");
@@ -275,6 +285,7 @@ try {
     first = false;
     await checkSingle(look);
     await checkRun(look);
+    await checkPair(look);
   }
   api.close();
 } catch (err) {

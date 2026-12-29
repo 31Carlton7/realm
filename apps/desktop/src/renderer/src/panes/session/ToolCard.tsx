@@ -448,7 +448,9 @@ export const ToolGroup = memo(function ToolGroup({ steps, sessionStatus, subagen
   /* Closed, a run shows what it read as one strip under its line, in order and each file once; open,
      each call shows its own. */
   const thumbOpen = useContext(ToolThumbOpen);
-  const label = working && summary.liveStep ? summary.liveStep : groupLabel(summary, blocks.length, thumbOpen ? viewedOf(blocks) : NOTHING_VIEWED);
+  const viewed = thumbOpen ? viewedOf(blocks) : NOTHING_VIEWED;
+  const label = working && summary.liveStep ? summary.liveStep : groupLabel(summary, blocks.length, viewed);
+  const onlyPictures = viewed.images > 0 && viewed.videos === 0 && viewed.calls === blocks.length;
   const thumbs = thumbOpen && !open ? runThumbs(blocks) : [];
   const groupRef = useRef<HTMLDivElement>(null);
   const near = useNearView(groupRef, thumbs.length > 0);
@@ -456,7 +458,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, sessionStatus, subagen
     <div className="tool-group" ref={groupRef} data-subagent={subagent || undefined} data-open={open || undefined} data-working={working || undefined}>
       <button className="tool-group-row" aria-expanded={open} aria-label={`${blocks.length} ${subagent ? "sub-agent " : ""}tool calls`}
         title={formatToolRun(summary)} onClick={() => setManual(!open)}>
-        <Icon name="toolLayers" size={16} className="tool-ledger-mark" />
+        <Icon name={onlyPictures ? "image" : "toolLayers"} size={16} className="tool-ledger-mark" />
         <span className="tool-group-label">{label}</span>
         <span className="tool-row-meta">
           {summary.unasked > 0 && <span className="tool-meta" data-tone="quiet">{summary.unasked} ran without asking</span>}

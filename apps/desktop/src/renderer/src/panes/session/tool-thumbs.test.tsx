@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TOOL_THUMBNAILS_KEY, toolThumbnails } from "@realm/contracts";
+import { Icon } from "@realm/ui";
 import { ToolCard, ToolGroup } from "./ToolCard";
 import { ToolThumbOpen } from "./ToolThumbs";
 import { runThumbs, thumbKindOf, toolThumb, viewedOf } from "./tool-thumbs";
@@ -138,6 +139,18 @@ describe("a folded run's thumbnails", () => {
   it("says one picture in the singular", () => {
     render(withThumbs(<ToolGroup steps={steps([read("a", "/w/one.png"), read("b", "/w/a.ts"), tool("c", "Bash", { command: "ls" })])} sessionStatus="idle" />));
     expect(screen.getByRole("button", { name: "3 tool calls" })).toHaveTextContent("Viewed 1 image, read 1 file, ran 1 command");
+  });
+
+  it("wears the picture mark when pictures are all it read, and the ledger's mark otherwise", () => {
+    const markOf = (blocks: ToolBlock[]) => {
+      const { container } = render(withThumbs(<ToolGroup steps={steps(blocks)} sessionStatus="idle" />));
+      return container.querySelector(".tool-ledger-mark")!.innerHTML;
+    };
+    const picture = render(<Icon name="image" />).container.querySelector("svg")!.innerHTML;
+    const pair = [read("a", "/w/one.png"), read("b", "/w/two.png")];
+    expect(markOf(pair)).toBe(picture);
+    expect(markOf([...pair, read("c", "/w/a.ts")])).not.toBe(picture);
+    expect(markOf([...pair, read("c", "/w/clip.mp4")])).not.toBe(picture);
   });
 
   it("closed, shows the whole run's in one strip under its line, in order and each once", async () => {
