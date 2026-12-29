@@ -208,13 +208,28 @@ async function drive(title, spaceId, text, status) {
   return session;
 }
 
+/** The greeting pool's pick for a session (greeting.ts): FNV-1a of its id over the five plain lines
+ *  and the three that name the person. */
+const variant = (id) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h % 8;
+};
+
+/** A session whose greeting is the longest line, "Good evening, <name> — what's next in <space>?",
+ *  which runs widest over the picture: it is what a draw of the rows home first missed the names on. */
 async function openFresh(spaceId, title) {
-  const fresh = await api.call("sessions.create", { spaceId, agentKind: "fake", permissionMode: "default", title });
+  let fresh = await api.call("sessions.create", { spaceId, agentKind: "fake", permissionMode: "default", title });
+  for (let tries = 0; variant(fresh.session.id) !== 6 && tries < 64; tries++) {
+    await api.call("sessions.delete", { id: fresh.session.id });
+    fresh = await api.call("sessions.create", { spaceId, agentKind: "fake", permissionMode: "default", title });
+  }
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.app')`), 30_000, "the app after the reload");
   await emulate();
   await until(() => ev(`(async () => { const s = ${STORE}.getState(); if (!s.items.some((i) => i.id === ${js(fresh.itemId)})) return false; await s.openItem(${js(fresh.itemId)}); return true; })()`), 20_000, "the fresh session");
   await until(() => ev(`!!${PANE}?.querySelector('.hero-greeting')`), 20_000, "the greeting");
+  console.log("GREETING", await ev(`${PANE}.querySelector('.hero-greeting').textContent`));
 }
 
 try {
