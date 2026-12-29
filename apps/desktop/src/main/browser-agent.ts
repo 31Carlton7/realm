@@ -2234,6 +2234,66 @@ export async function describeElement(send: CdpSend, backendNodeId: number): Pro
 /* ------------------------------------ element picking ------------------------------------ */
 
 /**
+ * The world Realm's overlays run in: the picker, annotate and design mode's selection with its Ask box.
+ *
+ * THE INVARIANT: page script cannot speak as the person through an overlay. Each overlay reports
+ * through a CDP binding, and the binding is a prompt or a pick that main acts on as the person's, so:
+ *
+ *   - The bindings are added with `executionContextName: OVERLAY_WORLD`, so they exist only in this
+ *     isolated world's global — not on the page's `window`, `window.top` or any frame. Main also drops
+ *     a call from any context but the one it made (`OverlayWorld.owns`).
+ *   - The scripts run in that world, so the page cannot read or replace what they hold or call.
+ *   - What they report fires only on a trusted event (`isTrusted`: a real press, or CDP input from an
+ *     agent's act, which #1236 then marks as that agent's). The page shares the DOM and can dispatch
+ *     events at it; it cannot make one trusted.
+ *   - The Ask box sits in a CLOSED shadow root, so the page cannot reach its field to type into it.
+ *
+ * The world belongs to one document. It is made when an overlay first needs it and again when an
+ * evaluate finds it gone (a navigation or reload took it), and every script that has to see another's
+ * state — `__realmPicker`, `__realmAnnotator`, the selection's `__realmPending` — runs in the same one.
+ */
+export const OVERLAY_WORLD = "realm-overlay";
+
+export type OverlayWorld = {
+  /** `Runtime.evaluate` in the world, making it first when this document has none. */
+  evaluate(expression: string, params?: Record<string, unknown>): Promise<unknown>;
+  /** True for a binding call from this world's current context, and nothing else. */
+  owns(executionContextId: unknown): boolean;
+  /** The document it lived in is gone. */
+  forget(): void;
+};
+
+export function overlayWorld(send: CdpSend): OverlayWorld {
+  let made: Promise<number> | null = null;
+  let current: number | null = null;
+  const context = (): Promise<number> => made ??= (async () => {
+    const tree = await send("Page.getFrameTree") as { frameTree?: { frame?: { id?: string } } };
+    const frameId = tree?.frameTree?.frame?.id;
+    if (!frameId) throw new Error("no top frame");
+    const r = await send("Page.createIsolatedWorld", { frameId, worldName: OVERLAY_WORLD }) as { executionContextId?: number };
+    if (typeof r?.executionContextId !== "number") throw new Error("no overlay world");
+    current = r.executionContextId;
+    return current;
+  })().catch((e) => { made = null; throw e; });
+  const forget = () => { made = null; current = null; };
+  return {
+    async evaluate(expression, params) {
+      for (let tries = 0; ; tries++) {
+        const contextId = await context();
+        try { return await send("Runtime.evaluate", { ...params, expression, contextId }); }
+        catch (e) {
+          // A world a navigation took away: made again, once, in the document there now.
+          if (tries > 0 || !/context/i.test(String((e as Error)?.message ?? e))) throw e;
+          forget();
+        }
+      }
+    },
+    owns: (id) => current !== null && id === current,
+    forget,
+  };
+}
+
+/**
  * The USER's element picker: Realm's own overlay, injected into the page.
  *
  * It was `Overlay.setInspectMode` once — the DevTools inspector, a flat blue box with a node-info
@@ -2382,6 +2442,8 @@ const PICKER_SCRIPT = `(() => {
   const show = (el) => { current = el; place(el, !shown); shown = true; seen.soon(); };
   const hide = () => { current = null; shown = false; box.removeAttribute("data-on"); label.removeAttribute("data-on"); };
   const onMove = (e) => {
+    /* What a press picks is what the real pointer is over: a page-made move cannot aim it. */
+    if (!e.isTrusted) return;
     if (passes(e)) { hide(); return; }
     const el = document.elementFromPoint(e.clientX, e.clientY);
     if (!el) hide();
@@ -2398,6 +2460,8 @@ const PICKER_SCRIPT = `(() => {
   const onClick = (e) => {
     if (passes(e)) return;
     swallow(e);
+    /* Only a real press picks: the page can dispatch a click, never a trusted one (OVERLAY_WORLD). */
+    if (!e.isTrusted) return;
     const el = current || document.elementFromPoint(e.clientX, e.clientY);
     if (!el) return;
     /* WHERE the click landed, and whether it landed on a STREAMED SURFACE.
@@ -2419,7 +2483,7 @@ const PICKER_SCRIPT = `(() => {
     el.setAttribute(PICK_ATTR_NAME, "1");
     window[BINDING_NAME](JSON.stringify({ x: nx, y: ny, surface }));
   };
-  const onKey = (e) => { if (e.key === "Escape" && !passes(e)) { swallow(e); stop(false); window[BINDING_NAME](""); } };
+  const onKey = (e) => { if (e.key === "Escape" && e.isTrusted && !passes(e)) { swallow(e); stop(false); window[BINDING_NAME](""); } };
   const onPageHide = () => stop(false);
   const PRESSES = ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick", "auxclick", "contextmenu"];
   function stop(picked) {
@@ -2502,7 +2566,8 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   if (!el) return;
   const host = document.createElement(${JSON.stringify(DESIGN_SELECTION_HOST)});
   host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
-  const root = host.attachShadow({ mode: "open" });
+  /* Closed: the page cannot reach the Ask box's field through host.shadowRoot (OVERLAY_WORLD). */
+  const root = host.attachShadow({ mode: "closed" });
   const T = spec.theme, MARK = spec.accent, UI = "Inter,ui-sans-serif,system-ui,sans-serif", MONO = '"JetBrains Mono",ui-monospace,"SF Mono",monospace';
   const SQ = "corner-shape:superellipse(1.6)";
   const style = document.createElement("style");
@@ -2610,25 +2675,72 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   ask.append(compose, run);
 
   const call = (payload) => { try { window[${JSON.stringify(DESIGN_ASK_BINDING)}](JSON.stringify(payload)); } catch (e) {} };
-  const sync = () => { send.disabled = !input.value.trim(); };
+  /* What is sent is what the person typed. The page shares focus and editing with the box:
+     document.execCommand edits the focused field, closed root or not, and its input event is trusted.
+     But it fires no beforeinput, and every real edit (typing, paste, drop, IME, CDP input) does, with
+     the text it inserts. Page listeners still run between that beforeinput and its input event (on
+     textInput, or on the input event itself), and can cancel the real edit or make one of their own
+     there. So the box counts a change only when it is exactly the person's edit: the text before it,
+     with one range replaced by what that trusted beforeinput carried. Any other change is undone.
+     Paste and drop are refused: the page can write the clipboard (even from a copy it starts on the
+     person's own Cmd+V), so their text may be the page's. At worst the page can drop or misplace the
+     person's own keystroke; it cannot add a word. */
+  let typed = "", pending = null;
+  const sync = () => { send.disabled = !typed.trim(); };
   sync();
+  /** Whether after is before with one range replaced by insert. */
+  const oneEdit = (before, after, insert) => {
+    const keep = after.length - insert.length;
+    if (keep < 0 || keep > before.length) return false;
+    for (let i = 0; i <= keep && before[i - 1] === after[i - 1]; i++) {
+      if (after.startsWith(insert, i) && after.slice(i + insert.length) === before.slice(before.length - (keep - i))) return true;
+    }
+    return false;
+  };
+  /* Stopped here, so no page listener after this one sees it; and it lapses with the task, so an edit
+     that never came leaves nothing open. History edits carry no text to check, so they are refused. */
+  const REFUSED = /^insertFrom(Paste|Drop|Yank)/;
+  input.addEventListener("beforeinput", (e) => {
+    e.stopPropagation();
+    if (!e.isTrusted) return;
+    const t = e.inputType;
+    const insert = typeof e.data === "string" ? e.data
+      : t === "insertLineBreak" || t === "insertParagraph" ? "\\n"
+      : t.startsWith("delete") ? ""
+      : e.dataTransfer?.getData("text/plain") ?? null;
+    if (insert === null || REFUSED.test(t)) { e.preventDefault(); pending = null; return; }
+    pending = e.defaultPrevented ? null : { before: typed, insert };
+    if (pending) setTimeout(() => { pending = null; });
+  });
+  input.addEventListener("input", () => {
+    if (pending && oneEdit(pending.before, input.value, pending.insert)) typed = input.value;
+    else input.value = typed;
+    pending = null;
+    sync();
+  });
+  /* The page can stop the input events that keep the box in step with what is recorded, so the box
+     might show one thing while another is sent. Then nothing is sent, and the box shows the record. */
   const submit = (action) => {
-    const prompt = input.value.trim();
+    if (input.value !== typed) { input.value = typed; sync(); return; }
+    const prompt = typed.trim();
     if (!prompt) return;
     call({ action, prompt });
-    input.value = "";
+    input.value = typed = "";
     sync();
   };
-  input.addEventListener("input", sync);
   /* The page's own shortcuts do not see what is typed here. */
   for (const t of ["keydown", "keyup", "keypress"]) ask.addEventListener(t, (e) => e.stopPropagation());
+  /* Only the person's own press sends, or an agent's act's, which main marks as that agent's: the
+     page can dispatch these events, never trusted ones (OVERLAY_WORLD). */
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit("apply"); }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (e.isTrusted) submit("apply"); }
     if (e.key === "Escape") input.blur();
   });
-  ask.addEventListener("submit", (e) => { e.preventDefault(); submit("apply"); });
-  toPrompter.addEventListener("click", () => submit("prompter"));
-  stop.addEventListener("click", () => call({ action: "stop" }));
+  /* A form's submit event is trusted even when script started it, so the press is what is checked. */
+  ask.addEventListener("submit", (e) => e.preventDefault());
+  send.addEventListener("click", (e) => { if (e.isTrusted) submit("apply"); });
+  toPrompter.addEventListener("click", (e) => { if (e.isTrusted) submit("prompter"); });
+  stop.addEventListener("click", (e) => { if (e.isTrusted) call({ action: "stop" }); });
 
   root.append(style, sel, bar, ask);
   document.documentElement.appendChild(host);
@@ -2703,13 +2815,13 @@ export const CLEAR_DESIGN_SELECTION_JS = `(() => { for (const n of document.quer
  * payload means the page has stamped `PICK_ATTR` on the chosen element, and an empty one means the
  * user pressed Escape.
  */
-export async function armElementPick(send: CdpSend, accent?: string, design?: DesignTheme): Promise<void> {
+export async function armElementPick(send: CdpSend, overlay: OverlayWorld, accent?: string, design?: DesignTheme): Promise<void> {
   await send("Runtime.enable").catch(() => {});
-  await send("Runtime.addBinding", { name: PICK_BINDING });
+  await send("Runtime.addBinding", { name: PICK_BINDING, executionContextName: OVERLAY_WORLD });
   // Two accent overlays chasing one pointer is the failure this removal exists to prevent: the
   // agent's cursor and the picker's box are the same colour and follow the same hand.
   await send("Runtime.evaluate", { expression: REMOVE_AGENT_MARKS_JS }).catch(() => {});
-  await send("Runtime.evaluate", { expression: pickerScript(accent ?? DEFAULT_PICK_ACCENT, design), returnByValue: true });
+  await overlay.evaluate(pickerScript(accent ?? DEFAULT_PICK_ACCENT, design), { returnByValue: true });
 }
 
 /**
@@ -2730,10 +2842,10 @@ export async function resolvePickedNode(send: CdpSend): Promise<number | null> {
   } catch { return null; }
 }
 
-export async function disarmElementPick(send: CdpSend): Promise<void> {
+export async function disarmElementPick(send: CdpSend, overlay: OverlayWorld): Promise<void> {
   // Idempotent on the page side (`stop()` removes its own listeners and its own overlay), so calling
   // this on a page that was never armed, or twice, costs nothing.
-  await send("Runtime.evaluate", { expression: STOP_PICKER_JS }).catch(() => {});
+  await overlay.evaluate(STOP_PICKER_JS).catch(() => {});
   await send("Runtime.removeBinding", { name: PICK_BINDING }).catch(() => {});
 }
 
@@ -3058,6 +3170,8 @@ const ANNOTATOR_SCRIPT = `(() => {
   };
   const inBar = (t) => t instanceof Node && bar.contains(t);
   const aim = (e) => {
+    /* What a press pins is what the real pointer is over: a page-made move cannot aim it. */
+    if (!e.isTrusted) return;
     if (inBar(e.target)) { current = null; hover.style.opacity = "0"; return; }
     host.style.display = "none";
     const el = document.elementFromPoint(e.clientX, e.clientY);
@@ -3075,6 +3189,8 @@ const ANNOTATOR_SCRIPT = `(() => {
   const onClick = (e) => {
     if (inBar(e.target)) return;
     swallow(e);
+    /* Only a real press pins, and only a real press works the toolbar (OVERLAY_WORLD). */
+    if (!e.isTrusted) return;
     const el = current;
     if (!el || pins.some((p) => p.el === el)) return;
     if (pins.length >= MAX) { full = true; say(); return; }
@@ -3090,20 +3206,22 @@ const ANNOTATOR_SCRIPT = `(() => {
     say();
     report({ type: "pin", n, x: nx, y: ny, surface });
   };
-  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); report({ type: "close" }); } };
-  toggle.addEventListener("click", () => {
+  const onKey = (e) => { if (e.key === "Escape" && e.isTrusted) { e.preventDefault(); e.stopPropagation(); report({ type: "close" }); } };
+  toggle.addEventListener("click", (e) => {
+    if (!e.isTrusted) return;
     hidden = !hidden;
     layer.style.display = hidden ? "none" : "";
     hover.style.opacity = "0";
     toggle.textContent = hidden ? "Show pins" : "Hide pins";
   });
-  clear.addEventListener("click", () => {
+  clear.addEventListener("click", (e) => {
+    if (!e.isTrusted) return;
     for (const p of pins) { p.box.remove(); p.el.removeAttribute(ATTR_NAME); }
     pins.length = 0; full = false; say();
     report({ type: "clear" });
   });
-  send.addEventListener("click", () => { if (pins.length > 0) report({ type: "send" }); });
-  close.addEventListener("click", () => report({ type: "close" }));
+  send.addEventListener("click", (e) => { if (e.isTrusted && pins.length > 0) report({ type: "send" }); });
+  close.addEventListener("click", (e) => { if (e.isTrusted) report({ type: "close" }); });
   const PRESSES = ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick", "contextmenu"];
   window.addEventListener("mousemove", aim, true);
   window.addEventListener("click", onClick, true);
@@ -3147,13 +3265,13 @@ export function annotatorScript(accent: string, maxPins: number): string {
 }
 
 /** Arm annotate mode. The caller listens for `Runtime.bindingCalled` on `ANNOTATE_BINDING`. */
-export async function armAnnotate(send: CdpSend, accent: string, maxPins: number): Promise<void> {
+export async function armAnnotate(send: CdpSend, overlay: OverlayWorld, accent: string, maxPins: number): Promise<void> {
   await send("Runtime.enable").catch(() => {});
-  await send("Runtime.addBinding", { name: ANNOTATE_BINDING });
+  await send("Runtime.addBinding", { name: ANNOTATE_BINDING, executionContextName: OVERLAY_WORLD });
   // The picker and the agent's own marks would be two more accent overlays chasing the same hand.
-  await send("Runtime.evaluate", { expression: STOP_PICKER_JS }).catch(() => {});
+  await overlay.evaluate(STOP_PICKER_JS).catch(() => {});
   await send("Runtime.evaluate", { expression: REMOVE_AGENT_MARKS_JS }).catch(() => {});
-  await send("Runtime.evaluate", { expression: annotatorScript(accent, maxPins), returnByValue: true });
+  await overlay.evaluate(annotatorScript(accent, maxPins), { returnByValue: true });
 }
 
 /**
@@ -3174,15 +3292,15 @@ export async function resolveAnnotatedNode(send: CdpSend, n: number): Promise<nu
 
 /** Draw every pin and nothing else of Realm's, then capture the viewport as a PNG. Null if the page
  *  would not draw or the capture came back empty — Send still goes, without a picture. */
-export async function captureAnnotated(send: CdpSend): Promise<Uint8Array | null> {
-  await send("Runtime.evaluate", { expression: "window.__realmAnnotator ? window.__realmAnnotator.prepareShot() : true", awaitPromise: true }).catch(() => {});
+export async function captureAnnotated(send: CdpSend, overlay: OverlayWorld): Promise<Uint8Array | null> {
+  await overlay.evaluate("window.__realmAnnotator ? window.__realmAnnotator.prepareShot() : true", { awaitPromise: true }).catch(() => {});
   try {
     const shot = await send("Page.captureScreenshot", { format: "png" }) as { data?: string };
     return shot.data ? Uint8Array.from(Buffer.from(shot.data, "base64")) : null;
   } catch { return null; }
 }
 
-export async function disarmAnnotate(send: CdpSend): Promise<void> {
-  await send("Runtime.evaluate", { expression: "window.__realmAnnotator && window.__realmAnnotator.stop()" }).catch(() => {});
+export async function disarmAnnotate(send: CdpSend, overlay: OverlayWorld): Promise<void> {
+  await overlay.evaluate("window.__realmAnnotator && window.__realmAnnotator.stop()").catch(() => {});
   await send("Runtime.removeBinding", { name: ANNOTATE_BINDING }).catch(() => {});
 }

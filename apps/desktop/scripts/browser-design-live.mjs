@@ -8,6 +8,7 @@ import { join, resolve, sep } from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { overlayWorld } from "./lib/overlay-world.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 
 const out = process.env.LIVE_OUT_DIR;
@@ -53,7 +54,7 @@ async function screenshot(connection, name) {
   writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
 }
 
-let app, browser, ws;
+let app, browser, overlay, ws;
 try {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -134,6 +135,7 @@ ${original}<button class="ghost">Watch the demo</button></main>
   }
   const target = await until(async () => (await app.targets()).find((candidate) => candidate.url === site), 20_000, "native browser");
   browser = bounded(await cdp(target.webSocketDebuggerUrl));
+  overlay = bounded(overlayWorld(browser));
   await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.disabled === false`), 20_000, "enabled Design button");
   const shotRect = () => page.eval(`(() => { const r = document.querySelector(".browser-view-host").getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, dpr: devicePixelRatio }; })()`);
@@ -146,11 +148,12 @@ ${original}<button class="ghost">Watch the demo</button></main>
     console.log(`SHOT ${name}`);
   };
   const rects = {};
-  const inAsk = (expr) => browser.eval(`(() => { const root = document.querySelector("realm-design-selection")?.shadowRoot; return root ? (${expr}) : null; })()`);
+  // The selection's shadow root is closed and its state is in Realm's world (lib/overlay-world.mjs).
+  const inAsk = (expr) => overlay.shadow("realm-design-selection", expr);
   const pickTrial = async () => {
     await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.disabled === false`), 20_000, "enabled Design button");
     await page.eval(`document.querySelector('button[aria-label="Design mode"]').click()`);
-    const box = await until(() => browser.eval(`(() => {
+    const box = await until(() => overlay.eval(`(() => {
       if (!window.__realmPicker) return null;
       const r = document.querySelector("#trial").getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -188,7 +191,7 @@ ${original}<button class="ghost">Watch the demo</button></main>
     await clickAt(input);
     await browser.send("Input.insertText", { text: "Make it a pill with an arrow, in the logo’s blue" });
     assert.equal(await inAsk(`root.querySelector("textarea").value`), "Make it a pill with an arrow, in the logo’s blue");
-    assert.equal(await browser.eval(`!!window.__realmPicker`), true, "the picker is still armed for the next pick");
+    assert.equal(await overlay.eval(`!!window.__realmPicker`), true, "the picker is still armed for the next pick");
     await sleep(300);
     await composite(`02-selected-${mode}`);
     // On localhost, Send to prompter writes the edits into the session's prompter as a change request.
@@ -235,6 +238,7 @@ ${original}<button class="ghost">Watch the demo</button></main>
   const remoteTarget = await until(async () => (await app.targets()).find((candidate) => candidate.url === remote), 20_000, "the page under another name");
   browser.close();
   browser = bounded(await cdp(remoteTarget.webSocketDebuggerUrl));
+  overlay = bounded(overlayWorld(browser));
   await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   for (const mode of ["light", "dark"]) {
     await call("settings.set", { key: "ui.theme", value: mode });

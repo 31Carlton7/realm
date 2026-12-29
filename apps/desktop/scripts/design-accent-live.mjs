@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { overlayWorld } from "./lib/overlay-world.mjs";
 
 const out = process.env.LIVE_OUT_DIR;
 if (!out) throw new Error("Set LIVE_OUT_DIR to a directory for the captures.");
@@ -181,7 +182,9 @@ try {
     console.log(`SHOT ${tag}-${name}`);
   };
   const centre = (selector) => browser.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, left: r.x, top: r.y, w: r.width, h: r.height }; })()`);
-  const sel = (expr) => browser.eval(`(() => { const root = document.querySelector("realm-design-selection")?.shadowRoot; return root ? (${expr}) : null; })()`);
+  // The selection's shadow root is closed and the picker's state is in Realm's world (lib/overlay-world.mjs).
+  const overlay = overlayWorld(browser);
+  const sel = (expr) => overlay.shadow("realm-design-selection", expr);
   const hosts = () => browser.eval(`(() => { const out = []; for (const h of document.querySelectorAll("*")) if (h.shadowRoot && /^realm-/.test(h.localName)) out.push(h.shadowRoot.innerHTML); return out.join(""); })()`);
 
 
@@ -394,7 +397,7 @@ try {
     // Design mode on; hover the heading.
     await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.disabled === false`), 20_000, "enabled Design button");
     if (await page.eval(`document.querySelector('button[aria-label="Design mode"]').getAttribute("aria-pressed") !== "true"`)) await page.eval(`document.querySelector('button[aria-label="Design mode"]').click()`);
-    await until(() => browser.eval("!!window.__realmPicker"), 10_000, "armed picker");
+    await until(() => overlay.eval("!!window.__realmPicker"), 10_000, "armed picker");
     const h = await centre("#head");
     await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: h.x + 3, y: h.y + 3 });
     await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: h.x, y: h.y });
@@ -413,7 +416,7 @@ try {
     await shoot(`${name}-selected-crop`, { x: Math.max(0, h.left - 40), y: Math.max(0, h.top - 50), width: 640, height: 150 });
     // Back to hovering for the next theme: leave design mode, which clears the selection.
     await page.eval(`document.querySelector('button[aria-label="Design mode"]').click()`);
-    await until(() => browser.eval("!window.__realmPicker"), 10_000, "disarmed picker");
+    await until(() => overlay.eval("!window.__realmPicker"), 10_000, "disarmed picker");
   }
   assert.ok(rows.length > 0);
   console.log(`Verified design mode's marks in the accent. Proof: ${out}`);

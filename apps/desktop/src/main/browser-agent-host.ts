@@ -9,7 +9,7 @@ import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
 import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignEdit, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, INCOGNITO_AGENT_REFUSAL, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
-import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designEditScript, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
+import { overlayWorld, type OverlayWorld, OVERLAY_WORLD, CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designEditScript, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
 import type { CredentialAuditEntry } from "./secret-store";
 import { credentialSiteMatch } from "./password-match";
 import { handoffAllows, isIdentityProvider, sentBy } from "./identity-providers";
@@ -257,6 +257,8 @@ const SCREENSHOT_TIMEOUT_MS = 5_000;
 
 type Attached = {
   binding: CdpBinding;
+  /** Realm's isolated world in this page, where every overlay runs and reports from (`OVERLAY_WORLD`). */
+  overlay: OverlayWorld;
   designScripts?: { url: string; maps: Set<string> };
   consoleLines: string[];
   network: Map<string, { method: string; url: string; status?: number; mimeType?: string; failed?: string }>;
@@ -498,15 +500,15 @@ export class BrowserAgentHost {
     const gen = ++entry.pickGen;
     entry.pick?.(null);
     // One mode at a time: a pick over a page with pins on it would be two overlays answering one click.
-    if (entry.annotate) { this.finishAnnotate(entry, { outcome: "closed" }); await disarmAnnotate(entry.binding.send); }
+    if (entry.annotate) { this.finishAnnotate(entry, { outcome: "closed" }); await disarmAnnotate(entry.binding.send, entry.overlay); }
     const ref = await new Promise<number | null>((resolve) => {
       entry.pick = resolve;
-      void armElementPick(entry.binding.send, accent ?? this.accent, design).catch(() => this.settlePick(entry, null));
+      void armElementPick(entry.binding.send, entry.overlay, accent ?? this.accent, design).catch(() => this.settlePick(entry, null));
     });
     // A later `pickElement` has taken the view over — it owns inspect mode now, and disarming from
     // here would switch off the picker the user has just re-armed.
     if (entry.pickGen !== gen) return null;
-    await disarmElementPick(entry.binding.send);
+    await disarmElementPick(entry.binding.send, entry.overlay);
     if (ref === null) return null;
     const picked = await this.pickedElement(entry, browserId, ref, entry.pickPoint, true);
     // Design mode keeps what was clicked drawn on the page: the hover picker has just taken itself
@@ -514,8 +516,8 @@ export class BrowserAgentHost {
     if (design && picked?.inspection && picked.selector) {
       const tag = picked.tag.toLowerCase();
       const name = /^h[1-6]$/.test(tag) ? "Heading" : DESIGN_TAG_NAMES[tag] ?? (tag ? tag[0]!.toUpperCase() + tag.slice(1) : "Element");
-      await entry.binding.send("Runtime.addBinding", { name: DESIGN_ASK_BINDING }).catch(() => {});
-      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, accent: accent ?? this.accent, theme: design, model }) }).catch(() => {});
+      await entry.binding.send("Runtime.addBinding", { name: DESIGN_ASK_BINDING, executionContextName: OVERLAY_WORLD }).catch(() => {});
+      await entry.overlay.evaluate(designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, accent: accent ?? this.accent, theme: design, model })).catch(() => {});
     }
     return picked;
   }
@@ -568,11 +570,11 @@ export class BrowserAgentHost {
     if (entry.annotate) this.finishAnnotate(entry, { outcome: "closed" });
     const outcome = await new Promise<AnnotateOutcome>((resolve) => {
       entry.annotate = { browserId, pins: [], queue: Promise.resolve(), finish: resolve };
-      void armAnnotate(entry.binding.send, accent ?? this.accent, MAX_ELEMENT_CHIPS).catch(() => this.finishAnnotate(entry, { outcome: "closed" }));
+      void armAnnotate(entry.binding.send, entry.overlay, accent ?? this.accent, MAX_ELEMENT_CHIPS).catch(() => this.finishAnnotate(entry, { outcome: "closed" }));
     });
     // A later `annotate` owns the page now, and taking the overlay down would take ITS down. (A pick
     // that took the page has already taken this one's down itself.)
-    if (entry.annotateGen === gen) await disarmAnnotate(entry.binding.send);
+    if (entry.annotateGen === gen) await disarmAnnotate(entry.binding.send, entry.overlay);
     return outcome;
   }
 
@@ -581,7 +583,7 @@ export class BrowserAgentHost {
     const entry = this.attached.get(browserId);
     if (!entry?.annotate) return;
     this.finishAnnotate(entry, { outcome: "closed" });
-    void disarmAnnotate(entry.binding.send);
+    void disarmAnnotate(entry.binding.send, entry.overlay);
   }
 
   private finishAnnotate(entry: Attached, outcome: AnnotateOutcome): void {
@@ -611,7 +613,7 @@ export class BrowserAgentHost {
     } else if (msg.type === "send") {
       session.queue = session.queue.then(async () => {
         if (!live() || session.pins.length === 0) return;
-        const png = await captureAnnotated(entry.binding.send);
+        const png = await captureAnnotated(entry.binding.send, entry.overlay);
         if (!live()) return;
         const elements = [...session.pins].sort((a, b) => a.n - b.n).map((p) => p.element);
         this.finishAnnotate(entry, { outcome: "sent", elements, png });
@@ -675,7 +677,7 @@ export class BrowserAgentHost {
   /** Dash the page-side selection, sweep light across it, and turn its Ask box into the running edit. */
   setDesignPending(browserId: string, pending: DesignPending | null): void {
     const entry = this.attached.get(browserId);
-    if (entry) void entry.binding.send("Runtime.evaluate", { expression: designPendingScript(pending) }).catch(() => {});
+    if (entry) void entry.overlay.evaluate(designPendingScript(pending)).catch(() => {});
   }
 
   /**
@@ -714,8 +716,8 @@ export class BrowserAgentHost {
     entry.pick = null;
     resolve?.(null);
     this.settleDesignAsk(entry, null);
-    void disarmElementPick(entry.binding.send);
-    void entry.binding.send("Runtime.evaluate", { expression: CLEAR_DESIGN_SELECTION_JS }).catch(() => {});
+    void disarmElementPick(entry.binding.send, entry.overlay);
+    void entry.overlay.evaluate(CLEAR_DESIGN_SELECTION_JS).catch(() => {});
   }
 
   /** One bridge op. Throws with an agent-readable message on failure; the bridge relays it. */
@@ -1338,7 +1340,7 @@ export class BrowserAgentHost {
     if (cached) return cached;
     const binding = this.d.attach(browserId);
     if (!binding) throw new Error(`could not attach the debugger to browser ${browserId}`);
-    const entry: Attached = { binding, consoleLines: [], network: new Map(), networkOrder: [], open: new Map(), networkAt: this.now(), lastSnapshot: null, pick: null, pickPoint: null, pickGen: 0, annotate: null, annotateGen: 0, chooser: newChooserState() };
+    const entry: Attached = { binding, overlay: overlayWorld(binding.send), consoleLines: [], network: new Map(), networkOrder: [], open: new Map(), networkAt: this.now(), lastSnapshot: null, pick: null, pickPoint: null, pickGen: 0, annotate: null, annotateGen: 0, chooser: newChooserState() };
     binding.onEvent((method, rawParams) => this.onCdpEvent(entry, method, rawParams));
     this.attached.set(browserId, entry);
     // Enable the event domains the buffers feed on. Fire-and-forget: an enable that fails costs a
@@ -1387,6 +1389,9 @@ export class BrowserAgentHost {
       this.closeRequest(entry, String(p.requestId ?? ""));
       const row = entry.network.get(String(p.requestId ?? ""));
       if (row) row.failed = String(p.errorText ?? "failed");
+    } else if (method === "Runtime.bindingCalled" && (p.name === PICK_BINDING || p.name === DESIGN_ASK_BINDING || p.name === ANNOTATE_BINDING) && !entry.overlay.owns(p.executionContextId)) {
+      /* Not from Realm's own overlay world: the page, a frame, or a document since replaced. These
+         bindings speak as the person, so nothing else may (`OVERLAY_WORLD`). */
     } else if (method === "Runtime.bindingCalled" && p.name === PICK_BINDING) {
       /* The user clicked, or pressed Escape. Realm's own overlay does the picking now rather than
          Chrome's inspector, so what arrives is a stamped attribute rather than a backendNodeId —
@@ -1429,6 +1434,8 @@ export class BrowserAgentHost {
       // longer pick from; the user presses it again on the new page.
       this.settlePick(entry, null);
       this.settleDesignAsk(entry, null);
+      // The overlay world went with the document; the next overlay makes one in the new page.
+      entry.overlay.forget();
       // The same for annotate, except that it says so: the pins went with the page they were on.
       if (entry.annotate) this.finishAnnotate(entry, { outcome: "left" });
       // The same navigation took any pending file chooser's node with it. Forgotten rather than
