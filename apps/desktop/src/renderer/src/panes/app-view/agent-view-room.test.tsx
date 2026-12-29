@@ -171,3 +171,21 @@ describe("a view drawn again while its page builds itself", () => {
     expect(height(container)).toBe("120px");
   });
 });
+
+describe("a reply's view drawn again", () => {
+  const place = { sessionId: "01ARZ3NDEKTSV4RRFFQ69G5FAV", viewId: "budget" };
+  it("starts at the height its page last asked for, not the first height", async () => {
+    const first = render(<AgentView title="Trip budget" source="<p></p>" onFailed={() => {}} place={place} />);
+    scroll(true);
+    const frame = await nextFrame(first.container);
+    ask(frame, 300, true);
+    first.unmount();
+    // THE MUTANT: keep the height only in the view's own state, and a rebuilt reply starts at 160 and grows
+    // under a reader who is aiming at its head.
+    const again = render(<AgentView title="Trip budget" source="<p></p>" onFailed={() => {}} place={place} />);
+    expect(room(again.container).height).toBe("300px");
+    again.unmount();
+    const other = render(<AgentView title="Trip budget" source="<p></p>" onFailed={() => {}} place={{ ...place, viewId: "other" }} />);
+    expect(room(other.container).height).toBe("160px");
+  });
+});

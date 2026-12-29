@@ -187,6 +187,64 @@ describe("stick-to-bottom", () => {
   });
 });
 
+describe("a view's head under the pointer", () => {
+  /** A view's head at the end of the reply, as AgentView draws it. */
+  const head = () => {
+    const section = document.createElement("section");
+    section.className = "app-view agent-view";
+    section.innerHTML = '<div class="app-view-head"><button type="button">Save to Library</button></div><iframe class="app-view-frame"></iframe>';
+    document.querySelector(".transcript")!.appendChild(section);
+    return { button: section.querySelector("button")!, frame: section.querySelector("iframe")! };
+  };
+
+  it("holds the transcript while the pointer is over the head, and follows to the end when it leaves", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    await mountPane();
+    const { button, frame } = head();
+    fireEvent.pointerOver(button);
+    scroller.contentGrowsTo(4300);
+    ro.contentGrew();
+    // THE MUTANT: follow the end whatever the pointer is over, and the head moves 300 px up under the press.
+    expect(scroller.top).toBe(4000);
+    fireEvent.pointerOut(button, { relatedTarget: frame });
+    expect(scroller.top).toBe(4300);
+    // Elsewhere, the end is followed as it was.
+    scroller.contentGrowsTo(4500);
+    ro.contentGrew();
+    expect(scroller.top).toBe(4500);
+  });
+
+  it("holds while a press is held anywhere in it, and follows when it is let go", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    await mountPane();
+    fireEvent.pointerDown(screen.getByText("a long answer"), { button: 0 });
+    scroller.contentGrowsTo(4300);
+    ro.contentGrew();
+    expect(scroller.top).toBe(4000);
+    // THE MUTANT: never let go of the hold, and a press stops the transcript following for good.
+    fireEvent.pointerUp(window);
+    expect(scroller.top).toBe(4300);
+  });
+
+  it("is still pinned at the end after a hold, so the next block follows with no pill", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    const { store } = await mountPane();
+    const { button } = head();
+    fireEvent.pointerOver(button);
+    scroller.contentGrowsTo(4300);
+    ro.contentGrew();
+    fireEvent.pointerOut(button);
+    scroller.contentGrowsTo(4600);
+    arrives(store, "and here is more of it");
+    await waitFor(() => expect(screen.getByText("and here is more of it")).toBeInTheDocument());
+    expect(scroller.top).toBe(4600);
+    expect(screen.queryByRole("button", { name: /New messages/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("sending from the session pane", () => {
   const prompt = "and what about the server";
   const echo = (store: Awaited<ReturnType<typeof mountPane>>["store"]) => {
