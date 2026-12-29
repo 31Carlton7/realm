@@ -237,6 +237,7 @@ export class SessionProjector {
         return put({
           key: `u:${seq}`, seq, kind: "user", text: teammateId ? teammateWords(ev.payload.text) : ev.payload.text,
           ...(files.length ? { attachments: files } : {}), ...(tabs.length ? { tabs } : {}), ...(teammateId ? { teammateId } : {}),
+          ...(ev.payload.spoken ? { spoken: true as const } : {}),
         });
       }
       case "assistant_delta": {

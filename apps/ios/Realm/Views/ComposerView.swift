@@ -191,14 +191,23 @@ struct ComposerView: View {
                 moveShown = true
             })
             .layoutValue(key: ComposerPart.self, value: .chips)
-            PrimaryButton(action: action, steerNote: options?.agent.steerNote ?? "", connected: model.isConnected) { kind in
-                if let delivery = ComposerAction.delivery(kind) {
-                    model.sendDraft(sessionId, delivery: delivery)
-                } else {
-                    Task { await model.stop(sessionId) }
+            // With nothing to send and no turn to stop, the button is voice mode's mic.
+            if action.kind == .send, !action.enabled, preparing == 0 {
+                VoiceMicButton {
+                    focused.wrappedValue = false
+                    model.voiceAsk = .session(sessionId)
                 }
+                .layoutValue(key: ComposerPart.self, value: .primary)
+            } else {
+                PrimaryButton(action: action, steerNote: options?.agent.steerNote ?? "", connected: model.isConnected) { kind in
+                    if let delivery = ComposerAction.delivery(kind) {
+                        model.sendDraft(sessionId, delivery: delivery)
+                    } else {
+                        Task { await model.stop(sessionId) }
+                    }
+                }
+                .layoutValue(key: ComposerPart.self, value: .primary)
             }
-            .layoutValue(key: ComposerPart.self, value: .primary)
         }
         // A solid card with Manus's soft lift: the composer is a thing to write on, not chrome.
         .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))

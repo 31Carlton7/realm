@@ -898,6 +898,15 @@ describe("session.send with files", () => {
     expect(existsSync(join(r.home, "Library"))).toBe(false);
   });
 
+  it("hands on words said aloud on the phone as voice mode's, and typed words as typed", async () => {
+    const r = rig();
+    await r.send({ text: "what changed today", spoken: true });
+    await r.send({ text: "typed" });
+    expect(r.sent[0]).toMatchObject({ text: "what changed today", spoken: true });
+    expect(r.sent[1]).not.toHaveProperty("spoken");
+    expect(await r.send({ text: "x", spoken: false })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
+  });
+
   it("sends files with no words, and refuses a message with neither", async () => {
     const r = rig();
     expect(await r.send({ text: "", attachments: [] })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
@@ -989,6 +998,12 @@ describe("session.create, on what the phone chose", () => {
     expect(got).toEqual({ ok: true, result: { id: "new" } });
     expect(r.created).toEqual([made({ agentKind: "claude", model: "claude-sonnet-5", effort: "max", permissionMode: "bypassPermissions" })]);
     expect(r.sent).toEqual([{ id: "new", text: "", attachments: [{ path: expect.stringMatching(/\/tmp\/attachments\/[0-9a-f]{12}-shot\.png$/), mime: "image/png" }] }]);
+  });
+
+  it("sends a first message said aloud as voice mode's", async () => {
+    const r = rig();
+    await r.create({ agent: "claude", text: "plan the trip", spoken: true });
+    expect(r.sent).toEqual([{ id: "new", text: "plan the trip", attachments: [], spoken: true }]);
   });
 
   it("starts Plan and Ask as their modes, and leaves the rest to the Mac's own defaults", async () => {

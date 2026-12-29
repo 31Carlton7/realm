@@ -22,6 +22,7 @@ struct TranscriptRowView: View {
                 if let files = row.sentFiles, !files.isEmpty { SentFiles(files: files, sessionId: sessionId) }
                 if let tabs = row.sentTabs, !tabs.isEmpty { SentTabs(tabs: tabs) }
                 if !text.isEmpty { UserBubble(text: text, turn: PromptTurn(sessionId: sessionId, seq: row.seq)) }
+                if row.spoken { SaidAloud() }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant(let text, let streaming):

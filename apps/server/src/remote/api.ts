@@ -356,6 +356,7 @@ export class MobileApi {
           const named = await this.named(rpc, p.id as string, p.text as string, p.mentionRefs as MentionRef[] | undefined);
           await rpc.call("sessions.send", {
             id: p.id as string, text: p.text as string, attachments: [...files, ...videos], delivery: p.delivery as "auto" | "queue" | "steer", ...named, ...(tabs?.length ? { tabs } : {}),
+            ...(p.spoken ? { spoken: true as const } : {}),
           });
           await this.chunked.sent(uploadIds);
           return { ok: true };
@@ -776,7 +777,7 @@ export class MobileApi {
     const { session } = await rpc.call("sessions.create", {
       spaceId: p.spaceId, agentKind: kind, model: chosen.model ?? null, effort: chosen.effort ?? null, permissionMode: chosen.permissionMode ?? null,
     });
-    await rpc.call("sessions.send", { id: session.id, text: p.text, attachments: files });
+    await rpc.call("sessions.send", { id: session.id, text: p.text, attachments: files, ...(p.spoken ? { spoken: true as const } : {}) });
     return { id: session.id };
   }
 

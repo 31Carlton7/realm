@@ -32,6 +32,13 @@ enum Demo {
         model.work.stageDemo(info: SessionInfo(runsOn: nil, usage: nil, files: plansFiles), for: plans.id)
         if UserDefaults.standard.string(forKey: "demoSession") == plans.id { model.path = [.session(plans.id)] }
         if UserDefaults.standard.bool(forKey: "demoComputers") { model.path = [.computers] }
+        switch UserDefaults.standard.string(forKey: "demoVoice") {
+        case "1":
+            model.path = [.session(plans.id)]
+            model.voiceAsk = .session(plans.id)
+        case "today": model.voiceAsk = .newChat
+        default: break
+        }
         UserDefaults.standard.set("hotel prices\nreceipts December", forKey: RecentSearches.key)
         if searchWords != nil { model.todaySearching = true }
         model.stageDemo(request: TranscriptRow.Request(requestId: "r-hotels", tool: "Bash", title: "Send emails",
@@ -62,6 +69,14 @@ enum Demo {
 
     /// `-demoSearch <words>`: Home opens with search showing those words.
     static var searchWords: String? { on ? UserDefaults.standard.string(forKey: "demoSearch") : nil }
+
+    /// `-demoVoice 1`: the phone plans session opens with voice mode listening, these words heard so far;
+    /// `-demoVoice today`: Today's mic, starting a new chat.
+    static var voiceWords: [Heard]? {
+        guard on, UserDefaults.standard.string(forKey: "demoVoice") != nil else { return nil }
+        return [Heard(text: "Find me a plan with more data for under $30.", final: true),
+                Heard(text: "And check which ones include hotspot", final: false)]
+    }
 
     /// `-demoInfo 1`, with `-demoSession`: the session opens with its info sheet up.
     static var showsInfo: Bool { on && UserDefaults.standard.bool(forKey: "demoInfo") }
@@ -98,7 +113,7 @@ enum Demo {
     static let notes = row("notes", "Notes from Monday's call", space: "writer", "Writer", minutes: 60 * 30)
 
     static let plansRows = [
-        TranscriptRow(key: "u:1", seq: 1, content: .user(text: "Find me phone plans under $30 a month and write it up")),
+        TranscriptRow(key: "u:1", seq: 1, content: .user(text: "Find me phone plans under $30 a month and write it up"), spoken: true),
         TranscriptRow(key: "m:a1", seq: 2, content: .assistant(text: "I found 3 plans under $30 with at least 15 GB. The report compares them side by side, and the PDF is the same thing to print or send.", streaming: false)),
         TranscriptRow(key: "m:7", seq: 3, content: .notice(text: "Made 2 files: report.md, phone-plans.pdf"),
                       madeFiles: [MadeFile(path: "/Users/demo/Money/report.md", size: 4_200), MadeFile(path: "/Users/demo/Money/phone-plans.pdf", size: 182_000)]),
@@ -134,5 +149,17 @@ enum Demo {
 
     static let home = Home(mac: MacInfo(name: "MacBook Pro"), needsYou: [hotels, price], spaces: spaces,
                            recent: [receipts, flights, hotels, price, letter, plans, notes], computersOn: 2)
+}
+
+/// Hears `Demo.voiceWords` and nothing else, granted at once: no microphone, nothing asked of iOS.
+@MainActor
+final class DemoHearing: Hearing {
+    func access() async -> VoiceAccess { .granted }
+
+    func begin(heard: @escaping @MainActor (Heard) -> Void, ended: @escaping @MainActor ((any Error)?) -> Void) async throws {
+        for words in Demo.voiceWords ?? [] { heard(words) }
+    }
+
+    func stop() {}
 }
 #endif

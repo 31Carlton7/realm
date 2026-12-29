@@ -46,10 +46,13 @@ public struct OutgoingItem: Codable, Sendable, Identifiable, Equatable {
     public let mentionRefs: [MentionRef]
     /// The panes a message hands over as cards. None on an answer, or on an item saved before tabs.
     public let tabs: [TabRef]
+    /// A message said aloud and transcribed on this phone, which the Mac hands on as its voice mode's.
+    /// False on an answer, or on an item saved before voice.
+    public let spoken: Bool
 
     public init(id: UUID = UUID(), sessionId: String, payload: Payload, createdAt: Date = Date(), state: State = .waiting,
                 afterSeq: Int, answerValues: [String: AnswerValue]? = nil, attachments: [OutgoingAttachment] = [],
-                delivery: Delivery = .auto, mentionRefs: [MentionRef] = [], tabs: [TabRef] = []) {
+                delivery: Delivery = .auto, mentionRefs: [MentionRef] = [], tabs: [TabRef] = [], spoken: Bool = false) {
         self.id = id
         self.sessionId = sessionId
         self.payload = payload
@@ -61,10 +64,11 @@ public struct OutgoingItem: Codable, Sendable, Identifiable, Equatable {
         self.delivery = delivery
         self.mentionRefs = mentionRefs
         self.tabs = tabs
+        self.spoken = spoken
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, sessionId, payload, createdAt, state, afterSeq, answerValues, attachments, delivery, mentionRefs, tabs
+        case id, sessionId, payload, createdAt, state, afterSeq, answerValues, attachments, delivery, mentionRefs, tabs, spoken
     }
 
     /// An outbox saved by an earlier build still reads: what it did not know about is absent.
@@ -81,6 +85,7 @@ public struct OutgoingItem: Codable, Sendable, Identifiable, Equatable {
         delivery = try c.decodeIfPresent(Delivery.self, forKey: .delivery) ?? .auto
         mentionRefs = try c.decodeIfPresent([MentionRef].self, forKey: .mentionRefs) ?? []
         tabs = try c.decodeIfPresent([TabRef].self, forKey: .tabs) ?? []
+        spoken = try c.decodeIfPresent(Bool.self, forKey: .spoken) ?? false
     }
 
     public var isMessage: Bool {
