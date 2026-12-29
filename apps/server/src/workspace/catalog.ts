@@ -67,6 +67,7 @@ const ELSEWHERE = [
   "Settings ▸ Passwords: saved passwords and passkeys. `browser_fill_credential` fills them and saves the ones it generates there; nothing reads, edits or deletes one. Its Security codes switch is the user's alone: while it is on, `browser_fill_code` fills a code that arrived by text or email.",
   "Settings ▸ Engines: which agent CLIs are installed and signed in, failover between them, and Laya. A signed-out CLI is `signin_start`.",
   "Settings ▸ Notifications, Usage, Permissions, Computer use, Lab, Keys: the user's. `settings_get` lists the few settings you may change.",
+  "Notifications: `notify_user` sends one from this session, at most five an hour. Whether agent notes show at all, and whether any notification shows outside Realm, are the user's switches in Settings ▸ Notifications; no tool changes them.",
   "A space's Team access: one permission mode for every teammate in the space, set on its Team page. It is the user's alone; no tool reads or sets it.",
   "Schedules page: every schedule in the space, with its history. The `schedule_*` tools change one only in a turn the user started, and ask them first before touching one this session did not make. A teammate's clock is changed on the teammate's page, or with `teammate_update`; `teammate_run_clock` runs it now.",
   "Tasks lens: answering a run that stopped to ask is the user's alone. `run_cancel` and `run_retry` change a run of this space only in a turn the user started, with their card unless this session is on Full access.",
