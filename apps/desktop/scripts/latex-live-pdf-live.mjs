@@ -484,7 +484,10 @@ async function main() {
     results.longLines = await evalIn(c, `${VIEW}(${js(SOURCE)}).state.doc.lines`);
     const measure = async (part, profiled = false) => {
       await evalIn(c, `(window.__compileMode = null, true)`);
-      await pick(c, part === "source" ? "Source" : "Both");
+      // By way of Source: a compile held or ignored by the part before is only asked for again when the
+      // PDF side comes back.
+      await pick(c, "Source");
+      if (part !== "source") await pick(c, "Both");
       if (part !== "source") await until(async () => { const p = await pdfSide(c); return p.pages > 0 && p.state === "Saved · PDF up to date" ? p : null; }, 120000, "the long PDF");
       await evalIn(c, `(() => { const v = ${VIEW}(${js(SOURCE)}); const at = v.state.doc.line(1002).to; v.dispatch({ selection: { anchor: at }, scrollIntoView: true }); v.focus(); return true; })()`);
       await sleep(800);
@@ -526,7 +529,10 @@ async function main() {
       return null;
     };
     // Each run takes the four parts in a different order, so no part always follows the same one.
-    for (let r = 0; r < RUNS; r++) for (let i = 0; i < PARTS.length; i++) await measure(PARTS[(i + r) % PARTS.length]);
+    for (let r = 0; r < RUNS; r++) {
+      for (let i = 0; i < PARTS.length; i++) await measure(PARTS[(i + r) % PARTS.length]);
+      console.log(`ROUND ${r + 1} ` + js(Object.fromEntries(PARTS.map((p) => [p, { median: round(median(runs[p][r])), p95: round(p95(runs[p][r])) }]))));
+    }
     const sum = (xss) => { const all = xss.flat(); return { keys: all.length, median: round(median(all)), p95: round(p95(all)), runMedians: xss.map((xs) => round(median(xs))), runP95s: xss.map((xs) => round(p95(xs))) }; };
     results.typing = { lines: results.longLines, ...Object.fromEntries(PARTS.map((p) => [p, { ...sum(runs[p]), ...work[p] }])) };
     console.log("TYPING " + js(results.typing));
