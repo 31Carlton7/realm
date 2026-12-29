@@ -460,37 +460,6 @@ async function main() {
     const brokenFrames = await evalIn(c, `window.__frames.filter((f) => f.pages <= 0 || !f.viewer).length`);
     check("no empty PDF side through the break and the mend", brokenFrames === 0, brokenFrames);
 
-    // 6. Pictures.
-    const states = async (label) => {
-      await upToDate();
-      await paneShot(c, `wide-both-up-to-date-${label}`);
-      fs.writeFileSync(main, good.replace("\\frac{dT}{dt}", "\\fracc{dT}{dt}"));
-      await until(async () => (await pdfSide(c)).alert, 60000, "the error");
-      await paneShot(c, `wide-both-last-good-${label}`);
-      fs.writeFileSync(main, good);
-      await upToDate();
-    };
-    await look("dark");
-    await states("realm-dark");
-    await size(1280, 900);
-    await pick(c, "PDF");
-    await upToDate();
-    await paneShot(c, "narrow-pdf-realm-dark");
-    await look("light");
-    await paneShot(c, "narrow-pdf-realm-light");
-    await size(2400, 1200);
-    fs.mkdirSync(path.join(home, "themes"), { recursive: true });
-    fs.writeFileSync(path.join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
-    for (const [k, value] of Object.entries({ "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme" })) await api.call("settings.set", { key: k, value });
-    await reload();
-    await size(2400, 1200);
-    await open();
-    for (const [mode, label] of [["light", "one-light"], ["dark", "atomize"]]) { await look(mode); await states(label); }
-    for (const [k, value] of Object.entries({ "ui.themeName.light": "codex", "ui.themeName.dark": "realm", "ui.theme": "light" })) await api.call("settings.set", { key: k, value });
-    await reload();
-    await size(2400, 1200);
-    await look("light");
-
     // 7. Typing on 2,000 lines, in four parts taken in turn on the same runner: Source alone; Both
     // with no compile (the call held in the window); Both with real compiles but no PDF swap; Both as
     // shipped. Keys in fours with a 700 ms rest between, so the pause's save and compile land while the
@@ -591,6 +560,40 @@ async function main() {
       results.seedCopyMs = copies;
       console.log("SEED COPY ms " + js(copies));
     }
+
+    // 6. Pictures.
+    const states = async (label) => {
+      await upToDate();
+      await paneShot(c, `wide-both-up-to-date-${label}`);
+      // A new comment each time, so the file never comes back to a hash it had before.
+      fs.writeFileSync(main, `${good.replace("\\frac{dT}{dt}", "\\fracc{dT}{dt}")}% ${label}\n`);
+      await until(async () => (await pdfSide(c)).alert, 60000, `the error in ${label}`).catch(async (e) => { console.log("PDF SIDE " + js(await pdfSide(c))); throw e; });
+      await paneShot(c, `wide-both-last-good-${label}`);
+      fs.writeFileSync(main, good);
+      await upToDate();
+    };
+    await open();
+    await pick(c, "Both");
+    await look("dark");
+    await states("realm-dark");
+    await size(1280, 900);
+    await pick(c, "PDF");
+    await upToDate();
+    await paneShot(c, "narrow-pdf-realm-dark");
+    await look("light");
+    await paneShot(c, "narrow-pdf-realm-light");
+    await size(2400, 1200);
+    fs.mkdirSync(path.join(home, "themes"), { recursive: true });
+    fs.writeFileSync(path.join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+    for (const [k, value] of Object.entries({ "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme" })) await api.call("settings.set", { key: k, value });
+    await reload();
+    await size(2400, 1200);
+    await open();
+    for (const [mode, label] of [["light", "one-light"], ["dark", "atomize"]]) { await look(mode); await states(label); }
+    for (const [k, value] of Object.entries({ "ui.themeName.light": "codex", "ui.themeName.dark": "realm", "ui.theme": "light" })) await api.call("settings.set", { key: k, value });
+    await reload();
+    await size(2400, 1200);
+    await look("light");
 
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));

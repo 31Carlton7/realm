@@ -194,17 +194,16 @@ export class LatexCompiler {
 
   private runTectonic(o: { project: string; main: string; out: string; cache: string; confined: boolean; timeoutMs: number; run: Run }): Promise<{ reason: "exit" | "timeout" | "stopped"; code: number | null; output: string }> {
     const binary = this.d.binary();
-    const cache = o.cache;
     // --untrusted turns off shell escape and -Z search-path; the main file goes in as one argument,
     // never through a shell. --keep-logs leaves TeX's log in the output folder for the error parser.
     const args = ["--untrusted", "--synctex", "--keep-logs", "--outdir", o.out, o.main];
     const env: NodeJS.ProcessEnv = this.platform === "win32"
-      ? { ...process.env, TECTONIC_CACHE_DIR: cache, TEMP: o.out, TMP: o.out }
-      : { PATH: "/usr/bin:/bin", TECTONIC_CACHE_DIR: cache, TMPDIR: o.out, HOME: o.out };
+      ? { ...process.env, TECTONIC_CACHE_DIR: o.cache, TEMP: o.out, TMP: o.out }
+      : { PATH: "/usr/bin:/bin", TECTONIC_CACHE_DIR: o.cache, TMPDIR: o.out, HOME: o.out };
     let command = binary;
     let argv = args;
     if (o.confined) {
-      const wrapped = sandboxCommand({ command: binary, args, policy: tectonicPolicy(o.project, o.out, cache, dirname(binary)), extraRules: TECTONIC_SANDBOX_RULES });
+      const wrapped = sandboxCommand({ command: binary, args, policy: tectonicPolicy(o.project, o.out, o.cache, dirname(binary)), extraRules: TECTONIC_SANDBOX_RULES });
       command = wrapped.command;
       argv = wrapped.args;
     }

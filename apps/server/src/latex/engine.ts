@@ -38,8 +38,8 @@ export const tectonicBinary = (home: string, platform: string) => join(tectonicD
 /** Each project's own package cache, passed as TECTONIC_CACHE_DIR so it never lands in the user's
  *  Library. A compile can write its cache, so no project reads another's (compile.ts). */
 export const latexCachesDir = (home: string) => join(latexDir(home), "caches");
-/** The cache a new project's starts as a copy of, filled by compiling Realm's own sample and never a
- *  person's document. */
+/** What a new project's cache starts as a copy of, filled by compiling Realm's own sample and never
+ *  a person's document. */
 export const latexSeedDir = (home: string) => join(latexDir(home), "seed");
 /** Where each project's compiles land (compile.ts); the preview server serves PDFs from here alone. */
 export const latexBuildsDir = (home: string) => join(latexDir(home), "builds");
