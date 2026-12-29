@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { beforeEach, describe, expect, it } from "vitest";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
 import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, agentViewCsp } from "@realm/contracts";
 import { AppViewServer } from "../apps/server";
 import { cardDocument, cardPage, inlineAssets } from "./card-page";
@@ -15,7 +15,7 @@ let board: string;
 let outside: string;
 
 beforeEach(() => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "card-page-")));
+  const root = realpathSync(tempDir("card-page-"));
   space = join(root, "space");
   outside = join(root, "outside");
   board = join(space, "boards", "options.board");
@@ -32,7 +32,6 @@ beforeEach(() => {
   symlinkSync(join(board, "assets", "hero.png"), join(board, "assets", "same.png"));
   symlinkSync(join(outside, "card.html"), join(board, "cards", "linked.html"));
 });
-afterEach(() => { rmSync(join(space, ".."), { recursive: true, force: true }); });
 
 const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64");
 const dataPng = `data:image/png;base64,${PNG.toString("base64")}`;

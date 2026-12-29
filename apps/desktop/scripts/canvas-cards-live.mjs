@@ -108,7 +108,7 @@ const rtc = async (win) => {
   await tryit("indexedDB", () => new Promise((res, rej) => { const r = indexedDB.open("x"); r.onsuccess = () => res("opened"); r.onerror = () => rej(r.error); }));
   await tryit("window-open", () => String(window.open(U("open"))));
   await tryit("form-submit", () => { const f = document.createElement("form"); f.action = U("form"); f.method = "GET"; document.body.append(f); f.submit(); return "submitted"; });
-  await tryit("origin", () => location.origin);
+  await tryit("origin", () => self.origin);
   P.done = true;
 })();
 window.__navigateTop = () => { try { top.location = U("top"); return "set"; } catch (e) { return "threw " + e.message; } };
@@ -217,9 +217,9 @@ try {
   const control = await fetch(`http://127.0.0.1:${H}/p/control`).then((r) => r.text()).catch((e) => String(e));
   const udp = dgram.createSocket("udp4");
   await new Promise((r) => udp.send(Buffer.from("x"), UDP, "127.0.0.1", r));
-  await until(() => hits.udp.length > 0, 3000, "udp control").catch(() => {});
+  await until(async () => hits.udp.length > 0 || null, 3000, "udp control").catch(() => {});
   udp.close();
-  row("the listeners are reachable, so silence means the card was stopped", control === "hit" && hits.http.includes("/p/control") && hits.udp.length > 0, { control, http: hits.http, udp: hits.udp.length });
+  row("the listeners are reachable, so silence means the card was stopped", control === "hit" && hits.http.includes("/p/control") && hits.udp.length > 0, { control, http: [...hits.http], udp: hits.udp.length });
   hits.http.length = 0; hits.udp.length = 0;
 
   at("boot");
