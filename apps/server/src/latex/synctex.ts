@@ -15,6 +15,8 @@ export const SYNCTEX_INFLATED_LIMIT = 128 * 1024 * 1024;
 const CACHE_SIZE = 4;
 /** Taller than any line of text, in points: a box this tall is a page or a float. */
 const TALL = 120;
+/** A gap down the page wider than this, in points, is not between two lines of one paragraph. */
+const GAP = 24;
 
 /** A box on a page, in PDF points from the page's top left corner, as TeX laid it out (before any
  *  /Rotate on the page). `page` counts from 0. */
@@ -64,7 +66,7 @@ export class SyncTex {
     }
     // A line that opened a page-sized box (\begin{document}, a float) would ring the whole page: its
     // first line is what the reader is sent to.
-    const lines = boxes.filter((b) => b.h <= TALL);
+    const lines = body(boxes.filter((b) => b.h <= TALL));
     const u = lines.length ? around(lines) : boxes[0] ? { ...boxes[0], h: Math.min(boxes[0].h, 12) } : null;
     return u ? { ...u, line: best } : null;
   }
@@ -129,6 +131,21 @@ export class SyncTex {
     if (!(hi > lo) || hi - lo < 12) return full;
     return { ...full, x: Math.max(full.x, lo), w: Math.min(full.x + full.w, hi) - Math.max(full.x, lo) };
   }
+}
+
+/** The run of boxes that is the line's own text. TeX credits a page's head and foot to the line it was
+ *  reading when the page broke, so a paragraph that runs over a page also has a box at the top and the
+ *  bottom of it: boxes are split where a gap down the page is wider than two lines, and the run with
+ *  the most boxes is kept. */
+function body(boxes: SyncBox[]): SyncBox[] {
+  const runs: SyncBox[][] = [];
+  let bottom = -Infinity;
+  for (const b of [...boxes].sort((p, q) => p.y - q.y)) {
+    if (b.y > bottom + GAP || runs.length === 0) runs.push([]);
+    runs[runs.length - 1]!.push(b);
+    bottom = Math.max(bottom, b.y + b.h);
+  }
+  return runs.reduce((best, run) => (run.length > best.length ? run : best), [] as SyncBox[]);
 }
 
 function around(boxes: SyncBox[]): SyncBox | null {

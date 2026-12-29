@@ -57,8 +57,8 @@ const GOOD = [
   "",
 ].join("\n");
 /** The lines checked: a paragraph near the top, one on the second page, and the section's line 3. */
-const NEAR = 12, FAR = 12 + 2 * 12, DATA_LINE = 3;
-const DATA = "\\section{Data}\nThe cup cooled from $90^\\circ$C over a quarter of an hour.\nWe read the thermometer every thirty seconds, and wrote each reading down with the time it was taken.\n";
+const NEAR = 12, FAR = 12 + 2 * 12, DATA_LINE = 4;
+const DATA = "\\section{Data}\nThe cup cooled from $90^\\circ$C over a quarter of an hour.\n\nWe read the thermometer every thirty seconds, and wrote each reading down with the time it was taken.\n";
 const portFree = (port) => new Promise((resolve) => {
   const s = connect({ port, host: "127.0.0.1" });
   s.once("connect", () => { s.destroy(); resolve(false); });
@@ -280,7 +280,7 @@ async function main() {
     addEventListener('dblclick', () => { window.__dbl = performance.now(); }, true);
     addEventListener('keydown', (e) => { if (e.metaKey && e.key === 'j') window.__cmdJ = performance.now(); }, true);
     new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes)
-      if (n instanceof Element && n.matches('.pdf-sync-ring') && window.__cmdJ) { window.__jumps.push(['ring', performance.now() - window.__cmdJ]); window.__cmdJ = 0; } })
+      if (n instanceof Element && (n.matches('.pdf-sync-ring') || n.querySelector('.pdf-sync-ring')) && window.__cmdJ) { window.__jumps.push(['ring', performance.now() - window.__cmdJ]); window.__cmdJ = 0; } })
       .observe(document.body, { childList: true, subtree: true });
     return true; })()`);
   /** Waits in the page for the caret to reach `line` in a file named `name`, and answers the time since the double-click. */
@@ -381,9 +381,11 @@ async function main() {
     await paneShot(c, "4b-realm-dark");
 
     // 3. After a jump, scroll away and type: the recompile leaves the PDF where the reader left it.
+    await sleep(2600);
     await focusAt(FAR);
     await cmdJ();
-    const far = await ringed("the far ring");
+    const far = await until(async () => { const s = await jumpState(c); return s.ring?.inView && s.ring.page === 1 ? s : null; }, 15000, "the far ring").catch(stalled);
+    await sleep(1000);
     await evalIn(c, `(() => { const v = document.querySelector('.latex-pdf-side .pdf-view'); v.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); v.scrollTop = 120; v.dispatchEvent(new Event('scroll')); return true; })()`);
     await sleep(3000);
     let since = api.events.length;

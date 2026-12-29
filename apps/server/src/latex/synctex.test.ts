@@ -69,6 +69,18 @@ describe("parseSynctex on Tectonic's output", () => {
     expect(() => garbled.toSource(0, 300, 400)).not.toThrow();
   });
 
+  it("rings a paragraph that runs onto the next page, not the head and foot TeX credits to its line", () => {
+    // Points to scaled points at Unit 1: TeX's points are 72.27 to the inch, the PDF's 72.
+    const sp = (pt: number) => Math.round(pt * 65536 * 72.27 / 72);
+    const hbox = (y: number) => `(1,9:${sp(72)},${sp(y)}:${sp(400)},${sp(8)},${sp(2)}\n)`;
+    const text = ["SyncTeX Version:1", "Input:1:/paper/main.tex", "Output:pdf", "Magnification:1000", "Unit:1", "X Offset:0", "Y Offset:0", "Content:",
+      "{1", `[1,9:0,0:${sp(612)},${sp(792)},0`, hbox(60), hbox(600), hbox(612), hbox(720), "]", "}1", ""].join("\n");
+    const at = parseSynctex(text, "/paper", same)!.toPdf("/paper/main.tex", 9)!;
+    expect(at.page).toBe(0);
+    expect(at.y).toBeCloseTo(592, 1);
+    expect(at.h).toBeCloseTo(22, 1);
+  });
+
   it("reads a relative input against the paper's folder", () => {
     const rel = FIXTURE.replace("Input:54:/paper/sections/model.tex", "Input:54:sections/model.tex");
     expect(parseSynctex(rel, "/paper", same)!.toPdf("/paper/sections/model.tex", 6)?.page).toBe(0);
