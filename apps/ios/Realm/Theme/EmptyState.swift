@@ -19,7 +19,7 @@ struct EmptyState<Actions: View>: View {
     var body: some View {
         VStack(spacing: 6) {
             Hugeicon(icon, .title)
-                .foregroundStyle(Theme.tertiary)
+                .foregroundStyle(Theme.secondary)
                 .padding(.bottom, 6)
                 .accessibilityHidden(true)
             Text(title)

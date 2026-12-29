@@ -35,13 +35,11 @@ struct PullRequestView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close", hugeicon: "close", action: close)
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
             if let url = lookup?.pr.flatMap({ URL(string: $0.url) }) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Link(destination: url) { Label("Open on GitHub", hugeicon: "browser") }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .task(id: model.channelGeneration) { await load() }

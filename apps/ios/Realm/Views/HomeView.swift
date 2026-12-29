@@ -32,6 +32,13 @@ struct HomeView: View {
     /// Between a section's last row and the next head: a little more than between its own rows.
     static let sectionSpacing: CGFloat = 12
 
+    /// Where the list opens: its top, but its foot for the demo's scrolled screenshots.
+    #if DEBUG
+    private static var openingAnchor: UnitPoint? { Demo.scrolled ? .bottom : nil }
+    #else
+    private static let openingAnchor: UnitPoint? = nil
+    #endif
+
 
     var body: some View {
         @Bindable var model = model
@@ -122,6 +129,7 @@ struct HomeView: View {
         .scrollContentBackground(.hidden)
         .background { HomeDither() }
         .scrollEdgeEffectStyle(.soft, for: .all)
+        .defaultScrollAnchor(Self.openingAnchor)
         .id(HomeListIdentity(choice: choice, work: model.workTabShown, space: space?.id, section: workSection, searching: searching))
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: Spacing.eight) {

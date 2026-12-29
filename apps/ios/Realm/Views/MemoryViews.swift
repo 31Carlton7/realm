@@ -295,7 +295,6 @@ struct MemoryView: View {
                     Button("New memory", hugeicon: "add") { writing = true }
                         .accessibilityIdentifier("memory-new")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .safeAreaBar(edge: .top, spacing: 0) {

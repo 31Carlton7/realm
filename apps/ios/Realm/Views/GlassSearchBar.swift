@@ -42,7 +42,9 @@ struct GlassSearchBar<Actions: View>: View {
                 }
                 .padding(.horizontal, Spacing.twelve)
                 .frame(minHeight: Spacing.fortyEight)
-                .glassEffect()
+                // As Mail's and Music's field: the system's glass and nothing under or over it, so the
+                // results bend through it as they scroll beneath, and it answers a touch.
+                .glassEffect(.regular.interactive(), in: .capsule)
                 actions
             }
         }

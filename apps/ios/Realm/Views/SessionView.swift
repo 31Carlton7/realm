@@ -209,7 +209,6 @@ struct SessionView: View {
             }
             if let row {
                 ToolbarItem(placement: .topBarTrailing) { SessionMenu(row: row) { find.open() } }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .sheet(isPresented: $showsInfo) {

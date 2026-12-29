@@ -657,7 +657,6 @@ private struct DecisionNoteSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
                         Task {
@@ -671,7 +670,6 @@ private struct DecisionNoteSheet: View {
                     .tint(note.decision == .reject ? DestructiveInk.color : nil)
                     .disabled(sending || !note.canSend(text))
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .presentationDetents([.medium, .large])

@@ -154,13 +154,14 @@ extension View {
 }
 
 extension View {
-    /// A bar over scrolling content, as Photos draws its own: what passes under it blurs softly and
-    /// fades into the ground toward the screen's edge, so the bar's words stay legible with no band of
-    /// glass or material behind them and no line where the content stops. Applied to the scroll view,
-    /// inside any `safeAreaBar`, so the fade covers the bars' whole height. An edge left out shows
-    /// neither: a foot whose bar is a card takes `softFoot` on the card instead. `floating` is how far a
-    /// button floating over the bottom bar stands above it: the foot's fade rises past that and softens,
-    /// so a row passing under the button fades too.
+    /// A bar over scrolling content: what passes under the top bar blurs softly in the system's own
+    /// scroll edge effect, with no ground or material painted behind the bar's glass (the owner, 12-29:
+    /// "the blur we were aiming for before", not a background round the bar). A bottom bar, and the
+    /// gap under a button floating over it, still fades into the ground toward the screen's edge.
+    /// Applied to the scroll view, inside any `safeAreaBar`, so the fade covers the bars' whole height.
+    /// An edge left out shows neither: a foot whose bar is a card takes `softFoot` on the card instead.
+    /// `floating` is how far a button floating over the bottom bar stands above it: the foot's fade
+    /// rises past that and softens, so a row passing under the button fades too.
     func softEdges(_ edges: Edge.Set = [.top, .bottom], ground: Color, floating: CGFloat = 0) -> some View {
         modifier(SoftEdges(edges: edges, ground: ground, floating: floating))
     }
@@ -184,36 +185,35 @@ extension View {
         background(Ground.transcript)
     }
 
-    /// The way back from a pushed screen: the chevron on the bar's own ground, where iOS would draw it
-    /// in a circle of glass, and the edge swipe as before.
-    func backOnGround() -> some View {
-        modifier(BackOnGround())
+    /// The way back from a pushed screen: the system's back button, a chevron in Liquid Glass with no
+    /// parent's name beside it (the owner, 12-29), and with it the edge swipe and the long press that
+    /// lists the screens under this one.
+    func glassBack() -> some View {
+        toolbarRole(.editor)
     }
 }
 
-/// The scroll edge's blur, and over it the ground deepening toward the screen's edge, as tall as the
-/// bars the content scrolls under — the safe area there — and nothing where there is none. Not the
-/// scroll view's content insets: a short transcript anchored to its foot pads those to the top.
+/// The scroll edge's blur on the edges asked for, and at the foot the ground deepening toward the
+/// screen's edge, as tall as the bar the content scrolls under — the safe area there — and nothing where
+/// there is none. Not the scroll view's content insets: a short transcript anchored to its foot pads
+/// those to the top.
 private struct SoftEdges: ViewModifier {
     let edges: Edge.Set
     let ground: Color
     let floating: CGFloat
-    @State private var bars = EdgeInsets()
+    @State private var bottomBar: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .scrollEdgeEffectStyle(.soft, for: edges)
             .scrollEdgeEffectHidden(true, for: Edge.Set([.top, .bottom]).subtracting(edges))
-            .onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { bars = $0 }
+            .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomBar = $0 }
             .overlay {
                 VStack(spacing: 0) {
-                    if edges.contains(.top) {
-                        EdgeFade(edge: .top, ground: ground).frame(height: EdgeFade.depth(bar: bars.top))
-                    }
                     Spacer(minLength: 0)
                     if edges.contains(.bottom) {
                         EdgeFade(edge: .bottom, ground: ground, floating: floating > 0)
-                            .frame(height: floating > 0 ? EdgeFade.depth(bar: bars.bottom, floating: floating) : EdgeFade.depth(bar: bars.bottom))
+                            .frame(height: floating > 0 ? EdgeFade.depth(bar: bottomBar, floating: floating) : EdgeFade.depth(bar: bottomBar))
                     }
                 }
                 .ignoresSafeArea()
@@ -265,48 +265,6 @@ struct EdgeFade: View {
             LinearGradient(stops: (floating ? Self.floatingStops : Self.stops(height: proxy.size.height)).map {
                 .init(color: ground.opacity($0.opacity), location: $0.location)
             }, startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
-        }
-    }
-}
-
-private struct BackOnGround: ViewModifier {
-    @Environment(\.dismiss) private var dismiss
-
-    func body(content: Content) -> some View {
-        content
-            .navigationBarBackButtonHidden()
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Back", hugeicon: "chevronLeft") { dismiss() }
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-            .background(SwipeBack().frame(width: 0, height: 0))
-    }
-}
-
-/// A hidden back button takes the edge swipe with it. This hands the swipe back to the navigation
-/// controller, for as long as there is a screen under the top one to go back to.
-private struct SwipeBack: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Probe { Probe() }
-    func updateUIViewController(_ probe: Probe, context: Context) {}
-
-    final class Probe: UIViewController {
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            // The edge's swipe and, since iOS 26, the one from anywhere in the content.
-            for gesture in [navigationController?.interactivePopGestureRecognizer,
-                            navigationController?.interactiveContentPopGestureRecognizer] {
-                gesture?.delegate = Pops.shared
-            }
-        }
-    }
-
-    final class Pops: NSObject, UIGestureRecognizerDelegate {
-        static let shared = Pops()
-
-        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            ((gesture.view?.next as? UINavigationController)?.viewControllers.count ?? 0) > 1
         }
     }
 }

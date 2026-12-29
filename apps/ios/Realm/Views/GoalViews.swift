@@ -66,7 +66,6 @@ struct GoalSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .presentationDetents([.medium, .large])

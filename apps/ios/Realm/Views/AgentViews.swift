@@ -188,7 +188,6 @@ private struct AgentViewFullScreen: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .task(id: attempt) {
@@ -213,7 +212,8 @@ private struct AgentViewHead: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Spacing.eight) {
-            Hugeicon("browser", .footnote)
+            // At the height of the head's two lines, as a row's mark stands beside its title and subtitle.
+            Hugeicon("browser", .body)
                 .foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(view.title)
@@ -222,7 +222,7 @@ private struct AgentViewHead: View {
                     .lineLimit(2)
                 HStack(spacing: 6) {
                     Text("Made by the agent")
-                        .foregroundStyle(Theme.tertiary)
+                        .foregroundStyle(Theme.secondary)
                     if kept {
                         Button("Start over", action: onStartOver)
                             .foregroundStyle(Theme.accentText)
@@ -234,8 +234,8 @@ private struct AgentViewHead: View {
             Spacer(minLength: 0)
             if opens {
                 Button(action: onFullScreen) {
-                    Hugeicon("layout", .footnote)
-                        .foregroundStyle(Theme.secondary)
+                    Hugeicon("layout", .body)
+                        .foregroundStyle(Theme.label)
                         .touchTarget()
                 }
                 .buttonStyle(.plain)
@@ -245,8 +245,8 @@ private struct AgentViewHead: View {
                 UIPasteboard.general.string = view.source
                 copied = true
             } label: {
-                Hugeicon(copied ? "check" : "copy", .footnote)
-                    .foregroundStyle(Theme.secondary)
+                Hugeicon(copied ? "check" : "copy", .body)
+                    .foregroundStyle(Theme.label)
                     .touchTarget()
             }
             .buttonStyle(.plain)

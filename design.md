@@ -1997,11 +1997,15 @@ state change.
 - For you gives needs-you work, unread results and active work two rows each. Work holds the full
   list across the selected profile and can narrow to one space. A row leads with its title. The
   subtitle names the owning space with its mark, and the teammate avatar carries that same mark.
-- On the phone, Home navigation, New session, and search controls take the system's Liquid Glass.
-  Search results begin beneath the field. Filter and Sort are separate actions. Filter stays open
+- On the phone, Home navigation, New session, search controls and the bar's buttons, the back button
+  first, take the system's Liquid Glass, at the owner's request (12-29: "i'd opt to use a liquid glass
+  back button for the top nav too"); the desktop's no-glass rule for controls stands. The search field
+  is the system's interactive glass with nothing painted under or over it, and its results begin
+  beneath the field and scroll under it. Filter and Sort are separate actions. Filter stays open
   across changes, and Sort closes after a selection. The field and actions share a glass container.
   Dither and wallpaper belong on their own layer under the content. Reading surfaces keep their own
-  ground, and the Photos edge softens what scrolls under other bars.
+  ground, and what scrolls under a top bar softens in the system's scroll edge blur, with no ground
+  painted round the bar.
 - On the phone a menu is Realm's (the audit's first question, decided 11-12). iOS 26 draws every system
   menu as glass with the screen read through it — a chart's bars through Mode, the list through the
   profile switcher — so a tap that opens a menu opens `RealmMenu`: the card's solid surface with a

@@ -24,12 +24,12 @@ struct SettingsSheet: View {
                     switch route {
                     case .pairedMac:
                         if let mac = model.store.pairedMac {
-                            PairedMacPage(mac: mac)
+                            PairedMacPage(mac: mac).glassBack()
                         }
                     case .diagnostics:
-                        DiagnosticsView().backOnGround()
+                        DiagnosticsView().glassBack()
                     case .licences:
-                        LicencesView().backOnGround()
+                        LicencesView().glassBack()
                     }
                 }
                 // The Mac's pages open in the sheet, as Fonts and Diagnostics do; a session Usage
@@ -48,7 +48,7 @@ struct SettingsSheet: View {
                             }
                         }
                     }
-                    .backOnGround()
+                    .glassBack()
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {

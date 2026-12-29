@@ -55,17 +55,16 @@ struct ChangesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: ChangedFile.self) { file in
                 DiffView(file: file, checkpointId: checkpointId, sessionId: sessionId)
-                    .backOnGround()
+                    .glassBack()
             }
             .navigationDestination(for: CheckoutRoute.self) { route in
                 WorkingChangesView(sessionId: route.sessionId)
-                    .backOnGround()
+                    .glassBack()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
     }
@@ -479,7 +478,6 @@ struct InlineDiff: View {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("Close", hugeicon: "close") { opening = false }
                             }
-                            .sharedBackgroundVisibility(.hidden)
                         }
                 }
             }

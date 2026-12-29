@@ -323,7 +323,6 @@ struct ScheduledView: View {
                     Button("New task", hugeicon: "add") { sheet = .new(TaskDraft.blank(in: spaces, agents: model.agentList)) }
                         .accessibilityIdentifier("task-new")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .safeAreaBar(edge: .top, spacing: 0) {
@@ -639,7 +638,6 @@ struct ScheduledTaskView: View {
                     Button("Edit", hugeicon: "edit") { editing = .edit(task) }
                         .accessibilityIdentifier("task-edit")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
             if let task {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -651,7 +649,6 @@ struct ScheduledTaskView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("task-more")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .sheet(item: $editing) { start in
