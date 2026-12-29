@@ -59,7 +59,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   const file = `${project}/${main}`;
   const [paper, setPaper] = useState<{ asked: string; project: string; main: string; files: string[] } | null>(null);
   const asked = JSON.stringify([spaceId, file, version]);
-  const answered = paper?.asked === asked;
+  const paperKnown = paper?.asked === asked;
   const paperProject = paper?.project ?? project;
   const paperMain = paper?.main ?? main;
   const [touched, setTouched] = useState(0);
@@ -87,13 +87,13 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   const unmadeRef = useRef(unmade);
   unmadeRef.current = unmade;
   useEffect(() => {
-    if (!ready || !pdfWanted || answered) return;
+    if (!ready || !pdfWanted || paperKnown) return;
     let live = true;
     void findLatexMain({ spaceId, path: file }).then((found) => {
       if (live) setPaper({ asked, ...(found ?? { project, main, files: [] }) });
     });
     return () => { live = false; };
-  }, [ready, pdfWanted, answered, asked, spaceId, file, project, main]);
+  }, [ready, pdfWanted, paperKnown, asked, spaceId, file, project, main]);
 
   const files = paper?.files;
   useEffect(() => {
@@ -107,7 +107,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
 
   const compileKey = JSON.stringify([spaceId, paperProject, paperMain, file, version, attempt, touched]);
   useEffect(() => {
-    if (!ready || !pdfWanted || !answered) return;
+    if (!ready || !pdfWanted || !paperKnown) return;
     const key = compileKey;
     // Already made from this file on disk: only what was typed since needs writing, and that write
     // brings a new version, which comes back here as a new compile.
@@ -136,7 +136,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
       setShown(next);
     })();
     return () => { live = false; };
-  }, [ready, pdfWanted, answered, compileKey, spaceId, paperProject, paperMain, version]);
+  }, [ready, pdfWanted, paperKnown, compileKey, spaceId, paperProject, paperMain, version]);
 
   /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
      a wider pane or the switch in another pane shows the source too, and the person may be typing
