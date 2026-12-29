@@ -103,9 +103,9 @@ export function firstMessage(result: LatexCompileResult): string {
   return `${where}${error.plainMessage}`;
 }
 
-/** 21,704,674 bytes as "21.7"; a total as the whole number the offer quoted. */
+/** 21,704,674 bytes as "21.7" so far, or as the "22" the offer quoted for the whole. */
 const mb = (bytes: number) => (bytes / 1_000_000).toFixed(1);
-const aboutMb = (bytes: number | null) => (bytes ? `about ${Math.round(bytes / 1_000_000)} MB` : "a small download");
+const wholeMb = (bytes: number | null) => Math.round((bytes ?? 0) / 1_000_000);
 
 function FirstUse({ status, onPlainText }: { status: LatexEngineStatus; onPlainText: () => void }) {
   const [asked, setAsked] = useState(false);
@@ -118,16 +118,16 @@ function FirstUse({ status, onPlainText }: { status: LatexEngineStatus; onPlainT
         <div className="latex-track" role="progressbar" aria-label="Downloaded" aria-valuemin={0} aria-valuemax={total} aria-valuenow={status.receivedBytes}>
           <i style={{ width: `${percent}%` }} />
         </div>
-        <p className="latex-first-use-cap latex-bytes">{mb(status.receivedBytes)} of {Math.round(total / 1_000_000)} MB. Packages come next.</p>
+        <p className="latex-first-use-cap latex-bytes">{mb(status.receivedBytes)} of {wholeMb(total)} MB. Packages come next.</p>
         <div className="latex-first-use-acts">
-          <button type="button" className="btn ghost sm" onClick={() => { void cancelLatexInstall(); }}>Cancel</button>
+          <button type="button" className="btn ghost sm" onClick={() => { void cancelLatexInstall().catch(() => {}); }}>Cancel</button>
         </div>
       </Offer>
     );
   }
   const download = (label: string) => (
     <button type="button" className="btn primary" disabled={asked} aria-busy={asked || undefined}
-      onClick={() => { setAsked(true); void installLatex().finally(() => setAsked(false)); }}>{label}</button>
+      onClick={() => { setAsked(true); void installLatex().catch(() => {}).finally(() => setAsked(false)); }}>{label}</button>
   );
   if (status.state === "failed") {
     return (
@@ -139,7 +139,7 @@ function FirstUse({ status, onPlainText }: { status: LatexEngineStatus; onPlainT
   }
   return (
     <Offer title="Get the LaTeX engine">
-      <p className="latex-first-use-cap">Realm downloads Tectonic, {aboutMb(status.totalBytes)}, then the packages this paper needs. After that it works offline.</p>
+      <p className="latex-first-use-cap">Realm downloads Tectonic, about {wholeMb(status.totalBytes)} MB, then the packages this paper needs. After that it works offline.</p>
       <div className="latex-first-use-acts">{download("Download and make the PDF")}{plain}</div>
     </Offer>
   );
