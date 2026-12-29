@@ -47,6 +47,13 @@ describe("the iPhone's chrome", () => {
       .map(({ path }) => path)).toEqual([]);
   });
 
+  it("leads a pushed screen with its back chevron alone, never a breadcrumb beside it", () => {
+    const root = sources.find(({ path }) => path === "Views/RootView.swift")!.text;
+    const routes = root.slice(root.indexOf(".navigationDestination(for: Route.self)"));
+    expect(routes).toContain(".backOnGround()");
+    expect(routes).not.toMatch(/placement: \.(topBarLeading|navigation)\b/);
+  });
+
   it("fades a session's foot from its card, not from over the chips", () => {
     // The foot's bar holds the chips and the dock over the composer; an edge taken from the bar's whole
     // height dimmed and blurred the transcript above them, and with the keyboard up all of it.
