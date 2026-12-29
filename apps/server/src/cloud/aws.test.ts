@@ -3,8 +3,14 @@ import { join } from "node:path";
 import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it } from "vitest";
+import { providerVerdict } from "../computers/host-key";
+import { cloudDrivers } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
+import { openDatabase } from "../db/database";
+import { CloudHostsStore } from "../store/cloud-hosts";
 import { aws, awsAccount, AwsProvider, type Aws } from "./aws";
+import { CloudHostService } from "./hosts";
+import { CloudProviders } from "./provider";
 
 /** An aws CLI that answers from a table keyed by its first words, and keeps every call it was asked.
  *  Nothing here reaches AWS. */
@@ -25,9 +31,46 @@ const REF = "us-east-1/i-00000000000000001";
 const signedIn = { "sts get-caller-identity": { Account: "000000000000", Arn: "arn:aws:iam::000000000000:user/someone", UserId: "AIDAFAKE" } };
 const signedOut = new CtlError("CLOUD_SIGNED_OUT", "Not signed in to AWS. Run aws configure or aws sso login. (Unable to locate credentials)");
 const groupMissing = new CtlError("CLOUD_PROVIDER_FAILED", "An error occurred (InvalidGroup.NotFound) when calling the DescribeSecurityGroups operation: The security group 'realm-hosts' does not exist in default VPC");
-const groupThere = { "ec2 describe-security-groups": { SecurityGroups: [{ GroupId: "sg-0fake0000000000002" }] } };
 const ruleThere = new CtlError("CLOUD_PROVIDER_FAILED", "An error occurred (InvalidPermission.Duplicate) when calling the AuthorizeSecurityGroupIngress operation: the specified rule already exists");
 const launched = { "ec2 run-instances": { Instances: [{ InstanceId: "i-00000000000000001", State: { Name: "pending" } }] } };
+const KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIREALMKEY realm-h1";
+
+const madeByRealm = [{ Key: "made-by", Value: "realm" }];
+const anywhere = (protocol: string, port: number) => ({ IpProtocol: protocol, FromPort: port, ToPort: port, IpRanges: [{ CidrIp: "0.0.0.0/0" }] });
+const sshRule = anywhere("tcp", 22);
+const tailscaleRule = anywhere("udp", 41641);
+/** `describe-security-groups` answering one realm-hosts group. */
+const group = (GroupId: string, IpPermissions: unknown[], Tags: unknown[] = madeByRealm) =>
+  ({ "ec2 describe-security-groups": { SecurityGroups: [{ GroupId, GroupName: "realm-hosts", Tags, IpPermissions }] } });
+const groupThere = group("sg-0fake0000000000002", [sshRule]);
+
+/** The flag's value in a recorded argv. */
+const flag = (argv: string[], name: string) => argv[argv.indexOf(name) + 1];
+/** Every security group a rule call named. */
+const ruleGroups = (calls: string[][]) => calls.filter((c) => /security-group-(ingress|egress)/.test(c[1]!)).map((c) => flag(c, "--group-id"));
+
+/**
+ * A console as cloud-init's keys_to_console writes it on first boot (cloud-init's
+ * tools/write-ssh-key-fingerprints: fingerprints through logger, then the key files between markers),
+ * over a serial console's CRLF, with a kernel line printed into the block. Built from that documented
+ * format: no recorded EC2 console output was available.
+ */
+const CONSOLE = [
+  "[    9.104512] cloud-init[512]: Cloud-init v. 22.4.2 running 'modules:final' at Tue, 29 Dec 2026 12:00:00 +0000.",
+  "<14>Dec 29 12:00:01 cloud-init: #############################################################",
+  "<14>Dec 29 12:00:01 cloud-init: -----BEGIN SSH HOST KEY FINGERPRINTS-----",
+  "<14>Dec 29 12:00:01 cloud-init: 256 SHA256:AAAAFINGERPRINTECDSA root@ip-192-0-2-10 (ECDSA)",
+  "<14>Dec 29 12:00:01 cloud-init: 256 SHA256:AAAAFINGERPRINTED25519 root@ip-192-0-2-10 (ED25519)",
+  "<14>Dec 29 12:00:01 cloud-init: -----END SSH HOST KEY FINGERPRINTS-----",
+  "<14>Dec 29 12:00:01 cloud-init: #############################################################",
+  "-----BEGIN SSH HOST KEY KEYS-----",
+  "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYHOSTECDSA= root@ip-192-0-2-10",
+  "[    9.201733] random: crng init done",
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5HOSTED25519 root@ip-192-0-2-10",
+  "-----END SSH HOST KEY KEYS-----",
+  "Cloud-init v. 22.4.2 finished at Tue, 29 Dec 2026 12:00:01 +0000. Up 9.30 seconds",
+].join("\r\n");
+const HOST_KEYS = ["ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYHOSTECDSA=", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5HOSTED25519"];
 
 describe("reading the aws sign-in", () => {
   it("names the account the CLI reaches, or none when it has no credentials", async () => {
@@ -43,61 +86,125 @@ describe("AwsProvider", () => {
     await expect(new AwsProvider(fakeAws({ "sts get-caller-identity": signedOut }).run).connect()).rejects.toThrow(/aws configure or aws sso login/);
   });
 
-  it("makes the realm-hosts group the first time, open only to Tailscale, then launches the default instance in it", async () => {
+  it("makes the realm-hosts group the first time, open only to SSH, then launches with the computer's key in user data", async () => {
     const a = fakeAws({
       "ec2 describe-security-groups": groupMissing,
       "ec2 create-security-group": { GroupId: "sg-0fake0000000000001" },
       "ec2 authorize-security-group-ingress": { Return: true },
       ...launched,
     });
-    expect(await new AwsProvider(a.run).create("realm-h1", DEFAULT_CLOUD_HOST_SPECS.aws)).toEqual({ providerRef: REF, endpoint: null });
+    expect(await new AwsProvider(a.run).create("realm-h1", DEFAULT_CLOUD_HOST_SPECS.aws, { sshPublicKey: `${KEY}\n` })).toEqual({ providerRef: REF, endpoint: null });
     expect(a.calls.map((c) => c.slice(0, 2).join(" "))).toEqual([
       "ec2 describe-security-groups", "ec2 create-security-group", "ec2 authorize-security-group-ingress", "ec2 run-instances",
     ]);
-    expect(a.calls[2]).toEqual(["ec2", "authorize-security-group-ingress", "--group-id", "sg-0fake0000000000001", "--region", "us-east-1", "--protocol", "udp", "--port", "41641", "--cidr", "0.0.0.0/0"]);
+    expect(JSON.parse(flag(a.calls[1]!, "--tag-specifications")!)).toEqual([{ ResourceType: "security-group", Tags: madeByRealm }]);
+    expect(a.calls[2]).toEqual(["ec2", "authorize-security-group-ingress", "--group-id", "sg-0fake0000000000001", "--region", "us-east-1", "--protocol", "tcp", "--port", "22", "--cidr", "0.0.0.0/0"]);
     const launch = a.calls[3]!;
-    const flag = (name: string) => launch[launch.indexOf(name) + 1];
-    expect(flag("--region")).toBe("us-east-1");
-    expect(flag("--instance-type")).toBe("m7g.xlarge");
-    expect(flag("--image-id")).toBe("resolve:ssm:/aws/service/debian/release/bookworm/latest/arm64");
-    expect(flag("--security-group-ids")).toBe("sg-0fake0000000000001");
-    expect(flag("--instance-initiated-shutdown-behavior")).toBe("stop");
-    expect(flag("--metadata-options")).toBe("HttpTokens=required,InstanceMetadataTags=enabled");
-    expect(JSON.parse(flag("--block-device-mappings")!)).toEqual([{ DeviceName: "/dev/xvda", Ebs: { VolumeSize: 100, VolumeType: "gp3", DeleteOnTermination: true } }]);
-    expect(JSON.parse(flag("--tag-specifications")!)[0]).toEqual({ ResourceType: "instance", Tags: [
+    expect(flag(launch, "--region")).toBe("us-east-1");
+    expect(flag(launch, "--instance-type")).toBe("m7g.xlarge");
+    expect(flag(launch, "--image-id")).toBe("resolve:ssm:/aws/service/debian/release/bookworm/latest/arm64");
+    expect(flag(launch, "--security-group-ids")).toBe("sg-0fake0000000000001");
+    expect(flag(launch, "--instance-initiated-shutdown-behavior")).toBe("stop");
+    expect(flag(launch, "--metadata-options")).toBe("HttpTokens=required,InstanceMetadataTags=enabled");
+    expect(JSON.parse(flag(launch, "--block-device-mappings")!)).toEqual([{ DeviceName: "/dev/xvda", Ebs: { VolumeSize: 100, VolumeType: "gp3", DeleteOnTermination: true } }]);
+    expect(JSON.parse(flag(launch, "--tag-specifications")!)[0]).toEqual({ ResourceType: "instance", Tags: [
       { Key: "Name", Value: "realm-h1" }, { Key: "made-by", Value: "realm" }, { Key: "realm-idle-stop-minutes", Value: "30" },
     ] });
+    expect(flag(launch, "--user-data")).toBe([
+      "#cloud-config",
+      `ssh_authorized_keys: ["${KEY}"]`,
+      'runcmd: [["loginctl","enable-linger","admin"]]',
+      "",
+    ].join("\n"));
     expect(launch).not.toContain("--instance-market-options");
     expect(launch).not.toContain("--key-name");
   });
 
-  it("reuses the group once it is there, and asks for spot only when the spec does, stopping on a reclaim", async () => {
-    const a = fakeAws({ ...groupThere, "ec2 authorize-security-group-ingress": ruleThere, ...launched });
+  it("refuses a key that is not one line, before anything is made", async () => {
+    const a = fakeAws({});
+    await expect(new AwsProvider(a.run).create("realm-h6", DEFAULT_CLOUD_HOST_SPECS.aws, { sshPublicKey: `${KEY}\nruncmd: [reboot]` })).rejects.toThrow(/not one line/);
+    expect(a.calls).toEqual([]);
+  });
+
+  it("reuses the group once it is open to SSH, and asks for spot only when the spec does, stopping on a reclaim", async () => {
+    const a = fakeAws({ ...groupThere, ...launched });
     await new AwsProvider(a.run).create("realm-h2", { ...DEFAULT_CLOUD_HOST_SPECS.aws, spot: true, idleStopMinutes: null });
-    expect(a.calls.map((c) => c[1])).toEqual(["describe-security-groups", "authorize-security-group-ingress", "run-instances"]);
-    const launch = a.calls[2]!;
-    expect(JSON.parse(launch[launch.indexOf("--instance-market-options") + 1]!)).toEqual({
+    expect(a.calls.map((c) => c[1])).toEqual(["describe-security-groups", "run-instances"]);
+    const launch = a.calls[1]!;
+    expect(JSON.parse(flag(launch, "--instance-market-options")!)).toEqual({
       MarketType: "spot", SpotOptions: { SpotInstanceType: "persistent", InstanceInterruptionBehavior: "stop" },
     });
     expect(launch.join(" ")).not.toContain("realm-idle-stop-minutes");
   });
 
-  it("adds the Tailscale rule to a group that is there without it", async () => {
-    const a = fakeAws({ ...groupThere, "ec2 authorize-security-group-ingress": { Return: true }, ...launched });
-    await new AwsProvider(a.run).create("realm-h4", DEFAULT_CLOUD_HOST_SPECS.aws);
-    expect(a.calls[1]).toEqual(["ec2", "authorize-security-group-ingress", "--group-id", "sg-0fake0000000000002", "--region", "us-east-1", "--protocol", "udp", "--port", "41641", "--cidr", "0.0.0.0/0"]);
+  it("opens SSH on a group Realm made for Tailscale, and takes the Tailscale rule off it", async () => {
+    const a = fakeAws({
+      ...group("sg-0fake0000000000003", [tailscaleRule]),
+      "ec2 authorize-security-group-ingress": { Return: true }, "ec2 revoke-security-group-ingress": { Return: true }, ...launched,
+    });
+    await new AwsProvider(a.run).create("realm-h4", DEFAULT_CLOUD_HOST_SPECS.aws, { sshPublicKey: KEY });
+    const where = ["--group-id", "sg-0fake0000000000003", "--region", "us-east-1"];
+    expect(a.calls.slice(1, 3)).toEqual([
+      ["ec2", "authorize-security-group-ingress", ...where, "--protocol", "tcp", "--port", "22", "--cidr", "0.0.0.0/0"],
+      ["ec2", "revoke-security-group-ingress", ...where, "--protocol", "udp", "--port", "41641", "--cidr", "0.0.0.0/0"],
+    ]);
+    expect(a.calls.map((c) => c[1])).not.toContain("create-security-group");
   });
 
-  it("launches nothing when the rule is refused", async () => {
-    const a = fakeAws({ ...groupThere, "ec2 authorize-security-group-ingress": new CtlError("CLOUD_PROVIDER_FAILED", "UnauthorizedOperation") });
+  it("takes a rule that is already there, or a Tailscale rule already gone, as done", async () => {
+    const a = fakeAws({
+      ...group("sg-0fake0000000000004", [tailscaleRule]), "ec2 authorize-security-group-ingress": ruleThere,
+      "ec2 revoke-security-group-ingress": new CtlError("CLOUD_PROVIDER_FAILED", "An error occurred (InvalidPermission.NotFound) when calling the RevokeSecurityGroupIngress operation"),
+      ...launched,
+    });
+    expect(await new AwsProvider(a.run).create("realm-h7", DEFAULT_CLOUD_HOST_SPECS.aws)).toEqual({ providerRef: REF, endpoint: null });
+    expect(a.calls.map((c) => c[1])).toEqual(["describe-security-groups", "authorize-security-group-ingress", "revoke-security-group-ingress", "run-instances"]);
+  });
+
+  it("leaves a realm-hosts group Realm did not make as it is, and launches nothing", async () => {
+    const a = fakeAws({ ...group("sg-0fake0000000000005", [tailscaleRule], [{ Key: "team", Value: "web" }]), ...launched });
+    await expect(new AwsProvider(a.run).create("realm-h8", DEFAULT_CLOUD_HOST_SPECS.aws)).rejects.toThrow(/Realm did not make \(sg-0fake0000000000005\)/);
+    expect(a.calls.map((c) => c[1])).toEqual(["describe-security-groups"]);
+  });
+
+  it("changes rules only on its own group, never another the instance or account has", async () => {
+    const a = fakeAws({
+      ...group("sg-0fake0000000000003", [tailscaleRule]),
+      "ec2 authorize-security-group-ingress": { Return: true }, "ec2 revoke-security-group-ingress": { Return: true }, ...launched,
+    });
+    await new AwsProvider(a.run).create("realm-h9", DEFAULT_CLOUD_HOST_SPECS.aws, { sshPublicKey: KEY });
+    expect(ruleGroups(a.calls)).toEqual(["sg-0fake0000000000003", "sg-0fake0000000000003"]);
+    expect(flag(a.calls[a.calls.length - 1]!, "--security-group-ids")).toBe("sg-0fake0000000000003");
+  });
+
+  it("launches nothing when a rule change is refused", async () => {
+    const denied = new CtlError("CLOUD_PROVIDER_FAILED", "UnauthorizedOperation");
+    const a = fakeAws({ ...group("sg-0fake0000000000002", []), "ec2 authorize-security-group-ingress": denied });
     await expect(new AwsProvider(a.run).create("realm-h5", DEFAULT_CLOUD_HOST_SPECS.aws)).rejects.toThrow(/UnauthorizedOperation/);
     expect(a.calls.map((c) => c[1])).toEqual(["describe-security-groups", "authorize-security-group-ingress"]);
+    const b = fakeAws({ ...group("sg-0fake0000000000002", [sshRule, tailscaleRule]), "ec2 revoke-security-group-ingress": denied });
+    await expect(new AwsProvider(b.run).create("realm-h5", DEFAULT_CLOUD_HOST_SPECS.aws)).rejects.toThrow(/UnauthorizedOperation/);
+    expect(b.calls.map((c) => c[1])).toEqual(["describe-security-groups", "revoke-security-group-ingress"]);
   });
 
   it("launches nothing when the group lookup fails for any reason but a missing group", async () => {
     const a = fakeAws({ "ec2 describe-security-groups": new CtlError("CLOUD_PROVIDER_FAILED", "UnauthorizedOperation") });
     await expect(new AwsProvider(a.run).create("realm-h3", DEFAULT_CLOUD_HOST_SPECS.aws)).rejects.toThrow(/UnauthorizedOperation/);
     expect(a.calls).toHaveLength(1);
+  });
+
+  it("puts the computer's public key, and nothing secret, in every call an add makes", async () => {
+    const a = fakeAws({ ...signedIn, ...groupThere, ...launched });
+    const store = new CloudHostsStore(openDatabase(join(tempDir("realm-aws-add-"), "realm.db")));
+    const made: string[] = [];
+    const hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({ aws: new AwsProvider(a.run) })), () => 7, undefined,
+      { key: async (hostId) => `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIREALMKEY realm-${hostId}`, made: (hostId) => made.push(hostId) });
+    const host = await hosts.add("aws", null);
+    expect(made).toEqual([host.id]);
+    const launch = a.calls.find((c) => c[1] === "run-instances")!;
+    expect(flag(launch, "--user-data")).toContain(`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIREALMKEY realm-${host.id}`);
+    expect(launch).not.toContain("--key-name");
+    for (const argv of a.calls) expect(argv.join(" ")).not.toMatch(/PRIVATE KEY|(?<!Http)token|secret|password/i);
   });
 
   it("starts, stops and terminates by the instance's own region, waiting until it is gone", async () => {
@@ -131,8 +238,42 @@ describe("AwsProvider", () => {
     await expect(new AwsProvider(denied.run).state(REF)).rejects.toThrow(/UnauthorizedOperation/);
   });
 
-  it("has no endpoint until the host joins the tailnet", async () => {
+  it("has no endpoint of its own, since it is reached through an SSH tunnel", async () => {
     expect(await new AwsProvider(fakeAws({}).run).endpoint(REF)).toBeNull();
+  });
+
+  it("logs in as admin at the public address EC2 has for it now, none while it has none", async () => {
+    const at = (ip?: string) => new AwsProvider(fakeAws({ "ec2 describe-instances": { Reservations: [{ Instances: [{ State: { Name: "running" }, ...(ip ? { PublicIpAddress: ip } : {}) }] }] } }).run).target(REF);
+    expect(await at("203.0.113.7")).toEqual({ host: "203.0.113.7", port: 22, user: "admin" });
+    expect(await at("198.51.100.9")).toEqual({ host: "198.51.100.9", port: 22, user: "admin" });
+    expect(await at()).toBeNull();
+  });
+
+  it("reads the host keys cloud-init wrote to the console, by the instance's own region", async () => {
+    const a = fakeAws({ "ec2 get-console-output": { InstanceId: "i-00000000000000001", Output: CONSOLE } });
+    expect(await new AwsProvider(a.run).hostKeys(REF)).toEqual(HOST_KEYS);
+    expect(a.calls).toEqual([["ec2", "get-console-output", "--instance-id", "i-00000000000000001", "--region", "us-east-1", "--latest"]]);
+  });
+
+  it("shows no host keys while the console has none, or the block is not finished, or the instance is gone", async () => {
+    const keysFrom = (answer: unknown) => new AwsProvider(fakeAws({ "ec2 get-console-output": answer }).run).hostKeys(REF);
+    expect(await keysFrom({ InstanceId: "i-00000000000000001" })).toEqual([]);
+    expect(await keysFrom(null)).toEqual([]);
+    expect(await keysFrom({ Output: CONSOLE.slice(0, CONSOLE.indexOf("-----END SSH HOST KEY KEYS-----")) })).toEqual([]);
+    expect(await keysFrom({ Output: CONSOLE.replace(/-----BEGIN SSH HOST KEY KEYS-----[^]*$/, "") })).toEqual([]);
+    expect(await keysFrom(new CtlError("CLOUD_PROVIDER_FAILED", "An error occurred (InvalidInstanceID.NotFound) when calling the GetConsoleOutput operation"))).toEqual([]);
+    await expect(keysFrom(new CtlError("CLOUD_PROVIDER_FAILED", "UnauthorizedOperation"))).rejects.toThrow(/UnauthorizedOperation/);
+  });
+
+  it("takes only the first block, so a later one printed to the console replaces nothing", async () => {
+    const later = "\r\n-----BEGIN SSH HOST KEY KEYS-----\r\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5LATERKEY\r\n-----END SSH HOST KEY KEYS-----";
+    expect(await new AwsProvider(fakeAws({ "ec2 get-console-output": { Output: CONSOLE + later } }).run).hostKeys(REF)).toEqual(HOST_KEYS);
+  });
+
+  it("says a key SSH offers that is not the console's does not match", async () => {
+    const shown = await new AwsProvider(fakeAws({ "ec2 get-console-output": { Output: CONSOLE } }).run).hostKeys(REF);
+    expect(providerVerdict(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5HOSTED25519"], shown)).toBe("match");
+    expect(providerVerdict(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5SOMEONEELSE"], shown)).toBe("mismatch");
   });
 
   it("prices the default shape at on-demand list price plus its IPv4 address, a stopped one by its gp3 volume", () => {
