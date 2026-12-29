@@ -1,96 +1,51 @@
 /**
- * Live check: a Markdown file OUTSIDE the space draws its relative pictures, and only those (#1621;
- * run with: node apps/desktop/scripts/docs-outside-images-live.mjs, after `pnpm build`)
+ * Live check: a Markdown file OUTSIDE the space draws its relative pictures, and only those (#1621).
  *
- * Opens `notes/note.md` from a folder beside the scratch home, not in any space, with a picture beside
- * it, one in a folder under it, one it climbs out of its folder to, and a link in its folder that
- * points at a picture elsewhere. The first two must decode from the preview listener; the last two
- * must not. Screenshots in One light and Rosé Pine dark go to LIVE_OUT_DIR.
+ *   pnpm build && node apps/desktop/scripts/docs-outside-images-live.mjs
  *
- * Ports: env-overridable (8788 server, 9223 CDP). Touches only a scratch dir; stops the daemon it
- * started and kills only the process it spawned.
+ * Boots the built app quietly on a scratch home with the scripted agent, then opens `notes/note.md`
+ * from a scratch folder outside every space, with a picture beside it, one in a folder under it, one
+ * it climbs out of its folder to, and a link in its folder that points at a picture elsewhere. The
+ * first two must decode from the preview listener; the last two must not. Captures in One light and
+ * Rosé Pine dark, and the rows, go in LIVE_OUT_DIR / LIVE_OUT.
  */
-import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { fileURLToPath } from "node:url";
-import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
-const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9223), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8788);
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-docs-outside-images-"));
-const home = path.join(scratch, "home");
-const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-docs-outside-images");
-fs.mkdirSync(OUT_DIR, { recursive: true });
-let electron = null;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-docs-outside-images-live");
+fs.mkdirSync(OUT, { recursive: true });
 
-const portFree = (port) => new Promise((resolve) => {
-  const s = connect({ port, host: "127.0.0.1" });
-  s.once("connect", () => { s.destroy(); resolve(false); });
-  s.once("error", () => resolve(true));
-});
-
-async function until(fn, ms, tag) {
-  const t0 = Date.now();
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() - t0 > ms) throw new Error(`timeout:${tag}`);
-    await sleep(150);
-  }
-}
-
-function socket(url, protocols) {
-  const ws = new WebSocket(url, protocols);
-  let id = 0;
-  const pending = new Map();
-  const ready = new Promise((res) => ws.addEventListener("open", res));
-  ws.addEventListener("message", (m) => {
-    const msg = JSON.parse(m.data);
-    if (msg.id !== undefined) pending.get(msg.id)?.(msg);
-  });
-  return { ws, ready, pending, next: () => ++id };
-}
-
-function cdp(wsUrl) {
-  const s = socket(wsUrl);
-  return {
-    ready: s.ready,
-    send: (method, params) => new Promise((res, rej) => {
-      const i = s.next();
-      s.pending.set(i, (msg) => (msg.error ? rej(new Error(msg.error.message)) : res(msg.result)));
-      s.ws.send(JSON.stringify({ id: i, method, params }));
-    }),
-  };
-}
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (!pass) process.exitCode = 1;
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} ${JSON.stringify(observed)}`);
+  fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(rows, null, 2));
+};
 
 function rpc(port, token) {
-  const s = socket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(String(msg.id))?.(msg);
+  });
   return {
-    ready: s.ready,
+    ready: new Promise((res) => ws.addEventListener("open", res)),
     call: (method, params) => new Promise((res, rej) => {
-      const i = String(s.next());
-      s.pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
-      s.ws.send(JSON.stringify({ id: i, method, params }));
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
     }),
+    close: () => ws.close(),
   };
 }
-
-async function evalIn(c, expr) {
-  const r = await c.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
-  if (r.exceptionDetails) throw new Error(`page exception: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
-  return r.result.value;
-}
-
-const check = (name, cond, detail) => {
-  if (!cond) process.exitCode = 1;
-  console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail !== undefined ? " " + JSON.stringify(detail) : ""}`);
-};
 
 /** An 800×500 gradient, written by hand so the check needs nothing installed to make a picture. */
 function gradientPng(w, h) {
@@ -122,41 +77,28 @@ const NOTE = [
 ].join("\n");
 
 const LOOKS = [{ name: "one-light", mode: "light", theme: "one" }, { name: "rosepine-dark", mode: "dark", theme: "rosepine" }];
+const IMAGES = `[...document.querySelectorAll('.documents-rich-surface img:not(.ProseMirror-separator)')].map((i) => ({
+  alt: i.alt, written: i.dataset.markdownSrc, src: i.getAttribute('src'), complete: i.complete, naturalWidth: i.naturalWidth }))`;
 
-async function main() {
-  for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
-  const wrapper = path.join(scratch, "wrapper.mjs");
-  fs.writeFileSync(wrapper, ['import { app } from "electron";', 'app.setPath("userData", process.env.LIVE_USER_DATA);',
-    "await import(process.env.LIVE_MAIN);"].join("\n"));
-  electron = spawnLiveElectron([wrapper, ...UNTHROTTLED], {
-    env: { ...process.env, REALM_HOME: home, REALM_ENABLE_FAKE_AGENT: "1", REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
-      REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"), LIVE_USER_DATA: path.join(scratch, "userData"),
-      LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js") },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  electron.stderr.on("data", () => {}); electron.stdout.on("data", () => {});
+const W = 1280, H = 800;
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-docs-outside-images-"));
+const app = await launchLiveApp({
+  name: "docs-outside-images", inspect: true, timeoutMs: 60_000,
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+});
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
 
-  const targets = () => fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).catch(() => []);
-  const target = await until(async () => (await targets()).find((t) => t.type === "page" && t.url.startsWith("file://")), 30000, "renderer target");
-  const c = cdp(target.webSocketDebuggerUrl);
-  await c.ready;
-  await c.send("Runtime.enable");
-  await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Live');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.closest('form').requestSubmit();
-    return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
-  await c.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await setupLiveSpace(page, "Atlas");
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
 
-  const api = rpc(SERVER_PORT, await daemonToken(home));
+  const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   const space = (await api.call("spaces.list", {}))[0];
   const dir = path.join(scratch, "elsewhere", "notes");
-  if (fs.realpathSync(dir + "/..").startsWith(fs.realpathSync(space.folderPath))) throw new Error("the outside folder is inside the space");
   fs.mkdirSync(path.join(dir, "img"), { recursive: true });
   fs.mkdirSync(path.join(scratch, "far"), { recursive: true });
   fs.writeFileSync(path.join(dir, "shot.png"), gradientPng(480, 200));
@@ -166,41 +108,35 @@ async function main() {
   fs.symlinkSync(path.join(scratch, "far", "far.png"), path.join(dir, "out.png"));
   const note = path.join(dir, "note.md");
   fs.writeFileSync(note, NOTE);
+  const inSpace = fs.realpathSync(dir).startsWith(fs.realpathSync(space.folderPath) + path.sep);
   const opened = await api.call("documents.openPath", { spaceId: space.id, path: note });
-  check("the note opens as a tab outside the space", opened.path === note, opened);
+  row("the note opens as a tab outside the space", !inSpace && opened.path === note, { opened, space: space.folderPath });
 
-  const IMAGES = `[...document.querySelectorAll('.documents-rich-surface img:not(.ProseMirror-separator)')].map((i) => ({
-    alt: i.alt, written: i.dataset.markdownSrc, src: i.getAttribute('src'), complete: i.complete, naturalWidth: i.naturalWidth }))`;
   const images = await until(async () => {
-    const list = await evalIn(c, IMAGES);
+    const list = await ev(IMAGES);
     return list.length === 4 && list.every((i) => i.complete) ? list : null;
-  }, 30000, "the note's pictures");
-  console.log("INFO images", JSON.stringify(images));
+  }, 30_000, "the note's pictures");
   const [beside, nested, up, link] = images;
-  check("the picture beside the note is drawn from the preview listener", beside.naturalWidth === 480 && beside.src.startsWith("http://127.0.0.1:"), beside);
-  check("the picture in a folder under it is drawn", nested.naturalWidth === 200, nested);
-  check("the picture above its folder is refused", up.naturalWidth === 0, up);
-  check("the link in its folder that points out of it is refused", link.naturalWidth === 0, link);
-  check("the editor keeps the src as written", images.map((i) => i.written).join(",") === "shot.png,img/deep.png,../up.png,out.png");
+  row("the picture beside the note is drawn from the preview listener", beside.naturalWidth === 480 && beside.src.startsWith("http://127.0.0.1:"), beside);
+  row("the picture in a folder under it is drawn", nested.naturalWidth === 200, nested);
+  row("the picture above its folder is refused", up.naturalWidth === 0, up);
+  row("the link in its folder that points out of it is refused", link.naturalWidth === 0, link);
+  row("the editor keeps each src as written", images.map((i) => i.written).join(",") === "shot.png,img/deep.png,../up.png,out.png", images.map((i) => i.written));
 
   for (const look of LOOKS) {
     await api.call("settings.set", { key: `ui.themeName.${look.mode}`, value: look.theme });
     await api.call("settings.set", { key: "ui.theme", value: look.mode });
-    await until(() => evalIn(c, `document.documentElement.dataset.mode === ${JSON.stringify(look.mode)}`), 10000, look.name);
-    await sleep(800);
-    const shot = await c.send("Page.captureScreenshot", { format: "png" });
-    const file = path.join(OUT_DIR, `outside-note-${look.name}.png`);
-    fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
-    console.log(`screenshot ${file}`);
+    await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(look.mode)}`), 10_000, look.name);
+    await sleep(1000);
+    await app.screenshot(path.join(OUT, `outside-note-${look.name}.png`));
+    console.log(`SHOT outside-note-${look.name}.png`);
   }
-  check("the note's file is unchanged", fs.readFileSync(note, "utf8") === NOTE);
+  row("the note's file is unchanged", fs.readFileSync(note, "utf8") === NOTE);
+  api.close();
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+  await app.screenshot(path.join(OUT, "failure.png")).catch(() => {});
+} finally {
+  await app.stop();
+  fs.rmSync(scratch, { recursive: true, force: true });
 }
-
-main()
-  .catch((e) => { console.error("FAIL", e.message); process.exitCode = 1; })
-  .finally(async () => {
-    await stopDaemons(home).catch(() => {});
-    if (electron && electron.exitCode === null) { electron.kill("SIGTERM"); await sleep(1500); if (electron.exitCode === null) electron.kill("SIGKILL"); }
-    fs.rmSync(scratch, { recursive: true, force: true });
-    process.exit();
-  });
