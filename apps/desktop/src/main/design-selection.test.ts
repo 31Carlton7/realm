@@ -1,6 +1,6 @@
 import { srgbLuminance } from "@realm/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, DESIGN_SELECTION_HOST, designEditScript, designPendingScript, designSelectionScript, pickerScript } from "./browser-agent";
+import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, DESIGN_SELECTION_HOST, designDotsScript, designEditScript, designPendingScript, designSelectionScript, pickerScript } from "./browser-agent";
 
 const theme = { canvas: "#fff", bar: "#fff", ink: "#111", ink2: "#555", ink3: "#888", fill2: "#eee", line: "#ddd", accent: "#0a84ff", accentTint: "#e8f3fe", accentInk: "#0060df", onAccent: "#fff", askFill: "#fff", raised: "none", radius: "19.2px" };
 const asks: unknown[] = [];
@@ -156,5 +156,33 @@ describe("an inspector edit on the live page", () => {
     new Function(designEditScript("#cta", [{ prop: "text", value: "Gone" }]))();
     expect(el.textContent).toBe("iconGo");
     expect(new Function(`return ${designEditScript("#missing", [{ prop: "color", value: "#fff" }])}`)()).toBe(false);
+  });
+  it("puts back the inline value the element had before its first edit when an edit is dropped", () => {
+    button();
+    const el = document.querySelector("#cta") as HTMLElement;
+    el.style.setProperty("color", "red");
+    new Function(designEditScript("#cta", [{ prop: "color", value: "#ffffff" }, { prop: "border-radius", value: "9999px" }]))();
+    new Function(designEditScript("#cta", [{ prop: "color", value: "#000000" }]))();
+    new Function(designEditScript("#cta", [{ prop: "color", value: "" }, { prop: "border-radius", value: "" }]))();
+    expect(el.style.getPropertyValue("color")).toBe("red");
+    expect(el.style.getPropertyPriority("color")).toBe("");
+    expect(el.style.getPropertyValue("border-radius")).toBe("");
+  });
+});
+
+describe("the pending dots", () => {
+  it("dots each other element with pending edits at its top right, and none on the selection", () => {
+    button();
+    const card = document.createElement("div");
+    card.id = "card";
+    document.body.append(card);
+    card.getBoundingClientRect = () => ({ x: 20, y: 200, left: 20, top: 200, width: 200, height: 100, right: 220, bottom: 300, toJSON: () => ({}) }) as DOMRect;
+    new Function(designSelectionScript({ selector: "#cta", name: "button", parents: [], accent: "#0a84ff", theme }))();
+    new Function(designDotsScript(["#card", "#cta"]))();
+    const dots = [...host()!.shadowRoot!.querySelectorAll<HTMLElement>(".dot")];
+    expect(dots).toHaveLength(1);
+    expect(dots[0]!.style.transform).toBe("translate(218px,194px)");
+    new Function(designDotsScript([]))();
+    expect(host()!.shadowRoot!.querySelectorAll(".dot")).toHaveLength(0);
   });
 });

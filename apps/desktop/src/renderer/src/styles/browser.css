@@ -211,7 +211,15 @@
 .browser-stage[data-devtools="right"] .browser-devtools-split::before { inset: 0 auto 0 calc(50% - var(--hairline-w) / 2); width: var(--hairline-w); height: auto; }
 .browser-devtools-split:hover::before { background: var(--line-strong); }
 .dm-insp { width: 300px; flex: none; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
+/* The column's head: the app's one segmented control across its width, the pending count riding Changes. */
+.dm-tabs { flex: none; padding: 12px 12px 10px; }
+.seg.dm-tabs-seg { --seg-h: var(--h-md); display: flex; }
+.dm-tabs-seg .seg-opt { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--t-body); line-height: var(--t-body-line); }
+.dm-tabs-n { font-weight: var(--t-weight-regular); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .dm-head { padding: 14px 16px 12px; }
+.dm-tabs + .dm-head { padding-top: 2px; }
+.dm-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.dm-scroll > .dm-versions-sec { margin-top: auto; }
 .dm-name { display: flex; align-items: center; gap: 8px; font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .dm-tagchip { font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); color: var(--accent-ink); background: var(--accent-tint); border-radius: var(--r-xs); padding: 3px 6px; }
 .dm-src { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-3); }
@@ -255,7 +263,7 @@
 .dm-tile { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .dm-empty-title { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .dm-empty-cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); max-width: 320px; }
-.dm-src, .dm-mono, .dm-note b, .dm-input.dm-mono, .dm-foot-t b { letter-spacing: normal; }
+.dm-src, .dm-mono, .dm-note b, .dm-input.dm-mono { letter-spacing: normal; }
 
 .dm-versions { display: flex; align-items: center; gap: 4px; }
 /* Every value edits in place: the field is the input, with the focus ring the address field wears. */
@@ -269,7 +277,19 @@
 /* Where the edits go: a local page's to the main prompter, any other site's to the clipboard. */
 .dm-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; border-top: var(--hairline-w) solid var(--line); }
 .dm-foot-t { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
-.dm-foot-t b { font-weight: var(--t-weight-medium); font-family: var(--font-mono); color: var(--ink); }
+.dm-foot-t b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.dm-foot-btns { display: flex; gap: 8px; }
+.dm-foot-btns .btn { flex: 1; }
+/* The Changes tab: one group per element, its rows in the transcript's design-edit grammar (.msg-design-edit). */
+.dm-group { padding: 10px 16px 8px; border-top: var(--hairline-w) solid var(--line); }
+.dm-group:first-child { border-top: 0; }
+.dm-group-h { display: flex; align-items: center; gap: 8px; height: 24px; font: var(--t-weight-semibold) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.dm-group-h .dm-src { margin: 0 0 0 auto; }
+.dm-change { display: flex; align-items: center; gap: 8px; min-height: 28px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.dm-change > svg { color: var(--ink-3); flex: none; }
+.dm-change b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.dm-change .was { color: var(--ink-3); text-decoration: line-through; }
+.dm-change .dm-change-x { margin-left: auto; color: var(--ink-3); }
 .dm-v-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .dm-v-pill[data-on] { color: var(--ink); background: var(--fill-3); font-weight: var(--t-weight-medium); }

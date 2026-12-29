@@ -72,6 +72,8 @@ export type BrowserHostBridge = {
   cancelPick(id: string): Promise<void>;
   /** Draws the selection as pending (dashed, with a light sweep) and its Ask box as the running edit. */
   setDesignPending(id: string, pending: DesignPending | null): Promise<void>;
+  /** Dots the elements (by selector) whose edits are pending, beside the selection on the page. */
+  setDesignDots(id: string, selectors: string[]): Promise<void>;
   /** Resolves with what the user does next in the page's design Ask box; null when the selection goes. */
   waitDesignAsk(id: string): Promise<DesignAsk | null>;
   /** Applies inspector edits to the selected element on the live page. */

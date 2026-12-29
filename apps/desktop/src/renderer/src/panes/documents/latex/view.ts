@@ -22,7 +22,7 @@ function read(): Choice {
   try { raw = globalThis.localStorage?.getItem(KEY) ?? null; } catch { /* storage gone: the defaults */ }
   if (cached && cached.raw === raw) return cached.choice;
   let stored: Partial<Record<keyof Choice, unknown>> = {};
-  try { stored = raw ? JSON.parse(raw) as typeof stored : {}; } catch { /* a value from elsewhere: the defaults */ }
+  try { stored = JSON.parse(raw ?? "null") as typeof stored | null ?? {}; } catch { /* a value from elsewhere: the defaults */ }
   const choice: Choice = {
     wide: stored.wide === "source" || stored.wide === "both" || stored.wide === "pdf" ? stored.wide : DEFAULTS.wide,
     narrow: stored.narrow === "source" || stored.narrow === "pdf" ? stored.narrow : DEFAULTS.narrow,

@@ -23,7 +23,7 @@ const LATEX_OWNER = "_latex";
  * The last good PDF stays in the same viewer while the next one is made and after a compile fails,
  * so the reader keeps their page, scroll and zoom; a failure puts its first error in a row above.
  */
-export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, onState, source, view }: {
+export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, onState, source, view, sourceAsk }: {
   spaceId: string;
   documentsId: string;
   /** The folder the main file sits in, absolute on the server. */
@@ -40,6 +40,8 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   onState: (state: LatexPdfState | null) => void;
   source: ReactNode;
   view: LatexView;
+  /** Counts the times the switch was used to bring the source back. */
+  sourceAsk: number;
 }) {
   const status = useLatexEngine();
   const ready = status?.state === "ready";
@@ -87,13 +89,16 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
     return () => { live = false; };
   }, [ready, pdfWanted, spaceId, project, main, version, attempt]);
 
-  /* Back to the source by the switch: the keyboard goes with it, to the caret it left. */
+  /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
+     a wider pane or the switch in another pane shows the source too, and the person may be typing
+     elsewhere, so those leave the keyboard where it is. */
   const sourceSide = useRef<HTMLDivElement>(null);
-  const sourceWas = useRef(sourceShown);
+  const answered = useRef(sourceAsk);
   useEffect(() => {
-    if (sourceShown && !sourceWas.current) sourceSide.current?.querySelector<HTMLElement>(".cm-content")?.focus();
-    sourceWas.current = sourceShown;
-  }, [sourceShown]);
+    if (answered.current === sourceAsk) return;
+    answered.current = sourceAsk;
+    sourceSide.current?.querySelector<HTMLElement>(".cm-content")?.focus();
+  }, [sourceAsk]);
 
   // The file on disk changed and its compile has not answered yet (the effect above starts it).
   const behind = made.current !== JSON.stringify([spaceId, project, main, version, attempt]);

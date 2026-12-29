@@ -76,7 +76,9 @@
   /* the media viewer's zoomed picture, whose bars are where it is in the picture, and its Markdown page */
   .media-viewer-canvas[data-pans], .media-viewer-read,
   /* the Library's memory: its list, and the memory being read */
-  .memory-rows, .memory-reader-scroll
+  .memory-rows, .memory-reader-scroll,
+  /* design mode's column, between its head and its foot */
+  .dm-scroll
 ) { scrollbar-width: thin; }
 /* The sidebar's list is the one scroller that cannot take the standard properties, and it is worth
    the fork because two separate things go wrong without it.

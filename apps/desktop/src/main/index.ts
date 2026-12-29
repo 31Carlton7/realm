@@ -1551,6 +1551,9 @@ ipcMain.handle("browser:design-pending", (_e, id: string, pending: unknown) => {
   const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
   agentHost.setDesignPending(String(id), p && typeof p === "object" ? { file: text(p.file, 300), model: text(p.model, 80), elapsed: text(p.elapsed, 20), said: text(p.said, 2000) } : null);
 });
+ipcMain.handle("browser:design-dots", (_e, id: string, selectors: unknown) => {
+  if (Array.isArray(selectors)) agentHost.setDesignDots(String(id), selectors.filter((s): s is string => typeof s === "string").slice(0, 200).map((s) => s.slice(0, 4096)));
+});
 ipcMain.handle("browser:design-wait-ask", (_e, id: string) => agentHost.waitDesignAsk(String(id)));
 ipcMain.handle("browser:design-edit", (_e, id: string, selector: unknown, edits: unknown) =>
   typeof selector === "string" && Array.isArray(edits) ? agentHost.designEdit(String(id), selector.slice(0, 4096), edits as DesignEdit[]) : false);

@@ -303,6 +303,69 @@ try {
     await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).opacity === "1"'), 10_000, "reloaded page");
   }
 
+  // The change list: edits kept across picks, a dot on the element left behind, × putting the page's value
+  // back, and one Send carrying every element.
+  for (const mode of ["light", "dark"]) {
+    await call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+    await sleep(350);
+    step(`change list, ${mode}`);
+    const clearDrafts = () => page.eval(`(() => { for (const t of document.querySelectorAll('.composer-input')) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, ""); t.dispatchEvent(new Event("input", { bubbles: true })); } })()`);
+    await clearDrafts();
+    await clickAt(await pickTrial());
+    await until(() => inspector(`value("Corner radius") !== undefined`), 10_000, "the button selected");
+    await setField("Corner radius", "Full");
+    await pickAt("h1", "middle");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent === "h1"`), 10_000, "the heading selected");
+    await setField("Font size", "52");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("h1")).fontSize === "52px"'), 5_000, "the heading's size on the page");
+    assert.equal(await browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius'), "9999px", "the button's edit survived the next pick");
+    const tab = () => page.eval(`document.querySelector('.dm-tabs-seg label:last-child')?.textContent`);
+    assert.equal(await tab(), "Changes2");
+    // One dot, at the button's top right, wherever the bigger heading pushed it.
+    const dotAt = () => inAsk(`(() => { const dots = [...root.querySelectorAll(".dot")].map((d) => d.getBoundingClientRect()), r = document.querySelector("#trial").getBoundingClientRect();
+      return { dots: dots.map((d) => [Math.round(d.left), Math.round(d.top)]), button: [Math.round(r.right - 2), Math.round(r.top - 6)] }; })()`);
+    await until(async () => { const at = await dotAt(); return at.dots.length === 1 && Math.abs(at.dots[0][0] - at.button[0]) <= 1 && Math.abs(at.dots[0][1] - at.button[1]) <= 1; }, 5_000,
+      "one pending dot on the button").catch(async (error) => { console.log("DOTS", JSON.stringify(await dotAt())); throw error; });
+    // The heading's Ask box covers the button's top right in this fixture, so pick the logo (no edit) to
+    // see both dots, then pick the heading again: its edited size comes back in Element.
+    await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
+    await pickAt("nav b", "middle");
+    await until(() => inAsk(`root.querySelectorAll(".dot").length === 2`), 5_000, "a dot on the heading and the button");
+    await sleep(300);
+    await composite(`12-dots-${mode}`);
+    await pickAt("h1", "middle");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent === "h1" && value("Font size") === "52"`), 10_000, "the heading again, with its edited size");
+    assert.equal(await inspector(`root.querySelector('[aria-label="Font size"]').closest(".dm-field").hasAttribute("data-edited")`), true);
+    await sleep(300);
+    await composite(`12-element-${mode}`);
+    const tracking = await browser.eval('getComputedStyle(document.querySelector("h1")).letterSpacing');
+    await setField("Letter spacing", "2");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("h1")).letterSpacing === "2px"'), 5_000, "the heading's tracking on the page");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=changes]').click()`);
+    await until(() => page.eval(`document.querySelectorAll(".dm-insp .dm-group").length === 2`), 5_000, "two groups on Changes");
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(".dm-insp .dm-group-h")].map((h) => h.firstChild.textContent)`), ["Heading", "Button"]);
+    assert.equal(await tab(), "Changes3");
+    await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
+    await sleep(300);
+    await composite(`13-changes-${mode}`);
+    await page.eval(`document.querySelector('.dm-insp button[aria-label="Drop the letter spacing edit"]').click()`);
+    await until(() => browser.eval(`getComputedStyle(document.querySelector("h1")).letterSpacing === ${JSON.stringify(tracking)}`), 5_000, "the page's own tracking back");
+    assert.equal(await browser.eval('getComputedStyle(document.querySelector("h1")).fontSize'), "52px", "the heading's other edit stays");
+    await until(async () => (await tab()) === "Changes2", 5_000, "the count down to 2");
+    await page.eval(`document.querySelector('.dm-foot .btn.primary').click()`);
+    const draft = await until(() => page.eval(`[...document.querySelectorAll('.composer-input')].map((t) => t.value).find((v) => v.includes("Make these design changes to them"))`), 5_000, "both elements in the prompter");
+    assert.equal(draft.match(/@\[/g)?.length, 2, "a chip for each element");
+    assert.match(draft, /- Font size: 44 → 52/);
+    assert.match(draft, /- Corner radius: 6 → Full/);
+    assert.equal(await tab(), "Changes");
+    await clearDrafts();
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
+    await page.eval("document.querySelector('button[aria-label=Reload]').click()");
+    await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("h1")).fontSize === "44px"'), 10_000, "reloaded page");
+  }
+
   step("ask from the page");
   // Ask from the page's box: Return applies through the session.
   await clickAt(await pickTrial());
@@ -323,12 +386,19 @@ try {
   const versions = () => call("browsers.designVersions", { sessionId: session.id });
   await until(async () => (await versions())[0]?.applied, 20_000, "applied version");
   assert.match(readFileSync(fixture, "utf8"), /border-radius:40px/);
-  await until(() => page.eval(`[...document.querySelectorAll(".dm-v-pill")].some((p) => p.textContent === "v2" && p.hasAttribute("data-on")) && !document.querySelector(".dm-running")`), 10_000, "v2 current in the inspector's Versions");
+  await until(() => page.eval(`!document.querySelector(".dm-running")`), 10_000, "the running card gone");
+  // Versions sits under the change list, on the Changes tab.
+  await page.eval(`document.querySelector('.dm-tabs-seg input[value=changes]').click()`);
+  await until(() => page.eval(`[...document.querySelectorAll(".dm-v-pill")].some((p) => p.textContent === "v2" && p.hasAttribute("data-on"))`), 10_000, "v2 current in the inspector's Versions");
   await until(() => inAsk(`!root.querySelector(".ask").hasAttribute("data-pending")`), 10_000, "the Ask box back to asking");
   await composite("05-applied-dark");
   step("undo");
+  // The page already reads 6px here, and the restore reloads it when it finishes: wait for the new
+  // document, or that reload lands on top of the next step's navigation.
+  await browser.eval("window.__beforeUndo = true");
   await page.eval(`document.querySelector('button[aria-label="Undo design edit"]').click()`);
-  await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 15_000, "restored original radius");
+  await until(() => browser.eval('!window.__beforeUndo && document.readyState === "complete" && getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 15_000, "restored original radius");
+  await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the undo's reload");
   // Any other site: the edits still show live, but the foot says they can't be saved there, with Copy changes.
   step("another site");
   const remote = `http://${remoteHost}:${server.address().port}/`;
@@ -342,6 +412,9 @@ try {
     await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
     await sleep(350);
     await clickAt(await pickTrial());
+    // The pane remembers its tab, and Versions left it on Changes.
+    await until(() => page.eval(`!!document.querySelector('.dm-tabs-seg')`), 10_000, "the column's head");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
     await until(() => page.eval(`!!document.querySelector('.dm-insp [aria-label="Corner radius"]')`), 10_000, "inspector");
     await setField("Corner radius", "Full");
     await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px"'), 5_000, "live edit on the remote page");
@@ -353,7 +426,7 @@ try {
     await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded remote page");
   }
   writeFileSync(join(out, "rects.json"), JSON.stringify(rects, null, 2) + "\n");
-  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, Send to prompter, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
+  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
 } finally {
   browser?.close();
   ws?.close();
