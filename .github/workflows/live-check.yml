@@ -87,6 +87,7 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - icon-row-live.mjs
+          - image-strip-live.mjs
           - idle-stop-live.mjs
           - incognito-live.mjs
           - label-contrast-live.mjs
