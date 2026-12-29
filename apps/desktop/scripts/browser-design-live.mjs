@@ -478,7 +478,7 @@ try {
       await until(async () => (await call("browsers.designRuns")).length === 0, 20_000, "the applied edit finished");
       // Put the checkout back as the steps after this one expect it.
       await until(async () => (await call("browsers.designRestore", { sessionId: session.id, direction: "undo" })).restored, 20_000, "the applied edit undone");
-      await until(() => readFileSync(fixture, "utf8").includes(original), 10_000, "the fixture back to its original");
+      await until(async () => readFileSync(fixture, "utf8").includes(original), 10_000, "the fixture back to its original");
     }
     await page.eval("document.querySelector('button[aria-label=Reload]').click()");
     await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
