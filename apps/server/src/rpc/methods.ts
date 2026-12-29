@@ -117,6 +117,7 @@ import { AppDriveLedger, windowSender } from "../app-ui/drive-ledger";
 import type { HostDeliveries } from "../hosts/deliveries";
 import type { Hosts } from "../hosts/hosts";
 import { relayedSender } from "../hosts/router";
+import { cardPage } from "../canvas/card-page";
 
 /** Parsed (post-default) params, i.e. what the handler actually receives. */
 type Params<M extends MethodName> = z.infer<(typeof Methods)[M]["params"]>;
@@ -1672,4 +1673,5 @@ export function registerMethods(d: Deps): void {
   reg("canvas.apply", (p) => canvas().apply(p.spaceId, p.board, p.op, p.by));
   reg("canvas.select", (p) => canvas().select(p.spaceId, p.board, p.cards));
   reg("canvas.restore", (p) => canvas().restore(p.spaceId, p.board));
+  reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card)));
 }

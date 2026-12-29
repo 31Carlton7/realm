@@ -2852,6 +2852,16 @@ export const Methods = {
   "canvas.apply": { params: CanvasApplyParamsSchema, result: BoardApplyResultSchema },
   "canvas.select": { params: CanvasSelectParamsSchema, result: z.object({ ok: z.literal(true) }) },
   "canvas.restore": { params: CanvasRestoreParamsSchema, result: BoardStateSchema },
+  /**
+   * A board's screen card, served as an agent view is (`canvas/card-page.ts`): a host of its own, the
+   * fixed policy, the board's own pictures and fonts written in, and the board's first script. `board`
+   * is the `.board` folder relative to the space's folder, `card` the card's file relative to the board.
+   * Released with `apps.release` when the frame goes.
+   */
+  "canvas.cardPage": {
+    params: z.object({ spaceId: IdSchema, board: z.string().min(1), card: z.string().min(1) }),
+    result: z.object({ url: z.string(), origin: z.string() }),
+  },
 } as const;
 
 export type MethodName = keyof typeof Methods;

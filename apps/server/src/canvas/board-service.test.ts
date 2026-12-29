@@ -103,9 +103,9 @@ describe("one writer", () => {
 
 describe("card bodies", () => {
   it("writes through the base hash, and answers a stale save with what is there instead of writing", async () => {
-    const [{ hash }] = (await read("settings.board", ["9b03de"])).bodies;
+    const { hash } = (await read("settings.board", ["9b03de"])).bodies[0]!;
     await writeFile(file("settings.board", "cards", "9b03de.md"), "# The agent's version\n");
-    const stale = await apply("settings.board", { op: "card.body", id: "9b03de", text: "# Mine\n", baseHash: hash! });
+    const stale = await apply("settings.board", { op: "card.body", id: "9b03de", text: "# Mine\n", baseHash: hash });
     expect(stale.conflict).toEqual({ id: "9b03de", currentText: "# The agent's version\n", currentHash: hashText("# The agent's version\n") });
     expect(await text("settings.board", "cards", "9b03de.md")).toBe("# The agent's version\n");
     const mine = await apply("settings.board", { op: "card.body", id: "9b03de", text: "# Mine\n", baseHash: stale.conflict!.currentHash });
