@@ -355,7 +355,7 @@ async function main() {
     check("with the main file open, an error in a section is named by its path and marks nothing here", inSection.marked === null, inSection);
     await paneShot(c, "wide-error-in-section-realm-light");
     await press(c, "sections/data.tex, line 3", ".latex-error").then((ok) => ok || evalIn(c, `(() => { document.querySelector('.latex-error-text')?.click(); return true; })()`));
-    const there = await until(async () => { const s = await errorState(c); return s.file === "data" && s.marked === DATA_LINE ? s : null; }, 20000, "the section at its line")
+    const there = await until(async () => { const s = await errorState(c); return s.file === "data" && s.marked === DATA_LINE && s.caretLine === DATA_LINE ? s : null; }, 20000, "the section at its line")
       .catch(async (e) => { console.log("STATE " + js(await errorState(c))); throw e; });
     check("the way to it opens the section with the caret and the mark on its line", there.caretLine === DATA_LINE && /^Line 3: /.test(there.row ?? ""), there);
     await paneShot(c, "wide-section-marked-realm-light");
@@ -366,7 +366,8 @@ async function main() {
     const inMain = await until(async () => { const s = await errorState(c); return s.row?.includes("main.tex, line 7") ? s : null; }, 60000, "the main file's error from the section");
     check("with a section open, an error in the main file is named by its path and marks nothing here", inMain.marked === null, inMain);
     await evalIn(c, `(() => { document.querySelector('button.latex-error-text')?.click(); return true; })()`);
-    const back = await until(async () => { const s = await errorState(c); return s.file === "main" && s.marked === ERROR_LINE ? s : null; }, 20000, "the main file at its line");
+    const back = await until(async () => { const s = await errorState(c); return s.file === "main" && s.marked === ERROR_LINE && s.caretLine === ERROR_LINE ? s : null; }, 20000, "the main file at its line")
+      .catch(async (e) => { console.log("STATE " + js(await errorState(c))); throw e; });
     check("the way to it opens the main file with the caret and the mark on its line", back.caretLine === ERROR_LINE, back);
 
     // 6. Mending clears everything.
