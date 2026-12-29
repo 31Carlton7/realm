@@ -275,6 +275,39 @@ describe("the veil under a group name", () => {
     expect(r.hushes).toHaveLength(1);
   });
 
+  /* The default wave picture in a light face (live run 52434991177): "Needs your OK" took the ground's
+     colour on a dark patch, but the hush under "Working on it" 140 px below washed it to 3.94. THE
+     mutant: each name judged alone. */
+  it("holds a name in the ground's colour with its neighbour's hush and veil in", () => {
+    // Dark above y 160, mid grey below: the upper name flips, the lower one needs the picture lowered.
+    const top: Rgb = [125, 125, 128], low: Rgb = [140, 140, 140];
+    const under = (rect: Rect, hushes: Hush[], veils: Veil[]) => {
+      const px: number[] = [];
+      for (let y = rect.y; y < rect.y + rect.h; y++) {
+        for (let x = rect.x; x < rect.x + rect.w; x++) {
+          const c = y < 160 ? top : low;
+          px.push(...veiled(c, c, x + 0.5, y + 0.5, veils), 255 * pictureAlpha(x + 0.5, y + 0.5, hushes));
+        }
+      }
+      return new Uint8ClampedArray(px);
+    };
+    const upper: TextRun = { ...name, rect: { x: 100, y: 100, w: 120, h: 16 }, group: "picture:0" };
+    const lower: TextRun = { ...name, rect: { x: 100, y: 240, w: 120, h: 16 }, group: "picture:1" };
+    const alone = guard([upper], under, light);
+    expect(alone.flipped).toEqual(["picture:0"]);
+    const r = guard([upper, lower], under, light);
+    expect(r.hushes.map((h) => h.rect)).toContainEqual(lower.rect);
+    const ink = r.flipped.includes("picture:0") ? upper.flip! : upper.color;
+    const p = under(upper.rect, r.hushes, r.veils);
+    let min = Infinity;
+    for (let i = 0; i < p.length; i += 4) {
+      const a = (p[i + 3]! / 255) * r.opacity;
+      min = Math.min(min, contrast(ink.slice(0, 3) as Rgb, [0, 1, 2].map((k) => light[k]! * (1 - a) + (p[i + k]! / 255) * a) as Rgb));
+    }
+    expect(min).toBeGreaterThanOrEqual(upper.need + GUARD_SPARE - 0.01);
+    for (const v of r.veils) expect(v.dim).toBeLessThanOrEqual(VEIL_DIM.max);
+  });
+
   it("lays the same veil under the greeting in a light face", () => {
     const pic = striped([250, 250, 250], [100, 100, 100]);
     const greeting: TextRun = { ...name, color: [0.1, 0.1, 0.12, 1], need: 3, group: "greeting" };

@@ -263,49 +263,77 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
   const light = luminance(ground) > 0.5;
   const groups = new Map<string, TextRun[]>();
   for (const r of runs) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
-  const hushes: Hush[] = [];
-  const veils: Veil[] = [];
-  const flipped: string[] = [];
-  const chosen: TextRun[] = [];
+  // What each group stands on and in which ink, in the pane's order, which is the order they are drawn in.
+  type Pick = { members: TextRun[]; own: TextRun[]; rect: Rect; flipped: boolean; veil?: Veil; hush?: Hush };
+  const picks = new Map<string, Pick>();
+  // Every group's hush and veil, with group `g`'s swapped for `swap`.
+  const layers = (g?: string, swap: Partial<Pick> = {}) => {
+    const hushes: Hush[] = [], veils: Veil[] = [];
+    for (const [k, p] of picks) {
+      const q = k === g ? { ...p, ...swap } : p;
+      if (q.hush) hushes.push(q.hush);
+      if (q.veil) veils.push(q.veil);
+    }
+    return { hushes, veils };
+  };
+  const holds = (ms: TextRun[], { hushes, veils }: ReturnType<typeof layers>, opacity: number, full: boolean) => sample(ms, hushes, veils)
+    .every((s) => worstContrast(s, ground, opacity) >= (full ? s.need + GUARD_SPARE : floorOf(s, ground)));
   for (const [group, members] of groups) {
     const level = safeOpacity(sample(members, []), ground);
-    if (level >= 1) { chosen.push(...members); continue; }
     const rect = union(members.map((m) => m.rect));
+    const pick: Pick = { members, own: members, rect, flipped: false };
+    picks.set(group, pick);
+    if (level >= 1) continue;
     // The other pole is held to the run's full ratio, since on the plain ground it would not read at all.
     const other = members.every((m) => m.flip) ? members.map((m) => ({ ...m, color: m.flip! })) : null;
     if (light && members.every((m) => m.veil)) {
       const veil = (dim: number): Veil => ({ rect, dim, reach: HUSH_REACH });
-      const holds = (ms: TextRun[], dim: number, full: boolean) => sample(ms, [], [veil(dim)])
-        .every((s) => worstContrast(s, ground, 1) >= (full ? s.need + GUARD_SPARE : floorOf(s, ground)));
-      if (holds(members, VEIL_DIM.min, false)) {
-        veils.push(veil(VEIL_DIM.min));
-        chosen.push(...members);
-        continue;
-      }
+      pick.veil = veil(VEIL_DIM.min);
+      if (holds(members, { hushes: [], veils: [pick.veil] }, 1, false)) continue;
       // Darker helps only the light pole, so it is tried a percent at a time from the least.
-      let dim = -1;
-      for (let pct = VEIL_DIM.min * 100; other && dim < 0 && pct <= VEIL_DIM.max * 100; pct++) if (holds(other, pct / 100, true)) dim = pct / 100;
-      if (dim >= 0) {
-        veils.push(veil(dim));
-        flipped.push(group);
-        chosen.push(...other!);
-        continue;
+      for (let pct = VEIL_DIM.min * 100; other && pct <= VEIL_DIM.max * 100; pct++) {
+        if (!holds(other, { hushes: [], veils: [veil(pct / 100)] }, 1, true)) continue;
+        Object.assign(pick, { veil: veil(pct / 100), flipped: true, members: other });
+        break;
       }
-      veils.push(veil(VEIL_DIM.min));
-      chosen.push(...members);
-      hushes.push({ rect, level: safeOpacity(sample(members, [], [veil(VEIL_DIM.min)]), ground), reach: HUSH_REACH });
+      if (!pick.flipped) pick.hush = { rect, level: safeOpacity(sample(members, [], [pick.veil]), ground), reach: HUSH_REACH };
       continue;
     }
     if (other && sample(other, []).every((s) => worstContrast(s, ground, 1) >= s.need + GUARD_SPARE)) {
-      flipped.push(group);
-      chosen.push(...other);
+      Object.assign(pick, { flipped: true, members: other });
       continue;
     }
-    chosen.push(...members);
-    hushes.push({ rect, level, reach: HUSH_REACH });
+    pick.hush = { rect, level, reach: HUSH_REACH };
   }
-  const opacity = hushes.length || veils.length ? safeOpacity(sample(chosen, hushes, veils), ground) : 1;
-  return { hushes, veils, opacity, flipped };
+  const opacityOf = () => {
+    const { hushes, veils } = layers();
+    return hushes.length || veils.length ? safeOpacity(sample([...picks.values()].flatMap((p) => p.members), hushes, veils), ground) : 1;
+  };
+  // Each veiled group was judged alone, but a neighbour's veil and hush reach under it too (a hush
+  // lowering the picture toward the ground beside a name in the ground's colour washes it out), so
+  // each is judged again with all of them in, until none moves: a flipped name darkens its veil, or
+  // takes the theme's ink back past the cap, and a name in the theme's ink lowers the picture
+  // further. Veils only darken, hushes only lower and flips only go back, so this ends.
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const [group, p] of picks) {
+      if (!p.veil) continue;
+      if (p.flipped) {
+        const opacity = opacityOf();
+        const at = (dim: number) => holds(p.members, layers(group, { veil: { ...p.veil!, dim } }), opacity, true);
+        if (at(p.veil.dim)) continue;
+        moved = true;
+        let pct = Math.round(p.veil.dim * 100) + 1;
+        while (pct <= VEIL_DIM.max * 100 && !at(pct / 100)) pct++;
+        if (pct <= VEIL_DIM.max * 100) { p.veil = { ...p.veil, dim: pct / 100 }; continue; }
+        Object.assign(p, { flipped: false, members: p.own, veil: { ...p.veil, dim: VEIL_DIM.min } });
+      }
+      const { hushes, veils } = layers(group, { hush: undefined });
+      const level = safeOpacity(sample(p.members, hushes, veils), ground);
+      if (level < (p.hush?.level ?? 1)) { p.hush = { rect: p.rect, level, reach: HUSH_REACH }; moved = true; }
+    }
+  }
+  return { ...layers(), opacity: opacityOf(), flipped: [...picks].filter(([, p]) => p.flipped).map(([g]) => g) };
 }
 
 /**
