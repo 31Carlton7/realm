@@ -62,6 +62,15 @@ describe("the row under the card (One row, under)", () => {
     expect(painted).toEqual([]);
   });
 
+  it("holds its words over a picture by body ink, at rest and under the pointer", () => {
+    // THE mutant: the row back on the quiet ink, which read 3.1:1 on average over One light's sky.
+    const over = rules.filter((r) => parts(r.selector).some((s) => s.startsWith(".session-pane:has(> .hero-backdrop)") && s.includes('[data-prompter="one-row-below"]') && subject(s) === ".composer-settings"));
+    expect(over.some((r) => /--understrip-ink: var\(--ink\)/.test(r.body) && /--understrip-icon: var\(--ink\)/.test(r.body))).toBe(true);
+    const chips = rules.filter((r) => parts(r.selector).some((s) => /\.composer-understrip \.ghost-chip(?![\w-]|\s*>)/.test(s)) && /(?:^|;)\s*color:/.test(r.body));
+    expect(chips.length).toBeGreaterThan(0);
+    for (const r of chips) expect(r.body).toMatch(/color: var\(--understrip-ink, var\(--ink-2\)\)/);
+  });
+
   it("keeps Classic's capsule over a new session's picture", () => {
     const classic = rules.filter((r) => parts(r.selector).some((s) => s.includes('[data-composer="hero"]') && subject(s).startsWith(".composer-understrip:not([data-place=\"ground\"])")));
     expect(classic.some((r) => /background: var\(--composer-picture-fill\)/.test(r.body) && /backdrop-filter: var\(--composer-picture-blur\)/.test(r.body))).toBe(true);
