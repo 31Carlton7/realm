@@ -323,6 +323,17 @@ describe("Edit computer sheet", () => {
     expect(api.calls).toContain("computerEdit:h1");
   });
 
+  it("says a VM's refused Save in a notice, as before, and keeps its choice", async () => {
+    const { store, sheet } = await mount(computer({ driver: GCP, price: GCP_PRICE, status: "stopped" }), (a) => {
+      a.computerEdit = async () => { throw new Error("Google Cloud offers e2-micro as its machine type, not e2-small"); };
+    });
+    fireEvent.change(sheet.getByRole("combobox", { name: "Machine type" }), { target: { value: "e2-small" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(store.getState().toasts).toMatchObject([{ tone: "error", text: "Google Cloud offers e2-micro as its machine type, not e2-small" }]));
+    expect(sheet.queryByText("Save didn't finish")).toBeNull();
+    expect(sheet.getByRole("combobox", { name: /Machine type/ })).toHaveValue("e2-small");
+  });
+
   it("changes a running VM's machine type with the new price, said to restart it and not mid-turn", async () => {
     const { api, sheet } = await mount(computer({ driver: GCP, price: GCP_PRICE }));
     expect(sheet.getByText("Set when it was made").parentElement).not.toHaveTextContent("Machine type");

@@ -193,7 +193,8 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
     run(() => fn().then(onComputer).finally(() => setBusy(null)));
   };
   const setVar = (i: number, patch: Partial<Var>) => setDraft({ ...draft, vars: draft.vars.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
-  // A failed save stays in the window, with what changed read back, since part of it may have.
+  // A VM's refused save is a notice, as before. A sandbox's save makes several calls and can stop part
+  // way, so its failure stays in the window with what changed read back.
   const save = () => {
     setBusy("save");
     setFailure(null);
@@ -212,6 +213,7 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       setDraft(draftOf(saved));
       if (sandboxRestarts) void awaitCloudRestart(computer.id);
     }, (e: unknown) => {
+      if (driver.capabilities.stop) return run(() => Promise.reject(e));
       setFailure(e instanceof Error ? e.message : String(e));
       return readComputer(computer.id).then(onComputer, () => {});
     }).finally(() => setBusy(null));
