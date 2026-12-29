@@ -305,15 +305,18 @@ async function launch(build, n, warm) {
       const root = await P(`(() => { const s = ${STORE}.getState(); const sp = (s.spaces ?? []).find(x => x.id === s.activeSpaceId); return Object.values(sp ?? {}).find(v => typeof v === 'string' && v.startsWith('/')) ?? null })()`);
       if (!root) throw new Error("no space folder");
       for (const f of Object.keys(FILES)) fs.copyFileSync(path.join(fxDir, f), path.join(root, f));
+      fs.writeFileSync(path.join(root, "readme.txt"), "A plain file, opened first so the Documents pane exists before the timed opens.\n");
       const slot = `[...document.querySelectorAll('.panel[data-tabbed] .pane-slot')].find(e => !e.hidden)`;
       const anySlot = `[...document.querySelectorAll('.panel .pane-slot')].filter(e => !e.hidden && e.querySelector('.documents-body'))[0]`;
       const shownIn = (s, f) => ({
         "notes.md": `() => { const s = ${s}; return !!s && s.innerText.includes('MARKERMD') }`,
         "page.html": `() => { const s = ${s}; return !!s && !s.innerText.includes('MARKERMD') && !![...s.querySelectorAll('iframe')].find(x => x.offsetParent && x.getBoundingClientRect().height > 50) }`,
-        "doc.pdf": `() => { const s = ${s}; return !!s && !![...s.querySelectorAll('.pdf-page canvas, canvas')].find(x => x.offsetParent && x.getBoundingClientRect().height > 50) }`,
+        "doc.pdf": `() => { const s = ${s}; return !!s && !s.innerText.includes('MARKERMD') && !![...s.querySelectorAll('.pdf-view .pdf-page canvas')].find(x => x.offsetParent && x.getBoundingClientRect().height > 50) }`,
         "pic.png": `() => { const s = ${s}; const e = s && [...s.querySelectorAll('img')].find(x => x.offsetParent && x.getBoundingClientRect().height > 50 && (x.currentSrc || '').includes('pic')); return !!e && e.complete && e.naturalWidth > 0 }`,
       })[f];
       const first = {};
+      { const t = Date.now(); await P(`${STORE}.getState().openDocumentPath(${js(path.join(root, "readme.txt"))}, null, null, { beside: true })`).catch((e) => L.notes.push(`open readme: ${e.message}`));
+        const at = await P(`__waitFor(() => { const s = ${anySlot}; return !!s && s.innerText.includes('A plain file') })`); first.paneFirst = at ? at - t : null; await sleep(1500); }
       await prof("firstopen", async () => {
         for (const f of Object.keys(FILES)) {
           const w = P(`__waitFor(${shownIn(anySlot, f)})`);
