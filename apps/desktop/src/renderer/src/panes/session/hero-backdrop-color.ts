@@ -313,7 +313,8 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
   // lowering the picture toward the ground beside a name in the ground's colour washes it out), so
   // each is judged again with all of them in, until none moves: a flipped name darkens its veil, or
   // takes the theme's ink back past the cap, and a name in the theme's ink lowers the picture
-  // further. Veils only darken, hushes only lower and flips only go back, so this ends.
+  // further. A flipped name's veil only darkens, a hush only lowers and a flip only goes back, so
+  // this ends.
   for (let moved = true; moved;) {
     moved = false;
     for (const [group, p] of picks) {
