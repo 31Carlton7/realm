@@ -1,8 +1,8 @@
 /**
  * The effects a background can be printed through besides its dither (Settings ▸ Appearance ▸ Effect):
  * halftone dots, large pixel cells, smoke and ribbed glass. Each only moves, averages or samples the
- * picture's own colours, so it adds no hue, tint or glow, and the whole comes out no lighter or darker
- * than a step toward the picture's own darkest colour allows.
+ * picture's own colours, so it adds no hue, tint or glow. A halftone's gaps and a rib's edge are the
+ * colour already there a step darker, as the dither's cells are, never another colour of the picture.
  *
  * The colour-kept print runs here on the CPU, once per picture, size and effect, and the contrast
  * guard runs over its result as it does over the dither. The two-tone prints (the empty session's
@@ -18,26 +18,18 @@ export type Effect = Exclude<EffectChoice, "dither">;
  *  screen's pitch, a pixel's side, the smoke's billow and its reach, and a rib's width. */
 export const EFFECT_SIZE = { halftone: 7, pixel: 20, smoke: 220, smokeReach: 48, rib: 36 } as const;
 
-/** How far a halftone's gaps go toward the picture's darkest colour. */
-export const HALFTONE_DEPTH = 0.55;
+/** How much darker a halftone's gap is than the colour round it. */
+export const HALFTONE_DEPTH = 0.34;
 /** How many rib widths of the picture each rib shows, squeezed sideways. */
 export const RIB_SPREAD = 2.4;
-/** The rib's shade toward its right edge, and the fine line between ribs, toward the darkest colour. */
-export const RIB_SHADE = 0.3;
-export const RIB_LINE = 0.45;
+/** How much darker a rib grows toward its right edge, and the fine line between ribs. */
+export const RIB_SHADE = 0.14;
+export const RIB_LINE = 0.24;
+/** The same two in a two-tone print, as a share of the way between its tones. */
+const TONE_RIB_SHADE = 0.3;
+const TONE_RIB_LINE = 0.45;
 
 const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-
-/** The picture's darkest colour, the one a halftone's gaps and a rib's edge are taken toward: a colour
- *  it already has, so every mix toward it stays inside its own range. */
-export function darkest(px: Uint8ClampedArray): [number, number, number] {
-  let best = Infinity, at = 0;
-  for (let i = 0; i < px.length; i += 4) {
-    const l = luma(px[i]!, px[i + 1]!, px[i + 2]!);
-    if (l < best) { best = l; at = i; }
-  }
-  return [px[at]!, px[at + 1]!, px[at + 2]!];
-}
 
 /** A seeded hash of a lattice point to 0..1, so smoke is the same every time it is drawn. */
 function hash(x: number, y: number): number {
@@ -83,10 +75,9 @@ export function smokeShift(x: number, y: number, dpr: number): [number, number] 
  */
 export function applyEffect(src: Uint8ClampedArray, w: number, h: number, effect: Effect, dpr: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(src);
-  const deep = darkest(src);
   const at = (x: number, y: number) => (Math.min(h - 1, Math.max(0, Math.round(y))) * w + Math.min(w - 1, Math.max(0, Math.round(x)))) * 4;
-  const toward = (o: number, i: number, k: number) => {
-    for (let c = 0; c < 3; c++) out[o + c] = src[i + c]! + (deep[c]! - src[i + c]!) * k;
+  const darker = (o: number, i: number, k: number) => {
+    for (let c = 0; c < 3; c++) out[o + c] = src[i + c]! * (1 - k);
   };
 
   if (effect === "pixel") {
@@ -106,7 +97,7 @@ export function applyEffect(src: Uint8ClampedArray, w: number, h: number, effect
 
   if (effect === "halftone") {
     // A screen turned 45°: each cell's colour is the picture at its centre, its dot that colour and
-    // as large as the colour is bright, its gap the same colour taken toward the darkest.
+    // as large as the colour is bright, its gap the same colour darker.
     const p = EFFECT_SIZE.halftone * dpr, S = Math.SQRT1_2;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -116,7 +107,7 @@ export function applyEffect(src: Uint8ClampedArray, w: number, h: number, effect
         const l = luma(src[i]!, src[i + 1]!, src[i + 2]!) / 255;
         const r = p * Math.sqrt((0.4 + 0.6 * l) / Math.PI);
         const on = Math.min(1, Math.max(0, r - Math.hypot(u - cu, v - cv) + 0.5));
-        toward((y * w + x) * 4, i, HALFTONE_DEPTH * (1 - on));
+        darker((y * w + x) * 4, i, HALFTONE_DEPTH * (1 - on));
       }
     }
     return out;
@@ -129,14 +120,14 @@ export function applyEffect(src: Uint8ClampedArray, w: number, h: number, effect
       const from = (rib + 0.5) * r + (t - 0.5) * r * RIB_SPREAD;
       const e = Math.min(1, Math.max(0, (t - 0.8) / 0.2));
       const k = (1 - t) * r < dpr ? RIB_LINE : e * e * (3 - 2 * e) * RIB_SHADE;
-      for (let y = 0; y < h; y++) toward((y * w + x) * 4, at(from, y), k);
+      for (let y = 0; y < h; y++) darker((y * w + x) * 4, at(from, y), k);
     }
     return out;
   }
 
-  // Smoke: the shift worked out every few px and eased between, four soft taps round it. The shift
-  // is smooth over hundreds of px, so a coarse field loses nothing.
-  const step = Math.max(4, Math.round(4 * dpr)), gw = Math.ceil(w / step) + 1, gh = Math.ceil(h / step) + 1;
+  // Smoke: the shift worked out every few px and eased between, taken from the picture softened on
+  // the same coarse grid. Both are smooth over many px, so the grid loses nothing.
+  const step = Math.max(4, 2 * Math.round(2 * dpr)), gw = Math.ceil(w / step) + 1, gh = Math.ceil(h / step) + 1;
   const fx = new Float32Array(gw * gh), fy = new Float32Array(gw * gh);
   for (let j = 0; j < gh; j++) {
     for (let i = 0; i < gw; i++) {
@@ -145,22 +136,50 @@ export function applyEffect(src: Uint8ClampedArray, w: number, h: number, effect
       fy[j * gw + i] = dy;
     }
   }
-  const soft = EFFECT_SIZE.smokeReach * dpr * 0.12;
+  const soft = softened(src, w, h, step, gw, gh);
   const ease = (f: Float32Array, k: number, tx: number, ty: number) =>
     (f[k]! * (1 - tx) + f[k + 1]! * tx) * (1 - ty) + (f[k + gw]! * (1 - tx) + f[k + gw + 1]! * tx) * ty;
   for (let y = 0; y < h; y++) {
     const gy = y / step, j = Math.floor(gy), ty = gy - j;
     for (let x = 0; x < w; x++) {
       const gx = x / step, i = Math.floor(gx), tx = gx - i, k = j * gw + i;
-      const sx = x + ease(fx, k, tx, ty), sy = y + ease(fy, k, tx, ty);
-      const a = at(sx - soft, sy - soft), b = at(sx + soft, sy - soft), c = at(sx - soft, sy + soft), d = at(sx + soft, sy + soft);
-      const o = (y * w + x) * 4;
-      out[o] = (src[a]! + src[b]! + src[c]! + src[d]!) / 4;
-      out[o + 1] = (src[a + 1]! + src[b + 1]! + src[c + 1]! + src[d + 1]!) / 4;
-      out[o + 2] = (src[a + 2]! + src[b + 2]! + src[c + 2]! + src[d + 2]!) / 4;
+      const sx = Math.min(gw - 1.001, Math.max(0, (x + ease(fx, k, tx, ty)) / step));
+      const sy = Math.min(gh - 1.001, Math.max(0, (y + ease(fy, k, tx, ty)) / step));
+      const si = Math.floor(sx), sj = Math.floor(sy), sk = sj * gw + si, o = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) out[o + c] = ease(soft[c]!, sk, sx - si, sy - sj);
     }
   }
   return out;
+}
+
+/** The picture averaged round each point of a `gw`×`gh` grid of `step` px, then eased over its
+ *  neighbours twice: three channels, soft over about ten CSS px. */
+function softened(src: Uint8ClampedArray, w: number, h: number, step: number, gw: number, gh: number): Float32Array[] {
+  const half = step >> 1;
+  return [0, 1, 2].map((c) => {
+    let f = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        let sum = 0;
+        for (let v = -half; v < half; v += 2) {
+          const row = Math.min(h - 1, Math.max(0, j * step + v)) * w;
+          for (let u = -half; u < half; u += 2) sum += src[(row + Math.min(w - 1, Math.max(0, i * step + u))) * 4 + c]!;
+        }
+        f[j * gw + i] = sum / (step / 2) ** 2;
+      }
+    }
+    for (const [di, dj] of [[1, 0], [0, 1], [1, 0], [0, 1]] as const) {
+      const g = new Float32Array(f.length);
+      for (let j = 0; j < gh; j++) {
+        for (let i = 0; i < gw; i++) {
+          const before = Math.max(0, j - dj) * gw + Math.max(0, i - di), after = Math.min(gh - 1, j + dj) * gw + Math.min(gw - 1, i + di);
+          g[j * gw + i] = (f[before]! + 2 * f[j * gw + i]! + f[after]!) / 4;
+        }
+      }
+      f = g;
+    }
+    return f;
+  });
 }
 
 /** Which effect a shader runs, by number: 0 is the shader's own print. */
@@ -214,8 +233,11 @@ vec3 fxColor(int fx, vec2 frag, float size, float reach) {
     vec2 q = vec2(fxFbm(p), fxFbm(p + vec2(5.2, 1.3)));
     vec2 r = vec2(fxFbm(p + 4.0 * q + vec2(1.7, 9.2)), fxFbm(p + 4.0 * q + vec2(8.3, 2.8)));
     vec2 s = frag + (r - 0.5) * 2.0 * reach;
-    float k = reach * 0.12;
-    return (pic(s + vec2(-k, -k)) + pic(s + vec2(k, -k)) + pic(s + vec2(-k, k)) + pic(s + vec2(k, k))) * 0.25;
+    vec3 sum = vec3(0.0);
+    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+      sum += pic(s + vec2(i, j) * reach * 0.07) * float((3 - abs(i)) * (3 - abs(j)));
+    }
+    return sum / 81.0;
   }
   float rib = floor(frag.x / size), t = frag.x / size - rib;
   return pic(vec2((rib + 0.5) * size + (t - 0.5) * size * ${RIB_SPREAD.toFixed(2)}, frag.y));
@@ -223,9 +245,9 @@ vec3 fxColor(int fx, vec2 frag, float size, float reach) {
 // How far a rib's pixel goes toward the darker tone: its shade toward the right edge, and the line.
 float fxRibShade(vec2 frag, float size, float dpr) {
   float t = fract(frag.x / size);
-  if ((1.0 - t) * size < dpr) return ${RIB_LINE.toFixed(2)};
+  if ((1.0 - t) * size < dpr) return ${TONE_RIB_LINE.toFixed(2)};
   float e = clamp((t - 0.8) / 0.2, 0.0, 1.0);
-  return e * e * (3.0 - 2.0 * e) * ${RIB_SHADE.toFixed(2)};
+  return e * e * (3.0 - 2.0 * e) * ${TONE_RIB_SHADE.toFixed(2)};
 }
 `;
 

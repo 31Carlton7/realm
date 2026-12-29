@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EFFECT_CHOICES, effectChoice, type BackgroundImage } from "@realm/contracts";
-import { EFFECT_SIZE, applyEffect, darkest, type Effect } from "./backdrop-effects";
+import { EFFECT_SIZE, HALFTONE_DEPTH, RIB_LINE, applyEffect, type Effect } from "./backdrop-effects";
 import { resolveBackdrop, type GalleryLook } from "./backdrop-gallery";
 
 /** A picture with every hue and tone in it: red across, green down, blue in waves. */
@@ -30,10 +30,11 @@ function stats(px: Uint8ClampedArray) {
   return { lo, hi, mean: sum.map((s) => s / (px.length / 4) / 255) };
 }
 
-/** How far an effect may move the picture's mean colour, per channel, of full scale. Halftone moves
- *  it most (its gaps go toward the darkest colour): 0.069 here, 0.05 to 0.063 on Ridges, Wave and
- *  Twilight. */
+/** How far an effect may move the picture's mean colour, per channel, of full scale. Halftone moves it
+ *  most, its gaps being darker: 0.03 to 0.06 on Ridges and Wave. */
 const MEAN_SHIFT = 0.075;
+/** The most an effect darkens a colour. */
+const DARKER: Record<Effect, number> = { halftone: HALFTONE_DEPTH, pixel: 0, smoke: 0, ribbed: RIB_LINE };
 const EFFECTS = EFFECT_CHOICES.filter((e): e is Effect => e !== "dither");
 
 describe("background effects keep the picture's colours", () => {
@@ -43,7 +44,7 @@ describe("background effects keep the picture's colours", () => {
         const out = applyEffect(SRC, W, H, fx, dpr);
         const a = stats(SRC), b = stats(out);
         for (let c = 0; c < 3; c++) {
-          expect(b.lo[c]).toBeGreaterThanOrEqual(a.lo[c]!);
+          expect(b.lo[c]).toBeGreaterThanOrEqual(Math.floor(a.lo[c]! * (1 - DARKER[fx])));
           expect(b.hi[c]).toBeLessThanOrEqual(a.hi[c]!);
           expect(Math.abs(b.mean[c]! - a.mean[c]!)).toBeLessThan(MEAN_SHIFT);
         }
@@ -53,14 +54,23 @@ describe("background effects keep the picture's colours", () => {
     }
   }
 
-  it("takes gaps and rib edges toward the picture's own darkest colour", () => {
-    let best: number[] = [], least = Infinity;
-    for (let i = 0; i < SRC.length; i += 4) {
-      const l = 0.2126 * SRC[i]! + 0.7152 * SRC[i + 1]! + 0.0722 * SRC[i + 2]!;
-      if (l < least) { least = l; best = [SRC[i]!, SRC[i + 1]!, SRC[i + 2]!]; }
-    }
-    expect(darkest(SRC)).toEqual(best);
-  });
+  for (const fx of ["halftone", "ribbed"] as const) {
+    it(`${fx} shades a colour with itself, not with another colour of the picture`, () => {
+      // A peach picture with a navy strip down its left: no gap or rib edge over the peach may turn navy.
+      const peach = [232, 214, 204], navy = [30, 34, 70], px = new Uint8ClampedArray(W * H * 4);
+      for (let i = 0; i < px.length; i += 4) px.set([...((i / 4) % W < 8 ? navy : peach), 255], i);
+      const out = applyEffect(px, W, H, fx, 1);
+      let least = 1;
+      for (let y = 0; y < H; y++) {
+        for (let x = 80; x < W; x++) {
+          const i = (y * W + x) * 4, kept = out[i]! / peach[0]!;
+          least = Math.min(least, kept);
+          for (let c = 1; c < 3; c++) expect(Math.abs(out[i + c]! - peach[c]! * kept)).toBeLessThan(1.5);
+        }
+      }
+      expect(least).toBeCloseTo(1 - DARKER[fx], 2);
+    });
+  }
 
   it("averages the picture under each pixel cell, with no dither inside", () => {
     const out = applyEffect(SRC, W, H, "pixel", 1);

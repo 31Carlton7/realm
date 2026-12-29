@@ -167,7 +167,7 @@ const CLEAR = "color: transparent !important; -webkit-text-fill-color: transpare
 async function worst(within, lines) {
   await ev(`(() => { const s = document.createElement('style'); s.id = 'fx-probe'; s.textContent = ${js(`${lines} { ${CLEAR} }`)}; document.head.append(s); return true; })()`);
   await sleep(250);
-  const boxes = await ev(`(() => { const pane = ${within}; return [...pane.querySelectorAll(${js(lines)})].filter((el) => el.checkVisibility()).slice(0, 12).map((el) => {
+  const boxes = await ev(`(() => { const pane = ${within}; return [...pane.querySelectorAll(${js(lines)})].filter((el) => { const r = el.getBoundingClientRect(); return el.checkVisibility() && r.top >= 0 && r.bottom <= innerHeight; }).slice(0, 12).map((el) => {
     const r = document.createRange(); r.selectNodeContents(el); const rs = [...r.getClientRects()].filter((x) => x.width >= 1);
     if (!rs.length) return null; const x0 = Math.min(...rs.map((x) => x.left)), y0 = Math.min(...rs.map((x) => x.top));
     const s = document.getElementById('fx-probe'); s.disabled = true; const ink = getComputedStyle(el).color; s.disabled = false;
@@ -197,16 +197,17 @@ async function worst(within, lines) {
 }
 const HERO_LINES = ".hero-greeting, [data-on-picture]";
 const CHAT_LINES = ".transcript-col p, .transcript-col li";
-const PAGE_LINES = ".settings-page .sp-sec .t, .settings-page .sp-row .lbl";
+const PAGE_LINES = ".page-title h1, .sp-sec .t, .sp-row .lbl";
 
-/** Each line's ratio under `fx` against its ratio under Dither: at least as good, or at the target. */
+/** Each line's ratio under `fx` against its ratio under Dither: at least as good, or at the target.
+ *  Reading no line at all fails. */
 function compare(where, fxReads, ditherReads, need) {
   const bad = fxReads.filter((r) => {
     const was = ditherReads.find((d) => d.name === r.name)?.ratio ?? 0;
     const target = typeof need === "function" ? need(r) : need;
     return r.ratio + 0.05 < Math.min(was, target);
   });
-  return { pass: bad.length === 0, low: Math.min(...fxReads.map((r) => r.ratio)), bad };
+  return { pass: fxReads.length > 0 && bad.length === 0, low: Math.min(...fxReads.map((r) => r.ratio)), bad };
 }
 
 try {
