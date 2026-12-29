@@ -16,6 +16,9 @@ const INLINE_FIRST = 160;
 const NEAR = "600px 0px";
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+/** The height each inline view's page last asked for in this window, by its place or its Library copy, so a view
+ *  drawn again (its reply rebuilt, the session left and come back to) starts at it and not at `INLINE_FIRST`. */
+const knownHeights = new Map<string, number>();
 
 type State = { kind: "idle" } | { kind: "ready"; url: string } | { kind: "failed"; reason: string };
 
@@ -49,7 +52,9 @@ export function AgentView({ title, source, onFailed, place = null, saved = null,
   const [attempt, setAttempt] = useState(0);
   // The height the page last asked for, and Show all, outlive the frame: a view scrolled away and back
   // takes the same room drawn or not, so the transcript does not change height under the reader.
-  const [asked, setAsked] = useState<number | null>(null);
+  const known = mode !== "inline" ? null : place ? `${place.sessionId}:${place.viewId}` : saved;
+  const [asked, setAsked] = useState<number | null>(() => (known ? knownHeights.get(known) ?? null : null));
+  const onHeight = (h: number) => { if (known) knownHeights.set(known, h); setAsked(h); };
   const [expanded, setExpanded] = useState(false);
   const store = useAppStoreMaybe();
   // The kept row's id, which is its tab's refId: told by the server when the view is kept.
@@ -263,7 +268,7 @@ export function AgentView({ title, source, onFailed, place = null, saved = null,
         )
         : state.kind !== "ready"
           ? <div className="app-view-loading" style={height !== undefined ? { height } : undefined}>Drawing {title}…</div>
-          : <AgentViewFrame key={state.url} url={state.url} title={title} height={height} room={asked} onHeight={setAsked} onLeft={() => setLeft(true)}
+          : <AgentViewFrame key={state.url} url={state.url} title={title} height={height} room={asked} onHeight={onHeight} onLeft={() => setLeft(true)}
               onState={saver ? (m) => saver.push(m) : undefined} onAction={place && store ? act(state.url) : undefined}
               read={place && store ? readLive : undefined} />}
       {refused && !left && <div className="agent-view-refused" role="status">{refused}</div>}
