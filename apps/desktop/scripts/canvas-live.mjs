@@ -237,7 +237,7 @@ const board = (c) => evalIn(c, `(() => {
     mounted: layer ? +layer.dataset.mounted : null,
     cards: [...document.querySelectorAll('.board-card')].map((el) => ({ id: el.dataset.card, kind: el.dataset.kind,
       label: el.querySelector('.board-card-label')?.firstChild?.textContent ?? '', aside: el.querySelector('.board-card-aside')?.textContent ?? null,
-      text: el.textContent.slice(0, 200), drawn: !!el.querySelector('.ui-block, svg, table, img') })),
+      text: el.textContent.slice(0, 200), drawn: !!el.querySelector('.md-table, .ui-diagram svg, .ui-chart .chart, .board-picture img') })),
     empty: q('.board-empty, .board-ground .empty-state')?.textContent ?? null,
     broken: q('.board-pane [role=alert]')?.textContent ?? null,
   };
