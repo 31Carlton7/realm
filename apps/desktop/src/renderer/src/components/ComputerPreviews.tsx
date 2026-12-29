@@ -11,11 +11,11 @@ type Draft = { port: string; public: boolean; prefixUrl: string; customDomain: s
 const EMPTY: Draft = { port: "", public: false, prefixUrl: "", customDomain: "", request: [], response: [], expiry: "never", ttl: "24h", date: "" };
 
 /** What is wrong with a port before it is sent. The server refuses the same ports whatever it is sent. */
-export function portProblem(text: string, listed: CloudPreview[]): string | null {
+export function portProblem(text: string, listed: CloudPreview[], provider: string): string | null {
   const port = Number(text);
   if (text.trim() === "" || !Number.isInteger(port) || port < 1 || port > 65_535) return "A port is a whole number from 1 to 65535.";
   if (port === 8787) return "8787 is realm serve's port. Only Realm's own private preview reaches it.";
-  if ((BLAXEL_RESERVED_PORTS as readonly number[]).includes(port)) return `${port} is Blaxel's own port.`;
+  if ((BLAXEL_RESERVED_PORTS as readonly number[]).includes(port)) return `${port} is ${provider}'s own port.`;
   if (listed.some((p) => p.port === port)) return `${port} already has a preview.`;
   return null;
 }
@@ -76,7 +76,7 @@ export function ComputerPreviews({ computer }: { computer: ComputerState }) {
         act={<button type="button" className="btn sm" onClick={read}>Try again</button>} />
     </div>;
   }
-  if (listed === null) return <div className="cc-fld" role="group" aria-label="Previews">{head}<p className="cc-quiet"><Spinner size={12} /> Asking Blaxel for its previews…</p></div>;
+  if (listed === null) return <div className="cc-fld" role="group" aria-label="Previews">{head}<p className="cc-quiet"><Spinner size={12} /> Asking {computer.driver.name} for its previews…</p></div>;
 
   if (removing) {
     return <div className="cc-fld" role="group" aria-label="Previews">{head}
@@ -98,7 +98,7 @@ export function ComputerPreviews({ computer }: { computer: ComputerState }) {
         {listed.map((p) => (
           <div key={p.name}>
             <Icon name={p.realm ? "lock" : p.public ? "external" : "lock"} size={16} />
-            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+            <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
               Port {p.port ?? "?"} · {p.realm ? "Realm's own, private" : p.public ? "public" : "private"}
               {!p.realm && <> · {ends(p)}</>}
               {p.headerNames.length > 0 && <> · headers {p.headerNames.join(", ")}</>}
@@ -117,18 +117,18 @@ export function ComputerPreviews({ computer }: { computer: ComputerState }) {
       {own.length === 0 && draft === null && <p className="cc-quiet">No previews of your own ports yet.</p>}
       {draft === null
         ? <p className="cc-linkline"><button type="button" className="cc-link" onClick={() => { setFailure(null); setDraft(EMPTY); }}>Add a preview</button></p>
-        : <AddPreview draft={draft} setDraft={setDraft} listed={listed} busy={busy} failure={failure}
+        : <AddPreview provider={computer.driver.name} draft={draft} setDraft={setDraft} listed={listed} busy={busy} failure={failure}
           onCancel={() => { setDraft(null); setFailure(null); }} onAdd={() => apply(() => addComputerPreview(computer.id, inputOf(draft)), () => setDraft(null))} />}
     </div>
   );
 }
 
-function AddPreview({ draft, setDraft, listed, busy, failure, onCancel, onAdd }: {
-  draft: Draft; setDraft: (d: Draft) => void; listed: CloudPreview[]; busy: boolean; failure: string | null; onCancel: () => void; onAdd: () => void;
+function AddPreview({ provider, draft, setDraft, listed, busy, failure, onCancel, onAdd }: {
+  provider: string; draft: Draft; setDraft: (d: Draft) => void; listed: CloudPreview[]; busy: boolean; failure: string | null; onCancel: () => void; onAdd: () => void;
 }) {
-  const problem = draft.port === "" ? null : portProblem(draft.port, listed);
+  const problem = draft.port === "" ? null : portProblem(draft.port, listed, provider);
   const headerProblem = [...draft.request, ...draft.response].some((h) => h.name.trim() === "") ? "A header needs a name."
-    : draft.request.some((h) => /^x-blaxel-/i.test(h.name.trim())) ? "X-Blaxel- request headers are Blaxel's own." : null;
+    : draft.request.some((h) => /^x-blaxel-/i.test(h.name.trim())) ? `X-${provider}- request headers are ${provider}'s own.` : null;
   const ttlProblem = draft.expiry === "ttl" && !/^[1-9]\d*[smhd]$/.test(draft.ttl.trim()) ? "A duration such as 30m, 24h or 7d." : null;
   const ready = draft.port !== "" && problem === null && headerProblem === null && ttlProblem === null && !(draft.expiry === "date" && draft.date === "");
   const headers = (key: "request" | "response", label: string) => (
@@ -163,12 +163,12 @@ function AddPreview({ draft, setDraft, listed, busy, failure, onCancel, onAdd }:
       </div>
       {problem !== null && <p className="cc-quiet" data-tone="bad" role="alert">{problem}</p>}
       {draft.public && <Status tone="you" glyph={<Icon name="alert" size={18} />} title="Anyone with the address can reach this port."
-        line="Blaxel asks for no sign-in or token on a public preview." />}
+        line={`${provider} asks for no sign-in or token on a public preview.`} />}
       <div className="cc-two">
         <label className="cc-fld"><span className="cc-lb">Address prefix</span>
           <input className="cc-inp" value={draft.prefixUrl} placeholder="Optional" spellCheck={false} onChange={(e) => setDraft({ ...draft, prefixUrl: e.target.value })} /></label>
         <label className="cc-fld"><span className="cc-lb">Custom domain</span>
-          <input className="cc-inp" value={draft.customDomain} placeholder="Optional, verified on Blaxel" spellCheck={false} onChange={(e) => setDraft({ ...draft, customDomain: e.target.value })} /></label>
+          <input className="cc-inp" value={draft.customDomain} placeholder={`Optional, verified on ${provider}`} spellCheck={false} onChange={(e) => setDraft({ ...draft, customDomain: e.target.value })} /></label>
       </div>
       {headers("request", "Request headers")}
       {headers("response", "Response headers")}
@@ -189,7 +189,7 @@ function AddPreview({ draft, setDraft, listed, busy, failure, onCancel, onAdd }:
           <input className="cc-inp" type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} /></label>}
       </div>
       {ttlProblem !== null && <p className="cc-quiet" data-tone="bad" role="alert">{ttlProblem}</p>}
-      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="Blaxel didn't make the preview" line={failure} />}
+      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`${provider} didn't make the preview`} line={failure} />}
       <div className="cc-acts-row">
         <span className="cc-sp" />
         <button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>Cancel</button>
