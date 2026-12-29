@@ -77,8 +77,20 @@ export const BLAXEL_IMAGES = [
 /** Ports a sandbox cannot declare: 80, 443 and 8080 are Blaxel's own, and realm serve listens on 8787. */
 export const BLAXEL_RESERVED_PORTS = [80, 443, 8080, 8787] as const;
 
-/** A Blaxel duration: a whole number of seconds, minutes, hours, days or weeks ("30m", "7d"). */
-const BlaxelDurationSchema = z.string().regex(/^[1-9]\d*[smhdw]$/, "a duration such as 30m, 24h or 7d");
+/** A Blaxel duration: a whole number of seconds, minutes, hours, days or weeks ("30m", "7d"), and at
+ *  least Blaxel's own minimum for the policy, which it refuses below (docs.blaxel.ai/Sandboxes/Expiration). */
+const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3_600, d: 86_400, w: 604_800 };
+const DURATION = /^[1-9]\d*[smhdw]$/;
+const blaxelDuration = (minSeconds: number, min: string) => z.string()
+  .regex(DURATION, "a duration such as 30m, 24h or 7d")
+  .refine((v) => !DURATION.test(v) || Number(v.slice(0, -1)) * UNIT_SECONDS[v.slice(-1)]! >= minSeconds, `at least ${min}`);
+
+/** Seconds a sandbox has after Blaxel's standby (SIGUSR2) and delete (SIGTERM) signals before it is
+ *  frozen or deleted. Blaxel sends neither signal at 0, its own default, and refuses over 300
+ *  (docs.blaxel.ai/Sandboxes/Lifecycle-signals). Realm makes sandboxes with time to flush. */
+export const BLAXEL_GRACE_MAX_SECONDS = 300;
+export const BLAXEL_GRACE_SECONDS = 30;
+const graceSeconds = z.number().int().min(0).max(BLAXEL_GRACE_MAX_SECONDS).default(BLAXEL_GRACE_SECONDS);
 
 /**
  * Everything about a Blaxel sandbox besides its region, memory and volume size, which are the spec's
@@ -106,13 +118,15 @@ export const BlaxelSandboxOptionsSchema = z.object({
     secret: z.boolean().default(false),
   })).default([]),
   /** Delete this long after it was made. */
-  maxAge: BlaxelDurationSchema.nullable().default(null),
+  maxAge: blaxelDuration(300, "5m").nullable().default(null),
   /** Delete after this long with no standby or wake. A sandbox busy the whole time counts as idle. */
-  idleDelete: BlaxelDurationSchema.nullable().default(null),
+  idleDelete: blaxelDuration(60, "1m").nullable().default(null),
   /** Delete at this moment, ISO 8601. */
   deleteAt: z.string().datetime({ offset: true }).nullable().default(null),
   /** Seconds the sandbox keeps running after Blaxel's standby signal before it is frozen. */
-  standbyGraceSeconds: z.number().int().nonnegative().default(0),
+  standbyGraceSeconds: graceSeconds,
+  /** Seconds the sandbox keeps running after Blaxel's delete signal before it is deleted. */
+  terminationGraceSeconds: graceSeconds,
 }).superRefine((o, ctx) => {
   const ports = o.ports.map((p) => p.target);
   ports.forEach((port, i) => {
@@ -147,6 +161,15 @@ export const CloudHostSpecSchema = z.object({
   blaxel: BlaxelSandboxOptionsSchema.optional(),
 });
 export type CloudHostSpec = z.infer<typeof CloudHostSpecSchema>;
+
+/** A spec as a row keeps it. A sandbox made before Realm gave sandboxes lifecycle graces was made with
+ *  neither, so a grace its row does not have is 0, never today's default: every change sends the whole
+ *  sandbox again from the row, and must not change what it was made with. */
+export const StoredCloudHostSpecSchema = z.preprocess((raw) => {
+  if (typeof raw !== "object" || raw === null || (raw as { provider?: unknown }).provider !== "blaxel") return raw;
+  const spec = raw as { blaxel?: Record<string, unknown> };
+  return { ...spec, blaxel: { standbyGraceSeconds: 0, terminationGraceSeconds: 0, ...spec.blaxel } };
+}, CloudHostSpecSchema);
 
 /** What a new host is made as unless the user picks otherwise: a 4 vCPU / 16 GB VM with a 100 GB disk
  *  that stops after 30 idle minutes, or an 8 GB Blaxel sandbox with a 50 GB volume, which pauses by

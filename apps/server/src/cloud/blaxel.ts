@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -331,19 +332,26 @@ export class SandboxApi {
   }
 }
 
+/** Tells Blaxel the sandbox is ready for standby, so it does not wait out the rest of the grace. */
+export async function standbyReady(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (env.BLAXEL_STANDBY_READY_FILE) await writeFile(env.BLAXEL_STANDBY_READY_FILE, "done");
+}
+
 /**
  * Blaxel's lifecycle signals, on the host: SIGUSR2 comes before standby, SIGTERM before delete. Both
  * release the keep-alive first, so a leaked one cannot hold the sandbox awake; before standby the
- * host flushes its database and ends the mirror stream, and before delete it does the same and exits.
- * Answers a function that takes the handlers off again.
+ * host flushes its database and ends the mirror stream, then says it is ready even when the flush
+ * failed, and before delete it does the same and exits. Answers a function that takes the handlers
+ * off again.
  */
 export function onBlaxelLifecycle(
   keeper: Pick<SandboxApi, "releaseAwake">,
   hooks: { beforeStandby: () => Promise<void>; beforeDelete: () => Promise<void> },
   proc: Pick<NodeJS.Process, "on" | "off" | "exit"> = process,
+  ready: () => Promise<void> = standbyReady,
 ): () => void {
   const settle = (p: Promise<void>) => p.catch(() => {});
-  const standby = () => { void settle(keeper.releaseAwake()).then(() => settle(hooks.beforeStandby())); };
+  const standby = () => { void settle(keeper.releaseAwake()).then(() => settle(hooks.beforeStandby())).then(() => settle(ready())); };
   const terminate = () => { void settle(keeper.releaseAwake()).then(() => settle(hooks.beforeDelete())).then(() => proc.exit(0)); };
   proc.on("SIGUSR2", standby);
   proc.on("SIGTERM", terminate);
@@ -369,7 +377,7 @@ type SandboxBody = {
   spec: {
     region: string;
     runtime: { image: string; memory: number; generation: "mk3"; ports: { name: string; target: number; protocol: string }[];
-      envs?: { name: string; value: string; secret: boolean }[]; standbyGracePeriodSeconds?: number };
+      envs?: { name: string; value: string; secret: boolean }[]; standbyGracePeriodSeconds?: number; terminationGracePeriodSeconds?: number };
     lifecycle?: { expirationPolicies: ReturnType<typeof expirationPolicies> };
     volumes: { name: string; mountPath: string; readOnly: false }[];
   };
@@ -390,6 +398,7 @@ function sandboxBody(name: string, spec: CloudHostSpec): SandboxBody {
           ...o.ports.map((p) => ({ name: `port-${p.target}`, target: p.target, protocol: p.protocol })),
         ],
         ...(o.standbyGraceSeconds > 0 && { standbyGracePeriodSeconds: o.standbyGraceSeconds }),
+        ...(o.terminationGraceSeconds > 0 && { terminationGracePeriodSeconds: o.terminationGraceSeconds }),
       },
       ...(policies.length > 0 && { lifecycle: { expirationPolicies: policies } }),
       volumes: [{ name: blaxelVolumeName(name), mountPath: BLAXEL_HOME, readOnly: false }],

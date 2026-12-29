@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BlaxelSandboxOptionsSchema, CloudHostEndpointSchema, CloudHostSpecSchema, DEFAULT_CLOUD_HOST_SPECS, blaxelEstimate } from "./cloud";
+import { BlaxelSandboxOptionsSchema, CloudHostEndpointSchema, CloudHostSpecSchema, DEFAULT_CLOUD_HOST_SPECS, StoredCloudHostSpecSchema, blaxelEstimate } from "./cloud";
 
 describe("cloud contracts", () => {
   it("defaults a spec to on-demand capacity and refuses an endpoint shape no provider uses", () => {
@@ -14,10 +14,10 @@ describe("cloud contracts", () => {
     }
   });
 
-  it("gives Blaxel options the sandbox Realm always made, and keeps a row written before them parsing", () => {
+  it("gives a new sandbox 30 s to flush before standby and before delete, and keeps a row written before the options parsing", () => {
     expect(BlaxelSandboxOptionsSchema.parse({})).toEqual({
       image: "blaxel/base-image:latest", displayName: null, labels: {}, ports: [], envs: [],
-      maxAge: null, idleDelete: null, deleteAt: null, standbyGraceSeconds: 0,
+      maxAge: null, idleDelete: null, deleteAt: null, standbyGraceSeconds: 30, terminationGraceSeconds: 30,
     });
     expect(CloudHostSpecSchema.parse(DEFAULT_CLOUD_HOST_SPECS.blaxel).blaxel).toBeUndefined();
   });
@@ -31,6 +31,33 @@ describe("cloud contracts", () => {
     expect(problems({ maxAge: "24 hours" })).toHaveLength(1);
     expect(problems({ maxAge: "0m" })).toHaveLength(1);
     expect(problems({ maxAge: "30m", idleDelete: "2w", ports: [{ target: 3000 }] })).toEqual([]);
+  });
+
+  it("refuses a duration under Blaxel's own minimum: a minute idle, five minutes of age", () => {
+    const problems = (o: object) => BlaxelSandboxOptionsSchema.safeParse(o).error?.issues.map((i) => i.message) ?? [];
+    for (const idleDelete of ["30s", "59s"]) expect(problems({ idleDelete })).toEqual(["at least 1m"]);
+    for (const idleDelete of ["60s", "1m", "1h"]) expect(problems({ idleDelete })).toEqual([]);
+    for (const maxAge of ["4m", "299s", "60s"]) expect(problems({ maxAge })).toEqual(["at least 5m"]);
+    for (const maxAge of ["300s", "5m", "1d"]) expect(problems({ maxAge })).toEqual([]);
+  });
+
+  it("takes a grace from 0, which Blaxel sends no signal at, to Blaxel's 300 s", () => {
+    for (const grace of [0, 300]) {
+      expect(BlaxelSandboxOptionsSchema.safeParse({ standbyGraceSeconds: grace, terminationGraceSeconds: grace }).success).toBe(true);
+    }
+    for (const grace of [-1, 301, 1.5]) {
+      expect(BlaxelSandboxOptionsSchema.safeParse({ standbyGraceSeconds: grace }).success).toBe(false);
+      expect(BlaxelSandboxOptionsSchema.safeParse({ terminationGraceSeconds: grace }).success).toBe(false);
+    }
+  });
+
+  it("reads a sandbox row from before the graces as made with none, and keeps every grace a row has", () => {
+    const row = { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false };
+    expect(StoredCloudHostSpecSchema.parse(row).blaxel).toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 0, image: "blaxel/base-image:latest" });
+    expect(StoredCloudHostSpecSchema.parse({ ...row, blaxel: { standbyGraceSeconds: 12 } }).blaxel).toMatchObject({ standbyGraceSeconds: 12, terminationGraceSeconds: 0 });
+    expect(StoredCloudHostSpecSchema.parse({ ...row, blaxel: { standbyGraceSeconds: 0, terminationGraceSeconds: 45 } }).blaxel)
+      .toMatchObject({ standbyGraceSeconds: 0, terminationGraceSeconds: 45 });
+    expect(StoredCloudHostSpecSchema.parse(DEFAULT_CLOUD_HOST_SPECS.gcp)).toEqual(DEFAULT_CLOUD_HOST_SPECS.gcp);
   });
 
   it("prices a Blaxel sandbox from its memory and volume, and nothing for a size that is not MB", () => {

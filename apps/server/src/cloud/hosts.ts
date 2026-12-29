@@ -47,6 +47,8 @@ export class CloudHostService {
   ): Promise<CloudHost> {
     if (!spec) throw new CtlError("CLOUD_SPEC_MISMATCH", `Pick a shape for a ${provider} machine`);
     if (spec.provider !== provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot make a ${provider} machine`);
+    // Written out whole, so the row says what the sandbox was made with even after the defaults change.
+    if (provider === "blaxel") spec = { ...spec, blaxel: BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {}) };
     const p = this.providers.get(provider, accountId);
     await p.connect();
     const id = newId();
@@ -234,7 +236,7 @@ function sandboxChange(was: CloudHostSpec, spec: CloudHostSpec): CloudHostSpec {
   const next = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
   const unchanged = { region: spec.region === was.region, volume: spec.diskGb === was.diskGb, image: next.image === before.image,
     ports: sameJson(next.ports, before.ports), variables: sameJson(next.envs.map((e) => e.name), before.envs.map((e) => e.name)),
-    "standby grace": next.standbyGraceSeconds === before.standbyGraceSeconds };
+    "standby grace": next.standbyGraceSeconds === before.standbyGraceSeconds, "termination grace": next.terminationGraceSeconds === before.terminationGraceSeconds };
   const changed = Object.entries(unchanged).filter(([, same]) => !same).map(([what]) => what);
   if (changed.length > 0) throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's ${changed.join(", ")} can only be chosen when it is made`);
   return { ...spec, blaxel: { ...next, envs: before.envs } };
