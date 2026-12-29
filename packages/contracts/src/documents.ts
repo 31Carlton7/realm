@@ -118,6 +118,8 @@ export function documentKindFor(path: string): DocumentKind {
   }
   /* Like the code branch below, this ADDS a case: `ipynb` is in no other set, so it was `unsupported`. */
   if (ext === "ipynb") return "notebook";
+  /* A board is a folder (`canvas.ts`), named like a file so it can be told apart by its name alone. */
+  if (ext === "board") return "board";
   /* Last, immediately before the fallback. Mechanically the position is free — CODE_EXT is disjoint
      from every set above — but last is the only position from which a reader can see at a glance
      that this branch ADDS a case and changes no existing answer. */
