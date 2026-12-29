@@ -20,8 +20,12 @@ export function followHold(scroller: HTMLElement, resume: () => void) {
   };
   const held = () => pressed || overHead();
   let wasHeld = false;
+  // The browser follows too: its scroll anchoring keeps the row under the view (the reply's actions) where it
+  // was as the view grows, which scrolls everything above up just the same. It is off while the hold is on.
+  const anchor = (on: boolean) => { scroller.style.overflowAnchor = on ? "" : "none"; };
   const changed = () => {
     const now = held();
+    anchor(!now);
     if (wasHeld && !now) resume();
     wasHeld = now;
   };
@@ -37,7 +41,7 @@ export function followHold(scroller: HTMLElement, resume: () => void) {
     changed();
   };
   // A press with the main button: a right-click's menu holds nothing.
-  const down = (e: PointerEvent) => { if (!(e.button > 0)) { pressed = true; wasHeld = true; } };
+  const down = (e: PointerEvent) => { if (!(e.button > 0)) { pressed = true; wasHeld = true; anchor(false); } };
   const up = () => {
     if (!pressed) return;
     pressed = false;
@@ -52,6 +56,7 @@ export function followHold(scroller: HTMLElement, resume: () => void) {
   return {
     held: () => (wasHeld = held()),
     stop: () => {
+      anchor(true);
       scroller.removeEventListener("pointerover", move);
       scroller.removeEventListener("pointermove", move);
       scroller.removeEventListener("pointerout", out);

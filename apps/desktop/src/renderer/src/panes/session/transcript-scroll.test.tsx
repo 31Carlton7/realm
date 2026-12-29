@@ -202,13 +202,18 @@ describe("a view's head under the pointer", () => {
     const scroller = stageTranscript({ height: 4000, view: 600 });
     await mountPane();
     const { button, frame } = head();
+    const transcript = document.querySelector<HTMLElement>(".transcript")!;
     fireEvent.pointerOver(button);
     scroller.contentGrowsTo(4300);
     ro.contentGrew();
     // THE MUTANT: follow the end whatever the pointer is over, and the head moves 300 px up under the press.
     expect(scroller.top).toBe(4000);
+    // THE MUTANT: leave the browser's scroll anchoring on, and it keeps the row under the view in place as the
+    // view grows, which carries the head up all the same.
+    expect(transcript.style.overflowAnchor).toBe("none");
     fireEvent.pointerOut(button, { relatedTarget: frame });
     expect(scroller.top).toBe(4300);
+    expect(transcript.style.overflowAnchor).toBe("");
     // Elsewhere, the end is followed as it was.
     scroller.contentGrowsTo(4500);
     ro.contentGrew();
