@@ -364,6 +364,17 @@ describe("holding a sandbox awake", () => {
   });
 });
 
+describe("running commands in a sandbox", () => {
+  it("runs them through the sandbox's own process API with the user's sign-in, and says when the sandbox is gone", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": SANDBOX, "POST /process": {} });
+    const http = (async (url: string, init: RequestInit) => (url.includes("/wait?") ? Response.json({ status: "completed", exitCode: 0, stdout: "hi", stderr: "" }) : b.http(url, init))) as typeof fetch;
+    const shell = await new BlaxelProvider(signedIn, http).exec("realm-h1");
+    expect(await shell.run("echo hi")).toEqual({ code: 0, stdout: "hi", stderr: "" });
+    expect(b.calls[1]).toMatchObject({ url: "https://sbx-realm-h1.us-pdx-1.bl.run/process", headers: { authorization: "Bearer tok", "x-blaxel-workspace": "ws-one" } });
+    await expect(new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": 404 }).http).exec("realm-h1")).rejects.toMatchObject({ code: "CLOUD_HOST_GONE" });
+  });
+});
+
 describe("Blaxel's lifecycle signals", () => {
   function fakeProcess() {
     const handlers = new Map<string, () => void>();

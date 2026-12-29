@@ -1,0 +1,145 @@
+import { randomUUID } from "node:crypto";
+import { open, stat } from "node:fs/promises";
+import { posix } from "node:path";
+import { shellQuote } from "../ctl/commands";
+import { CtlError } from "../ctl/errors";
+import type { Shell, ShellResult } from "../computers/driver";
+
+/** How long each wait for a command holds the request. Blaxel's own wait allows 119 s, and a call held
+ *  past 60 s can be cut by the gateway in front of the sandbox, so a long command is asked about again. */
+export const WAIT_SECONDS = 50;
+/** A finished process inlines only the last 64 KB of each stream; output near that is read whole. */
+const INLINE_BYTES = 60 * 1024;
+/** Blaxel's proxy refuses a body over 8 MiB, so a file goes up in parts of the size its SDKs use. */
+export const PART_BYTES = 5 * 1024 * 1024;
+const STDIN_BYTES = 4 * 1024 * 1024;
+
+type Process = { status: string; exitCode?: number; stdout?: string; stderr?: string };
+
+const stopped = () => new CtlError("STEP_STOPPED", "stopped before it finished");
+
+/**
+ * A Shell over a Blaxel sandbox's own process and filesystem API, at `base` with the user's sign-in in
+ * `headers`. It keeps the SSH Shell's contract: a command runs until it ends or its signal aborts, with
+ * no time limit of its own, and its exit code and whole output come back. The command reaches the
+ * sandbox in a variable of its process, so Blaxel's process list shows only `eval "$REALM_COMMAND"`
+ * under a random name. No error carries Blaxel's reply, which may quote the command or a file.
+ */
+export function blaxelShell(base: string, headers: Record<string, string>, http: typeof fetch = fetch): Shell {
+  async function request(method: string, path: string, o: { json?: unknown; body?: BodyInit; signal?: AbortSignal } = {}): Promise<Response> {
+    let res: Response;
+    try {
+      res = await http(`${base}${path}`, {
+        method,
+        headers: o.json === undefined ? headers : { ...headers, "content-type": "application/json" },
+        body: o.json === undefined ? o.body : JSON.stringify(o.json),
+        signal: o.signal,
+      });
+    } catch {
+      if (o.signal?.aborted) throw stopped();
+      throw new CtlError("HOST_UNREACHABLE", `The sandbox did not answer ${method} ${route(path)}`);
+    }
+    if (!res.ok) {
+      const code = await res.json().then((b: { code?: unknown }) => (typeof b.code === "string" ? ` ${b.code}` : ""), () => "");
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `The sandbox refused ${method} ${route(path)}: ${res.status}${code}`);
+    }
+    return res;
+  }
+
+  async function output(name: string, stream: "stdout" | "stderr", inline: string, signal?: AbortSignal): Promise<string> {
+    if (Buffer.byteLength(inline) < INLINE_BYTES) return inline;
+    const res = await request("GET", `/process/${name}/logs/raw?stream=${stream}`, { signal });
+    if (Number(res.headers.get("x-log-retained-offset") ?? 0) > 0) {
+      throw new CtlError("OUTPUT_LOST", `The command printed more to ${stream} than the sandbox keeps (32 MB), so its start is gone`);
+    }
+    return res.text();
+  }
+
+  /** Stops a command that is still going. One already over, or never started, is fine. */
+  async function kill(name: string): Promise<void> {
+    await request("DELETE", `/process/${name}/kill`).catch(() => {});
+  }
+
+  async function run(cmd: string, o: { stdin?: string; signal?: AbortSignal } = {}): Promise<ShellResult> {
+    if (o.signal?.aborted) throw stopped();
+    const { signal } = o;
+    const stdin = o.stdin ?? "";
+    const name = `realm-${randomUUID()}`;
+    try {
+      await request("POST", "/process", { json: { name, command: 'eval "$REALM_COMMAND"', env: { REALM_COMMAND: cmd }, ...(stdin !== "" && { stdin: true }) }, signal });
+      if (stdin !== "") {
+        const bytes = Buffer.from(stdin);
+        for (let at = 0; at < bytes.length; at += STDIN_BYTES) {
+          await request("POST", `/process/${name}/stdin`, { body: bytes.subarray(at, at + STDIN_BYTES), signal });
+        }
+        await request("DELETE", `/process/${name}/stdin`, { signal });
+      }
+      let p: Process;
+      do {
+        p = await (await request("GET", `/process/${name}/wait?timeout=${WAIT_SECONDS}`, { signal })).json() as Process;
+      } while (p.status === "running");
+      const code = Number.isInteger(p.exitCode) && p.exitCode! >= 0 ? p.exitCode! : 1;
+      return { code, stdout: await output(name, "stdout", p.stdout ?? "", signal), stderr: await output(name, "stderr", p.stderr ?? "", signal) };
+    } catch (e) {
+      if (signal?.aborted) {
+        await kill(name);
+        throw stopped();
+      }
+      throw e;
+    }
+  }
+
+  return {
+    run,
+
+    async put(localPath, remotePath, o = {}) {
+      if (!remotePath.startsWith("/")) throw new CtlError("USAGE", `Copy to a full path on the sandbox, not ${remotePath}`);
+      if (o.signal?.aborted) throw stopped();
+      const total = (await stat(localPath)).size;
+      const [dest, part] = [shellQuote(remotePath), shellQuote(`${remotePath}.part`)];
+      const failed = (why: string) => new CtlError("COPY_FAILED", `Could not copy ${posix.basename(remotePath)} to the computer: ${why}`);
+      const made = await run(`umask 077 && mkdir -p ${shellQuote(posix.dirname(remotePath))}`, { signal: o.signal });
+      if (made.code !== 0) throw failed(made.stderr.trim() || `exit ${made.code}`);
+      const { uploadId } = await (await request("POST", `/filesystem-multipart/initiate/${fsPath(`${remotePath}.part`)}`, { json: { permissions: "0600" }, signal: o.signal })).json() as { uploadId: string };
+      const file = await open(localPath);
+      try {
+        const parts: { partNumber: number; etag: string }[] = [];
+        let done = 0;
+        do {
+          const chunk = Buffer.alloc(Math.min(PART_BYTES, total - done));
+          const { bytesRead } = await file.read(chunk, 0, chunk.length, done);
+          const form = new FormData();
+          form.append("file", new Blob([chunk.subarray(0, bytesRead)]), "part");
+          const partNumber = parts.length + 1;
+          const { etag } = await (await request("PUT", `/filesystem-multipart/${uploadId}/part?partNumber=${partNumber}`, { body: form, signal: o.signal })).json() as { etag: string };
+          parts.push({ partNumber, etag });
+          done += bytesRead;
+          o.onProgress?.(done, total);
+          if (bytesRead === 0) break;
+        } while (done < total);
+        await request("POST", `/filesystem-multipart/${uploadId}/complete`, { json: { parts }, signal: o.signal });
+        // As over SSH, the file is moved into place only once every byte of it is there.
+        const r = await run(`[ $(wc -c < ${part}) -eq ${shellQuote(String(total))} ] && mv ${part} ${dest} || { rm -f ${part}; exit 1; }`, { signal: o.signal });
+        if (r.code !== 0) throw failed(r.stderr.trim() || `exit ${r.code}`);
+      } catch (e) {
+        await request("DELETE", `/filesystem-multipart/${uploadId}/abort`).catch(() => {});
+        await run(`rm -f ${part}`).catch(() => {});
+        throw e;
+      } finally {
+        await file.close();
+      }
+    },
+
+    async close() {},
+  };
+}
+
+/** An absolute path as Blaxel's filesystem routes take it: the leading slash as %2F, each name encoded. */
+function fsPath(path: string): string {
+  return `%2F${path.slice(1).split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** A request's route for an error, without its query. */
+function route(path: string): string {
+  return path.split("?")[0]!;
+}

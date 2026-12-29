@@ -6,7 +6,9 @@ import {
   BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate,
   type BlaxelSandboxOptions, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
+import type { Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
+import { blaxelShell } from "./blaxel-shell";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
 import type { CloudProvider, CreatedHost } from "./provider";
 
@@ -226,16 +228,27 @@ export class BlaxelProvider implements CloudProvider {
 
   /** The sandbox's own API (processes, files), reached through Blaxel with the user's sign-in. */
   async sandboxApi(ref: string, read?: Sandbox): Promise<SandboxApi> {
-    const sandbox = read ?? await this.sandbox(ref);
-    if (!sandbox?.metadata.url) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
-    const { workspace, token } = await this.signIn();
-    return new SandboxApi(sandbox.metadata.url, { authorization: `Bearer ${token}`, "x-blaxel-workspace": workspace }, this.http);
+    const { url, headers } = await this.sandboxAt(ref, read);
+    return new SandboxApi(url, headers, this.http);
+  }
+
+  /** Commands and file copies in the sandbox, through its own process and filesystem API. */
+  async exec(ref: string): Promise<Shell> {
+    const { url, headers } = await this.sandboxAt(ref);
+    return blaxelShell(url, headers, this.http);
   }
 
   estimate(spec: CloudHostSpec): CloudEstimate {
     const estimate = blaxelEstimate(spec);
     if (estimate === null) throw new CtlError("CLOUD_NO_PRICE", `${spec.size} is not a Blaxel memory size in MB`);
     return estimate;
+  }
+
+  private async sandboxAt(ref: string, read?: Sandbox): Promise<{ url: string; headers: Record<string, string> }> {
+    const sandbox = read ?? await this.sandbox(ref);
+    if (!sandbox?.metadata.url) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
+    const { workspace, token } = await this.signIn();
+    return { url: sandbox.metadata.url, headers: { authorization: `Bearer ${token}`, "x-blaxel-workspace": workspace } };
   }
 
   private async signIn(): Promise<BlaxelSignIn> {
