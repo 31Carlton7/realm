@@ -82,7 +82,7 @@ type Page = { entries: LibraryEntry[]; total: number };
  * Realm when the meeting ends, by no session, so the index never holds them: they are read from the
  * space's `meetings/` folder. Nothing is folded, guessed or kept on the side.
  */
-export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk, folder, onFolder, onOpen, onNewKind, onNewFile, onBrowse, taken }: {
+export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk, folder, onFolder, onOpen, onNewKind, onNewFile, onNewBoard, onBrowse, taken }: {
   spaceId: string;
   /** The pane's workspace: where a new folder is made and the folders are listed from. */
   documentsId: string;
@@ -101,6 +101,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   onOpen: (rel: string) => void;
   onNewKind: (kind: DocumentKind, ext: string, stem: string) => void;
   onNewFile: (name: string) => void;
+  onNewBoard?: () => void;
   onBrowse: () => void;
   taken: () => Promise<ReadonlySet<string>>;
 }) {
@@ -644,7 +645,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
             <Icon name="add" size={16} />
           </button>
           <NewMenu variant="more" folder={root ? folderName(root) : null}
-            onNewKind={onNewKind} onNewFile={onNewFile} onOpenExisting={onBrowse} taken={taken}
+            onNewKind={onNewKind} onNewFile={onNewFile} onNewBoard={onNewBoard} onOpenExisting={onBrowse} taken={taken}
             extra={[
               ...(shownDir && canReveal() ? [{ label: showInLabel(), icon: <FileManagerMark />, onSelect: () => revealPath(shownDir) }] : []),
               { label: "Open the Library", icon: <Icon name="libraryBook" size={16} />, onSelect: () => openDestinationPage("library-page") },

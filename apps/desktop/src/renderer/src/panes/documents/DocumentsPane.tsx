@@ -641,7 +641,7 @@ export function DocumentsPane({ item }: PaneProps) {
         {showingHome && ws && (
           <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
             folder={folder} onFolder={openFolder}
-            onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed}
+            onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed} onNewBoard={newBoard}
             onBrowse={() => setPicking(true)} taken={takenNames} />
         )}
 
