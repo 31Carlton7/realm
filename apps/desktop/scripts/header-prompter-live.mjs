@@ -156,9 +156,9 @@ const grab = async (clip) => (await page.send("Page.captureScreenshot", { format
 async function chipOverTime(mode, level) {
   await park();
   // The chip stands on the session's picture in One row, under, and a moving picture would change the
-  // dot's pixels under it, so the picture is held still for the reading.
-  await page.eval(`(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
-    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') { v.setState({ backgroundMotion: false }); return true; } } return false; })()`);
+  // dot's pixels under it, so the picture is hidden for the reading.
+  await page.eval(`(() => { document.getElementById("still-picture")?.remove(); const s = document.createElement("style"); s.id = "still-picture";
+    s.textContent = ".session-pane > .hero-backdrop { visibility: hidden !important; }"; document.head.append(s); return true; })()`);
   await sleep(2000);
   const boxes = await page.eval(`(() => { const e = (${CHIP}).querySelector('.chip-effort'), w = e.firstElementChild;
     const a = e.getBoundingClientRect(), b = w?.getBoundingClientRect();
@@ -181,6 +181,7 @@ async function chipOverTime(mode, level) {
     dotChanged = Math.max(dotChanged, await changedPixels(dot[0], dot[i]));
     wordChanged = Math.max(wordChanged, await changedPixels(word[0], word[i]));
   }
+  await page.eval(`(() => { document.getElementById("still-picture")?.remove(); return true; })()`);
   row(`${mode} ${level}: over six frames the effort word changes and the dot does not`, wordChanged > 0 && dotChanged === 0,
     { wordChanged, dotChanged, wordClass: boxes.wordClass, wordAnimation: boxes.wordAnimation, dotAnimation: boxes.dotAnimation, chipClass: boxes.chipClass, canvases: boxes.canvases });
 }
