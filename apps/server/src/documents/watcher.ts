@@ -1,6 +1,6 @@
 import { watch, type FSWatcher } from "node:fs";
 import { dirname, join } from "node:path";
-import { isTempArtifact, readIfExists } from "./files";
+import { fingerprint, isTempArtifact } from "./files";
 
 /** Coalescing window for the burst of events a single save produces. */
 const DEBOUNCE_MS = 40;
@@ -32,6 +32,10 @@ const DEBOUNCE_MS = 40;
  * final event, and leaves the pane displaying X over a file that says H. That divergence is silent and
  * permanent, and `documents.write`'s baseHash guard would then reject the user's next save with a
  * conflict they cannot explain.
+ *
+ * **Bytes, not text.** Every file a pane shows is compared, PDFs and pictures included, and on its
+ * bytes (`fingerprint`): a lossy text decode makes most binary edits look like no edit, and a file
+ * past the text ceiling is named by its stat rather than skipped.
  */
 export class DocumentWatcher {
   private dirs = new Map<string, { w: FSWatcher; files: Set<string> }>();
@@ -62,10 +66,9 @@ export class DocumentWatcher {
       w.on("change", (_e, name) => { if (name) this.onDirEvent(dir, name.toString()); });
     }
     entry.files.add(abs);
-    // A file this cannot read — an image past the editor's ceiling — is watched with nothing known
-    // about it rather than refused: opening it is only looking at it, and `settle` already says
-    // nothing about a file it cannot read.
-    if (!this.known.has(abs)) this.known.set(abs, (await readIfExists(abs).catch(() => null))?.hash ?? null);
+    // A file this cannot read (permissions, a race with a delete) is watched with nothing known about
+    // it rather than refused: opening it is only looking at it.
+    if (!this.known.has(abs)) this.known.set(abs, await fingerprint(abs).catch(() => null));
   }
 
   /** Stop watching one file, tearing the directory watcher down once nothing in it is open. */
@@ -90,12 +93,29 @@ export class DocumentWatcher {
     this.known.set(abs, hash);
   }
 
+  /**
+   * Record content a READ just saw. Unlike a write, a read can be the first to see somebody else's
+   * edit: the agent's save is on disk, its event is still in the debounce (or late, on a loaded Mac),
+   * and a tab opening, or a message reading the open tabs to send them, gets there first. Recording
+   * that silently would make `settle` find nothing new, and every other pane with the file open would
+   * keep the old version until it was closed and reopened. So a read that sees a change reports it.
+   */
+  noteRead(abs: string, hash: string): void {
+    const before = this.known.get(abs);
+    this.known.set(abs, hash);
+    if (before !== undefined && before !== hash && this.isWatched(abs)) this.onChange(abs, hash);
+  }
+
   close(): void {
     this.closed = true;
     for (const dir of [...this.dirs.keys()]) this.dropDir(dir);
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     this.known.clear();
+  }
+
+  private isWatched(abs: string): boolean {
+    return this.dirs.get(dirname(abs))?.files.has(abs) === true;
   }
 
   private dropDir(dir: string): void {
@@ -118,7 +138,7 @@ export class DocumentWatcher {
     this.timers.delete(abs);
     if (this.closed) return;
     let hash: string | null;
-    try { hash = (await readIfExists(abs))?.hash ?? null; } catch { return; } // unreadable (too large, races) — say nothing
+    try { hash = await fingerprint(abs); } catch { return; } // unreadable (permissions, races) — say nothing
     // Re-check after the await: the file may have been closed while we were reading it.
     if (!this.known.has(abs)) return;
     if (this.known.get(abs) === hash) return; // no real content change — echo, touch, or a no-op save

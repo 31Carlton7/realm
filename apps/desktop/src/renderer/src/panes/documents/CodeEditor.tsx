@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, Transaction, type Extension, type StateEffect } from "@codemirror/state";
+import { diff } from "@codemirror/merge";
+import { Annotation, Compartment, EditorState, Transaction, type Extension, type StateEffect } from "@codemirror/state";
 import {
   EditorView, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter,
   highlightSpecialChars, keymap, lineNumbers, rectangularSelection,
@@ -165,7 +166,9 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
             rememberCaret(scrollKey, { anchor, head });
           }),
           EditorView.updateListener.of((u) => {
-            if (!u.docChanged) return;
+            // The disk's text arriving is not the reader typing: emitted, a CRLF file's LF copy read
+            // as an edit, and autosave wrote it over the agent's file.
+            if (!u.docChanged || u.transactions.some((t) => t.annotation(fromDisk))) return;
             const next = u.state.doc.toString();
             lastEmitted.current = next;
             handlers.current.onChange(next);
@@ -260,24 +263,33 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
     // collapse the selection and put an identical change on the undo stack, once per keystroke.
     if (text === lastEmitted.current) return;
     const current = v.state.doc.toString();
-    if (text === current) return;
-    const { anchor, head } = v.state.selection.main;
+    /* Compared and diffed as the editor holds it: CodeMirror keeps "\n" whatever the file's line
+       endings, so a CRLF file never equals its document, and a diff taken against the raw text splits
+       "\r\n" pairs into extra blank lines. */
+    const next = text.replace(/\r\n?/g, "\n");
+    // From here the editor is at this text: a later return to what the reader last typed is a change.
+    lastEmitted.current = text;
+    if (next === current) return;
     v.dispatch({
-      changes: { from: 0, to: current.length, insert: text },
-      // Clamped rather than reset: a clean buffer reloading after an agent edited the file elsewhere
-      // should leave the reader roughly where they were, and a shorter file must not leave the
-      // selection past the end.
-      selection: { anchor: Math.min(anchor, text.length), head: Math.min(head, text.length) },
+      /* Only what differs is replaced, hunk by hunk (a real diff, not one span). Replacing the whole
+         document mapped the scroll anchor and the caret to its start, so every agent edit threw the
+         reader back to line 1; one span from the first difference to the last did the same whenever
+         an agent touched two places. Mapped through each hunk, both stay where the reader was. The
+         timeout only coarsens the diff of two very different large files; it is still exact text. */
+      changes: diff(current, next, { timeout: 100 }).map((c) => ({ from: c.fromA, to: c.toA, insert: next.slice(c.fromB, c.toB) })),
       /* Not undoable. ⌘Z after an outside reload would otherwise restore a version of the file that
          no longer exists on disk, and the next save would write it back over the agent's work —
          which is the exact failure `baseHash` exists to prevent, reintroduced through the keyboard.
          Taking or discarding an outside change is what the pane's conflict bar is for. */
-      annotations: Transaction.addToHistory.of(false),
+      annotations: [Transaction.addToHistory.of(false), fromDisk.of(true)],
     });
   }, [text]);
 
   return <div className="documents-code" ref={host} />;
 }
+
+/** Marks the transaction that puts the disk's text into the editor. */
+const fromDisk = Annotation.define<boolean>();
 
 /** Grammars whose files are read as prose rather than as columns. Not `text`: what reaches the code
  *  editor with no grammar is a log, a lockfile, a `.txt` of output — columns, which a soft wrap folds

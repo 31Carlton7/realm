@@ -182,19 +182,47 @@ function ViewerCrumb({ viewer, name }: { viewer: ViewerState; name: string }) {
 
 /** The file's size and modification time, or null when it is not on disk. Undefined while asked:
  *  collapsing that into null would flash "no longer on disk" over every file for one stat. */
+/** How often an open viewer asks the disk again (`useFacts`). */
+const RECHECK_MS = 1000;
+
+/**
+ * The file's size and modification time, asked again on every beat and, while the window can be
+ * seen, once a second. The second half is what makes the viewer live: an agent in ANOTHER session (or
+ * the one this viewer was opened from) rewriting the file ends no turn of this viewer's exchange, so
+ * the beat alone left the first version on the stage until the viewer was closed and reopened. The
+ * viewer shows any file anywhere, which no Documents watch covers, and one stat a second for the one
+ * file on screen is cheaper than a watch of its own. A stat that finds nothing new keeps the old
+ * object, so the stage is not redrawn for it.
+ */
 function useFacts(path: string, beat: number): Facts | undefined {
   const [facts, setFacts] = useState<{ path: string; facts: Facts } | null>(null);
   useEffect(() => {
     let live = true;
     const stat = window.realm?.files?.stat;
     if (!stat) { setFacts({ path, facts: { size: null, mtimeMs: null } }); return; }
-    void stat(path).catch(() => null).then((s) => {
-      if (live) setFacts({ path, facts: s ? { size: s.size, mtimeMs: s.mtimeMs } : null });
+    const ask = () => void stat(path).catch(() => null).then((s) => {
+      if (!live) return;
+      const next: Facts = s ? { size: s.size, mtimeMs: s.mtimeMs } : null;
+      setFacts((prev) => (prev?.path === path && sameFacts(prev.facts, next) ? prev : { path, facts: next }));
     });
-    return () => { live = false; };
+    ask();
+    const timer = setInterval(() => { if (document.visibilityState === "visible") ask(); }, RECHECK_MS);
+    // Coming back to the window asks at once rather than on the next tick.
+    const onShow = () => { if (document.visibilityState === "visible") ask(); };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("focus", onShow);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("focus", onShow);
+    };
   }, [path, beat]);
   return facts && facts.path === path ? facts.facts : undefined;
 }
+
+const sameFacts = (a: Facts, b: Facts): boolean =>
+  a === b || (a !== null && b !== null && a.size === b.size && a.mtimeMs === b.mtimeMs);
 
 /**
  * The file's name and what Realm can do with it: open it in the documents pane, reveal it in the

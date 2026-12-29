@@ -12,6 +12,35 @@ export function hashText(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16);
 }
 
+/**
+ * What the watcher compares on: a file's identity on disk, or null when it is gone.
+ *
+ * The BYTES are hashed, not the text a lossy UTF-8 decode makes of them. For a valid UTF-8 file the
+ * two are the same digest, so this agrees with every `hashText` a read or a save records. For a PNG
+ * or a PDF they are not: every invalid byte decodes to the same U+FFFD, and an agent's re-render that
+ * only moved high bytes hashed identical and was never reported.
+ *
+ * A file past the text ceiling (a 6 MB PDF, a retina screenshot) is not read at all. It is named by
+ * size, mtime and inode instead: nothing here holds its text to compare with, and a whole-file read
+ * on every event is what the ceiling exists to avoid. A touch then reads as a change, which for a file
+ * the pane only draws costs one redraw.
+ */
+export async function fingerprint(abs: string): Promise<string | null> {
+  let st;
+  try { st = await stat(abs); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+  if (st.isDirectory()) return null;
+  if (st.size > documentMaxBytes(abs)) return `stat:${st.size}:${st.mtimeMs}:${st.ino}`;
+  try {
+    return createHash("sha256").update(await readFile(abs)).digest("hex").slice(0, 16);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+}
+
 /** Realm's atomic-save temp files. Named so the watcher can recognise and ignore its own churn. */
 const TMP_PREFIX = ".realm-tmp-";
 export const isTempArtifact = (name: string): boolean => basename(name).startsWith(TMP_PREFIX);

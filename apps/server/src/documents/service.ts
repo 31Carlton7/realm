@@ -13,7 +13,7 @@ import type { EnvironmentsStore } from "../store/environments";
 import type { ItemsStore } from "../store/items";
 import type { SpacesStore } from "../store/spaces";
 import { NotFoundError, RpcError } from "../store/rows";
-import { hashText, readDocument, readIfExists, renameDocument, writeAtomic, writeDocument, type WriteOutcome } from "./files";
+import { fingerprint, hashText, readDocument, readIfExists, renameDocument, writeAtomic, writeDocument, type WriteOutcome } from "./files";
 import { readGuideProgress } from "./guide-progress";
 import { HIDDEN_DIRS, namedFile, relInRoot, resolveInRoot } from "./paths";
 import { DocumentWatcher } from "./watcher";
@@ -341,8 +341,9 @@ export class DocumentService {
     const abs = this.resolveReadable(this.rootOf(ws), path, ws);
     const r = await readDocument(abs, { refuseBinary: true });
     // Reading is what a tab opening does, so it is also the moment the watcher must learn this file's
-    // current content — otherwise the first outside edit is compared against nothing.
-    this.watcher.noteWrite(abs, r.hash);
+    // current content — otherwise the first outside edit is compared against nothing. A read that
+    // finds content newer than the watcher knew also tells the other panes (`noteRead`).
+    this.watcher.noteRead(abs, r.hash);
     return r;
   }
 
@@ -360,7 +361,7 @@ export class DocumentService {
   async readInSpace(spaceId: string, path: string): Promise<{ text: string; hash: string }> {
     const abs = this.inSpaceFolder(spaceId, path);
     const r = await readDocument(abs, { refuseBinary: true });
-    this.watcher.noteWrite(abs, r.hash);
+    this.watcher.noteRead(abs, r.hash);
     return r;
   }
 
@@ -395,8 +396,8 @@ export class DocumentService {
     if (from === to) return { path: to };
     // The content did not change, so the hash the watcher holds for the old path is the right one
     // for the new path — carrying it over is what stops the rename reading as an outside edit.
-    const current = await readIfExists(absTo);
-    if (current) this.watcher.noteWrite(absTo, current.hash);
+    const current = await fingerprint(absTo).catch(() => null);
+    if (current) this.watcher.noteWrite(absTo, current);
     if (ws.openPaths.includes(from)) {
       const renamed = (p: string) => (p === from ? to : p);
       await this.setTabs(documentsId, ws.openPaths.map(renamed), ws.activePath === from ? to : ws.activePath, ws.pinnedPaths?.map(renamed));

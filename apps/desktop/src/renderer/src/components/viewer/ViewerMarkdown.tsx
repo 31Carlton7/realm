@@ -48,7 +48,13 @@ export function ViewerMarkdown({ path, version, spaceId, onWarn = NOOP, fallback
   const [reloads, setReloads] = useState(0);
   const stage = useRef<HTMLDivElement>(null);
   useDissolve(stage);
-  const key = `${path}:${version ?? ""}`;
+  // The file, not its version: a re-read of the file on screen keeps the page up until it lands.
+  const key = path;
+  const hash = useRef<string | null>(null);
+  const pending = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  /** Saves in flight, and how many were ever started (`save`). */
+  const saving = useRef(0);
+  const saves = useRef(0);
   useEffect(() => {
     let live = true;
     const viaBridge = () => {
@@ -60,18 +66,45 @@ export function ViewerMarkdown({ path, version, spaceId, onWarn = NOOP, fallback
     const inSpace = spaceId
       ? Promise.resolve().then(() => rpc().call("documents.readInSpace", { spaceId, path })).then((r): Read => ({ key, text: r.text, hash: r.hash }), viaBridge)
       : viaBridge();
-    void inSpace.then((r) => { if (live) setRead(r); });
+    void inSpace.then((r) => {
+      if (!live) return;
+      setRead((prev) => {
+        if (!prev || prev.key !== key || prev.text === null) return r;
+        /* The version moved under the page on screen. The person's typing is never replaced: while an
+           edit waits to be written, or is being written, the page stays theirs — even if the file can
+           no longer be read — and that save's lost-update guard says when disk has moved on. Nor is it
+           replaced by itself — the viewer's own save moves the version too, and redrawing the editor
+           for it would throw the caret out of a sentence being typed. Anything else is somebody
+           else's edit, and is shown. */
+        if (pending.current || saving.current > 0) return prev;
+        if (r.text === null) return r;
+        // Adopted in place: the editor takes new text without remounting, so the page keeps its scroll.
+        return (r.hash !== null ? r.hash === hash.current : r.text === prev.text) ? prev : r;
+      });
+    });
     return () => { live = false; };
-  }, [path, key, spaceId]);
+  }, [path, key, version, spaceId]);
 
-  const hash = useRef<string | null>(null);
-  const pending = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   useEffect(() => { hash.current = read && read.text !== null ? read.hash : null; }, [read]);
 
   const save = useCallback(async (text: string) => {
     if (!spaceId || hash.current === null) return;
-    const res = await rpc().call("documents.writeInSpace", { spaceId, path, text, baseHash: hash.current });
-    if (res.ok) { hash.current = res.hash; return; }
+    saving.current += 1;
+    const mine = ++saves.current;
+    const res = await rpc().call("documents.writeInSpace", { spaceId, path, text, baseHash: hash.current })
+      .finally(() => { saving.current -= 1; });
+    if (res.ok) {
+      hash.current = res.hash;
+      /* The page now holds what was written, so the next re-read is compared with that. Left on the
+         text first read, an agent putting that text back changed nothing the editor could see, and the
+         next keystroke wrote over the revert. Only the latest save, and only with no newer typing —
+         asked as the page is drawn, after any keystroke that came first — or the editor would be
+         handed older text than it holds. */
+      if (mine === saves.current) {
+        setRead((prev) => (prev && prev.key === key && !pending.current && mine === saves.current ? { key, text, hash: res.hash } : prev));
+      }
+      return;
+    }
     onWarn(`${basenameOf(path)} changed on disk, so your last edit was not saved.`);
     hash.current = res.currentHash;
     setRead({ key, text: res.currentText, hash: res.currentHash });
