@@ -1354,7 +1354,7 @@ describe("BrowserPane — design mode", () => {
     const { f } = await mount();
     await toggle();
     for (let i = 0; i < 9; i++) {
-      await act(async () => { f.settlePick({ ...HEADING(), selector: `main > p:nth-child(${i + 1})`, adds: i > 0 }); });
+      await act(async () => { f.settlePick({ ...HEADING(), selector: `main > p:nth-child(${i + 1})` }); });
       fireEvent.change(screen.getByLabelText("Font size"), { target: { value: String(20 + i) } });
     }
     rpcCalls.length = 0;
