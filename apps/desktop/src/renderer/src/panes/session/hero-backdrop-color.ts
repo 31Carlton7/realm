@@ -224,7 +224,8 @@ function mask(alpha: (x: number, y: number) => number, w: number, h: number) {
  *  lowered together, under one box, so the picture thins evenly behind the whole line. `flip` is the
  *  ink the run may take instead (the theme's other pole), when the picture would otherwise have to
  *  come down under it. A run that takes a `veil` (the home's group names) stands, in a light face, on
- *  the picture blurred and a shade darker rather than on the picture lowered toward the ground. */
+ *  the picture blurred and a shade darker rather than on the picture lowered toward the ground; in a
+ *  dark face the veil is not drawn. */
 export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"]; veil?: boolean };
 
 export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[]; veils: Veil[]; flipped: string[] };
@@ -294,8 +295,7 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
       hushes.push({ rect, level: safeOpacity(sample(members, [], [veil(VEIL_DIM.min)]), ground), reach: HUSH_REACH });
       continue;
     }
-    // A dark face draws a veil's runs as it drew them before the veil: lowered, never flipped.
-    if (other && !members.some((m) => m.veil) && sample(other, []).every((s) => worstContrast(s, ground, 1) >= s.need + GUARD_SPARE)) {
+    if (other && sample(other, []).every((s) => worstContrast(s, ground, 1) >= s.need + GUARD_SPARE)) {
       flipped.push(group);
       chosen.push(...other);
       continue;

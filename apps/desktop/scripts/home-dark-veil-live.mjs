@@ -117,7 +117,11 @@ async function settled() {
 
 /** What the guard chose on its last draw, and each line it reads, by name. */
 const chosen = () => ev(`(() => { const r = window.__heroBackdrop.renders.at(-1); const pane = ${PANE}; const box = pane.getBoundingClientRect();
-  const lines = [...pane.querySelectorAll('.hero-greeting, [data-on-picture]')].map((el) => { const b = el.getBoundingClientRect();
+  // The words' own box, not the element's, which runs wider than the line.
+  const words = (el) => { const r = document.createRange(); r.selectNodeContents(el); const rs = [...r.getClientRects()].filter((x) => x.width >= 1);
+    const x0 = Math.min(...rs.map((x) => x.left)), y0 = Math.min(...rs.map((x) => x.top));
+    return { left: x0, top: y0, width: Math.max(...rs.map((x) => x.right)) - x0, height: Math.max(...rs.map((x) => x.bottom)) - y0 }; };
+  const lines = [...pane.querySelectorAll('.hero-greeting, [data-on-picture]')].map((el) => { const b = words(el);
     return { name: el.classList.contains('hero-greeting') ? 'greeting' : el.textContent, flipped: el.hasAttribute('data-ink-flip'), ink: getComputedStyle(el).color,
       rect: { x: b.left - box.left, y: b.top - box.top, w: b.width, h: b.height } }; });
   const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -227,7 +231,11 @@ try {
   await shoot("empty");
 
   await drive("Fix the login redirect", atlas.id, "HV runs a command", "waiting_permission");
-  await drive("Draft the launch post", atlas.id, "HV finishes", "idle");
+  // Read once, then sent again: finished after it was last read, which is what unread means.
+  const unread = await drive("Draft the launch post", atlas.id, "HV finishes", "idle");
+  await api.call("sessions.markSeen", { id: unread.id, seq: (await api.call("sessions.get", { id: unread.id })).lastEventSeq });
+  await api.call("sessions.send", { id: unread.id, text: "HV finishes", attachments: [], mentions: [] });
+  await reach(unread.id, "idle", "the unread session");
   const working = await api.call("sessions.create", { spaceId: atlas.id, agentKind: "fake", permissionMode: "default", title: "Write the billing tests" });
   await api.call("sessions.send", { id: working.session.id, text: "HV works", attachments: [], mentions: [] });
   await reach(working.session.id, "running", "the running turn");

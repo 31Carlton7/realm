@@ -261,13 +261,16 @@ function poleInks(line: Element): { ink: TextRun["color"]; flip: TextRun["color"
  *  composer, the home's group names (`data-on-picture`, hung from the dock), and the greeting, which
  *  stands on the picture with no surface of its own. The greeting's words are one group and are measured at rest, at full ink, because they fade in after the dock
  *  lifts and a draw taken mid-fade would hold them to nothing. A group name is a group of its own,
- *  `picture:<n>` in the order the pane holds them, with its other pole to flip to and a veil to stand on. */
+ *  `picture:<n>` in the order the pane holds them, with a veil to stand on and, in a light face, its
+ *  other pole to flip to. */
 function textRuns(pane: Element): TextRun[] {
   const box = pane.getBoundingClientRect();
   const runs: TextRun[] = [];
   const greeting = pane.querySelector(".hero-greeting");
   const inks = greeting ? poleInks(greeting) : null;
   const named = [...pane.querySelectorAll("[data-on-picture]")];
+  // A name takes the other pole only on the light face's veil; a dark face lowers the picture under it.
+  const light = !readPalette(document.documentElement).dark;
   const walker = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
@@ -285,7 +288,7 @@ function textRuns(pane: Element): TextRun[] {
     const color: TextRun["color"] = words && inks ? inks.ink : [r, g, b, alpha];
     const name = named.findIndex((h) => h.contains(el));
     const group = words ? "greeting" : name >= 0 ? `picture:${name}` : String(runs.length);
-    const flip = words && inks ? inks.flip : name >= 0 ? poleInks(named[name]!).flip : undefined;
+    const flip = words && inks ? inks.flip : name >= 0 && light ? poleInks(named[name]!).flip : undefined;
     for (const rect of range.getClientRects()) {
       if (rect.width < 1 || rect.height < 1) continue;
       runs.push({ rect: { x: rect.left - box.left, y: rect.top - box.top, w: rect.width, h: rect.height }, color, need, group,

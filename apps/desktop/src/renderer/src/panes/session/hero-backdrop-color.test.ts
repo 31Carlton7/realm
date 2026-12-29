@@ -264,16 +264,14 @@ describe("the veil under a group name", () => {
     expect(worst(pic.under, quiet, r)).toBeGreaterThanOrEqual(name.need);
   });
 
-  it("leaves a dark face as it was: the picture lowered toward its ground, no veil and no other ink", () => {
+  it("lays no veil in a dark face, which lowers the picture toward its ground as before", () => {
     const dark: Rgb = [0.09, 0.09, 0.1];
     const ink: GuardSample["color"] = [0.7, 0.7, 0.74, 1];
-    // Bright enough that the ground's colour would read, which a name never took before the veil.
-    const pic = striped([250, 250, 250], [200, 200, 200]);
-    const runs: TextRun[] = [{ ...name, color: ink, flip: [...dark, 1] }];
-    const r = guard(runs, pic.under, dark);
-    expect(r).toEqual(guard([{ ...name, color: ink, flip: undefined, veil: undefined }], pic.under, dark));
+    const pic = striped([250, 250, 250], [120, 120, 120]);
+    const run: TextRun = { ...name, color: ink, flip: undefined };
+    const r = guard([run], pic.under, dark);
+    expect(r).toEqual(guard([{ ...run, veil: undefined }], pic.under, dark));
     expect(r.veils).toEqual([]);
-    expect(r.flipped).toEqual([]);
     expect(r.hushes).toHaveLength(1);
   });
 });
