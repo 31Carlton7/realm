@@ -347,12 +347,20 @@ async function main() {
       return [id, { gap: Math.max(...['left', 'top', 'right', 'bottom'].map((k) => Math.abs(f[k] - d[k]))), fill: getComputedStyle(face).backgroundColor, solid }];
     }))`);
     check("a table, a diagram and a chart each fill their card, on one surface", Object.values(surfaces).every((s) => s.gap < 1 && s.fill === s.solid), surfaces);
-    const spill = await evalIn(c, `Object.fromEntries([['a10004', '.ui-diagram svg'], ['a10005', '.ui-chart .chart, .chart-legend']].map(([id, parts]) => {
+    const spill = await evalIn(c, `Object.fromEntries([['a10002', '.md-table tr:last-child'], ['a10004', '.ui-diagram svg'], ['a10005', '.ui-chart .chart, .chart-legend']].map(([id, parts]) => {
       const face = document.querySelector('[data-card="' + id + '"] .board-face'), f = face.getBoundingClientRect();
       return [id, [...face.querySelectorAll(parts)].map((el) => { const d = el.getBoundingClientRect();
         return Math.max(f.left - d.left, f.top - d.top, d.right - f.right, d.bottom - f.bottom); })];
     }))`);
-    check("the diagram, and the chart with its legend, are whole inside their cards", spill.a10004.length === 1 && spill.a10005.length === 2 && Object.values(spill).flat().every((d) => d <= 0), spill);
+    check("the table's last row, the diagram, and the chart with its legend are whole inside their cards",
+      js(Object.values(spill).map((x) => x.length)) === js([2, 1, 2]) && Object.values(spill).flat().every((d) => d < 0.5), spill);
+    const chart = await evalIn(c, `(() => {
+      const face = document.querySelector('[data-card="a10005"] .board-face'), svg = face.querySelector('.chart');
+      return { across: svg.getBoundingClientRect().width / face.getBoundingClientRect().width, box: svg.getAttribute('viewBox').split(' ').map(Number),
+        drawn: [svg.clientWidth, svg.clientHeight], legend: [...face.querySelectorAll('.chart-legend li')].map((el) => Math.round(el.getBoundingClientRect().top * 10) / 10) };
+    })()`);
+    check("the chart is drawn to its card at its own size, its legend on one line",
+      chart.across > 0.85 && Math.abs(chart.box[2] - chart.drawn[0]) <= 1 && Math.abs(chart.box[3] - chart.drawn[1]) <= 1 && new Set(chart.legend).size === 1, chart);
 
     /* pictures: the launch board fitted to the pane */
     await fit(c); await settle();

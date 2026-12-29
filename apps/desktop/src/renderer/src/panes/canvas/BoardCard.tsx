@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { BoardCard } from "@realm/contracts";
 import { Markdown } from "../session/Markdown";
+import { PlotFills } from "../settings/usage/Charts";
 import { cardLabel, noteKind } from "./board-cards";
 
 /**
@@ -17,6 +18,7 @@ export const BoardCardView = memo(function BoardCardView({ card, text, picture }
   picture: string | null;
 }) {
   const label = cardLabel(card, text);
+  const drawn = card.kind === "note" && text !== undefined && noteKind(text) !== "Note";
   return (
     <div className="board-card" data-card={card.id} data-kind={card.kind}
       style={{ left: card.x, top: card.y, width: card.w, height: card.h }}>
@@ -25,8 +27,8 @@ export const BoardCardView = memo(function BoardCardView({ card, text, picture }
         {label.aside && <span className="board-card-aside">{label.aside}</span>}
       </div>
       {card.kind === "note" ? (
-        <div className="board-face board-note" data-drawn={text !== undefined && noteKind(text) !== "Note" ? "" : undefined} aria-label={card.title || undefined}>
-          {text !== undefined && <Markdown text={text} />}
+        <div className="board-face board-note" data-drawn={drawn ? "" : undefined} aria-label={card.title || undefined}>
+          {text !== undefined && <PlotFills.Provider value={drawn}><Markdown text={text} /></PlotFills.Provider>}
         </div>
       ) : card.kind === "image" ? (
         <div className="board-picture">{picture && <img src={picture} alt={card.title || label.aside} draggable={false} />}</div>
