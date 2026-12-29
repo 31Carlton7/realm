@@ -2838,6 +2838,16 @@ export const Methods = {
    *  (FORK_SESSION_GONE). Answers with the source's id. */
   "sessions.mergeBack": { params: z.object({ id: IdSchema, summary: z.string().trim().min(1).max(8_000) }), result: z.object({ sessionId: IdSchema }) },
   "sessions.delete": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /**
+   * A board's screen card, served as an agent view is (`canvas/card-page.ts`): a host of its own, the
+   * fixed policy, the board's own pictures and fonts written in, and the board's first script. `board`
+   * is the `.board` folder relative to the space's folder, `card` the card's file relative to the board.
+   * Released with `apps.release` when the frame goes.
+   */
+  "canvas.cardPage": {
+    params: z.object({ spaceId: IdSchema, board: z.string().min(1), card: z.string().min(1) }),
+    result: z.object({ url: z.string(), origin: z.string() }),
+  },
 } as const;
 
 export type MethodName = keyof typeof Methods;

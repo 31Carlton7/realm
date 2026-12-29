@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { PICK_SELECTOR_MAX, PICK_TEXT_MAX } from "./browser-agent";
+import { BrowserInspectionSchema, type DesignEdit } from "./browser-design";
+
+/**
+ * What a board's screen card and the board say to each other over `postMessage`, and nothing else.
+ *
+ * A screen is served like an agent view (`server/canvas/card-page.ts`): its own host, sandbox
+ * `allow-scripts`, no network. Realm's first script in it speaks these messages and the page's own
+ * scripts can forge any of them, so the board takes a message only from that card's frame and only
+ * when it parses here. A selector that comes back addresses an edit in the card's source; it is never run.
+ */
+
+/** From the board to the screen. */
+export const CARD_FRAME_MODE = "realm-card:mode";
+export const CARD_FRAME_STYLE = "realm-card:style";
+export const CARD_FRAME_RETYPE = "realm-card:retype";
+
+/** From the screen to the board. */
+export const CARD_FRAME_HOVER = "realm-card:hover";
+export const CARD_FRAME_PICK = "realm-card:pick";
+export const CARD_FRAME_TEXT = "realm-card:text";
+export const CARD_FRAME_HEIGHT = "realm-card:height";
+
+const RectSchema = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
+const SelectorSchema = z.string().min(1).max(PICK_SELECTOR_MAX);
+
+/** An element the pointer is over or clicked: its selector, rect, text and the design inspection. */
+const CardElementSchema = z.object({
+  selector: SelectorSchema,
+  rect: RectSchema,
+  text: z.string().max(PICK_TEXT_MAX),
+  inspection: BrowserInspectionSchema.optional(),
+});
+
+export const CardFrameMessageSchema = z.discriminatedUnion("type", [
+  CardElementSchema.extend({ type: z.literal(CARD_FRAME_HOVER) }),
+  /** `clicks`: the click's count, 2 on the second click of a double-click. */
+  CardElementSchema.extend({ type: z.literal(CARD_FRAME_PICK), clicks: z.number().int().nonnegative() }),
+  /** An in-place text edit, ended: the element's text as it was and as it is now. */
+  z.object({ type: z.literal(CARD_FRAME_TEXT), selector: SelectorSchema, was: z.string(), text: z.string() }),
+  z.object({ type: z.literal(CARD_FRAME_HEIGHT), height: z.number().nonnegative() }),
+]);
+export type CardFrameMessage = z.infer<typeof CardFrameMessageSchema>;
+
+/** `pointer`: clicks select and are kept from the page. Off, or ⌥ held, the page has its events. */
+export type CardFrameCommand =
+  | { type: typeof CARD_FRAME_MODE; pointer: boolean }
+  | { type: typeof CARD_FRAME_STYLE; selector: string; edits: DesignEdit[] }
+  | { type: typeof CARD_FRAME_RETYPE; selector: string };

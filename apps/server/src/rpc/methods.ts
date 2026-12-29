@@ -116,6 +116,7 @@ import { AppDriveLedger, windowSender } from "../app-ui/drive-ledger";
 import type { HostDeliveries } from "../hosts/deliveries";
 import type { Hosts } from "../hosts/hosts";
 import { relayedSender } from "../hosts/router";
+import { cardPage } from "../canvas/card-page";
 
 /** Parsed (post-default) params, i.e. what the handler actually receives. */
 type Params<M extends MethodName> = z.infer<(typeof Methods)[M]["params"]>;
@@ -1661,4 +1662,5 @@ export function registerMethods(d: Deps): void {
   reg("sessions.sideChat", (p) => d.forks.sideChat(p.id));
   reg("sessions.mergeBack", (p) => d.forks.mergeBack(p.id, p.summary));
   reg("sessions.delete", async (p) => { await d.sessions.delete(p.id); await d.quickChats.deleted(p.id); return { ok: true as const }; });
+  reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card)));
 }
