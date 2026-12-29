@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, DesignAsk, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
-vi.mock("../../rpc/client", () => ({ rpc: () => ({ on: () => () => {}, call: async (method: string) => (method === "browsers.designRuns" || method === "browsers.designVersions" ? [] : {}) }) }));
+import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, DesignAsk, DesignReread, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
+const rpcCalls = vi.hoisted(() => [] as { method: string; params: unknown }[]);
+/** A refusal the next designAsk throws, as the server's is when a turn is already running. */
+const designAskRefusal = vi.hoisted(() => ({ message: null as string | null }));
+vi.mock("../../rpc/client", () => ({ rpc: () => ({ on: () => () => {}, call: async (method: string, params: unknown) => {
+  rpcCalls.push({ method, params });
+  if (method === "browsers.designAsk" && designAskRefusal.message) throw new Error(designAskRefusal.message);
+  return method === "browsers.designRuns" || method === "browsers.designVersions" ? [] : {};
+} }) }));
 import { BrowserPane, SUGGEST_DEBOUNCE_MS } from "./BrowserPane";
 import { Toasts } from "../../components/Toasts";
 import { setBrowserBridgesForTests, type BrowserBridges, type BrowserHostBridge, type BrowserServerBridge } from "./browser-client";
@@ -58,6 +65,8 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   /** The armed pick's resolver — the real bridge stays pending until the user clicks in the view. */
   let pickResolve: ((el: BrowserPickedElement | null) => void) | null = null;
   let askResolve: ((a: DesignAsk | null) => void) | null = null;
+  /** What the page reads for an element again after a dropped edit (`designInspect`). */
+  let reread: DesignReread | null = null;
   /** The armed annotation's resolver — pending until the user presses Send in the page's toolbar. */
   let annotateResolve: ((r: BrowserAnnotateResult) => void) | null = null;
   const host: BrowserHostBridge = {
@@ -76,12 +85,13 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     setBounds: (id, rect, dpr, visible) => { bounds.push({ id, rect, dpr, visible }); },
     setRadius: (id, radius) => { radii.push({ id, radius }); },
     onState: (cb) => { cbs.add(cb); return () => cbs.delete(cb); },
-    pickElement: (id) => { calls.push(`pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
+    pickElement: (id, _accent, _theme, _model, selected) => { calls.push(selected?.length ? `pick:${id}:${JSON.stringify(selected)}` : `pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
     cancelPick: async (id) => { calls.push(`cancel-pick:${id}`); pickResolve?.(null); pickResolve = null; },
     setDesignPending: async () => {},
     setDesignDots: async (id, selectors) => { calls.push(`design-dots:${id}:${JSON.stringify(selectors)}`); },
     waitDesignAsk: (id) => { calls.push(`wait-ask:${id}`); return new Promise((resolve) => { askResolve = resolve; }); },
     designEdit: async (id, selector, edits) => { calls.push(`design-edit:${id}:${selector}:${JSON.stringify(edits)}`); return true; },
+    designInspect: async (id, selector) => { calls.push(`design-inspect:${id}:${selector}`); return reread; },
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
     cancelAnnotate: async (id) => { calls.push(`cancel-annotate:${id}`); annotateResolve?.({ outcome: "closed" }); annotateResolve = null; },
     setAccent: (accent) => { calls.push(`set-accent:${accent}`); },
@@ -144,6 +154,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     setSaveResult: (r: BrowserDownloadResult) => { saveResult = r; },
     settlePick: (el: BrowserPickedElement | null) => { pickResolve?.(el); pickResolve = null; },
     ask: (a: DesignAsk | null) => { askResolve?.(a); askResolve = null; },
+    setReread: (r: DesignReread | null) => { reread = r; },
     settleAnnotate: (r: BrowserAnnotateResult) => { annotateResolve?.(r); annotateResolve = null; },
     setMenuState: (m: Partial<BrowserMenuState>) => { menuState = { ...menuState, ...m }; },
     setScreenshotDir: (d: string | null) => { screenshotDir = d; },
@@ -1199,7 +1210,7 @@ describe("BrowserPane — design mode", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send to prompter" })); });
     const draft = store.getState().drafts.se1!;
     expect(draft).toContain("@[");
-    expect(draft).toContain("- Corner radius: 10 → Full");
+    expect(draft).toContain("- Radius: 10 → Full");
     expect(store.getState().draftElements.se1![0]!.element).toMatchObject({ selector: "main > div > a" });
   });
 
@@ -1217,8 +1228,8 @@ describe("BrowserPane — design mode", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send to prompter" })); });
     const draft = store.getState().drafts.se1!;
     expect(draft).toContain("Make these design changes to them in the source:");
-    expect(draft).toContain("- Font size: 15 → 44");
-    expect(draft).toContain("- Corner radius: 10 → Full");
+    expect(draft).toContain("- Size: 15 → 44");
+    expect(draft).toContain("- Radius: 10 → Full");
     expect(store.getState().draftElements.se1!.map((c) => c.element)).toMatchObject([{ selector: "main > h1" }, { selector: "main > div > a" }]);
     expect(screen.getByRole("radio", { name: "Changes" })).toBeTruthy();
   });
@@ -1253,10 +1264,104 @@ describe("BrowserPane — design mode", () => {
     fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "18" } });
     fireEvent.click(screen.getByRole("radio", { name: "Changes 2" }));
     f.calls.length = 0;
-    fireEvent.click(screen.getByRole("button", { name: "Drop the corner radius edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drop the radius edit" }));
     expect(f.calls).toContain('design-edit:b1:main > div > a:[{"prop":"border-radius","value":""},{"prop":"font-size","value":"18px"}]');
     expect(screen.getByRole("radio", { name: "Changes 1" })).toBeTruthy();
     expect(document.querySelectorAll(".dm-change")).toHaveLength(1);
+  });
+
+  it("reads a re-picked element off the page again when its edit is dropped, so the next edit starts from the page's value", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    await act(async () => { f.settlePick(HEADING()); });
+    // Picked again, the page reads the edited value; the field shows it.
+    const edited = PICKED("http://localhost:3000/");
+    await act(async () => { f.settlePick({ ...edited, inspection: { ...edited.inspection!, styles: { ...edited.inspection!.styles, shape: { ...edited.inspection!.styles.shape, radius: "9999px" } } } }); });
+    expect((screen.getByLabelText("Corner radius") as HTMLInputElement).value).toBe("Full");
+    f.setReread({ inspection: edited.inspection!, text: edited.text, rect: edited.rect });
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 1" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Drop the radius edit" })); });
+    expect(f.calls).toContain("design-inspect:b1:main > div > a");
+    fireEvent.click(screen.getByRole("radio", { name: "Element" }));
+    expect((screen.getByLabelText("Corner radius") as HTMLInputElement).value).toBe("10");
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 1" }));
+    expect(document.querySelector(".dm-change")!.textContent).toBe("Radius1012");
+  });
+
+  it("adds a shift-clicked element to the selection, and the page's box asks about all of them", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    expect(f.calls).toContain('pick:b1:["main > div > a"]');
+    await act(async () => { f.settlePick({ ...HEADING(), adds: true }); });
+    expect(f.calls).toContain('pick:b1:["main > div > a","main > h1"]');
+    rpcCalls.length = 0;
+    await act(async () => { f.ask({ action: "apply", prompt: "Line these up" }); });
+    const asks = rpcCalls.filter((c) => c.method === "browsers.designAsk");
+    expect(asks).toHaveLength(1);
+    expect(asks[0]!.params).toMatchObject({ element: { selector: "main > div > a" }, others: [{ selector: "main > h1" }], prompt: "Line these up" });
+    // A plain click starts the selection over.
+    await pick(f);
+    rpcCalls.length = 0;
+    await act(async () => { f.ask({ action: "apply", prompt: "Round it" }); });
+    expect(rpcCalls.find((c) => c.method === "browsers.designAsk")!.params).not.toHaveProperty("others");
+  });
+
+  it("keeps a comment from the page's box in Changes, and Apply sends every element and the comment in one ask", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    await act(async () => { f.settlePick(HEADING()); });
+    rpcCalls.length = 0;
+    await act(async () => { f.ask({ action: "comment", prompt: "Feels heavy next to the lede. Try semibold." }); });
+    expect(rpcCalls.filter((c) => c.method === "browsers.designAsk")).toHaveLength(0);
+    expect(screen.getByText("1 edit and 1 comment")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 1" }));
+    expect(document.querySelector(".dm-comment")!.textContent).toBe("Feels heavy next to the lede. Try semibold.");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Apply/ })); });
+    const asks = rpcCalls.filter((c) => c.method === "browsers.designAsk");
+    expect(asks).toHaveLength(1);
+    expect(asks[0]!.params).toMatchObject({ browserId: "b1", sessionId: "se1", element: { selector: "main > h1" }, others: [{ selector: "main > div > a" }] });
+    expect((asks[0]!.params as { prompt: string }).prompt).toBe([
+      "Make these design changes to them in the source:",
+      "Heading (main > h1):", "- Comment: Feels heavy next to the lede. Try semibold.",
+      "Link (main > div > a):", "- Radius: 10 → Full",
+    ].join("\n"));
+    expect(screen.queryByText(/1 edit and 1 comment/)).toBeNull();
+  });
+
+  it("keeps the edits and comments when the server refuses Apply, and says why", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    await act(async () => { f.ask({ action: "comment", prompt: "Try semibold." }); });
+    designAskRefusal.message = "A turn is already running in that session.";
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Apply/ })); });
+    } finally { designAskRefusal.message = null; }
+    expect(screen.getByText("1 edit and 1 comment")).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent("A turn is already running in that session.");
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 1" }));
+    expect(document.querySelector(".dm-comment")!.textContent).toBe("Try semibold.");
+  });
+
+  it("refuses an Apply over the element limit before asking, as Send does, and keeps the list", async () => {
+    const { f } = await mount();
+    await toggle();
+    for (let i = 0; i < 9; i++) {
+      await act(async () => { f.settlePick({ ...HEADING(), selector: `main > p:nth-child(${i + 1})` }); });
+      fireEvent.change(screen.getByLabelText("Font size"), { target: { value: String(20 + i) } });
+    }
+    rpcCalls.length = 0;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Apply/ })); });
+    expect(rpcCalls.filter((c) => c.method === "browsers.designAsk")).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent("at most");
+    expect(screen.getByRole("radio", { name: "Changes 9" })).toBeTruthy();
   });
 
   it("says a site that is not local cannot keep its edits, and offers to copy them", async () => {

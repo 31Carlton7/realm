@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StoreApi } from "zustand";
-import type { BrowserPickedElement, DesignAsk, DesignEdit, DesignElement, DesignTheme } from "@realm/contracts";
+import { MAX_ELEMENT_CHIPS, type BrowserPickedElement, type DesignAsk, type DesignEdit, type DesignElement, type DesignTheme } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
 import { modelLabel } from "@realm/view";
 import type { AppState } from "../../../state/store";
@@ -12,9 +12,11 @@ export interface DesignSelection { sessionId: string; element: DesignElement; pi
 /** One inspector edit kept for the change request: what the field read before, and what it says now. */
 export interface DesignChange { label: string; from: string; to: string; edits: DesignEdit[] }
 
-/** One element's pending edits, keyed by field. `element` and `picked` are from the pick that made the
- *  first edit, so they describe the page as it was before any of them. */
-export interface DesignGroup { element: DesignElement; picked: BrowserPickedElement; changes: Record<string, DesignChange> }
+/** One element's pending edits, keyed by field, and the comments pinned to it. `element` and `picked`
+ *  are from the pick that made the first edit, so they describe the page as it was before any of them. */
+export interface DesignGroup { element: DesignElement; picked: BrowserPickedElement; changes: Record<string, DesignChange>; comments: string[] }
+
+const isEmpty = (group: DesignGroup) => Object.keys(group.changes).length === 0 && group.comments.length === 0;
 
 /** What puts the page's own value back: an empty value restores the element's inline style as it was
  *  (`designEditScript`), and the text goes back to what the pick read. */
@@ -47,15 +49,21 @@ function readTheme(): DesignTheme {
 /**
  * Design mode as a mode: on, every hover outlines and every click selects, and the picker re-arms for
  * the next one until Escape, the toggle, or a navigation ends it. Option-click, and anything inside
- * the page's Ask box, reaches the page instead. The selection stays drawn on the page with its Ask box
- * under it (main owns both); what is typed there comes back through `onAsk`. Inspector edits apply to
+ * the page's Ask box, reaches the page instead. Shift-click adds an element to the selection. The
+ * selection stays drawn on the page with its Ask box under the last element (main owns both); what is
+ * typed there comes back through `onAsk`, or joins the change list as a comment. Inspector edits apply to
  * the live page as they are made and are kept per element, across picks, until they are sent, dropped,
  * or the page goes to another address (the pane also clears them when a load starts).
  */
 export function useDesignMode(browserId: string, url: string, store: StoreApi<AppState> | null, say: (text: string, icon?: IconName) => void,
-  onAsk: (ask: DesignAsk, selection: DesignSelection) => void) {
+  onAsk: (ask: DesignAsk, selections: DesignSelection[]) => void) {
   const [on, setOn] = useState(false);
-  const [selection, setSelection] = useState<DesignSelection | null>(null);
+  const [selections, setSelections] = useState<DesignSelection[]>([]);
+  const selection = selections[selections.length - 1] ?? null;
+  const selectedRef = useRef(selections);
+  selectedRef.current = selections;
+  /** Bumped when an element's values are read off the page again, so its fields start over from them. */
+  const [reads, setReads] = useState(0);
   const [kept, setKept] = useState<{ url: string; groups: Record<string, DesignGroup> }>({ url, groups: {} });
   const groups = kept.url === url ? kept.groups : {};
   const run = useRef(0);
@@ -65,7 +73,7 @@ export function useDesignMode(browserId: string, url: string, store: StoreApi<Ap
   const end = useCallback(() => {
     run.current++;
     setOn(false);
-    setSelection(null);
+    setSelections([]);
     void getBrowserBridges().host.cancelPick(browserId).catch(() => {});
   }, [browserId]);
 
@@ -86,33 +94,50 @@ export function useDesignMode(browserId: string, url: string, store: StoreApi<Ap
       const session = target && state ? state.sessions[target.refId] : undefined;
       const model = session && state ? modelLabel(session.agentKind, session.model ?? null, state.agentProbe ?? []) : undefined;
       let picked = null;
-      try { picked = await getBrowserBridges().host.pickElement(browserId, readAccent(), readTheme(), model || undefined); }
+      const selected = selectedRef.current.map((s) => s.element.selector);
+      try { picked = await getBrowserBridges().host.pickElement(browserId, readAccent(), readTheme(), model || undefined, selected); }
       catch { say("Realm could not take control of this page.", "alert"); break; }
       if (run.current !== id || !picked) break;
       if (!target) { say("Open a session pane in this group first."); break; }
       if (!picked.inspection || !picked.selector || picked.device) { say("Realm could not inspect this element.", "alert"); continue; }
       const { selector, text, rect, url } = picked;
-      setSelection({ sessionId: target.refId, element: { ...picked.inspection, selector, text, rect, url, tag: picked.tag.toLowerCase() || undefined }, picked });
+      const next: DesignSelection = { sessionId: target.refId, element: { ...picked.inspection, selector, text, rect, url, tag: picked.tag.toLowerCase() || undefined }, picked };
+      // Shift-click adds to the selection, up to as many elements as one message carries; a plain click starts it over.
+      // The ref is set here too: the next pick, which tells main what is selected, starts before a render.
+      const prev = selectedRef.current;
+      selectedRef.current = picked.adds ? [...prev.filter((s) => s.element.selector !== selector), next].slice(-MAX_ELEMENT_CHIPS) : [next];
+      setSelections(selectedRef.current);
     }
     if (run.current === id) end();
   }, [browserId, store, say, end]);
+
+  /** A comment from the Ask box, pinned to the element the box sits under. */
+  const comment = useCallback((at: DesignSelection, text: string) => {
+    setKept((prev) => {
+      const base = prev.url === url ? prev.groups : {};
+      const group = base[at.element.selector] ?? { element: at.element, picked: at.picked, changes: {}, comments: [] };
+      return { url, groups: { ...base, [at.element.selector]: { ...group, comments: [...group.comments, text] } } };
+    });
+  }, [url]);
 
   // The page's Ask box, for as long as this selection is drawn.
   const onAskRef = useRef(onAsk);
   onAskRef.current = onAsk;
   useEffect(() => {
-    if (!selection) return;
+    const last = selections[selections.length - 1];
+    if (!last) return;
     let live = true;
     const { host } = getBrowserBridges();
     void (async () => {
       while (live) {
         const ask = await host.waitDesignAsk(browserId).catch(() => null);
         if (!live || !ask) return;
-        onAskRef.current(ask, selection);
+        if (ask.action === "comment") comment(last, ask.prompt);
+        else onAskRef.current(ask, selections);
       }
     })();
     return () => { live = false; };
-  }, [browserId, selection]);
+  }, [browserId, selections, comment]);
 
   /** One field's edit, applied to the live page now. `key` names the field, so a second edit to it
    *  replaces the first; `from` is what the page read when the element was picked. */
@@ -121,32 +146,49 @@ export function useDesignMode(browserId: string, url: string, store: StoreApi<Ap
     const { selector } = selection.element;
     setKept((prev) => {
       const base = prev.url === url ? prev.groups : {};
-      const group = base[selector] ?? { element: selection.element, picked: selection.picked, changes: {} };
+      const group = base[selector] ?? { element: selection.element, picked: selection.picked, changes: {}, comments: [] };
       const changes = { ...group.changes };
       if (change.to === change.from) delete changes[key];
       else changes[key] = change;
-      const next = { ...base };
-      if (Object.keys(changes).length === 0) delete next[selector];
-      else next[selector] = { ...group, changes };
+      const next = { ...base, [selector]: { ...group, changes } };
+      if (isEmpty(next[selector]!)) delete next[selector];
       return { url, groups: next };
     });
     void getBrowserBridges().host.designEdit(browserId, selector, change.edits).catch(() => false);
   }, [browserId, url, selection]);
 
-  /** The change list's ×: forget one edit and put the page's own value back. */
+  const keep = useCallback((selector: string, group: DesignGroup) => setKept((prev) => {
+    const next = { ...prev.groups, [selector]: group };
+    if (isEmpty(group)) delete next[selector];
+    return { url: prev.url, groups: next };
+  }), []);
+
+  /** The change list's ×: forget one edit and put the page's own value back. A selected element is
+   *  then read off the page again, so its Element fields show the value that came back. */
   const drop = useCallback((selector: string, key: string) => {
     const group = groups[selector];
     if (!group?.changes[key]) return;
     const changes = { ...group.changes };
     delete changes[key];
-    setKept((prev) => {
-      const next = { ...prev.groups };
-      if (Object.keys(changes).length === 0) delete next[selector];
-      else next[selector] = { ...group, changes };
-      return { url: prev.url, groups: next };
-    });
-    void getBrowserBridges().host.designEdit(browserId, selector, revertEdits(group, key)).catch(() => false);
-  }, [browserId, groups]);
+    keep(selector, { ...group, changes });
+    const { host } = getBrowserBridges();
+    void (async () => {
+      await host.designEdit(browserId, selector, revertEdits(group, key)).catch(() => false);
+      if (!selectedRef.current.some((s) => s.element.selector === selector)) return;
+      const read = await host.designInspect(browserId, selector).catch(() => null);
+      if (!read) return;
+      setSelections((prev) => prev.map((s) => (s.element.selector === selector
+        ? { ...s, element: { ...s.element, ...read.inspection, source: s.element.source, text: read.text, rect: read.rect } } : s)));
+      setReads((n) => n + 1);
+    })();
+  }, [browserId, groups, keep]);
+
+  /** The change list's × on a comment. */
+  const dropComment = useCallback((selector: string, index: number) => {
+    const group = groups[selector];
+    if (!group) return;
+    keep(selector, { ...group, comments: group.comments.filter((_, i) => i !== index) });
+  }, [groups, keep]);
 
   /** Empty the list: after a send, where the page keeps showing the edits until the agent's land, or
    *  when a load has taken them off the page. */
@@ -155,5 +197,5 @@ export function useDesignMode(browserId: string, url: string, store: StoreApi<Ap
   // A group is added when its element's first edit is, so the newest element is the last key.
   const ordered = Object.values(groups).reverse();
   const current = selection ? groups[selection.element.selector]?.changes ?? {} : {};
-  return { on, selection, toggle, end, groups: ordered, current, edit, drop, clear };
+  return { on, selection, selections, reads, toggle, end, groups: ordered, current, edit, drop, dropComment, clear };
 }

@@ -6,7 +6,7 @@ import { SubagentModelMark } from "../../agents-tab/StateMark";
 import type { RunningEdit } from "./use-design-runs";
 import type { DesignChange, DesignGroup } from "./use-design-mode";
 import { ChangeList, ColumnScroll } from "./ChangeList";
-import { filesPhrase } from "./changes";
+import { changesCount, filesPhrase } from "./changes";
 import { alignCell, alignEdits, borderOf, borderWidthEdits, directionEdits, directionOf, DIRECTIONS, elementName, firstFont, hexOf, opacityEdits, opacityPercent,
   paddingVH, px, radiusLabel, sizeEdits, TEXT_ALIGNS, textAlignOf, trackingPx, weightName, WEIGHTS, type Direction, type Layout, type TextAlign } from "./read-styles";
 
@@ -16,8 +16,9 @@ type OnEdit = (key: string, change: DesignChange) => void;
 type Pending = Record<string, DesignChange>;
 
 /** One editable field in the mock's compact row: a leading key or glyph, and the value, applied as typed. */
-function Field({ id, label, value: read, title, lead, trail, mono, pending, onEdit, toEdits }: {
-  id: string; label: string; value: string; title?: string; lead?: ReactNode; trail?: string; mono?: boolean; pending?: DesignChange;
+function Field({ id, label, change = label, value: read, title, lead, trail, mono, pending, onEdit, toEdits }: {
+  /** `change` is the field's name in the Changes list, when it is shorter there than the field's own. */
+  id: string; label: string; change?: string; value: string; title?: string; lead?: ReactNode; trail?: string; mono?: boolean; pending?: DesignChange;
   onEdit: OnEdit; toEdits(value: string): DesignEdit[] | null;
 }) {
   const value = pending?.from ?? read;
@@ -29,7 +30,7 @@ function Field({ id, label, value: read, title, lead, trail, mono, pending, onEd
         const next = event.target.value;
         setDraft(next);
         const edits = toEdits(next.trim());
-        if (edits) onEdit(id, { label, from: value, to: next.trim(), edits });
+        if (edits) onEdit(id, { label: change, from: value, to: next.trim(), edits });
       }} />
     {trail && <span className="dm-v dm-quiet">{trail}</span>}
   </label>;
@@ -171,17 +172,24 @@ function Running({ runs, sessionId, element }: { runs: RunningEdit[]; sessionId:
   </div>;
 }
 
-/** The column's foot, the same on both tabs: where every pending edit on the page goes. A local page's
- *  turn into one change request in the main prompter; any other site's can only be copied, because
- *  nothing Realm edits there is saved. With nothing pending, where the selected element's would go. */
-function Foot({ file, groups, local, onSend, onCopy }: { file: string | null; groups: DesignGroup[]; local: boolean; onSend(): void; onCopy(): void }) {
-  const total = groups.reduce((n, g) => n + Object.keys(g.changes).length, 0);
-  if (total === 0) return file ? <div className="dm-note"><Icon name="transcriptFileCode" size={12} />Edits save to <b>{file}</b></div> : null;
+/** The column's foot, the same on both tabs: where every pending edit and comment on the page goes. A
+ *  local page's go to the session's agent in one ask (Apply), or into the main prompter as one change
+ *  request; any other site's can only be copied, because nothing Realm edits there is saved. With
+ *  nothing pending, where the selected element's would go. */
+function Foot({ file, groups, local, model, onSend, onApply, onCopy }: {
+  file: string | null; groups: DesignGroup[]; local: boolean; model: string | null; onSend(): void; onApply(): void; onCopy(): void;
+}) {
+  const edits = groups.reduce((n, g) => n + Object.keys(g.changes).length, 0);
+  const comments = groups.reduce((n, g) => n + g.comments.length, 0);
+  if (edits + comments === 0) return file ? <div className="dm-note"><Icon name="transcriptFileCode" size={12} />Edits save to <b>{file}</b></div> : null;
   if (local) {
     const files = filesPhrase(groups.map((g) => (g.element.source ? g.element.source.file.split("/").pop() ?? null : null)));
     return <div className="dm-foot">
-      <span className="dm-foot-t"><b>{total} {total === 1 ? "edit" : "edits"}</b>{files && ` ${files}`}</span>
-      <div className="dm-foot-btns"><button type="button" className="btn sm primary" onClick={onSend}>Send to prompter</button></div>
+      <span className="dm-foot-t"><b>{changesCount(edits, comments)}</b>{files && ` ${files}`}</span>
+      <div className="dm-foot-btns">
+        <button type="button" className="btn sm" onClick={onSend}>Send to prompter</button>
+        <button type="button" className="btn sm primary" onClick={onApply}>{model ? `Apply with ${model}` : "Apply"}</button>
+      </div>
     </div>;
   }
   return <div className="dm-foot" role="status">
@@ -212,8 +220,8 @@ function Tabs({ tab, count, onTab }: { tab: DesignTab; count: number; onTab(tab:
  * mock's compact rows: each value can be changed in place, and the change shows on the page at once.
  * Changes is every pending edit on the page, with Versions under them. The foot says where the edits go.
  */
-export function Inspector({ element, tab = "element", onTab = () => {}, runs = [], sessionId = null, pending = {}, groups = [], local = false,
-  onEdit = () => {}, onDrop = () => {}, onSend = () => {}, onCopy = () => {}, onPin, versions }: {
+export function Inspector({ element, tab = "element", onTab = () => {}, runs = [], sessionId = null, pending = {}, groups = [], local = false, model = null,
+  onEdit = () => {}, onDrop = () => {}, onDropComment = () => {}, onSend = () => {}, onApply = () => {}, onCopy = () => {}, onPin, versions }: {
   element: DesignElement | null;
   tab?: DesignTab;
   onTab?(tab: DesignTab): void;
@@ -224,9 +232,14 @@ export function Inspector({ element, tab = "element", onTab = () => {}, runs = [
   /** Every element's pending edits on this page, newest first. */
   groups?: DesignGroup[];
   local?: boolean;
+  /** The session's current model, as the prompter's chip names it, for Apply. */
+  model?: string | null;
   onEdit?: OnEdit;
   onDrop?(selector: string, key: string): void;
+  onDropComment?(selector: string, index: number): void;
   onSend?(): void;
+  /** Sends every pending edit and comment to the session's agent in one ask. */
+  onApply?(): void;
   onCopy?(): void;
   /** Pins several elements to send together instead (annotate), from the empty state. */
   onPin?(): void;
@@ -234,11 +247,11 @@ export function Inspector({ element, tab = "element", onTab = () => {}, runs = [
 }) {
   const count = groups.reduce((n, g) => n + Object.keys(g.changes).length, 0);
   const file = element?.source ? element.source.file.split("/").pop() ?? null : null;
-  const foot = <Foot file={file} groups={groups} local={local} onSend={onSend} onCopy={onCopy} />;
+  const foot = <Foot file={file} groups={groups} local={local} model={model} onSend={onSend} onApply={onApply} onCopy={onCopy} />;
   if (tab === "changes") {
     return <aside className="dm-insp" aria-label="Inspector">
       <Tabs tab={tab} count={count} onTab={onTab} />
-      <ChangeList groups={groups} onDrop={onDrop} versions={versions} />
+      <ChangeList groups={groups} onDrop={onDrop} onDropComment={onDropComment} versions={versions} />
       {foot}
     </aside>;
   }
@@ -277,7 +290,7 @@ export function Inspector({ element, tab = "element", onTab = () => {}, runs = [
         <div className="dm-sec-t">Type</div>
         <div className="dm-r2">
           <Field {...field("family")} label="Font" value={firstFont(type.family)} toEdits={(v) => (v ? [{ prop: "font-family", value: v }] : null)} />
-          <Field {...field("size")} label="Font size" value={px(type.size)} lead={<span className="dm-k">Aa</span>} toEdits={pxOf("font-size")} />
+          <Field {...field("size")} label="Font size" change="Size" value={px(type.size)} lead={<span className="dm-k">Aa</span>} toEdits={pxOf("font-size")} />
         </div>
         <div className="dm-r2">
           <label className="dm-field" data-edited={pending.weight !== undefined || undefined}>
@@ -291,7 +304,7 @@ export function Inspector({ element, tab = "element", onTab = () => {}, runs = [
           <Field {...field("leading")} label="Line height" value={px(type.leading)} lead={<span className="dm-k">↕</span>} toEdits={pxOf("line-height")} />
         </div>
         <div className="dm-r2">
-          <Field {...field("tracking")} label="Letter spacing" title="Letter spacing" value={trackingPx(type.tracking)} lead={<Icon name="letterSpacing" size={14} />}
+          <Field {...field("tracking")} label="Letter spacing" change="Tracking" title="Letter spacing" value={trackingPx(type.tracking)} lead={<Icon name="letterSpacing" size={14} />}
             toEdits={(v) => (/^-?\d+(\.\d+)?$/.test(v) ? [{ prop: "letter-spacing", value: `${v}px` }] : null)} />
           <TextAlignControl align={textAlignOf(type.align)} from={pending.textAlign?.from} onEdit={onEdit} />
         </div>
@@ -306,7 +319,7 @@ export function Inspector({ element, tab = "element", onTab = () => {}, runs = [
       <div className="dm-sec">
         <div className="dm-sec-t">Shape</div>
         <div className="dm-r2">
-          <Field {...field("radius")} label="Corner radius" value={radiusLabel(shape.radius, element.rect)} lead={<Icon name="squareRoundCorner" size={14} />}
+          <Field {...field("radius")} label="Corner radius" change="Radius" value={radiusLabel(shape.radius, element.rect)} lead={<Icon name="squareRoundCorner" size={14} />}
             toEdits={(v) => (/^full$/i.test(v) ? [{ prop: "border-radius", value: "9999px" }] : pxOf("border-radius")(v))} />
           <Field {...field("opacity")} label="Opacity" title="Opacity" value={opacityPercent(shape.opacity)} lead={<span className="dm-k">%</span>} toEdits={opacityEdits} />
         </div>

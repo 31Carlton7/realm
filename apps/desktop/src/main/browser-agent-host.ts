@@ -6,10 +6,10 @@ import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
  * (filled from CDP events from the moment of first attach), the download-block notes, and the
  * previous snapshot's fingerprint index that `*[new]` markers diff against.
  */
-import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignEdit, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, INCOGNITO_AGENT_REFUSAL, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
+import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignEdit, type DesignReread, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, INCOGNITO_AGENT_REFUSAL, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
-import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designDotsScript, designEditScript, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
+import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designDotsScript, designEditScript, designPendingScript, designSelectionScript, inspectSelector, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
 import type { CredentialAuditEntry } from "./secret-store";
 import { credentialSiteMatch } from "./password-match";
 import { handoffAllows, isIdentityProvider, sentBy } from "./identity-providers";
@@ -27,6 +27,10 @@ import { axElementAt, readAxSnapshot } from "./device-ax";
  * and clamping it would resolve a device pick to whatever sits at the edge of the screen.
  */
 export type PickPoint = { x: number; y: number; surface: { x: number; y: number; w: number; h: number } | null };
+
+export function parsePickAdds(payload: string): boolean {
+  try { return (JSON.parse(payload) as { adds?: unknown })?.adds === true; } catch { return false; }
+}
 
 export function parsePickPoint(payload: string): PickPoint | null {
   try {
@@ -274,6 +278,8 @@ type Attached = {
    *  the page reported no point (a pane armed by an older injected script, or a zero-sized element).
    *  Only a streamed device surface needs it — see `device-ax.ts`. */
   pickPoint: PickPoint | null;
+  /** The last pick's click held Shift: design mode adds the element to the selection. */
+  pickAdds: boolean;
   /** Bumped by every `pickElement`, so a superseded call can tell it no longer owns inspect mode. */
   pickGen: number;
   /** The annotate session armed on this view, if any — see `annotate`. */
@@ -302,7 +308,7 @@ function parseDesignAsk(payload: string): DesignAsk | null {
   try {
     const v = JSON.parse(payload) as { action?: unknown; prompt?: unknown };
     if (v.action === "stop") return { action: "stop" };
-    if ((v.action === "apply" || v.action === "prompter") && typeof v.prompt === "string" && v.prompt.trim() && v.prompt.length <= 32_768) return { action: v.action, prompt: v.prompt.trim() };
+    if ((v.action === "apply" || v.action === "prompter" || v.action === "comment") && typeof v.prompt === "string" && v.prompt.trim() && v.prompt.length <= 32_768) return { action: v.action, prompt: v.prompt.trim() };
   } catch { /* not the Ask's */ }
   return null;
 }
@@ -492,7 +498,7 @@ export class BrowserAgentHost {
    * One pick at a time per view — re-arming settles the previous one empty, so a double-press of the
    * toolbar button leaves exactly one live promise rather than two racing for the same click.
    */
-  async pickElement(browserId: string, accent?: string, design?: DesignTheme, model?: string): Promise<BrowserPickedElement | null> {
+  async pickElement(browserId: string, accent?: string, design?: DesignTheme, model?: string, selected: string[] = []): Promise<BrowserPickedElement | null> {
     if (!this.d.hasView(browserId)) return null;
     const entry = this.ensure(browserId);
     const gen = ++entry.pickGen;
@@ -508,14 +514,16 @@ export class BrowserAgentHost {
     if (entry.pickGen !== gen) return null;
     await disarmElementPick(entry.binding.send);
     if (ref === null) return null;
-    const picked = await this.pickedElement(entry, browserId, ref, entry.pickPoint, true);
+    const adds = entry.pickAdds;
+    const found = await this.pickedElement(entry, browserId, ref, entry.pickPoint, true);
+    const picked = found && adds ? { ...found, adds } : found;
     // Design mode keeps what was clicked drawn on the page: the hover picker has just taken itself
     // down, and the selection is a separate host that stays until the next pick or `cancelPick`.
     if (design && picked?.inspection && picked.selector) {
       const tag = picked.tag.toLowerCase();
       const name = /^h[1-6]$/.test(tag) ? "Heading" : DESIGN_TAG_NAMES[tag] ?? (tag ? tag[0]!.toUpperCase() + tag.slice(1) : "Element");
       await entry.binding.send("Runtime.addBinding", { name: DESIGN_ASK_BINDING }).catch(() => {});
-      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, accent: accent ?? this.accent, theme: design, model }) }).catch(() => {});
+      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, accent: accent ?? this.accent, theme: design, model, others: adds ? selected : [] }) }).catch(() => {});
     }
     return picked;
   }
@@ -694,6 +702,13 @@ export class BrowserAgentHost {
     if (!entry) return Promise.resolve(null);
     entry.designAsk?.(null);
     return new Promise((resolve) => { entry.designAsk = resolve; });
+  }
+
+  /** The element `selector` finds, read off the page again; null when it is gone or nothing is attached. */
+  async designInspect(browserId: string, selector: string): Promise<DesignReread | null> {
+    const entry = this.attached.get(browserId);
+    if (!entry) return null;
+    return await inspectSelector(entry.binding.send, selector).catch(() => null);
   }
 
   /** An inspector edit, applied to the live page. False when the element is gone or nothing is attached. */
@@ -1344,7 +1359,7 @@ export class BrowserAgentHost {
     if (cached) return cached;
     const binding = this.d.attach(browserId);
     if (!binding) throw new Error(`could not attach the debugger to browser ${browserId}`);
-    const entry: Attached = { binding, consoleLines: [], network: new Map(), networkOrder: [], open: new Map(), networkAt: this.now(), lastSnapshot: null, pick: null, pickPoint: null, pickGen: 0, annotate: null, annotateGen: 0, chooser: newChooserState() };
+    const entry: Attached = { binding, consoleLines: [], network: new Map(), networkOrder: [], open: new Map(), networkAt: this.now(), lastSnapshot: null, pick: null, pickPoint: null, pickAdds: false, pickGen: 0, annotate: null, annotateGen: 0, chooser: newChooserState() };
     binding.onEvent((method, rawParams) => this.onCdpEvent(entry, method, rawParams));
     this.attached.set(browserId, entry);
     // Enable the event domains the buffers feed on. Fire-and-forget: an enable that fails costs a
@@ -1408,6 +1423,7 @@ export class BrowserAgentHost {
         // is not the picker cannot call this binding, but a payload from an older injected script
         // (a pane armed before an update) is a string that is not JSON, and it should still pick.
         entry.pickPoint = parsePickPoint(String(p.payload ?? ""));
+        entry.pickAdds = parsePickAdds(String(p.payload ?? ""));
         void resolvePickedNode(entry.binding.send).then((ref) => this.settlePick(entry, ref));
       }
     } else if (method === "Runtime.bindingCalled" && p.name === DESIGN_ASK_BINDING) {

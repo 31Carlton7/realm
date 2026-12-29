@@ -47,6 +47,8 @@ function bounded(connection) {
 }
 
 const step = (what) => console.log(`STEP ${what}`);
+const SEND_TO_PROMPTER = `[...document.querySelectorAll('.dm-foot .btn')].find((b) => b.textContent === "Send to prompter").click()`;
+const COMMENT = "Feels heavy next to the lede. Try semibold.";
 
 const LOOK = {
   "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.background": "sky-canyon",
@@ -201,7 +203,12 @@ try {
     await setField("Corner radius", "Full");
     await setField("Text", "Start free trial");
     await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px" && document.querySelector("#trial").textContent === "Start free trial"'), 5_000, "live edit on the page");
-    await until(() => page.eval(`!!document.querySelector('.dm-foot .btn.primary')`), 5_000, "Send to prompter");
+    // Apply names the model the page's Ask box names, beside a plain Send to prompter.
+    const askModel = await inAsk(`root.querySelector(".model")?.textContent`);
+    assert.ok(askModel, "the Ask box names the session's model");
+    await until(() => page.eval(`[...document.querySelectorAll('.dm-foot .btn')].map((b) => b.textContent + (b.classList.contains("primary") ? "*" : "")).join("|")
+      === ${JSON.stringify(`Send to prompter|Apply with ${askModel}*`)}`), 5_000, "Send to prompter and Apply")
+      .catch(async (error) => { console.log("FOOT", await page.eval(`[...document.querySelectorAll('.dm-foot .btn')].map((b) => b.textContent).join("|")`)); throw error; });
     // A real click in the Ask box focuses it rather than picking, and typing goes into it.
     const input = await inAsk(`(() => { const r = root.querySelector("textarea").getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
     await clickAt(input);
@@ -211,7 +218,7 @@ try {
     await sleep(300);
     await composite(`02-selected-${mode}`);
     // On localhost, Send to prompter writes the edits into the session's prompter as a change request.
-    await page.eval(`document.querySelector('.dm-foot .btn.primary').click()`);
+    await page.eval(SEND_TO_PROMPTER);
     await until(() => page.eval(`[...document.querySelectorAll('.composer-input')].some((t) => t.value.includes("Make these design changes"))`), 5_000, "change request in the prompter");
     await sleep(300);
     await composite(`03-sent-${mode}`);
@@ -349,15 +356,15 @@ try {
     await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
     await sleep(300);
     await composite(`13-changes-${mode}`);
-    await page.eval(`document.querySelector('.dm-insp button[aria-label="Drop the letter spacing edit"]').click()`);
+    await page.eval(`document.querySelector('.dm-insp button[aria-label="Drop the tracking edit"]').click()`);
     await until(() => browser.eval(`getComputedStyle(document.querySelector("h1")).letterSpacing === ${JSON.stringify(tracking)}`), 5_000, "the page's own tracking back");
     assert.equal(await browser.eval('getComputedStyle(document.querySelector("h1")).fontSize'), "52px", "the heading's other edit stays");
     await until(async () => (await tab()) === "Changes2", 5_000, "the count down to 2");
-    await page.eval(`document.querySelector('.dm-foot .btn.primary').click()`);
+    await page.eval(SEND_TO_PROMPTER);
     const draft = await until(() => page.eval(`[...document.querySelectorAll('.composer-input')].map((t) => t.value).find((v) => v.includes("Make these design changes to them"))`), 5_000, "both elements in the prompter");
     assert.equal(draft.match(/@\[/g)?.length, 2, "a chip for each element");
-    assert.match(draft, /- Font size: 44 → 52/);
-    assert.match(draft, /- Corner radius: 6 → Full/);
+    assert.match(draft, /- Size: 44 → 52/);
+    assert.match(draft, /- Radius: 6 → Full/);
     assert.equal(await tab(), "Changes");
     await clearDrafts();
     await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
@@ -399,6 +406,85 @@ try {
   await page.eval(`document.querySelector('button[aria-label="Undo design edit"]').click()`);
   await until(() => browser.eval('!window.__beforeUndo && document.readyState === "complete" && getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 15_000, "restored original radius");
   await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the undo's reload");
+  // Shift-click adds to the selection; the Ask box's Comment keeps a comment in Changes; × on a re-picked
+  // element reads it off the page again; Apply sends every element and the comment in one ask.
+  for (const mode of ["light", "dark"]) {
+    await call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+    await sleep(350);
+    step(`select several and comment, ${mode}`);
+    await clickAt(await pickTrial());
+    await until(() => page.eval(`document.querySelector('.dm-tabs-seg') !== null`), 10_000, "the column's head");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
+    await until(() => inspector(`value("Corner radius") !== undefined`), 10_000, "the button selected");
+    const heading = await browser.eval(`(() => { const r = document.querySelector("h1").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...heading, modifiers: 8 });
+    await sleep(250);
+    for (const type of ["mousePressed", "mouseReleased"]) await browser.send("Input.dispatchMouseEvent", { type, ...heading, button: "left", clickCount: 1, modifiers: 8 });
+    await until(() => inAsk(`root.querySelector(".target")?.textContent === "2 elements"`), 10_000, "the chip counting both elements");
+    assert.deepEqual(await inAsk(`[root.querySelectorAll(".sel").length, root.querySelectorAll(".also").length]`), [1, 1], "an outline on each selected element");
+    const outlined = await inAsk(`(() => { const a = root.querySelector(".also").getBoundingClientRect(), r = document.querySelector("#trial").getBoundingClientRect();
+      return Math.abs(a.left - (r.left - 4)) <= 1 && Math.abs(a.top - (r.top - 4)) <= 1; })()`);
+    assert.equal(outlined, true, "the first element keeps its outline");
+    await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
+    await sleep(300);
+    await composite(`14-several-${mode}`);
+    // Comment on: Return keeps what was typed in Changes instead of sending it.
+    await inAsk(`root.querySelector('[aria-label="Keep it as a comment"]').click()`);
+    assert.equal(await inAsk(`root.querySelector('[aria-label="Keep it as a comment"]').getAttribute("aria-pressed")`), "true");
+    const field = await inAsk(`(() => { const r = root.querySelector("textarea").getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
+    await clickAt(field);
+    await browser.send("Input.insertText", { text: COMMENT });
+    await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await until(() => page.eval(`document.querySelector('.dm-foot-t')?.textContent === "1 comment"`), 5_000, "the comment counted in the foot");
+    // × on a re-picked element: its Element field reads the page's value again.
+    await pickAt("#trial", "middle");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent.startsWith("button") && value("Corner radius") !== undefined`), 10_000, "the button alone");
+    await setField("Corner radius", "Full");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px"'), 5_000, "the button's radius on the page");
+    await pickAt("h1", "middle");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent === "h1"`), 10_000, "the heading selected");
+    await pickAt("#trial", "middle");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent.startsWith("button") && value("Corner radius") === "Full"`), 10_000, "the button again, with its edit");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=changes]').click()`);
+    await until(() => page.eval(`!!document.querySelector('.dm-insp button[aria-label="Drop the radius edit"]')`), 5_000, "the radius row");
+    await page.eval(`document.querySelector('.dm-insp button[aria-label="Drop the radius edit"]').click()`);
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 5_000, "the page's own radius back");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
+    await until(() => inspector(`value("Corner radius") === "6"`), 5_000, "the Element field read again from the page")
+      .catch(async (error) => { console.log("RADIUS", await inspector(`value("Corner radius")`)); throw error; });
+    await setField("Corner radius", "Full");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=changes]').click()`);
+    await until(() => page.eval(`document.querySelector(".dm-insp .dm-comment")?.textContent === ${JSON.stringify(COMMENT)}`), 5_000, "the comment row on Changes");
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(".dm-insp .dm-change")].map((r) => r.textContent)`), ["Radius6Full", COMMENT]);
+    assert.equal(await page.eval(`document.querySelector('.dm-foot-t').textContent`), "1 edit and 1 comment to index.html");
+    await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
+    await sleep(300);
+    await composite(`15-comment-${mode}`);
+    if (mode === "dark") {
+      step("apply with the model");
+      const asked = async () => (await call("sessions.events", { id: session.id })).filter((e) => e.event.type === "user_message").map((e) => e.event.payload.text);
+      const before = (await asked()).length;
+      const cards = async () => (await call("sessions.events", { id: session.id })).filter((e) => e.event.type === "permission_request");
+      const seen = (await cards()).length;
+      await page.eval(`[...document.querySelectorAll('.dm-foot .btn')].find((b) => b.textContent.startsWith("Apply with")).click()`);
+      const card = await until(async () => (await cards())[seen], 20_000, "the fake agent's edit");
+      const sent = (await asked()).slice(before);
+      assert.equal(sent.length, 1, "one ask");
+      assert.match(sent[0], /^Make these design changes to them in the source:\nButton \(#trial\):\n- Radius: 6 → Full\nHeading \([^)]+\):\n- Comment: Feels heavy next to the lede\. Try semibold\.$/);
+      assert.equal(await page.eval(`document.querySelector('.dm-tabs-seg label:last-child')?.textContent`), "Changes");
+      await call("sessions.respondPermission", { id: session.id, requestId: card.event.payload.requestId, decision: "allow" });
+      await until(async () => (await call("browsers.designRuns")).length === 0, 20_000, "the applied edit finished");
+      // Put the checkout back as the steps after this one expect it.
+      await until(async () => (await call("browsers.designRestore", { sessionId: session.id, direction: "undo" })).restored, 20_000, "the applied edit undone");
+      await until(async () => readFileSync(fixture, "utf8").includes(original), 10_000, "the fixture back to its original");
+    }
+    await page.eval("document.querySelector('button[aria-label=Reload]').click()");
+    await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
+    await until(() => browser.eval('document.readyState === "complete" && !!document.querySelector("#trial")'), 10_000, "reloaded page");
+  }
+
   // Any other site: the edits still show live, but the foot says they can't be saved there, with Copy changes.
   step("another site");
   const remote = `http://${remoteHost}:${server.address().port}/`;
@@ -417,7 +503,12 @@ try {
     await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
     await until(() => page.eval(`!!document.querySelector('.dm-insp [aria-label="Corner radius"]')`), 10_000, "inspector");
     await setField("Corner radius", "Full");
-    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px"'), 5_000, "live edit on the remote page");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px"'), 5_000, "live edit on the remote page")
+      .catch(async (error) => {
+        console.log("REMOTE", JSON.stringify(await browser.eval('[getComputedStyle(document.querySelector("#trial")).borderRadius, document.querySelector("#trial").outerHTML]')),
+          JSON.stringify(await inspector(`[value("Corner radius"), root.querySelector(".dm-tagchip")?.textContent, document.querySelector(".browser-pane input[aria-label=Address]")?.value]`)));
+        throw error;
+      });
     await until(() => page.eval(`document.querySelector('.dm-foot[role=status]')?.textContent.includes("isn’t a localhost site") && !document.querySelector('.dm-foot .btn.primary')`), 5_000, "the can't-save notice");
     await sleep(300);
     await composite(`06-remote-${mode}`);
@@ -426,7 +517,7 @@ try {
     await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded remote page");
   }
   writeFileSync(join(out, "rects.json"), JSON.stringify(rects, null, 2) + "\n");
-  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
+  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, shift-click and Comment, × reading the page again, Apply with one ask, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
 } finally {
   browser?.close();
   ws?.close();

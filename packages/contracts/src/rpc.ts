@@ -974,7 +974,9 @@ export const Methods = {
   "browsers.update": { params: z.object({ browserId: IdSchema, url: z.string().optional(), title: z.string().optional(), favicon: z.string().optional(),
     failed: z.boolean().optional() }), result: z.object({ ok: z.literal(true) }) },
   "browsers.designAsk": {
-    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema, prompt: DesignPromptSchema, drivenBy: DrivenBySchema.optional() }),
+    /** `others` are the rest of the elements one ask covers (several selected, or Apply's change list), after `element`. */
+    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema, others: z.array(DesignElementSchema).max(MAX_ELEMENT_CHIPS - 1).optional(),
+      prompt: DesignPromptSchema, drivenBy: DrivenBySchema.optional() }),
     result: z.object({ ok: z.literal(true) }),
   },
   "browsers.designVersions": { params: z.object({ sessionId: IdSchema }), result: z.array(DesignVersionSchema) },

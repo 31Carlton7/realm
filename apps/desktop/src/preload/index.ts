@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent } from "electron";
 import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, QuickChatShortcutState, SecurityCodesStatus, AgentSigninsStatus, PasswordFillAllow, PasswordImportResult, PasswordPaneEvent, PasswordRevealResult, PasswordSaveAnswer } from "@realm/contracts";
-import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
+import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignReread, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
 import { SUB_FRAME_REMOVED_GLOBALS, isAgentViewUrl } from "@realm/contracts/src/agent-views";
 import { reportGestures } from "./agent-view-gestures";
@@ -681,13 +681,14 @@ else contextBridge.exposeInMainWorld("realm", {
     /** Arms the element picker; unlike every other member here, it stays pending until the user acts.
      *  `accent` is the user's theme colour, so the picker's overlay is the colour of the app it
      *  belongs to rather than a fixed blue. Optional — main falls back to Realm's default. */
-    pickElement: (id: string, accent?: string, design?: DesignTheme, model?: string): Promise<BrowserPickedElement | null> =>
-      ipcRenderer.invoke("browser:pick-element", id, accent, design, model),
+    pickElement: (id: string, accent?: string, design?: DesignTheme, model?: string, selected?: string[]): Promise<BrowserPickedElement | null> =>
+      ipcRenderer.invoke("browser:pick-element", id, accent, design, model, selected),
     cancelPick: (id: string): Promise<void> => ipcRenderer.invoke("browser:cancel-pick", id),
     setDesignPending: (id: string, pending: DesignPending | null): Promise<void> => ipcRenderer.invoke("browser:design-pending", id, pending),
     setDesignDots: (id: string, selectors: string[]): Promise<void> => ipcRenderer.invoke("browser:design-dots", id, selectors),
     /** Pending until the user acts in the page's design Ask box; null when the selection goes. */
     waitDesignAsk: (id: string): Promise<DesignAsk | null> => ipcRenderer.invoke("browser:design-wait-ask", id),
+    designInspect: (id: string, selector: string): Promise<DesignReread | null> => ipcRenderer.invoke("browser:design-inspect", id, selector),
     designEdit: (id: string, selector: string, edits: DesignEdit[]): Promise<boolean> => ipcRenderer.invoke("browser:design-edit", id, selector, edits),
     /** Plan 26 W7d — the picker kept armed. Pending until the user presses Send in the page's toolbar,
      *  or ends it; `dir` is where Send's screenshot of the pins goes (`browsers.screenshotDir`). */

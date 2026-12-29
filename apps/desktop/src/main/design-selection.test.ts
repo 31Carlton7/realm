@@ -130,6 +130,33 @@ describe("the Ask box under the selection", () => {
     expect(root.querySelector("textarea")!.value).toBe("");
   });
 
+  it("keeps what is typed as a comment while Comment is on, left of Send to the main prompter", () => {
+    const root = draw();
+    const labels = [...root.querySelectorAll(".ctl button")].map((b) => b.getAttribute("aria-label"));
+    expect(labels).toEqual(["Keep it as a comment", "Send to the main prompter", "Apply design edit"]);
+    const comment = root.querySelector('[aria-label="Keep it as a comment"]') as HTMLButtonElement;
+    comment.click();
+    expect(comment.getAttribute("aria-pressed")).toBe("true");
+    type(root, "Feels heavy").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    comment.click();
+    type(root, "Make it a pill").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(asks).toEqual([{ action: "comment", prompt: "Feels heavy" }, { action: "apply", prompt: "Make it a pill" }]);
+  });
+
+  it("outlines every shift-clicked element, and its chip counts them", () => {
+    button();
+    const heading = document.createElement("h1");
+    heading.getBoundingClientRect = () => ({ x: 20, y: 120, left: 20, top: 120, width: 300, height: 40, right: 320, bottom: 160, toJSON: () => ({}) }) as DOMRect;
+    document.body.appendChild(heading);
+    new Function(designSelectionScript({ selector: "#cta", name: "Button", parents: ["body"], accent: "#0a84ff", theme, others: ["body > h1", "#cta"] }))();
+    const root = host()!.shadowRoot!;
+    expect(root.querySelector(".target")?.textContent).toBe("2 elements");
+    const also = root.querySelectorAll(".also");
+    expect(also).toHaveLength(1);
+    expect((also[0] as HTMLElement).style.transform).toBe("translate(16px,116px)");
+    expect(root.querySelectorAll(".sel")).toHaveLength(1);
+  });
+
   it("turns into the running edit while one applies, with a stop", () => {
     const root = draw();
     new Function(designPendingScript({ file: "Hero.tsx", model: "Opus 5.5", elapsed: "6s", said: "Make it a pill" }))();
