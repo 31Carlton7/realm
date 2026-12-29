@@ -238,7 +238,7 @@ export class AwsProvider implements CloudProvider {
     const group = await this.findGroup(region) ?? await this.makeGroup(region);
     const id = group.GroupId;
     if (!group.Tags?.some((t) => t.Key === "made-by" && t.Value === "realm")) {
-      throw new CtlError("CLOUD_PROVIDER_FAILED", `This account already has a security group named ${SECURITY_GROUP} that Realm did not make (${id}). Rename it, then add the computer again.`);
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `This account already has a security group named ${SECURITY_GROUP} that Realm did not make (${id}). A group's name cannot be changed, so delete that one if nothing uses it, then add the computer again.`);
     }
     const rule = (verb: string, r: Rule) => this.run([
       "ec2", verb, "--group-id", id, "--region", region, "--protocol", r.protocol, "--port", String(r.port), "--cidr", ANYWHERE,
