@@ -4,6 +4,7 @@ import { MemoryPressureSchema } from "./resources";
 import { AgentKindSchema, IdSchema, SessionSchema } from "./entities";
 import { SessionEventSchema } from "./session-events";
 import { SkillIdSchema } from "./skills";
+import { AskAnswersSchema } from "./ui-ask";
 
 /**
  * `agent_run`'s constraints (Plan 13 W1) — every field optional, and each one only ever NARROWS what
@@ -214,6 +215,7 @@ export type DelegatedChild = {
   budgetMs?: number | null;
   working?: { ms: number; at: number } | null;
   children?: DelegatedChild[];
+  openRequests?: OpenChildRequest[];
 };
 export const DelegatedChildSchema: z.ZodType<DelegatedChild, z.ZodTypeDef, unknown> = z.lazy(() => z.object({
   session: SessionSchema,
@@ -235,6 +237,8 @@ export const DelegatedChildSchema: z.ZodType<DelegatedChild, z.ZodTypeDef, unkno
   working: z.object({ ms: z.number(), at: z.number() }).nullable().optional(),
   /** The sub-agents this one started, and theirs, at every depth. */
   children: z.array(DelegatedChildSchema).optional(),
+  /** The cards it is waiting on, and whether its lead may answer each (`leadAnswerable`). */
+  openRequests: z.array(z.object({ requestId: z.string(), title: z.string(), leadAnswerable: z.boolean() })).optional(),
 }));
 
 /** Where a page of a lead's sub-agents ends (`delegation.children`): the last child it held, by when
@@ -288,3 +292,20 @@ export type AddTeammate = z.input<typeof AddTeammateSchema>;
 /** What a lead's sub-agent is dismissed by: a delegated child's session id, or the launching call's id
  *  for one its own harness runs in-process. Bounded, because it is a key a client writes. */
 export const SubagentIdSchema = z.string().min(1).max(120);
+
+/** One card a sub-agent is waiting on, as its lead's Agents tab lists it. */
+export type OpenChildRequest = { requestId: string; title: string; leadAnswerable: boolean };
+
+/** `agent_reply`: a lead answers a card one of its own sub-agents is waiting on. One time only: it
+ *  never writes an "always allow" rule. */
+export const AgentReplyArgsSchema = z.object({
+  handle: IdSchema,
+  requestId: z.string().min(1),
+  /** For a question card: the answers, keyed as the card's questions are. */
+  answers: AskAnswersSchema.optional(),
+  /** For a plan or a permission: allow or deny. A question is "allow" with answers. */
+  decision: z.enum(["allow", "deny"]).default("allow"),
+  /** Shown to the child and on the card: why the lead answered this way. */
+  note: z.string().trim().max(500).optional(),
+});
+export type AgentReplyArgs = z.infer<typeof AgentReplyArgsSchema>;

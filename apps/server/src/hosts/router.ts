@@ -588,6 +588,7 @@ export class HostRouter {
 
   /** Tells each session with something held for the host that it changed. */
   private changed(hostId: string): void {
+    if (this.closed) return;
     for (const w of this.d.outbox.waiting()) if (w.hostId === hostId) this.d.heldChanged?.(w.sessionId);
   }
 
@@ -859,6 +860,8 @@ export class HostRouter {
 
   private dropped(hostId: string, c: CtlClient): void {
     if (this.open.get(hostId) === c) { this.open.delete(hostId); this.links.delete(hostId); }
+    // close() lets go of its links without waiting, so a socket's close can land after the database is shut.
+    if (this.closed) return;
     this.d.log?.(`[host ${hostId}] connection dropped`);
     this.changed(hostId);
     this.retryIfNeeded(hostId);

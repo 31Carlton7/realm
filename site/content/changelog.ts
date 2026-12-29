@@ -21,6 +21,24 @@ import splits from "@/public/product/details/splits.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-2-3",
+    title: "Realm v3.2.3",
+    date: "2026-12-28",
+    version: "v3.2.3",
+    area: "Release",
+    summary: "Fixes for long PDFs, the spaces rail and tab names.",
+    short: "Whole page numbers in long PDFs, and a spaces rail that keeps scrolling",
+    body: [
+      { kind: "p", text: "Fixes for long PDFs, the spaces rail and tab names." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "A PDF's page bar shows the whole page number. In a file of 100 pages or more, page 589 read \"58 of 600\".",
+        "The spaces in the rail keep scrolling when the gap between two spaces passes under the pointer. With many spaces, the list could stop until you moved the pointer.",
+        "Hovering a tab fades its name only where the close button covers it. A short name like \"Computers\" lost its last letters on hover even in a wide tab.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-2-2",
     title: "Realm v3.2.2",
     date: "2026-12-28",

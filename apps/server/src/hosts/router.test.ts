@@ -119,7 +119,7 @@ class FakeHost {
 
 let db: Db;
 let router: HostRouter;
-afterEach(() => { router?.close(); db?.close(); });
+afterEach(() => { router?.close(); if (db?.isOpen) db.close(); });
 
 function setup(host: FakeHost, status: Session["status"] = "idle", more: Partial<HostRouterDeps> = {}) {
   const home = tempDir("realm-router-");
@@ -213,6 +213,16 @@ describe("HostRouter", () => {
     router.close();
     await expect(ready).rejects.toMatchObject({ code: "HOST_ROUTER_CLOSED" });
     expect(late.clients).toEqual([]);
+  });
+
+  it("lets a link's close land after the router and the database are closed", async () => {
+    const host = new FakeHost();
+    const { id } = setup(host);
+    await router.ready(id);
+    const link = host.clients[0]!;
+    router.close();
+    db.close();
+    expect(() => link.close()).not.toThrow();
   });
 
   it("lists a host's projects in every space there, one per folder", async () => {

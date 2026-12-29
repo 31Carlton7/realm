@@ -1,4 +1,4 @@
-import { CHILDREN_PAGE, LOCAL_HOST, type ChildrenCursor, type DelegatedChild, type DispatchKind, type Session, type SessionEvent } from "@realm/contracts";
+import { CHILDREN_PAGE, LOCAL_HOST, type ChildrenCursor, type DelegatedChild, type DispatchKind, type OpenChildRequest, type Session, type SessionEvent } from "@realm/contracts";
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import { NotFoundError } from "../store/rows";
@@ -43,6 +43,8 @@ export class DelegatedChildren {
     browserAgents: { goalsOf(sessionIds: readonly string[]): Map<string, string> };
     /** On a Mac, what each sub-agent it mirrors from a computer is said to be there (`HostedChildren`). */
     hostedChildren?: { records(sessionIds: readonly string[]): Map<string, HostedChildRecord> };
+    /** The cards each sub-agent is waiting on, and whether its lead may answer them. */
+    requests?: { openFor(childId: string): OpenChildRequest[] };
   }) {}
 
   /** A page of the sub-agents `parentId` started, newest first: `limit` of them (CHILDREN_PAGE when
@@ -83,6 +85,7 @@ export class DelegatedChildren {
       const working = live !== null ? { ms: live, at: now } : record?.workedMs !== undefined ? { ms: record.workedMs, at: now } : null;
       const { report, activity } = lines.get(session.id)!;
       const progress = plans.get(session.id);
+      const open = this.d.requests?.openFor(session.id) ?? [];
       return {
         session,
         goal: record?.goal ?? goals.get(session.id) ?? null,
@@ -96,6 +99,7 @@ export class DelegatedChildren {
         budgetMs: record?.budgetMs ?? null,
         working,
         ...(record?.stopNote ? { note: record.stopNote } : {}),
+        ...(open.length > 0 ? { openRequests: open } : {}),
       };
     };
     const withKids = (s: Session, seen: ReadonlySet<string>): DelegatedChild => {

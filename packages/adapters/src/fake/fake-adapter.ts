@@ -284,13 +284,14 @@ export class FakeAdapter implements AgentAdapter {
   }
 }
 
-/** The JSON object a message ends with (from its first `{`), for a `call` step's `argsFromMessage`.
+/** The JSON object on the message's line with its first `{`, for a `call` step's `argsFromMessage`.
+ *  That line alone, because Realm can add notes under a message (an FYI, a sub-agent not collected).
  *  Text that does not parse throws, and the turn reports it as an error: a script that meant to pass
  *  an id and passed nothing should say so, not call the tool without it. */
 function argsIn(text: string): Record<string, unknown> {
   const at = text.indexOf("{");
   if (at < 0) return {};
-  const value: unknown = JSON.parse(text.slice(at));
+  const value: unknown = JSON.parse(text.slice(at).split("\n", 1)[0]!);
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 

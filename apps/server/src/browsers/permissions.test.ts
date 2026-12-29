@@ -353,6 +353,15 @@ describe("gate({ personOnly })", () => {
     expect(await gate).toEqual({ allowed: true });
   });
 
+  it("refuses an Allow from a lead answering its sub-agent, as it refuses one from in process", async () => {
+    const { broker, events } = setup("bypassPermissions");
+    void broker.gate("s1", "k", "Fill", {}, "browser_fill_credential", opts);
+    const requestId = requestIdOf(events);
+    expect(broker.personOnly(requestId)).toBe(true);
+    expect(broker.resolve(requestId, "allow", undefined, "s1", { lead: "lead-1" })).toBe(false);
+    expect(events.some((e) => e.ev.type === "permission_response")).toBe(false);
+  });
+
   it("takes a Deny from anyone, so a session that goes still takes its card down", async () => {
     const { broker, events } = setup();
     const gate = broker.gate("s1", "k", "Fill", {}, "browser_fill_credential", opts);
