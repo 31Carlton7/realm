@@ -200,8 +200,10 @@ try {
   await ev(`${sw}.click()`);
   await until(async () => (await api.call("settings.get", { key: "agents.subagentsNest" })).value === true, 5_000, "the setting on");
   await ev(`(() => { const r = document.querySelector('[data-setting="subagents-nest"]').closest('.settings-list'); r.scrollIntoView({ block: "center" });
-    r.previousElementSibling.dataset.liveCapture = ""; r.dataset.liveCapture = ""; return true; })()`);
-  await ev(`(() => { const head = document.querySelector('.settings-head[data-live-capture]'), list = document.querySelector('.settings-list[data-live-capture]');
+    r.previousElementSibling.dataset.liveCapture = ""; r.dataset.liveCapture = ""; r.nextElementSibling.dataset.liveCaptureEnd = ""; return true; })()`);
+  check("one Sub-agents section holds both rows", await ev(`[...document.querySelectorAll('.settings-head')].filter((h) => h.textContent.trim() === 'Sub-agents').length === 1
+    && !!document.querySelector('[data-setting="leads-answer"]') && document.querySelector('[data-setting="leads-answer"]').closest('.settings-list') === document.querySelector('.settings-list[data-live-capture-end]')`));
+  await ev(`(() => { const head = document.querySelector('.settings-head[data-live-capture]'), list = document.querySelector('.settings-list[data-live-capture-end]');
     const box = document.createElement('div'); box.id = 'live-capture-box'; const a = head.getBoundingClientRect(), b = list.getBoundingClientRect();
     Object.assign(box.style, { position: 'fixed', left: (b.left - 16) + 'px', top: (a.top - 16) + 'px', width: (b.width + 32) + 'px', height: (b.bottom - a.top + 32) + 'px', pointerEvents: 'none' });
     document.body.append(box); return true; })()`);
