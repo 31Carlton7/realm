@@ -266,7 +266,7 @@ async function main() {
   };
   /* After a reload the pane sometimes mounts twice, and the unmount between drops the server's watches,
      which a mount does not put back (#1519). Opening the file again once it is up puts them back. */
-  const settled = async () => { await upToDate(); await open(); };
+  const settled = async () => { await until(async () => (await errorState(c)).row, 60000, "the error after a reload"); await open(); };
   const compiled = (since) => api.events.slice(since).filter((e) => e.event === "latex.compiled");
   await traceLatexRpc(c, evalIn);
   const stalled = async (e) => { console.log("STATE " + js(await errorState(c))); await latexStall(c, evalIn, api, { root: space.folderPath, view: `${VIEW}(${js(SOURCE)})` }); throw e; };

@@ -454,7 +454,7 @@ async function main() {
     await evalIn(c, `(window.__frames = [], true)`);
     since = api.events.length;
     fs.writeFileSync(main, good.replace("\\frac{dT}{dt}", "\\fracc{dT}{dt}"));
-    const broken = await until(async () => { const p = await pdfSide(c); return p.alert ? p : null; }, 60000, "the error");
+    const broken = await until(async () => { const p = await pdfSide(c); return p.alert && !p.state.includes("Updating") ? p : null; }, 60000, "the error");
     check("a broken edit keeps the last good PDF in the same viewer", broken.pages > 0 && broken.mark === "kept" && broken.view === "both", broken);
     check("the head says Showing the last good PDF", broken.state === "Showing the last good PDF", broken.state);
     check("the PDF keeps its place under the error", Math.abs(broken.scrollTop - placed.scrollTop) <= 4 && broken.zoom === placed.zoom, broken);
