@@ -153,6 +153,7 @@ on:
           - transcript-fade-live.mjs
           - latex-first-use-live.mjs
           - latex-source-live.mjs
+          - latex-live-pdf-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
