@@ -165,13 +165,13 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
       if (!live) return;
       const path = !(result instanceof Error) && result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
       const prev = shownRef.current.pdf;
-      const at = { doc: `${paperProject}/${paperMain}`, folder: paperFolder, sent };
+      const of = { doc: `${paperProject}/${paperMain}`, folder: paperFolder, sent };
       const next: Shown = path
         // The same path each time with a new `seq`: the open viewer reads the file again in place.
-        ? { state: "ok", pdf: { doc: at.doc, path, seq: (prev?.seq ?? -1) + 1 }, failure: null }
+        ? { state: "ok", pdf: { doc: of.doc, path, seq: (prev?.seq ?? -1) + 1 }, failure: null }
         : { state: "failed", pdf: prev, failure: result instanceof Error
-          ? { ...at, error: { file: null, line: null, plainMessage: result.message, texMessage: "" }, result: null }
-          : { ...at, error: result.errors[0] ?? null, result } };
+          ? { ...of, error: { file: null, line: null, plainMessage: result.message, texMessage: "" }, result: null }
+          : { ...of, error: result.errors[0] ?? null, result } };
       made.current = { key, shown: next };
       setShown(next);
     })();
@@ -188,12 +188,13 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     const m = marks.current;
     if (!side || !m) return;
     const error = failure?.error;
-    const inThis = !!error?.file && !!error.line && `${failure!.folder}/${error.file}` === file;
+    const at = failure?.result && error?.file && error.line && `${failure.folder}/${error.file}` === file
+      ? { line: error.line, near: texNear(failure.result.log, error.line) } : null;
     const place = () => {
       const v = m.editorIn(side);
       if (!v) return false;
       const same = failure?.sent.file === file ? v.state.doc.toString() === failure.sent.text : !typedRef.current;
-      m.markLatexError(v, inThis && same && failure!.result ? { line: error!.line!, near: texNear(failure!.result.log, error!.line!) } : null);
+      m.markLatexError(v, same ? at : null);
       return true;
     };
     if (place()) return;
@@ -208,7 +209,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const logButton = useRef<HTMLButtonElement>(null);
   const closeLog = () => { setLogOpen(false); logButton.current?.focus(); };
   const fillFromView = useApp((s) => s.fillFromView);
-  const placeOf = (e: LatexError | null) => (e?.file && e.line ? { path: `${failure!.folder}/${e.file}`, line: e.line } : null);
+  const placeOf = (e: LatexError | null) => (failure && e?.file && e.line ? { path: `${failure.folder}/${e.file}`, line: e.line } : null);
   const goTo = (e: LatexError) => {
     const to = placeOf(e);
     if (!to) return;
