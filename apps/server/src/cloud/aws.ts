@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, SshTarget } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
-import type { CloudProvider, CreateAccess, CreatedHost } from "./provider";
+import type { CloudProvider, CreateAccess, CreatedHost, FoundHost, MadeThing } from "./provider";
 
 /** Runs `aws <args>` as the user's own sign-in and hands back its JSON output. Realm never reads or
  *  writes the CLI's credentials itself; whichever profile, environment or SSO session the user's `aws`
@@ -69,6 +69,36 @@ const ON_DEMAND_HOURLY: Record<string, number> = {
 };
 const PUBLIC_IPV4_HOURLY = 0.005;
 const GP3_PER_GB_MONTH = 0.08;
+
+/** What a running instance of `type` costs an hour with its IPv4 address, null for a type Realm has
+ *  no price for. */
+function runningPerHour(type: string): number | null {
+  const hourly = ON_DEMAND_HOURLY[type];
+  return hourly === undefined ? null : Math.round((hourly + PUBLIC_IPV4_HOURLY) * 10_000) / 10_000;
+}
+
+/** The regions Realm makes instances in, and so the only ones it searches for what it made. */
+const REGIONS = ["us-east-1"];
+
+type Tag = { Key?: string; Value?: string };
+type Instance = {
+  InstanceId?: string; InstanceType?: string; State?: { Name?: string }; Tags?: Tag[]; SpotInstanceRequestId?: string;
+  BlockDeviceMappings?: { Ebs?: { VolumeId?: string } }[];
+};
+type Reservations = { Reservations?: { Instances?: Instance[] }[] } | null;
+type Volume = { VolumeId?: string; Size?: number; State?: string; Tags?: Tag[]; Attachments?: { InstanceId?: string }[] };
+type SpotRequest = { SpotInstanceRequestId?: string; State?: string; InstanceId?: string; Tags?: Tag[] };
+
+const MADE_BY_REALM = { Key: "made-by", Value: "realm" };
+const madeByRealm = (tags: Tag[] | undefined) => (tags ?? []).some((t) => t.Key === MADE_BY_REALM.Key && t.Value === MADE_BY_REALM.Value);
+const tag = (tags: Tag[] | undefined, key: string) => tags?.find((t) => t.Key === key)?.Value;
+const instancesOf = (found: Reservations) => (found?.Reservations ?? []).flatMap((r) => r.Instances ?? []);
+const MADE_FILTER = `Name=tag:${MADE_BY_REALM.Key},Values=${MADE_BY_REALM.Value}`;
+/** Every instance state but `terminated`, which EC2 keeps listing for about an hour. */
+const NOT_TERMINATED = "Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped";
+/** A spot request in one of these can launch nothing more. */
+const SPOT_ENDED = new Set(["cancelled", "closed", "failed"]);
+const VOLUME_GONE = new Set(["deleting", "deleted"]);
 
 type Rule = { protocol: string; port: number };
 type Group = {
@@ -148,14 +178,14 @@ export class AwsProvider implements CloudProvider {
   async connect(): Promise<CloudAccount> {
     const account = await awsAccount(this.run);
     if (account === null) throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to AWS. Run aws configure or aws sso login.");
-    return { provider: "aws", label: account, regions: ["us-east-1"] };
+    return { provider: "aws", label: account, regions: [...REGIONS] };
   }
 
   async create(name: string, spec: CloudHostSpec, access?: CreateAccess): Promise<CreatedHost> {
     const config = userData(access);
     const group = await this.securityGroup(spec.region);
-    const tags = [{ Key: "Name", Value: name }, { Key: "made-by", Value: "realm" },
-      ...(spec.idleStopMinutes === null ? [] : [{ Key: "realm-idle-stop-minutes", Value: String(spec.idleStopMinutes) }])];
+    const named = [{ Key: "Name", Value: name }, MADE_BY_REALM];
+    const tags = [...named, ...(spec.idleStopMinutes === null ? [] : [{ Key: "realm-idle-stop-minutes", Value: String(spec.idleStopMinutes) }])];
     const made = await this.run([
       "ec2", "run-instances", "--region", spec.region,
       "--image-id", DEBIAN_IMAGE, "--instance-type", spec.size, "--count", "1",
@@ -164,7 +194,11 @@ export class AwsProvider implements CloudProvider {
       "--block-device-mappings", JSON.stringify([{ DeviceName: ROOT_DEVICE, Ebs: { VolumeSize: spec.diskGb, VolumeType: "gp3", DeleteOnTermination: true } }]),
       "--instance-initiated-shutdown-behavior", "stop",
       "--metadata-options", "HttpTokens=required,InstanceMetadataTags=enabled",
-      "--tag-specifications", JSON.stringify([{ ResourceType: "instance", Tags: tags }, { ResourceType: "volume", Tags: [{ Key: "made-by", Value: "realm" }] }]),
+      "--tag-specifications", JSON.stringify([
+        { ResourceType: "instance", Tags: tags }, { ResourceType: "volume", Tags: named },
+        // Tagged so Remove and Made by Realm can tell the request is Realm's.
+        ...(spec.spot ? [{ ResourceType: "spot-instances-request", Tags: named }] : []),
+      ]),
       ...(spec.spot ? ["--instance-market-options", JSON.stringify({ MarketType: "spot", SpotOptions: { SpotInstanceType: "persistent", InstanceInterruptionBehavior: "stop" } })] : []),
     ]) as { Instances?: { InstanceId?: string }[] } | null;
     const instanceId = made?.Instances?.[0]?.InstanceId;
@@ -176,11 +210,47 @@ export class AwsProvider implements CloudProvider {
 
   async pause(ref: string): Promise<void> { await this.run(instanceArgs("stop-instances", ref)); }
 
-  /** Terminates the instance and waits, up to the CLI's ten minutes, until EC2 says it is gone. */
+  /**
+   * Cancels the instance's spot request, then terminates it and waits, up to the CLI's ten minutes,
+   * until EC2 says it is gone. A persistent request left open would launch a new instance in its
+   * place, so the request goes first and is read back after: it has to say it is cancelled, and no
+   * instance may still carry its id. The instance's volumes are read back too. Anything left throws
+   * CLOUD_REMOVE_UNFINISHED. An instance EC2 no longer knows is gone, but its request is still looked
+   * up by the instance's id. Nothing without Realm's tag is cancelled or terminated. A call that fails
+   * throws the same code: the instance can be gone while its request was never read.
+   */
   async destroy(ref: string): Promise<void> {
-    await this.run(instanceArgs("terminate-instances", ref));
+    try {
+      await this.removeWithRequest(ref);
+    } catch (e) {
+      throw new CtlError("CLOUD_REMOVE_UNFINISHED", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  private async removeWithRequest(ref: string): Promise<void> {
     const { region, instanceId } = parseRef(ref);
-    await this.run(["ec2", "wait", "instance-terminated", "--instance-ids", instanceId, "--region", region]);
+    const instance = await this.instance(region, instanceId);
+    if (instance && !madeByRealm(instance.Tags)) {
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `${instanceId} does not carry Realm's made-by tag, so Realm leaves it alone`);
+    }
+    const requests = await this.spotRequests(region, instanceId, instance);
+    const left: string[] = [];
+    const cancel: string[] = [];
+    for (const r of requests) {
+      if (SPOT_ENDED.has(r.State ?? "")) continue;
+      if (madeByRealm(r.Tags)) cancel.push(r.SpotInstanceRequestId!);
+      else left.push(`spot request ${r.SpotInstanceRequestId}, which does not carry Realm's tag`);
+    }
+    if (cancel.length > 0) await this.run(["ec2", "cancel-spot-instance-requests", "--spot-instance-request-ids", ...cancel, "--region", region]);
+    if (instance && instance.State?.Name !== "terminated") {
+      const asked = await this.run(instanceArgs("terminate-instances", ref)).then(() => true, (e: unknown) => {
+        if (instanceGone(e)) return false;
+        throw e;
+      });
+      if (asked) await this.run(["ec2", "wait", "instance-terminated", "--instance-ids", instanceId, "--region", region]);
+    }
+    left.push(...await this.leftOf(region, requests.flatMap((r) => r.SpotInstanceRequestId ?? []), instance));
+    if (left.length > 0) throw new CtlError("CLOUD_PROVIDER_FAILED", `EC2 still has ${left.join("; ")}`);
   }
 
   /** EC2 lists a terminated instance for about an hour after; to Realm it is already gone. */
@@ -194,6 +264,117 @@ export class AwsProvider implements CloudProvider {
       if (instanceGone(e)) return null;
       throw e;
     }
+  }
+
+  /** The instance tagged `Name` = `name` and `made-by=realm` that is not terminated. More than one is
+   *  an error: taking either would leave the other billing where nobody sees it. */
+  async findByName(name: string): Promise<FoundHost | null> {
+    const found = (await Promise.all(REGIONS.map(async (region) => {
+      const listed = await this.run([
+        "ec2", "describe-instances", "--region", region, "--filters", `Name=tag:Name,Values=${name}`, MADE_FILTER, NOT_TERMINATED,
+      ]) as Reservations;
+      return instancesOf(listed)
+        .filter((i) => i.InstanceId && tag(i.Tags, "Name") === name && madeByRealm(i.Tags) && i.State?.Name !== "terminated")
+        .map((i): { ref: string; state: CloudHostState } => ({ ref: `${region}/${i.InstanceId}`, state: STATES[i.State?.Name ?? ""] ?? "unknown" }));
+    }))).flat();
+    if (found.length > 1) throw new CtlError("CLOUD_PROVIDER_FAILED", `EC2 has ${found.length} instances named ${name}: ${found.map((f) => f.ref).join(", ")}`);
+    const [one] = found;
+    return one ? { providerRef: one.ref, endpoint: null, state: one.state } : null;
+  }
+
+  /** Everything tagged `made-by=realm` in Realm's regions that can still bill: instances not
+   *  terminated, volumes no listed instance holds, and spot requests that can still launch one. The
+   *  CLI follows every page of a describe call itself. */
+  async listMade(): Promise<MadeThing[]> {
+    return (await Promise.all(REGIONS.map((region) => this.madeIn(region)))).flat();
+  }
+
+  private async madeIn(region: string): Promise<MadeThing[]> {
+    const where = ["--region", region, "--filters", MADE_FILTER];
+    const [listed, volumeList, requestList] = await Promise.all([
+      this.run(["ec2", "describe-instances", ...where, NOT_TERMINATED]) as Promise<Reservations>,
+      this.run(["ec2", "describe-volumes", ...where]) as Promise<{ Volumes?: Volume[] } | null>,
+      this.run(["ec2", "describe-spot-instance-requests", ...where]) as Promise<{ SpotInstanceRequests?: SpotRequest[] } | null>,
+    ]);
+    const at = (id: string) => `${region}/${id}`;
+    const attachedTo = (v: Volume) => v.Attachments?.[0]?.InstanceId ?? null;
+    const instances = instancesOf(listed).filter((i) => i.InstanceId && madeByRealm(i.Tags) && i.State?.Name !== "terminated");
+    const volumes = (volumeList?.Volumes ?? []).filter((v) => v.VolumeId && madeByRealm(v.Tags) && v.State !== "deleted");
+    const gbOn = (id: string) => volumes.filter((v) => attachedTo(v) === id).reduce((n, v) => n + (v.Size ?? 0), 0);
+    const made: MadeThing[] = instances.map((i) => ({
+      kind: "machine", name: tag(i.Tags, "Name") ?? i.InstanceId!, ref: at(i.InstanceId!), of: null,
+      perHour: runningPerHour(i.InstanceType ?? ""), perMonth: GP3_PER_GB_MONTH * gbOn(i.InstanceId!), consoleUrl: null,
+    }));
+    const listedIds = new Set(instances.map((i) => i.InstanceId));
+    for (const v of volumes) {
+      const on = attachedTo(v);
+      if (on !== null && listedIds.has(on)) continue;
+      made.push({
+        kind: "volume", name: tag(v.Tags, "Name") ?? v.VolumeId!, ref: at(v.VolumeId!), of: on === null ? null : at(on),
+        perHour: null, perMonth: GP3_PER_GB_MONTH * (v.Size ?? 0), consoleUrl: null,
+      });
+    }
+    for (const r of requestList?.SpotInstanceRequests ?? []) {
+      if (!r.SpotInstanceRequestId || !madeByRealm(r.Tags) || SPOT_ENDED.has(r.State ?? "")) continue;
+      made.push({
+        kind: "spot-request", name: tag(r.Tags, "Name") ?? r.SpotInstanceRequestId, ref: at(r.SpotInstanceRequestId),
+        of: r.InstanceId ? at(r.InstanceId) : null, perHour: null, perMonth: null, consoleUrl: null,
+      });
+    }
+    return made;
+  }
+
+  /** The instance as EC2 describes it, null once EC2 does not know it. */
+  private async instance(region: string, instanceId: string): Promise<Instance | null> {
+    try {
+      const found = await this.run(["ec2", "describe-instances", "--instance-ids", instanceId, "--region", region]) as Reservations;
+      return instancesOf(found).find((i) => i.InstanceId === instanceId) ?? null;
+    } catch (e) {
+      if (instanceGone(e)) return null;
+      throw e;
+    }
+  }
+
+  /** The spot request the instance names, or, for an instance EC2 no longer knows, any request
+   *  fulfilled by its id. None for an on-demand instance, and none once EC2 has forgotten the request. */
+  private async spotRequests(region: string, instanceId: string, instance: Instance | null): Promise<SpotRequest[]> {
+    if (instance && !instance.SpotInstanceRequestId) return [];
+    const which = instance ? ["--spot-instance-request-ids", instance.SpotInstanceRequestId!] : ["--filters", `Name=instance-id,Values=${instanceId}`];
+    try {
+      const found = await this.run(["ec2", "describe-spot-instance-requests", ...which, "--region", region]) as { SpotInstanceRequests?: SpotRequest[] } | null;
+      return (found?.SpotInstanceRequests ?? []).filter((r) => r.SpotInstanceRequestId);
+    } catch (e) {
+      if (e instanceof CtlError && /InvalidSpotInstanceRequestID\.NotFound/.test(e.message)) return [];
+      throw e;
+    }
+  }
+
+  /** What is still there after a terminate: a request not cancelled, an instance not terminated that
+   *  carries a request's id, and a volume of the instance not deleted. */
+  private async leftOf(region: string, requestIds: string[], instance: Instance | null): Promise<string[]> {
+    const left: string[] = [];
+    if (requestIds.length > 0) {
+      const ids = ["--spot-instance-request-ids", ...requestIds];
+      const read = await this.run(["ec2", "describe-spot-instance-requests", ...ids, "--region", region]) as { SpotInstanceRequests?: SpotRequest[] } | null;
+      for (const id of requestIds) {
+        const state = read?.SpotInstanceRequests?.find((r) => r.SpotInstanceRequestId === id)?.State;
+        if (!SPOT_ENDED.has(state ?? "")) left.push(`spot request ${id}, ${state ?? "not shown"}`);
+      }
+      const carrying = await this.run([
+        "ec2", "describe-instances", "--region", region, "--filters", `Name=spot-instance-request-id,Values=${requestIds.join(",")}`, NOT_TERMINATED,
+      ]) as Reservations;
+      for (const i of instancesOf(carrying)) {
+        if (i.InstanceId && i.State?.Name !== "terminated") left.push(`instance ${i.InstanceId}, launched for its spot request`);
+      }
+    }
+    const volumeIds = (instance?.BlockDeviceMappings ?? []).flatMap((b) => b.Ebs?.VolumeId ?? []);
+    if (volumeIds.length > 0) {
+      const read = await this.run(["ec2", "describe-volumes", "--filters", `Name=volume-id,Values=${volumeIds.join(",")}`, "--region", region]) as { Volumes?: Volume[] } | null;
+      for (const v of read?.Volumes ?? []) {
+        if (!VOLUME_GONE.has(v.State ?? "")) left.push(`volume ${v.VolumeId}, ${v.State ?? "in an unknown state"}`);
+      }
+    }
+    return left;
   }
 
   /** Reached through an SSH tunnel (`target`), never at an address of its own. */
@@ -221,10 +402,10 @@ export class AwsProvider implements CloudProvider {
   }
 
   estimate(spec: CloudHostSpec): CloudEstimate {
-    const hourly = ON_DEMAND_HOURLY[spec.size];
-    if (hourly === undefined) throw new CtlError("CLOUD_NO_PRICE", `Realm has no list price for ${spec.size}`);
+    const hourly = runningPerHour(spec.size);
+    if (hourly === null) throw new CtlError("CLOUD_NO_PRICE", `Realm has no list price for ${spec.size}`);
     return {
-      runningPerHour: Math.round((hourly + PUBLIC_IPV4_HOURLY) * 10_000) / 10_000,
+      runningPerHour: hourly,
       pausedPerMonth: GP3_PER_GB_MONTH * spec.diskGb,
       source: "EC2 on-demand list price, us-east-1, Dec 2026",
     };
