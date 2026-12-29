@@ -264,9 +264,13 @@ describe("Realm's own PDF viewer", () => {
   it("scrolling within a page renders nothing", async () => {
     renderPdf();
     await waitFor(() => expect(field().value).toBe("1"));
-    await nextFrame();
-    commits = 0;
+    // The pages are redrawn 120 ms after opening, and React renders once more on the first scroll
+    // after that before it starts skipping. Both are over before the count starts.
+    await new Promise((r) => setTimeout(r, 200));
     const el = scroller();
+    el.scrollTop = 2; fireEvent.scroll(el);
+    await nextFrame(); await nextFrame();
+    commits = 0;
     for (let top = 5; top <= 100; top += 5) { el.scrollTop = top; fireEvent.scroll(el); }
     await nextFrame(); await nextFrame();
     expect(commits).toBe(0);
