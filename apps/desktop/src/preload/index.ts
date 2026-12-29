@@ -30,7 +30,9 @@ function removeFromSubFrame(): void {
 }
 if (!process.isMainFrame) {
   removeFromSubFrame();
-  if (isAgentViewUrl(location.href)) reportGestures(window, () => ipcRenderer.sendSync("agent-view:gesture"));
+  if (isAgentViewUrl(location.href)) {
+    reportGestures(window, (by) => ipcRenderer.sendSync("agent-view:gesture", by), (on) => ipcRenderer.sendSync("agent-view:arm", on));
+  }
 }
 else contextBridge.exposeInMainWorld("realm", {
   port: port === undefined ? NaN : Number(port), home: arg("realm-home") ?? "",
@@ -137,9 +139,12 @@ else contextBridge.exposeInMainWorld("realm", {
   motion: {
     set: (pref: ReducedMotionPref): Promise<void> => ipcRenderer.invoke("motion:set", pref),
   },
-  /** Spends a press the person made in the agent view at `url`, for one fill or send. */
+  /** Spends a press the person made in the agent view at `url`, for one fill or send. Arms the view
+   *  when the person tabbed into it from Realm's page, and says whether the person put focus there. */
   agentViews: {
     spendGesture: (url: string): Promise<boolean> => ipcRenderer.invoke("agent-view:spend", url),
+    tabbedIn: (url: string): void => { ipcRenderer.sendSync("agent-view:tabbed-in", url); },
+    armed: (url: string): boolean => ipcRenderer.sendSync("agent-view:armed", url) === true,
   },
   /** The element picker over this window (main/app-pick.ts): whether the person is picking, and the
    *  picture of a pick — the window's own capture of the element and a margin, kept where a pasted

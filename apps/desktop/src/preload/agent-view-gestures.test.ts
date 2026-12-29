@@ -10,12 +10,14 @@ const keyIn = (el: Partial<HTMLElement>, key: string, more: Fake | object = {}):
 function frame() {
   const listeners = new Map<string, ((e: Event) => void)[]>();
   const report = vi.fn();
-  reportGestures({ addEventListener: (type: string, fn: (e: Event) => void, capture?: boolean) => {
+  const arm = vi.fn();
+  const win = { addEventListener: (type: string, fn: (e: Event) => void, capture?: boolean) => {
     expect(capture).toBe(true);
     listeners.set(type, [...(listeners.get(type) ?? []), fn]);
-  } } as Pick<Window, "addEventListener">, report);
+  } } as Pick<Window, "addEventListener">;
+  reportGestures(win, report, arm);
   const fire = (...events: Fake[]) => { for (const e of events) for (const fn of listeners.get(e.type) ?? []) fn({ isTrusted: true, isPrimary: true, button: 0, composedPath: () => [], ...e } as unknown as Event); };
-  return { fire, report };
+  return { fire, report, arm, win };
 }
 const press = [{ type: "pointerdown" }, { type: "pointerup" }, { type: "click" }];
 
@@ -81,5 +83,33 @@ describe("a press in an agent view", () => {
     expect(report).toHaveBeenCalledTimes(1);
     fire(keyIn({ tagName: "BUTTON" }, " "), keyIn(input("checkbox"), " "), keyIn(input("radio"), " "), keyIn({ tagName: "DIV", isContentEditable: false }, " "));
     expect(report).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("what arms a view for Enter and Space", () => {
+  it("says a key press is a key and a pointer press a pointer, so main can hold keys to an armed view", () => {
+    const { fire, report } = frame();
+    fire({ type: "keydown", key: "Enter" }, ...press);
+    // THE MUTANT: report both the same way, and a key the view caught by focusing itself counts.
+    expect(report.mock.calls).toEqual([["key"], ["pointer"]]);
+  });
+
+  it("is armed by the person's press going down in the frame, and by nothing the page does", () => {
+    const { fire, arm } = frame();
+    fire({ type: "pointerdown", isTrusted: false }, { type: "pointerdown", button: 2 }, { type: "focus" }, { type: "keydown", key: "Tab" });
+    expect(arm).not.toHaveBeenCalled();
+    fire({ type: "pointerdown" });
+    // THE MUTANT: no arm on a press, and a click into the view then Enter on its button does nothing.
+    expect(arm.mock.calls).toEqual([[true]]);
+  });
+
+  it("is disarmed when the frame's window loses focus, not when something in it does", () => {
+    const { fire, arm, win } = frame();
+    fire({ type: "blur", target: {} as Partial<HTMLElement> });
+    expect(arm).not.toHaveBeenCalled();
+    fire({ type: "blur", target: win as unknown as Partial<HTMLElement> });
+    // THE MUTANT: no disarm, and after the person clicks back to the prompter a view that steals focus
+    // again is still armed.
+    expect(arm.mock.calls).toEqual([[false]]);
   });
 });

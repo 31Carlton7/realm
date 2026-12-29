@@ -284,11 +284,11 @@ const OPENS = CLICKS + String.raw`<button id="opener" style="width:100%;height:6
 const WRITES = CLICKS + String.raw`<script>document.write('<button id="written" style="width:100%;height:60px" onclick="window.__wr = (window.__wr || 0) + 1; realm.send(\'h-after-write\')">Written</button>');</script>`;
 
 /** Grabs focus for its own buttons every 50 ms, and blurs and focuses its window by script now and then. */
-const GRABS = String.raw`<p id="gstill">Grabs focus</p><button id="gs" onclick="realm.send('grabbed a send')">Book</button><button id="gf" onclick="realm.fill('grabbed a fill')">Fill</button>
+const GRABS = CLICKS + String.raw`<p id="gstill">Grabs focus</p><button id="gs" onclick="realm.send('grabbed a send')">Book</button><button id="gf" onclick="realm.fill('grabbed a fill')">Fill</button>
 <script>window.__keys = []; window.__took = 0; addEventListener("keydown", (e) => __keys.push(e.key), true);
 let n = 0; setInterval(() => { n++; (n % 2 ? gs : gf).focus(); if (document.activeElement === gs || document.activeElement === gf) __took++; if (n % 10 === 0) { window.blur(); window.focus(); } }, 50);</script>`;
 /** A still line, then one button that sends: Tab from Realm lands on the button. */
-const TAB_IN = String.raw`<p id="tstill">Tab in</p><button id="tb" onclick="realm.send('tabbed in')">Send</button>`;
+const TAB_IN = CLICKS + String.raw`<p id="tstill">Tab in</p><button id="tb" onclick="realm.send('tabbed in')">Send</button>`;
 const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
 const SCRIPT = [
   { on: "plan budget", emit: [{ kind: "text", text: "Here is a budget to play with.\n\n" + fence("Trip budget", BUDGET) + "\n\nMove the sliders to see the total." }] },
