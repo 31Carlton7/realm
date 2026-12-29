@@ -10,6 +10,14 @@
  * frame after is sampled for the note's text and for the home. Passes when the text is on screen
  * within 500 ms of the click and the home was in no frame and never in the DOM before it. Rows go to
  * results.json in LIVE_OUT_DIR / LIVE_OUT, with the opened note captured light and dark.
+ *
+ * LIVE_PARTS=code-blocks writes the note and the reply as Markdown with fenced code (a json fence, a long
+ * ts fence and one with no language) and inline code long enough to wrap, then reads both renderers with
+ * the note open beside the chat, in Atomize and One: the language's name and face, the Copy control's
+ * size and inset, no label on a bare fence, the head held at the top while the long block scrolls under
+ * it, and the inline code's pieces. Each of chat and the document is captured at rest, with Copy under
+ * the pointer, just after Copy is pressed, and with the long block scrolled under its head. On a build
+ * without the head row the rows read FAIL and the captures are the before pictures.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -26,6 +34,8 @@ const SAVED_TABS = 30;
 const WITHIN_MS = 500;
 const MARK = "Field survey, week two";
 const TITLE = "Survey notes";
+const PARTS = (process.env.LIVE_PARTS ?? "").split(",").map((p) => p.trim());
+const CODE_BLOCKS = PARTS.includes("code-blocks");
 
 const rows = [];
 const row = (name, pass, observed) => {
@@ -57,7 +67,38 @@ function rpc(port, token) {
 
 /** A note of about 400 KB: a heading and many paragraphs, the kind of file that is slow to read. */
 const bigNote = (n) => `# Saved note ${n}\n\n${"The survey team walked the eastern ridge and logged every marker it passed along the way. ".repeat(12).trim()}\n\n`.repeat(350);
-const REPORT = `# ${MARK}\n\nThe team logged forty markers on the ridge and two at the creek.\n\n## Next\n\n- Recheck the creek markers\n- File the photos by site\n`;
+const PLAIN_REPORT = `# ${MARK}\n\nThe team logged forty markers on the ridge and two at the creek.\n\n## Next\n\n- Recheck the creek markers\n- File the photos by site\n`;
+const FENCE = "```";
+const LOADER = Array.from({ length: 24 }, (_, i) => [
+  `export function loadMarker${i + 1}(site: Site, at: Date): Marker {`,
+  `  return { id: "m${i + 1}", site: site.name, logged: at.toISOString(), photos: site.photos.filter((p) => p.marker === ${i + 1}) };`,
+  "}",
+]).flat().join("\n");
+const CODE_REPORT = `# ${MARK}
+
+The importer writes one manifest per survey, and every card names what it uses.
+
+${FENCE}json
+{ "libraries": [{ "id": "ridge", "name": "Eastern ridge, week two",
+  "source": { "kind": "gps", "fileKey": "ridge-02", "version": "3" } }],
+  "fonts": [{ "family": "SF Pro", "how": "system" }, { "family": "Inter", "how": "file", "file": "assets/Inter.woff2" }] }
+${FENCE}
+
+- **A marker is an element, not a copy.** In a site's page: \`<div data-rc="ridge/Marker" data-variant="Creek" data-size="Large" data-state="logged">\` stands for the marker wherever it is drawn.
+
+The loader, in full:
+
+${FENCE}ts
+${LOADER}
+${FENCE}
+
+And the count, with no language on its fence:
+
+${FENCE}
+markers logged: 42
+${FENCE}
+`;
+const REPORT = CODE_BLOCKS ? CODE_REPORT : PLAIN_REPORT;
 
 /** Counts, from the click on, the frames that showed the note and those that showed the home. */
 const SAMPLER = `(() => {
@@ -115,7 +156,7 @@ try {
   const events = [
     [at, "user_message", { text: "Write up this week's survey.", attachments: [] }],
     [at + 1_000, "status", { status: "running" }],
-    [at + 4_000, "assistant_text", { messageId: "m1", text: `Wrote up the week.\n\n\`\`\`realm-file\n${report}\n\`\`\`\n` }],
+    [at + 4_000, "assistant_text", { messageId: "m1", text: `${CODE_BLOCKS ? CODE_REPORT : "Wrote up the week.\n"}\n\`\`\`realm-file\n${report}\n\`\`\`\n` }],
     [at + 5_000, "status", { status: "idle" }],
   ];
   execFileSync("sqlite3", ["-cmd", ".timeout 5000", path.join(app.home, "realm.db"),
@@ -145,7 +186,101 @@ try {
     await sleep(600);
     await app.screenshot(path.join(OUT, `${theme}-opened.png`));
   }
+  if (CODE_BLOCKS) await codeBlocks(api, space);
   api.close();
 } finally {
   await app.stop();
+}
+
+/* ── code-blocks: the fenced code head and inline code, in chat and in the document ──────────── */
+
+const ATOMIZE = { id: "atomize-color-theme", label: "Atomize", mode: "dark", seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+  syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } }, source: { file: "Atomize-color-theme.json", derived: [] } };
+const SURFACES = {
+  chat: { pane: ".session-pane", root: ".session-pane .transcript-col", scroller: ".session-pane .transcript" },
+  doc: { pane: ".documents-pane", root: ".documents-pane .documents-rich-surface", scroller: ".documents-pane .documents-rich-scroll" },
+};
+const PICK = `const pick = (sel) => [...document.querySelectorAll(sel)].find((e) => e.getBoundingClientRect().width > 0) ?? null;
+  const langOf = (b) => /language-(\\S+)/.exec(b.querySelector("pre code")?.className ?? "")?.[1] ?? "";`;
+const block = (surface, lang) => `[...pick(${JSON.stringify(SURFACES[surface].root)}).querySelectorAll(".md-code")].find((b) => langOf(b) === ${JSON.stringify(lang)})`;
+
+async function codeBlocks(api, space) {
+  const ev = (expr) => page.eval(expr);
+  fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(app.home, "themes", `${ATOMIZE.id}.json`), JSON.stringify(ATOMIZE, null, 2));
+  await api.call("settings.set", { key: "ui.themeName.dark", value: ATOMIZE.id });
+  await api.call("settings.set", { key: "ui.themeName.light", value: "one" });
+  const shot = async (name, surface) => {
+    await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+    await ev(`Promise.race([Promise.all(document.getAnimations().filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => null))), new Promise((r) => setTimeout(r, 1500))]).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))).then(() => true)`);
+    const clip = await ev(`(() => { ${PICK} const r = pick(${JSON.stringify(SURFACES[surface].pane)}).getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
+    await app.screenshot(path.join(OUT, "code-blocks", `${name}.png`), clip);
+    await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+  };
+  const mouse = (x, y) => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  const toTop = (surface, lang) => ev(`(() => { ${PICK} const s = pick(${JSON.stringify(SURFACES[surface].scroller)}); const b = ${block(surface, lang)};
+    s.scrollTop += b.getBoundingClientRect().top - s.getBoundingClientRect().top - 120; return true; })()`);
+
+  for (const mode of ["dark", "light"]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === "${mode}"`), 5_000, `the ${mode} face`);
+    await sleep(800);
+    for (const surface of ["chat", "doc"]) {
+      const tag = `${mode}-${surface}`;
+      await until(() => ev(`(() => { ${PICK} return !!pick(${JSON.stringify(SURFACES[surface].root)}) && !!(${block(surface, "json")}); })()`), 15_000, `the json fence in ${surface}`);
+      await toTop(surface, "json");
+      await sleep(400);
+      const head = await ev(`(() => { ${PICK}
+        const json = ${block(surface, "json")}, plain = [...pick(${JSON.stringify(SURFACES[surface].root)}).querySelectorAll(".md-code")].find((b) => !langOf(b));
+        const box = (el) => el.getBoundingClientRect();
+        const walk = document.createTreeWalker(json.querySelector("pre"), NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? 1 : 3) });
+        const range = document.createRange(); const text = walk.nextNode(); range.setStart(text, 0); range.setEnd(text, 1);
+        const glyph = range.getBoundingClientRect(), panel = box(json), label = json.querySelector(".md-code-lang"), copy = json.querySelector(".md-copy");
+        const ls = label && getComputedStyle(label);
+        return { label: label?.textContent ?? null, labelFace: ls?.fontFamily ?? null, labelSize: ls?.fontSize ?? null,
+          labelToCode: label ? Math.round(box(label).left - glyph.left) : null, labelAboveCode: label ? box(label).bottom <= glyph.top : null,
+          copy: copy && { w: Math.round(box(copy).width), h: Math.round(box(copy).height), top: Math.round(box(copy).top - panel.top), right: Math.round(panel.right - box(copy).right), overCode: box(copy).bottom > glyph.top },
+          bareLabel: plain ? !!plain.querySelector(".md-code-lang") : "no bare fence", bareCopy: plain ? !!plain.querySelector(".md-copy") : "no bare fence" }; })()`);
+      if (mode === "dark") {
+        row(`${surface}: the json fence's head reads "JSON" in the UI face, at the code's left edge, over the first line`,
+          head.label === "JSON" && /Inter/.test(head.labelFace ?? "") && Math.abs(head.labelToCode ?? 99) <= 1 && head.labelAboveCode === true, head);
+        row(`${surface}: Copy is a 28px control a gap in from the block's curve, clear of the code`,
+          !!head.copy && head.copy.h >= 28 && head.copy.w >= 28 && head.copy.top >= 8 && head.copy.right >= 8 && !head.copy.overCode, head.copy);
+        row(`${surface}: a fence with no language has no label and keeps Copy`, head.bareLabel === false && head.bareCopy === true, { label: head.bareLabel, copy: head.bareCopy });
+        const inline = await ev(`(() => { ${PICK} const code = [...pick(${JSON.stringify(SURFACES[surface].root)}).querySelectorAll("li code, p code")].find((c) => c.textContent.includes("data-rc"));
+          if (!code) return null; const cs = getComputedStyle(code), rects = [...code.getClientRects()];
+          return { pieces: rects.length, decoration: cs.boxDecorationBreak ?? cs.webkitBoxDecorationBreak, wrap: cs.overflowWrap, widths: rects.map((r) => Math.round(r.width)) }; })()`);
+        row(`${surface}: wrapped inline code keeps its ends on every line and breaks only where it must`,
+          !!inline && inline.pieces >= 2 && inline.decoration === "clone" && inline.wrap === "break-word", inline);
+      }
+      await shot(`${tag}-rest`, surface);
+
+      const at = await ev(`(() => { ${PICK} const r = (${block(surface, "json")}).querySelector(".md-copy").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await mouse(at.x, at.y);
+      await sleep(400);
+      const hover = await ev(`(() => { ${PICK} return getComputedStyle((${block(surface, "json")}).querySelector(".md-copy")).backgroundColor; })()`);
+      if (mode === "dark") row(`${surface}: Copy fills under the pointer`, !/rgba\(0, 0, 0, 0\)|transparent/.test(hover), hover);
+      await shot(`${tag}-hover`, surface);
+
+      await ev(`(() => { ${PICK} (${block(surface, "json")}).querySelector(".md-copy").click(); return true; })()`);
+      await sleep(250);
+      const copied = await ev(`(() => { ${PICK} const b = (${block(surface, "json")}).querySelector(".md-copy"); const word = b.querySelector(".md-copy-word");
+        return { copied: b.hasAttribute("data-copied"), word: word && word.getBoundingClientRect().width > 0 ? word.textContent : null }; })()`);
+      if (mode === "dark") row(`${surface}: a press says Copied beside the check`, copied.copied && copied.word === "Copied", copied);
+      await shot(`${tag}-copied`, surface);
+      await mouse(2, 2);
+      await sleep(1700);
+
+      await toTop(surface, "ts");
+      await ev(`(() => { ${PICK} pick(${JSON.stringify(SURFACES[surface].scroller)}).scrollTop += 360; return true; })()`);
+      await sleep(500);
+      const pinned = await ev(`(() => { ${PICK} const s = pick(${JSON.stringify(SURFACES[surface].scroller)}).getBoundingClientRect(), b = ${block(surface, "ts")};
+        const bar = b.querySelector(".md-code-bar") ?? b.querySelector(".md-code-head");
+        return { blockTop: Math.round(b.getBoundingClientRect().top - s.top), copyTop: Math.round(b.querySelector(".md-copy").getBoundingClientRect().top - s.top),
+          ground: getComputedStyle(bar).backgroundColor }; })()`);
+      if (mode === "dark") row(`${surface}: scrolled into the long block, its head stays at the top on the block's face`,
+        pinned.blockTop < -100 && pinned.copyTop >= 0 && pinned.copyTop <= 80 && !/rgba\(0, 0, 0, 0\)|transparent/.test(pinned.ground), pinned);
+      await shot(`${tag}-pinned`, surface);
+    }
+  }
 }
