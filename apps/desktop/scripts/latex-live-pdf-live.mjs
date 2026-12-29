@@ -620,6 +620,53 @@ async function main() {
     await size(2400, 1200);
     await look("light");
 
+    // 7. A section shows its paper: main.tex pulls in two sections, named from main.tex's folder.
+    const split = path.join(space.folderPath, "split");
+    fs.mkdirSync(path.join(split, "sections"), { recursive: true });
+    const splitMain = path.join(split, "main.tex");
+    const model = path.join(split, "sections", "model.tex");
+    fs.writeFileSync(splitMain, "\\documentclass{article}\n\\begin{document}\n\\input{sections/intro}\n\\input{sections/model.tex}\n\\end{document}\n");
+    fs.writeFileSync(path.join(split, "sections", "intro.tex"), "\\section{Introduction}\nCoffee left on the desk cools towards the room.\n");
+    fs.writeFileSync(model, "\\section{The model}\nNewton's law of cooling says the rate is proportional to the difference.\n");
+    const paperDone = (e) => e.payload.main.endsWith("/split/main.tex");
+    since = api.events.length;
+    await open(model);
+    const sectionShown = await upToDate();
+    const sectionCompiles = compiled(since).filter((e) => e.payload.main.includes("/split/"));
+    check("opening a section compiles its paper, never the section alone",
+      sectionCompiles.length > 0 && sectionCompiles.every(paperDone) && sectionCompiles.at(-1).payload.state === "ok" && !sectionShown.alert,
+      sectionCompiles.map((e) => [e.payload.main, e.payload.state]));
+    await evalIn(c, `(() => { document.querySelector('.latex-pdf-side .pdf-view').dataset.liveMark = 'paper'; return true; })()`);
+    await evalIn(c, WATCH);
+    await paneShot(c, "section-beside-paper-realm-light");
+    await look("dark");
+    await paneShot(c, "section-beside-paper-realm-dark");
+    await look("light");
+
+    since = api.events.length;
+    const typedAt = Date.now() - 50;
+    await focusAt(2);
+    await typeText(c, " It cools fastest at first.");
+    const edited = await until(() => compiled(since).find(paperDone), 30000, "the paper's compile after the section's edit");
+    await upToDate();
+    const redrawn = await until(() => evalIn(c, `window.__pdfChanged.some((t) => t >= ${typedAt})`), 10000, "the paper redrawn").catch(() => false);
+    check("editing the section remakes the paper in the same viewer",
+      edited.payload.state === "ok" && fs.readFileSync(model, "utf8").includes("fastest at first") && redrawn && (await pdfSide(c)).mark === "paper",
+      { state: edited.payload.state, redrawn, mark: (await pdfSide(c)).mark });
+    await sleep(2000);
+    check("one compile of the paper for the edit", compiled(since).filter(paperDone).length === 1, compiled(since).map((e) => e.payload.main));
+
+    await evalIn(c, `(window.__frames = [], true)`);
+    await open(splitMain);
+    await upToDate();
+    const onMain = await pdfSide(c);
+    await open(model);
+    await upToDate();
+    const backOnSection = await pdfSide(c);
+    const switchEmpty = await evalIn(c, `window.__frames.filter((f) => f.pages <= 0 || !f.viewer).length`);
+    check("main.tex and its section keep one viewer, never blank, between them",
+      onMain.mark === "paper" && backOnSection.mark === "paper" && switchEmpty === 0, { onMain: onMain.mark, back: backOnSection.mark, switchEmpty });
+
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));
   } finally {

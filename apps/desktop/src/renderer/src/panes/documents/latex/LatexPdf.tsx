@@ -1,9 +1,10 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "@realm/ui";
-import type { Text } from "@codemirror/state";
 import type { LatexCompileResult, LatexEngineStatus, LatexError } from "@realm/contracts";
+import { rpc } from "../../../rpc/client";
+import { useDissolve } from "../../../components/ScrollFades";
 import { useApp } from "../../../state/store";
-import { cancelLatexInstall, compileLatex, installLatex, latexBuildPath, useLatexEngine } from "./engine";
+import { cancelLatexInstall, compileLatex, findLatexMain, installLatex, latexBuildPath, onLatexReconnected, useLatexEngine } from "./engine";
 import { askToFix, logRuns, texNear } from "./errors";
 import type { LatexView } from "./view";
 
@@ -24,28 +25,37 @@ const LATEX_OWNER = "_latex";
  * and the file-changed event it causes are one compile, never one per keystroke.
  *
  * The last good PDF stays in the same viewer while the next one is made and after a compile fails,
- * so the reader keeps their page, scroll and zoom; a failure puts its first error in a row above, marks
- * its line in the source, and keeps TeX's log a click away.
+ * so the reader keeps their page, scroll and zoom. A failure puts its first error in a row above, marks
+ * its line in the source, and keeps TeX's log a click away; all three stay through the next compile,
+ * which clears them when it works and replaces them when it fails.
+ *
+ * A section compiles as the paper it is part of (`latex.mainFile`), asked again each time the open file
+ * changes on disk. Nothing compiles until the answer for the file as it is on disk is in, and until
+ * then the last paper's PDF stays, so going between a paper's files keeps one viewer at its place.
+ * Another of the paper's files changing in a tab that is open somewhere makes the PDF again too.
  */
-export function LatexPdf({ spaceId, documentsId, sessionId, project, main, version, headSlot, save, onPlainText, onState, onGoTo, source, view, sourceAsk }: {
+export function LatexPdf({ spaceId, documentsId, sessionId, project, main, version, text, typed, headSlot, save, onPlainText, onState, onGoTo, source, view, sourceAsk }: {
   spaceId: string;
   documentsId: string;
   /** The session whose side panel this is, which "Ask the agent to fix it" writes to. */
   sessionId: string | null;
-  /** The folder the main file sits in, absolute on the server. */
+  /** The folder the open file sits in, absolute on the server. */
   project: string;
-  /** The main file, relative to `project`. */
+  /** The open file, relative to `project`. */
   main: string;
   /** The file's disk hash: a new one is a new compile. */
   version: string | null;
+  /** The open file's text as typed, and whether some of it is not on disk yet. */
+  text: string;
+  typed: boolean;
   headSlot: HTMLElement | null;
   /** Writes what was typed, so the compile reads what the person sees. Answers with the new disk hash, or null when nothing was written. */
   save: () => Promise<string | null>;
   onPlainText: () => void;
   /** Where the PDF stands, for the head beside Saved; null while no PDF side is showing. */
   onState: (state: LatexPdfState | null) => void;
-  /** Opens `file` (relative to `project`) with the caret on `line`, and the keyboard there. */
-  onGoTo: (file: string, line: number) => void;
+  /** Opens the file at the absolute `path` with the caret on `line`, and the keyboard there. */
+  onGoTo: (path: string, line: number) => void;
   source: ReactNode;
   view: LatexView;
   /** Counts the times the switch was used to bring the source back. */
@@ -53,17 +63,24 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
 }) {
   const status = useLatexEngine();
   const ready = status?.state === "ready";
-  const [shown, setShown] = useState<Shown>({ state: "making", pdf: null });
+  const [shown, setShown] = useState<Shown>({ state: "making", pdf: null, failure: null });
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const [attempt, setAttempt] = useState(0);
-  const failed = ready && shown.state === "failed";
-  // Another file's PDF is never this one's last good PDF.
-  const doc = `${project}/${main}`;
+  const file = `${project}/${main}`;
+  const [paper, setPaper] = useState<Paper | null>(null);
+  const asked = JSON.stringify([spaceId, file, version]);
+  const paperKnown = paper?.asked === asked;
+  const paperProject = paper?.project ?? project;
+  const paperMain = paper?.main ?? main;
+  const [touched, setTouched] = useState(0);
+  // Another paper's PDF and errors are never this one's.
+  const doc = `${paperProject}/${paperMain}`;
   const lastGood = shown.pdf?.doc === doc ? shown.pdf : null;
+  const failure = ready && shown.failure?.doc === doc ? shown.failure : null;
   // Until the engine has answered, or while no compile has ever worked, there is nothing to put
   // beside the source.
-  const unmade = failed && !lastGood;
+  const unmade = !!failure && !lastGood;
   /** The keyboard was in the source when the error that brought it up went, or an error sent it there,
    *  so the source stays until they leave it. */
   const [mending, setMending] = useState(false);
@@ -76,6 +93,10 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   // The pane hands a new `save` every render; the compile follows the file, not the closure.
   const saveRef = useRef(save);
   saveRef.current = save;
+  const textRef = useRef(text);
+  textRef.current = text;
+  const typedRef = useRef(typed);
+  typedRef.current = typed;
   /** What the PDF on screen was made from. Set only when a compile lands, so one left behind by a
    *  switch away runs again on the way back. */
   const made = useRef<{ key: string; shown: Shown } | null>(null);
@@ -89,8 +110,39 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const unmadeRef = useRef(unmade);
   unmadeRef.current = unmade;
   useEffect(() => {
-    if (!ready || !pdfWanted) return;
-    const key = JSON.stringify([spaceId, project, main, version, attempt]);
+    if (!ready || !pdfWanted || paperKnown) return;
+    let live = true;
+    void findLatexMain({ spaceId, path: file }).then(
+      (found) => { if (live) setPaper({ asked, lost: false, ...(found ?? { project, main, files: [] }) }); },
+      // The server could not be asked: a section of the last paper still compiles as that paper, and
+      // the next connection asks again, rather than make the section alone and show its errors.
+      () => {
+        if (live) setPaper((prev) => prev?.files.includes(file) ? { ...prev, asked, lost: true } : { asked, lost: true, project, main, files: [] });
+      },
+    );
+    return () => { live = false; };
+  }, [ready, pdfWanted, paperKnown, asked, spaceId, file, project, main]);
+
+  const lost = paper?.lost ?? false;
+  useEffect(() => {
+    if (!lost) return;
+    return onLatexReconnected(() => setPaper((p) => p && { ...p, asked: "" }));
+  }, [lost]);
+
+  const files = paper?.files;
+  useEffect(() => {
+    if (!files || files.length < 2) return;
+    return rpc().on("documents.fileChanged", ({ path }) => {
+      // The open file's own writes come back as a new version.
+      if (file.endsWith(`/${path}`)) return;
+      if (files.some((f) => f.endsWith(`/${path}`))) setTouched((n) => n + 1);
+    });
+  }, [files, file]);
+
+  const compileKey = JSON.stringify([spaceId, paperProject, paperMain, file, version, attempt, touched]);
+  useEffect(() => {
+    if (!ready || !pdfWanted || !paperKnown) return;
+    const key = compileKey;
     // Already made from this file on disk: only what was typed since needs writing, and that write
     // brings a new version, which comes back here as a new compile.
     if (made.current?.key === key) {
@@ -101,51 +153,67 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     let live = true;
     const gone = new AbortController();
     if (unmadeRef.current && sourceSide.current?.contains(document.activeElement)) setMending(true);
-    setShown((prev) => prev.state === "making" ? prev : { state: "making", pdf: prev.pdf });
+    setShown((prev) => prev.state === "making" ? prev : { ...prev, state: "making" });
     void (async () => {
       const saved = await saveRef.current().catch(() => null);
       // The write made a new version, which comes back here as its own compile.
       if (!live || (saved !== null && saved !== version)) return;
-      const compiledDoc = marks.current?.editorIn(sourceSide.current)?.state.doc ?? null;
-      const result = await compileLatex({ spaceId, project, main }, gone.signal).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
+      const sent = { file, text: textRef.current };
+      const result = await compileLatex({ spaceId, project: paperProject, main: paperMain }, gone.signal).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
       // A newer version of the file is on its way: this result is older than the newest edit.
       if (!live) return;
       const path = !(result instanceof Error) && result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
       const prev = shownRef.current.pdf;
+      const at = { doc: `${paperProject}/${paperMain}`, project: paperProject, sent };
       const next: Shown = path
         // The same path each time with a new `seq`: the open viewer reads the file again in place.
-        ? { state: "ok", pdf: { doc: `${project}/${main}`, path, seq: (prev?.seq ?? -1) + 1 } }
-        : result instanceof Error ? { state: "failed", error: { file: null, line: null, plainMessage: result.message, texMessage: "" }, result: null, compiledDoc, pdf: prev }
-        : { state: "failed", error: result.errors[0] ?? null, result, compiledDoc, pdf: prev };
+        ? { state: "ok", pdf: { doc: at.doc, path, seq: (prev?.seq ?? -1) + 1 }, failure: null }
+        : { state: "failed", pdf: prev, failure: result instanceof Error
+          ? { ...at, error: { file: null, line: null, plainMessage: result.message, texMessage: "" }, result: null }
+          : { ...at, error: result.errors[0] ?? null, result } };
       made.current = { key, shown: next };
       setShown(next);
     })();
     return () => { live = false; gone.abort(); };
-  }, [ready, pdfWanted, spaceId, project, main, version, attempt]);
+  }, [ready, pdfWanted, paperKnown, compileKey, spaceId, paperProject, paperMain, file, version]);
 
-  /* The failed compile's line, marked in the source. Only when the error is in this file, and only when
-     the source is still the text that was compiled: typing since then has its own save and compile on
-     the way, which marks again, so an old line number never lands on a moved line. A compile that
-     worked clears the mark. */
-  const error = shown.state === "failed" ? shown.error : null;
+  /* The failed compile's line, marked in the open file when the error is in it, once its editor is
+     drawn. Only on the text that was compiled: in the file the compile was sent from, the text it sent;
+     in another of the paper's files, one with nothing typed that is not on disk. Typing since then has
+     its own save and compile on the way, which marks again, so an old line number never lands on a
+     moved line. The mark stays while the next compile runs and follows the edits made meanwhile. */
   useEffect(() => {
-    const v = marks.current?.editorIn(sourceSide.current);
-    if (!v) return;
-    if (shown.state !== "failed") { marks.current!.markLatexError(v, null); return; }
-    const at = error?.line && error.file === main && shown.result ? { line: error.line, near: texNear(shown.result.log, error.line) } : null;
-    if (at && shown.compiledDoc && !v.state.doc.eq(shown.compiledDoc)) return;
-    marks.current!.markLatexError(v, at);
-  }, [shown, error, main, marksReady]);
+    const side = sourceSide.current;
+    const m = marks.current;
+    if (!side || !m) return;
+    const error = failure?.error;
+    const inThis = !!error?.file && !!error.line && `${failure!.project}/${error.file}` === file;
+    const place = () => {
+      const v = m.editorIn(side);
+      if (!v) return false;
+      const same = failure?.sent.file === file ? v.state.doc.toString() === failure.sent.text : !typedRef.current;
+      m.markLatexError(v, inThis && same && failure!.result ? { line: error!.line!, near: texNear(failure!.result.log, error!.line!) } : null);
+      return true;
+    };
+    if (place()) return;
+    const drawn = new MutationObserver(() => { if (place()) drawn.disconnect(); });
+    drawn.observe(side, { childList: true, subtree: true });
+    return () => drawn.disconnect();
+  }, [failure, file, marksReady]);
 
   const [logOpen, setLogOpen] = useState(false);
-  const failedLog = shown.state === "failed" ? shown.result?.log ?? "" : "";
+  const failedLog = failure?.result?.log ?? "";
   useEffect(() => { if (!failedLog) setLogOpen(false); }, [failedLog]);
+  const logButton = useRef<HTMLButtonElement>(null);
+  const closeLog = () => { setLogOpen(false); logButton.current?.focus(); };
   const fillFromView = useApp((s) => s.fillFromView);
+  const placeOf = (e: LatexError | null) => (e?.file && e.line ? { path: `${failure!.project}/${e.file}`, line: e.line } : null);
   const goTo = (e: LatexError) => {
-    if (!e.file || !e.line) return;
+    const to = placeOf(e);
+    if (!to) return;
     // In the PDF alone, the source comes up for the trip and stays while the keyboard is in it.
-    if (e.file === main && view === "pdf") setMending(true);
-    onGoTo(e.file, e.line);
+    if (view === "pdf") setMending(true);
+    onGoTo(to.path, to.line);
   };
 
   /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
@@ -159,7 +227,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   }, [sourceAsk]);
 
   // The file on disk changed and its compile has not answered yet (the effect above starts it).
-  const behind = made.current?.key !== JSON.stringify([spaceId, project, main, version, attempt]);
+  const behind = made.current?.key !== compileKey;
   const state: LatexPdfState | null = !ready || !pdfShown || !lastGood ? null
     : behind || shown.state === "making" ? "updating"
     : shown.state;
@@ -173,7 +241,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     : lastGood ? (
       <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
         <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
-          scrollKey={`doc:${documentsId}:latex:${project}/${main}`} head={pdfShown ? headSlot : null} filePath={null} />
+          scrollKey={`doc:${documentsId}:latex:${doc}`} head={pdfShown ? headSlot : null} filePath={null} />
       </Suspense>
     ) : shown.state === "making" ? (
       <Offer role="status" title="Making the PDF">
@@ -181,18 +249,20 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
       </Offer>
     ) : null;
 
+  const where = placeOf(failure?.error ?? null);
   return (
     <div className="latex-view" data-view={sides}>
-      {ready && shown.state === "failed" ? (
-        <ErrorRow error={shown.error} main={main} timedOut={shown.result?.state === "timeout"} hasLog={failedLog !== ""}
-          logOpen={logOpen} onLog={() => setLogOpen((o) => !o)} onGo={goTo} onRetry={() => setAttempt((n) => n + 1)}
-          onAsk={sessionId ? () => fillFromView(sessionId, askToFix(shown.error, main)) : null} />
+      {failure ? (
+        <ErrorRow error={failure.error} place={where ? (where.path === file ? `Line ${where.line}` : `${failure.error!.file}, line ${where.line}`) : null}
+          timedOut={failure.result?.state === "timeout"} hasLog={failedLog !== ""} logOpen={logOpen} logButton={logButton}
+          onLog={() => setLogOpen((o) => !o)} onGo={goTo} onRetry={() => setAttempt((n) => n + 1)}
+          onAsk={sessionId ? () => fillFromView(sessionId, askToFix(failure.error, paperMain)) : null} />
       ) : null}
       <div className="latex-split">
         <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMending(false); }}>{source}</div>
         <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>{pdf}</div>
-        {logOpen && failedLog ? <LogDrawer log={failedLog} name={`${main.replace(/\.tex$/i, "")}.log`} onClose={() => setLogOpen(false)} /> : null}
+        {logOpen && failedLog ? <LogDrawer log={failedLog} name={`${paperMain.replace(/\.tex$/i, "")}.log`} onClose={closeLog} /> : null}
       </div>
     </div>
   );
@@ -202,39 +272,43 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
  *  the file on disk. `failed`: the last compile stopped on an error, and the last good PDF shows. */
 export type LatexPdfState = "updating" | "ok" | "failed";
 
-/** The compile in hand, and the last good PDF, which every state keeps. `seq` counts the good PDFs.
- *  A failure keeps its first error, the whole result (null when the call itself failed), and the
- *  source as it was sent, to know whether the error's line numbers still hold. */
-type Made = { doc: string; path: string; seq: number };
-type Shown =
-  | { state: "making" | "ok"; pdf: Made | null }
-  | { state: "failed"; error: LatexError | null; result: LatexCompileResult | null; compiledDoc: Text | null; pdf: Made | null };
+/** The paper the open file is part of, for the file as it was on disk when `asked`. `lost`: the server
+ *  could not be asked, so this is the last answer or the file alone. */
+type Paper = { asked: string; lost: boolean; project: string; main: string; files: string[] };
 
-/** "Line 3: …" for this file, "sections/model.tex, line 3: …" for another, the message alone without a
- *  line. The place is the way to it when there is one. */
-function ErrorRow({ error, main, timedOut, hasLog, logOpen, onLog, onGo, onRetry, onAsk }: {
+/** The last good PDF, which every state keeps; `seq` counts the good PDFs. The last failure stays
+ *  through the next compile: its first error, the whole result (null when the call itself failed), the
+ *  paper it was for, and the open file's text as it was sent, to know whether the error's line numbers
+ *  still hold. */
+type Made = { doc: string; path: string; seq: number };
+type Failure = { doc: string; project: string; sent: { file: string; text: string }; error: LatexError | null; result: LatexCompileResult | null };
+type Shown = { state: "making" | "ok" | "failed"; pdf: Made | null; failure: Failure | null };
+
+/** "Line 3: …" for the open file, "sections/model.tex, line 3: …" for another, the message alone
+ *  without a line. The place is the way to it when there is one. */
+function ErrorRow({ error, place, timedOut, hasLog, logOpen, logButton, onLog, onGo, onRetry, onAsk }: {
   error: LatexError | null;
-  main: string;
+  place: string | null;
   timedOut: boolean;
   hasLog: boolean;
   logOpen: boolean;
+  logButton: RefObject<HTMLButtonElement | null>;
   onLog: () => void;
   onGo: (e: LatexError) => void;
   onRetry: () => void;
   onAsk: (() => void) | null;
 }) {
   const message = error?.plainMessage ?? "The PDF could not be made.";
-  const where = error?.line ? (error.file && error.file !== main ? `${error.file}, line ${error.line}` : `Line ${error.line}`) : null;
   return (
     <div className="latex-error" role="alert">
       <Icon name="alertCircle" size={16} />
-      {where && error?.file ? (
+      {place && error ? (
         <button type="button" className="latex-error-text" title={`Go to ${error.file}, line ${error.line}`} onClick={() => onGo(error)}>
-          <b>{where}</b>: {message}
+          <b>{place}</b>: {message}
         </button>
-      ) : <span className="latex-error-text">{where ? <><b>{where}</b>: </> : null}{message}</span>}
+      ) : <span className="latex-error-text">{message}</span>}
       {timedOut ? <button type="button" className="btn ghost sm" onClick={onRetry}>Try again</button> : null}
-      {hasLog ? <button type="button" className="btn ghost sm" aria-pressed={logOpen} onClick={onLog}>Log</button> : null}
+      {hasLog ? <button type="button" ref={logButton} className="btn ghost sm" aria-pressed={logOpen} onClick={onLog}>Log</button> : null}
       {onAsk ? <button type="button" className="btn sm" onClick={onAsk}><Icon name="edit" size={14} />Ask the agent to fix it</button> : null}
     </div>
   );
@@ -244,6 +318,7 @@ function ErrorRow({ error, main, timedOut, hasLog, logOpen, onLog, onGo, onRetry
  *  never read as markup. Opens at the first error, and Escape closes it. */
 function LogDrawer({ log, name, onClose }: { log: string; name: string; onClose: () => void }) {
   const body = useRef<HTMLPreElement>(null);
+  useDissolve(body);
   const runs = useMemo(() => logRuns(log), [log]);
   const first = runs.findIndex((r) => r.kind === "error");
   const [copied, setCopied] = useState(false);

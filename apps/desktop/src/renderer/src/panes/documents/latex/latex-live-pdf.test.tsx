@@ -59,6 +59,8 @@ function fakeLatex() {
     install: async () => status("installing"),
     cancelInstall: async () => status("missing"),
     compile,
+    // Each file is a paper of its own.
+    mainFile: async () => null,
     onChanged: () => () => {},
     onCompiled: (fn) => { compiled.add(fn); return () => { compiled.delete(fn); }; },
     onReconnected: (fn) => { reconnected.add(fn); return () => { reconnected.delete(fn); }; },

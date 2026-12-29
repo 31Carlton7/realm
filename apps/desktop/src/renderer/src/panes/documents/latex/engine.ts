@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus } from "@realm/contracts";
+import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus, LatexMainFile, LatexMainFileParams } from "@realm/contracts";
 import { rpc } from "../../../rpc/client";
 
 /** The four calls and two events of the server's LaTeX engine (`latex.*`). */
@@ -8,6 +8,7 @@ export interface LatexClient {
   install(): Promise<LatexEngineStatus>;
   cancelInstall(): Promise<LatexEngineStatus>;
   compile(p: LatexCompileParams): Promise<LatexCompileResult>;
+  mainFile(p: LatexMainFileParams): Promise<LatexMainFile | null>;
   onChanged(fn: (status: LatexEngineStatus) => void): () => void;
   /** Every compile that finished, whoever asked for it. */
   onCompiled(fn: (result: LatexCompileResult) => void): () => void;
@@ -22,6 +23,7 @@ function liveClient(): LatexClient {
     install: () => c.call("latex.install", {}),
     cancelInstall: () => c.call("latex.cancelInstall", {}),
     compile: (p) => c.call("latex.compile", p),
+    mainFile: (p) => c.call("latex.mainFile", p),
     onChanged: (fn) => c.on("latex.changed", fn),
     onCompiled: (fn) => c.on("latex.compiled", fn),
     onReconnected: (fn) => c.onStatusChange((state) => { if (state === "connected") fn(); }),
@@ -122,6 +124,17 @@ export async function compileLatex(p: LatexCompileParams, signal?: AbortSignal):
     if (signal?.aborted) stop();
     else signal?.addEventListener("abort", stop);
   });
+}
+
+/** The paper `p.path` is part of, or null when none was found or there is no server: the file is then
+ *  compiled alone. Throws when the call itself failed (a dropped connection, an older server). */
+export async function findLatexMain(p: LatexMainFileParams): Promise<LatexMainFile | null> {
+  return client ? client.mainFile(p) : null;
+}
+
+/** Each time the connection to the server comes back. */
+export function onLatexReconnected(fn: () => void): () => void {
+  return client ? client.onReconnected(fn) : () => {};
 }
 
 /** A compile's PDF, as a path inside the builds folder, which the preview server serves under its

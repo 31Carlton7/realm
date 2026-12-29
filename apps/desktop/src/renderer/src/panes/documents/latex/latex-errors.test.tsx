@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
-import type { Item, LatexCompileParams, LatexCompileResult, LatexEngineStatus } from "@realm/contracts";
+import type { Item, LatexCompileParams, LatexCompileResult, LatexEngineStatus, LatexMainFile } from "@realm/contracts";
 
 /** The pane hears files change through the rpc singleton; mocked so a test can say what disk did. */
 const listeners = new Set<(p: { environmentId: string; path: string; hash: string | null }) => void>();
@@ -42,8 +42,9 @@ const status = (state: LatexEngineStatus["state"]): LatexEngineStatus =>
   ({ state, version: "0.17.0", totalBytes: 21_704_674, receivedBytes: 0, error: null, confined: true });
 const ok = (p: LatexCompileParams): LatexCompileResult => ({ state: "ok", project: p.project, main: `${p.project}/${p.main}`,
   pdfPath: "/Users/u/Realm/latex/builds/abc/current/main.pdf", synctexPath: null, errors: [], log: "", durationMs: 400, confined: true });
-/** Each compile waits until the test answers it, with `ok` or `failed`. */
-function fakeLatex() {
+/** Each compile waits until the test answers it, with `ok` or `failed`. `found` is the paper every
+ *  file is part of (null: each file is its own). */
+function fakeLatex(found: LatexMainFile | null = null) {
   const asked: { params: LatexCompileParams; answer: (r: (p: LatexCompileParams) => LatexCompileResult) => Promise<void> }[] = [];
   const compile = vi.fn((params: LatexCompileParams) => new Promise<LatexCompileResult>((resolve) => {
     asked.push({ params, answer: (r) => act(async () => { resolve(r(params)); }) });
@@ -55,6 +56,7 @@ function fakeLatex() {
     install: async () => status("installing"),
     cancelInstall: async () => status("missing"),
     compile,
+    mainFile: async () => found,
     onChanged: () => () => {},
     onCompiled: (fn) => { compiled.add(fn); return () => { compiled.delete(fn); }; },
     onReconnected: (fn) => { reconnected.add(fn); return () => { reconnected.delete(fn); }; },
@@ -77,9 +79,12 @@ afterAll(() => { if (realWidth) Object.defineProperty(HTMLElement.prototype, "cl
 beforeEach(() => { localStorage.clear(); listeners.clear(); pdfMounts = 0; paneWidth = 1100; });
 afterEach(() => { cleanup(); setLatexClient(null); });
 
-function renderPane() {
+const SECTION = "papers/sections/model.tex";
+const PAPER_FOUND: LatexMainFile = { project: `${ROOT}/papers`, main: "main.tex", files: [`${ROOT}/${PATH}`, `${ROOT}/${SECTION}`] };
+
+function renderPane(active = PATH) {
   const api = fakeApi({
-    documentWorkspaces: { [DOCS_ID]: { id: DOCS_ID, spaceId: "s1", environmentId: ENV, openPaths: [PATH], activePath: PATH, createdAt: 0, updatedAt: 0 } },
+    documentWorkspaces: { [DOCS_ID]: { id: DOCS_ID, spaceId: "s1", environmentId: ENV, openPaths: [PATH, SECTION], activePath: active, createdAt: 0, updatedAt: 0 } },
     documentFiles: { [DOCS_ID]: { [PATH]: PAPER, "papers/sections/model.tex": "one\ntwo\nthree\nfour\n" } },
   });
   const store = createAppStore(api);
@@ -88,8 +93,8 @@ function renderPane() {
   return { api, unmount };
 }
 
-async function source(): Promise<EditorView> {
-  const el = await screen.findByLabelText("Edit main.tex");
+async function source(name = "main.tex"): Promise<EditorView> {
+  const el = await screen.findByLabelText(`Edit ${name}`);
   const v = EditorView.findFromDOM(el.closest(".cm-editor") as HTMLElement);
   if (!v) throw new Error("no CodeMirror view");
   return v;
@@ -142,6 +147,46 @@ describe("a compile's errors", () => {
     await latex.asked[0]!.answer(broken());
     await row();
     expect(markedLine(v)).toBeNull();
+  });
+
+  it("marks the line when the editor is drawn after the answer came", async () => {
+    const latex = fakeLatex();
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    // Answered before anything waits on the editor: the mark comes when it is drawn.
+    await latex.asked[0]!.answer(broken());
+    await waitFor(async () => expect(markedLine(await source())).toBe(3));
+  });
+
+  it("keeps the row and the mark while the next compile runs, then clears them when it works", async () => {
+    const latex = fakeLatex();
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    const v = await source();
+    await latex.asked[0]!.answer(broken());
+    await waitFor(() => expect(markedLine(v)).toBe(3));
+    const height = (await row()).outerHTML;
+    act(() => { v.dispatch({ changes: { from: v.state.doc.length, insert: "% more\n" } }); });
+    await waitFor(() => expect(latex.asked).toHaveLength(2), { timeout: 3000 });
+    // The text does not move while the PDF is made again.
+    expect(screen.getByRole("alert").outerHTML).toBe(height);
+    expect(markedLine(v)).toBe(3);
+    await latex.asked[1]!.answer(ok);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(markedLine(v)).toBeNull();
+  });
+
+  it("replaces the row with the next failure", async () => {
+    const latex = fakeLatex();
+    const { api } = renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(broken());
+    writeOutside(api, `${PAPER}% two\n`);
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    expect(await row()).toHaveTextContent("Line 3:");
+    await latex.asked[1]!.answer(broken([{ line: 2, plainMessage: "Another one." }]));
+    await waitFor(async () => expect(await row()).toHaveTextContent("Line 2: Another one."));
+    await waitFor(async () => expect(markedLine(await source())).toBe(2));
   });
 
   it("goes to the line on a click, focusing the source", async () => {
@@ -226,6 +271,12 @@ describe("a compile's errors", () => {
     fireEvent.keyDown(drawer.querySelector("pre")!, { key: "Escape" });
     expect(screen.queryByRole("region", { name: "Log, main.log" })).toBeNull();
     expect(log).toHaveAttribute("aria-pressed", "false");
+    expect(document.activeElement).toBe(log);
+    fireEvent.click(log);
+    expect(document.activeElement).not.toBe(log);
+    fireEvent.click(within(screen.getByRole("region", { name: "Log, main.log" })).getByRole("button", { name: "Close the log" }));
+    expect(screen.queryByRole("region", { name: "Log, main.log" })).toBeNull();
+    expect(document.activeElement).toBe(log);
   });
 
   it("offers Ask only where there is a session beside the pane", async () => {
@@ -234,5 +285,42 @@ describe("a compile's errors", () => {
     await waitFor(() => expect(latex.asked).toHaveLength(1));
     await latex.asked[0]!.answer(broken());
     expect(within(await row()).queryByRole("button", { name: "Ask the agent to fix it" })).toBeNull();
+  });
+
+  it("with a section open, names and marks the section's own line as this file's", async () => {
+    const latex = fakeLatex(PAPER_FOUND);
+    renderPane(SECTION);
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    expect(latex.asked[0]!.params.main).toBe("main.tex");
+    await latex.asked[0]!.answer(broken([{ file: "sections/model.tex", line: 2, plainMessage: "In the section." }]));
+    expect(await row()).toHaveTextContent("Line 2: In the section.");
+    await waitFor(async () => expect(markedLine(await source("model.tex"))).toBe(2));
+  });
+
+  it("with a section open, an error in the main file is named by its path and marks nothing here", async () => {
+    const latex = fakeLatex(PAPER_FOUND);
+    renderPane(SECTION);
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(broken());
+    expect(await row()).toHaveTextContent("main.tex, line 3: A bracket");
+    const v = await source("model.tex");
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(markedLine(v)).toBeNull();
+    fireEvent.click(within(await row()).getByRole("button", { name: /main\.tex, line 3/ }));
+    const m = await source("main.tex");
+    await waitFor(() => expect(m.state.doc.lineAt(m.state.selection.main.head).number).toBe(3));
+    await waitFor(() => expect(markedLine(m)).toBe(3));
+  });
+
+  it("with the main file open, opens the section at its line and marks it there", async () => {
+    const latex = fakeLatex(PAPER_FOUND);
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(broken([{ file: "sections/model.tex", line: 2 }]));
+    expect(markedLine(await source())).toBeNull();
+    fireEvent.click(within(await row()).getByRole("button", { name: /sections\/model\.tex, line 2/ }));
+    const v = await source("model.tex");
+    await waitFor(() => expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(2));
+    await waitFor(() => expect(markedLine(v)).toBe(2));
   });
 });

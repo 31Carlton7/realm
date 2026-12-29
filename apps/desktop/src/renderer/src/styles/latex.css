@@ -38,20 +38,19 @@
 .documents-editor[data-kind="latex"] .cm-lineNumbers .cm-gutterElement { min-width: calc(var(--sp-8) + var(--sp-3)); padding: 0 calc(var(--sp-2) + var(--sp-0-5)) 0 0; box-sizing: border-box; }
 .documents-editor[data-kind="latex"] .cm-line { padding: 0 var(--sp-4) 0 var(--sp-3); }
 
-/* The path's first folder shrinks with the rest, so a narrow head ends it in an ellipsis rather than
-   cutting a letter in half ("Librar"). */
-.documents-crumb > .seg { flex: 0 1 auto; }
+/* In the same squeezed head, the path's first folder shrinks with the rest, so it ends in an ellipsis
+   rather than cutting a letter in half ("Librar"). Other files' heads keep their own crumb. */
+.documents-crumb:has(~ .documents-state[data-pdf]) > .seg { flex: 0 1 auto; }
 
 /* A failed compile (mockup 3a): the error on the step above the page, its place a way to the line, then
    the log as a quiet button and the one filled action. */
-.latex-error { flex: none; display: flex; align-items: center; gap: calc(var(--sp-2) + var(--sp-0-5)); min-height: 44px; padding: var(--sp-1-5) calc(var(--sp-2) + var(--sp-0-5)) var(--sp-1-5) var(--sp-4); box-sizing: border-box; font: var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); background: var(--fill-1); }
+.latex-error { flex: none; display: flex; align-items: center; gap: calc(var(--sp-2) + var(--sp-0-5)); min-height: 44px; padding: var(--sp-1-5) calc(var(--sp-2) + var(--sp-0-5)) var(--sp-1-5) var(--sp-4); box-sizing: border-box; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); background: var(--fill-1); }
 .latex-error > svg { flex: none; color: var(--red); }
 .latex-error-text { flex: 1; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.latex-error-text { cursor: pointer; }
 button.latex-error-text:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .latex-error-text b { font-weight: var(--t-weight-medium); }
 .latex-error > .btn { flex: none; }
-.latex-error > .btn[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
+.latex-error > .btn[aria-pressed="true"] { --fill: var(--fill-3); color: var(--ink); }
 
 /* The line it stopped on: a dot in the gutter, the line on the red tint, a squiggle under the spot. */
 .documents-editor[data-kind="latex"] .cm-lineNumbers .cm-gutterElement.cm-latex-error { position: relative; color: var(--ink-2); }
@@ -60,10 +59,10 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .cm-latex-error-spot { text-decoration: underline wavy var(--red); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 
 /* TeX's log (mockup 3b), floating over the lower part of the sides. */
-.latex-log { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); height: 46%; display: flex; flex-direction: column; background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); z-index: 1; }
-.latex-log-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 44px; padding: 0 var(--sp-2) 0 var(--sp-4); font: var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.latex-log { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); height: 46%; display: flex; flex-direction: column; background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); z-index: var(--z-local-overlay); }
+.latex-log-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 44px; padding: 0 var(--sp-2) 0 var(--sp-4); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .latex-log-head b { font-weight: var(--t-weight-medium); }
 .latex-log-name { flex: 1; min-width: 0; font-size: var(--t-meta); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.latex-log-body { flex: 1; min-height: 0; overflow: auto; margin: 0 var(--sp-2) var(--sp-2); padding: calc(var(--sp-2) + var(--sp-0-5)) var(--sp-3); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--stripe); font: 400 12px/18px var(--font-mono); color: var(--ink-2); white-space: pre; outline: none; }
+.latex-log-body { flex: 1; min-height: 0; overflow: auto; margin: 0 var(--sp-2) var(--sp-2); padding: calc(var(--sp-2) + var(--sp-0-5)) var(--sp-3); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--stripe); font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); letter-spacing: normal; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: none; outline: none; }
 .latex-log-error { color: var(--red); }
 .latex-log-at { display: inline-block; min-width: 100%; background: var(--fill-2); color: var(--ink); }

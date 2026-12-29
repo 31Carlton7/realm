@@ -36,6 +36,8 @@ function fakeLatex(initial: LatexEngineStatus | (() => Promise<LatexEngineStatus
     // was taken while it was still installing arrive.
     cancelInstall: async () => { calls.push("cancelInstall"); changed?.(status()); return status({ state: "installing", receivedBytes: 1 }); },
     compile,
+    // Each file is a paper of its own.
+    mainFile: async () => null,
     onChanged: (fn) => { changed = fn; return () => { changed = null; }; },
     onCompiled: () => () => {},
     onReconnected: (fn) => { reconnected = fn; return () => { reconnected = null; }; },
