@@ -137,7 +137,8 @@ const press = async (selector) => {
 const KEYS = { Escape: ["Escape", 27], Enter: ["Enter", 13], ArrowDown: ["ArrowDown", 40] };
 const key = async (k) => {
   const [code, vk] = KEYS[k] ?? [`Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0)];
-  await page.send("Input.dispatchKeyEvent", { type: KEYS[k] ? "rawKeyDown" : "keyDown", key: k, code, windowsVirtualKeyCode: vk, ...(KEYS[k] ? {} : { text: k }) });
+  const text = k === "Enter" ? "\r" : KEYS[k] ? null : k;
+  await page.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) });
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
 };
 const TITLE_BTN = ".panel-title-menu";
@@ -210,12 +211,13 @@ try {
   /* ── The title itself ─────────────────────────────────────────────────────────────────────── */
   const geo = await ev(`(() => { const b = document.querySelector(${JSON.stringify(TITLE_BTN)}); if (!b) return null;
     const t = b.querySelector(".panel-title-text"), sep = b.closest(".panel-bar").querySelector(".panel-crumb-sep"), crumb = b.closest(".panel-bar").querySelector(".panel-crumb-name");
+    const px = (v) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(v));
     const tr = t.getBoundingClientRect(), sr = sep.getBoundingClientRect(), cr = crumb.getBoundingClientRect();
-    return { offset: Math.round((tr.left - sr.right) * 10) / 10, expected: parseFloat(getComputedStyle(b.closest(".panel-bar")).columnGap),
+    return { offset: Math.round((tr.left - sr.right) * 10) / 10, expected: parseFloat(getComputedStyle(b.closest(".panel-bar")).columnGap) + px("--sp-1-5") - px("--sp-0-5"),
       dy: Math.round(((tr.top + tr.bottom) / 2 - (cr.top + cr.bottom) / 2) * 10) / 10,
       popup: b.getAttribute("aria-haspopup"), chevron: !!b.querySelector(".panel-title-chevron") }; })()`);
   row("the title is the menu's button, with its chevron", geo?.popup === "menu" && geo.chevron, geo);
-  /* On main the title's words sit one bar gap after the separator: the button's negative margin cancels its padding. */
+  /* On main the title's words sit a bar gap, plus the button's padding less its margin after the separator, past the crumb. */
   row("the title's words sit where main put them: by the crumb, at its height", !!geo && Math.abs(geo.offset - geo.expected) <= 0.5 && Math.abs(geo.dy) <= 1, geo);
   const drag = await ev(`(() => { const b = document.querySelector(${JSON.stringify(TITLE_BTN)}); const bar = b.closest(".panel-bar");
     const region = (el) => getComputedStyle(el).getPropertyValue("-webkit-app-region") || getComputedStyle(el).getPropertyValue("app-region");
@@ -321,8 +323,14 @@ try {
     await pickRow("Share");
     const made = await until(() => fs.existsSync(pdf) && fs.statSync(pdf).size > 0, 60_000, `${look} PDF`).then(() => true, () => false);
     const head = made ? fs.readFileSync(pdf).subarray(0, 5).toString("latin1") : "";
-    row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder });
-    if (!made) continue;
+    const why = made ? null : {
+      toasts: await ev(`[...document.querySelectorAll(".toast")].map((t) => t.textContent)`),
+      row: await ev(`[...document.querySelectorAll('[role="menuitem"]')].map((r) => r.textContent).filter((t) => /PDF|Share/.test(t))`),
+      folder: fs.existsSync(folder) ? fs.readdirSync(folder) : "missing",
+      probe: await ev(`window.realm.shareSessionPdf("Probe", "<!doctype html><html><head></head><body><p>probe</p></body></html>").then((r) => r, (e) => ({ threw: String(e) }))`),
+    };
+    row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, why });
+    if (!made) { await closeMenus(); continue; }
     const pages = JSON.parse(execFileSync("swift", [path.join(import.meta.dirname, "lib/pdf-pages.swift"), pdf, path.join(OUT, look === "dark" ? "share-pdf" : "share-pdf-light")], { encoding: "utf8", maxBuffer: 64 << 20 }));
     row(`${look}: the PDF is on Letter, several pages long, with the chat's words in it`,
       pages.pages > 1 && pages.sizes.every(([w, h]) => Math.round(w) === 612 && Math.round(h) === 792) && pages.text.includes("TokenizerWordsMarker") && pages.text.includes(TITLE),

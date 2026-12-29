@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Icon } from "@realm/ui";
 import type { Block } from "../panes/session/transcript-model";
 import type { Item } from "@realm/contracts";
@@ -66,6 +66,9 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const environments = useApp((s) => s.environments);
   const spaces = useApp((s) => s.spaces);
   const [sharing, setSharing] = useState(false);
+  // A print can outlast this menu; closing on its end would shut a menu opened after it.
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const write = (fn: () => Promise<unknown>) => run(async () => { await fn(); onChanged?.(); });
   const off = peek ? { disabled: true, title: PEEK_REASON } : {};
 
@@ -84,7 +87,11 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     title: !started ? "Nothing to share until the session has run" : "Share the chat as a PDF",
     onSelect: () => {
       setSharing(true);
-      void shareSessionPdf(id, shareAt?.()).finally(() => { setSharing(false); closeMenu?.(); });
+      void shareSessionPdf(id, shareAt?.()).finally(() => {
+        if (!mounted.current) return;
+        setSharing(false);
+        closeMenu?.();
+      });
     },
   };
 
