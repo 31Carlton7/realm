@@ -331,4 +331,176 @@ struct AgentViewTests {
         try? await Task.sleep(for: .milliseconds(100))
         #expect(Date().timeIntervalSince(start) < 1, "the page runs in WebKit's process, never on the app's main thread")
     }
+
+    // MARK: Temporary: which part of the policy holds the page back
+
+    @MainActor
+    final class Trace: NSObject, WKNavigationDelegate, @preconcurrency WKURLSchemeHandler {
+        var events: [String] = []
+        var finished = false
+        var failed: String?
+        var inner: AgentViewCoordinator?
+        var keep: AnyObject?
+        var address = URL(string: "about:blank")!
+        var html = ""
+        var csp: String?
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            let target = action.targetFrame.map { $0.isMainFrame ? "main" : "child" } ?? "nil"
+            events.append("policy \(action.request.url?.absoluteString ?? "nil") target \(target) type \(action.navigationType.rawValue)")
+            guard let inner else { return decisionHandler(.allow) }
+            inner.webView(webView, decidePolicyFor: action) { [weak self] policy in
+                self?.events.append("policy -> \(policy == .allow ? "allow" : "cancel")")
+                decisionHandler(policy)
+            }
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                     decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
+            events.append("response \(response.response.url?.absoluteString ?? "nil") main \(response.isForMainFrame) shows \(response.canShowMIMEType)")
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { events.append("didStartProvisional") }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+            let error = error as NSError
+            failed = "\(error.domain) \(error.code) \(error.localizedDescription)"
+            events.append("didFailProvisional \(failed ?? "")")
+        }
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { events.append("didCommit") }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            finished = true
+            events.append("didFinish")
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+            let error = error as NSError
+            failed = "\(error.domain) \(error.code) \(error.localizedDescription)"
+            events.append("didFail \(failed ?? "")")
+        }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { events.append("processTerminated") }
+
+        func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+            events.append("scheme start \(task.request.url?.absoluteString ?? "nil")")
+            var headers = ["Content-Type": "text/html; charset=utf-8"]
+            if let csp {
+                headers["Content-Security-Policy"] = csp
+                headers["Referrer-Policy"] = "no-referrer"
+                headers["Cache-Control"] = "no-store"
+                headers["X-Content-Type-Options"] = "nosniff"
+            }
+            guard task.request.url == address,
+                  let response = HTTPURLResponse(url: address, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else {
+                events.append("scheme refused")
+                task.didFailWithError(URLError(.resourceUnavailable))
+                return
+            }
+            task.didReceive(response)
+            task.didReceive(Data(html.utf8))
+            task.didFinish()
+            events.append("scheme served \(html.utf8.count) bytes")
+        }
+
+        func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) { events.append("scheme stop") }
+    }
+
+    static func window() -> UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    }
+
+    static func pageState(_ web: WKWebView) async -> String {
+        let page = try? await web.callAsyncJavaScript(
+            "return JSON.stringify({ href: location.href, origin: self.origin, ready: document.readyState, ran: !!window.__ran, ws: typeof WebSocket })",
+            arguments: [:], contentWorld: .page)
+        let bridge = try? await web.callAsyncJavaScript("return typeof realmViewFlush", arguments: [:], contentWorld: AgentViewPolicy.bridgeWorld)
+        return "page \(String(describing: page)) bridgeFlush \(String(describing: bridge))"
+    }
+
+    /// One load of the test page with only `pieces` of the policy: (a) content rules, (b) the CSP and other
+    /// headers from the scheme handler, (c) the meta CSP, (d) the `unreachable` script, (e) the bridge,
+    /// (f) the coordinator's navigation policy, (g) the coordinator as UI delegate.
+    static func diagnose(_ name: String, pieces: Set<Character>, rules: WKContentRuleList, body: String) async -> String {
+        let theme = AgentViewThemes.theme(.light)
+        let page = Demo.agentViewPage(body, theme: theme)
+        let address = AgentViewPolicy.address()
+        let trace = Trace()
+        trace.address = address
+        trace.html = pieces.contains("c") ? (AgentViewPolicy.document(html: page.html, csp: page.csp) ?? "") : page.html
+        trace.csp = pieces.contains("b") ? page.csp : nil
+        let host = AgentWebView(page: page, rules: rules, full: false, theme: theme, scrolls: false,
+                                onHeight: { [weak trace] in trace?.events.append("heard height \($0)") },
+                                onState: { [weak trace] _ in trace?.events.append("heard state") },
+                                onLeft: { [weak trace] in trace?.events.append("onLeft") },
+                                onStopped: { [weak trace] in trace?.events.append("onStopped") })
+        let coordinator = AgentViewCoordinator(host)
+        coordinator.address = address
+        trace.keep = coordinator
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.setURLSchemeHandler(trace, forURLScheme: AgentViewPolicy.scheme)
+        let content = WKUserContentController()
+        if pieces.contains("a") { content.add(rules) }
+        if pieces.contains("d") {
+            content.addUserScript(WKUserScript(source: AgentViewPolicy.unreachable, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        }
+        if pieces.contains("e") {
+            content.addUserScript(WKUserScript(source: AgentViewPolicy.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true,
+                                               in: AgentViewPolicy.bridgeWorld))
+            content.add(AgentViewBridgeHandler(coordinator), contentWorld: AgentViewPolicy.bridgeWorld, name: "realmView")
+        }
+        configuration.userContentController = content
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 240), configuration: configuration)
+        trace.inner = pieces.contains("f") ? coordinator : nil
+        web.navigationDelegate = trace
+        if pieces.contains("g") { web.uiDelegate = coordinator }
+        coordinator.web = web
+        window()?.insertSubview(web, at: 0)
+        web.load(URLRequest(url: address))
+        let settled = await until(5) { trace.finished || trace.failed != nil }
+        try? await Task.sleep(for: .milliseconds(300))
+        let state = await pageState(web)
+        let outcome = !settled ? "still loading after 5 s" : trace.finished ? "finished" : "failed \(trace.failed ?? "")"
+        let line = "[\(name)] \(outcome) web.url \(web.url?.absoluteString ?? "nil") loading \(web.isLoading) \(state) events \(trace.events.joined(separator: " | "))"
+        web.stopLoading()
+        web.removeFromSuperview()
+        return line
+    }
+
+    @Test(.timeLimit(.minutes(4)))
+    func temporaryWhichPieceHoldsThePageBack() async throws {
+        let rules = try #require(await AgentViewPolicy.rules())
+        let body = #"<script>window.__ran = 1; parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#
+        var lines: [String] = []
+
+        let control = Trace()
+        let plain = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 240), configuration: WKWebViewConfiguration())
+        plain.navigationDelegate = control
+        Self.window()?.insertSubview(plain, at: 0)
+        plain.loadHTMLString("<p>hi</p><script>window.__ran = 1</script>", baseURL: nil)
+        let controlSettled = await Self.until(5) { control.finished || control.failed != nil }
+        let controlState = await Self.pageState(plain)
+        lines.append("[control loadHTMLString] settled \(controlSettled) finished \(control.finished) \(controlState) events \(control.events.joined(separator: " | "))")
+        plain.removeFromSuperview()
+
+        let all = Set("abcdefg")
+        var runs: [(String, Set<Character>)] = [("base: scheme handler only", [])]
+        runs += "abcdefg".map { piece -> (String, Set<Character>) in ("only \(piece)", [piece]) }
+        runs.append(("all", all))
+        runs += "abcdefg".map { piece -> (String, Set<Character>) in ("all but \(piece)", all.subtracting([piece])) }
+        for (name, pieces) in runs {
+            lines.append(await Self.diagnose(name, pieces: pieces, rules: rules, body: body))
+        }
+
+        let (web, heard, _) = try await Self.host(body)
+        let real = await Self.until(5) { !web.isLoading }
+        try? await Task.sleep(for: .milliseconds(300))
+        let realState = await Self.pageState(web)
+        lines.append("[real AgentWebView.build] settled \(real) heights \(heard.heights) left \(heard.left) stopped \(heard.stopped) \(realState)")
+        web.removeFromSuperview()
+
+        for line in lines {
+            print("DIAG \(line)")
+            Issue.record("DIAG \(line)")
+        }
+    }
 }
