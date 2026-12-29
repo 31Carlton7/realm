@@ -199,21 +199,22 @@ const writesTo = (api: Api, path: string) => api.calls.filter((c) => c === `writ
 
 describe("typing while a save is being written", () => {
   it("is saved next, with no conflict against the pane's own write", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: false });
-    const { api, store } = makeStore({ "a.tex": "x" }, ["a.tex"], "a.tex");
+    const { api, store } = makeStore({ "a.md": "x" }, ["a.md"], "a.md");
     refuseStaleWrites(api);
     const write = api.writeDocument;
     api.writeDocument = async (...a) => { const res = await write(...a); await new Promise((r) => setTimeout(r, 100)); return res; };
     render(pane(store));
-    await settle(50);
-    fireEvent.change(screen.getByLabelText("Edit a.tex"), { target: { value: "x one" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Source" }));
+    await screen.findByLabelText("Edit a.md");
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    fireEvent.change(screen.getByLabelText("Edit a.md"), { target: { value: "x one" } });
     await settle(750); // the autosave's pause, and half of its write
-    expect(writesTo(api, "a.tex")).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText("Edit a.tex"), { target: { value: "x one two" } });
+    expect(writesTo(api, "a.md")).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Edit a.md"), { target: { value: "x one two" } });
     await settle(100); // the write lands
     await settle(900); // and the next autosave, with its own
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(api.data.documentFiles.docs1?.["a.tex"]).toBe("x one two");
+    expect(api.data.documentFiles.docs1?.["a.md"]).toBe("x one two");
     expect(screen.queryByLabelText("Unsaved")).toBeNull();
   });
 });
