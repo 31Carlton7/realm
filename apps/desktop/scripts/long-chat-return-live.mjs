@@ -22,6 +22,9 @@
  * starts, near and far, up and down, which must land where the same jump lands with nothing to catch
  * up; a permission card waiting at the end; and a short chat, where nothing may be skipped at all.
  *
+ * LIVE_PARTS=sent-markdown runs sent-markdown-live.mjs instead (your own message's markdown and
+ * teammate icons), from this check's slot in the workflow.
+ *
  * LIVE_PARTS=today runs it on a build from before the change: the places are checked the same, and
  * nothing being skipped is no failure there. Otherwise a long chat brought back with nothing skipped
  * fails. Rows go to results.json in LIVE_OUT_DIR.
@@ -36,6 +39,11 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-long-chat-return-live");
 fs.mkdirSync(OUT, { recursive: true });
 const PARTS = new Set((process.env.LIVE_PARTS ?? "").split(",").map((p) => p.trim()).filter(Boolean));
+// LIVE_PARTS=sent-markdown runs sent-markdown-live.mjs in this check's place, so the workflow can run it.
+if (PARTS.has("sent-markdown")) {
+  await import("./sent-markdown-live.mjs");
+  process.exit();
+}
 const TODAY = PARTS.has("today");
 const js = JSON.stringify;
 const results = { today: TODAY, platform: process.platform, cases: [] };
