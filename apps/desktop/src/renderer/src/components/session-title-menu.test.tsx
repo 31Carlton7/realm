@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Environment, Project } from "@realm/contracts";
 import { Main } from "../App";
-import { StoreContext, createAppStore } from "../state/store";
+import { StoreContext, createAppStore, useApp } from "../state/store";
 import { fakeApi, item, session, space } from "../state/store.test-fakes";
 import { lastReply, plainRow, sessionLink } from "./session-actions";
+import { useItemContextMenu } from "./sidebar/ItemContextMenu";
 import type { Block } from "../panes/session/transcript-model";
 
 /**
@@ -35,12 +36,21 @@ async function mount(opts: { started?: boolean; confirmDelete?: boolean } = {}) 
   return { api, store, title };
 }
 
+/** Opens the menu once the last one has faded: a press on the title while one is leaving puts it away. */
 const openMenu = async (title: HTMLElement) => {
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   fireEvent.click(title);
   return screen.findByRole("menu", { name: "Actions for Wants a yes" });
 };
 const rowNames = (menu: HTMLElement) =>
-  within(menu).queryAllByRole(/menuitem/).map((r) => r.querySelector(".menu-label")?.textContent);
+  [...menu.querySelectorAll('[role^="menuitem"]')].map((r) => r.querySelector(".menu-label")?.textContent);
+
+/** The session's sidebar row, opened the way the sidebar opens it. */
+function RowMenu() {
+  const it = useApp((s) => s.items.find((i) => i.id === "i-s"))!;
+  const { onContextMenu, element } = useItemContextMenu(() => {});
+  return <><button type="button" onContextMenu={onContextMenu(it)}>{`${it.title} row`}</button>{element}</>;
+}
 
 const writeText = vi.fn(async () => {});
 beforeEach(() => {
@@ -221,8 +231,8 @@ describe("its rows", () => {
 describe("the sidebar row's menu", () => {
   it("pins through the same row, drawn without its glyph or letter", async () => {
     const { store } = await mount();
-    const row = screen.getAllByText("Wants a yes").find((el) => el.closest(".sidebar"));
-    fireEvent.contextMenu(row!);
+    render(<StoreContext.Provider value={store}><RowMenu /></StoreContext.Provider>);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Wants a yes row" }));
     const menu = await screen.findByRole("menu", { name: "Actions for Wants a yes" });
     const pin = within(menu).getByRole("menuitem", { name: "Pin" });
     expect(pin).not.toHaveAttribute("aria-keyshortcuts");

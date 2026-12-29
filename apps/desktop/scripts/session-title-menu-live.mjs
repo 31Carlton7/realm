@@ -142,8 +142,9 @@ const key = async (k) => {
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
 };
 const TITLE_BTN = ".panel-title-menu";
-const MENU = `[role="menu"][aria-label="Actions for ${TITLE}"]`;
-const menuOpen = (label = null) => ev(`!!document.querySelector(${JSON.stringify(label ? `[role="menu"][aria-label="${label}"]` : MENU)})`);
+/* A dismissed menu stays a moment as it fades (`.leave`); it is not open, and a press on the title then puts it away. */
+const MENU = `[role="menu"][aria-label="Actions for ${TITLE}"]:not(.leave)`;
+const menuOpen = (label = null) => ev(`!!document.querySelector(${JSON.stringify(label ? `[role="menu"][aria-label="${label}"]:not(.leave)` : MENU)})`);
 const listed = (label = null) => ev(`[...(document.querySelector(${JSON.stringify(label ? `[role="menu"][aria-label="${label}"]` : MENU)})?.querySelectorAll('[role^="menuitem"]') ?? [])]
   .map((r) => ({ name: r.querySelector(".menu-label")?.textContent ?? r.textContent, key: r.querySelector(".menu-kbd")?.textContent ?? null, off: r.disabled, title: r.title || null }))`);
 /** A real press on a row of the open menu (or of the submenu named `label`). */
@@ -155,10 +156,15 @@ const pickRow = async (name, label = null) => {
   return ok && press("[data-live-pick]");
 };
 const openTitleMenu = async () => {
-  if (!(await menuOpen())) await press(TITLE_BTN);
+  if (await menuOpen()) return true;
+  await until(() => ev(`!document.querySelector('[role="menu"]')`), 5_000, "the last menu to fade");
+  await press(TITLE_BTN);
   return until(() => menuOpen(), 5_000, "the title menu");
 };
-const closeMenus = async () => { for (let i = 0; i < 3 && (await ev(`!!document.querySelector('[role="menu"]')`)); i++) { await key("Escape"); await sleep(250); } };
+const closeMenus = async () => {
+  for (let i = 0; i < 3 && (await ev(`!!document.querySelector('[role="menu"]:not(.leave)')`)); i++) { await key("Escape"); await sleep(250); }
+  await until(() => ev(`!document.querySelector('[role="menu"]')`), 5_000, "the menus to fade").catch(() => null);
+};
 /** The bar and the menus round it, at the window's own scale. */
 const shot = async (name) => {
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1, button: "none" }).catch(() => {});
