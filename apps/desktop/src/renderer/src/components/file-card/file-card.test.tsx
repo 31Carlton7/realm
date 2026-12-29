@@ -364,7 +364,7 @@ describe("a reply's pictures", () => {
     await act(async () => { await store.getState().setChatPictures("thumbnails"); });
     await waitFor(() => expect(container.querySelectorAll(".fc-strip button")).toHaveLength(3));
   });
-  it("opens a picture where its card would on a click, Enter and Space alike", async () => {
+  it("opens a picture where its card would, from a real button that Enter and Space press too", async () => {
     const onOpen = vi.fn();
     render(<Reply ctx={files(onOpen)} />);
     const pic = await screen.findByRole("button", { name: "tall.jpg" });
