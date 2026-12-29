@@ -249,6 +249,7 @@ import { AppViewService } from "./apps/service";
 import { ExecutionSandboxService } from "./sandbox/service";
 import { LatexService } from "./latex/service";
 import { latexBuildsDir } from "./latex/engine";
+import { BoardService } from "./canvas/board-service";
 import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
@@ -1509,6 +1510,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     recorded: (abs) => artifacts.records(abs),
     guideProgressChanged: (abs) => { if (artifacts.records(abs)) libraryDetails.enqueue(abs); },
   });
+  // Boards: the one writer of every board's board.json and comments.json, in any of a space's folders.
+  const canvas = new BoardService({
+    folders: (spaceId) => ({ primary: documents.rootForSpace(spaceId), all: environments.list(spaceId).map((e) => e.path) }),
+    publish: (event) => rpc.broadcast("canvas.changed", event),
+  });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.
   const scopeSeam = {
@@ -2579,7 +2585,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state, identityRefused),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren, requests: childRequests }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, latex, cloud, hostProjects: (id) => hostRouter.projects(id),
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, latex, canvas, cloud, hostProjects: (id) => hostRouter.projects(id),
     held: { of: (id) => hostRouter.heldOf(id), started: (id) => hostRouter.started(id), removed: (id) => hostRouter.removed(id) },
     computerWork: { clone: (id, spaceId, url, branch) => hostRouter.clone(id, spaceId, url, branch), agents: (id) => hostRouter.agents(id), signIn: signInTerminal }, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
@@ -2769,6 +2775,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     await layaShadow.close();
     await laya.close();
     latex.stop(); // a compile or a download in flight must not outlive the server
+    canvas.close();
     await notebooks.close(); // Jupyter Servers, and the kernels they run
     await quickChats.stop();
     liveAnswers.close();

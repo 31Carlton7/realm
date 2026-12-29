@@ -104,6 +104,7 @@ import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
 import type { LatexService } from "../latex/service";
+import type { BoardService } from "../canvas/board-service";
 import type { CloudService } from "../cloud/service";
 import type { ResourceControls } from "../resources/controls";
 import type { StorageService } from "../storage/service";
@@ -205,6 +206,8 @@ export type Deps = {
   /** Realm's own memory learning, where it is on: archiving a session is the moment it is read. */
   memoryLearning?: { sessionArchived(sessionId: string): void } | null;
   summaries?: { onEnded(sessionId: string): Promise<void> };
+  /** Boards (`canvas/board-service.ts`). Optional where a test builds the methods without it. */
+  canvas?: BoardService;
 };
 
 export function registerMethods(d: Deps): void {
@@ -1664,5 +1667,13 @@ export function registerMethods(d: Deps): void {
   reg("sessions.sideChat", (p) => d.forks.sideChat(p.id));
   reg("sessions.mergeBack", (p) => d.forks.mergeBack(p.id, p.summary));
   reg("sessions.delete", async (p) => { await d.sessions.delete(p.id); await d.quickChats.deleted(p.id); return { ok: true as const }; });
+  const canvas = () => {
+    if (!d.canvas) throw new RpcError("UNAVAILABLE", "this server has no boards");
+    return d.canvas;
+  };
+  reg("canvas.read", (p) => canvas().read(p.spaceId, p.board, p.bodies));
+  reg("canvas.apply", (p) => canvas().apply(p.spaceId, p.board, p.op, p.by));
+  reg("canvas.select", (p) => canvas().select(p.spaceId, p.board, p.cards));
+  reg("canvas.restore", (p) => canvas().restore(p.spaceId, p.board));
   reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card)));
 }

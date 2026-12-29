@@ -405,6 +405,8 @@ export class DocumentService {
   }
 
   async createFile(documentsId: string, path: string, kind: DocumentKind, title: string): Promise<{ path: string; hash: string }> {
+    // A board is a folder written by the canvas service, never an empty file under its name.
+    if (kind === "board") throw new RpcError("BAD_KIND", "a board is a folder, made through canvas, not a file");
     const ws = this.get(documentsId);
     const abs = resolveInRoot(this.rootOf(ws), path);
     if (await readIfExists(abs)) throw new RpcError("EXISTS", `${path} already exists`);
