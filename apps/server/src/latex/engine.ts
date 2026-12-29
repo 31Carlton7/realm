@@ -60,7 +60,7 @@ export interface TectonicEngineDeps {
   unpack?: Unpack;
   /** The download, when a test brings its own bytes; otherwise the pin for this platform and CPU. */
   asset?: TectonicAsset;
-  /** Whether compiles here run in a sandbox; carried on the status for the first-use screen. */
+  /** Whether compiles here run in a sandbox. Where they cannot, the engine is `unsupported`. */
   confined: () => boolean;
   publish: (status: LatexEngineStatus) => void;
   /** The download itself; a test stands in for it to see what it was asked. */
@@ -92,7 +92,7 @@ export class TectonicEngine {
   }
 
   status(): LatexEngineStatus {
-    const state = !this.asset ? "unsupported"
+    const state = !this.asset || !this.d.confined() ? "unsupported"
       : this.download ? "installing"
       : this.installed() ? "ready"
       : this.error ? "failed"
@@ -111,6 +111,8 @@ export class TectonicEngine {
   install(): LatexEngineStatus {
     const asset = this.asset;
     if (!asset) throw new RpcError("LATEX_UNSUPPORTED", `Realm has no Tectonic for ${this.platform} on ${this.d.arch ?? process.arch}.`);
+    // A compile that cannot be sandboxed is refused, so the engine is not fetched for one either.
+    if (!this.d.confined()) throw new RpcError("LATEX_UNSUPPORTED", "Realm makes PDFs only where it can sandbox the compile, which is macOS with sandbox-exec.");
     if (this.download || this.installed()) return this.status();
     const controller = new AbortController();
     this.download = controller;

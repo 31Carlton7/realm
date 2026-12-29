@@ -19,6 +19,9 @@ export const FIRST_COMPILE_TIMEOUT_MS = 300_000;
 const STOP_GRACE_MS = 1_000;
 /** Tectonic's own output is kept for the log only when TeX wrote none; this bounds it. */
 const OUTPUT_LIMIT = 256 * 1024;
+/** The most of TeX's log a result carries, and so what every window is sent with `latex.compiled`.
+ *  The errors are parsed from the whole log first; a log past this keeps its end, where TeX stops. */
+export const LOG_LIMIT = 256 * 1024;
 
 /**
  * Rules the compiled policy cannot express, measured with Tectonic 0.17.0 on macOS. Without reading
@@ -70,7 +73,8 @@ export class LatexCompiler {
     this.platform = d.platform ?? process.platform;
   }
 
-  async compile(p: LatexCompileParams): Promise<LatexCompileResult> {
+  /** The space check is the service's (service.ts); this takes a project already allowed. */
+  async compile(p: Omit<LatexCompileParams, "spaceId">): Promise<LatexCompileResult> {
     const { project, main } = resolveProject(p.project, p.main, this.d.userHome ?? homedir());
     if (!this.d.installed()) throw new RpcError("LATEX_NOT_INSTALLED", "Tectonic is not installed yet.");
     const key = createHash("sha256").update(`${project}\0${main}`).digest("hex").slice(0, 16);
@@ -87,7 +91,7 @@ export class LatexCompiler {
     };
     const confined = this.platform === "darwin" && this.d.confined();
     const answer = (state: LatexCompileResult["state"], errors: LatexError[], log: string): LatexCompileResult => ({
-      state, project, main, ...lastGood(), errors, log, durationMs: Math.max(0, (this.d.now ?? Date.now)() - started), confined,
+      state, project, main, ...lastGood(), errors, log: capLog(log), durationMs: Math.max(0, (this.d.now ?? Date.now)() - started), confined,
     });
 
     while (slot.running) {
@@ -246,6 +250,12 @@ function inProject(project: string, mainDir: string, name: string): string | nul
     }
   }
   return null;
+}
+
+/** The end of a log too long to send, with a line that says it was cut. */
+export function capLog(log: string): string {
+  if (log.length <= LOG_LIMIT) return log;
+  return `[The log was ${Math.round(log.length / 1024)} KB; only its last ${LOG_LIMIT / 1024} KB is here.]\n${log.slice(-LOG_LIMIT)}`;
 }
 
 /** Puts a finished output folder where the last good one was, then removes the old one. */

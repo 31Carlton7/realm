@@ -47,9 +47,9 @@ const fakeUnpack = (): Unpack & { calls: string[] } => {
 let home: string;
 beforeEach(() => { home = tempDir("realm-latex-engine-"); });
 
-function engine(o: { fetch?: typeof fetch; unpack?: Unpack; asset?: TectonicAsset; platform?: string; arch?: string; copy?: typeof macCopy } = {}) {
+function engine(o: { fetch?: typeof fetch; unpack?: Unpack; asset?: TectonicAsset; platform?: string; arch?: string; copy?: typeof macCopy; confined?: boolean } = {}) {
   const published: LatexEngineStatus[] = [];
-  const e = new TectonicEngine({ home, platform: o.platform ?? "darwin", arch: o.arch ?? "arm64", fetch: o.fetch, unpack: o.unpack, asset: o.asset, copy: o.copy, confined: () => true, publish: (s) => published.push(s) });
+  const e = new TectonicEngine({ home, platform: o.platform ?? "darwin", arch: o.arch ?? "arm64", fetch: o.fetch, unpack: o.unpack, asset: o.asset, copy: o.copy, confined: () => o.confined ?? true, publish: (s) => published.push(s) });
   return { e, published };
 }
 
@@ -165,6 +165,15 @@ describe("TectonicEngine", () => {
     expect(INSTALL_TIMEOUT_MS).toBe(60 * 60_000);
     expect(asked[0]?.timeoutMs).toBe(INSTALL_TIMEOUT_MS);
     expect(asked[0]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("says unsupported, and downloads nothing, where compiles could not be sandboxed", () => {
+    const f = fakeFetch();
+    const { e } = engine({ fetch: f.fn, asset: asset(), platform: "linux", arch: "x64", confined: false });
+    expect(e.status()).toMatchObject({ state: "unsupported", confined: false });
+    expect(() => e.install()).toThrow(/only where it can sandbox the compile/);
+    expect(f.calls).toEqual([]);
+    expect(existsSync(latexDir(home))).toBe(false);
   });
 
   it("says unsupported, and refuses to install, where nothing is pinned", () => {

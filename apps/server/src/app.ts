@@ -1256,6 +1256,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const latex = new LatexService({
     home: opts.home, userHome: opts.userHome,
     sandboxAvailable: () => sandbox.availability().available,
+    spaceFolders: (spaceId) => {
+      if (!spaces.get(spaceId)) throw new RpcError("NOT_FOUND", `no such space: ${spaceId}`);
+      return environments.list(spaceId).map((e) => e.path);
+    },
     publishStatus: (status) => rpc.broadcast("latex.changed", status),
     publishCompiled: (result) => rpc.broadcast("latex.compiled", result),
   });
