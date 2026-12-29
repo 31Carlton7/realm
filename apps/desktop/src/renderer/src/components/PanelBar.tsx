@@ -87,7 +87,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   const Meta = paneMeta[item.kind];
   const Actions = paneActions[item.kind];
   const closeMenu = () => { setMenuOpen(false); setConfirmingDelete(false); };
-  /* A session's title opens its own menu (the owner, 12-29): what is done TO the session, where the
+  /* A session's title opens its own menu: what is done TO the session, where the
      ⋯ keeps what is done with the pane. Rename is its R, and the bar's input is still what it starts. */
   const titleMenuBtn = useRef<HTMLButtonElement>(null);
   const [titleMenuOpen, setTitleMenuOpen] = useState(false);

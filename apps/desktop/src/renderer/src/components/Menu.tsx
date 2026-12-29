@@ -12,7 +12,7 @@ export type MenuItem =
       icon?: ReactNode;
       /** Right-aligned shortcut hint, e.g. "⌘W". Purely visual — the binding lives in the keymap (keys/). */
       kbd?: string;
-      /** A letter that runs this row while its menu has the keyboard — "P" for Pin — drawn where `kbd`
+      /** A letter that runs this row while its menu has the keyboard ("P" for Pin), drawn where `kbd`
        *  is. In a menu with letters they win over type-select; a menu without any types to select. */
       letter?: string;
       /** A quiet line after the label saying what the row does — "Attach files to this message",
