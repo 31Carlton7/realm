@@ -150,7 +150,7 @@ type Runner = {
 
 const RunnerContext = createContext<Runner | null>(null);
 const NO_RUN: NotebookRun = { kernel: null, starting: false, setup: null, waiting: [], error: null, cells: {} };
-const NO_STORE = { subscribe: () => () => {}, getState: () => null } as unknown as StoreApi<AppState>;
+export const NO_STORE = { subscribe: () => () => {}, getState: () => null } as unknown as StoreApi<AppState>;
 
 /**
  * What runs this notebook's cells, or null where nothing can: a page drawn with no store (a test), or a

@@ -79,8 +79,6 @@ function sorted(v: unknown): unknown {
   return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])]));
 }
 
-/* ── Where things are in the file's text ─────────────────────────────────── */
-
 type Span = { start: number; end: number };
 type Entry = { key: string; value: Span };
 
@@ -140,7 +138,7 @@ class Scan {
       if (this.text[this.i] === "}") return entries;
       const key = JSON.parse(this.text.slice(this.string().start, this.i)) as string;
       this.ws();
-      this.i++; // :
+      this.i++; // past the colon
       entries.push({ key, value: this.value() });
       this.ws();
       if (this.text[this.i] === ",") this.i++;

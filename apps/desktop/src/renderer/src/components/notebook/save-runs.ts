@@ -1,11 +1,10 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { StoreApi } from "zustand";
 import type { Buffer } from "../../panes/documents/buffers";
-import { useAppStoreMaybe, type AppState } from "../../state/store";
+import { useAppStoreMaybe } from "../../state/store";
 import type { CellRun } from "../../state/notebooks-slice";
 import { editCells, type CellEdit } from "./nbwrite";
+import { NO_STORE } from "./NotebookView";
 
-const NO_STORE = { subscribe: () => () => {}, getState: () => null } as unknown as StoreApi<AppState>;
 const NO_CELLS: Record<string, CellRun> = {};
 const finished = (cell: CellRun) => cell.state === "done" || cell.state === "failed" || cell.state === "aborted";
 
