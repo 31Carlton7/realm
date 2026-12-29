@@ -139,9 +139,10 @@ async function openSession(title) {
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: H - 5 });
 }
 
-/** Every picture in `scope`'s strips has decoded; a build without thumbnails has none to wait for. */
-const loaded = (scope) => until(() => ev(`(() => { const imgs = [...(${scope}?.querySelectorAll(".tool-thumbs img") ?? [])];
-  return imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0); })()`), 10_000, "thumbnails").then(() => true, () => false);
+/** `count` pictures are in `scope`'s strips and decoded: a PDF's first page arrives well after the images do.
+ *  A build without thumbnails never has them, so running out of time is an answer too. */
+const loaded = (scope, count) => until(() => ev(`(() => { const imgs = [...(${scope}?.querySelectorAll(".tool-thumbs img") ?? [])];
+  return imgs.length >= ${count} && imgs.every((i) => i.complete && i.naturalWidth > 0); })()`), 10_000, "thumbnails").then(() => true, () => false);
 
 /** A strip's pictures: name, box, whether its corner is cut and its edge drawn, and where the line's
  *  name starts. `nameSel` is the line's name inside `owner`. */
@@ -158,7 +159,7 @@ const near = (a, b, d = 1) => a !== null && b !== null && Math.abs(a - b) <= d;
 
 async function checkSingle(look) {
   await openSession("Single reads");
-  await loaded(CARD("wide.png"));
+  await loaded(CARD("wide.png"), 1);
   const one = await strip(CARD("wide.png"), ".tool-name");
   await shot(`${look}-single`, `(${LOG})?.querySelector(".transcript-col")`);
   row(`${look} one call: its picture shows under its row`, one?.pics.length === 1 && one.pics[0].name === "wide.png" && one.pics[0].title === "wide.png", one);
@@ -183,7 +184,7 @@ async function checkSingle(look) {
 
 async function checkRun(look) {
   await openSession("A run of reads");
-  await loaded(GROUP);
+  await loaded(GROUP, 4);
   const label = await ev(`${GROUP}?.querySelector(".tool-group-label")?.textContent ?? null`);
   row(`${look} folded run: its line counts the pictures as their own part`, label === "Viewed 4 images, read 2 files, ran 1 command", label);
   const closed = await strip(GROUP, ".tool-group-label");
@@ -197,7 +198,7 @@ async function checkRun(look) {
   row(`${look} folded run: every corner cut and edged`, !!closed?.pics.length && closed.pics.every((p) => p.corner && p.edge), closed?.pics);
   await ev(`(() => { ${GROUP}.querySelector(".tool-group-row").click(); return true; })()`);
   await sleep(800);
-  await loaded(GROUP);
+  await loaded(GROUP, 5);
   const opened = await ev(`(() => { const g = ${GROUP};
     return { runStrip: !!g.querySelector(":scope > .tool-thumbs:not([hidden])"),
       cards: [...g.querySelectorAll(".tool-card")].map((c) => [c.querySelector(".tool-file-name")?.textContent ?? c.querySelector(".tool-name")?.textContent,
@@ -212,7 +213,7 @@ async function checkRun(look) {
 
 async function checkPair(look) {
   await openSession("Two pictures");
-  await loaded(GROUP);
+  await loaded(GROUP, 2);
   const seen = await strip(GROUP, ".tool-group-label");
   const label = await ev(`${GROUP}?.querySelector(".tool-group-label")?.textContent ?? null`);
   await shot(`${look}-pair`, GROUP);
@@ -233,7 +234,7 @@ async function checkStill(look) {
   const mark = await ev(`(() => { const t = ${LOG}; const tr = t.getBoundingClientRect();
     const p = [...t.querySelectorAll(".md p")].find((x) => x.getBoundingClientRect().top > tr.top + 120);
     p.dataset.ttAnchor = ""; return { text: p.textContent.slice(0, 14), top: Math.round(p.getBoundingClientRect().top - tr.top), scrollTop: Math.round(t.scrollTop) }; })()`);
-  const came = await loaded(GROUP);
+  const came = await loaded(GROUP, 2);
   await sleep(400);
   const after = await ev(`(() => { const t = ${LOG}; const p = t.querySelector("[data-tt-anchor]"); const s = ${GROUP}.querySelector(":scope > .tool-thumbs");
     return { top: Math.round(p.getBoundingClientRect().top - t.getBoundingClientRect().top), scrollTop: Math.round(t.scrollTop), strip: s && !s.hidden ? Math.round(s.getBoundingClientRect().height) : 0 }; })()`);
