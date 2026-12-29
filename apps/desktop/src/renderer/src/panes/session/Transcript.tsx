@@ -1,12 +1,11 @@
 import { Icon, TeammateIcon } from "@realm/ui";
 import { Fragment, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, type ChipRun, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
+import { type ChipRun, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
 import { AccessLine } from "./AccessLine";
 import { DesignEditLines } from "./DesignEditLines";
 import { SpaceMadeLine } from "./SpaceMadeLine";
 import { AttachmentTile } from "./AttachmentTile";
 import { UserTabs } from "./TabCards";
-import { fileMark } from "./mention-sources";
 import { CommandCopy } from "../../components/CommandCopy";
 import { rpc } from "../../rpc/client";
 import { useAppStoreMaybe, type AppState, type PermissionDecision } from "../../state/store";
@@ -26,7 +25,8 @@ import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard, delegationGroupSize, type GroupCardActions } from "./DelegationGroupCard";
 import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
-import { NO_HANDLES, TeammateMentions, teammateHandles } from "./teammate-mentions";
+import { NO_HANDLES, TeammateMentions, sameMark, teammateHandles } from "./teammate-mentions";
+import { markUserTokens, tokenRun } from "./user-text";
 import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
 import { blockKey, creditOf, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type PendingPermission, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
@@ -185,13 +185,6 @@ function GoalTurn({ kind, text }: { kind: "continuation" | "budget"; text: strin
   );
 }
 
-/** What a named thing's chip says under the pointer: where the file is, what the app mention did. */
-function refTitle(ref: MentionRef): string {
-  if (ref.kind === "role") return ref.childId ? `${ref.label} — started as this session's sub-agent` : `${ref.label} — not started${ref.refused ? `: ${ref.refused}` : ""}`;
-  if (ref.kind === "agent") return ref.delivered ? `${ref.label} — passed this message too` : `${ref.label} — not passed on${ref.refused ? `: ${ref.refused}` : ""}`;
-  return ref.kind === "app" ? `${ref.name} — computer use for this session (${ref.bundleId})` : ref.path;
-}
-
 /** What a click on a token opens, or null when it names nothing that can be opened: a picked page
  *  element, or an app the message granted computer use for. */
 function useTokenOpen(onOpenSubagent: ((childId: string) => void) | undefined) {
@@ -216,8 +209,7 @@ function useTokenOpen(onOpenSubagent: ((childId: string) => void) | undefined) {
 
 /** A token in the log. With somewhere to go it is a link there, opened by a click or Return; without,
  *  it is only its tone. */
-function Token({ open, children, ...attrs }: { open: (() => void) | null; children: ReactNode; title?: string;
-  "data-kind": string; "data-service"?: string; "data-ref"?: string }) {
+function Token({ open, children, ...attrs }: { open: (() => void) | null; children: ReactNode; title?: string; "data-kind": string }) {
   if (!open) return <span className="msg-token" {...attrs}>{children}</span>;
   return (
     <span className="msg-token" {...attrs} role="link" tabIndex={0} onClick={open}
@@ -237,53 +229,37 @@ function AskerToken({ from }: { from: { sessionId: string; title: string } }) {
 }
 
 /**
- * A user message's text, with what it names drawn as tokens.
+ * A user message's text, rendered as markdown with what it names drawn as tokens.
  *
  * A token is the prompter's chip at rest: its mark and its name in the accent ink, a weight up from
  * the words round it, and no fill (the owner, 12-05). One that points somewhere is a link to it, and
  * its name underlines under the pointer or the keyboard; one that does not is only its tone.
  *
- * The runs between tokens stay PLAIN TEXT, not markdown: the transcript's job is to show what the user
- * typed, markers and all, and parsing it would change the words in the record. `chipRuns` partitions
- * rather than rewrites, which is what makes drawing them safe at all.
+ * The text is drawn as a reply is: quotes, lists, code and links (the owner, 12-29: a sent quote
+ * read as raw `>` and `**`). It was plain text with its markers showing, to show the words in the
+ * record unchanged; the record still is: Copy and Quote take the text as typed, and the agent was sent
+ * exactly that. Line breaks are kept and a tag typed is shown as typed, since nobody writes either
+ * meaning it to vanish. Tokens are found in the rendered text, never inside code or a link.
  *
  * A mention is recognised against the LIVE library, exactly as the composer recognises it, so a skill
  * deleted since the message was sent goes back to being the `@name` the user typed — which is also
  * what the agent was told, the server having failed to resolve it too.
  */
 function UserText({ text, mentionIds, refs, appIcons, onOpenSubagent }: { text: string; mentionIds: readonly string[]; refs?: readonly MentionRef[]; appIcons: Readonly<Record<string, string | null>>; onOpenSubagent?: (childId: string) => void }) {
-  const runs = useMemo(() => chipRuns(text, mentionIds), [text, mentionIds]);
   const byLabel = useMemo(() => new Map((refs ?? []).map((r) => [r.label, r])), [refs]);
+  const handles = useContext(TeammateMentions);
   const openerFor = useTokenOpen(onOpenSubagent);
-  return (
-    <div className="msg-user">
-      {runs.map((r, i) => {
-        if (!r.chip) return r.text;
-        // A named file or app rides an element's `@[…]` token; the message's own refs say which.
-        const ref = r.chip.kind === "element" ? byLabel.get(r.chip.label) ?? null : null;
-        const appIcon = ref?.kind === "app" ? appIcons[ref.path] : null;
-        const icon = r.chip.kind === "link" && r.chip.service ? LINK_SERVICE_META[r.chip.service].icon
-          : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
-          : r.chip.kind === "element" ? "target"
-          : r.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles";
-        const title = r.chip.kind === "link" ? r.chip.url : ref ? refTitle(ref) : r.text;
-        // Every token is an icon and a name: a skill's spark, a picked element's target, a link's app
-        // mark, a file's type, an app's own icon, @mac's Apple mark — the picture the composer drew
-        // before send. A mention shows the characters the user typed, `@` included; an element shows
-        // its label alone, because `@[` and `]` are delimiters, and the whole token stays on the title.
-        const body = <>
-          {appIcon
-            ? <img src={appIcon} alt="" className="msg-token-mark msg-token-app" draggable={false} />
-            : <Icon name={icon} size={12} className="msg-token-mark" />}
-          <span className="msg-token-name">{r.chip.kind === "mention" ? r.text : r.chip.label}</span>
-        </>;
-        const attrs = { "data-kind": r.chip.kind, "data-service": r.chip.service, "data-ref": ref?.kind, title };
-        // A link opens the way a link in a reply does: the anchor, which main hands to the browser.
-        if (r.chip.kind === "link") return <a key={i} className="msg-token" {...attrs} href={r.chip.url} target="_blank" rel="noopener noreferrer">{body}</a>;
-        return <Token key={i} {...attrs} open={openerFor(r, ref)}>{body}</Token>;
-      })}
-    </div>
-  );
+  const mark = useCallback((html: string) => markUserTokens(html, {
+    mentionIds, refs: byLabel, appIcons, handles, opens: (run, ref) => openerFor(run, ref) !== null,
+  }), [mentionIds, byLabel, appIcons, handles, openerFor]);
+  const openToken = useCallback((at: EventTarget) => {
+    const raw = at instanceof Element ? at.closest("[data-chip]")?.getAttribute("data-chip") : null;
+    const found = raw ? tokenRun(raw, { mentionIds, refs: byLabel }) : null;
+    const open = found && openerFor(found.run, found.ref);
+    open?.();
+    return !!open;
+  }, [mentionIds, byLabel, openerFor]);
+  return <Markdown className="msg-user" text={text} typed mark={mark} openToken={openToken} />;
 }
 
 /**
@@ -628,7 +604,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const handlesRef = useRef(NO_HANDLES);
   const handles = useMemo(() => {
     const next = face === "terminal" ? NO_HANDLES : teammateHandles(teammates), held = handlesRef.current;
-    const same = next.size === held.size && [...next].every(([handle, id]) => held.get(handle) === id);
+    const same = next.size === held.size && [...next].every(([handle, m]) => sameMark(held.get(handle), m));
     return same ? held : (handlesRef.current = next);
   }, [teammates, face]);
   /* The newest answer in the transcript — the only message that wears an action bar.

@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { iconSvg } from "@realm/ui";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 import { Markdown } from "./Markdown";
@@ -11,7 +10,7 @@ import { readStyles } from "../../test-utils/read-styles";
 
 afterEach(cleanup);
 
-const team = [{ id: "t1", handle: "review", lead: false }, { id: "t2", handle: "design-lead", lead: true }];
+const team = [{ id: "t1", handle: "review", lead: false, icon: { shape: "circle", color: "blue" } }, { id: "t2", handle: "design-lead", lead: true, icon: { shape: "drop", color: "green" } }] as const;
 const handles = teammateHandles(team);
 const tokens = (html: string) => {
   const el = document.createElement("div");
@@ -43,11 +42,13 @@ describe("a teammate named in a reply", () => {
     expect(el.querySelector("p")!.querySelectorAll("*").length).toBe(3);
   });
 
-  it("wears the team glyph Icon draws, as the mask the stylesheet paints its sigil with", () => {
-    const mask = document.documentElement.style.getPropertyValue("--msg-token-team");
-    const svg = decodeURIComponent(/^url\("data:image\/svg\+xml,(.*)"\)$/.exec(mask)![1]!);
-    expect(svg).toBe(iconSvg("team", 12).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '));
-    expect(readStyles()).toContain("mask: var(--msg-token-team) center / 12px no-repeat");
+  it("wears its own icon, written once on a rule for its id rather than drawn in each token", () => {
+    const el = document.createElement("div");
+    el.innerHTML = markTeammates("<p>Ask @review and @review.</p>", handles);
+    expect(el.querySelectorAll("svg, img").length).toBe(0);
+    const rules = [...document.querySelectorAll("style")].map((s) => s.textContent ?? "").join("\n").split("\n");
+    expect(rules.filter((r) => r.includes('[data-teammate="t1"]'))).toHaveLength(2);
+    expect(readStyles()).toContain("background: var(--teammate-mark) center / 14px no-repeat");
   });
 
   it("hands back the HTML it was given when it names nobody", () => {

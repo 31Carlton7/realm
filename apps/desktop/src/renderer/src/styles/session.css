@@ -377,19 +377,23 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
    lines draws one line through a name that wraps. Reduce motion stops the transition, so it is
    simply drawn. A token with nowhere to go (a picked element, an app) has no underline and no hand. */
 .msg-token { color: var(--accent-ink); font-weight: var(--t-weight-medium); text-decoration: none; }
-.msg-token-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
+/* The gap between a mark and its name is one step, the same on every token and on a session link
+   (the owner, 12-29: the icon sat "very, very close" to the name). */
+.msg-token-mark { display: inline-block; margin-right: var(--sp-1-5); vertical-align: -2px; }
 /* A line never breaks between a token's mark and its name: the mark is an atomic inline, which Chromium
    breaks after whatever character follows it, so the token holds its wrap and the name takes it back. */
 .msg-token { text-wrap-mode: nowrap; }
 .msg-token-name { text-wrap-mode: wrap; }
 .msg-token-app { width: 14px; height: 14px; }
-/* A teammate a reply names keeps its `@` in the text, see-through under the mark, as the prompter's chip
-   does (`.chip-sigil`), so a copy or a Quote still says "@review". The token's nowrap holds the sigil
-   and the name on one line. The fill goes and the colour stays, so the mark keeps the token's ink. The
-   mark is the `team` glyph as a mask on one box over the `@`, which `teammate-mentions.ts` sets on the root. */
-.msg-token-sigil { position: relative; -webkit-text-fill-color: transparent; }
-.msg-token-sigil::before { content: ""; position: absolute; left: 1px; top: 50%; translate: 0 -50%; width: 12px; height: 12px;
-  background: currentColor; mask: var(--msg-token-team) center / 12px no-repeat; }
+/* A teammate a reply or your message names keeps its `@` in the text, see-through under the mark, as the
+   prompter's chip does (`.chip-sigil`), so a copy or a Quote still says "@review". The token's nowrap
+   holds the sigil and the name on one line. The mark is the teammate's own icon, the Lead's star
+   included (the owner, 12-29), one picture per teammate that `teammate-mentions.ts` sets on a rule for
+   its id. The sigil is the mark's width, so the name starts the token's gap after the icon whatever
+   the `@` measures in the face. */
+.msg-token-sigil { position: relative; display: inline-block; width: 14px; margin-right: var(--sp-1-5); -webkit-text-fill-color: transparent; }
+.msg-token-sigil::before { content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 14px; height: 14px;
+  background: var(--teammate-mark) center / 14px no-repeat; }
 /* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
    the theme states none. */
 .msg-token[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); }
@@ -406,6 +410,14 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
 .msg-user { max-width: 85%; padding: 14px 16px; border-radius: var(--r-squircle-msg); corner-shape: var(--corner-xl);
   background: var(--fill-1); text-align: left;
   font-family: var(--font-content); font-size: var(--t-read); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Your message is markdown as a reply is (Transcript's `UserText`): its blocks lay out as the reply's,
+   one paragraph's gap apart, and the quote, the code and the lists take the reply's rules on the
+   bubble's ground. */
+.msg-user.md { white-space: normal; }
+/* The pane's own margin on a code block outranks the rule that takes the first and last block's margins
+   off, so it is restated here: the room round a message is the bubble's padding, whatever it ends in. */
+.session-pane .msg-user.md > div > :first-child { margin-top: 0; }
+.session-pane .msg-user.md > div > :last-child { margin-bottom: 0; }
 /* Plan 20: a message another SESSION delivered. An attribution line plus a muted accent ring, so it
    reads as "an agent asked this" rather than as something the user typed. */
 .msg-user-row[data-from] { gap: 3px; }
@@ -570,8 +582,11 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
 .md a[data-footnote-backref] { font-weight: inherit; color: var(--ink-3); }
 .md a[data-footnote-backref]:hover { color: var(--ink-2); text-decoration: none; }
 /* Inline code is a tint of the ink over whatever the prose is on, never a surface of its own: a
-   solid chip is a patch of another colour on a pane the person thinned, or over their picture. */
-.md code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); padding: 1px 4px; border-radius: var(--r-xs); background: var(--fill-1); }
+   solid chip is a patch of another colour on a pane the person thinned, or over their picture.
+   A long one goes to the next line whole where it fits there, breaks inside only where it does not,
+   and each piece keeps its own ends, so a path over two lines reads as one chip continued. */
+.md code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); padding: 1px 4px; border-radius: var(--r-xs); background: var(--fill-1);
+  box-decoration-break: clone; overflow-wrap: break-word; }
 /* ── A file path the agent named, made clickable (file-paths.ts) ─────────
    Two forms, one look. Inline code that IS a path keeps its code styling and gains an affordance;
    an absolute path in running text becomes a button that borrows that same styling, so the reader
@@ -608,12 +623,36 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    the language label and the copy control are chrome for this block, not a section of it. */
 /* Its ground is the ink's tint, so the block follows the pane under it (thinned, solid, or over a
    picture) instead of standing on it as a slab of the surface colour. */
-.md-code { margin: 6px 0 8px; padding-bottom: 6px; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1); overflow: hidden; }
-.md-code-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px 0 18px; }
+/* One corner wherever a fence is drawn, in chat, a document and a notebook: the card rung's squircle.
+   `clip`, not `hidden`: a hidden overflow is a scroll container, and the head could not stick to the
+   pane's scroller through one. */
+.md-code { --md-code-inset: 18px; margin: 6px 0 8px; padding-bottom: 6px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--fill-1); overflow: clip; }
+/* The head is a row of its own over the code: the language's logo at the code's left edge and its name
+   beside it, and Copy one gap in from the block's top and right, its corner nested in the block's
+   (`--r-sm` on its fit, since a 28px box cannot hold `--sq-sm` twice). It sticks
+   to the top of the pane's scroller (under its dissolve, where there is one) while the block is in
+   view, and only while it is stuck does its bar take the block's face, solid, so the code passing
+   under it never shows through. The gap over Copy is the bar's own padding, so that face reaches the
+   top edge with no strip of code above it, and its lower corners keep it inside the block's curve
+   when the block's foot pushes it up. */
+.md-code-head { position: sticky; top: 0; z-index: var(--z-local-overlay); container-type: scroll-state; padding: 0 var(--sp-1); }
+:where([data-dissolve]) .md-code-head { top: var(--fade-top-h); }
+.md-code-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: calc(var(--h-sm) + var(--sp-1));
+  padding: var(--sp-1) 0 0 calc(var(--md-code-inset) - var(--sp-1));
+  border-radius: 0 0 var(--sq-sm) var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+@container scroll-state(stuck: top) { .md-code-bar { background: var(--fill-1-solid); } }
 .md-code-mark { flex: none; color: var(--ink-3); }
-.md-code-lang { display: inline-flex; align-items: center; gap: 8px;
-  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); color: var(--ink-3); }
-/* 18px in, matching the head, because a 36px corner eats the first character of a line set at 12.
+.md-code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
+/* Copy is the tool row's copy (`.tool-copy`: its hover, press and glyph swap) at the toolbar's height,
+   saying Copy beside its glyph and Copied beside the check. Both words hold one cell, so the box is as
+   wide as the longer at rest, under the pointer and pressed, and only the glyph and the word change. */
+.md-copy.tool-copy { margin-left: auto; flex: none; display: inline-grid; grid-auto-flow: column; align-items: center; justify-content: center; gap: var(--sp-1-5);
+  width: auto; height: var(--h-sm); padding: 0 var(--sp-2); border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); white-space: nowrap; color: var(--ink-2); }
+.md-copy-word { grid-area: 1 / 2; }
+.md-copy:not([data-copied]) .copied-word, .md-copy[data-copied] .copy-word { visibility: hidden; }
+/* 18px in, as the language's logo over it is, because the corner eats the first character of a line set at 12.
    The inset is the pre's margin, not its padding: the pre is what scrolls, and its bar runs the width
    of its own box, so a pre the panel's full width laid its bar into both of the panel's corners. On
    the 18px inset, 6px above the panel's foot, the bar sits in the straight run between them. The 12px
@@ -2331,13 +2370,13 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .transcript-wrap[data-delegation-review] { overflow: hidden; }
 /* `--transcript-tuck` (prompter.css) is the run of the scroller that passes under the docked prompter:
    padding there, and scroll padding, so nothing comes to rest or is scrolled into view behind it. */
-.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 var(--transcript-tuck, 0px); scroll-padding-block-end: var(--transcript-tuck, 0px); scrollbar-gutter: stable both-edges; }
+.session-pane .transcript { position: absolute; inset: 0; --transcript-pad-top: 36px; padding: var(--transcript-pad-top) 0 var(--transcript-tuck, 0px); scroll-padding-block-end: var(--transcript-tuck, 0px); scrollbar-gutter: stable both-edges; }
 .session-pane .transcript::after { content: ""; display: block; height: 72px; }
 .session-pane .transcript-wrap[data-delegation-review]:not([data-delegation-waiting]) .transcript { --fade-top-h: 40px; }
 .session-pane[data-agents-beside] .transcript::after { display: none; }
-.session-pane .transcript-wrap[data-delegation-review] .transcript { padding-top: 28px; }
+.session-pane .transcript-wrap[data-delegation-review] .transcript { --transcript-pad-top: 28px; padding-top: var(--transcript-pad-top); }
 .session-pane[data-agents-beside] { overflow: hidden; }
-.session-pane[data-agents-beside] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); scrollbar-gutter: auto; }
+.session-pane[data-agents-beside] .transcript { --transcript-pad-top: 24px; padding: var(--transcript-pad-top) 28px var(--transcript-tuck, 0px); scrollbar-gutter: auto; }
 .session-pane[data-agents-beside] .transcript[data-dissolve] { scrollbar-width: none; }
 .session-pane[data-agents-beside] .transcript-col { max-width: 100%; }
 .session-pane[data-agents-beside] .transcript .msg-user { max-width: 340px; padding-inline: 14px; }
@@ -2446,21 +2485,14 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   background: var(--tx-face); backdrop-filter: var(--tx-blur);
   box-shadow: var(--tx-edge); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
 }
+/* The block's own corner, restated over the card rung above: its face here is a blur the painter
+   cannot draw, so it keeps the CSS corner where the painter would set it to 0. */
 :root .session-pane .transcript-col .md-code { border-radius: var(--sq-md); padding-bottom: 0; }
-.session-pane .transcript-col .md-code-head { display: flex; align-items: center; height: 36px; padding: 0 6px 0 16px; }
-.session-pane .transcript-col .md-code-lang {
-  display: inline-flex; align-items: center; gap: 6px;
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui);
-  color: var(--ink-2);
-}
-.session-pane .md-code-mark, .session-pane .md-copy { color: var(--ink-3); }
-.session-pane .md-copy .copied-icon { position: absolute; inset: 0; margin: auto; }
-.session-pane .md-copy {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
-  margin-left: auto; width: var(--h-sm); height: var(--h-sm);
-  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); white-space: nowrap;
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
-}
+.session-pane .transcript-col .md-code { --md-code-inset: 16px; }
+/* A sticky offset counts from inside the scroller's padding, so the transcript's own top padding comes
+   off it and the head stops at the dissolve's edge rather than that far below it. */
+.session-pane .transcript-col .md-code-head { top: calc(var(--fade-top-h) - var(--transcript-pad-top)); }
+@container scroll-state(stuck: top) { .session-pane .transcript-col .md-code-bar { background: var(--tx-face-solid); } }
 .session-pane .transcript-col .md-code pre {
   margin: 0; padding: 0 16px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
 }
@@ -2492,8 +2524,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .edit-counts { gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
 
 @container (max-width: 520px) {
-  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); }
-  .session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); }
+  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { --transcript-pad-top: 24px; padding: var(--transcript-pad-top) 28px var(--transcript-tuck, 0px); }
+  .session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .transcript { --transcript-pad-top: 24px; padding: var(--transcript-pad-top) 28px var(--transcript-tuck, 0px); }
   .session-pane .transcript-col { max-width: 100%; }
   .session-pane .transcript-col .msg-user { max-width: min(340px, 100%); padding-inline: 14px; }
   .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin-bottom: 12px; }

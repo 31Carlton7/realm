@@ -80,14 +80,19 @@ describe("a code block in a document", () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const { container, onChange } = await mount(CODE);
-    await waitFor(() => expect(container.querySelector(".md-code .md-code-lang")?.textContent).toBe("ts"));
+    await waitFor(() => expect(container.querySelector(".md-code .md-code-lang")?.textContent).toBe("TypeScript"));
     const panel = container.querySelector(".md-code")!;
     expect(panel.querySelector("pre code.language-ts")?.textContent).toBe("const a = 1;");
     // The head is chrome: nothing in it is the document's text.
     expect(panel.querySelector(".md-code-head")).toHaveAttribute("contenteditable", "false");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy code" })); });
+    // The language's logo leads it, the TypeScript square, as the chat's head does.
+    expect(panel.querySelector(".md-code-bar")?.firstElementChild).toHaveAttribute("data-mark", "typescript");
+    const copy = screen.getByRole("button", { name: "Copy code" });
+    expect([...copy.querySelectorAll(".md-copy-word")].map((w) => w.textContent)).toEqual(["Copy", "Copied"]);
+    expect(copy).not.toHaveAttribute("title");
+    await act(async () => { fireEvent.click(copy); });
     expect(writeText).toHaveBeenCalledWith("const a = 1;");
-    expect(screen.getByRole("button", { name: "Copy code" })).toHaveAttribute("data-copied");
+    expect(copy).toHaveAttribute("data-copied");
     expect(onChange).not.toHaveBeenCalled();
   });
 
