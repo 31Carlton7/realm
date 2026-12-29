@@ -47,31 +47,28 @@ export class SyncTex {
     let best = -1;
     for (let i = 0; i < this.p.count; i++) {
       const o = i * F;
-      if (!tags.includes(r[o + 1]!) || r[o + 8] === VBOX || r[o + 8] === KERN) continue;
+      if (!tags.includes(r[o + 1]!) || this.lineOf(i) < 0) continue;
       const d = Math.abs(r[o + 2]! - line);
       if (best < 0 || d < Math.abs(best - line) || (d === Math.abs(best - line) && r[o + 2]! < best)) best = r[o + 2]!;
       if (d === 0) break;
     }
     if (best < 0) return null;
-    // The first page that line reaches, and every box on it the line made.
+    // The first page that line reaches, and the line of text round every mark it left there: TeX credits
+    // a paragraph's boxes to the line it was reading when it set them, often the blank line after, and
+    // only the marks between the words to the line they were typed on.
     let page = -1;
     const boxes: SyncBox[] = [];
     for (let i = 0; i < this.p.count; i++) {
       const o = i * F;
-      if (!tags.includes(r[o + 1]!) || r[o + 2] !== best || r[o + 8] === VBOX || r[o + 8] === KERN) continue;
+      if (!tags.includes(r[o + 1]!) || r[o + 2] !== best) continue;
+      const text = this.lineOf(i);
+      if (text < 0) continue;
       if (page < 0) page = r[o]!;
-      if (r[o] !== page) continue;
-      // An empty box inside a line (a paragraph's indent) stands for the line it opens: TeX credits the
-      // paragraph's text to the line it was reading when it set it, often the blank line after.
-      const opens = r[o + 8] === HBOX && !this.inside(i + 1, i) && r[o + 9]! >= 0 && r[r[o + 9]! * F + 8] === HBOX;
-      const box = opens ? this.tight(r[o + 9]!) : r[o + 8] === HBOX ? this.tight(i) : r[o + 9]! >= 0 ? this.tight(r[o + 9]!) : this.box(i);
-      if (box) boxes.push(box);
+      if (r[o] === page) boxes.push(this.tight(text));
     }
-    // A line that opened a page-sized box (\begin{document}, a float) would ring the whole page: its
-    // first line is what the reader is sent to.
-    const lines = body(boxes.filter((b) => b.h <= TALL));
-    const u = lines.length ? around(lines) : boxes[0] ? { ...boxes[0], h: Math.min(boxes[0].h, 12) } : null;
-    return u ? { ...u, line: best } : null;
+    // A box too tall for a line is a figure or a table: its top is where the reader is sent.
+    const u = around(body(boxes.filter((b) => b.h <= TALL))) ?? { ...boxes[0]!, h: 12 };
+    return { ...u, line: best };
   }
 
   /** The source line that made what is at `x`, `y` (points from the top left) on `page`. */
@@ -95,16 +92,18 @@ export class SyncTex {
     }
     const box = hit >= 0 ? hit : near;
     if (box < 0) return null;
-    // Inside the line, the mark nearest before the point says which source line the words came from.
-    let at = box, atX = -Infinity;
+    // Inside the line, the mark nearest before the point says which source line the words came from, and
+    // for the first word the mark after it: the box itself may be credited to the blank line below.
+    let at = -1, atX = -Infinity, next = box, nextX = Infinity;
     for (let i = box + 1; i < this.p.count; i++) {
       const o = i * F;
       if (!this.inside(i, box)) break;
       if (r[o + 8] === VBOX || !this.p.inputs.has(r[o + 1]!)) continue;
       const cx = r[o + 3]!;
       if (cx <= x && cx >= atX) { at = i; atX = cx; }
+      if (cx > x && cx < nextX) { next = i; nextX = cx; }
     }
-    const o = at * F;
+    const o = (at >= 0 ? at : next) * F;
     return { file: this.p.inputs.get(r[o + 1]!)!, line: r[o + 2]! };
   }
 
@@ -113,33 +112,37 @@ export class SyncTex {
     return false;
   }
 
-  private box(i: number): SyncBox {
-    const r = this.p.records, o = i * F;
-    const h = r[o + 6]! + r[o + 7]!;
-    return { page: r[o]!, x: r[o + 3]!, y: r[o + 4]! - (h > 0 ? r[o + 6]! : 8), w: r[o + 5]!, h: h > 0 ? h : 10 };
+  /** The line of text a mark belongs to: itself when it is one, or the box it sits in. -1 for a mark
+   *  between lines, and for an empty box such as the one that opens every page. */
+  private lineOf(i: number): number {
+    const r = this.p.records;
+    const at = r[i * F + 8] === HBOX && this.tall(i) ? i : r[i * F + 9]!;
+    return at >= 0 && r[at * F + 8] === HBOX && this.tall(at) ? at : -1;
   }
 
-  /** A line box drawn round what is in it: TeX's box is the full measure, and a centred equation is
-   *  narrower than that. Kerns are skipped, since the glue either side of a centred line is one. */
+  private tall(i: number): boolean {
+    return this.p.records[i * F + 6]! + this.p.records[i * F + 7]! > 0;
+  }
+
+  /** A line's box without the space at either end: TeX's box is the full measure, and a centred line
+   *  or a paragraph's last one is narrower. A kern's x is where it ends. */
   private tight(i: number): SyncBox {
-    const full = this.box(i);
-    const r = this.p.records;
-    let lo = Infinity, hi = -Infinity;
-    for (let j = i + 1; j < this.p.count && this.inside(j, i); j++) {
-      const o = j * F;
-      if (r[o + 8] === KERN) continue;
-      lo = Math.min(lo, r[o + 3]!);
-      hi = Math.max(hi, r[o + 3]! + (r[o + 8] === POINT ? 0 : r[o + 5]!));
-    }
-    if (!(hi > lo) || hi - lo < 12) return full;
-    return { ...full, x: Math.max(full.x, lo), w: Math.min(full.x + full.w, hi) - Math.max(full.x, lo) };
+    const r = this.p.records, o = i * F;
+    let left = r[o + 3]!, right = left + r[o + 5]!;
+    const kerns: number[] = [];
+    for (let j = i + 1; j < this.p.count && this.inside(j, i); j++) if (r[j * F + 9] === i && r[j * F + 8] === KERN) kerns.push(j * F);
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+    for (const k of kerns) if (near(r[k + 3]! - r[k + 5]!, left)) left = r[k + 3]!;
+    for (const k of kerns.reverse()) if (near(r[k + 3]!, right)) right = r[k + 3]! - r[k + 5]!;
+    if (right <= left) { left = r[o + 3]!; right = left + r[o + 5]!; }
+    return { page: r[o]!, x: left, y: r[o + 4]! - r[o + 6]!, w: right - left, h: r[o + 6]! + r[o + 7]! };
   }
 }
 
 /** The run of boxes that is the line's own text. TeX credits a page's head and foot to the line it was
  *  reading when the page broke, so a paragraph that runs over a page also has a box at the top and the
  *  bottom of it: boxes are split where a gap down the page is wider than two lines, and the run with
- *  the most boxes is kept. */
+ *  the most boxes is kept. A line of text comes once for every mark in it, so it outweighs a page number. */
 function body(boxes: SyncBox[]): SyncBox[] {
   const runs: SyncBox[][] = [];
   let bottom = -Infinity;

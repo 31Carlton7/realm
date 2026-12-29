@@ -10,6 +10,10 @@ import { SyncTexCache, parseSynctex } from "./synctex";
 // paper.synctex.gz is Tectonic's own output for the sample paper (main.tex pulling in
 // sections/model.tex and sections/fit.tex), with its folder renamed to /paper.
 const FIXTURE = gunzipSync(readFileSync(join(__dirname, "fixtures", "synctex", "paper.synctex.gz"))).toString("utf8");
+// Two more of its outputs: paragraphs of one source line each over two pages, and a centred line, a
+// list, an equation and a table.
+const fixture = (name: string) => gunzipSync(readFileSync(join(__dirname, "fixtures", "synctex", `${name}.synctex.gz`))).toString("utf8");
+const READINGS = fixture("readings"), LISTS = fixture("lists");
 const same = (p: string) => p;
 const parsed = () => parseSynctex(FIXTURE, "/paper", same)!;
 
@@ -81,15 +85,31 @@ describe("parseSynctex on Tectonic's output", () => {
     expect(at.h).toBeCloseTo(22, 1);
   });
 
-  it("rings the line a paragraph's indent opens when TeX credits its text to the line after", () => {
-    const sp = (pt: number) => Math.round(pt * 65536 * 72.27 / 72);
-    // Line 36's only box is the empty indent; the line it sits in, and the text, are credited to line 37.
-    const text = ["SyncTeX Version:1", "Input:1:/paper/main.tex", "Output:pdf", "Magnification:1000", "Unit:1", "X Offset:0", "Y Offset:0", "Content:",
-      "{1", `[1,37:0,0:${sp(612)},${sp(792)},0`, `(1,37:${sp(72)},${sp(300)}:${sp(400)},${sp(8)},${sp(2)}`,
-      `(1,36:${sp(72)},${sp(300)}:${sp(15)},0,0`, ")", `g1,37:${sp(200)},${sp(300)}`, `g1,37:${sp(460)},${sp(300)}`, ")", "]", "}1", ""].join("\n");
-    const at = parseSynctex(text, "/paper", same)!.toPdf("/paper/main.tex", 36)!;
-    expect(at.w).toBeGreaterThan(100);
-    expect(at.y).toBeCloseTo(292, 1);
+  it("rings every line of a paragraph TeX credits to the blank line after it", () => {
+    // readings.tex has one paragraph to a source line: 12 and 34 each fill three lines of the page.
+    for (const line of [12, 34]) {
+      const at = parseSynctex(READINGS, "/paper", same)!.toPdf("/paper/main.tex", line)!;
+      expect(at.line).toBe(line);
+      expect(at.w).toBeGreaterThan(340);
+      expect(at.h).toBeGreaterThan(28);
+      expect(at.h).toBeLessThan(36);
+    }
+  });
+
+  it("goes back from a paragraph's first and last words to its own line", () => {
+    const s = parseSynctex(READINGS, "/paper", same)!;
+    const at = s.toPdf("/paper/main.tex", 12)!;
+    expect(s.toSource(at.page, at.x + 20, at.y + 4)?.line).toBe(12);
+    expect(s.toSource(at.page, at.x + 2, at.y + at.h - 3)?.line).toBe(12);
+  });
+
+  it("rings a centred line and an equation without the space either side", () => {
+    const s = parseSynctex(LISTS, "/paper", same)!;
+    const centred = s.toPdf("/paper/main.tex", 4)!, equation = s.toPdf("/paper/main.tex", 10)!;
+    expect(centred.x).toBeGreaterThan(230);
+    expect(centred.w).toBeLessThan(140);
+    expect(equation.w).toBeLessThan(50);
+    expect(equation.h).toBeLessThan(12);
   });
 
   it("reads a relative input against the paper's folder", () => {
