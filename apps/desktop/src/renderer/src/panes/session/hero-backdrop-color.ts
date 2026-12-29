@@ -8,7 +8,7 @@
  * The picture fills the pane to its bottom edge and runs behind the greeting and under the prompter,
  * whose ground is this picture blurred (styles.css, `--picture-ground`), so nothing is cleared round
  * the card. Under each run of text a contrast guard lowers the picture there, and only there, until
- * the words still read. A person's own picture shown as it is takes the same path with no screen, so
+ * the words still read; under the home's group names a light face blurs and darkens it instead. A person's own picture shown as it is takes the same path with no screen, so
  * the guard is the same for it.
  */
 import type { Rect, Rgb } from "./hero-backdrop";
@@ -89,9 +89,19 @@ function worstContrast(s: GuardSample, ground: Rgb, opacity: number): number {
   return min;
 }
 
+/** The least a sample may read at: its ratio with the spare in hand, or, for a run that misses its
+ *  ratio on the plain ground already (the chip strip's quiet ink), what it has there. */
+const floorOf = (s: GuardSample, ground: Rgb) => Math.min(s.need + GUARD_SPARE, contrast(over(s.color, ground), ground)) - 0.005;
+
+/**
+ * The highest opacity, up to 1, at which every sample still meets its ratio against the worst
+ * pixel behind it, the picture laid over `ground`. A run that misses its ratio on the plain ground
+ * already is held to that level instead: the picture must not make it worse, and cannot make it
+ * better.
+ */
 export function safeOpacity(samples: GuardSample[], ground: Rgb): number {
   const worst = (s: GuardSample, opacity: number) => worstContrast(s, ground, opacity);
-  const floors = samples.map((s) => Math.min(s.need + GUARD_SPARE, contrast(over(s.color, ground), ground)) - 0.005);
+  const floors = samples.map((s) => floorOf(s, ground));
   const reads = (opacity: number) => samples.every((s, i) => worst(s, opacity) >= floors[i]!);
   if (reads(1)) return 1;
   // Halve the gap to the opacity that reads, to within a percent.
@@ -168,10 +178,33 @@ export function pictureAlpha(x: number, y: number, hushes: Hush[] = []) {
   return a;
 }
 
+/** Where a light face's guard lays the picture's own blur, a shade darker, under a run, rather than
+ *  lowering the picture toward a near-white ground (the owner, 12-28: "light blurs simply don't
+ *  work"): whole under `rect`, gone `reach` CSS px outside it. `dim` is how much darker it is. */
+export type Veil = { rect: Rect; dim: number; reach: number };
+
+/** How dark a veil may be: it starts at `min` and goes only as far as an ink needs, up to `max`,
+ *  past which it stops reading as the picture and starts reading as a patch. */
+export const VEIL_DIM = { min: 0.04, max: 0.16 };
+
+/** How much of a veil covers (x, y), in the pane's CSS px. */
+export const veilAlpha = (x: number, y: number, v: Veil) => 1 - smoothstep(0, v.reach, outside(x, y, v.rect, Math.min(v.rect.h / 2, 24)));
+
+/** A pixel of the picture as it lands under the veils: `pic` at (x, y), and where a veil covers it,
+ *  `soft` (the same pixel of the blurred picture) a shade darker, laid over it in the veil's order. */
+export function veiled(pic: Rgb, soft: Rgb, x: number, y: number, veils: Veil[]): Rgb {
+  let c = pic;
+  for (const v of veils) {
+    const a = veilAlpha(x, y, v);
+    if (a > 0) c = c.map((k, i) => k * (1 - a) + soft[i]! * (1 - v.dim) * a) as Rgb;
+  }
+  return c;
+}
+
 /** `pictureAlpha` over the pane at a quarter of its CSS size: the mask has no edge sharper than
  *  that, so scaling it up loses nothing. */
 const MASK_SCALE = 1 / 4;
-function mask(hushes: Hush[], w: number, h: number) {
+function mask(alpha: (x: number, y: number) => number, w: number, h: number) {
   const m = document.createElement("canvas");
   m.width = Math.ceil(w * MASK_SCALE);
   m.height = Math.ceil(h * MASK_SCALE);
@@ -179,7 +212,7 @@ function mask(hushes: Hush[], w: number, h: number) {
   const data = g.createImageData(m.width, m.height);
   for (let j = 0; j < m.height; j++) {
     for (let i = 0; i < m.width; i++) {
-      data.data[(j * m.width + i) * 4 + 3] = 255 * pictureAlpha((i + 0.5) / MASK_SCALE, (j + 0.5) / MASK_SCALE, hushes);
+      data.data[(j * m.width + i) * 4 + 3] = 255 * alpha((i + 0.5) / MASK_SCALE, (j + 0.5) / MASK_SCALE);
     }
   }
   g.putImageData(data, 0, 0);
@@ -188,11 +221,12 @@ function mask(hushes: Hush[], w: number, h: number) {
 
 /** A run of text the picture could sit behind. Runs that share a `group` (the greeting's words) are
  *  lowered together, under one box, so the picture thins evenly behind the whole line. `flip` is the
- *  ink the run may take instead (the greeting's: the theme's other pole), when the picture would
- *  otherwise have to come down under it. */
-export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"] };
+ *  ink the run may take instead (the theme's other pole), when the picture would otherwise have to
+ *  come down under it. A run that takes a `veil` (the home's group names) stands, in a light face, on
+ *  the picture blurred and a shade darker rather than on the picture lowered toward the ground. */
+export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"]; veil?: boolean };
 
-export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[]; flipped: string[] };
+export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[]; veils: Veil[]; flipped: string[] };
 
 const union = (rects: Rect[]): Rect => {
   const x0 = Math.min(...rects.map((r) => r.x)), y0 = Math.min(...rects.map((r) => r.y));
@@ -204,50 +238,84 @@ const union = (rects: Rect[]): Rect => {
  *  greeting sits on a softened picture rather than in a cleared patch. */
 export const HUSH_REACH = 160;
 
+/** The picture as it will land under `rect`, one RGBA entry per cell: its colour under the veils,
+ *  its alpha the hushes' mask. */
+export type Under = (rect: Rect, hushes: Hush[], veils: Veil[]) => Uint8ClampedArray | null;
+
 /**
  * The contrast guard: per group of runs, how far the picture must come down under it for every run
  * to keep its ratio against its worst pixel, and the opacity of the whole canvas if a run still
- * misses with those in. `under` is the picture as it will land under a rect with the given hushes,
- * one RGBA entry per cell, its alpha the mask's.
+ * misses with those in.
+ *
+ * In a light face a group that takes a veil is never lowered toward the ground while a veil can
+ * carry it: under it the picture is blurred and darkened by the least `dim` at which one of its inks
+ * holds, the theme's own first and then its other pole, up to `VEIL_DIM.max`. Only where neither
+ * holds by then is the picture lowered under the veil, as far as the theme's ink needs.
  */
-export function guard(runs: TextRun[], under: (rect: Rect, hushes: Hush[]) => Uint8ClampedArray | null, ground: Rgb): { hushes: Hush[]; opacity: number; flipped: string[] } {
-  const sample = (members: TextRun[], hushes: Hush[]) => members.flatMap((r) => {
-    const pixels = under(r.rect, hushes);
+export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hush[]; veils: Veil[]; opacity: number; flipped: string[] } {
+  const sample = (members: TextRun[], hushes: Hush[], veils: Veil[] = []) => members.flatMap((r) => {
+    const pixels = under(r.rect, hushes, veils);
     return pixels ? [{ pixels, color: r.color, need: r.need }] : [];
   });
+  const light = luminance(ground) > 0.5;
   const groups = new Map<string, TextRun[]>();
   for (const r of runs) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
   const hushes: Hush[] = [];
+  const veils: Veil[] = [];
   const flipped: string[] = [];
   const chosen: TextRun[] = [];
   for (const [group, members] of groups) {
     const level = safeOpacity(sample(members, []), ground);
     if (level >= 1) { chosen.push(...members); continue; }
-    // Over a picture its own ink cannot read on, the other pole is tried before the picture comes
-    // down: held to the run's full ratio, since on the plain ground it would not read at all.
+    const rect = union(members.map((m) => m.rect));
+    // The other pole is held to the run's full ratio, since on the plain ground it would not read at all.
     const other = members.every((m) => m.flip) ? members.map((m) => ({ ...m, color: m.flip! })) : null;
+    if (light && members.every((m) => m.veil)) {
+      const veil = (dim: number): Veil => ({ rect, dim, reach: HUSH_REACH });
+      const holds = (ms: TextRun[], dim: number, full: boolean) => sample(ms, [], [veil(dim)])
+        .every((s) => worstContrast(s, ground, 1) >= (full ? s.need + GUARD_SPARE : floorOf(s, ground)));
+      if (holds(members, VEIL_DIM.min, false)) {
+        veils.push(veil(VEIL_DIM.min));
+        chosen.push(...members);
+        continue;
+      }
+      // Darker helps only the light pole, so it is tried a percent at a time from the least.
+      let dim = -1;
+      for (let d = VEIL_DIM.min; other && d <= VEIL_DIM.max + 1e-9; d += 0.01) if (holds(other, d, true)) { dim = +d.toFixed(2); break; }
+      if (dim >= 0) {
+        veils.push(veil(dim));
+        flipped.push(group);
+        chosen.push(...other!);
+        continue;
+      }
+      veils.push(veil(VEIL_DIM.min));
+      chosen.push(...members);
+      hushes.push({ rect, level: safeOpacity(sample(members, [], [veil(VEIL_DIM.min)]), ground), reach: HUSH_REACH });
+      continue;
+    }
     if (other && sample(other, []).every((s) => worstContrast(s, ground, 1) >= s.need + GUARD_SPARE)) {
       flipped.push(group);
       chosen.push(...other);
       continue;
     }
     chosen.push(...members);
-    hushes.push({ rect: union(members.map((m) => m.rect)), level, reach: HUSH_REACH });
+    hushes.push({ rect, level, reach: HUSH_REACH });
   }
-  return { hushes, opacity: hushes.length ? safeOpacity(sample(chosen, hushes), ground) : 1, flipped };
+  const opacity = hushes.length || veils.length ? safeOpacity(sample(chosen, hushes, veils), ground) : 1;
+  return { hushes, veils, opacity, flipped };
 }
 
 /**
- * Lays the screened picture onto `canvas` at `w`×`h` device px, down the pane, and hushed under the
- * text. The canvas keeps its last frame until the
- * new one is ready, and a paint that `stale` says was overtaken while the picture was screened
- * leaves it alone. The guard works the hushes out first, from the screened cells and
- * `pictureAlpha` rather than by reading the canvas back: per group of runs `texts` returns, how far
- * the picture must come down there for every run to keep its ratio against its worst pixel.
- * The canvas's own opacity is the backstop if a run still misses with the hushes in.
+ * Lays the screened picture onto `canvas` at `w`×`h` device px, down the pane, veiled and hushed under
+ * the text. The canvas keeps its last frame until the new one is ready, and a paint that `stale`
+ * says was overtaken while the picture was screened leaves it alone. The guard works the veils and
+ * hushes out first, from the screened cells, their blur (`blur` CSS px, the prompter's own) and
+ * `pictureAlpha`, rather than by reading the canvas back: per group of runs `texts` returns, what
+ * must lie under it for every run to keep its ratio against its worst pixel. The canvas's own
+ * opacity is the backstop if a run still misses with them in.
  */
 export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h: number, look: ColorLook, pic: Picture,
-  dpr: number, ground: Rgb, texts: () => TextRun[], stale: () => boolean): Promise<ColorRender | null> {
+  dpr: number, ground: Rgb, blur: number, texts: () => TextRun[], stale: () => boolean): Promise<ColorRender | null> {
   if (!w || !h) return null;
   const art = await screened(pic, look, w, h, true);
   if (stale()) return null;
@@ -255,29 +323,61 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
   const start = performance.now();
   const cells = art.bitmap.getContext("2d", { willReadFrequently: true })!;
   const css = look.cell / dpr;
-  // The picture as it will land under `rect`, one entry per cell.
-  const under = (rect: Rect, hushes: Hush[]) => {
+  // The cells blurred, worked out the first time a veil is asked about.
+  let soft: CanvasRenderingContext2D | null = null;
+  const softCells = () => {
+    if (soft) return soft;
+    const c = document.createElement("canvas");
+    c.width = art.bitmap.width;
+    c.height = art.bitmap.height;
+    soft = c.getContext("2d", { willReadFrequently: true })!;
+    soft.filter = `blur(${blur / css}px)`;
+    soft.drawImage(art.bitmap, 0, 0);
+    return soft;
+  };
+  const under: Under = (rect, hushes, veils) => {
     const c0 = Math.max(0, Math.floor(rect.x / css)), r0 = Math.max(0, Math.floor(rect.y / css));
     const c1 = Math.min(art.bitmap.width, Math.ceil((rect.x + rect.w) / css)), r1 = Math.min(art.bitmap.height, Math.ceil((rect.y + rect.h) / css));
     if (c1 <= c0 || r1 <= r0) return null;
     const px = cells.getImageData(c0, r0, c1 - c0, r1 - r0).data;
+    const sp = veils.length ? softCells().getImageData(c0, r0, c1 - c0, r1 - r0).data : null;
     for (let j = r0; j < r1; j++) {
       for (let i = c0; i < c1; i++) {
-        px[((j - r0) * (c1 - c0) + i - c0) * 4 + 3] = 255 * pictureAlpha((i + 0.5) * css, (j + 0.5) * css, hushes);
+        const k = ((j - r0) * (c1 - c0) + i - c0) * 4;
+        const x = (i + 0.5) * css, y = (j + 0.5) * css;
+        if (sp) px.set(veiled([px[k]!, px[k + 1]!, px[k + 2]!], [sp[k]!, sp[k + 1]!, sp[k + 2]!], x, y, veils), k);
+        px[k + 3] = 255 * pictureAlpha(x, y, hushes);
       }
     }
     return px;
   };
-  const { hushes, opacity, flipped } = guard(texts(), under, ground);
+  const { hushes, veils, opacity, flipped } = guard(texts(), under, ground);
   const g = canvas.getContext("2d")!;
   g.save();
   g.clearRect(0, 0, w, h);
   g.imageSmoothingEnabled = false;
   g.drawImage(art.bitmap, 0, 0, art.bitmap.width * look.cell, art.bitmap.height * look.cell);
   g.imageSmoothingEnabled = true;
+  // Each veil over its own reach: the blurred cells, darkened by its dim, through its feather.
+  for (const v of veils) {
+    const x0 = Math.max(0, v.rect.x - v.reach), y0 = Math.max(0, v.rect.y - v.reach);
+    const x1 = Math.min(w / dpr, v.rect.x + v.rect.w + v.reach), y1 = Math.min(h / dpr, v.rect.y + v.rect.h + v.reach);
+    if (x1 <= x0 || y1 <= y0) continue;
+    const layer = document.createElement("canvas");
+    layer.width = Math.ceil((x1 - x0) * dpr);
+    layer.height = Math.ceil((y1 - y0) * dpr);
+    const lg = layer.getContext("2d")!;
+    lg.drawImage(softCells().canvas, -x0 * dpr, -y0 * dpr, art.bitmap.width * look.cell, art.bitmap.height * look.cell);
+    lg.globalCompositeOperation = "source-atop";
+    lg.fillStyle = `rgb(0 0 0 / ${v.dim})`;
+    lg.fillRect(0, 0, layer.width, layer.height);
+    lg.globalCompositeOperation = "destination-in";
+    lg.drawImage(mask((x, y) => veilAlpha(x + x0, y + y0, v), x1 - x0, y1 - y0), 0, 0, layer.width, layer.height);
+    g.drawImage(layer, x0 * dpr, y0 * dpr);
+  }
   g.globalCompositeOperation = "destination-in";
-  g.drawImage(mask(hushes, w / dpr, h / dpr), 0, 0, w, h);
+  g.drawImage(mask((x, y) => pictureAlpha(x, y, hushes), w / dpr, h / dpr), 0, 0, w, h);
   g.restore();
   canvas.style.opacity = String(opacity);
-  return { screenMs: art.ms, composeMs: performance.now() - start, cached: art.cached, opacity, hushes, flipped };
+  return { screenMs: art.ms, composeMs: performance.now() - start, cached: art.cached, opacity, hushes, veils, flipped };
 }

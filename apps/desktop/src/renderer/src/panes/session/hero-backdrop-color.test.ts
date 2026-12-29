@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLOR_LOOKS, contrast, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, type GuardSample, type Hush, type TextRun } from "./hero-backdrop-color";
+import { COLOR_LOOKS, GUARD_SPARE, VEIL_DIM, contrast, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
 import { FRAG, type Rect, type Rgb } from "./hero-backdrop";
 
 const fill = (w: number, h: number, rgb: [number, number, number]) => {
@@ -171,11 +171,11 @@ describe("the greeting's ink", () => {
   const line: TextRun = { rect: { x: 0, y: 0, w: 40, h: 1 }, color: ink, need: 3, group: "greeting", flip };
 
   it("takes the ground's colour over a bright picture, and leaves the picture whole", () => {
-    expect(guard([line], flat([230, 236, 245]), ground)).toEqual({ hushes: [], opacity: 1, flipped: ["greeting"] });
+    expect(guard([line], flat([230, 236, 245]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: ["greeting"] });
   });
 
   it("keeps the theme's ink over a dark picture", () => {
-    expect(guard([line], flat([20, 24, 40]), ground)).toEqual({ hushes: [], opacity: 1, flipped: [] });
+    expect(guard([line], flat([20, 24, 40]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: [] });
   });
 
   it("keeps the theme's ink and brings the picture down where neither ink reads", () => {
@@ -188,5 +188,90 @@ describe("the greeting's ink", () => {
     const { hushes, flipped } = guard([{ ...line, flip: undefined }], flat([230, 236, 245]), ground);
     expect(flipped).toEqual([]);
     expect(hushes).toHaveLength(1);
+  });
+});
+
+/* The home's group names, in a light face, stand on the picture's own blur a shade darker rather than
+   on the picture lowered toward a near-white ground, which read as a white patch (the owner, 12-28:
+   "I want a very very subtle darkened blur, light blurs simply don't work"). THE mutants: the veil
+   lightening instead of darkening, and an ink taken without measuring it on the veil. */
+describe("the veil under a group name", () => {
+  const light: Rgb = [0.98, 0.98, 0.98];
+  const quiet: GuardSample["color"] = [0.3, 0.3, 0.33, 1];
+  const name: TextRun = { rect: { x: 100, y: 100, w: 120, h: 16 }, color: quiet, need: 4.5, group: "picture:0", flip: [...light, 1], veil: true };
+  /** A picture of one-pixel stripes, two colours, whose blur is their mean. */
+  const striped = (a: Rgb, b: Rgb) => {
+    const soft = a.map((v, i) => (v + b[i]!) / 2) as Rgb;
+    const at = (x: number, y: number, hushes: Hush[], veils: Veil[]) =>
+      [...veiled(x % 2 ? a : b, soft, x + 0.5, y + 0.5, veils), 255 * pictureAlpha(x + 0.5, y + 0.5, hushes)];
+    const under = (rect: Rect, hushes: Hush[], veils: Veil[]) => {
+      const px: number[] = [];
+      for (let y = rect.y; y < rect.y + rect.h; y++) for (let x = rect.x; x < rect.x + rect.w; x++) px.push(...at(x, y, hushes, veils));
+      return new Uint8ClampedArray(px);
+    };
+    return { soft, under };
+  };
+  /** The worst ratio of `ink` over what lands under the run, the canvas at `opacity` over `ground`. */
+  const worst = (under: ReturnType<typeof striped>["under"], ink: GuardSample["color"], r: ReturnType<typeof guard>, ground = light) => {
+    const p = under(name.rect, r.hushes, r.veils);
+    let min = Infinity;
+    for (let i = 0; i < p.length; i += 4) {
+      const a = (p[i + 3]! / 255) * r.opacity;
+      const bg = [0, 1, 2].map((k) => ground[k]! * (1 - a) + (p[i + k]! / 255) * a) as Rgb;
+      min = Math.min(min, contrast(ink.slice(0, 3) as Rgb, bg));
+    }
+    return min;
+  };
+
+  it("darkens and blurs the picture under a name the theme's ink reads on, and never lowers it", () => {
+    const pic = striped([250, 250, 250], [170, 170, 170]);
+    const r = guard([name], pic.under, light);
+    expect(r.hushes).toEqual([]);
+    expect(r.flipped).toEqual([]);
+    expect(r.opacity).toBe(1);
+    expect(r.veils).toEqual([{ rect: name.rect, dim: VEIL_DIM.min, reach: expect.any(Number) }]);
+    const p = pic.under(name.rect, r.hushes, r.veils);
+    for (let i = 0; i < p.length; i += 4) {
+      // The blur, not the stripes, and darker than the blur: never toward the ground.
+      expect(p[i]).toBe(Math.round(pic.soft[0] * (1 - VEIL_DIM.min)));
+      expect(p[i]!).toBeLessThan(pic.soft[0]);
+      expect(p[i + 3]).toBe(255);
+    }
+    expect(worst(pic.under, quiet, r)).toBeGreaterThanOrEqual(name.need + GUARD_SPARE - 0.01);
+  });
+
+  it("darkens only as far as the ground's colour needs, where the theme's ink cannot read", () => {
+    const pic = striped([100, 100, 100], [140, 140, 140]);
+    const r = guard([name], pic.under, light);
+    expect(r.flipped).toEqual(["picture:0"]);
+    expect(r.hushes).toEqual([]);
+    expect(r.veils).toHaveLength(1);
+    const dim = r.veils[0]!.dim;
+    expect(dim).toBeGreaterThan(VEIL_DIM.min);
+    expect(dim).toBeLessThanOrEqual(VEIL_DIM.max);
+    expect(worst(pic.under, name.flip!, r)).toBeGreaterThanOrEqual(name.need + GUARD_SPARE - 0.01);
+    // A percent lighter and it would not have read.
+    expect(worst(pic.under, name.flip!, { ...r, veils: [{ ...r.veils[0]!, dim: dim - 0.01 }] })).toBeLessThan(name.need + GUARD_SPARE);
+  });
+
+  it("goes no darker than its cap, and lowers the picture under the veil where neither ink reads by then", () => {
+    const pic = striped([130, 130, 130], [170, 170, 170]);
+    const r = guard([name], pic.under, light);
+    expect(r.flipped).toEqual([]);
+    expect(r.veils.map((v) => v.dim)).toEqual([VEIL_DIM.min]);
+    expect(r.hushes).toHaveLength(1);
+    expect(r.hushes[0]!.level).toBeLessThan(1);
+    expect(worst(pic.under, quiet, r)).toBeGreaterThanOrEqual(name.need);
+  });
+
+  it("leaves a dark face as it was: the picture lowered toward its ground, no veil", () => {
+    const dark: Rgb = [0.09, 0.09, 0.1];
+    const ink: GuardSample["color"] = [0.7, 0.7, 0.74, 1];
+    const pic = striped([250, 250, 250], [120, 120, 120]);
+    const runs: TextRun[] = [{ ...name, color: ink, flip: [...dark, 1] }];
+    const r = guard(runs, pic.under, dark);
+    expect(r.veils).toEqual([]);
+    expect(r).toEqual(guard(runs.map((x) => ({ ...x, veil: false })), pic.under, dark));
+    expect(r.hushes.length + r.flipped.length).toBe(1);
   });
 });

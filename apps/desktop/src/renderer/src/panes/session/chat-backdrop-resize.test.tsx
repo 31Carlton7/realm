@@ -27,7 +27,7 @@ vi.mock("./hero-backdrop-color", async (actual) => ({
   paintColorBackdrop: vi.fn(async (canvas: HTMLCanvasElement, w: number, h: number): Promise<ColorRender> => {
     canvas.width = w;
     canvas.height = h;
-    return { screenMs: 0, composeMs: 0, cached: false, opacity: 1, hushes: [], flipped: [] };
+    return { screenMs: 0, composeMs: 0, cached: false, opacity: 1, hushes: [], veils: [], flipped: [] };
   }),
 }));
 
