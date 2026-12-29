@@ -32,8 +32,9 @@ function liveClient(): LatexClient {
 let client: LatexClient | null = null;
 let started = false;
 let current: LatexEngineStatus | null = null;
-/** How many events have arrived, so a status read that an event overtook is not applied over it. */
-let heard = 0;
+/** Counts events and status reads, so a read is applied only when nothing newer came after it
+ *  started: neither an event nor a later read (a reconnect's, answered before the first). */
+let latest = 0;
 const listeners = new Set<() => void>();
 
 function set(status: LatexEngineStatus): void {
@@ -42,8 +43,8 @@ function set(status: LatexEngineStatus): void {
 }
 
 function read(c: LatexClient): void {
-  const before = heard;
-  void c.status().then((status) => { if (heard === before) set(status); }, () => {});
+  const mine = ++latest;
+  void c.status().then((status) => { if (latest === mine) set(status); }, () => {});
 }
 
 function start(): void {
@@ -51,7 +52,7 @@ function start(): void {
   started = true;
   try {
     const c = client ??= liveClient();
-    c.onChanged((status) => { heard++; set(status); });
+    c.onChanged((status) => { latest++; set(status); });
     c.onReconnected(() => read(c));
     read(c);
   } catch {
@@ -109,5 +110,5 @@ export function setLatexClient(fake: LatexClient | null): void {
   client = fake;
   started = false;
   current = null;
-  heard = 0;
+  latest = 0;
 }

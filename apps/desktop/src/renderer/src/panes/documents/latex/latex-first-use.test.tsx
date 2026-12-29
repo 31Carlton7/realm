@@ -230,4 +230,17 @@ describe("the engine's status across a dropped connection", () => {
     await act(async () => { answer(status({ state: "installing" })); });
     expect(hook.result.current).toBe("ready");
   });
+
+  it("keeps a reconnect's read over the first read when the first answers last", async () => {
+    const answers: ((s: LatexEngineStatus) => void)[] = [];
+    const latex = fakeLatex(() => new Promise<LatexEngineStatus>((r) => { answers.push(r); }));
+    const hook = renderHook(() => useLatexEngineState(true));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await latex.reconnect();
+    expect(answers).toHaveLength(2);
+    await act(async () => { answers[1]!(status({ state: "ready" })); });
+    expect(hook.result.current).toBe("ready");
+    await act(async () => { answers[0]!(status({ state: "installing" })); });
+    expect(hook.result.current).toBe("ready");
+  });
 });

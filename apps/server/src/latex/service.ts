@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute } from "node:path";
+import { isAbsolute, relative } from "node:path";
 import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus } from "@realm/contracts";
 import { relInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
@@ -74,9 +74,11 @@ export class LatexService {
       return root !== null && relInRoot(root, real) !== null;
     });
     if (!inSpace) throw new RpcError("BAD_PATH", `${p.project} is not in this space's folders`);
-    const { project, main } = resolveProject(p.project, p.main, this.userHome ?? homedir());
+    // The folder that was checked is the one compiled: p.project again would follow a symlink
+    // swapped in after the check.
+    const { project, main } = resolveProject(real, p.main, this.userHome ?? homedir());
     if (isSecretPath(project) || isSecretPath(main)) throw new RpcError("BAD_PATH", `${p.project} holds secrets, so Realm does not compile it`);
-    const result = await this.compiler.compile(p);
+    const result = await this.compiler.compile({ project, main: relative(project, main) });
     if (result.state !== "superseded") this.publishCompiled(result);
     return result;
   }
