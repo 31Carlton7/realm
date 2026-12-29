@@ -134,6 +134,9 @@ struct HomeView: View {
         .scrollEdgeEffectStyle(.soft, for: .all)
         .defaultScrollAnchor(Self.openingAnchor)
         .defaultScrollAnchor(Self.openingAnchor, for: .sizeChanges)
+        #if DEBUG
+        .demoScrolledUnderSearch(to: searching ? matches?.hits.dropFirst(2).first?.id : nil)
+        #endif
         .id(HomeListIdentity(choice: choice, work: model.workTabShown, space: space?.id, section: workSection, searching: searching))
         .safeAreaBar(edge: .top, spacing: 0) {
             if !searching {
@@ -1254,3 +1257,20 @@ struct NoResults: View {
         return "This searches the sessions listed here: \(listed). \(rest)"
     }
 }
+
+#if DEBUG
+private extension View {
+    /// `-demoScrolled 1` on search: once the results are in and the keyboard is up, the third result goes to
+    /// the top, so the two above it pass under the field's glass. The opening anchor alone left the list at
+    /// its top, as the results arrive after it.
+    func demoScrolledUnderSearch(to row: String?) -> some View {
+        ScrollViewReader { proxy in
+            task(id: row) {
+                guard Demo.scrolled, let row else { return }
+                try? await Task.sleep(for: .seconds(1))
+                proxy.scrollTo(row, anchor: .top)
+            }
+        }
+    }
+}
+#endif
