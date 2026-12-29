@@ -89,6 +89,19 @@ describe("Add a computer sheet", () => {
     });
   });
 
+  it("says Realm keeps Blaxel's process logging off when a person adds that variable, in any case", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    expect(sheet.queryByText(/SANDBOX_DISABLE_PROCESS_LOGGING/)).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add a variable" }));
+    fireEvent.change(sheet.getByRole("textbox", { name: "Variable 1 name" }), { target: { value: "sandbox_disable_process_logging" } });
+    fireEvent.change(sheet.getByLabelText("Variable 1 value"), { target: { value: "false" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself, so Blaxel keeps no log of what runs there.");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+  });
+
   it("leaves a sheet opened while the machine was being made", async () => {
     const { api, store } = await mount();
     let made = () => {};

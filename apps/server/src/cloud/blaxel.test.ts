@@ -183,7 +183,7 @@ describe("BlaxelProvider", () => {
   it("sends the whole sandbox from Realm's own spec, since Blaxel's PUT empties any field left out, and reads nothing first", async () => {
     const b = fakeBlaxel({ "PUT /sandboxes/realm-h1": {} });
     const o = { ...BlaxelSandboxOptionsSchema.parse({}), displayName: "Web", labels: { team: "web" }, ports: [{ target: 3000, protocol: "HTTP" as const }], idleDelete: "1h", standbyGraceSeconds: 5 };
-    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...SPEC, size: "4096", blaxel: o });
+    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...SPEC, size: "4096", blaxel: o }, SPEC);
     expect(b.said()).toEqual(["PUT /sandboxes/realm-h1"]);
     expect(b.calls[0]!.body).toEqual({
       metadata: { name: "realm-h1", labels: { team: "web", "made-by": "realm" }, displayName: "Web" },
@@ -199,28 +199,68 @@ describe("BlaxelProvider", () => {
     });
   });
 
-  it("never sends variables, a masked value or Blaxel's own fields, even with a read to copy them from", async () => {
+  it("leaves variables out when none changed, and never copies a read's masked values or Blaxel's own fields", async () => {
     // What Blaxel answers a read with, should anything read it: masked values and its own fields.
     const read = { ...SANDBOX, spec: { ...SANDBOX.spec, region: "us-pdx-1", runtime: {
       image: "blaxel/base-image:latest", resolvedImage: "blaxel/base-image@sha256:abc", enabled: true, ttl: null, expires: null, memory: 2048,
       envs: [{ name: "TOKEN", value: "****", secret: true }], ports: [{ name: "sandbox-api", target: 8080, protocol: "HTTP" }],
     } } };
     const b = fakeBlaxel({ "GET /sandboxes/realm-h1": read, "PUT /sandboxes/realm-h1": {} });
-    const o = { ...BlaxelSandboxOptionsSchema.parse({}), envs: [{ name: "TOKEN", value: "s3cret", secret: true }], maxAge: "3h" };
-    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...SPEC, size: "8192", blaxel: o });
-    const sent = JSON.stringify(b.calls.find((c) => c.method === "PUT")!.body);
-    for (const field of ["envs", "TOKEN", "s3cret", "****", "sandbox-api", "8080", "resolvedImage", "enabled", "ttl\"", "expires"]) expect(sent).not.toContain(field);
+    const was = { ...SPEC, blaxel: { ...BlaxelSandboxOptionsSchema.parse({}), envs: [{ name: "TOKEN", secret: true }] } };
+    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...was, size: "8192", blaxel: { ...was.blaxel, maxAge: "3h" } }, was);
+    expect(b.said()).toEqual(["PUT /sandboxes/realm-h1"]);
+    const sent = JSON.stringify(b.calls[0]!.body);
+    for (const field of ["envs", "TOKEN", "****", "sandbox-api", "8080", "resolvedImage", "enabled", "ttl\"", "expires"]) expect(sent).not.toContain(field);
+  });
+
+  it("sends the whole variable list when one changes: kept values as Blaxel's keep mark, new ones with their value, Realm's own last", async () => {
+    const b = fakeBlaxel({ "PUT /sandboxes/realm-h1": {} });
+    const opts = BlaxelSandboxOptionsSchema.parse({});
+    const was = { ...SPEC, blaxel: { ...opts, envs: [{ name: "TOKEN", secret: true }, { name: "MODE", secret: false }, { name: "GONE", secret: false }] } };
+    const envs = [{ name: "TOKEN", secret: true }, { name: "MODE", value: "prod", secret: false }, { name: "NEW", value: "n3w", secret: true }];
+    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...was, blaxel: { ...opts, envs } }, was);
+    expect((b.calls[0]!.body as { spec: { runtime: { envs: unknown } } }).spec.runtime.envs).toEqual([
+      { name: "TOKEN", value: "****", secret: true }, { name: "MODE", value: "prod", secret: false }, { name: "NEW", value: "n3w", secret: true },
+      { name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false },
+    ]);
+  });
+
+  it("sends the list with only Realm's variable when the person removed theirs, and keeps it whatever case a name used", async () => {
+    const b = fakeBlaxel({ "PUT /sandboxes/realm-h1": {} });
+    const opts = BlaxelSandboxOptionsSchema.parse({});
+    const was = { ...SPEC, blaxel: { ...opts, envs: [{ name: "TOKEN", secret: true }, { name: "sandbox_disable_process_logging", secret: false }] } };
+    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...was, blaxel: { ...opts, envs: [] } }, was);
+    expect((b.calls[0]!.body as { spec: { runtime: { envs: unknown } } }).spec.runtime.envs).toEqual([{ name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false }]);
+  });
+
+  it("leaves Blaxel's answer out of a refused change that carried variable values", async () => {
+    const refusing = (async () => new Response("bad value n3w", { status: 400 })) as unknown as typeof fetch;
+    const opts = BlaxelSandboxOptionsSchema.parse({});
+    const next = { ...SPEC, blaxel: { ...opts, envs: [{ name: "NEW", value: "n3w", secret: true }] } };
+    const failed = new BlaxelProvider(signedIn, refusing).update("realm-h1", next, SPEC);
+    await expect(failed).rejects.toThrow("Blaxel refused PUT /sandboxes/realm-h1: 400");
+    await expect(failed).rejects.not.toThrow(/n3w/);
+    await expect(new BlaxelProvider(signedIn, refusing).update("realm-h1", { ...SPEC, size: "8192" }, SPEC)).rejects.toThrow(/400 bad value/);
+  });
+
+  it("grows the volume with its whole spec in megabytes, and says when Blaxel has no such volume", async () => {
+    const b = fakeBlaxel({ "PUT /volumes/realm-h1-home": {} });
+    await new BlaxelProvider(signedIn, b.http).growDisk("realm-h1", { ...SPEC, diskGb: 80 });
+    expect(b.said()).toEqual(["PUT /volumes/realm-h1-home"]);
+    expect(b.calls[0]!.body).toEqual({ metadata: { name: "realm-h1-home", labels: { "made-by": "realm" } }, spec: { size: 80 * 1024, region: "us-pdx-1" } });
+    const gone = fakeBlaxel({ "PUT /volumes/realm-h1-home": 404 });
+    await expect(new BlaxelProvider(signedIn, gone.http).growDisk("realm-h1", SPEC)).rejects.toThrow("Blaxel has no volume realm-h1-home");
   });
 
   it("leaves the lifecycle out when no expiry is set, so the sandbox has none", async () => {
     const b = fakeBlaxel({ "PUT /sandboxes/realm-h1": {} });
-    await new BlaxelProvider(signedIn, b.http).update("realm-h1", SPEC);
+    await new BlaxelProvider(signedIn, b.http).update("realm-h1", SPEC, SPEC);
     expect(b.calls[0]!.body).not.toHaveProperty("spec.lifecycle");
   });
 
   it("says the sandbox is gone rather than putting one back", async () => {
     const b = fakeBlaxel({ "PUT /sandboxes/realm-h1": 404 });
-    await expect(new BlaxelProvider(signedIn, b.http).update("realm-h1", SPEC)).rejects.toThrow(/no sandbox realm-h1/);
+    await expect(new BlaxelProvider(signedIn, b.http).update("realm-h1", SPEC, SPEC)).rejects.toThrow(/no sandbox realm-h1/);
   });
 
   it("answers yes only once Blaxel says DEPLOYED and the sandbox's own process list answers too", async () => {

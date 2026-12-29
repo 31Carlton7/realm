@@ -14,7 +14,7 @@ export type DriverId = z.infer<typeof DriverIdSchema>;
 export const DriverKindSchema = z.enum(["machine", "attach"]);
 export type DriverKind = z.infer<typeof DriverKindSchema>;
 
-export const OptionTypeSchema = z.enum(["string", "number", "boolean", "choice", "size", "duration", "labels", "secret"]);
+export const OptionTypeSchema = z.enum(["string", "number", "boolean", "choice", "size", "duration", "date", "labels", "secret"]);
 export type OptionType = z.infer<typeof OptionTypeSchema>;
 
 export const DriverChoiceSchema = z.object({ value: z.string(), label: z.string(), detail: z.string().optional() });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import { realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type HostKey, type HostKeyCheck, type RemovedThing, type SetupState } from "@realm/contracts";
-import { useApp } from "../state/store";
+import { BLAXEL_LOGGING_VARIABLE, isRealmVariable, realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type HostKey, type HostKeyCheck, type RemovedThing, type SetupState } from "@realm/contracts";
+import { CLOUD_RESTART_LIMIT_MS, useApp } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { Frame, Status } from "./AddComputerSheet";
 import { IdleStopRow } from "./IdleStopRow";
@@ -43,15 +43,48 @@ export function parseLabels(text: string): ComputerLabels | string {
 
 const labelsText = (labels: ComputerLabels) => Object.entries(labels).map(([k, v]) => `${k}=${v}`).join(", ");
 
-/** An option's value as the read-only line says it. */
+/** An option's value as the read-only line says it. A list says each item's port, the one list
+ *  fixed at create. */
 function shown(option: DriverOption, value: unknown): string | null {
   if (value === null || value === undefined || value === false || value === "") return null;
+  if (Array.isArray(value)) return value.length === 0 ? null : value.map((p: { target: number; protocol: string }) => `${p.target} ${p.protocol}`).join(", ");
   if (option.type === "size") return `${String(value)} GB`;
   if (value === true) return "Yes";
   return option.choices?.find((c) => c.value === String(value))?.label ?? String(value);
 }
 
-type Draft = { name: string; labels: string; options: Record<string, string>; idle: number | null };
+/** A variable in Edit. One it `had` shows no value, since Realm keeps none: left empty, Blaxel keeps its own. */
+type Var = { name: string; value: string; secret: boolean; had: boolean };
+
+type Draft = { name: string; labels: string; options: Record<string, string>; vars: Var[]; idle: number | null };
+
+function localDate(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** An option's value as its field holds it: a date as the local day, nothing as empty. */
+function fieldText(option: DriverOption | undefined, value: unknown): string {
+  if (value === null || value === undefined) return "";
+  return option?.type === "date" ? localDate(String(value)) : String(value);
+}
+
+/** What Save sends for a field: a size as a number, a day as its local midnight, empty as none. */
+function sent(option: DriverOption, text: string): unknown {
+  if (option.type === "size") return Number(text);
+  if (option.type === "choice") return text;
+  if (text === "") return null;
+  return option.type === "date" ? new Date(`${text}T00:00`).toISOString() : text;
+}
+
+const varsOf = (c: ComputerState): Var[] => (Array.isArray(c.options.envs) ? c.options.envs as { name: string; secret: boolean }[] : [])
+  .map((e) => ({ name: e.name, value: "", secret: e.secret, had: true }));
+
+const varsChanged = (vars: Var[], c: ComputerState) => vars.some((v) => !v.had || v.value !== "") || vars.length !== varsOf(c).length;
+
+/** "memory, image and variables". */
+const listed = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0] ?? "");
 
 
 /**
@@ -106,7 +139,9 @@ function EditComputer({ hostId, remove, hostKey }: { hostId: string; remove: boo
 const idleOf = (c: ComputerState) => (typeof c.options.idleStopMinutes === "number" ? c.options.idleStopMinutes : null);
 
 function draftOf(c: ComputerState): Draft {
-  return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(Object.entries(c.options).map(([k, v]) => [k, String(v)])), idle: idleOf(c) };
+  const options = Object.entries(c.options).filter(([, v]) => typeof v !== "object" || v === null)
+    .map(([k, v]) => [k, fieldText(c.driver.options.find((o) => o.key === k), v)]);
+  return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(options), vars: varsOf(c), idle: idleOf(c) };
 }
 
 function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onCheckKey, onClose, run }: {
@@ -117,7 +152,11 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
   const editComputer = useApp((s) => s.editComputer);
   const openComputerLog = useApp((s) => s.openComputerLog);
   const openSettingsPage = useApp((s) => s.openSettingsPage);
+  const readComputer = useApp((s) => s.readComputer);
+  const awaitCloudRestart = useApp((s) => s.awaitCloudRestart);
+  const restart = useApp((s) => s.cloudRestarts[computer.id]);
   const [busy, setBusy] = useState<"start" | "stop" | "save" | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const { driver, name, status } = computer;
   const now = Date.now();
 
@@ -134,9 +173,16 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
     return value === null ? [] : [{ label: o.label, value }];
   });
   const labels = labelled ? parseLabels(draft.labels) : computer.labels;
-  const changed = changeable.filter((o) => draft.options[o.key] !== String(computer.options[o.key]));
+  const changed = changeable.filter((o) => (o.type === "secret" ? varsChanged(draft.vars, computer)
+    : draft.options[o.key] !== fieldText(o, computer.options[o.key])));
   // A computer Realm stops and starts itself takes a new size while stopped, and stays stopped.
   const restarts = changed.some((o) => o.mutable === "restart") && !(driver.capabilities.stop && status === "stopped");
+  const restartWords = listed(changed.filter((o) => o.mutable === "restart").map((o) => o.label.toLowerCase()));
+  const shrunk = changeable.find((o) => o.type === "size" && Number(draft.options[o.key]) < Number(computer.options[o.key]));
+  const fieldProblem = shrunk ? `${shrunk.label} only grows: ${String(computer.options[shrunk.key])} GB or more.`
+    : draft.vars.some((v) => !v.had && isRealmVariable(v.name)) ? `Realm sets ${BLAXEL_LOGGING_VARIABLE} itself, so Blaxel keeps no log of what runs there.`
+    : draft.vars.some((v) => !v.had && (v.name.trim() === "" || v.value === "")) ? "A new variable needs a name and a value."
+    : null;
   const resized = changed.some((o) => o.key === "size") ? computer.price?.perHourBySize?.[draft.options.size ?? ""] ?? null : null;
   const renamed = driver.capabilities.rename && draft.name.trim() !== name && draft.name.trim() !== "";
   const relabelled = typeof labels !== "string" && labelsText(labels) !== labelsText(computer.labels);
@@ -146,18 +192,30 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
     setBusy(what);
     run(() => fn().then(onComputer).finally(() => setBusy(null)));
   };
-  const save = () => act("save", async () => {
-    const saved = await editComputer(computer.id, {
+  const setVar = (i: number, patch: Partial<Var>) => setDraft({ ...draft, vars: draft.vars.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
+  // A failed save stays in the window, with what changed read back, since part of it may have.
+  const save = () => {
+    setBusy("save");
+    setFailure(null);
+    const sandboxRestarts = restarts && !driver.capabilities.stop;
+    editComputer(computer.id, {
       ...(renamed ? { name: draft.name.trim() } : {}),
       ...(relabelled && typeof labels !== "string" ? { labels } : {}),
       ...(changed.length > 0 || idleChanged ? { options: {
-        ...Object.fromEntries(changed.map((o) => [o.key, draft.options[o.key]])),
+        ...Object.fromEntries(changed.map((o) => [o.key, o.type === "secret"
+          ? draft.vars.map((v) => ({ name: v.name.trim(), ...(v.value !== "" && { value: v.value }), secret: v.secret }))
+          : sent(o, draft.options[o.key] ?? "")])),
         ...(idleChanged ? { idleStopMinutes: draft.idle } : {}),
       } } : {}),
-    });
-    setDraft(draftOf(saved));
-    return saved;
-  });
+    }).then((saved) => {
+      onComputer(saved);
+      setDraft(draftOf(saved));
+      if (sandboxRestarts) void awaitCloudRestart(computer.id);
+    }, (e: unknown) => {
+      setFailure(e instanceof Error ? e.message : String(e));
+      return readComputer(computer.id).then(onComputer, () => {});
+    }).finally(() => setBusy(null));
+  };
 
   const running = status === "running" || status === "busy";
   const facts = (
@@ -186,6 +244,10 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       <p className="cc-lede">{driver.name}{computer.account ? ` · ${computer.account}` : ""}</p>
       {facts}
       {problem && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={problem} />}
+      {restart === "restarting" && <Status tone="neu" glyph={<Spinner size={16} />} title={`Restarting ${name}`} line="Waiting for Realm on it to answer." />}
+      {restart === "unreachable" && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`${name} didn't answer after restarting`}
+        line={`Realm on it did not answer within ${CLOUD_RESTART_LIMIT_MS / 60_000} minutes.`}
+        act={<button type="button" className="btn sm" onClick={() => void awaitCloudRestart(computer.id)}>Check again</button>} />}
       {computer.identityChanged && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`Realm won't connect to ${name}: its host key changed`}
         line="The key it offers is not the one Realm trusted, so Realm logs in to nothing there until you check it."
         act={<button type="button" className="btn sm" onClick={onCheckKey}>Check the new key</button>} />}
@@ -201,26 +263,41 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       {changeable.map((o) => {
         const value = draft.options[o.key] ?? "";
         const isChanged = changed.includes(o);
+        const head = <span className="cc-lb">{o.type === "size" ? `${o.label}, GB` : o.label}{isChanged && <span className="cc-hint">· changed</span>}</span>;
+        const set = (text: string) => setDraft({ ...draft, options: { ...draft.options, [o.key]: text } });
+        if (o.type === "secret") return <Variables key={o.key} label={head} vars={draft.vars} onVar={setVar} onVars={(vars) => setDraft({ ...draft, vars })} />;
+        // A duration it was given that the list does not offer is still its own.
+        const choices = o.choices && o.type === "duration" && !o.choices.some((c) => c.value === value) ? [...o.choices, { value, label: value }] : o.choices;
         return (
-          <label key={o.key} className="cc-fld"><span className="cc-lb">{o.label}{isChanged && <span className="cc-hint">· changed</span>}</span>
-            {o.choices ? (
+          <label key={o.key} className="cc-fld">{head}
+            {choices && (o.type === "choice" || o.type === "duration") ? (
               <span className="cc-selwrap">
-                <select className="cc-inp" value={value} onChange={(e) => setDraft({ ...draft, options: { ...draft.options, [o.key]: e.target.value } })}>
-                  {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                <select className="cc-inp" value={value} onChange={(e) => set(e.target.value)}>
+                  {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
                 <Icon name="chevronDown" size={16} />
               </span>
+            ) : o.type === "size" ? (
+              <input className="cc-inp" type="number" min={Number(computer.options[o.key])} step={1} value={value} onChange={(e) => set(e.target.value)} />
+            ) : o.type === "date" ? (
+              <input className="cc-inp" type="date" value={value} onChange={(e) => set(e.target.value)} />
             ) : (
-              <input className="cc-inp" value={value} onChange={(e) => setDraft({ ...draft, options: { ...draft.options, [o.key]: e.target.value } })} />
+              <>
+                <input className="cc-inp" value={value} spellCheck={false} list={choices ? `${o.key}-choices` : undefined} onChange={(e) => set(e.target.value)} />
+                {choices && <datalist id={`${o.key}-choices`}>{choices.map((c) => <option key={c.value} value={c.value} />)}</datalist>}
+              </>
             )}
           </label>
         );
       })}
+      {fieldProblem !== null && <p className="cc-quiet" role="alert">{fieldProblem}</p>}
       {idleOption && <IdleStopRow option={idleOption} minutes={draft.idle} changed={idleChanged} onChange={(idle) => setDraft({ ...draft, idle })}
         disabled={computer.setup !== "ready" ? `Update Realm on ${name} first to change when it stops itself.`
           : status === "running" ? undefined : `Start ${name} to change when it stops itself.`} />}
       {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`}
-        line={driver.capabilities.stop ? "Realm stops it, changes it and starts it again, and not while a turn runs there. Files on its disk stay." : "A running turn stops, and files on its disk stay."} />}
+        line={driver.capabilities.stop ? "Realm stops it, changes it and starts it again, and not while a turn runs there. Files on its disk stay."
+          : `Changing its ${restartWords} restarts it, and not while a turn runs there. Files on its volume stay.`} />}
+      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="Save didn't finish" line={failure} />}
       {fixed.length > 0 && (
         <div className="cc-rorow">
           {fixed.map((f) => <span key={f.label}>{f.label} <b>{f.value}</b></span>)}
@@ -243,10 +320,36 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
         : status === "stopped" ? <>Stopped, only its disk bills: <b>about {usd(computer.price.perMonthStopped)} a month</b>.</>
         : restarts ? "" : <><b>About {usd(computer.price.perHour)} an hour</b> while on.</>}</span>
       <button type="button" className="btn lg ghost" onClick={onClose}>Cancel</button>
-      <button type="button" className="btn lg primary" disabled={!dirty || typeof labels === "string" || busy !== null} onClick={save}>
+      <button type="button" className="btn lg primary" disabled={!dirty || typeof labels === "string" || fieldProblem !== null || busy !== null} onClick={save}>
         {busy === "save" && <Spinner size={14} />}{restarts ? "Save and restart" : "Save"}
       </button>
     </>} />
+  );
+}
+
+/**
+ * A sandbox's variables. One it has shows its name and no value: Realm keeps none, so a value left
+ * empty stays as it is on Blaxel and is not sent. Whether one is secret changes with a new value.
+ */
+function Variables({ label, vars, onVar, onVars }: { label: ReactNode; vars: Var[]; onVar: (i: number, patch: Partial<Var>) => void; onVars: (vars: Var[]) => void }) {
+  return (
+    <div className="cc-fld" role="group" aria-label="Variables">{label}
+      {vars.map((v, i) => (
+        <div key={i} className="blaxel-pair">
+          <input className="cc-inp" aria-label={`Variable ${i + 1} name`} value={v.name} placeholder="NAME" spellCheck={false}
+            readOnly={v.had} data-ro={v.had ? "" : undefined} onChange={(e) => onVar(i, { name: e.target.value })} />
+          <input className="cc-inp" aria-label={`Variable ${i + 1} value`} type={v.secret ? "password" : "text"} value={v.value}
+            placeholder={v.had ? "Unchanged" : "value"} spellCheck={false} autoComplete="off" onChange={(e) => onVar(i, { value: e.target.value })} />
+          <label className="blaxel-secret" title={v.had && v.value === "" ? "Give it a new value to change this" : "Blaxel keeps the value as a secret"}>
+            <input type="checkbox" className="checkbox" checked={v.secret} disabled={v.had && v.value === ""}
+              onChange={(e) => onVar(i, { secret: e.target.checked })} />Secret
+          </label>
+          <button type="button" className="icon-btn" aria-label={`Remove variable ${i + 1}`} title="Remove"
+            onClick={() => onVars(vars.filter((_, j) => j !== i))}><Icon name="close" size={12} /></button>
+        </div>
+      ))}
+      <p className="cc-linkline"><button type="button" className="cc-link" onClick={() => onVars([...vars, { name: "", value: "", secret: false, had: false }])}>Add a variable</button></p>
+    </div>
   );
 }
 

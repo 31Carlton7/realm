@@ -1,4 +1,4 @@
-import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus, type ComputerDriver, type MadeByRealm, type SetupState } from "@realm/contracts";
+import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, realmRuns, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus, type ComputerDriver, type MadeByRealm, type SetupState } from "@realm/contracts";
 import { ATTACH_DRIVERS, awsHostsOn, offeredInAdd } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
@@ -52,6 +52,8 @@ export class CloudService {
     accounts?: CloudAccounts;
     /** Where setting Realm up on a host is. */
     setup?: (hostId: string) => SetupState;
+    /** Whether Realm on a host answers a call. */
+    realmAnswers?: (hostId: string) => Promise<boolean>;
     /** Whether REALM_FAKE_CLOUD stands in for the provider, which then makes nothing and bills nothing. */
     standIn?: (provider: string) => boolean;
   }) {}
@@ -242,8 +244,12 @@ export class CloudService {
     return this.status();
   }
 
+  /** Whether a machine is back after a restart: the machine itself answers, and so does Realm on it
+   *  where Realm runs there. */
   async answers(id: string): Promise<{ answers: boolean }> {
-    return { answers: await this.d.hosts.answers(id) };
+    if (!await this.d.hosts.answers(id)) return { answers: false };
+    const setUp = this.d.setup ? realmRuns(this.d.setup(id)) : false;
+    return { answers: !setUp || (await this.d.realmAnswers?.(id) ?? true) };
   }
 
   async remove(id: string): Promise<CloudStatus> {

@@ -74,6 +74,16 @@ export const BLAXEL_IMAGES = [
   "blaxel/jupyter-server:latest", "blaxel/benchmark:latest",
 ] as const;
 
+/** The variable Realm sets on every sandbox, so Blaxel keeps no log of what runs there: setup prints
+ *  Realm's access token (docs.blaxel.ai/Sandboxes/Processes). A person's variable of that name, in
+ *  any letter case, is never sent, and no edit can change or remove Realm's. */
+export const BLAXEL_LOGGING_VARIABLE = "SANDBOX_DISABLE_PROCESS_LOGGING";
+export const isRealmVariable = (name: string) => name.trim().toUpperCase() === BLAXEL_LOGGING_VARIABLE;
+
+/** What the sheets offer for a sandbox's two expiry durations. Any other duration Blaxel takes is kept. */
+export const BLAXEL_MAX_AGE_CHOICES = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]] as const;
+export const BLAXEL_IDLE_CHOICES = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"]] as const;
+
 /** Ports a sandbox cannot declare: 80, 443 and 8080 are Blaxel's own, and realm serve listens on 8787. */
 export const BLAXEL_RESERVED_PORTS = [80, 443, 8080, 8787] as const;
 

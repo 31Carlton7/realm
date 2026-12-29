@@ -625,8 +625,12 @@ export function idleStopSetting(minutes: number | null): { key: string; value: n
   return { key: COMPUTER_IDLE_STOP_KEY, value: minutes ?? 0 };
 }
 
-/** Idle's call: whether a session there is working or waiting on someone, or a run is going. */
+export type DaemonInfo = { working: number; needsYou: number; activeRuns: number };
+
+/** Whether `daemon.info` says a session there is working or waiting on someone, or a run is going. */
+export const turnsRunning = (info: DaemonInfo) => info.working + info.needsYou + info.activeRuns > 0;
+
+/** Idle's call, through the computer's tunnel. */
 export async function busyThrough(tunnels: TunnelManager, hostId: string, token: string): Promise<boolean> {
-  const info = await callThrough<{ working: number; needsYou: number; activeRuns: number }>(tunnels, hostId, token, "daemon.info");
-  return info.working + info.needsYou + info.activeRuns > 0;
+  return turnsRunning(await callThrough<DaemonInfo>(tunnels, hostId, token, "daemon.info"));
 }

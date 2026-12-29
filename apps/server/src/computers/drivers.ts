@@ -1,5 +1,6 @@
 import {
-  BLAXEL_GRACE_MAX_SECONDS, BLAXEL_IMAGES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, DEFAULT_CLOUD_HOST_SPECS, type Capabilities, type DriverMeta, type DriverOption,
+  BLAXEL_GRACE_MAX_SECONDS, BLAXEL_IDLE_CHOICES, BLAXEL_IMAGES, BLAXEL_MAX_AGE_CHOICES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, DEFAULT_CLOUD_HOST_SPECS,
+  type Capabilities, type DriverMeta, type DriverOption,
 } from "@realm/contracts";
 import type { CloudProvider } from "../cloud/provider";
 import { CtlError } from "../ctl/errors";
@@ -107,26 +108,30 @@ export const AWS_DRIVER: DriverMeta = {
   capabilities: VM_CAPABILITIES,
 };
 
-/** Today's sandbox sheet: memory restarts the sandbox, the expiry fields, labels and display name
- *  apply at once, and the rest is fixed at create (`CloudHostService.update`). */
+const durations = (presets: readonly (readonly [string, string])[]) => [{ value: "", label: "Never" }, ...presets.map(([value, label]) => ({ value, label }))];
+
+/** What Blaxel lets change on a made sandbox, option by option from its docs: memory, image and
+ *  variables restart it; the volume grows in place and never shrinks; the name in Blaxel, labels and
+ *  the expiry apply at once. Region, ports and both graces are fixed at create (`CloudHostService.update`). */
 export const BLAXEL_DRIVER: DriverMeta = {
   id: "blaxel", kind: "machine", name: "Blaxel", logo: "blaxel",
   options: [
     { key: "region", label: "Region", type: "choice", choices: choices(BLAXEL_REGIONS), group: "basic", mutable: "no", required: true },
     { key: "size", label: "Memory", type: "choice", choices: choices(BLAXEL_MEMORY_MB), group: "basic", mutable: "restart", required: true },
-    { key: "diskGb", label: "Volume", type: "size", group: "advanced", mutable: "no", min: 1 },
-    { key: "image", label: "Image", type: "string", choices: choices(BLAXEL_IMAGES), group: "advanced", mutable: "no" },
-    { key: "displayName", label: "Display name", type: "string", group: "advanced", mutable: "live" },
+    { key: "diskGb", label: "Volume", type: "size", group: "advanced", mutable: "live", min: 1 },
+    { key: "image", label: "Image", type: "string", choices: choices(BLAXEL_IMAGES), group: "advanced", mutable: "restart" },
+    { key: "displayName", label: "Name in Blaxel", type: "string", group: "advanced", mutable: "live" },
     { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
     { key: "ports", label: "Ports", type: "string", group: "advanced", mutable: "no" },
-    { key: "envs", label: "Variables", type: "secret", group: "advanced", mutable: "no" },
-    { key: "maxAge", label: "Delete after", type: "duration", group: "advanced", mutable: "live" },
-    { key: "idleDelete", label: "Delete when idle for", type: "duration", group: "advanced", mutable: "live" },
-    { key: "deleteAt", label: "Delete at", type: "string", group: "advanced", mutable: "live" },
-    { key: "standbyGraceSeconds", label: "Standby grace", type: "number", group: "advanced", mutable: "no", min: 0, max: BLAXEL_GRACE_MAX_SECONDS },
+    { key: "envs", label: "Variables", type: "secret", group: "advanced", mutable: "restart" },
+    { key: "maxAge", label: "Delete after", type: "duration", choices: durations(BLAXEL_MAX_AGE_CHOICES), group: "advanced", mutable: "live" },
+    { key: "idleDelete", label: "Delete when idle for", type: "duration", choices: durations(BLAXEL_IDLE_CHOICES), group: "advanced", mutable: "live" },
+    { key: "deleteAt", label: "Delete on", type: "date", group: "advanced", mutable: "live" },
+    { key: "standbyGraceSeconds", label: "Standby grace, seconds", type: "number", group: "advanced", mutable: "no", min: 0, max: BLAXEL_GRACE_MAX_SECONDS },
+    { key: "terminationGraceSeconds", label: "Termination grace, seconds", type: "number", group: "advanced", mutable: "no", min: 0, max: BLAXEL_GRACE_MAX_SECONDS },
   ],
   presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.blaxel, 4, 8)],
-  capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
+  capabilities: { stop: false, resize: "cold", growDisk: "hot", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
 };
 
 /** A computer the person already has, reached over SSH with their own keys first and Realm's after.

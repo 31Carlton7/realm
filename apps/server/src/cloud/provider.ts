@@ -34,9 +34,11 @@ export interface CloudProvider {
   /** `access` is given to a provider Realm logs in to over SSH (one with `target`), and puts the key on
    *  the machine as it is made. */
   create(name: string, spec: CloudHostSpec, access?: CreateAccess): Promise<CreatedHost>;
-  /** Changes a made machine to `spec`, for a provider that allows changes after create. The caller has
-   *  already refused a change to anything that can only be chosen at create. */
-  update?(providerRef: string, spec: CloudHostSpec): Promise<void>;
+  /** Changes a made machine from `was` to `spec`, for a provider that allows changes after create. The
+   *  caller has already refused a change to anything that can only be chosen at create. */
+  update?(providerRef: string, spec: CloudHostSpec, was: CloudHostSpec): Promise<void>;
+  /** Grows the machine's disk to `spec.diskGb` while it runs. A disk never shrinks. */
+  growDisk?(providerRef: string, spec: CloudHostSpec): Promise<void>;
   /** The size and state the provider says the machine has now, read after an `update` that failed
    *  part way, when the machine may or may not have taken the new size. */
   sizeNow?(providerRef: string): Promise<{ size: string; state: CloudHostState }>;

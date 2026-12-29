@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudHostSpec } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHostSpec, type SetupState } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keychainService } from "../cloud-spend/keychain";
@@ -25,7 +25,7 @@ const ACCOUNTS = [
 ];
 
 type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[];
-  keyName?: (provider: "gcp" | "aws" | "blaxel") => string; db?: string };
+  keyName?: (provider: "gcp" | "aws" | "blaxel") => string; db?: string; setUp?: SetupState; realm?: boolean };
 
 /** Each answer is read when the CLI is asked, so a test can sign a CLI in to another account midway. */
 function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
@@ -68,13 +68,16 @@ function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
   const keyAsks: string[] = [];
   const realmKey = answers.realmKeys && (async (p: string) => { keyAsks.push(p); return answers.realmKeys!.includes(p); });
   const keyDeletes: string[] = [];
+  const realmAsks: string[] = [];
   const store = new CloudHostsStore(db);
   const cloud = new CloudService({
     gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, keyName: answers.keyName, disconnected: new DisconnectedAccounts(settings),
     deleteRealmKey: async (p) => { keyDeletes.push(p); },
+    ...(answers.setUp && { setup: () => answers.setUp! }),
+    realmAnswers: async (id) => { realmAsks.push(id); return answers.realm ?? true; },
     hosts: new CloudHostService(store, new CloudProviders([...cloudDrivers({ gcp, aws: ec2, blaxel }), ...more])),
   });
-  return { cloud, settings, store, db, calls, blaxel, blaxelCalls, awsCalls, keyAsks, keyDeletes };
+  return { cloud, settings, store, db, calls, blaxel, blaxelCalls, awsCalls, keyAsks, keyDeletes, realmAsks };
 }
 
 /** Add leaves Blaxel out in 3.2, so a test that makes a sandbox on purpose offers it first. */
@@ -82,6 +85,21 @@ const offerBlaxel = () => vi.spyOn(OFFERED_IN_ADD, "blaxel").mockReturnValue(tru
 
 describe("CloudService", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it("calls a restarted machine back only once Realm on it answers too, where Realm runs there", async () => {
+    vi.spyOn(CloudHostService.prototype, "answers").mockResolvedValue(true);
+    const bare = setup({ realm: false });
+    expect(await bare.cloud.answers("h1")).toEqual({ answers: true });
+    expect(bare.realmAsks).toEqual([]);
+    const silent = setup({ setUp: "ready", realm: false });
+    expect(await silent.cloud.answers("h1")).toEqual({ answers: false });
+    expect(silent.realmAsks).toEqual(["h1"]);
+    expect(await setup({ setUp: "ready", realm: true }).cloud.answers("h1")).toEqual({ answers: true });
+    vi.spyOn(CloudHostService.prototype, "answers").mockResolvedValue(false);
+    const down = setup({ setUp: "ready" });
+    expect(await down.cloud.answers("h1")).toEqual({ answers: false });
+    expect(down.realmAsks).toEqual([]);
+  });
 
   it("reports no AWS row and asks the aws CLI nothing unless REALM_AWS_HOSTS=1", async () => {
     const { cloud, awsCalls } = setup();
@@ -176,7 +194,7 @@ describe("CloudService", () => {
     const update = vi.fn(async () => {});
     blaxel.update = update;
     const after = await cloud.update(made!.id, { ...made!.spec, size: "8192" });
-    expect(update).toHaveBeenCalledWith(made!.providerRef, expect.objectContaining({ size: "8192" }));
+    expect(update).toHaveBeenCalledWith(made!.providerRef, expect.objectContaining({ size: "8192" }), expect.objectContaining({ size: "4096" }));
     expect(after.hosts[0]!.spec.size).toBe("8192");
   });
 

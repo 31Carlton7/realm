@@ -98,7 +98,7 @@ import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox } from "./computers/setup";
+import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, callThrough, idleStopSetting, serveInSandbox, turnsRunning, type DaemonInfo } from "./computers/setup";
 import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
@@ -1061,6 +1061,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     standIn: (provider) => fakeCloud.has(provider),
     hosts: cloudHostService,
     setup: (hostId) => computerSetup.setup(hostId).state,
+    // A dial that fails starts realm serve again in a sandbox that lost it to a restart.
+    realmAnswers: (hostId) => callComputer(hostId, "system.info").then(() => true, () => false),
   });
   const computerSecrets = opts.computerSecrets ?? null;
   const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
@@ -1124,7 +1126,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     setup: (hostId) => computerSetup.setup(hostId).state,
     secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
     idleStop: async (hostId, minutes) => { await callComputer(hostId, "settings.set", idleStopSetting(minutes)); },
-    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    busy: async (hostId) => turnsRunning(await callComputer<DaemonInfo>(hostId, "daemon.info")),
     forget: async (hostId) => {
       await computerSecrets?.delete(sshKeyService(hostId));
       await hostTokens.delete(hostId);
@@ -1228,7 +1230,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
       return { version, protocol };
     },
-    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    busy: async (hostId) => turnsRunning(await callComputer<DaemonInfo>(hostId, "daemon.info")),
     idleStop: async (hostId) => {
       const minutes = computerEdits.idleStop(hostId);
       if (minutes !== undefined) await callComputer(hostId, "settings.set", idleStopSetting(minutes));
