@@ -380,6 +380,25 @@ describe("the regions AWS offers", () => {
     expect(new Set(a.calls.map((argv) => flag(argv, "--region")))).toEqual(new Set(["us-east-1", "eu-central-1"]));
     expect(await new AwsProvider(a.run).findByName("realm-h1")).toEqual({ providerRef: `eu-central-1/${ID}`, endpoint: null, state: "paused" });
   });
+
+  it("searches every region, a few at a time", async () => {
+    let running = 0, most = 0;
+    const slow = (answer: unknown) => async () => {
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 1));
+      running--;
+      return answer;
+    };
+    const a = fakeAws({
+      "ec2 describe-regions": everyRegion,
+      "ec2 describe-instances": slow({ Reservations: [] }),
+      "ec2 describe-volumes": slow({ Volumes: [] }),
+      "ec2 describe-spot-instance-requests": slow({ SpotInstanceRequests: [] }),
+    });
+    expect(await new AwsProvider(a.run).listMade()).toEqual([]);
+    expect(new Set(a.calls.map((argv) => flag(argv, "--region")))).toEqual(new Set(PRICED_REGIONS));
+    expect(most).toBe(12);
+  });
 });
 
 

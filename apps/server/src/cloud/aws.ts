@@ -104,6 +104,10 @@ function diskPerMonth(region: string, gb: number): number | null {
   return perGb === undefined ? null : Math.round(perGb * gb * 10_000) / 10_000;
 }
 
+/** How many regions are searched at once. Each search is up to three `aws` processes, so all 17 together
+ *  would start 51. */
+const REGIONS_AT_ONCE = 4;
+
 type Tag = { Key?: string; Value?: string };
 type Instance = {
   InstanceId?: string; InstanceType?: string; State?: { Name?: string }; Tags?: Tag[]; SpotInstanceRequestId?: string;
@@ -225,6 +229,16 @@ export class AwsProvider implements CloudProvider {
     return regions;
   }
 
+  /** What `look` finds in each region the account can use, in the regions' order. One failing fails it all. */
+  private async inEachRegion<T>(look: (region: string) => Promise<T[]>): Promise<T[]> {
+    const regions = await this.regions();
+    const found: T[] = [];
+    for (let i = 0; i < regions.length; i += REGIONS_AT_ONCE) {
+      found.push(...(await Promise.all(regions.slice(i, i + REGIONS_AT_ONCE).map(look))).flat());
+    }
+    return found;
+  }
+
   async create(name: string, spec: CloudHostSpec, access?: CreateAccess): Promise<CreatedHost> {
     const config = userData(access);
     this.estimate(spec);
@@ -317,14 +331,14 @@ export class AwsProvider implements CloudProvider {
   /** The instance tagged `Name` = `name` and `made-by=realm` that is not terminated. More than one is
    *  an error: taking either would leave the other billing where nobody sees it. */
   async findByName(name: string): Promise<FoundHost | null> {
-    const found = (await Promise.all((await this.regions()).map(async (region) => {
+    const found = await this.inEachRegion(async (region) => {
       const listed = await this.run([
         "ec2", "describe-instances", "--region", region, "--filters", `Name=tag:Name,Values=${name}`, MADE_FILTER, NOT_TERMINATED,
       ]) as Reservations;
       return instancesOf(listed)
         .filter((i) => i.InstanceId && tag(i.Tags, "Name") === name && madeByRealm(i.Tags) && i.State?.Name !== "terminated")
         .map((i): { ref: string; state: CloudHostState } => ({ ref: `${region}/${i.InstanceId}`, state: STATES[i.State?.Name ?? ""] ?? "unknown" }));
-    }))).flat();
+    });
     if (found.length > 1) throw new CtlError("CLOUD_PROVIDER_FAILED", `EC2 has ${found.length} instances named ${name}: ${found.map((f) => f.ref).join(", ")}`);
     const [one] = found;
     return one ? { providerRef: one.ref, endpoint: null, state: one.state } : null;
@@ -334,7 +348,7 @@ export class AwsProvider implements CloudProvider {
    *  terminated, volumes no listed instance holds, and spot requests that can still launch one. The
    *  CLI follows every page of a describe call itself. */
   async listMade(): Promise<MadeThing[]> {
-    return (await Promise.all((await this.regions()).map((region) => this.madeIn(region)))).flat();
+    return this.inEachRegion((region) => this.madeIn(region));
   }
 
   private async madeIn(region: string): Promise<MadeThing[]> {
