@@ -1157,15 +1157,24 @@ async function clickPage(selector, what) {
     const r = await ev(`(() => { const el = ${selector}; if (!el) return null; el.scrollIntoView({ block: "nearest" }); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
     const same = r && prev && js(r) === js(prev); prev = r; return same ? r : null;
   }, 8000, what);
+  // The press waits until the element itself hears the pointer arrive: a reply still growing can move it
+  // between two reads that agree and the press. The pointer follows the element while it moves.
+  await ev(`(() => { const el = ${selector}; window.__hover = { el, heard: false };
+    document.addEventListener("pointermove", (e) => { if (window.__hover?.el?.contains(e.target)) window.__hover.heard = true; }, true); })()`);
+  let at = p;
+  const heardMove = await until(async () => {
+    at = (await ev(`(() => { const b = window.__hover.el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`)) ?? at;
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    return ev(`window.__hover.heard`);
+  }, 5000, `${what} to hear the pointer`).catch(() => false);
   // What a missed press leaves to read: what lay under the pointer, whether the element was still the same
   // node after the release, and which button a click reached.
-  await ev(`(() => { const el = ${selector}; const at = document.elementFromPoint(${p.x}, ${p.y});
+  await ev(`(() => { const el = ${selector}; const at = document.elementFromPoint(${at.x}, ${at.y});
     window.__press = { el, under: at?.closest("button")?.getAttribute("aria-label") ?? at?.tagName ?? null, clicked: [] };
     document.addEventListener("click", (e) => window.__press?.clicked.push(e.target?.closest?.("button")?.getAttribute("aria-label") ?? e.target?.tagName ?? null), { capture: true, once: true }); })()`);
-  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
-  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", buttons: 1, clickCount: 1 });
-  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", buttons: 0, clickCount: 1 });
-  lastPress = { what, at: p, ...(await ev(`(() => { const r = window.__press; const el = ${selector}; return r ? { under: r.under, clicked: r.clicked, sameNode: el === r.el, connected: !!r.el?.isConnected } : null; })()`).catch((e) => ({ error: String(e) }))) };
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+  lastPress = { what, at, heardMove, ...(await ev(`(() => { const r = window.__press; const el = ${selector}; return r ? { under: r.under, clicked: r.clicked, sameNode: el === r.el, connected: !!r.el?.isConnected } : null; })()`).catch((e) => ({ error: String(e) }))) };
 }
 /** The last press `clickPage` made, for a row about what it did not open. */
 let lastPress = null;
@@ -1965,7 +1974,8 @@ async function inTabOnly(expr) {
  * pointer in the page and in the frame.
  */
 async function pressInTab(id, frac = 0.5) {
-  await inTabOnly(`(() => { if (!window.__heard) { window.__heard = []; for (const t of ["pointerdown", "mousedown", "click", "keydown"]) addEventListener(t, (e) => __heard.push(t + ":" + (e.target?.closest?.("[id]")?.id || e.target?.tagName || "?")), true); } return true; })()`);
+  await inTabOnly(`(() => { if (!window.__heard) { window.__heard = []; for (const t of ["pointerdown", "mousedown", "click", "keydown"]) addEventListener(t, (e) => __heard.push(t + ":" + (e.target?.closest?.("[id]")?.id || e.target?.tagName || "?")), true);
+    addEventListener("pointermove", (e) => { window.__over = e.target?.closest?.("[id]")?.id || null; }, true); } window.__over = null; return true; })()`);
   let prev = null;
   const place = await until(async () => {
     const b = await ev(`(() => { const r = (${tabSection})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
@@ -1976,16 +1986,21 @@ async function pressInTab(id, frac = 0.5) {
   if (!place?.e) return { landed: false, place };
   const lx = place.e.x + place.e.width * frac, ly = place.e.y + place.e.height / 2;
   const x = place.b.x + lx, y = place.b.y + ly;
+  // A frame just placed can be missed by input until the browser knows where it is: the press waits until
+  // the frame itself hears the pointer over the element, and that first press is the one that counts.
+  const heardMove = await until(async () => {
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    return (await inTabOnly(`window.__over`)) === id;
+  }, 5000, `the tab's ${id} to hear the pointer`).catch(() => false);
   const heardBefore = JSON.parse((await inTabOnly(`JSON.stringify(window.__heard)`)) ?? "[]").length;
   const under = await ev(`(() => { const el = document.elementFromPoint(${x}, ${y}); return el ? el.tagName + "." + String(el.className).slice(0, 60) : null; })()`);
   const underInFrame = await inTabOnly(`(() => { const el = document.elementFromPoint(${lx}, ${ly}); return el?.closest("[id]")?.id || el?.tagName || null; })()`);
-  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
   await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
   await sleep(300);
   const heard = JSON.parse((await inTabOnly(`JSON.stringify(window.__heard)`)) ?? "[]").slice(heardBefore);
   const copies = (await frames(`document.getElementById(${js(id)}) ? "yes" : null`)).filter((f) => f.data === "yes").length;
-  return { landed: heard.includes(`click:${id}`), x: Math.round(x), y: Math.round(y), under, underInFrame, heard, copies, tab: place.b, focused: await ev(`document.activeElement?.tagName + "." + String(document.activeElement?.className).slice(0, 40)`) };
+  return { landed: heard.includes(`click:${id}`), heardMove, x: Math.round(x), y: Math.round(y), under, underInFrame, heard, copies, tab: place.b, focused: await ev(`document.activeElement?.tagName + "." + String(document.activeElement?.className).slice(0, 40)`) };
 }
 /** The budget's Stay slider in the tab, moved by a real click on it and real arrow keys. */
 async function moveStayInTab() {
