@@ -12,6 +12,7 @@ import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
 import { ViewerChat } from "./ViewerChat";
 import { ViewerStage, typingIn } from "./ViewerStage";
 import { FileManagerMark } from "../FileManagerMark";
+import { useFreshFile } from "./fresh-version";
 
 /** What main said about the file on show. `null` is "not there"; facts of null are a renderer with no
  *  bridge to ask, which shows the file rather than calling it gone. */
@@ -113,11 +114,13 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [closeViewer, stepViewer, setViewerMarks]);
 
-  /* What is on disk, asked again whenever a turn of the exchange ends: an agent rewriting the file in
-     place moves its modification time, and that is the version the stage reads. */
+  /* What is on disk, looked at every second and whenever a turn of the exchange ends. The stage keeps
+     the version it opened: a newer one waits behind "Refresh for latest", so the file never changes
+     under the person reading it (the owner, 12-29). */
   const [beat, setBeat] = useState(0);
   const settled = useCallback(() => setBeat((n) => n + 1), []);
-  const facts = useFacts(file.path, beat);
+  const fresh = useFreshFile(file.path, beat);
+  const facts: Facts | undefined = fresh.shown;
   // A picture's pixels, known once it has loaded; the head says them beside its size on disk.
   const [pixels, setPixels] = useState<{ path: string; w: number; h: number } | null>(null);
 
@@ -144,6 +147,7 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
       <ViewerHead viewer={viewer} facts={facts} pixels={pixels?.path === file.path ? pixels : null} onClose={closeViewer} />
       <div ref={body} className="media-viewer-body">
         <div className="media-viewer-stagewrap">
+          {fresh.newer && <RefreshPill onRefresh={fresh.refresh} onDismiss={fresh.dismiss} />}
           {facts !== undefined && (
             <ViewerStage key={file.path} file={file} gone={facts === null} version={facts?.mtimeMs ?? null} onBackdrop={closeViewer}
               onNatural={(size) => setPixels({ path: file.path, ...size })} />
@@ -181,20 +185,20 @@ function ViewerCrumb({ viewer, name }: { viewer: ViewerState; name: string }) {
   );
 }
 
-/** The file's size and modification time, or null when it is not on disk. Undefined while asked:
- *  collapsing that into null would flash "no longer on disk" over every file for one stat. */
-function useFacts(path: string, beat: number): Facts | undefined {
-  const [facts, setFacts] = useState<{ path: string; facts: Facts } | null>(null);
-  useEffect(() => {
-    let live = true;
-    const stat = window.realm?.files?.stat;
-    if (!stat) { setFacts({ path, facts: { size: null, mtimeMs: null } }); return; }
-    void stat(path).catch(() => null).then((s) => {
-      if (live) setFacts({ path, facts: s ? { size: s.size, mtimeMs: s.mtimeMs } : null });
-    });
-    return () => { live = false; };
-  }, [path, beat]);
-  return facts && facts.path === path ? facts.facts : undefined;
+/** A newer version of the open file is on disk: a pill floating at the top of the stage, which puts
+ *  it on the stage, and a × that leaves the version shown and puts the pill away until the next change.
+ *  It stands over the file the way the prompter does, so it takes the prompter's lift. */
+function RefreshPill({ onRefresh, onDismiss }: { onRefresh: () => void; onDismiss: () => void }) {
+  return (
+    <div className="media-viewer-fresh" role="status">
+      <button type="button" className="media-viewer-fresh-go" onClick={onRefresh} title="Show the version on disk now">
+        <Icon name="reload" size={14} />Refresh for latest
+      </button>
+      <button type="button" className="icon-btn media-viewer-fresh-x" aria-label="Keep this version" title="Keep this version" onClick={onDismiss}>
+        <Icon name="close" size={12} />
+      </button>
+    </div>
+  );
 }
 
 /**

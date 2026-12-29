@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { TurnDeliverables } from "@realm/contracts";
 import { DeliverableCard, SpaceLabel } from "./DeliverableCard";
 import { MadeInTurn } from "./MadeInTurn";
-import { cardKindOf, kindLabel, shelfCols, shelfShown, sizeLabel } from "./file-card-model";
+import { cardKindOf, groupReplyFiles, kindLabel, shelfCols, shelfShown, sizeLabel } from "./file-card-model";
 import { resetThumbnailCache } from "../use-thumbnail";
 
 vi.mock("./file-card-model", async (real) => {
@@ -50,15 +50,17 @@ describe("DeliverableCard", () => {
     fireEvent.click(card);
     expect(onOpen).toHaveBeenCalledWith("/w/launch.mp4");
   });
-  it("says where it opens with an icon in its end slot, named by its tooltip rather than words", () => {
-    // The stylesheet shows the icon under the pointer or the focus (`.fc.opens:is(:hover, :focus-within)`).
-    const { container } = render(<DeliverableCard path="/w/index.html" size={12_000} onOpen={() => {}} />);
+  it("ends in Open, part of the row's own button, which says where it opens", () => {
+    // THE MUTANT: Open as a second button that does what the row already does, or no Open at all.
+    const onOpen = vi.fn();
+    const { container } = render(<DeliverableCard path="/w/index.html" size={12_000} onOpen={onOpen} />);
     const open = screen.getByRole("button", { name: "Open index.html in the right pane" });
-    expect(open.title).toBe("");
-    const end = container.querySelector<HTMLElement>(".fc.opens .end")!;
-    expect(end.title).toBe("Open on the right");
-    expect(end.textContent).toBe("");
-    expect(end.querySelector("svg")).not.toBeNull();
+    const word = container.querySelector<HTMLElement>(".fc-open-word")!;
+    expect(word.parentElement).toBe(open);
+    expect(word.textContent).toBe("Open");
+    expect(word.title).toBe("Open on the right");
+    fireEvent.click(word);
+    expect(onOpen).toHaveBeenCalledWith("/w/index.html");
   });
   it("crops a picture into its tile from the sharp thumbnail", async () => {
     resetThumbnailCache();
@@ -71,19 +73,28 @@ describe("DeliverableCard", () => {
   it("is two buttons side by side, never one inside the other", () => {
     const { container } = render(<DeliverableCard path="/w/kit.pdf" onOpen={() => {}} />);
     const buttons = Array.from(container.querySelectorAll("button"));
-    expect(buttons.map((b) => b.className)).toEqual(["fc-open", "btn icon sm ghost fc-reveal"]);
+    expect(buttons.map((b) => b.className)).toEqual(["fc-open", "icon-btn fc-open-more"]);
     expect(buttons.every((b) => b.parentElement === container.querySelector(".fc"))).toBe(true);
     expect(container.querySelector("button button")).toBeNull();
   });
-  it("reveals its file in the file manager, and does not open it", async () => {
-    // THE MUTANT: the reveal also opening the file. A press meant for the Finder would pull the pane over.
+  it("opens the file's menu from Open's chevron, with the default app and Reveal in it, and does not open the file", async () => {
+    // THE MUTANTS: the chevron also opening the file (a press for the menu pulls the pane over), and
+    // the menu without the way to the file's own app.
     const reveal = vi.fn(async () => true);
-    (window as unknown as { realm: unknown }).realm = { files: { stat, reveal } };
+    const openAttachment = vi.fn(async () => undefined);
+    (window as unknown as { realm: unknown }).realm = { files: { stat, reveal }, openAttachment };
     const onOpen = vi.fn();
     render(<DeliverableCard path="/w/kit.pdf" onOpen={onOpen} />);
-    const button = screen.getByRole("button", { name: "Reveal kit.pdf in Finder" });
-    expect(button.title).toBe("Reveal in Finder");
-    fireEvent.click(button);
+    const more = screen.getByRole("button", { name: "More ways to open kit.pdf" });
+    fireEvent.click(more);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("menuitem").slice(0, 2).map((m) => m.textContent)).toEqual(["Open", "Open with the default app"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open with the default app" }));
+    expect(openAttachment).toHaveBeenCalledWith("/w/kit.pdf");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in Finder" }));
     expect(reveal).toHaveBeenCalledWith("/w/kit.pdf");
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -104,7 +115,7 @@ describe("DeliverableCard", () => {
     // THE MUTANT: the open cue on a card with nothing behind it.
     const { container } = render(<DeliverableCard path="/w/p95.png" state="missing" onOpen={() => {}} />);
     expect(screen.queryByRole("button")).toBeNull();
-    expect(container.querySelector(".end")).toBeNull();
+    expect(container.querySelector(".fc-open-word")).toBeNull();
     expect(screen.getByText("Moved or deleted")).toBeTruthy();
     expect(container.querySelector(".nm")?.textContent).toBe("p95.png");
   });
@@ -122,11 +133,11 @@ describe("DeliverableCard", () => {
     const { container } = render(<DeliverableCard path="/w/t.mp4" size={9} state="writing" onOpen={() => {}} />);
     expect(container.textContent).toContain("Writing…");
     expect(container.textContent).not.toContain("9 B");
-    expect(container.querySelector(".end, button")).toBeNull();
+    expect(container.querySelector(".fc-open-word, button")).toBeNull();
   });
   it("takes the open tint while its file is open", () => {
     const { container } = render(<DeliverableCard path="/w/t.mp4" open onOpen={() => {}} />);
-    expect(container.querySelector(".fc.open .end")).not.toBeNull();
+    expect(container.querySelector(".fc.open .fc-open-word")).not.toBeNull();
   });
 });
 
@@ -231,7 +242,7 @@ describe("MadeInTurn", () => {
     const item = container.querySelector(".fc.icon")!;
     expect(item.querySelector(".sq .file-mark img")?.getAttribute("width")).toBe("48");
     expect(item.querySelector(".nm")?.textContent).toBe("plan.md");
-    expect(item.querySelector(".meta, .fc-reveal, .end")).toBeNull();
+    expect(item.querySelector(".meta, .fc-open-more, .fc-open-word")).toBeNull();
   });
   it("crops a picture into the square from a thumbnail minted for it, and rings it when it is open", async () => {
     resetThumbnailCache();
@@ -271,10 +282,10 @@ describe("MadeInTurn", () => {
     fireEvent.click(screen.getByRole("button", { name: /Open a.pdf/ }));
     expect(onOpen).toHaveBeenCalledWith("/w/a.pdf");
   });
-  it("gives a shelf item the file's menu, without the reveal button it has no room for", async () => {
+  it("gives a shelf item the file's menu, without the Open control it has no room for", async () => {
     onDisk.add("/w/a.pdf");
     const { container } = render(<MadeInTurn deliverables={turn([f("/w/a.pdf", "pdf")])} onOpen={() => {}} />);
-    expect(container.querySelector(".fc-reveal")).toBeNull();
+    expect(container.querySelector(".fc-open-more")).toBeNull();
     fireEvent.contextMenu(container.querySelector(".made-row .fc")!, { clientX: 10, clientY: 10 });
     expect(screen.getByRole("menuitem", { name: "Reveal in Finder" })).toBeTruthy();
   });
@@ -310,6 +321,46 @@ describe("realm-file fence", () => {
     await waitFor(() => expect(inside!.querySelector(".meta")?.textContent).toBe("Markdown · 7 B"));
     expect(inside!.querySelector(".where, .spc")).toBeNull();
     expect(outside!.querySelector(".meta .where")?.textContent).toBe("~/Downloads");
+  });
+});
+
+describe("a reply's files share one card", () => {
+  it("splits the pictures from the rest, in the order named, and takes a file named twice once", () => {
+    // THE MUTANTS: a set that keeps a duplicate as a second row, and one that sorts the rows.
+    const pictured = (p: string) => p.endsWith(".png");
+    expect(groupReplyFiles(["/w/b.pdf", "/w/a.png", "/w/a.pdf", "/w/b.pdf", "/w/a.png"], pictured))
+      .toEqual({ pictures: ["/w/a.png"], rows: ["/w/b.pdf", "/w/a.pdf"] });
+    expect(groupReplyFiles([], pictured)).toEqual({ pictures: [], rows: [] });
+  });
+
+  it("draws every file of the reply as a row of ONE card, a second fence's files included", async () => {
+    // THE MUTANT: a card per fence, so two PDFs named in two fences stand in two cards.
+    const one = fileCardFence("realm-file", "```realm-file
+why.pdf
+```
+", "why.pdf
+")!;
+    const two = fileCardFence("realm-file", "```realm-file
+mary.pdf
+why.pdf
+```
+", "mary.pdf
+why.pdf
+")!;
+    const html = `${one}<p>And another.</p>${two}`;
+    const files = { cwd: "/w", root: "/w", known: new Set<string>(), onOpen: () => {} };
+    const inner = { __html: html };
+    onDisk.add("/w/why.pdf").add("/w/mary.pdf");
+    function Reply() {
+      const body = useRef<HTMLDivElement>(null);
+      const portals = useFileCardPortals(body, html, files);
+      return <><div ref={body} dangerouslySetInnerHTML={inner} />{portals}</>;
+    }
+    const { container } = render(<Reply />);
+    await waitFor(() => expect(container.querySelectorAll(".fcs > .fc")).toHaveLength(2));
+    expect(container.querySelectorAll(".fcs")).toHaveLength(1);
+    expect([...container.querySelectorAll(".fcs .nm")].map((n) => n.textContent)).toEqual(["why.pdf", "mary.pdf"]);
+    expect(container.querySelector(".fcs")?.getAttribute("aria-label")).toBe("2 files");
   });
 });
 
