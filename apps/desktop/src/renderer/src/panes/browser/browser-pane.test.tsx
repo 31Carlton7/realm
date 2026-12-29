@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, DesignAsk, DesignReread, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
 const rpcCalls = vi.hoisted(() => [] as { method: string; params: unknown }[]);
+/** A refusal the next designAsk throws, as the server's is when a turn is already running. */
+const designAskRefusal = vi.hoisted(() => ({ message: null as string | null }));
 vi.mock("../../rpc/client", () => ({ rpc: () => ({ on: () => () => {}, call: async (method: string, params: unknown) => {
   rpcCalls.push({ method, params });
+  if (method === "browsers.designAsk" && designAskRefusal.message) throw new Error(designAskRefusal.message);
   return method === "browsers.designRuns" || method === "browsers.designVersions" ? [] : {};
 } }) }));
 import { BrowserPane, SUGGEST_DEBOUNCE_MS } from "./BrowserPane";
@@ -1329,6 +1332,36 @@ describe("BrowserPane — design mode", () => {
       "Link (main > div > a):", "- Radius: 10 → Full",
     ].join("\n"));
     expect(screen.queryByText(/1 edit and 1 comment/)).toBeNull();
+  });
+
+  it("keeps the edits and comments when the server refuses Apply, and says why", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    await act(async () => { f.ask({ action: "comment", prompt: "Try semibold." }); });
+    designAskRefusal.message = "A turn is already running in that session.";
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Apply/ })); });
+    } finally { designAskRefusal.message = null; }
+    expect(screen.getByText("1 edit and 1 comment")).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent("A turn is already running in that session.");
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 1" }));
+    expect(document.querySelector(".dm-comment")!.textContent).toBe("Try semibold.");
+  });
+
+  it("refuses an Apply over the element limit before asking, as Send does, and keeps the list", async () => {
+    const { f } = await mount();
+    await toggle();
+    for (let i = 0; i < 9; i++) {
+      await act(async () => { f.settlePick({ ...HEADING(), selector: `main > p:nth-child(${i + 1})`, adds: i > 0 }); });
+      fireEvent.change(screen.getByLabelText("Font size"), { target: { value: String(20 + i) } });
+    }
+    rpcCalls.length = 0;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Apply/ })); });
+    expect(rpcCalls.filter((c) => c.method === "browsers.designAsk")).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent("at most");
+    expect(screen.getByRole("radio", { name: "Changes 9" })).toBeTruthy();
   });
 
   it("says a site that is not local cannot keep its edits, and offers to copy them", async () => {

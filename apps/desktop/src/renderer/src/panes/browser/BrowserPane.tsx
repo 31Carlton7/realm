@@ -552,13 +552,13 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const sessionId = design?.sessionId ?? (st ? sessionForPick(st.items, st.layout, st.focusedLeafId)?.refId : undefined);
     const { groups } = designMode;
     if (!st || !sessionId || groups.length === 0) return;
+    if (groups.length > MAX_ELEMENT_CHIPS) { toast.say(`One ask can carry ${MAX_ELEMENT_CHIPS} elements at most. Drop some edits and apply again.`); return; }
     const named = groups.map((g) => ({ chip: `${elementName(g.element.selector, g.element.tag).name} (${g.element.selector})`, changes: Object.values(g.changes), comments: g.comments }));
     const prompt = changeRequest(named);
     const [first, ...rest] = groups.map((g) => g.element);
     designSaid.current = prompt;
-    designMode.clear();
     void rpc().call("browsers.designAsk", { browserId, sessionId, element: first!, ...(rest.length ? { others: rest } : {}), prompt })
-      .then(() => designRefresh.current()).catch(sayError);
+      .then(() => { designMode.clear(); designRefresh.current(); }).catch(sayError);
   };
   // Apply names the session's current model the way the prompter's chip does.
   const designSessionId = design?.sessionId;
