@@ -377,19 +377,23 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
    lines draws one line through a name that wraps. Reduce motion stops the transition, so it is
    simply drawn. A token with nowhere to go (a picked element, an app) has no underline and no hand. */
 .msg-token { color: var(--accent-ink); font-weight: var(--t-weight-medium); text-decoration: none; }
-.msg-token-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
+/* The gap between a mark and its name is one step, the same on every token and on a session link
+   (the owner, 12-29: the icon sat "very, very close" to the name). */
+.msg-token-mark { display: inline-block; margin-right: var(--sp-1-5); vertical-align: -2px; }
 /* A line never breaks between a token's mark and its name: the mark is an atomic inline, which Chromium
    breaks after whatever character follows it, so the token holds its wrap and the name takes it back. */
 .msg-token { text-wrap-mode: nowrap; }
 .msg-token-name { text-wrap-mode: wrap; }
 .msg-token-app { width: 14px; height: 14px; }
-/* A teammate a reply names keeps its `@` in the text, see-through under the mark, as the prompter's chip
-   does (`.chip-sigil`), so a copy or a Quote still says "@review". The token's nowrap holds the sigil
-   and the name on one line. The fill goes and the colour stays, so the mark keeps the token's ink. The
-   mark is the `team` glyph as a mask on one box over the `@`, which `teammate-mentions.ts` sets on the root. */
-.msg-token-sigil { position: relative; -webkit-text-fill-color: transparent; }
-.msg-token-sigil::before { content: ""; position: absolute; left: 1px; top: 50%; translate: 0 -50%; width: 12px; height: 12px;
-  background: currentColor; mask: var(--msg-token-team) center / 12px no-repeat; }
+/* A teammate a reply or your message names keeps its `@` in the text, see-through under the mark, as the
+   prompter's chip does (`.chip-sigil`), so a copy or a Quote still says "@review". The token's nowrap
+   holds the sigil and the name on one line. The mark is the teammate's own icon, the Lead's star
+   included (the owner, 12-29), one picture per teammate that `teammate-mentions.ts` sets on a rule for
+   its id. The sigil is the mark's width, so the name starts the token's gap after the icon whatever
+   the `@` measures in the face. */
+.msg-token-sigil { position: relative; display: inline-block; width: 14px; margin-right: var(--sp-1-5); -webkit-text-fill-color: transparent; }
+.msg-token-sigil::before { content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 14px; height: 14px;
+  background: var(--teammate-mark) center / 14px no-repeat; }
 /* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
    the theme states none. */
 .msg-token[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); }
@@ -406,6 +410,10 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
 .msg-user { max-width: 85%; padding: 14px 16px; border-radius: var(--r-squircle-msg); corner-shape: var(--corner-xl);
   background: var(--fill-1); text-align: left;
   font-family: var(--font-content); font-size: var(--t-read); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Your message is markdown as a reply is (Transcript's `UserText`): its blocks lay out as the reply's,
+   one paragraph's gap apart, and the quote, the code and the lists take the reply's rules on the
+   bubble's ground. */
+.msg-user.md { white-space: normal; }
 /* Plan 20: a message another SESSION delivered. An attribution line plus a muted accent ring, so it
    reads as "an agent asked this" rather than as something the user typed. */
 .msg-user-row[data-from] { gap: 3px; }
