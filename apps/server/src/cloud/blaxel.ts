@@ -78,6 +78,9 @@ const PREVIEW = "realm";
 const PREVIEW_TOKEN_LIFE_MS = 86_400_000;
 const PREVIEW_TOKEN_RENEW_MS = 3_600_000;
 const KEEP_AWAKE = "realm-keep-awake";
+/** Set on every sandbox Realm makes. Without it Blaxel exports each process's stdout and stderr as
+ *  telemetry, and setup's commands run in processes (docs.blaxel.ai/Sandboxes/Processes). */
+export const PROCESS_LOGGING_OFF = { name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true" } as const;
 const LABELS = { "made-by": "realm" };
 
 /** The volume made with each sandbox. One per sandbox, attachable only at create. */
@@ -90,7 +93,7 @@ const STATES: Record<string, CloudHostState> = {
 };
 
 type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null }; status?: string };
-type Preview = { spec: { url?: string } };
+type Preview = { spec: { url?: string; public?: boolean } };
 type PreviewToken = { spec: { token?: string; expiresAt?: string } };
 
 class Missing extends Error {}
@@ -119,7 +122,8 @@ export class BlaxelProvider implements CloudProvider {
   }
 
   /** Makes the volume, then the sandbox with it mounted, then the private preview. When a later step
-   *  fails, the earlier ones are deleted again, so a failed create leaves nothing billing. */
+   *  fails, the earlier ones are deleted again, so a failed create leaves nothing billing. realm serve
+   *  listens in plaintext inside, so a preview Blaxel says is public is deleted with the rest. */
   async create(name: string, spec: CloudHostSpec): Promise<CreatedHost> {
     const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
     const volume = blaxelVolumeName(name);
@@ -129,7 +133,10 @@ export class BlaxelProvider implements CloudProvider {
     });
     try {
       const made = sandboxBody(name, spec);
-      if (o.envs.length > 0) made.spec.runtime.envs = o.envs.map((e) => ({ name: e.name, value: e.value ?? "", secret: e.secret }));
+      made.spec.runtime.envs = [
+        ...o.envs.filter((e) => e.name !== PROCESS_LOGGING_OFF.name).map((e) => ({ name: e.name, value: e.value ?? "", secret: e.secret })),
+        { ...PROCESS_LOGGING_OFF, secret: false },
+      ];
       await this.api("POST", "/sandboxes", made);
     } catch (e) {
       await this.forget(`/volumes/${volume}`);
@@ -216,10 +223,11 @@ export class BlaxelProvider implements CloudProvider {
   }
 
   /** The preview's lock, for every request the Mac sends the host: a token good for a day, made again
-   *  once less than an hour of it is left, so a dial never carries one that ends mid-handshake. */
-  async accessHeaders(ref: string): Promise<Record<string, string>> {
+   *  once less than an hour of it is left, so a dial never carries one that ends mid-handshake, and
+   *  made again when `renew` says the preview refused the one kept. */
+  async accessHeaders(ref: string, renew = false): Promise<Record<string, string>> {
     let token = this.previewTokens.get(ref);
-    if (!token || token.expiresAt.getTime() - this.now() < PREVIEW_TOKEN_RENEW_MS) {
+    if (renew || !token || token.expiresAt.getTime() - this.now() < PREVIEW_TOKEN_RENEW_MS) {
       token = await this.previewToken(ref, new Date(this.now() + PREVIEW_TOKEN_LIFE_MS));
       this.previewTokens.set(ref, token);
     }
@@ -232,10 +240,11 @@ export class BlaxelProvider implements CloudProvider {
     return new SandboxApi(url, headers, this.http);
   }
 
-  /** Commands and file copies in the sandbox, through its own process and filesystem API. */
+  /** Commands and file copies in the sandbox, through its own process and filesystem API, with the
+   *  volume as each command's home. */
   async exec(ref: string): Promise<Shell> {
     const { url, headers } = await this.sandboxAt(ref);
-    return blaxelShell(url, headers, this.http);
+    return blaxelShell(url, headers, this.http, BLAXEL_HOME);
   }
 
   estimate(spec: CloudHostSpec): CloudEstimate {
@@ -388,7 +397,9 @@ function sandboxBody(name: string, spec: CloudHostSpec): SandboxBody {
   };
 }
 
+/** Where the preview answers. One Blaxel says is public is refused: anyone could reach realm serve. */
 function previewEndpoint(preview: Preview): CloudHostEndpoint | null {
+  if (preview.spec.public === true) throw new CtlError("CLOUD_PREVIEW_PUBLIC", "Blaxel says the sandbox's preview is public, so Realm will not use it");
   return preview.spec.url ? { kind: "preview", url: preview.spec.url } : null;
 }
 

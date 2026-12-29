@@ -1,4 +1,7 @@
 import { COMPUTER_IDLE_STOP_KEY, DAEMON_PROTOCOL, realmFit, type ComputerRealm, type ComputerSetup, type SetupState, type SetupStep, type SetupStepId } from "@realm/contracts";
+import { isIP, isIPv6 } from "node:net";
+import { classifyAddress } from "../access/listen";
+import { PROCESS_LOGGING_OFF } from "../cloud/blaxel";
 import { connect } from "../ctl/client";
 import { CtlError } from "../ctl/errors";
 import { shellQuote } from "../ctl/commands";
@@ -58,6 +61,9 @@ export interface SetupDeps {
   store: SetupStore;
   /** A Shell on the computer as Realm logs in to it, opened once a step needs one. */
   shell(hostId: string): Promise<Shell>;
+  /** Whether the computer is a sandbox reached through its provider's exec API (Blaxel), where realm
+   *  serve runs as a named process, not a systemd service. */
+  sandbox?(hostId: string): boolean;
   /** Create and Wait, from the computer's driver. Wait answers how it came by the host keys it pinned. */
   machine?: {
     create(hostId: string, signal: AbortSignal): Promise<void>;
@@ -102,6 +108,7 @@ type Run = {
   pending: { claude: Promise<Placed> | null; stop: AbortController };
   /** An update links the claude it installs in Start, not Claude, so turns still running there keep theirs. */
   updating: boolean;
+  sandbox: boolean;
   /** The version `current` pointed at before Start moved it, and what ~/.realm/bin/claude pointed at
    *  ("" for nothing), which Rollback goes back to. */
   switched: { from: string | null; claude: string | null };
@@ -114,6 +121,11 @@ const MIN_FREE_KB = 5 * 1024 * 1024;
 const PROBE = 'uname -sm; echo ---; cat /etc/os-release 2>/dev/null; echo ---; id -u; echo ---; df -Pk "$HOME" | tail -1; echo ---; ldd --version 2>&1 | head -1; echo ---; command -v systemctl || true';
 
 const realm = '"$HOME/.realm/app/current/bin/realm"';
+/** realm serve's process in a sandbox, which a dial that fails asks after. */
+export const SERVE_PROCESS = "realm-serve";
+/** sh that prints the sandbox's own address: the first `hostname -I` gives, else the first non-loopback
+ *  local address the kernel lists, for an image without `hostname`. */
+const OWN_ADDRESS = `a=$(hostname -I 2>/dev/null | cut -d' ' -f1); [ -n "$a" ] || a=$(awk '/32 host/ { print f } { f = $2 }' /proc/net/fib_trie 2>/dev/null | grep -v '^127[.]' | head -1); printf %s "$a"`;
 const tokenName = (hostId: string) => `mac-${hostId}`;
 const lastLines = (text: string, n: number) => text.trim().split("\n").slice(-n).join("\n");
 
@@ -194,6 +206,7 @@ export class SetupRunner {
       hostId,
       pending: { claude: null, stop: new AbortController() },
       updating: kind === "update",
+      sandbox: d.sandbox?.(hostId) ?? false,
       switched: { from: null, claude: null },
       shell: () => (opened.shell ??= d.shell(hostId).then((s) => (d.log ? loggedShell(s, (text) => d.log!(hostId, text)) : s))),
       arch: () => {
@@ -286,6 +299,7 @@ const KIND_NAME: Record<SetupKind, string> = { machine: "a computer Realm makes"
  *  `current`, so it runs that version, and installing it again restarts it. */
 async function startService(d: SetupDeps, run: Run): Promise<number> {
   const shell = await run.shell();
+  if (run.sandbox) return serveInSandbox(shell, run.signal);
   const port = d.store.facts(run.hostId).remotePort ?? REMOTE_PORT;
   // The unit keeps this PATH, so the server finds the claude the Claude step linked into ~/.realm/bin.
   const install = await shell.run(`PATH="$HOME/.realm/bin:$PATH" ${realm} service install --listen 127.0.0.1:${port} --json`, { signal: run.signal });
@@ -303,6 +317,35 @@ async function startService(d: SetupDeps, run: Run): Promise<number> {
     throw new SetupError(`Realm's service started but does not answer\n${log.stdout.trim()}`);
   }
   return port;
+}
+
+/**
+ * Starts realm serve in a sandbox as the process `realm-serve`, in place of one running, and waits for
+ * it to answer. It has no keep-alive, so the sandbox still goes to standby. It listens on the sandbox's
+ * own address, which the private preview reaches it on, in plaintext, so an address that is not a
+ * private one is refused before anything listens: the token would cross a network in the clear.
+ */
+export async function serveInSandbox(shell: Shell, signal: AbortSignal): Promise<number> {
+  if (!shell.spawn) throw new SetupError("Realm cannot start a process of its own on this computer");
+  const address = (await must(shell, OWN_ADDRESS, signal, "Could not read the sandbox's own address")).stdout.trim();
+  if (isIP(address) === 0 || classifyAddress(address) !== "private") {
+    throw new SetupError(`The sandbox's address ${address || "(none)"} is not a private one, so Realm will not listen on it without TLS`);
+  }
+  const listen = isIPv6(address) ? `[${address}]:${REMOTE_PORT}` : `${address}:${REMOTE_PORT}`;
+  await shell.spawn(SERVE_PROCESS, `PATH="$HOME/.realm/bin:$PATH" exec ${realm} serve --listen ${listen} --allow-plaintext`, { signal });
+  const up = await shell.run(`for _ in $(seq 30); do ${realm} status --json >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1`, { signal });
+  if (up.code !== 0) throw new SetupError("Realm started in the sandbox but does not answer", "Try again from Start.");
+  return REMOTE_PORT;
+}
+
+/** Stops setup unless the sandbox says Blaxel's export of what processes print is off. Token makes
+ *  Realm's access token in a process, so nothing secret runs before this passes. */
+async function processLoggingOff(shell: Shell, signal: AbortSignal): Promise<void> {
+  const r = await shell.run(`printf %s "\${${PROCESS_LOGGING_OFF.name}-}"`, { signal });
+  if (r.code !== 0 || !["true", "1"].includes(r.stdout.trim())) {
+    throw new SetupError(`${PROCESS_LOGGING_OFF.name} is not set in this sandbox, so Blaxel would export what Realm's setup prints there`,
+      "Remove it and add a new one: Realm sets it on every sandbox it makes.");
+  }
 }
 
 export const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
@@ -344,11 +387,12 @@ const STEPS: Record<SetupStepId, StepBody> = {
     if (!arch) throw new SetupError(`Realm runs on 64-bit Intel or Arm, not ${machine}`);
     const id = /^ID="?([^"\n]+)"?$/m.exec(osRelease)?.[1] ?? "";
     if (id === "alpine" || /musl/i.test(libc)) throw new SetupError("This Linux uses musl, and Realm needs glibc", "Use Debian, Ubuntu or another glibc Linux.");
-    if (!systemctl) throw new SetupError("This Linux has no systemd, which Realm runs as a service under");
+    if (!systemctl && !run.sandbox) throw new SetupError("This Linux has no systemd, which Realm runs as a service under");
     const freeKb = Number(df.split(/\s+/)[3]);
     if (Number.isFinite(freeKb) && freeKb < MIN_FREE_KB) {
       throw new SetupError(`Only ${(freeKb / 1024 / 1024).toFixed(1)} GB is free in the home folder, and Realm needs 5 GB`, "Free some space there, then Try again.");
     }
+    if (run.sandbox) await processLoggingOff(await run.shell(), run.signal);
     d.store.setFacts(run.hostId, { os: "linux", arch });
     return `${id || "linux"} ${arch}`;
   },
@@ -440,14 +484,33 @@ const STEPS: Record<SetupStepId, StepBody> = {
     }
     const port = await startService(d, run);
     d.store.setFacts(run.hostId, { remotePort: port });
-    return `listening on 127.0.0.1:${port}`;
+    return run.sandbox ? `running as ${SERVE_PROCESS} on port ${port}` : `listening on 127.0.0.1:${port}`;
   },
 
   async token(d, run) {
     const name = shellQuote(tokenName(run.hostId));
-    // The token is read from stdout once and never logged: an error says only what stderr said.
-    const r = await (await run.shell()).run(`${realm} token revoke ${name} >/dev/null 2>&1; ${realm} token create ${name} --json`, { signal: run.signal });
-    const token = parseJson<{ token?: unknown }>(r.stdout)?.token;
+    const make = `${realm} token revoke ${name} >/dev/null 2>&1; ${realm} token create ${name} --json`;
+    const shell = await run.shell();
+    // The token is read once and never logged: an error says only what stderr said. In a sandbox it
+    // never reaches stdout, which Blaxel keeps and hands back with the process, but a 0600 file read
+    // without a process and then removed.
+    let r: ShellResult;
+    let said: string;
+    if (run.sandbox) {
+      await processLoggingOff(shell, run.signal);
+      if (!shell.read) throw new SetupError("Realm cannot read a file on this computer without a process");
+      const file = `${await run.home()}/.realm/mac-token.json`;
+      try {
+        r = await shell.run(`umask 077; ${make} > ${shellQuote(file)}`, { signal: run.signal });
+        said = r.code === 0 ? await shell.read(file, { signal: run.signal }) : "";
+      } finally {
+        await shell.run(`rm -f ${shellQuote(file)}`).catch(() => {});
+      }
+    } else {
+      r = await shell.run(make, { signal: run.signal });
+      said = r.stdout;
+    }
+    const token = parseJson<{ token?: unknown }>(said)?.token;
     if (r.code !== 0 || typeof token !== "string" || !token) {
       throw new SetupError(`Realm on that computer did not answer${r.stderr.trim() ? `: ${lastLines(r.stderr, 2)}` : ""}`);
     }

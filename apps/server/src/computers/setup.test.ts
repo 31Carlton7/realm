@@ -399,6 +399,104 @@ describe("SetupRunner", () => {
   });
 });
 
+/** A Blaxel sandbox through its exec API: no systemd, Realm's process logging switch set, a private
+ *  address, and files read without a process. `token create` writes where it is sent, not to stdout. */
+function sandbox(rules: Rule[] = [], o: { deps?: Partial<SetupDeps>; env?: string; address?: string } = {}) {
+  const files = new Map<string, string>();
+  const spawned: Array<[string, string]> = [];
+  const t = setup([
+    computerFetch,
+    ...rules,
+    [/^uname -sm/, () => ({ stdout: PROBE_OUT.replace("/usr/bin/systemctl", "") })],
+    [/SANDBOX_DISABLE_PROCESS_LOGGING/, () => ({ stdout: o.env ?? "true" })],
+    [/hostname -I/, () => ({ stdout: o.address ?? "10.0.0.5" })],
+    [/token create mac-h1 --json > /, (cmd) => {
+      files.set(/> '?([^' ]+)'?$/.exec(cmd)![1]!, `${JSON.stringify({ id: "t1", name: "mac-h1", token: TOKEN, createdAt: 1 })}\n`);
+      return { stdout: "" };
+    }],
+    [/^rm -f /, (cmd) => { files.delete(/'?([^' ]+)'?$/.exec(cmd)![1]!); return {}; }],
+  ], { deps: { sandbox: () => true, machine: { create: async () => {}, wait: async () => {} }, ...o.deps } });
+  t.shell.spawn = async (name, cmd) => { spawned.push([name, cmd]); };
+  t.shell.running = async () => true;
+  t.shell.read = async (path) => {
+    const text = files.get(path);
+    if (text === undefined) throw new Error(`no ${path}`);
+    return text;
+  };
+  return { ...t, files, spawned };
+}
+
+describe("setting Realm up in a sandbox", () => {
+  it("reaches Check with no systemd: realm serve runs as the named process realm-serve on the sandbox's private address", async () => {
+    const { runner, store, ran: cmds, spawned } = sandbox();
+    runner.start("h1", "machine");
+    await runner.settled("h1");
+    expect(store.state).toBe("ready");
+    expect(stateOf(store)).toMatchObject({ connect: "done", start: "done", token: "done", check: "done" });
+    // Connect's probe only asks whether systemctl is there.
+    expect(ran(cmds.filter((c) => !c.startsWith("uname")), /systemctl|journalctl|service install|loginctl/)).toEqual([]);
+    expect(spawned).toEqual([["realm-serve", 'PATH="$HOME/.realm/bin:$PATH" exec "$HOME/.realm/app/current/bin/realm" serve --listen 10.0.0.5:8787 --allow-plaintext']]);
+    expect(store.f.remotePort).toBe(8787);
+  });
+
+  it("refuses to listen in plaintext on an address that is not private, and starts nothing", async () => {
+    for (const address of ["0.0.0.0", "203.0.113.9", "", "not an address"]) {
+      const { runner, store, spawned } = sandbox([], { address });
+      runner.start("h1", "machine");
+      await runner.settled("h1");
+      expect(store.rows.get("start")?.error).toMatch(/is not a private one/);
+      expect(spawned).toEqual([]);
+    }
+  });
+
+  it("never lets the token reach stdout there: it is written to a private file, read without a process, then removed", async () => {
+    const { runner, saved, ran: cmds, files } = sandbox();
+    runner.start("h1", "machine");
+    await runner.settled("h1");
+    expect(saved).toEqual([TOKEN]);
+    expect(ran(cmds, /token create/)).toEqual([
+      `umask 077; "$HOME/.realm/app/current/bin/realm" token revoke mac-h1 >/dev/null 2>&1; "$HOME/.realm/app/current/bin/realm" token create mac-h1 --json > /home/realm/.realm/mac-token.json`,
+    ]);
+    expect(ran(cmds, /^rm -f \/home\/realm\/.realm\/mac-token.json$/)).toHaveLength(1);
+    expect(files.size).toBe(0);
+    expect(cmds.join("\n")).not.toContain(TOKEN);
+  });
+
+  it("removes the token file even when reading it fails", async () => {
+    const t = sandbox();
+    t.shell.read = async () => { throw new Error("the sandbox did not answer"); };
+    t.runner.start("h1", "machine");
+    await t.runner.settled("h1");
+    expect(t.store.rows.get("token")).toMatchObject({ state: "failed", error: "the sandbox did not answer" });
+    expect(t.files.size).toBe(0);
+  });
+
+  it.each([["missing", ""], ["off", "false"]])("stops at Connect, before anything secret runs, when the process logging switch is %s, and says why", async (_what, env) => {
+    const { runner, store, ran: cmds } = sandbox([], { env });
+    runner.start("h1", "machine");
+    await runner.settled("h1");
+    expect(store.rows.get("connect")?.error).toMatch(/SANDBOX_DISABLE_PROCESS_LOGGING is not set in this sandbox/);
+    expect(ran(cmds, /token create/)).toEqual([]);
+  });
+
+  it("checks the switch again when it is tried again from Token, and makes no token without it", async () => {
+    const { runner, store, ran: cmds, saved } = sandbox([], { env: "" });
+    store.f.arch = "x64";
+    runner.start("h1", "machine", "token");
+    await runner.settled("h1");
+    expect(store.rows.get("token")?.error).toMatch(/SANDBOX_DISABLE_PROCESS_LOGGING is not set/);
+    expect(ran(cmds, /token create/)).toEqual([]);
+    expect(saved).toEqual([]);
+  });
+
+  it("still refuses a musl sandbox at Connect, with the reason", async () => {
+    const { runner, store } = sandbox([[/^uname -sm/, () => ({ stdout: PROBE_OUT.replace("ID=debian", "ID=alpine").replace("GLIBC 2.36-9", "musl libc") })]]);
+    runner.start("h1", "machine");
+    await runner.settled("h1");
+    expect(store.rows.get("connect")?.error).toMatch(/uses musl, and Realm needs glibc/);
+  });
+});
+
 describe("SetupRunner.version", () => {
   it.each([
     ["the same version", { version: VERSION, protocol: DAEMON_PROTOCOL }, "same", "ready"],

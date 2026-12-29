@@ -5,8 +5,8 @@ import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
 import type { CloudProviders } from "./provider";
 
-/** Setting Realm up on a machine it logs in to over SSH: `key` makes the computer's own key and answers
- *  its public line, and `made` starts setup once the provider has made the machine. */
+/** Setting Realm up on a machine: `key` makes the computer's own key and answers its public line, for
+ *  one Realm logs in to over SSH, and `made` starts setup once the provider has made the machine. */
 export type BringUp = { key(hostId: string): Promise<string>; made(hostId: string): void };
 
 /**
@@ -54,9 +54,10 @@ export class CloudHostService {
     const name = `realm-${id.slice(-10).toLowerCase()}`;
     this.store.insert({ id, spaceId, name, spec: { ...withoutEnvValues(spec), idleStopSet: true }, account, accountId });
     this.store.setState(id, "creating", this.clock());
-    const bringUp = p.target ? this.bringUp : null;
+    // A machine set up through the provider's own exec API (a Blaxel sandbox) needs no key.
+    const bringUp = p.target || p.exec ? this.bringUp : null;
     try {
-      const access = bringUp ? { sshPublicKey: await bringUp.key(id) } : undefined;
+      const access = bringUp && p.target ? { sshPublicKey: await bringUp.key(id) } : undefined;
       const made = await p.create(name, spec, access);
       this.store.setCreated(id, made.providerRef, made.endpoint, null);
       this.store.setState(id, "running", this.clock());

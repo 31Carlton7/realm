@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it, vi } from "vitest";
-import { BLAXEL_HOME, BLAXEL_REALM_PORT, BlaxelProvider, blaxelAuth, blaxelWorkspace, onBlaxelLifecycle, SandboxApi, type Bl } from "./blaxel";
+import { BLAXEL_HOME, BLAXEL_REALM_PORT, BlaxelProvider, PROCESS_LOGGING_OFF, blaxelAuth, blaxelWorkspace, onBlaxelLifecycle, SandboxApi, type Bl } from "./blaxel";
 
 type Call = { method: string; url: string; headers: Record<string, string>; body: unknown };
 
@@ -87,14 +87,47 @@ describe("BlaxelProvider", () => {
     expect(b.calls[0]!.headers).toMatchObject({ authorization: "Bearer tok", "x-blaxel-workspace": "ws-one" });
   });
 
-  it("sets no expiry or idle-delete policy and no envs, so nothing deletes or restarts it behind the user's back", async () => {
+  it("sets no expiry or idle-delete policy and no variable but Realm's own, so nothing deletes or restarts it behind the user's back", async () => {
     const b = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } } });
     await new BlaxelProvider(signedIn, b.http).create("realm-h1", SPEC);
     const sandbox = b.calls[1]!.body as { spec: Record<string, unknown> & { runtime: Record<string, unknown> } };
     expect(sandbox.spec.lifecycle).toBeUndefined();
     expect(sandbox.spec.runtime).not.toHaveProperty("ttl");
     expect(sandbox.spec.runtime).not.toHaveProperty("expires");
-    expect(sandbox.spec.runtime).not.toHaveProperty("envs");
+    expect(sandbox.spec.runtime.envs).toEqual([{ name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false }]);
+  });
+
+  it("always turns Blaxel's process logging off, whatever variables the person adds, and no variable of theirs can drop or change it", async () => {
+    const made = async (envs: { name: string; value?: string; secret: boolean }[]) => {
+      const b = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } } });
+      await new BlaxelProvider(signedIn, b.http).create("realm-h1", { ...SPEC, blaxel: { ...BlaxelSandboxOptionsSchema.parse({}), envs } });
+      return (b.calls[1]!.body as { spec: { runtime: { envs: { name: string; value: string }[] } } }).spec.runtime.envs;
+    };
+    expect(PROCESS_LOGGING_OFF).toEqual({ name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true" });
+    expect(await made([{ name: "MODE", value: "dev", secret: false }])).toEqual([
+      { name: "MODE", value: "dev", secret: false }, { name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false },
+    ]);
+    for (const value of ["false", "0", "", undefined]) {
+      const envs = await made([{ name: "SANDBOX_DISABLE_PROCESS_LOGGING", value, secret: true }, { name: "MODE", value: "dev", secret: false }]);
+      expect(envs.filter((e) => e.name === "SANDBOX_DISABLE_PROCESS_LOGGING")).toEqual([{ name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false }]);
+    }
+  });
+
+  it("deletes what it made and goes no further when Blaxel answers that the preview is public", async () => {
+    let gone = false;
+    const b = fakeBlaxel({
+      "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL, public: true } },
+      "GET /sandboxes/realm-h1": () => (gone ? 404 : SANDBOX),
+      "DELETE /sandboxes/realm-h1": () => { gone = true; return {}; },
+      "DELETE /volumes/realm-h1-home": {},
+    });
+    await expect(new BlaxelProvider(signedIn, b.http, noWait).create("realm-h1", SPEC)).rejects.toMatchObject({ code: "CLOUD_PREVIEW_PUBLIC" });
+    expect(b.said()).toContain("DELETE /sandboxes/realm-h1");
+    expect(b.said().at(-1)).toBe("DELETE /volumes/realm-h1-home");
+    const later = fakeBlaxel({ "GET /sandboxes/realm-h1/previews/realm": { spec: { url: PREVIEW_URL, public: true } } });
+    await expect(new BlaxelProvider(signedIn, later.http).endpoint("realm-h1")).rejects.toMatchObject({ code: "CLOUD_PREVIEW_PUBLIC" });
+    const priv = fakeBlaxel({ "GET /sandboxes/realm-h1/previews/realm": { spec: { url: PREVIEW_URL, public: false } } });
+    expect(await new BlaxelProvider(signedIn, priv.http).endpoint("realm-h1")).toEqual({ kind: "preview", url: PREVIEW_URL });
   });
 
   it("makes the sandbox with every option the user chose, realm serve's port and label kept", async () => {
@@ -120,7 +153,7 @@ describe("BlaxelProvider", () => {
             { name: "port-3000", target: 3000, protocol: "HTTP" },
             { name: "port-5432", target: 5432, protocol: "TCP" },
           ],
-          envs: [{ name: "MODE", value: "dev", secret: false }, { name: "TOKEN", value: "s3cret", secret: true }],
+          envs: [{ name: "MODE", value: "dev", secret: false }, { name: "TOKEN", value: "s3cret", secret: true }, { name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false }],
           standbyGracePeriodSeconds: 10,
         },
         lifecycle: { expirationPolicies: [
@@ -325,6 +358,16 @@ describe("BlaxelProvider", () => {
     expect(b.said()).toEqual(["POST /sandboxes/realm-h1/previews/realm/tokens", "POST /sandboxes/realm-h1/previews/realm/tokens"]);
   });
 
+  it("makes a new preview token in place of a kept one the preview refused, though the kept one has hours left", async () => {
+    let made = 0;
+    const b = fakeBlaxel({ "POST /sandboxes/realm-h1/previews/realm/tokens": () => ({ spec: { token: `pv-${++made}` } }) });
+    const p = new BlaxelProvider(signedIn, b.http);
+    expect(await p.accessHeaders("realm-h1")).toEqual({ "X-Blaxel-Preview-Token": "pv-1" });
+    expect(await p.accessHeaders("realm-h1", true)).toEqual({ "X-Blaxel-Preview-Token": "pv-2" });
+    expect(await p.accessHeaders("realm-h1")).toEqual({ "X-Blaxel-Preview-Token": "pv-2" });
+    expect(made).toBe(2);
+  });
+
   it("takes the end it asked for when Blaxel answers one it cannot read, so the token is still renewed", async () => {
     let now = Date.parse("2026-12-05T12:00:00Z");
     let made = 0;
@@ -370,6 +413,7 @@ describe("running commands in a sandbox", () => {
     const http = (async (url: string, init: RequestInit) => (url.includes("/wait?") ? Response.json({ status: "completed", exitCode: 0, stdout: "hi", stderr: "" }) : b.http(url, init))) as typeof fetch;
     const shell = await new BlaxelProvider(signedIn, http).exec("realm-h1");
     expect(await shell.run("echo hi")).toEqual({ code: 0, stdout: "hi", stderr: "" });
+    expect(b.calls[1]!.body).toMatchObject({ env: { REALM_COMMAND: "echo hi", HOME: BLAXEL_HOME } });
     expect(b.calls[1]).toMatchObject({ url: "https://sbx-realm-h1.us-pdx-1.bl.run/process", headers: { authorization: "Bearer tok", "x-blaxel-workspace": "ws-one" } });
     await expect(new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": 404 }).http).exec("realm-h1")).rejects.toMatchObject({ code: "CLOUD_HOST_GONE" });
   });

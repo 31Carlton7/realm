@@ -20,6 +20,7 @@ function setup(gcp = new FakeCloudProvider("gcp"), blaxel?: FakeCloudProvider, r
 class KeyedFake extends FakeCloudProvider {
   readonly given: (CreateAccess | undefined)[] = [];
   target?: CloudProvider["target"];
+  exec?: CloudProvider["exec"];
   override create(name: string, spec: CloudHostSpec, access?: CreateAccess) {
     this.given.push(access);
     return super.create(name, spec);
@@ -77,6 +78,15 @@ describe("CloudHostService", () => {
     await hosts.add("gcp", null);
     expect(gcp.given).toEqual([undefined]);
     expect(made).toEqual([]);
+  });
+
+  it("sets up a machine Realm reaches through its provider's exec API, with no key made for it", async () => {
+    const sandbox = new KeyedFake("gcp");
+    sandbox.exec = async () => { throw new Error("not run here"); };
+    const { hosts, made } = withBringUp(sandbox, async () => { throw new Error("no key wanted"); });
+    const host = await hosts.add("gcp", null);
+    expect(sandbox.given).toEqual([undefined]);
+    expect(made).toEqual([host.id]);
   });
 
   it("keeps the row of a create that failed, so nothing that may bill goes unrecorded", async () => {
