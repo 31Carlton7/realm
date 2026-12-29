@@ -102,6 +102,7 @@ import type { ShipsStore } from "../store/ships";
 import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
+import type { LatexService } from "../latex/service";
 import type { CloudService } from "../cloud/service";
 import type { ResourceControls } from "../resources/controls";
 import type { StorageService } from "../storage/service";
@@ -142,6 +143,9 @@ export type Deps = {
   teammates?: Teammates;
   board: BoardStore;
   laya: LayaService;
+  /** The LaTeX engine and its compiles (`latex/service.ts`). Optional where a test builds the methods
+   *  without it. */
+  latex?: LatexService;
   /** Cloud machines: the gcloud sign-in, the billing account and project picked, add and remove. */
   cloud: CloudService;
   /** Setting Realm up on a computer (`computers/setup.ts`). */
@@ -1573,6 +1577,14 @@ export function registerMethods(d: Deps): void {
     d.held?.removed(p.id);
     return {};
   });
+  const latex = () => {
+    if (!d.latex) throw new RpcError("UNAVAILABLE", "this server cannot compile LaTeX");
+    return d.latex;
+  };
+  reg("latex.status", () => latex().status());
+  reg("latex.install", () => latex().install());
+  reg("latex.cancelInstall", () => latex().cancelInstall());
+  reg("latex.compile", (p) => latex().compile(p));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

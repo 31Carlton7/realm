@@ -88,8 +88,8 @@ export function fetchOnComputerScript(url: string, hash: string, dest: string, d
 /** The Mac's checked copy of a file: from the cache when it holds the right one, else downloaded into it,
  *  streamed through the hash to disk and given up after `timeoutMs` or when `signal` aborts. Each download
  *  writes its own .part, so two at once never share one. Throws DOWNLOAD_PAUSED when neither works, with
- *  the reason as its cause. */
-export async function macCopy(opts: { url: string; name: string; hash: string; digest?: Digest; cacheDir: string; fetch?: typeof fetch; timeoutMs?: number; signal?: AbortSignal }): Promise<{ path: string; from: "cache" | "download" }> {
+ *  the reason as its cause. `onProgress` hears the bytes received so far as they arrive. */
+export async function macCopy(opts: { url: string; name: string; hash: string; digest?: Digest; cacheDir: string; fetch?: typeof fetch; timeoutMs?: number; signal?: AbortSignal; onProgress?: (bytes: number) => void }): Promise<{ path: string; from: "cache" | "download" }> {
   const digest = opts.digest ?? "sha256";
   const path = join(opts.cacheDir, opts.name);
   if (existsSync(path)) {
@@ -103,7 +103,8 @@ export async function macCopy(opts: { url: string; name: string; hash: string; d
   try {
     const res = await (opts.fetch ?? fetch)(opts.url, { redirect: "follow", signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout });
     if (!res.ok || !res.body) throw new Error(`${opts.url}: ${res.status} ${res.statusText}`);
-    const hashed = new Transform({ transform(chunk: Buffer, _encoding, done) { hash.update(chunk); done(null, chunk); } });
+    let received = 0;
+    const hashed = new Transform({ transform(chunk: Buffer, _encoding, done) { hash.update(chunk); received += chunk.length; opts.onProgress?.(received); done(null, chunk); } });
     await pipeline(Readable.fromWeb(res.body as ReadableStream), hashed, createWriteStream(part));
   } catch (cause) {
     rmSync(part, { force: true });

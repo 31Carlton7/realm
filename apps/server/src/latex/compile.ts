@@ -1,0 +1,271 @@
+// Compiles a LaTeX project with the pinned Tectonic, one compile per project at a time.
+import { spawn, type ChildProcess } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { killTree } from "@realm/adapters";
+import type { ExecutionSandboxPolicy, LatexCompileParams, LatexCompileResult, LatexError } from "@realm/contracts";
+import { sandboxCommand } from "../sandbox/spawn";
+import { RpcError } from "../store/rows";
+import { latexDir } from "./engine";
+import { parseTexLog } from "./log";
+
+export const COMPILE_TIMEOUT_MS = 60_000;
+/** A project with no last good PDF fetches every package it uses on this run: 32 s for the sample
+ *  paper into an empty cache, against 0.4 s once they are cached. */
+export const FIRST_COMPILE_TIMEOUT_MS = 300_000;
+/** How long a compile asked to stop has before it is killed outright. */
+const STOP_GRACE_MS = 1_000;
+/** Tectonic's own output is kept for the log only when TeX wrote none; this bounds it. */
+const OUTPUT_LIMIT = 256 * 1024;
+
+/**
+ * Rules the compiled policy cannot express, measured with Tectonic 0.17.0 on macOS. Without reading
+ * "/" itself it aborts at start (exit 134); without file metadata everywhere its HTTPS fetch of the
+ * package bundle fails. Metadata is a file's existence, size and times, never its contents.
+ */
+const TECTONIC_SANDBOX_RULES = ["(allow file-read* (literal \"/\"))", "(allow file-read-metadata)"];
+
+export type CompileChild = Pick<ChildProcess, "pid" | "stdout" | "stderr" | "once" | "on">;
+export type SpawnCompile = (command: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; detached: boolean }) => CompileChild;
+
+export interface LatexCompilerDeps {
+  home: string;
+  binary: () => string;
+  cacheDir: () => string;
+  installed: () => boolean;
+  /** Whether to wrap the compile in Seatbelt. Asked per compile, answered by the cached probe. */
+  confined: () => boolean;
+  platform?: string;
+  userHome?: string;
+  spawn?: SpawnCompile;
+  /** Signals the process group the child leads. Only ever called with the pid of a child this file
+   *  spawned that has not exited. */
+  killGroup?: (pid: number, signal: NodeJS.Signals) => void;
+  /** Ends a child on Windows, where there are no process groups. */
+  killChild?: (child: CompileChild, signal: NodeJS.Signals) => void;
+  setTimeout?: (fn: () => void, ms: number) => unknown;
+  clearTimeout?: (timer: unknown) => void;
+  now?: () => number;
+}
+
+interface Run {
+  stop: () => void;
+  done: Promise<void>;
+}
+
+interface Slot {
+  latest: number;
+  running: Run | null;
+}
+
+const realSpawn: SpawnCompile = (command, args, o) => spawn(command, args, { ...o, stdio: ["ignore", "pipe", "pipe"] });
+
+export class LatexCompiler {
+  private readonly platform: string;
+  private readonly slots = new Map<string, Slot>();
+
+  constructor(private readonly d: LatexCompilerDeps) {
+    this.platform = d.platform ?? process.platform;
+  }
+
+  async compile(p: LatexCompileParams): Promise<LatexCompileResult> {
+    const { project, main } = resolveProject(p.project, p.main, this.d.userHome ?? homedir());
+    if (!this.d.installed()) throw new RpcError("LATEX_NOT_INSTALLED", "Tectonic is not installed yet.");
+    const key = createHash("sha256").update(`${project}\0${main}`).digest("hex").slice(0, 16);
+    const slot = this.slots.get(key) ?? { latest: 0, running: null };
+    this.slots.set(key, slot);
+    const seq = ++slot.latest;
+    const started = (this.d.now ?? Date.now)();
+    const build = join(latexDir(this.d.home), "builds", key);
+    const stem = basename(main, extname(main));
+    const lastGood = () => {
+      const pdf = join(build, "current", `${stem}.pdf`);
+      const synctex = join(build, "current", `${stem}.synctex.gz`);
+      return { pdfPath: existsSync(pdf) ? pdf : null, synctexPath: existsSync(synctex) ? synctex : null };
+    };
+    const confined = this.platform === "darwin" && this.d.confined();
+    const answer = (state: LatexCompileResult["state"], errors: LatexError[], log: string): LatexCompileResult => ({
+      state, project, main, ...lastGood(), errors, log, durationMs: Math.max(0, (this.d.now ?? Date.now)() - started), confined,
+    });
+
+    while (slot.running) {
+      slot.running.stop();
+      await slot.running.done;
+    }
+    if (seq !== slot.latest) return answer("superseded", [], "");
+
+    const timeoutMs = p.timeoutMs ?? (lastGood().pdfPath ? COMPILE_TIMEOUT_MS : FIRST_COMPILE_TIMEOUT_MS);
+    const out = join(build, `run-${randomUUID()}`);
+    let finish!: () => void;
+    const run: Run = { stop: () => {}, done: new Promise<void>((r) => { finish = r; }) };
+    slot.running = run;
+    try {
+      mkdirSync(out, { recursive: true });
+      mkdirSync(this.d.cacheDir(), { recursive: true });
+      const ended = await this.runTectonic({ project, main, out, confined, timeoutMs, run });
+      if (ended.reason === "stopped" || seq !== slot.latest) return answer("superseded", [], "");
+      const texLog = readIfThere(join(out, `${stem}.log`));
+      const log = texLog ?? ended.output;
+      if (ended.reason === "timeout") {
+        return answer("timeout", [{ file: null, line: null, plainMessage: `Compiling took longer than ${Math.round(timeoutMs / 1000)} s, so Realm stopped it.`, texMessage: "" }], log);
+      }
+      if (ended.code === 0 && existsSync(join(out, `${stem}.pdf`))) {
+        swapIn(out, join(build, "current"));
+        return answer("ok", [], log);
+      }
+      const errors = texLog === null ? [] : parseTexLog(texLog, { main: relative(project, main).split(sep).join("/"), inProject: (name) => inProject(project, dirname(main), name) });
+      return answer("failed", errors.length ? errors : [tectonicError(ended.output)], log);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+      if (slot.running === run) slot.running = null;
+      finish();
+    }
+  }
+
+  /** Stops every compile, for shutdown. */
+  stopAll(): void {
+    for (const slot of this.slots.values()) slot.running?.stop();
+  }
+
+  private runTectonic(o: { project: string; main: string; out: string; confined: boolean; timeoutMs: number; run: Run }): Promise<{ reason: "exit" | "timeout" | "stopped"; code: number | null; output: string }> {
+    const binary = this.d.binary();
+    const cache = this.d.cacheDir();
+    // --untrusted turns off shell escape and -Z search-path; the main file goes in as one argument,
+    // never through a shell. --keep-logs leaves TeX's log in the output folder for the error parser.
+    const args = ["--untrusted", "--synctex", "--keep-logs", "--outdir", o.out, o.main];
+    const env: NodeJS.ProcessEnv = this.platform === "win32"
+      ? { ...process.env, TECTONIC_CACHE_DIR: cache, TEMP: o.out, TMP: o.out }
+      : { PATH: "/usr/bin:/bin", TECTONIC_CACHE_DIR: cache, TMPDIR: o.out, HOME: o.out };
+    let command = binary;
+    let argv = args;
+    if (o.confined) {
+      const wrapped = sandboxCommand({ command: binary, args, policy: tectonicPolicy(o.project, o.out, cache, dirname(binary)), extraRules: TECTONIC_SANDBOX_RULES });
+      command = wrapped.command;
+      argv = wrapped.args;
+    }
+
+    const setTimer = this.d.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
+    const clearTimer = this.d.clearTimeout ?? ((t) => clearTimeout(t as NodeJS.Timeout));
+    return new Promise((resolveRun) => {
+      const group = this.platform !== "win32";
+      const child = (this.d.spawn ?? realSpawn)(command, argv, { cwd: o.project, env, detached: group });
+      let output = "";
+      let exited = false;
+      let reason: "exit" | "timeout" | "stopped" = "exit";
+      let graceTimer: unknown = null;
+      const collect = (chunk: Buffer | string) => {
+        if (output.length < OUTPUT_LIMIT) output += chunk.toString();
+      };
+      child.stdout?.on("data", collect);
+      child.stderr?.on("data", collect);
+
+      const signal = (sig: NodeJS.Signals) => {
+        const pid = child.pid;
+        // Never a pid that could be this server's group, init or every process: only the child, and
+        // only while it has not exited, so a reused pid is never hit.
+        if (exited || pid === undefined || !Number.isInteger(pid) || pid <= 1) return;
+        try {
+          if (group) (this.d.killGroup ?? killGroup)(pid, sig);
+          else (this.d.killChild ?? ((c, s) => killTree(c as ChildProcess, s, this.platform)))(child, sig);
+        } catch {
+          // Already gone.
+        }
+      };
+      const end = (why: "timeout" | "stopped") => {
+        if (exited || reason !== "exit") return;
+        reason = why;
+        signal("SIGTERM");
+        graceTimer = setTimer(() => signal("SIGKILL"), STOP_GRACE_MS);
+      };
+      o.run.stop = () => end("stopped");
+      const deadline = setTimer(() => end("timeout"), o.timeoutMs);
+
+      const settle = (code: number | null) => {
+        if (exited) return;
+        exited = true;
+        clearTimer(deadline);
+        if (graceTimer !== null) clearTimer(graceTimer);
+        resolveRun({ reason, code, output });
+      };
+      child.once("error", (err: Error) => {
+        collect(`error: ${err.message}\n`);
+        settle(null);
+      });
+      child.once("close", (code: number | null) => settle(code));
+    });
+  }
+}
+
+const killGroup = (pid: number, signal: NodeJS.Signals) => {
+  process.kill(-pid, signal);
+};
+
+/**
+ * The project folder and the main file, symlinks followed, with the main file inside the folder.
+ * Refuses "/" and the home folder as a project, since the sandbox lets a compile read all of it.
+ */
+export function resolveProject(projectIn: string, mainIn: string, userHome: string): { project: string; main: string } {
+  if (projectIn.includes("\0") || mainIn.includes("\0")) throw new RpcError("BAD_PATH", "path contains a null byte");
+  if (!isAbsolute(projectIn)) throw new RpcError("BAD_PATH", `the project folder must be an absolute path: ${projectIn}`);
+  const project = realOrNull(projectIn);
+  if (!project || !statSync(project).isDirectory()) throw new RpcError("BAD_PATH", `no such folder: ${projectIn}`);
+  if (project === "/" || project === realOrNull(userHome)) throw new RpcError("BAD_PATH", `${projectIn} is too wide to compile as one project`);
+  const main = realOrNull(resolve(projectIn, mainIn));
+  if (!main || !statSync(main).isFile()) throw new RpcError("BAD_PATH", `no such file: ${mainIn}`);
+  if (!main.startsWith(project + sep)) throw new RpcError("BAD_PATH", `${mainIn} is outside the project folder`);
+  if (extname(main).toLowerCase() !== ".tex") throw new RpcError("BAD_PATH", `${mainIn} is not a .tex file`);
+  return { project, main };
+}
+
+function realOrNull(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Writes only to this compile's output folder and the package cache; reads only the project, the
+ *  cache, the binary's folder and the output. The network stays open for the package fetch. */
+function tectonicPolicy(project: string, out: string, cache: string, binDir: string): ExecutionSandboxPolicy {
+  const [o, c, b] = [realpathSync(out), realpathSync(cache), realpathSync(binDir)];
+  return { posture: "workspace-write", writableRoots: [o, c], readableRoots: [project, c, b, o], readOnlyPaths: [], protectedRoots: [], network: true };
+}
+
+/** A file TeX names, as a path relative to the project folder, when it is a file inside it. TeX
+ *  prints names relative to where it runs (the project folder) and may leave the .tex off. */
+function inProject(project: string, mainDir: string, name: string): string | null {
+  const clean = name.replace(/^"|"$/g, "");
+  for (const base of [project, mainDir]) {
+    for (const candidate of [clean, `${clean}.tex`]) {
+      const abs = resolve(base, candidate);
+      if (!abs.startsWith(project + sep) || !existsSync(abs) || !statSync(abs).isFile()) continue;
+      return relative(project, abs).split(sep).join("/");
+    }
+  }
+  return null;
+}
+
+/** Puts a finished output folder where the last good one was, then removes the old one. */
+function swapIn(out: string, current: string): void {
+  const old = `${current}.old-${randomUUID()}`;
+  if (existsSync(current)) renameSync(current, old);
+  renameSync(out, current);
+  rmSync(old, { recursive: true, force: true });
+}
+
+function readIfThere(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** When TeX left no error of its own: Tectonic's first "error:" line, such as a failed package fetch. */
+function tectonicError(output: string): LatexError {
+  const line = output.split(/\r?\n/).find((l) => l.startsWith("error:"))?.slice("error:".length).trim();
+  return { file: null, line: null, plainMessage: line || "Tectonic stopped without saying why.", texMessage: line ?? "" };
+}
