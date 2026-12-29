@@ -108,22 +108,24 @@ describe("the reader's place", () => {
 
 describe("find", () => {
   const runs = [
-    { str: "The Lighthouse stands", eol: true },
-    { str: "on the cape; a light", eol: false },
+    { str: "The Lighthouse stands", eol: true, y: 0.1 },
+    { str: "on the cape; a light", eol: false, y: 0.2 },
     { str: "house is not.", eol: true },
   ];
 
   it("finds a word whatever its case, as pieces of the runs the text layer draws", () => {
     expect(findInPage(4, runs, "lighthouse")).toEqual([
-      { page: 4, pieces: [{ run: 0, start: 4, end: 14 }] },
-      { page: 4, pieces: [{ run: 1, start: 15, end: 20 }, { run: 2, start: 0, end: 5 }] },
+      { page: 4, pieces: [{ run: 0, start: 4, end: 14 }], at: 0.1 },
+      { page: 4, pieces: [{ run: 1, start: 15, end: 20 }, { run: 2, start: 0, end: 5 }], at: 0.2 },
     ]);
   });
 
   it("finds a phrase across the end of a line and across two runs", () => {
-    expect(findInPage(0, runs, "stands on")).toEqual([{ page: 0, pieces: [{ run: 0, start: 15, end: 21 }, { run: 1, start: 0, end: 2 }] }]);
+    expect(findInPage(0, runs, "stands on")).toEqual([{ page: 0, pieces: [{ run: 0, start: 15, end: 21 }, { run: 1, start: 0, end: 2 }], at: 0.1 }]);
     expect(findInPage(0, runs, "light house")).toEqual([]);
-    expect(findInPage(0, runs, "a lighthouse")).toEqual([{ page: 0, pieces: [{ run: 1, start: 13, end: 20 }, { run: 2, start: 0, end: 5 }] }]);
+    expect(findInPage(0, runs, "a lighthouse")).toEqual([{ page: 0, pieces: [{ run: 1, start: 13, end: 20 }, { run: 2, start: 0, end: 5 }], at: 0.2 }]);
+    // A hit is placed by the run it starts in; a run with no place is the middle of the page.
+    expect(findInPage(0, runs, "is not")).toEqual([{ page: 0, pieces: [{ run: 2, start: 6, end: 12 }], at: 0.5 }]);
   });
 
   it("counts every hit, and says so as a reader expects", () => {
