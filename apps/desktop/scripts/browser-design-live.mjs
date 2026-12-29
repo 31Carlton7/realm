@@ -393,8 +393,11 @@ try {
   await until(() => inAsk(`!root.querySelector(".ask").hasAttribute("data-pending")`), 10_000, "the Ask box back to asking");
   await composite("05-applied-dark");
   step("undo");
+  // The page already reads 6px here, and the restore reloads it when it finishes: wait for the new
+  // document, or that reload lands on top of the next step's navigation.
+  await browser.eval("window.__beforeUndo = true");
   await page.eval(`document.querySelector('button[aria-label="Undo design edit"]').click()`);
-  await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 15_000, "restored original radius");
+  await until(() => browser.eval('!window.__beforeUndo && document.readyState === "complete" && getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 15_000, "restored original radius");
   await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
   // Any other site: the edits still show live, but the foot says they can't be saved there, with Copy changes.
   step("another site");
