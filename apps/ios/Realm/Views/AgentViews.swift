@@ -486,12 +486,7 @@ final class AgentViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// The page's own document, once; a place in it; nothing else, in any frame. A second load means the
     /// view tried to leave, and it is taken away.
-    /// The completion-handler form: WebKit never finished a load whose policy the async form decided.
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(policy(for: action))
-    }
-
-    private func policy(for action: WKNavigationAction) -> WKNavigationActionPolicy {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard action.targetFrame?.isMainFrame == true, let address, let url = action.request.url else { return .cancel }
         if !started, url == address {
             started = true

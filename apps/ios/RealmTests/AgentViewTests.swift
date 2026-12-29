@@ -13,28 +13,6 @@ import WebKit
 @Suite("Views the agent wrote, on the phone")
 @MainActor
 struct AgentViewTests {
-    @Test(.timeLimit(.minutes(3)))
-    func temporaryAnEarlyLoadAndTheAppsState() async throws {
-        let began = Date()
-        func state() -> String {
-            let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-            return String(format: "t+%.1fs", Date().timeIntervalSince(began))
-                + " app \(UIApplication.shared.applicationState.rawValue) scene \(scene?.activationState.rawValue ?? -9)"
-                + " key \(Self.window() != nil) keyWindow \(Self.window()?.isKeyWindow ?? false) windows \(scene?.windows.count ?? -1)"
-        }
-        for n in 1...8 {
-            let before = state()
-            let (web, heard, coordinator) = try await Self.host(#"<script>window.__ran = 1; parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#)
-            _ = coordinator
-            let ok = await Self.until(5) { heard.heights.contains(42) }
-            let seen = await Self.seen(web)
-            let line = "DIAG4 [host #\(n)] heard \(ok) heights \(heard.heights) before {\(before)} after {\(state())} \(seen)"
-            print(line)
-            Issue.record("\(line)")
-            web.stopLoading()
-            web.removeFromSuperview()
-        }
-    }
     static func blocks(_ markdown: String) -> [MarkdownBlock] { MarkdownBlocks.parse(markdown) }
 
     static func views(_ markdown: String) -> [AgentViewBlock] {
@@ -193,7 +171,9 @@ struct AgentViewTests {
         return AgentViewPage(html: "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>\(scripts)</body></html>", csp: policy, kept: false)
     }
 
-    /// A page around `body`, built and loaded the way the transcript builds one, in the app's window.
+    /// A page around `body`, built and loaded the way the transcript builds one, in the app's window. The
+    /// web view holds its coordinator only weakly, and SwiftUI's context keeps it in the app, so a test keeps it
+    /// for as long as the view runs.
     static func host(_ body: String) async throws -> (web: WKWebView, heard: Heard, coordinator: AgentViewCoordinator) {
         let heard = Heard()
         let rules = try #require(await AgentViewPolicy.rules())
@@ -235,8 +215,8 @@ struct AgentViewTests {
 
     @Test(.timeLimit(.minutes(1)))
     func aLoadedViewIsHeard() async throws {
-        let (web, heard, _) = try await Self.host(#"<script>parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#)
-        defer { web.removeFromSuperview() }
+        let (web, heard, coordinator) = try await Self.host(#"<script>parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#)
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         let ok = await Self.until(5) { heard.heights.contains(42) }
         let seen = await Self.seen(web)
         #expect(ok, "\(seen) heights \(heard.heights) left \(heard.left) stopped \(heard.stopped)")
@@ -244,7 +224,7 @@ struct AgentViewTests {
 
     @Test(.timeLimit(.minutes(1)))
     func aViewReachesNoHost() async throws {
-        let (web, heard, _) = try await Self.host("""
+        let (web, heard, coordinator) = try await Self.host("""
         <script>
         const out = {};
         const send = () => parent.postMessage({ type: "realm-view:state", state: { own: out } }, "*");
@@ -261,7 +241,7 @@ struct AgentViewTests {
         })();
         </script>
         """)
-        defer { web.removeFromSuperview() }
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         #expect(await Self.until { Self.own(heard)?["img"] != nil })
         let own = try #require(Self.own(heard))
         #expect(own["fetch"] == .string("refused"))
@@ -275,8 +255,8 @@ struct AgentViewTests {
 
     @Test(.timeLimit(.minutes(1)))
     func aViewThatGoesSomewhereElseIsTakenAway() async throws {
-        let (web, heard, _) = try await Self.host(#"<script>setTimeout(() => { location.href = "https://example.com/"; }, 100);</script>"#)
-        defer { web.removeFromSuperview() }
+        let (web, heard, coordinator) = try await Self.host(#"<script>setTimeout(() => { location.href = "https://example.com/"; }, 100);</script>"#)
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         #expect(await Self.until { heard.left == 1 })
         try? await Task.sleep(for: .milliseconds(300))
         #expect(heard.left == 1, "told once")
@@ -284,20 +264,20 @@ struct AgentViewTests {
 
     @Test(.timeLimit(.minutes(1)))
     func aFloodOfHeightsArrivesAsAFewAndTheLastIsKept() async throws {
-        let (web, heard, _) = try await Self.host("""
+        let (web, heard, coordinator) = try await Self.host("""
         <script>
         for (let i = 0; i < 20000; i++) parent.postMessage({ type: "realm-view:height", height: i % 500 }, "*");
         parent.postMessage({ type: "realm-view:height", height: 321 }, "*");
         </script>
         """)
-        defer { web.removeFromSuperview() }
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         #expect(await Self.until { heard.heights.contains(321) })
         #expect(heard.heights.count < 50)
     }
 
     @Test(.timeLimit(.minutes(1)))
     func anEndlessHeightAndOneWithMoreInItAreDropped() async throws {
-        let (web, heard, _) = try await Self.host("""
+        let (web, heard, coordinator) = try await Self.host("""
         <script>
         setTimeout(() => {
           parent.postMessage({ type: "realm-view:height", height: 1e9 }, "*");
@@ -308,14 +288,14 @@ struct AgentViewTests {
         }, 300);
         </script>
         """)
-        defer { web.removeFromSuperview() }
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         #expect(await Self.until { heard.heights.contains(77) })
         #expect(!heard.heights.contains(1e9) && !heard.heights.contains(-5) && !heard.heights.contains(13) && !heard.heights.contains(14))
     }
 
     @Test(.timeLimit(.minutes(1)))
     func hugeStatesNeverReachTheAppAndTheLastGoodOneDoes() async throws {
-        let (web, heard, _) = try await Self.host("""
+        let (web, heard, coordinator) = try await Self.host("""
         <script>
         const big = "x".repeat(1 << 20);
         parent.postMessage({ type: "realm-view:state", state: { own: "y".repeat(20000) } }, "*");
@@ -323,30 +303,30 @@ struct AgentViewTests {
         parent.postMessage({ type: "realm-view:state", state: { own: { nights: 6 } } }, "*");
         </script>
         """)
-        defer { web.removeFromSuperview() }
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         #expect(await Self.until { Self.own(heard)?["nights"] == .number(6) })
         #expect(heard.states.count == 1, "the over-limit ones were dropped, the waiting ones replaced by the newest")
     }
 
     @Test(.timeLimit(.minutes(1)))
     func alertLoopsStopNothing() async throws {
-        let (web, heard, _) = try await Self.host("""
+        let (web, heard, coordinator) = try await Self.host("""
         <script>
         for (let i = 0; i < 300; i++) { alert(i); confirm("again?"); prompt("and?"); }
         parent.postMessage({ type: "realm-view:state", state: { own: "done" } }, "*");
         </script>
         """)
-        defer { web.removeFromSuperview() }
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         #expect(await Self.until { heard.states.last == .object(["own": .string("done")]) })
     }
 
     @Test(.timeLimit(.minutes(1)))
     func aChildFramesWordsAreNotTheViews() async throws {
-        let (web, heard, _) = try await Self.host("""
+        let (web, heard, coordinator) = try await Self.host("""
         <iframe srcdoc="<script nonce='demo0nonce0000000000'>parent.postMessage({ type: 'realm-view:height', height: 999 }, '*')</script>"></iframe>
         <script>setTimeout(() => parent.postMessage({ type: "realm-view:height", height: 55 }, "*"), 400);</script>
         """)
-        defer { web.removeFromSuperview() }
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         #expect(await Self.until { heard.heights.contains(55) })
         #expect(!heard.heights.contains(999))
         #expect(heard.left == 0, "a child frame kept from loading is not the view leaving")
@@ -354,101 +334,11 @@ struct AgentViewTests {
 
     @Test(.timeLimit(.minutes(1)))
     func aPageThatNeverEndsItsScriptLeavesTheAppFree() async throws {
-        let (web, _, _) = try await Self.host("<script>for (;;) {}</script>")
-        defer { web.removeFromSuperview() }
+        let (web, _, coordinator) = try await Self.host("<script>for (;;) {}</script>")
+        defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
         try? await Task.sleep(for: .milliseconds(500))
         let start = Date()
         try? await Task.sleep(for: .milliseconds(100))
         #expect(Date().timeIntervalSince(start) < 1, "the page runs in WebKit's process, never on the app's main thread")
-    }
-
-    // MARK: Temporary: which part of the policy holds the page back
-
-    @MainActor
-    final class Trace: NSObject, WKNavigationDelegate, @preconcurrency WKURLSchemeHandler {
-        var events: [String] = []
-        var finished = false
-        var failed: String?
-        var inner: AgentViewCoordinator?
-        var keep: AnyObject?
-        var address = URL(string: "about:blank")!
-        var html = ""
-        var csp: String?
-        var server: AgentViewServer?
-
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-            let target = action.targetFrame.map { $0.isMainFrame ? "main" : "child" } ?? "nil"
-            events.append("policy \(action.request.url?.absoluteString ?? "nil") target \(target) type \(action.navigationType.rawValue)")
-            guard let inner else { return decisionHandler(.allow) }
-            inner.webView(webView, decidePolicyFor: action) { [weak self] policy in
-                self?.events.append("policy -> \(policy == .allow ? "allow" : "cancel")")
-                decisionHandler(policy)
-            }
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
-                     decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
-            events.append("response \(response.response.url?.absoluteString ?? "nil") main \(response.isForMainFrame) shows \(response.canShowMIMEType)")
-            decisionHandler(.allow)
-        }
-
-        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { events.append("didStartProvisional") }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-            let error = error as NSError
-            failed = "\(error.domain) \(error.code) \(error.localizedDescription)"
-            events.append("didFailProvisional \(failed ?? "")")
-        }
-        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { events.append("didCommit") }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            finished = true
-            events.append("didFinish")
-        }
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-            let error = error as NSError
-            failed = "\(error.domain) \(error.code) \(error.localizedDescription)"
-            events.append("didFail \(failed ?? "")")
-        }
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { events.append("processTerminated") }
-
-        func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
-            events.append("scheme start \(task.request.url?.absoluteString.suffix(8) ?? "nil")")
-            if let server {
-                server.webView(webView, start: task)
-                events.append("scheme answered by the real server")
-                return
-            }
-            var headers = ["Content-Type": "text/html; charset=utf-8"]
-            if let csp {
-                headers["Content-Security-Policy"] = csp
-                headers["Referrer-Policy"] = "no-referrer"
-                headers["Cache-Control"] = "no-store"
-                headers["X-Content-Type-Options"] = "nosniff"
-            }
-            guard task.request.url == address,
-                  let response = HTTPURLResponse(url: address, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else {
-                events.append("scheme refused")
-                task.didFailWithError(URLError(.resourceUnavailable))
-                return
-            }
-            task.didReceive(response)
-            task.didReceive(Data(html.utf8))
-            task.didFinish()
-            events.append("scheme served \(html.utf8.count) bytes")
-        }
-
-        func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) { events.append("scheme stop") }
-    }
-
-    static func window() -> UIWindow? {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-    }
-
-    static func pageState(_ web: WKWebView) async -> String {
-        let page = try? await web.callAsyncJavaScript(
-            "return JSON.stringify({ href: location.href, origin: self.origin, ready: document.readyState, ran: !!window.__ran, ws: typeof WebSocket })",
-            arguments: [:], contentWorld: .page)
-        let bridge = try? await web.callAsyncJavaScript("return typeof realmViewFlush", arguments: [:], contentWorld: AgentViewPolicy.bridgeWorld)
-        return "page \(String(describing: page)) bridgeFlush \(String(describing: bridge))"
     }
 }
