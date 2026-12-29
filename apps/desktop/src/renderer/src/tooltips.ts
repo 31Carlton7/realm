@@ -35,6 +35,9 @@ import { placeTooltip, type Rect, type TooltipSide } from "./state/no-overlay";
  * than under it: under it, the tooltip covered the row below. A tab is the exception: its neighbours
  * are beside it, so its name goes under the strip.
  *
+ * A control can ask for its sides with `data-tip-sides="left above"`: a code block's copy button opens
+ * beside itself, in the empty part of the head, because under it the tooltip covered the first line.
+ *
  * A wide row with a line under its label (a settings row) takes its own title beside it, or over it:
  * under it, the tooltip sat on the next row for as long as it was up.
  */
@@ -59,6 +62,12 @@ const UNDER_STRIP: readonly TooltipSide[] = ["below", "above"];
  *  goes beside the row, then over it, and under it only where neither is clear. */
 const ONE_LINE_ROW_H = 48;
 const BESIDE_ROW: readonly TooltipSide[] = ["right", "above", "below"];
+const SIDES = new Set<string>(["below", "above", "right", "left"]);
+/** The sides a control asks for with `data-tip-sides="left above"`, in the order they are tried. */
+const sidesOf = (el: HTMLElement): TooltipSide[] | undefined => {
+  const named = (el.dataset.tipSides ?? "").split(/\s+/).filter((s): s is TooltipSide => SIDES.has(s));
+  return named.length ? named : undefined;
+};
 
 /** A trailing chord in brackets: one or more modifiers, then a key — a glyph, a character, a short name —
  *  or the spelled-out form Linux and Windows print ("Ctrl+Shift+F"). */
@@ -221,7 +230,7 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
           ? { x: pointer.x - 1, y: band.y, width: 2, height: band.height }
           : { x: r.x, y: band.y, width: r.width, height: band.height };
     const spot = placeTooltip({ anchor, size: { width: size.width, height: size.height }, win: { width: win.innerWidth, height: win.innerHeight },
-      gap: GAP, margin: MARGIN, avoid: opts.avoid?.() ?? [], sides: clips(el) ? (el.getAttribute("role") === "tab" ? UNDER_STRIP : BESIDE) : twoLineRow ? BESIDE_ROW : undefined });
+      gap: GAP, margin: MARGIN, avoid: opts.avoid?.() ?? [], sides: clips(el) ? (el.getAttribute("role") === "tab" ? UNDER_STRIP : BESIDE) : twoLineRow ? BESIDE_ROW : sidesOf(el) });
     // A tip the design hangs from its control's end edge (`data-tip-end`, 2px past it) rather than centring it.
     if (spot && el.dataset.tipEnd !== undefined) spot.left = Math.max(MARGIN, r.right + 2 - size.width);
     // A control at the edge of its column hangs its tip from its own start edge (`data-tip-start`), so a
@@ -239,7 +248,8 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
 
   const show = (instant: boolean) => {
     const h = hold;
-    if (!h || !h.el.isConnected || quiet === h.el || behindOpenSurface(h.el)) return;
+    // A button that says "Copied" has nothing left to say under that word.
+    if (!h || !h.el.isConnected || quiet === h.el || h.el.hasAttribute("data-copied") || behindOpenSurface(h.el)) return;
     if (clips(h.el)) h.title = clippedName(h.el);
     if (!h.title.trim()) return;
     const spot = place(h.el, h.title, h.via);

@@ -285,7 +285,7 @@ function Source({ code, language, near }: { code: string; language: string | nul
       <div className="md-code nb-source">
         <div className="md-code-head">
           <div className="md-code-bar">
-            <button type="button" className="md-copy tool-copy" aria-label="Copy code" title="Copy" data-copied={copied || undefined} onClick={copy}>
+            <button type="button" className="md-copy tool-copy" aria-label="Copy code" title="Copy" data-tip-sides="left above" data-copied={copied || undefined} onClick={copy}>
               <Icon name="copy" size={14} className="copy-icon" /><Icon name="check" size={14} className="copied-icon" />
               <span className="md-copy-word">Copied</span>
             </button>

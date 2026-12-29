@@ -260,10 +260,20 @@ async function codeBlocks(api, space) {
       await sleep(400);
       const hover = await ev(`(() => { ${PICK} return getComputedStyle((${block(surface, "json")}).querySelector(".md-copy")).backgroundColor; })()`);
       if (mode === "dark") row(`${surface}: Copy fills under the pointer`, !/rgba\(0, 0, 0, 0\)|transparent/.test(hover), hover);
+      // The tooltip is the layer's own pill: it opens beside Copy, in the head, and never over the code.
+      const tipRead = `(() => { ${PICK} const t = document.querySelector(".tooltip[data-open]"); if (!t) return null; const b = t.getBoundingClientRect(), p = (${block(surface, "json")}).querySelector("pre").getBoundingClientRect(), c = (${block(surface, "json")}).querySelector(".md-copy").getBoundingClientRect();
+        return { text: t.textContent, side: t.dataset.side, overPre: b.left < p.right && b.right > p.left && b.top < p.bottom && b.bottom > p.top, rightOfCopy: b.right <= c.left }; })()`;
+      const tipSeen = await ev(tipRead);
+      if (mode === "dark") row(`${surface}: the Copy tooltip opens beside the button and does not overlap the code`,
+        !!tipSeen && tipSeen.text.startsWith("Copy") && tipSeen.overPre === false && tipSeen.rightOfCopy === true, tipSeen);
       await shot(`${tag}-hover`, surface);
 
-      await ev(`(() => { ${PICK} (${block(surface, "json")}).querySelector(".md-copy").click(); return true; })()`);
-      await sleep(250);
+      // Pressed as a reader presses it, so the layer hears the press.
+      await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", clickCount: 1 });
+      await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", clickCount: 1 });
+      await sleep(450);
+      const tipCopied = await ev(tipRead);
+      if (mode === "dark") row(`${surface}: no tooltip shows while the button says Copied`, tipCopied === null, tipCopied);
       const copied = await ev(`(() => { ${PICK} const b = (${block(surface, "json")}).querySelector(".md-copy"); const word = b.querySelector(".md-copy-word");
         return { copied: b.hasAttribute("data-copied"), word: word && word.getBoundingClientRect().width > 0 ? word.textContent : null }; })()`);
       if (mode === "dark") row(`${surface}: a press says Copied beside the check`, copied.copied && copied.word === "Copied", copied);

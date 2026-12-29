@@ -1454,6 +1454,8 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
     const code = new DOMParser().parseFromString(renderMarkdown("```\nplain\n```"), "text/html");
     expect(code.querySelector(".md-code-lang")).toBeNull();
     expect(code.querySelector(".md-code-bar .md-copy")).not.toBeNull();
+    // Its tooltip opens beside it, in the head, and never under it on the first line of code.
+    expect(code.querySelector(".md-code-bar .md-copy")?.getAttribute("data-tip-sides")).toBe("left above");
   });
 
   it("Copy code puts the fence's exact text on the clipboard and holds the ✓ for a beat (§6 icon swap)", async () => {

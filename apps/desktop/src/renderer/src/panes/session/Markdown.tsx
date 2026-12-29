@@ -234,6 +234,7 @@ function decorate(html: string, cite: readonly string[]): string {
     copy.className = "md-copy tool-copy";
     copy.setAttribute("aria-label", "Copy code");
     copy.title = "Copy";
+    copy.dataset.tipSides = "left above";
     copy.innerHTML = COPY_BUTTON_HTML;
     bar.append(copy);
     pre.replaceWith(wrap);
