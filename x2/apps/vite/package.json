@@ -1,0 +1,8 @@
+{
+  "name": "x2-vite",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite" },
+  "dependencies": { "react": "latest", "react-dom": "latest", "react-router": "latest", "recharts": "latest" },
+  "devDependencies": { "vite": "latest", "@vitejs/plugin-react": "latest" }
+}

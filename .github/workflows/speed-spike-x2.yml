@@ -1,0 +1,39 @@
+name: tmp speed spike x2
+on:
+  push:
+    branches: [tmp/speed-spike-x2]
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [vite, next]
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm i -g pnpm@10
+      - name: Harness
+        run: |
+          H=$RUNNER_TEMP/harness
+          mkdir -p "$H"
+          cp x2/measure.mjs "$H/"
+          clang -O2 -o "$H/ubytes" x2/ubytes.c
+          cd "$H" && npm init -y >/dev/null && npm i playwright-core@latest
+      - name: Measure
+        env:
+          X2_APP: ${{ matrix.app }}
+          X2_RUNS: "5"
+        run: |
+          H=$RUNNER_TEMP/harness
+          X2_ROOT=$HOME/x2work/$X2_APP X2_SRC=$GITHUB_WORKSPACE/x2 X2_UBYTES=$H/ubytes X2_OUT=$RUNNER_TEMP/out node "$H/measure.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: x2-${{ matrix.app }}
+          path: ${{ runner.temp }}/out

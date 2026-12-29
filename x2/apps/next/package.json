@@ -1,0 +1,6 @@
+{
+  "name": "x2-next",
+  "private": true,
+  "scripts": { "dev": "next dev" },
+  "dependencies": { "next": "latest", "react": "latest", "react-dom": "latest", "recharts": "latest" }
+}
