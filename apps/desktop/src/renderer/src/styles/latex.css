@@ -95,7 +95,7 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
    floats over the source as a popover does, and goes once a row is picked. */
 .latex-files { width: 208px; flex: none; box-sizing: border-box; padding: 4px 8px 16px; display: flex; flex-direction: column; gap: 1px;
   overflow-y: auto; scrollbar-width: none; }
-.latex-files[data-floating] { position: absolute; left: 0; top: 0; bottom: 0; width: 224px; z-index: var(--z-local-overlay); background: var(--canvas); box-shadow: var(--shadow-float); }
+.latex-files[data-floating] { position: absolute; left: 0; top: 0; bottom: 0; width: 224px; z-index: var(--z-local-floating); background: var(--canvas); box-shadow: var(--shadow-float); }
 .latex-files-cap { display: flex; align-items: center; min-height: 24px; padding: 12px 8px 6px; }
 .latex-files-cap h3 { margin: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .latex-files-cap-outline { padding-top: 20px; }

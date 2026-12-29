@@ -15,6 +15,16 @@ const CARET_PAUSE_MS = 150;
 /** The last caret line in each file the column has seen open, for going back to it from the list. */
 const caretLines = new Map<string, number>();
 
+/** The server's last answer for each paper, newest last, so the column opened again draws the whole list
+ *  at once while it asks again. Only the last few papers are kept. */
+const lastPapers = new Map<string, LatexPaperFiles>();
+const KEPT_PAPERS = 8;
+function keepPaper(key: string, paper: LatexPaperFiles) {
+  lastPapers.delete(key);
+  lastPapers.set(key, paper);
+  if (lastPapers.size > KEPT_PAPERS) lastPapers.delete(lastPapers.keys().next().value!);
+}
+
 /**
  * The paper's files and its outline, beside the source (mockup 5a). The files are the main file, what
  * it pulls in and the pictures and bibliographies they name, as the server finds them on disk; it is
@@ -43,13 +53,21 @@ export const FilesColumn = memo(function FilesColumn({ spaceId, project, main, f
   onNew: () => void;
 }) {
   const { docked } = useFilesColumn();
-  const [paper, setPaper] = useState<LatexPaperFiles | null>(null);
+  const paperKey = project && main ? JSON.stringify([spaceId, project, main]) : null;
+  const [answer, setAnswer] = useState<{ key: string; paper: LatexPaperFiles } | null>(null);
   useEffect(() => {
     if (!project || !main) return;
+    const key = JSON.stringify([spaceId, project, main]);
     let live = true;
-    void latexPaperFiles({ spaceId, project, main }).then((found) => { if (live && found) setPaper(found); });
+    void latexPaperFiles({ spaceId, project, main }).then((found) => {
+      if (!found) return;
+      keepPaper(key, found);
+      if (live) setAnswer({ key, paper: found });
+    });
     return () => { live = false; };
   }, [spaceId, project, main, version, touched]);
+  // Another paper's list is never this one's.
+  const paper = !paperKey ? null : answer?.key === paperKey ? answer.paper : lastPapers.get(paperKey) ?? null;
 
   const rel = file.startsWith(`${folder}/`) ? file.slice(folder.length + 1) : null;
   const facts = useMemo(() => texFacts(text.slice(0, OPEN_FILE_CHARS)), [text]);
