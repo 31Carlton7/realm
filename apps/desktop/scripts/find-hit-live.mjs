@@ -126,13 +126,13 @@ try {
     await openReading();
     await ev(`(() => { document.querySelector('.session-pane[data-focused] .composer textarea, .session-pane[data-focused] .composer [contenteditable]')?.focus(); return true; })()`);
     await press("f");
-    await until(() => ev(`document.activeElement?.getAttribute('aria-label')?.startsWith('Find in')`), 5_000, "the find field");
-    await ev(`(() => { document.querySelector('.find-bar input').select(); return true; })()`);
+    await until(() => ev(`!!document.activeElement?.closest('.session-pane[data-focused] .find-bar')`), 5_000, "the find field");
+    await ev(`(() => { document.querySelector('.session-pane[data-focused] .find-bar input').select(); return true; })()`);
     await app.page.send("Input.insertText", { text: phrase });
-    await ev(`(() => { [...document.querySelectorAll('.find-scope label')].find((l) => l.textContent === 'All sessions').click(); return true; })()`);
-    await until(() => ev(`document.querySelectorAll('.find-hit').length === 1`), 10_000, "the hit");
+    await ev(`(() => { [...document.querySelectorAll('.session-pane[data-focused] .find-scope label')].find((l) => l.textContent === 'All sessions').click(); return true; })()`);
+    await until(() => ev(`document.querySelectorAll('.session-pane[data-focused] .find-hit').length === 1`), 10_000, "the hit");
     await shot(app, path.join(outDir, `find-hit-list-${theme}.png`));
-    await ev(`(() => { document.querySelector('.find-hit').click(); return true; })()`);
+    await ev(`(() => { document.querySelector('.session-pane[data-focused] .find-hit').click(); return true; })()`);
 
     const landed = await until(async () => {
       const s = await ev(`(() => {

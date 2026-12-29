@@ -29,8 +29,8 @@ const NONE: Found = { count: 0, current: -1 };
  * to draw, and stepping back past the first match draws them and goes on from there.
  *
  * All sessions widens it to every session in the space, from the server's index: a row a session
- * under the bar, and picking one opens that session with its own bar finding the same words, drawn
- * back to the message that matched and on it.
+ * under the bar, and picking one opens that session drawn back to the message that matched, with its
+ * own bar on the match.
  */
 export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
   itemId: string; sessionId: string; spaceId: string; paneRef: RefObject<HTMLElement | null>;
