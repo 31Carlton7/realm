@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -33,10 +33,11 @@ beforeEach(() => {
   writeFileSync(tectonicBinary(home, "darwin"), "#!/bin/sh\n");
 });
 
-function service(o: { platform?: string; sandbox?: boolean } = {}) {
+function service(o: { platform?: string; sandbox?: boolean; afterCheck?: () => void } = {}) {
   const spawned: string[][] = [];
-  const spawn: SpawnCompile = (_command, args) => {
-    spawned.push(args);
+  const timers: number[] = [];
+  const spawn: SpawnCompile = (_command, args, { cwd }) => {
+    spawned.push([cwd, ...args]);
     const child = new FakeChild();
     const out = args[args.indexOf("--outdir") + 1]!;
     setImmediate(() => {
@@ -50,14 +51,19 @@ function service(o: { platform?: string; sandbox?: boolean } = {}) {
     sandboxAvailable: () => o.sandbox ?? true,
     spaceFolders: (id) => {
       if (id === "s1") return [space];
+      if (id === "swap") { o.afterCheck?.(); return [space]; }
       if (id === "s2") return [other];
       if (id === "home") return [user];
       throw new Error(`no such space: ${id}`);
     },
     publishStatus: () => {}, publishCompiled: () => {},
-    compiler: { spawn, killGroup: () => { throw new Error("nothing to stop"); } },
+    compiler: {
+      spawn, killGroup: () => { throw new Error("nothing to stop"); },
+      setTimeout: (fn, ms) => { timers.push(ms); return setTimeout(fn, ms); },
+      clearTimeout: (t) => clearTimeout(t as NodeJS.Timeout),
+    },
   });
-  return { latex, spawned };
+  return { latex, spawned, timers };
 }
 
 describe("LatexService.compile", () => {
@@ -66,6 +72,12 @@ describe("LatexService.compile", () => {
     const r = await latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex" });
     expect(r).toMatchObject({ state: "ok", confined: true });
     expect(spawned).toHaveLength(1);
+  });
+
+  it("gives the compile the caller's time limit", async () => {
+    const { latex, timers } = service();
+    await latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex", timeoutMs: 12_345 });
+    expect(timers).toContain(12_345);
   });
 
   it("refuses a folder in another space, a wide folder, a secret one, a symlink out and ..", async () => {
@@ -86,6 +98,17 @@ describe("LatexService.compile", () => {
     }
     await expect(latex.compile({ spaceId: "nope", project: join(space, "draft"), main: "main.tex" })).rejects.toThrow(/no such space/);
     expect(spawned).toEqual([]);
+  });
+
+  it("compiles the folder it checked, not a symlink swapped in after the check", async () => {
+    const link = join(space, "linked");
+    symlinkSync(join(space, "draft"), link);
+    // The space's folders are asked for after the project's real path is taken: swap the link then.
+    const { latex, spawned } = service({ afterCheck: () => { rmSync(link); symlinkSync(join(other, "draft"), link); } });
+    const r = await latex.compile({ spaceId: "swap", project: link, main: "main.tex" });
+    expect(r).toMatchObject({ state: "ok", project: join(space, "draft"), main: join(space, "draft", "main.tex") });
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0]!.join("\n")).not.toContain(other);
   });
 
   it("refuses a secret folder even inside the space", async () => {
