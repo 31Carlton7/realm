@@ -1,5 +1,5 @@
 import { MapMode, RangeSet, StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, GutterMarker, gutterLineClass } from "@codemirror/view";
+import { Decoration, EditorView, GutterMarker, WidgetType, gutterLineClass } from "@codemirror/view";
 
 /** Where a compile stopped in this file: the start of its line, and the character TeX stopped after
  *  when the log shows it. Kept as positions so they follow the edits made since. */
@@ -113,4 +113,46 @@ export function showJumpedLine(view: EditorView, line: number, ms: number): void
   setTimeout(() => {
     if (view.state.field(shownField, false) === from) view.dispatch({ effects: setShown.of(null) });
   }, ms);
+}
+
+const setHint = StateEffect.define<boolean>();
+const hintField = StateField.define<boolean>({
+  create: () => false,
+  update(on, tr) {
+    for (const e of tr.effects) if (e.is(setHint)) return e.value;
+    return on;
+  },
+});
+/** "Show in PDF ⌘J" after the end of the caret's line: past the text, so it never covers what is typed,
+ *  and outside the text, so it takes no click and no caret. */
+class PdfHint extends WidgetType {
+  constructor(readonly key: string) { super(); }
+  override eq(other: PdfHint) { return other.key === this.key; }
+  override toDOM() {
+    const chip = document.createElement("span");
+    chip.className = "latex-hint cm-latex-hint";
+    chip.setAttribute("aria-hidden", "true");
+    const key = document.createElement("kbd");
+    key.textContent = this.key;
+    chip.append("Show in PDF", key);
+    return chip;
+  }
+  override ignoreEvent() { return true; }
+}
+const pdfHint = (key: string): Extension => [
+  hintField,
+  EditorView.decorations.compute([hintField, "selection"], (state) => {
+    if (!state.field(hintField)) return Decoration.none;
+    const end = state.doc.lineAt(state.selection.main.head).to;
+    return Decoration.set([Decoration.widget({ widget: new PdfHint(key), side: 1 }).range(end)]);
+  }),
+];
+
+/** Shows or takes away the "Show in PDF" hint by the caret's line. `key` is the chord as the platform spells it. */
+export function showPdfHint(view: EditorView, on: boolean, key: string): void {
+  if (view.state.field(hintField, false) === undefined) {
+    if (!on) return;
+    view.dispatch({ effects: StateEffect.appendConfig.of(pdfHint(key)) });
+  }
+  if (view.state.field(hintField) !== on) view.dispatch({ effects: setHint.of(on) });
 }

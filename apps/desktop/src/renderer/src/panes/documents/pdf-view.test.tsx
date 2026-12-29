@@ -645,19 +645,20 @@ describe("double-click on a PDF", () => {
 describe("a LaTeX build's PDF", () => {
   function renderBuild(jumps: PdfJumps) {
     const store = createAppStore(fakeApi({}));
-    const view = (j: PdfJumps) => (
+    const view = (j: PdfJumps, version: string) => (
       <StoreContext.Provider value={store}>
-        <PdfView documentsId="_latex" path="abc/current/main.pdf" version="0" scrollKey="k" head={null} filePath={null} jumps={j} />
+        <PdfView documentsId="_latex" path="abc/current/main.pdf" version={version} scrollKey="k" head={null} filePath={null} jumps={j} />
       </StoreContext.Provider>
     );
-    const r = render(view(jumps));
-    return { rerender: (j: PdfJumps) => r.rerender(view(j)) };
+    const r = render(view(jumps, "0"));
+    return { rerender: (j: PdfJumps, version = "0") => r.rerender(view(j, version)) };
   }
+  const noJump = { onDoubleClick: () => {}, ring: null, onRinged: () => {} };
   const firstPage = () => waitFor(() => { const p = document.querySelector<HTMLElement>(".pdf-page[data-page='0']"); if (!p) throw new Error("no page"); return p; });
 
   it("asks for the line under a double-click, in TeX's points, and selects no word", async () => {
     const onDoubleClick = vi.fn();
-    renderBuild({ onDoubleClick, ring: null });
+    renderBuild({ ...noJump, onDoubleClick });
     const page = await firstPage();
     page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 612, height: 792, right: 612, bottom: 792, x: 0, y: 0, toJSON: () => ({}) });
     expect(fireEvent.mouseDown(page, { detail: 2 })).toBe(false);
@@ -667,12 +668,36 @@ describe("a LaTeX build's PDF", () => {
   });
 
   it("rings the place it is sent to on its page, and a new jump rings again", async () => {
-    const r = renderBuild({ onDoubleClick: () => {}, ring: null });
+    const onRinged = vi.fn();
+    const r = renderBuild(noJump);
     await firstPage();
-    r.rerender({ onDoubleClick: () => {}, ring: { page: 2, box: { x: 61.2, y: 396, w: 306, h: 7.92 }, seq: 1 } });
+    r.rerender({ ...noJump, onRinged, ring: { page: 2, box: { x: 61.2, y: 396, w: 306, h: 7.92 }, seq: 1 } });
     const ring = await waitFor(() => { const el = document.querySelector<HTMLElement>(".pdf-page[data-page='2'] .pdf-sync-ring"); if (!el) throw new Error("no ring"); return el; });
     expect(ring.style.left).toBe("10%");
     expect(ring.style.top).toBe("50%");
     expect(ring.style.width).toBe("50%");
+  });
+
+  it("moves the view once per jump: a recompile after the reader scrolled away leaves them there, with no ring", async () => {
+    const onRinged = vi.fn();
+    const jump = { ...noJump, onRinged, ring: { page: 2, box: { x: 61.2, y: 396, w: 306, h: 7.92 }, seq: 1 } };
+    const r = renderBuild(noJump);
+    await firstPage();
+    r.rerender(jump);
+    await waitFor(() => expect(document.querySelector(".pdf-sync-ring")).not.toBeNull());
+    expect(onRinged).toHaveBeenCalledWith(1);
+    const view = screen.getByRole("region", { name: "PDF main.pdf" });
+    act(() => { fireEvent.wheel(view); view.scrollTop = 40; fireEvent.scroll(view); });
+    const aimed = aimedAt.length;
+    // The autosave's compile: the same jump still handed down, and the file read again.
+    const reads = opened.length;
+    r.rerender(jump, "1");
+    await waitFor(() => expect(opened.length).toBeGreaterThan(reads));
+    await waitFor(() => expect(document.querySelector(".pdf-page[data-page='0']")).not.toBeNull());
+    await new Promise((done) => setTimeout(done, 50));
+    // Only the viewer keeping its place over the new file may scroll; the ring's page is far below.
+    expect(aimedAt.slice(aimed).every((top) => Math.abs(top - 40) < 2)).toBe(true);
+    expect(view.scrollTop).toBeCloseTo(40, 0);
+    expect(onRinged).toHaveBeenCalledTimes(1);
   });
 });

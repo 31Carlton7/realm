@@ -136,7 +136,6 @@ export async function findLatexMain(p: LatexMainFileParams): Promise<LatexMainFi
   return client ? client.mainFile(p) : null;
 }
 
-/** Each time the connection to the server comes back. */
 /** Where a source line is in the paper's last good PDF. Null for no place, a server that could not be
  *  asked, or one too old to know the call: a jump never fails louder than doing nothing. */
 export async function latexToPdf(p: LatexSyncToPdfParams): Promise<LatexPdfPlace | null> {
@@ -148,6 +147,7 @@ export async function latexToSource(p: LatexSyncToSourceParams): Promise<LatexSo
   return client ? client.syncToSource(p).catch(() => null) : null;
 }
 
+/** Each time the connection to the server comes back. */
 export function onLatexReconnected(fn: () => void): () => void {
   return client ? client.onReconnected(fn) : () => {};
 }

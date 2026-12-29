@@ -253,14 +253,21 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   /* The place asked for, turned with its page and taken to a third of the way down the view, then
      ringed for a moment; and the spot a double-click asked about, marked for a moment. */
   const [sync, setSync] = useState<{ page: number; ring: (TexBox & { seq: number }) | null; spot: { x: number; y: number; seq: number } | null } | null>(null);
+  const jumpsRef = useRef(jumps);
+  jumpsRef.current = jumps;
   const ring = jumps?.ring ?? null;
   const laidOut = layout.tops.length > 0;
+  /* Each ring moves the view once. A recompile reads the file again into a new `doc`, and that must
+     leave the reader where they scrolled since. */
+  const ringDone = useRef<number | null>(null);
   useEffect(() => {
     const el = scroller.current;
-    if (!doc || !ring || !laidOut || !el || ring.page >= doc.pages) return;
+    if (!doc || !ring || !laidOut || !el || ring.page >= doc.pages || ringDone.current === ring.seq) return;
     let live = true;
     void doc.fromTexBox(ring.page, ring.box).then((b) => {
-      if (!live) return;
+      if (!live || ringDone.current === ring.seq) return;
+      ringDone.current = ring.seq;
+      jumpsRef.current?.onRinged(ring.seq);
       setSync({ page: ring.page, ring: { ...b, seq: ring.seq }, spot: null });
       const page = layout.sizes[ring.page]!;
       const top = Math.max(0, layout.tops[ring.page]! + b.y * page.h - el.clientHeight / 3);
@@ -279,8 +286,6 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
     const t = setTimeout(() => setSync(null), SYNC_SHOWN_MS);
     return () => clearTimeout(t);
   }, [sync]);
-  const jumpsRef = useRef(jumps);
-  jumpsRef.current = jumps;
   const spotSeq = useRef(0);
   const onDoubleClick = useCallback((e: React.MouseEvent) => {
     const sheet = e.target instanceof Element ? e.target.closest<HTMLElement>(".pdf-page[data-page]") : null;
@@ -519,6 +524,8 @@ const NO_MARKS: PdfMapMark[] = [];
 export type PdfJumps = {
   onDoubleClick: (at: { page: number; x: number; y: number }) => void;
   ring: { page: number; box: TexBox; seq: number } | null;
+  /** The ring with this `seq` has moved the view: it is not to be used again, even by a viewer mounted later. */
+  onRinged: (seq: number) => void;
 };
 
 /** How long a jump's ring and a double-click's spot stay on the page. */

@@ -216,4 +216,76 @@ describe("jumps between the source and the PDF", () => {
     await waitFor(() => expect(document.querySelector(".latex-view")?.getAttribute("data-view")).toBe("both"));
     await waitFor(() => expect(screen.getByTestId("pdf").dataset.ring).not.toBe(""));
   });
+
+  it("⌘J before there is any PDF is left to the terminal", async () => {
+    const latex = fakeLatex(null, null, PLACE);
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    const v = await source();
+    expect(commandJ(v.contentDOM)).toBe(true);
+    expect(latex.client.syncToPdf).not.toHaveBeenCalled();
+  });
+
+  it("acts only on the latest jump's answer", async () => {
+    const latex = fakeLatex(null, { file: "main.tex", line: 3 });
+    let late: (p: LatexSourcePlace) => void = () => {};
+    vi.mocked(latex.client.syncToSource).mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(ok);
+    await screen.findByTestId("pdf");
+    const v = await source();
+    await act(async () => { shownJumps!.onDoubleClick({ page: 0, x: 200, y: 50 }); });
+    await act(async () => { shownJumps!.onDoubleClick({ page: 0, x: 200, y: 300 }); });
+    await waitFor(() => expect(caretLine(v)).toBe(3));
+    await act(async () => { late({ file: "main.tex", line: 1 }); });
+    expect(caretLine(v)).toBe(3);
+  });
+
+  it("drops an answer that comes after a new PDF landed", async () => {
+    const latex = fakeLatex(null, null, PLACE);
+    let late: (p: LatexPdfPlace) => void = () => {};
+    vi.mocked(latex.client.syncToPdf).mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+    const { api } = renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(ok);
+    await screen.findByTestId("pdf");
+    commandJ((await source()).contentDOM);
+    await waitFor(() => expect(latex.client.syncToPdf).toHaveBeenCalledTimes(1));
+    writeOutside(api, PAPER.replace("y", "z"));
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    await latex.asked[1]!.answer(ok);
+    await waitFor(() => expect(screen.getByTestId("pdf").dataset.version).toBe("1"));
+    await act(async () => { late(PLACE); });
+    expect(screen.getByTestId("pdf").dataset.ring).toBe("");
+  });
+
+  it("shows each jump's hint until that jump has been made once, then never again", async () => {
+    const latex = fakeLatex(null, { file: "main.tex", line: 3 }, PLACE);
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    const v = await source();
+    // No PDF yet: neither jump can be made, so neither hint shows.
+    expect(document.querySelector(".cm-latex-hint")).toBeNull();
+    expect(screen.queryByText("Double-click any spot to find its line")).toBeNull();
+    await latex.asked[0]!.answer(ok);
+    await screen.findByTestId("pdf");
+    await waitFor(() => expect(v.contentDOM.querySelector(".cm-latex-hint")?.textContent).toMatch(/^Show in PDF/));
+    expect(screen.getByText("Double-click any spot to find its line")).toBeTruthy();
+    commandJ(v.contentDOM);
+    await waitFor(() => expect(v.contentDOM.querySelector(".cm-latex-hint")).toBeNull());
+    expect(screen.getByText("Double-click any spot to find its line")).toBeTruthy();
+    await act(async () => { shownJumps!.onDoubleClick({ page: 0, x: 200, y: 300 }); });
+    await waitFor(() => expect(screen.queryByText("Double-click any spot to find its line")).toBeNull());
+    cleanup();
+    const again = fakeLatex();
+    renderPane();
+    await waitFor(() => expect(again.asked).toHaveLength(1));
+    await again.asked[0]!.answer(ok);
+    await screen.findByTestId("pdf");
+    const w = await source();
+    expect(w.contentDOM.querySelector(".cm-latex-hint")).toBeNull();
+    expect(screen.queryByText("Double-click any spot to find its line")).toBeNull();
+  });
 });
+
