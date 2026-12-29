@@ -1819,20 +1819,49 @@ async function inTabFrame(read) {
   return (await frames(read)).find((f) => f.url === src)?.data;
 }
 const tabStay = () => inTabFrame(`document.readyState === "complete" && typeof stay !== "undefined" ? stay.value : null`);
-/** The budget's Stay slider in the tab, moved by a real click on it and real arrow keys. */
-async function moveStayInTab() {
-  const box = await ev(`(() => { const r = (${tabSection}).querySelector("iframe").getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
-  const s = JSON.parse(await inTabFrame(`typeof stay !== "undefined" ? JSON.stringify(stay.getBoundingClientRect()) : null`));
-  const x = box.x + s.x + s.width * 0.25, y = box.y + s.y + s.height / 2;
+/** Read in the tab's own frame alone, matched by its address: the reply's copy of the same view may run too. */
+async function inTabOnly(expr) {
+  const src = await tabSrc();
+  if (!src) return undefined;
+  return (await frames(`location.href === ${js(src)} ? (${expr}) : null`)).find((f) => f.url === src)?.data;
+}
+/**
+ * A real press at `frac` of the width of the element with `id` in the tab's own frame, once it holds still,
+ * with what that frame heard (pointerdown, mousedown, click and keys, by target) and what lay under the
+ * pointer in the page and in the frame.
+ */
+async function pressInTab(id, frac = 0.5) {
+  await inTabOnly(`(() => { if (!window.__heard) { window.__heard = []; for (const t of ["pointerdown", "mousedown", "click", "keydown"]) addEventListener(t, (e) => __heard.push(t + ":" + (e.target?.closest?.("[id]")?.id || e.target?.tagName || "?")), true); } return true; })()`);
+  let prev = null;
+  const place = await until(async () => {
+    const b = await ev(`(() => { const r = (${tabSection})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+    const e = await inTabOnly(`JSON.stringify(document.getElementById(${js(id)})?.getBoundingClientRect() ?? null)`);
+    const p = b && typeof e === "string" && e !== "null" ? { b, e: JSON.parse(e) } : null;
+    const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null;
+  }, 8000, "the tab to hold still").catch(() => prev);
+  if (!place?.e) return { landed: false, place };
+  const lx = place.e.x + place.e.width * frac, ly = place.e.y + place.e.height / 2;
+  const x = place.b.x + lx, y = place.b.y + ly;
+  const heardBefore = JSON.parse((await inTabOnly(`JSON.stringify(window.__heard)`)) ?? "[]").length;
+  const under = await ev(`(() => { const el = document.elementFromPoint(${x}, ${y}); return el ? el.tagName + "." + String(el.className).slice(0, 60) : null; })()`);
+  const underInFrame = await inTabOnly(`(() => { const el = document.elementFromPoint(${lx}, ${ly}); return el?.closest("[id]")?.id || el?.tagName || null; })()`);
   await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
   await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300);
+  const heard = JSON.parse((await inTabOnly(`JSON.stringify(window.__heard)`)) ?? "[]").slice(heardBefore);
+  const copies = (await frames(`document.getElementById(${js(id)}) ? "yes" : null`)).filter((f) => f.data === "yes").length;
+  return { landed: heard.includes(`click:${id}`), x: Math.round(x), y: Math.round(y), under, underInFrame, heard, copies, tab: place.b, focused: await ev(`document.activeElement?.tagName + "." + String(document.activeElement?.className).slice(0, 40)`) };
+}
+/** The budget's Stay slider in the tab, moved by a real click on it and real arrow keys. */
+async function moveStayInTab() {
+  const press = await pressInTab("stay", 0.25);
   for (let i = 0; i < 3; i++) {
     await input("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
     await input("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
   }
   await sleep(300);
-  return tabStay();
+  return { value: await tabStay(), press, keys: (await inTabOnly(`JSON.stringify(window.__heard)`)) ?? null };
 }
 const tabHead = () => ev(`(() => { const t = ${tabSection}; return t ? { title: t.querySelector(".app-view-name")?.textContent ?? null, where: t.querySelector(".app-view-where")?.textContent ?? null,
   untied: t.querySelector(".agent-view-untied")?.textContent ?? null, save: !!t.querySelector('[aria-label="Save to Library"]') } : null; })()`);
@@ -1845,6 +1874,8 @@ async function saveFromReply(title) {
   return { before, after, press: lastPress, toasts: await toastsNow() };
 }
 async function openFromLibrary(title, read = tabStay) {
+  // A tab opened beside the Library can take its place; the Library is brought back first.
+  if (!(await ev(`!!(${libraryItem(title)})`))) await openLibrary();
   await clickPage(libraryItem(title), `open ${title} from the Library`);
   return until(async () => { const v = await read(); return v === undefined || v === null ? null : v; }, 20_000, `${title} drawn from the Library`)
     .catch(async (e) => ({ error: String(e.message), head: await tabHead(), press: lastPress }));
@@ -1890,8 +1921,9 @@ async function libraryPart() {
   row("library: opened from the Library it is drawn again as a tab, with the state it was saved with", mv.ok ? opened === v1 : null,
     { opened, v1, head, sandbox: await ev(`(${tabSection})?.querySelector("iframe")?.getAttribute("sandbox") ?? null`) });
   row("library: its head says the agent made it, and offers no second save", head?.where === "Made by the agent" && head.save === false && head.title === "Trip budget", head);
-  const v2 = await moveStayInTab();
-  row("library: the saved view is used with a real click and real keys", typeof v2 === "string" && v2 !== v1, { v1, v2 });
+  const used = await moveStayInTab();
+  const v2 = used.value;
+  row("library: the saved view is used with a real click and real keys", typeof v2 === "string" && v2 !== v1, { v1, ...used });
   await sleep(1500);
   await closeTabView();
   const again = await openFromLibrary("Trip budget");
@@ -1960,10 +1992,10 @@ async function libraryHostile() {
   await openFromLibrary("Trip actions", () => inTabFrame(`document.getElementById("send") && document.readyState === "complete" ? "ready" : null`));
   await setDraft("my draft");
   let before = await messages();
-  const sendClick = await clickTab("send");
+  const sendClick = await pressInTab("send");
   await settle();
   let got2 = await since(before);
-  const fillClick = await clickTab("fill");
+  const fillClick = await pressInTab("fill");
   await sleep(800);
   const draft = await draftNow();
   const head = await tabHead();
