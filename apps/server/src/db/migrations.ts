@@ -115,6 +115,12 @@ const agentViewsMigration = `
     PRIMARY KEY (session_id, id));
 `;
 
+/** `forked_from_seq` again, at the end of the list. `migrations` runs by position, and a database that
+ *  ran `next/4.0` before main's `sessionForkedFromSeqMigration` was placed ahead of `agentViewsMigration`
+ *  has that slot already recorded, so it would never add the column. `migrationAdds` skips this where the
+ *  column exists; the SQL differs from the original only so the two keys stay apart. */
+const sessionForkedFromSeqRepairMigration = "ALTER TABLE sessions ADD COLUMN forked_from_seq INTEGER; -- repair";
+
 export const migrations: string[] = [
   // v1
   `
@@ -1660,6 +1666,7 @@ export const migrations: string[] = [
   sessionThroughLinkMigration,
   sessionForkedFromSeqMigration,
   agentViewsMigration,
+  sessionForkedFromSeqRepairMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1685,6 +1692,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostNeverMadeMigration, ["cloud_hosts", "never_made"]],
   [sessionThroughLinkMigration, ["sessions", "made_through_link"]],
   [sessionForkedFromSeqMigration, ["sessions", "forked_from_seq"]],
+  [sessionForkedFromSeqRepairMigration, ["sessions", "forked_from_seq"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
