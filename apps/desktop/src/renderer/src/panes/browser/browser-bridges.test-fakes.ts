@@ -30,6 +30,7 @@ export function fakeBrowserBridges(over: {
     setDesignPending: async () => {},
     setDesignDots: async () => {},
     waitDesignAsk: async () => null,
+    designInspect: async () => null,
     designEdit: async () => true,
     annotate: async () => ({ outcome: "closed" }),
     cancelAnnotate: async () => {},

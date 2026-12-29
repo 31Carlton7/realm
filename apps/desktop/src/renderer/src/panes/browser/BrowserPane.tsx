@@ -18,6 +18,7 @@ import { changeRequest, changesCss, isLocalPage } from "./design/changes";
 import { elementName } from "./design/read-styles";
 import { useDesignMode, type DesignSelection } from "./design/use-design-mode";
 import { useDesignRuns } from "./design/use-design-runs";
+import { modelLabel } from "@realm/view";
 import { rpc } from "../../rpc/client";
 import { formatDuration } from "../session/tool-group";
 import { sessionForPick } from "./pick-target";
@@ -484,22 +485,28 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const designSaid = useRef("");
   const designRefresh = useRef(() => {});
   /** What the user did in the page's Ask box: apply the prompt to the source, hand it to the main
-   *  prompter with the element's chip, or stop the edit in flight. */
-  const onDesignAsk = useCallback((ask: DesignAsk, selection: DesignSelection) => {
+   *  prompter with a chip per selected element, or stop the edit in flight. A comment never gets here:
+   *  it joins the change list. */
+  const onDesignAsk = useCallback((ask: DesignAsk, selections: DesignSelection[]) => {
     const st = store?.getState();
-    if (!st) return;
-    if (ask.action === "stop") { void st.interruptSession(selection.sessionId).then(() => designRefresh.current()).catch(sayError); return; }
+    const selection = selections[selections.length - 1];
+    if (!st || !selection) return;
+    const { sessionId } = selection;
+    if (ask.action === "stop") { void st.interruptSession(sessionId).then(() => designRefresh.current()).catch(sayError); return; }
+    if (ask.action === "comment") return;
     if (ask.action === "prompter") {
-      const title = st.items.find((i) => i.kind === "session" && i.refId === selection.sessionId)?.title ?? "the session";
-      if (st.addElementChip(selection.sessionId, selection.picked) === null) { toast.say(`${title} is already carrying as many picked elements as one message can.`); return; }
-      st.setDraft(selection.sessionId, `${store!.getState().drafts[selection.sessionId] ?? ""}${ask.prompt}`);
-      toast.say(`Added it to ${title}’s prompter.`, "designPick");
+      const title = st.items.find((i) => i.kind === "session" && i.refId === sessionId)?.title ?? "the session";
+      if ((st.draftElements[sessionId]?.length ?? 0) + selections.length > MAX_ELEMENT_CHIPS) { toast.say(`${title} is already carrying as many picked elements as one message can.`); return; }
+      for (const s of selections) st.addElementChip(sessionId, s.picked);
+      st.setDraft(sessionId, `${store!.getState().drafts[sessionId] ?? ""}${ask.prompt}`);
+      toast.say(`Added ${selections.length === 1 ? "it" : "them"} to ${title}’s prompter.`, "designPick");
       return;
     }
     designSaid.current = ask.prompt;
+    const [first, ...rest] = selections.map((s) => s.element);
     // `drivenBy` is main's, set when an agent's act in the page submitted the box: then the edit is
     // that agent's ask, not the person's.
-    void rpc().call("browsers.designAsk", { browserId, sessionId: selection.sessionId, element: selection.element, prompt: ask.prompt, ...(ask.drivenBy !== undefined ? { drivenBy: ask.drivenBy } : {}) })
+    void rpc().call("browsers.designAsk", { browserId, sessionId, element: first!, ...(rest.length ? { others: rest } : {}), prompt: ask.prompt, ...(ask.drivenBy !== undefined ? { drivenBy: ask.drivenBy } : {}) })
       .then(() => designRefresh.current()).catch(sayError);
   }, [store, browserId, toast, sayError]);
   const designMode = useDesignMode(browserId, url, store, toast.say, onDesignAsk);
@@ -533,12 +540,37 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     if (!st || !sessionId || groups.length === 0) return;
     const title = st.items.find((i) => i.kind === "session" && i.refId === sessionId)?.title ?? "the session";
     if ((st.draftElements[sessionId]?.length ?? 0) + groups.length > MAX_ELEMENT_CHIPS) { toast.say(`${title} is already carrying as many picked elements as one message can.`); return; }
-    const chips = groups.map((g) => ({ chip: st.addElementChip(sessionId, g.picked) ?? "", changes: Object.values(g.changes) }));
+    const chips = groups.map((g) => ({ chip: st.addElementChip(sessionId, g.picked) ?? "", changes: Object.values(g.changes), comments: g.comments }));
     st.setDraft(sessionId, `${store!.getState().drafts[sessionId] ?? ""}\n${changeRequest(chips)}`);
     designMode.clear();
     const what = groups.length === 1 ? `the ${elementName(groups[0]!.element.selector, groups[0]!.element.tag).name.toLowerCase()}’s edits` : `edits to ${groups.length} elements`;
     toast.say(`Added ${what} to ${title}’s prompter.`, "designPick");
   };
+  /** Apply: every element's edits and comments to the session's agent in one ask, with each element's page data. */
+  const applyDesignChanges = () => {
+    const st = store?.getState();
+    const sessionId = design?.sessionId ?? (st ? sessionForPick(st.items, st.layout, st.focusedLeafId)?.refId : undefined);
+    const { groups } = designMode;
+    if (!st || !sessionId || groups.length === 0) return;
+    if (groups.length > MAX_ELEMENT_CHIPS) { toast.say(`One ask can carry ${MAX_ELEMENT_CHIPS} elements at most. Drop some edits and apply again.`); return; }
+    const named = groups.map((g) => ({ chip: `${elementName(g.element.selector, g.element.tag).name} (${g.element.selector})`, changes: Object.values(g.changes), comments: g.comments }));
+    const prompt = changeRequest(named);
+    const [first, ...rest] = groups.map((g) => g.element);
+    designSaid.current = prompt;
+    void rpc().call("browsers.designAsk", { browserId, sessionId, element: first!, ...(rest.length ? { others: rest } : {}), prompt })
+      .then(() => { designMode.clear(); designRefresh.current(); }).catch(sayError);
+  };
+  // Apply names the session's current model the way the prompter's chip does.
+  const designSessionId = design?.sessionId;
+  const designModel = useSyncExternalStore(
+    useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]),
+    useCallback(() => {
+      const st = store?.getState();
+      const id = designSessionId ?? (st ? sessionForPick(st.items, st.layout, st.focusedLeafId)?.refId : undefined);
+      const session = st && id ? st.sessions[id] : undefined;
+      return session ? modelLabel(session.agentKind, session.model ?? null, st!.agentProbe ?? []) || null : null;
+    }, [store, designSessionId]),
+  );
   const copyDesignChanges = () => {
     const css = designMode.groups.map((g) => changesCss(g.element.selector, Object.values(g.changes))).join("\n\n");
     void navigator.clipboard.writeText(css)
@@ -1172,11 +1204,12 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       )}
       </div>
       {designMode.on && (design && design.element.url === url
-        ? <Inspector key={design.element.selector} element={design.element} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} sessionId={design.sessionId}
-          pending={designMode.current} groups={designMode.groups} local={isLocalPage(url)} onEdit={designMode.edit} onDrop={designMode.drop} onSend={sendDesignChanges} onCopy={copyDesignChanges}
+        ? <Inspector key={`${design.element.selector}:${designMode.reads}`} element={design.element} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} sessionId={design.sessionId}
+          pending={designMode.current} groups={designMode.groups} local={isLocalPage(url)} model={designModel}
+          onEdit={designMode.edit} onDrop={designMode.drop} onDropComment={designMode.dropComment} onSend={sendDesignChanges} onApply={applyDesignChanges} onCopy={copyDesignChanges}
           versions={<Versions sessionId={design.sessionId} applying={designRun !== null} onRestore={() => nav("reload")} onError={sayError} />} />
-        : <Inspector element={null} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} groups={designMode.groups} local={isLocalPage(url)} onDrop={designMode.drop}
-          onSend={sendDesignChanges} onCopy={copyDesignChanges} onPin={() => { designMode.end(); void annotate.toggle(); }} />)}
+        : <Inspector element={null} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} groups={designMode.groups} local={isLocalPage(url)} model={designModel} onDrop={designMode.drop}
+          onDropComment={designMode.dropComment} onSend={sendDesignChanges} onApply={applyDesignChanges} onCopy={copyDesignChanges} onPin={() => { designMode.end(); void annotate.toggle(); }} />)}
       </div>
     </div>
   );

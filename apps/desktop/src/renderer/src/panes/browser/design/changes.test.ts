@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeRequest, changesCss, filesPhrase, isLocalPage } from "./changes";
+import { changeRequest, changesCount, changesCss, filesPhrase, isLocalPage } from "./changes";
 
 const changes = [
   { label: "Corner radius", from: "10", to: "Full", edits: [{ prop: "border-radius" as const, value: "9999px" }] },
@@ -22,6 +22,20 @@ describe("where design edits can go", () => {
       'a "Get started":', "- Corner radius: 10 → Full", "- Text: Get started → Start free trial",
       "h1:", "- Font size: 40 → 44",
     ].join("\n"));
+  });
+  it("puts each element's comments after its edits", () => {
+    expect(changeRequest([{ chip: "h1", changes: [], comments: ["Feels heavy next to the lede. Try semibold."] }]))
+      .toBe("Make these design changes to it in the source:\n- Comment: Feels heavy next to the lede. Try semibold.");
+    expect(changeRequest([{ chip: "Button (#trial)", changes, comments: ["Too loud"] }, { chip: "Heading (h1)", changes: [] }])).toBe([
+      "Make these design changes to them in the source:",
+      "Button (#trial):", "- Corner radius: 10 → Full", "- Text: Get started → Start free trial", "- Comment: Too loud",
+      "Heading (h1):",
+    ].join("\n"));
+  });
+  it("counts edits and comments the way the foot says them", () => {
+    expect(changesCount(6, 1)).toBe("6 edits and 1 comment");
+    expect(changesCount(1, 0)).toBe("1 edit");
+    expect(changesCount(0, 2)).toBe("2 comments");
   });
   it("names the files the edits go to, two by name and more by count", () => {
     expect(filesPhrase(["Hero.tsx", null, "Hero.tsx"])).toBe("to Hero.tsx");

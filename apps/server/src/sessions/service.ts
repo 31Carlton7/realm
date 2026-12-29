@@ -748,7 +748,7 @@ export class SessionService {
     });
   }
 
-  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string, sender: WindowSender = { byPerson: true }): Promise<void> {
+  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string, sender: WindowSender = { byPerson: true }, others: DesignElement[] = []): Promise<void> {
     const session = this.get(id);
     if (session.spaceId !== spaceId) throw new RpcError("INVALID_PARAMS", "The browser and session must be in the same space.");
     const checkpoints = this.designCheckpoints();
@@ -757,10 +757,10 @@ export class SessionService {
       const checkpoint = await checkpoints.startDesign(session, prompt);
       const init = this.d.events.lastOfType(id, "init");
       this.designEdits.set(id, {
-        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector, element.tag), selector: element.selector }, startedAt: Date.now(),
+        checkpoint, targetFile: [element, ...others].find((e) => e.source)?.source?.file ?? null, element: { name: designElementName(element.selector, element.tag), selector: element.selector }, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
-      await this.send(id, { text: prompt, attachments: [], ...sender, designEdit: true, note: designContext(element) }, "queue");
+      await this.send(id, { text: prompt, attachments: [], ...sender, designEdit: true, note: designContext(element, others) }, "queue");
     } catch (error) {
       if (!this.designEdits.has(id)) this.unlockDesign(session.environmentId);
       else if (!this.turnActive(id)) await this.finishDesign(id);
