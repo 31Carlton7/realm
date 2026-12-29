@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  binaryChanged, canRecreate, canSave, edited, externalChange, keepMine, mayWrite, opened, saved, takeTheirs, writeRejected,
+  binaryChanged, canRecreate, canSave, edited, externalChange, keepMine, mayWrite, opened, saved, takeTheirs, writeLanded, writeRejected,
 } from "./buffers";
 
 const H = (s: string) => `hash-${s}`;
@@ -150,6 +150,25 @@ describe("resolving a conflict", () => {
   it("resolvers are no-ops when there is no conflict", () => {
     expect(keepMine(base())).toEqual(base());
     expect(takeTheirs(base())).toEqual(base());
+  });
+});
+
+describe("a save that landed", () => {
+  const typedOn = edited(edited(opened("a.md", "one", "h1"), "one two"), "one two three");
+
+  it("while the reader typed on leaves the newer typing unsaved, on the hash it wrote", () => {
+    expect(writeLanded(typedOn, "one two", "h2")).toEqual({ ...typedOn, baseHash: "h2", dirty: true });
+  });
+
+  it("clears the conflict its own write raised, and keeps one from an outside edit", () => {
+    expect(writeLanded(externalChange(typedOn, "one two", "h2"), "one two", "h2").conflict).toBeNull();
+    const outside = externalChange(typedOn, "an agent's", "h9");
+    expect(writeLanded(outside, "one two", "h2").conflict).toEqual({ theirs: "an agent's", theirHash: "h9" });
+  });
+
+  it("does not move a buffer that has taken disk's text since", () => {
+    const theirs = opened("a.md", "an agent's", "h9");
+    expect(writeLanded(theirs, "one two", "h2")).toBe(theirs);
   });
 });
 

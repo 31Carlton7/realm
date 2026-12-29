@@ -18,8 +18,8 @@ import type { PaneProps } from "../registry";
 import { useScrollMemory } from "../scroll-memory";
 import { capabilities } from "../../platform";
 import {
-  binaryChanged, canRecreate, canSave, edited, externalChange, isBinaryKind, keepMine, mayWrite, opened, saved, takeTheirs,
-  writeRejected, type Buffer,
+  binaryChanged, canRecreate, canSave, edited, externalChange, isBinaryKind, keepMine, mayWrite, opened, takeTheirs,
+  writeLanded, writeRejected, type Buffer,
 } from "./buffers";
 import { DocumentsHome, showLibrarySide } from "./DocumentsHome";
 import { folderName, isOutsideTab, tildePath } from "./home-model";
@@ -322,7 +322,7 @@ export function DocumentsPane({ item }: PaneProps) {
     // PDF, a Quick Look render or a video — their buffer is empty — nor a deleted file not asked for.
     if (!b || isOutsideTab(path) || !mayWrite(b, recreate)) return false;
     const res = await writeDocument(documentsId, path, b.text, b.baseHash);
-    if (res.ok) setBuffer(path, (cur) => (cur.text === b.text ? saved(cur, res.hash) : cur));
+    if (res.ok) setBuffer(path, (cur) => writeLanded(cur, b.text, res.hash));
     else setBuffer(path, (cur) => writeRejected(cur, res.currentText, res.currentHash));
     // Disk holds what was typed: written now, or by the same words landing first (`writeRejected`).
     return res.ok || res.currentText === b.text;
