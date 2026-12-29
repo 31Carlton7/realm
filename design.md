@@ -715,7 +715,21 @@ Rules:
   other run holds what it had on the plain ground. The greeting has no surface of its own (the owner,
   12-04: "I don't like having a background"), so before the picture comes down under it the guard
   tries the ground's own colour as its ink, and keeps that where it reads in full. A busy picture costs the picture, never the
-  words. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
+  words. In the light face, lowering the picture shows near-white paper, and under the home's group
+  names that read as a white patch (the owner, 12-28: "light blurs simply don't work"). A name that
+  already reads on the bare picture, in any of its inks, takes that ink and nothing behind it (the
+  owner, #1555: no blur behind words that read). Where none reads bare the guard lays the picture's
+  own blur instead, darkened from 4% and only as far as the ink it picks needs, so the words stand on
+  the picture rather than on a hole cut in it. That darkened blur is whole over the words and fades
+  to nothing 48px out from them, with no box and no edge: cut off at a box it read as a sticker
+  behind each name, and run out to 160px it joined the names down a column into one smear. The greeting takes none: it keeps its own ink, its flip and the picture lowered only where
+  those fail (the owner, #1555: do not change the background behind it). A name takes its quiet ink
+  there, then the body ink, then near-white with a halo: one dark shadow round its letters
+  (`--picture-name-halo`, the on-media shadow `0 0 3px` at 80% black, laid once), which takes about a
+  third off the ground's luminance right beside the letters and nothing further out (the owner,
+  12-29: "the shadow behind the text is too strong" of the same shadow laid three times). The blur
+  under a name goes to 16% darker, or 24% for a name in its halo; where a bright band still beats
+  that, the name stays near-white at 24%, short of its ratio, rather than on a white patch. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
   image should expand towards the bottom"): the pane's edge ends it the way the top edge does, and a
   fade partway down only leaves a band of plain ground that reads as the picture running out. The
   looks are data (`gallery.json`), and the same file, the effects and the settings keys are what the
