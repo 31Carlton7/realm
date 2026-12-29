@@ -1284,13 +1284,20 @@ async function liveFollow() {
   v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "unknown" ? x : null; }, 15_000, "the background run");
   row("live: a run sent to the background is unknown, not passed: Realm never sees it end", v.live.tests.passed === null && v.live.tests.failed === null && /^unknown/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
   await settle();
+  // What the session and its last command items were when a run did not reach the view.
+  const lastRuns = async () => ({ status: (await api.call("sessions.get", { id: sessionId })).status, queued: (await api.call("sessions.queued", { id: sessionId })).queued.length,
+    view: (await followed())?.live?.tests ?? null,
+    items: await ev(`(${STORE}.getState().transcripts[${js(sessionId)}]?.t.blocks ?? []).filter((b) => b.kind === "tool").slice(-3).map((b) => ({ name: b.name, input: b.input, result: b.result ?? null, ts: b.ts, endedAt: b.endedAt ?? null }))`) });
+  const since = v.live.tests.startedAt;
   await send("tests piped");
-  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state && x.live.tests.startedAt !== v.live.tests.startedAt ? x : null; }, 15_000, "the piped run");
-  row("live: a piped run whose counts were cut off is unknown: the exit is tail's", v.live.tests.state === "unknown" && v.live.tests.passed === null && v.live.tests.command === "vitest", { tests: v.live.tests, text: v.text[0] });
+  const piped = await until(async () => { const x = await followed(); return x?.live?.tests?.startedAt !== since ? x : null; }, 15_000, "the piped run").catch(() => null);
+  if (piped) row("live: a piped run whose counts were cut off is unknown: the exit is tail's", piped.live.tests.state === "unknown" && piped.live.tests.passed === null && piped.live.tests.command === "vitest", { tests: piped.live.tests, text: piped.text[0] });
+  else row("live: a piped run whose counts were cut off is unknown: the exit is tail's", false, { reached: "no", ...(await lastRuns()) });
   await settle();
   await send("tests as Codex runs them");
-  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "passed" ? x : null; }, 15_000, "the Codex-shaped run");
-  row("live: a Codex-shaped command (/bin/zsh -lc '...') is read as the run inside it", v.live.tests.passed === 7 && v.live.tests.command === "vitest" && /^passed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
+  const codex = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "passed" ? x : null; }, 15_000, "the Codex-shaped run").catch(() => null);
+  row("live: a Codex-shaped command (/bin/zsh -lc '...') is read as the run inside it", !!codex && codex.live.tests.passed === 7 && codex.live.tests.command === "vitest" && /^passed/.test(codex.text[0]),
+    codex ? { tests: codex.live.tests, text: codex.text[0] } : { reached: "no", ...(await lastRuns()) });
   await settle();
 
   await send("two helpers");
