@@ -161,16 +161,16 @@ describe("the rest of a document's place, across the same round trip", () => {
     /* THE MUTANT: skip the selection in `useScrollMemory`'s textarea branch. The offset comes back and
        the caret sits at the top of the file, where the next keystroke lands. */
     const staged = stageSource();
-    const store = makeStore({ "a.tex": "\\section{One}\nsome text\n" }, ["a.tex"], "a.tex");
+    const store = makeStore({ "a.md": "# Section One\nsome text\n" }, ["a.md"], "a.md");
     const { unmount } = render(pane(store));
-    const ta = await screen.findByLabelText("Edit a.tex") as HTMLTextAreaElement;
+    const ta = await sourceFor("a.md") as HTMLTextAreaElement;
     ta.setSelectionRange(15, 19);
     fireEvent.keyUp(ta, { key: "ArrowRight" });
     staged.readerScrollsTo(ta, 220);
 
     unmount();
     render(pane(store));
-    const again = await screen.findByLabelText("Edit a.tex") as HTMLTextAreaElement;
+    const again = await screen.findByLabelText("Edit a.md") as HTMLTextAreaElement;
     expect([again.selectionStart, again.selectionEnd]).toEqual([15, 19]);
     expect(staged.topOf(again)).toBe(220);
     // Not focused: the keyboard stays where the switch back left it.
