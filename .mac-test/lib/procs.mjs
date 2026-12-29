@@ -72,7 +72,10 @@ export async function stopProcess(entry, { ask = null, askWaitMs = 6000, termWai
   }
   if (stillOurs(entry)) signal(entry.pid, "SIGTERM");
   if (await gone(entry, termWaitMs)) { entry.ended = true; return "quit on SIGTERM"; }
-  if (entry.group) signal(-entry.pid, "SIGKILL");
+  // A group is ours while its leader is ours, or gone with members left (its number is not handed out
+  // again until they are). A leader with another start time means the number is somebody else's.
+  const leader = startedAt(entry.pid);
+  if (entry.group && (leader === null || leader === entry.started)) signal(-entry.pid, "SIGKILL");
   else if (stillOurs(entry)) signal(entry.pid, "SIGKILL");
   const ok = await gone(entry, 2000);
   entry.ended = ok;

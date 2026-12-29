@@ -21,7 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { analyzeRun } from "./analyze.mjs";
-import { freePort, makeDir, openState, removeMade, startProcess, stopProcess } from "./procs.mjs";
+import { freePort, makeDir, openState, removeMade, startedAt, startProcess, stopProcess } from "./procs.mjs";
 import { CHAT, WIN, cdp, fakeScript, js, rpc, setupSpace, showScene, sleep, until } from "./scene.mjs";
 
 const LIB = path.dirname(fileURLToPath(import.meta.url));
@@ -389,7 +389,7 @@ async function run() {
   const OUT = path.join(runsDir, stamp);
   fs.mkdirSync(OUT);
   const deadline = Date.now() + p.deadlineS * 1000;
-  const state = openState(path.join(OUT, "state.json"), { phase: "run", mainPid: process.pid, deadline, pointerHome: g.pointer, pilot: PILOT });
+  const state = openState(path.join(OUT, "state.json"), { phase: "run", mainPid: process.pid, mainStarted: startedAt(process.pid), deadline, pointerHome: g.pointer, pilot: PILOT });
   const scratch = makeDir(state, path.join(OUT, "scratch"));
   const progress = fs.openSync(path.join(OUT, "progress.jsonl"), "a");
   const note = (what, detail = {}) => { fs.writeSync(progress, `${js({ t: Date.now(), what, ...detail })}\n`); };

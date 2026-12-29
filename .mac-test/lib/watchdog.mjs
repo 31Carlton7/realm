@@ -7,7 +7,7 @@
  *   watchdog.mjs <state.json> <deadline-epoch-ms>
  */
 import { execFileSync } from "node:child_process";
-import { readState, removeMade, sleep, stillOurs, stopProcess } from "./procs.mjs";
+import { readState, removeMade, sleep, startedAt, stillOurs, stopProcess } from "./procs.mjs";
 
 const [stateFile, deadlineArg] = process.argv.slice(2);
 const deadline = Number(deadlineArg);
@@ -27,10 +27,13 @@ async function act(why) {
   if (pilot && stillOurs(pilot)) log(`pilot: ${await stopProcess(pilot, { termWaitMs: 1500 })}`);
   try { log(`mouse: ${execFileSync(state.pilot, ["release", String(state.pointerHome[0]), String(state.pointerHome[1])], { encoding: "utf8" }).trim()}`); } catch (e) { log(`mouse: ${e.message}`); }
   // At the deadline the main script may still be at it: it goes first, so it starts nothing more.
-  if (why === "deadline" && process.ppid === parent) {
+  // The main script is this process's parent, and is only signalled while it still is and still has the
+  // pid and start time it wrote in the state file.
+  const mainIsOurs = () => process.ppid === parent && parent === state.mainPid && startedAt(parent) === state.mainStarted;
+  if (why === "deadline" && mainIsOurs()) {
     try { process.kill(parent, "SIGTERM"); } catch { /* gone */ }
     for (let i = 0; i < 30 && process.ppid === parent; i++) await sleep(200);
-    if (process.ppid === parent) { try { process.kill(parent, "SIGKILL"); } catch { /* gone */ } log("main killed"); }
+    if (mainIsOurs()) { try { process.kill(parent, "SIGKILL"); } catch { /* gone */ } log("main killed"); }
     else log("main stopped");
     try { state = readState(stateFile); } catch { /* keep the last */ }
     if (state.done) { log("main cleaned up after itself"); process.exit(0); }
