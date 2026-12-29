@@ -150,9 +150,9 @@ async function checkReply(look) {
 
 async function checkUsage(look) {
   await ev(`(() => { ${STORE}.getState().openSettingsPage("usage"); return true; })()`);
-  await until(() => ev(`!!document.querySelector(".usage-panel .usage-card")`), 20_000, "usage cards").catch(() => {});
+  await until(() => ev(`!!document.querySelector(".settings-page-pane :is(.usage-card, .stat-tile, .sp-card)")`), 20_000, "usage cards").catch(() => {});
   await sleep(1200);
-  const edges = await ev(`[...document.querySelectorAll(".usage-panel .usage-card, .usage-panel .stat-tile")].slice(0, 4).map((el) => (${EDGE("el")}))`);
+  const edges = await ev(`[...document.querySelectorAll(".settings-page-pane :is(.usage-card, .stat-tile, .sp-card)")].slice(0, 4).map((el) => (${EDGE("el")}))`);
   await shot(`${look}-usage`, null);
   row(`${look}: every Usage card wears a hairline in --card-edge`, edges.length > 0 && edges.every(hasEdge), edges);
   await ev(`(() => { ${STORE}.setState({ pageOverlay: null }); return true; })()`);
