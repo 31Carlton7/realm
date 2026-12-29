@@ -12,7 +12,7 @@ export type MenuItem =
       icon?: ReactNode;
       /** Right-aligned shortcut hint, e.g. "⌘W". Purely visual — the binding lives in the keymap (keys/). */
       kbd?: string;
-      /** A letter that runs this row while its menu has the keyboard — "P" for Pin — drawn where `kbd`
+      /** A letter that runs this row while its menu has the keyboard ("P" for Pin), drawn where `kbd`
        *  is. In a menu with letters they win over type-select; a menu without any types to select. */
       letter?: string;
       /** A quiet line after the label saying what the row does — "Attach files to this message",
@@ -271,7 +271,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
      would have sent it. */
   const leaveFromSubmenu = () => { subReturn.current = returnFocusRef?.current ?? opener.current; setSub(null); close(); };
   const subItems = isSubmenu(opened) ? opened.items.map((it): MenuItem => isField(it)
-    ? { ...it, onSubmit: (value) => { it.onSubmit(value); leaveFromSubmenu(); } }
+    ? { ...it, onSubmit: (value: string) => { it.onSubmit(value); leaveFromSubmenu(); } }
     : !isRow(it) || it.keepOpen ? it : { ...it, keepOpen: true, onSelect: () => { it.onSelect(); leaveFromSubmenu(); } }) : [];
   return (
     <>

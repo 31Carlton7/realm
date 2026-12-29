@@ -150,7 +150,7 @@ describe("Move to section, from the row's right-click", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Move to section/ }));
     return screen.findByRole("menu", { name: "Move to section" });
   };
-  const names = (menu: HTMLElement) => within(menu).queryAllByRole(/menuitem/).map((r) => r.textContent);
+  const names = (menu: HTMLElement) => within(menu).queryAllByRole((role) => role.startsWith("menuitem")).map((r) => r.textContent);
 
   it("ticks the section it is in, and offers No section only while it is in one", async () => {
     // THE MUTANTS: no tick; No section offered to a session already in the plain list.
@@ -215,7 +215,7 @@ describe("Move to section, from the session's title", () => {
     render(<StoreContext.Provider value={store}><Main /></StoreContext.Provider>);
     fireEvent.click(await screen.findByRole("button", { name: "Session menu for Delta" }));
     const menu = await screen.findByRole("menu", { name: "Actions for Delta" });
-    const rows = within(menu).queryAllByRole(/menuitem/).map((r) => r.querySelector(".menu-label")?.textContent);
+    const rows = within(menu).queryAllByRole((role) => role.startsWith("menuitem")).map((r) => r.querySelector(".menu-label")?.textContent);
     expect(rows.indexOf("Move to section")).toBe(rows.indexOf("Move to project") + 1);
     fireEvent.click(within(menu).getByRole("menuitem", { name: /^Move to section/ }));
     const sub = await screen.findByRole("menu", { name: "Move to section" });

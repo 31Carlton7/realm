@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Icon } from "@realm/ui";
 import type { Block } from "../panes/session/transcript-model";
 import { SECTION_NAME_MAX, type Item } from "@realm/contracts";
@@ -70,6 +70,9 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const setItemSection = useApp((s) => s.setItemSection);
   const [sharing, setSharing] = useState(false);
   const [namingSection, setNamingSection] = useState(false);
+  // A print can outlast this menu; closing on its end would shut a menu opened after it.
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const write = (fn: () => Promise<unknown>) => run(async () => { await fn(); onChanged?.(); });
   const off = peek ? { disabled: true, title: PEEK_REASON } : {};
 
@@ -88,7 +91,11 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     title: !started ? "Nothing to share until the session has run" : "Share the chat as a PDF",
     onSelect: () => {
       setSharing(true);
-      void shareSessionPdf(id, shareAt?.()).finally(() => { setSharing(false); closeMenu?.(); });
+      void shareSessionPdf(id, shareAt?.()).finally(() => {
+        if (!mounted.current) return;
+        setSharing(false);
+        closeMenu?.();
+      });
     },
   };
 
@@ -201,7 +208,7 @@ export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
 
 /** The same row for a menu drawn without glyphs or letters (the sidebar's right-click). */
 export function plainRow(row: MenuItem): MenuItem {
-  if (row.kind === "separator" || row.kind === "header") return row;
+  if (row.kind === "separator" || row.kind === "header" || row.kind === "field") return row;
   if (row.kind === "submenu") return { ...row, icon: undefined };
   return { ...row, icon: undefined, letter: undefined };
 }

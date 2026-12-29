@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Environment, Project } from "@realm/contracts";
 import { Main } from "../App";
 import { StoreContext, createAppStore } from "../state/store";
@@ -8,7 +8,7 @@ import { lastReply, plainRow, sessionLink } from "./session-actions";
 import type { Block } from "../panes/session/transcript-model";
 
 /**
- * A session's title opens its menu (the owner, 12-29): Pin, Rename, Share, Copy, Move to project,
+ * A session's title opens its menu: Pin, Rename, Share, Copy, Move to project,
  * Fork, Archive and Delete, each built once in session-actions.tsx and shared with the sidebar row.
  */
 
@@ -40,7 +40,7 @@ const openMenu = async (title: HTMLElement) => {
   return screen.findByRole("menu", { name: "Actions for Wants a yes" });
 };
 const rowNames = (menu: HTMLElement) =>
-  within(menu).queryAllByRole(/menuitem/).map((r) => r.querySelector(".menu-label")?.textContent);
+  within(menu).queryAllByRole((role) => role.startsWith("menuitem")).map((r) => r.querySelector(".menu-label")?.textContent);
 
 const writeText = vi.fn(async () => {});
 beforeEach(() => {
@@ -160,6 +160,25 @@ describe("its rows", () => {
       expect(name).toBe("Wants a yes");
       expect(html).not.toContain("<script");
       expect(html).toContain(`data-theme="light"`);
+    } finally {
+      window.realm = realm;
+    }
+  });
+
+  it("a print that ends after its menu was closed leaves the menu opened since alone", async () => {
+    let finish!: (v: { ok: true; path: string; via: "menu" }) => void;
+    const share = vi.fn(() => new Promise<{ ok: true; path: string; via: "menu" }>((r) => { finish = r; }));
+    const realm = window.realm;
+    window.realm = { ...realm, shareSessionPdf: share };
+    try {
+      const { title } = await mount({ started: true });
+      fireEvent.click(within(await openMenu(title)).getByRole("menuitem", { name: /Share/ }));
+      await waitFor(() => expect(share).toHaveBeenCalled());
+      fireEvent.click(title);
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      await openMenu(title);
+      await act(async () => { finish({ ok: true, path: "/tmp/x/Wants a yes.pdf", via: "menu" }); });
+      expect(screen.getByRole("menu")).toBeTruthy();
     } finally {
       window.realm = realm;
     }

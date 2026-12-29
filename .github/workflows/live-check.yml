@@ -133,6 +133,7 @@ on:
           - session-ground-live.mjs
           - session-menu-move-live.mjs
           - session-open-motion-live.mjs
+          - session-title-menu-live.mjs
           - settings-border-live.mjs
           - settings-set-live.mjs
           - setup-node-notice-live.mjs
