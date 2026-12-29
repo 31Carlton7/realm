@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, AgentKindSchema, AgentRunConstraintsSchema, AgentSendArgsSchema, AgentStopArgsSchema, MAX_DELEGATION_DEPTH, type AgentKind, type AgentRunConstraints, type DelegableModel, type DelegationOutcome, type Session } from "@realm/contracts";
+import { AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, AgentKindSchema, AgentRunConstraintsSchema, AgentSendArgsSchema, AgentStopArgsSchema, SUBAGENTS_NEST_KEY, delegationDepth, type AgentKind, type AgentRunConstraints, type DelegableModel, type DelegationOutcome, type MemoryPressure, type PlanLimits, type Session } from "@realm/contracts";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { fenceAgentOutput, sessionLink } from "@realm/contracts";
 import { placeInLine } from "@realm/view";
@@ -17,6 +17,7 @@ import type { SkillsService } from "../skills/service";
 import type { DeferredDelegation } from "./deferred";
 import type { ChildRequests } from "./requests";
 import { editedPaths, neverBegan, workingMs, type ActiveRun, type DelegationEngine, type SettledRun, type WorktreeFiles } from "./engine";
+import { planStrain, strainWords, type Strain } from "./strain";
 import { defaultModelLabel, delegableModels, modelMenu, resolveModelName, type ModelResolution, type ProbedAgent } from "./models";
 
 export const AGENT_RUN_TOOL_NAME = "agent_run";
@@ -156,9 +157,10 @@ type SettingsLike = { get(key: string): unknown; getMany(keys: readonly string[]
  *
  * **The mode.** A child runs in its lead's mode, Full access included: every granted mode is
  * min(parent's mode, requested) (`childPermissionMode`), so a request can only tighten, and lowering
- * the lead lowers its running children (`cascadeMode`). Only the main session orchestrates: a child
- * (of EITHER tool) sees neither `agent_run` nor `browser_agent_run` — enforced by the gateway toolset
- * shape, by the provider's child check, and re-checked here. Parent interrupt cancels (the engine's
+ * the lead lowers its children, running or settled (`cascadeMode`), and through them theirs. An
+ * `agent_run` child may start its own unless Sub-agents can start their own is off; a browser-agent
+ * child may not, and no child opens a browser agent — enforced by the gateway toolset shape, by the provider's child check,
+ * and re-checked here. Parent interrupt cancels (the engine's
  * cancelled-wins drain).
  */
 export class AgentRunService {
@@ -183,9 +185,10 @@ export class AgentRunService {
      *  production; tests override to keep the whole run on the fake. */
     fallbackKind?: AgentKind;
     timeouts?: Timeouts;
-    /** Tests lower this to 1 to prove the budget refuses, and raise it to prove a grandchild spawns.
-     *  Production takes `MAX_DELEGATION_DEPTH`. */
+    /** Tests pin a depth limit. Production reads Sub-agents can start their own (`delegationDepth`). */
     maxDepth?: number;
+    /** What a spawn result's warning reads: the Mac's memory pressure and the plans' use. */
+    strain?: { memory(): MemoryPressure; plans(): readonly PlanLimits[] };
     /**
      * What `constraints.model` is resolved against: the agents' last-known probe rows (the model
      * picker's own source) and the kinds this Realm can run. `known` costs nothing — it is the probe
@@ -353,7 +356,8 @@ export class AgentRunService {
   spawnTools(): Tool[] {
     const m = this.d.models;
     const menu = m ? modelMenu(delegableModels(m.known()?.rows ?? [], m.kinds), { perHarness: 8, readyOnly: true }) : [];
-    return [agentRunTool(menu), agentStartTool(menu)];
+    const nests = this.maxDepth > 1;
+    return [agentRunTool(menu, nests), agentStartTool(menu, nests)];
   }
 
   isChild(sessionId: string): boolean {
@@ -375,7 +379,40 @@ export class AgentRunService {
   }
 
   private get maxDepth(): number {
-    return this.d.maxDepth ?? MAX_DELEGATION_DEPTH;
+    return this.d.maxDepth ?? delegationDepth(this.d.settings.get(SUBAGENTS_NEST_KEY));
+  }
+
+  /** The session the user is in, at the top of this one's tree. */
+  private rootOf(sessionId: string): string {
+    const seen = new Set<string>();
+    let id = sessionId;
+    for (let parent = this.childRecord(id)?.parentSessionId; parent && !seen.has(parent); parent = this.childRecord(id)?.parentSessionId) {
+      seen.add(id);
+      id = parent;
+    }
+    return id;
+  }
+
+  /** How many sub-agents are open anywhere under this session, waiting ones included. */
+  private openUnder(sessionId: string, seen = new Set([sessionId])): number {
+    let n = 0;
+    for (const run of this.d.engine.running(sessionId)) {
+      if (!run.interruptOnCancel || seen.has(run.childSessionId)) continue;
+      seen.add(run.childSessionId);
+      n += 1 + this.openUnder(run.childSessionId, seen);
+    }
+    return n;
+  }
+
+  /** What one more sub-agent of `parentId`, on `kind`, adds to — see `Strain`. */
+  strain(parentId: string, kind: AgentKind): Strain {
+    const base = {
+      treeRunning: this.openUnder(this.rootOf(parentId)),
+      depth: this.depthOf(parentId) + 1,
+      memory: this.d.strain?.memory() ?? "unknown",
+      plan: planStrain(kind, this.d.strain?.plans() ?? []),
+    };
+    return { ...base, words: strainWords(base, this.d.engine.atWork()) };
   }
 
   /** `SessionService.ensureLive`'s narrowing seam: the subset of the space's enabled skills this
@@ -395,7 +432,9 @@ export class AgentRunService {
     // that CAN is the more expensive error of the two — it costs the whole point of the budget — so
     // the preamble states the remaining depth rather than a fixed prohibition.
     const remaining = this.maxDepth - child.depth;
-    const delegationRule = remaining > 0
+    const delegationRule = remaining === Number.POSITIVE_INFINITY
+      ? `- You may start sub-agents of your own. ${PREFER_OWN_WORK}`
+      : remaining > 0
       ? `- You may delegate further, but only ${remaining} level${remaining === 1 ? "" : "s"} deeper (you are at depth ${child.depth} of ${this.maxDepth}). Prefer doing the work yourself: every extra level is another agent the human has to follow.`
       : "- You cannot delegate: do the work yourself. There is no agent_run, agent_start or browser_agent_run here — the session that started you is the one that coordinates.";
     // Claude gets its goal back after a compaction (`afterCompaction`), so the goal is sent once, in the
@@ -439,29 +478,39 @@ export class AgentRunService {
   }
 
   /**
-   * A lead's permission mode was just set: every child it is still running in a mode above that comes
-   * down to it. Turning Full access off has to reach the agents already working under it; turning it
-   * on is a decision about new work, so raising the lead never raises a child — a child already at or
-   * below the new mode is left alone, which is the same rule seen from the other side.
+   * A lead's permission mode was just set: every sub-agent under it above that mode comes down to it.
+   * Turning Full access off has to reach the agents already working under it; turning it on is a
+   * decision about new work, so raising the lead never raises a child — a child already at or below
+   * the new mode is left alone, which is the same rule seen from the other side.
+   *
+   * A child that has ended its turn is lowered too: it wakes again when a grandchild it left running
+   * reports, or when its lead sends it something, and it must wake in the lower mode. Lowering a child
+   * lowers its own children through `setOptions`; a child left alone is walked here, so a grandchild
+   * under a settled or unheld child is still reached.
    *
    * The engine's registry is shared, so this reaches a browser-agent child too. It skips a run the
-   * lead does not own (a peer being asked a question is not its child), and one that has settled.
-   * A child on a harness Realm cannot set a mode on keeps the `default` its row already says — unless
-   * the lead went read-only. Realm cannot hold that child to Plan or Ask, and leaving it editing under
-   * a lead the person just made read-only is the promise `childPermissionMode` refuses at spawn, so it
-   * is stopped, with the reason written where its card and the lead's report will say it.
+   * lead does not own (a peer being asked a question is not its child). A child on a harness Realm
+   * cannot set a mode on keeps the `default` its row already says — unless the lead went read-only.
+   * Realm cannot hold that child to Plan or Ask, and leaving it editing under a lead the person just
+   * made read-only is the promise `childPermissionMode` refuses at spawn, so one still working is
+   * stopped, with the reason written where its card and the lead's report will say it.
    */
-  async cascadeMode(leadId: string, mode: string): Promise<void> {
-    for (const run of this.d.engine.running(leadId)) {
-      if (!run.interruptOnCancel) continue;
+  async cascadeMode(leadId: string, mode: string, seen = new Set([leadId])): Promise<void> {
+    const running = new Set(this.d.engine.running(leadId).filter((r) => r.interruptOnCancel).map((r) => r.childSessionId));
+    const delegated = this.d.sessions.listAll().filter((s) => s.dispatchedBy?.kind === "agent_run").map((s) => s.id);
+    const recorded = [...this.records(delegated)].filter(([, r]) => r.parentSessionId === leadId).map(([id]) => id);
+    for (const id of new Set([...running, ...recorded])) {
+      if (seen.has(id)) continue;
+      seen.add(id);
       let child: Session;
-      try { child = this.d.sessions.get(run.childSessionId); } catch { continue; }
-      if (!AGENT_SUPPORTS_PERMISSION_MODES[child.agentKind]) {
-        if (rank(mode) === 0) await this.stopUnheld(child, mode);
+      try { child = this.d.sessions.get(id); } catch { continue; }
+      const held = AGENT_SUPPORTS_PERMISSION_MODES[child.agentKind];
+      if (held && rank(child.permissionMode) > rank(mode)) {
+        await this.d.sessions.setOptions(id, { permissionMode: mode }).catch(() => { /* deleted under us; nothing left to lower */ });
         continue;
       }
-      if (rank(child.permissionMode) <= rank(mode)) continue;
-      await this.d.sessions.setOptions(child.id, { permissionMode: mode }).catch(() => { /* deleted under us; nothing left to lower */ });
+      if (!held && rank(mode) === 0 && (running.has(id) || child.status === "running")) await this.stopUnheld(child, mode);
+      await this.cascadeMode(id, mode, seen);
     }
   }
 
@@ -628,6 +677,8 @@ export class AgentRunService {
       spawned: true, childId, title: created.session.title, budgetMs, mode: modeSentence(granted, leadMode, constraints?.permissionMode, agentKind),
       ...(start ? { start: startSentence(start) } : {}), on: `${AGENT_META[agentKind].label} · ${modelLabel}`,
     };
+    const strain = this.strain(ctx.sessionId, agentKind).words;
+    if (strain) spawned.strain = strain;
     const sendGoal = () => this.d.sessions.send(childId, { text: childMessage(goal), attachments: [] });
 
     if (waits) {
@@ -837,6 +888,7 @@ export class AgentRunService {
         ? `Started delegated agent ${spawned.childId} ("${spawned.title}") on ${spawned.on}. It is running now; this call did not wait for it. ${spawned.mode}`
         : `Accepted delegated agent ${spawned.childId} ("${spawned.title}") on ${spawned.on}. It is waiting for the Mac, ${placeInLine(place)}: as many sub-agents are working as this Mac runs at once. It starts by itself when its turn comes, so do not start it again. ${spawned.mode}`,
       ...(spawned.start ? [spawned.start] : []),
+      ...(spawned.strain ? [spawned.strain] : []),
       `Its time budget is ${Math.round(spawned.budgetMs / 1000)}s of working time (time spent waiting on the user does not count${place === undefined ? "" : ", and it is counted from when it starts"}), enforced whether or not you wait.`,
       `You have ${this.tally(ctx.sessionId)}. Collect with ${AGENT_WAIT_TOOL_NAME} (handle: ${spawned.childId}); ${AGENT_STATUS_TOOL_NAME} lists them.`,
       "",
@@ -1198,7 +1250,9 @@ type Spawned = { spawned: true; run: ActiveRun; childId: string; title: string; 
   /** The sentence that says where its fresh worktree starts. */
   start?: string;
   /** The harness and model it runs on, as the report says them: "Codex · GPT-6 Luna". */
-  on: string };
+  on: string;
+  /** `Strain.words` when it started: memory, plan, depth or the tree's size, said once. */
+  strain?: string };
 const isSpawned = (v: Spawned | CallToolResult): v is Spawned => (v as Spawned).spawned === true;
 
 /** Why a child whose run a restart ended is stopped. */
@@ -1220,7 +1274,7 @@ function modeSentence(granted: ChildMode, parentMode: string, requested: string 
 /** The blocking tool's whole result: the outcome sentence, the structured trail, and the fenced
  *  report. `agent_wait` builds the same thing per handle through `reportSection`. */
 function reportOne(settled: SettledRun, spawned: Spawned, stopNote?: string, full = false): CallToolResult {
-  const note = ` ${spawned.mode}${spawned.start ? ` ${spawned.start}` : ""}`;
+  const note = ` ${spawned.mode}${spawned.start ? ` ${spawned.start}` : ""}${spawned.strain ? ` ${spawned.strain}` : ""}`;
   const trail = trailFor(settled, spawned.childId, spawned.title, spawned.on);
   if (settled.neverBegan) return err(`Delegated agent did not run. ${stopNote ?? settled.neverBegan}${trail}`);
   const output = reportBody(settled, spawned.childId, full);
@@ -1392,7 +1446,9 @@ const MODELS_BY_NAME =
 /** The mode rule, as both spawn tools say it. */
 const SAME_MODE =
   "The sub-agent runs in your permission mode — Full access included — unless you ask for less with constraints.permissionMode; when it needs permission, the user answers it from your Agents tab.";
-/** Only the main session orchestrates — the depth rule, as both spawn tools say it. */
+/** The depth rule, as both spawn tools say it, with Sub-agents can start their own on and off. */
+const PREFER_OWN_WORK = "Prefer doing the work yourself: every level is another agent the user has to follow.";
+const NESTING = `A sub-agent may start sub-agents of its own. ${PREFER_OWN_WORK}`;
 const NO_NESTING = "A sub-agent cannot start sub-agents of its own; you stay the one who coordinates.";
 /** The `title` argument, as every spawn tool describes it. */
 export const TITLE_DESCRIPTION =
@@ -1403,11 +1459,11 @@ export const TITLE_DESCRIPTION =
 const availableNow = (menu: readonly string[]): string =>
   menu.length > 0 ? ` Models you can name right now: ${menu.join("; ")}.` : "";
 
-export function agentRunTool(menu: readonly string[] = []): Tool {
+export function agentRunTool(menu: readonly string[] = [], nests = true): Tool {
   return {
     name: AGENT_RUN_TOOL_NAME,
     description:
-      `Hand ONE self-contained task to a sub-agent and BLOCK until it reports back: a real, visible Realm session in this space with the space's normal toolset (its MCP servers and skills), running in a named environment, a fresh worktree, or the space's primary checkout. ${MODELS_BY_NAME} Returns the sub-agent's fenced final report, whole, plus the child session's identity and link (session_read reads its full transcript). One that did not finish or report returns its last message instead; pass \`full: true\` for everything it said. ${SAME_MODE} ${NO_NESTING} Pass a short \`title\` naming the task. Use ${AGENT_START_TOOL_NAME} instead when you have SEVERAL independent tasks — running them one blocking call at a time wastes the parallelism.${availableNow(menu)}`,
+      `Hand ONE self-contained task to a sub-agent and BLOCK until it reports back: a real, visible Realm session in this space with the space's normal toolset (its MCP servers and skills), running in a named environment, a fresh worktree, or the space's primary checkout. ${MODELS_BY_NAME} Returns the sub-agent's fenced final report, whole, plus the child session's identity and link (session_read reads its full transcript). One that did not finish or report returns its last message instead; pass \`full: true\` for everything it said. ${SAME_MODE} ${nests ? NESTING : NO_NESTING} Pass a short \`title\` naming the task. Use ${AGENT_START_TOOL_NAME} instead when you have SEVERAL independent tasks — running them one blocking call at a time wastes the parallelism.${availableNow(menu)}`,
     inputSchema: withFull(spawnInputSchema(menu)),
   };
 }
@@ -1449,11 +1505,11 @@ function spawnInputSchema(menu: readonly string[]): Tool["inputSchema"] {
   };
 }
 
-export function agentStartTool(menu: readonly string[] = []): Tool {
+export function agentStartTool(menu: readonly string[] = [], nests = true): Tool {
   return {
     name: AGENT_START_TOOL_NAME,
     description:
-      `Use this whenever the work splits into two or more independent parts — areas to survey, files or features to change separately, a review beside the next step. Start a sub-agent WITHOUT waiting for it, and get back a handle (the child's session id). Same arguments and same rules as ${AGENT_RUN_TOOL_NAME} — the only difference is that this returns immediately, so you can start every independent task you have and they run at the same time. There is no limit on how many you start: past what this Mac runs at once, the rest wait their turn and start by themselves, so never hold one back or start it twice. ${MODELS_BY_NAME} Splitting a plan across models is this tool: one ${AGENT_START_TOOL_NAME} per model with its share of the plan, then one ${AGENT_WAIT_TOOL_NAME}. Collect the reports with ${AGENT_WAIT_TOOL_NAME}; ${AGENT_STATUS_TOOL_NAME} lists what is outstanding. Start every agent you need BEFORE you wait on any of them — starting one and immediately waiting is just ${AGENT_RUN_TOOL_NAME} with extra steps. Each child gets its own budget of working time, enforced whether or not you ever wait. Give parallel agents separate worktrees (constraints.newWorktree) unless they genuinely need the same checkout. ${SAME_MODE} ${NO_NESTING} Give every one a short \`title\` naming its part — it is what the user reads in the Agents tab, and what its branch is called.${availableNow(menu)}`,
+      `Use this whenever the work splits into two or more independent parts — areas to survey, files or features to change separately, a review beside the next step. Start a sub-agent WITHOUT waiting for it, and get back a handle (the child's session id). Same arguments and same rules as ${AGENT_RUN_TOOL_NAME} — the only difference is that this returns immediately, so you can start every independent task you have and they run at the same time. There is no limit on how many you start: past what this Mac runs at once, the rest wait their turn and start by themselves, so never hold one back or start it twice. ${MODELS_BY_NAME} Splitting a plan across models is this tool: one ${AGENT_START_TOOL_NAME} per model with its share of the plan, then one ${AGENT_WAIT_TOOL_NAME}. Collect the reports with ${AGENT_WAIT_TOOL_NAME}; ${AGENT_STATUS_TOOL_NAME} lists what is outstanding. Start every agent you need BEFORE you wait on any of them — starting one and immediately waiting is just ${AGENT_RUN_TOOL_NAME} with extra steps. Each child gets its own budget of working time, enforced whether or not you ever wait. Give parallel agents separate worktrees (constraints.newWorktree) unless they genuinely need the same checkout. ${SAME_MODE} ${nests ? NESTING : NO_NESTING} Give every one a short \`title\` naming its part — it is what the user reads in the Agents tab, and what its branch is called.${availableNow(menu)}`,
     inputSchema: spawnInputSchema(menu),
   };
 }

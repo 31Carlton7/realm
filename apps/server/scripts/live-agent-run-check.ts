@@ -14,7 +14,7 @@
  *      absent from the space's primary checkout.
  *   3. The child's permission_requests surface on the CHILD's own session (auto-approved here, the
  *      way a user would on its pane), and the parent's tool result carries the fenced report.
- *   4. The child's gateway toolset is the full surface MINUS realm-agent (depth-1).
+ *   4. The child's gateway toolset is the full surface, with only the agent_run family from realm-agent.
  *   5. Interrupt leg: a second run is cancelled by interrupting the PARENT — cancelled-wins, with
  *      whatever partial text existed.
  *
@@ -121,7 +121,8 @@ async function main() {
     await client.connect(new StreamableHTTPClientTransport(new URL(cfg.url), { requestInit: { headers: cfg.headers } }));
     const names = (await client.listTools()).tools.map((t) => t.name);
     await client.close();
-    ok("child toolset excludes realm-agent (depth-1)", !names.some((n) => n.startsWith("realm-agent__")), names.filter((n) => n.startsWith("realm-agent__")).join(",") || "none");
+    const delegation = names.filter((n) => n.startsWith("realm-agent__"));
+    ok("child toolset has only the agent_run family from realm-agent", delegation.every((n) => /^realm-agent__agent_(run|start|wait|status|send|stop)$/.test(n)) && delegation.length > 0, delegation.join(",") || "none");
     ok("child toolset keeps the normal surface (realm-browser present)", names.some((n) => n.startsWith("realm-browser__")), String(names.length));
   }
 

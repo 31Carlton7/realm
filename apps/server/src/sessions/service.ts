@@ -415,8 +415,8 @@ export class SessionService {
      *  delegated child starts with; `afterCompaction` (optional) is what a delegated child is told
      *  again after it compacts its conversation; `skillsFilter` (optional, Plan 13 W1) narrows which of the
      *  space's enabled skills an agent_run child is staged — null/undefined for every other session.
-     *  `modeSet` (optional) is told a session's permission mode was just set, so its running
-     *  children come down with it (`AgentRunService.cascadeMode`).
+     *  `modeSet` (optional) is told a session's permission mode was just set, so its children
+     *  come down with it (`AgentRunService.cascadeMode`).
      *  Optional — a harness without delegation behaves exactly as before. */
     browserAgents?: { parentInterrupted(sessionId: string): void; startedByPerson?(sessionId: string): boolean; dropWaiting?(sessionId: string): void; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
       afterCompaction?(sessionId: string): string | undefined;

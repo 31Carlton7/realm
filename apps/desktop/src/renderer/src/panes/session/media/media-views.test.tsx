@@ -5,8 +5,7 @@ import { mediaUrl, type MediaFile } from "@realm/contracts";
 import { Markdown } from "../Markdown";
 import { Transcript } from "../Transcript";
 import { emptyTranscript } from "../transcript-model";
-import { Icon } from "@realm/ui";
-import { GeneratingCanvas, MediaStrip, genResolution, genWidthPx } from "./MediaView";
+import { GeneratingFrame, MediaStrip, genResolution } from "./MediaView";
 import { formatTime } from "../../../components/video/video-model";
 import { resetMediaCache, useMediaFiles } from "./use-media";
 import { MediaViewer } from "../../../components/viewer/MediaViewer";
@@ -172,22 +171,6 @@ describe("Markdown media embeds", () => {
   });
 });
 
-/* The width has to be computed rather than left to CSS: `aspect-ratio` with both a `max-width` and a
-   `max-height` clamps each side independently and stops preserving the ratio, which rendered a 9:16
-   canvas as a square — verified in a real browser, since jsdom has no layout to notice it. */
-describe("genWidthPx", () => {
-  it("fits each shape inside the same square, keeping the shape", () => {
-    expect(genWidthPx("1 / 1", 320)).toBe(320);
-    expect(genWidthPx("1080 / 1920", 320)).toBe(180); // portrait: the HEIGHT is what hits the cap
-    expect(genWidthPx("16 / 9", 320)).toBe(320);
-    expect(genWidthPx("808 / 1756", 320)).toBe(147);
-  });
-  it("falls back to the full square on anything it cannot read", () => {
-    for (const bad of ["", "wide", "0 / 0", "16", "x / y", "16 / 0"])
-      expect(genWidthPx(bad, 320), bad).toBe(320);
-  });
-});
-
 describe("genResolution", () => {
   it("prints a frame size the command actually stated", () => {
     expect(genResolution("1080 / 1920")).toBe("1080 × 1920");
@@ -206,41 +189,23 @@ describe("genResolution", () => {
   });
 });
 
-describe("GeneratingCanvas", () => {
-  it("is a placeholder the shape of the thing coming, captioned with what is being made", () => {
-    const { container } = render(
-      <GeneratingCanvas kind="video" label="Encoding video" detail="Encode all three mockup videos" aspect="1080 / 1920" />);
-    expect(screen.getByRole("img", { name: "Encoding video" }))
-      .toHaveStyle({ aspectRatio: "1080 / 1920", width: "180px" });
-    expect(screen.getByText("Encode all three mockup videos")).toBeInTheDocument();
-    // The glyph and its ring are decoration; the caption is what a screen reader is given.
-    expect(container.querySelector(".gen-mark")).toHaveAttribute("aria-hidden", "true");
+describe("GeneratingFrame", () => {
+  it("is a frame in the shape of what is coming, with one fill inside it, and decoration only", () => {
+    const { container, rerender } = render(<GeneratingFrame kind="video" />);
+    const frame = container.querySelector(".gen-frame")!;
+    expect(frame).toHaveAttribute("data-kind", "video");
+    expect(frame).toHaveAttribute("aria-hidden", "true");
+    expect(frame.children).toHaveLength(1);
+    rerender(<GeneratingFrame />);
+    expect(container.querySelector(".gen-frame")).toHaveAttribute("data-kind", "image");
   });
 
-  it("wears the glyph of what is coming at its centre, inside one ring and nothing else", () => {
-    const glyph = (name: "image" | "video") => render(<Icon name={name} size={20} />).container.innerHTML;
-    for (const kind of ["image", "video"] as const) {
-      const { container, unmount } = render(<GeneratingCanvas kind={kind} label="Generating" aspect="1 / 1" />);
-      const mark = container.querySelector(".gen-canvas > .gen-mark")!;
-      expect(mark.querySelector(".gen-glyph")!.outerHTML.replace(/ class="[^"]*"/, ""))
-        .toBe(glyph(kind).replace(/ class="[^"]*"/, ""));
-      expect(mark.querySelectorAll(".gen-spin")).toHaveLength(1);
-      // The lattice is gone, not hidden.
-      expect(container.querySelector(".gen-dots, .gen-glow")).toBeNull();
-      unmount();
-    }
-    // An image is the default: a generator that never said which kind gets the picture's glyph.
-    const { container } = render(<GeneratingCanvas label="Generating image" />);
-    expect(container.querySelector(".gen-canvas")).toHaveAttribute("data-kind", "image");
+  it("says when its last fill has ended", () => {
+    const cycled = vi.fn();
+    const { container } = render(<GeneratingFrame onCycled={cycled} />);
+    fireEvent.animationEnd(container.querySelector(".gen-frame > i")!);
+    expect(cycled).toHaveBeenCalledOnce();
   });
-
-  it("prints the frame size when the command stated one, and nothing when it did not", () => {
-    const { container, rerender } = render(<GeneratingCanvas label="Encoding video" aspect="1080 / 1920" />);
-    expect(container.querySelector(".gen-res")).toHaveTextContent("1080 × 1920");
-    rerender(<GeneratingCanvas label="Generating image" aspect="1 / 1" />);
-    expect(container.querySelector(".gen-res")).toBeNull();
-  });
-
 });
 
 /* The feature end to end, on the shape of message that motivated it: an agent encodes three videos

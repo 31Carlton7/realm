@@ -7,7 +7,7 @@ import { rowSignal } from "../../state/attention";
 import { useApp } from "../../state/store";
 import { visibleAgentsSession } from "../../state/view-room";
 import { groupKey } from "../../state/teammates-slice";
-import { groupTeammates } from "../../panes/teammate/teammate-model";
+import { groupTeammates, moveToGroup } from "../../panes/teammate/teammate-model";
 import { useTeammateMenu } from "../../panes/teammate/TeammateHead";
 import { useSessionAudible } from "../audio-state";
 import { Menu, type MenuItem } from "../Menu";
@@ -27,8 +27,10 @@ export function TeamSection({ spaceId, pinned, sessions }: { spaceId: string; pi
   const openSheet = useApp((s) => s.openSheet);
   const openSpacePage = useOpenSpacePage();
   const run = useApp((s) => s.run);
+  const dividers = useApp((s) => s.teamDividers);
+  const setTeamDividers = useApp((s) => s.setTeamDividers);
   const [dragging, setDragging] = useState<string | null>(null);
-  const { top, groups } = groupTeammates(all?.filter((t) => !pinned.has(t.id)) ?? []);
+  const { lead, top, groups } = groupTeammates(all?.filter((t) => !pinned.has(t.id)) ?? []);
   /* Dropped on a row: it goes before that row, into that row's group. Dropped on a group's head: to
      the end of the group. The Lead keeps the top; the server holds it there whatever the order says.
      The order written is the whole team's, pinned ones where they were. */
@@ -36,27 +38,24 @@ export function TeamSection({ spaceId, pinned, sessions }: { spaceId: string; pi
     setDragging(null);
     const moved = all?.find((t) => t.id === dragging);
     if (!all || !moved) return;
-    const rest = all.filter((t) => t.id !== moved.id);
-    const group = "group" in target ? target.group : rest.find((t) => t.id === target.before)?.group ?? null;
-    const at = "before" in target ? rest.findIndex((t) => t.id === target.before)
-      : rest.reduce((last, t, i) => (t.group === group ? i + 1 : last), rest.length);
-    const order = [...rest.slice(0, at), { ...moved, group }, ...rest.slice(at)].map((t) => ({ id: t.id, group: t.group }));
+    const order = "group" in target ? moveToGroup(all, moved.id, target.group) : moveBefore(all, moved, target.before);
     run(() => reorderTeammates({ spaceId, order }));
   };
   const drag = { dragging, start: setDragging, drop, sessions };
   const more = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const whole = groupTeammates(all ?? []);
-  const everyone = [...whole.top, ...whole.groups.flatMap(([, members]) => members)];
+  const everyone = [...(whole.lead ? [whole.lead] : []), ...whole.top, ...whole.groups.flatMap(([, members]) => members)];
   const headMenu: MenuItem[] = [
     { label: "Add a teammate", icon: <Icon name="add" size={16} />, onSelect: () => openSheet({ kind: "teammate", spaceId }) },
     { kind: "submenu", label: "Edit teammate", icon: <Icon name="edit" size={16} />, disabled: everyone.length === 0,
       items: everyone.map((t) => ({ label: t.name, icon: <TeammateIcon icon={t.icon} size={16} lead={t.lead} />,
         onSelect: () => openSheet({ kind: "teammate", spaceId, id: t.id }) })) },
     { label: "Team settings", icon: <Icon name="settings" size={16} />, onSelect: () => openSpacePage(spaceId, "team") },
+    { label: "Show dividers", icon: <Icon name="listView" size={16} />, checked: dividers, onSelect: () => run(() => setTeamDividers(!dividers)) },
   ];
   return (
-    <div className="sb-team" role="group" aria-label="Team">
+    <div className="sb-team" role="group" aria-label="Team" data-dividers={dividers || undefined}>
       <div className="sb-section-head">
         <button type="button" className="group-label sb-team-link" title="Open Team settings"
           onClick={() => openSpacePage(spaceId, "team")}>
@@ -66,10 +65,22 @@ export function TeamSection({ spaceId, pinned, sessions }: { spaceId: string; pi
           aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Icon name="more" size={14} /></button>
         {menuOpen && <Menu anchorRef={more} align="right" label="Team" onClose={() => setMenuOpen(false)} items={headMenu} />}
       </div>
-      {top.map((t) => <TeammateRow key={t.id} teammate={t} drag={drag} />)}
+      {(lead || top.length > 0) && (
+        <div className="sb-team-top">
+          {[...(lead ? [lead] : []), ...top].map((t) => <TeammateRow key={t.id} teammate={t} drag={drag} />)}
+        </div>
+      )}
       {groups.map(([name, members]) => <TeamGroup key={name} spaceId={spaceId} name={name} members={members} drag={drag} />)}
     </div>
   );
+}
+
+/** The whole team's order with `moved` put before the row it was dropped on, in that row's group. */
+function moveBefore(all: readonly Teammate[], moved: Teammate, before: string): { id: string; group: string | null }[] {
+  const rest = all.filter((t) => t.id !== moved.id);
+  const group = rest.find((t) => t.id === before)?.group ?? null;
+  const at = rest.findIndex((t) => t.id === before);
+  return [...rest.slice(0, at), { ...moved, group }, ...rest.slice(at)].map((t) => ({ id: t.id, group: t.group }));
 }
 
 type Drag = { dragging: string | null; start: (id: string | null) => void; drop: (target: { before: string } | { group: string }) => void; sessions?: TeamSessions };
