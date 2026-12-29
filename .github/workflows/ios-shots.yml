@@ -83,7 +83,8 @@ jobs:
             -only-testing:RealmTests/SessionFilesTests \
             -only-testing:RealmTests/ComputerListTests \
             -only-testing:RealmTests/ListeningTests \
-            -only-testing:RealmTests/SpeakingTests
+            -only-testing:RealmTests/SpeakingTests \
+            -only-testing:RealmTests/DeviceHearingTests
         working-directory: apps/ios
       - name: Screenshots
         env:
