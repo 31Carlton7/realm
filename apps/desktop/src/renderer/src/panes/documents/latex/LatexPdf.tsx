@@ -73,6 +73,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const paperKnown = paper?.asked === asked;
   const paperProject = paper?.project ?? project;
   const paperMain = paper?.main ?? main;
+  const paperFolder = paper?.folder ?? project;
   const [touched, setTouched] = useState(0);
   // Another paper's PDF and errors are never this one's.
   const doc = `${paperProject}/${paperMain}`;
@@ -113,11 +114,11 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     if (!ready || !pdfWanted || paperKnown) return;
     let live = true;
     void findLatexMain({ spaceId, path: file }).then(
-      (found) => { if (live) setPaper({ asked, lost: false, ...(found ?? { project, main, files: [] }) }); },
+      (found) => { if (live) setPaper(found ? { asked, lost: false, ...found, folder: folderHere(found, file) ?? found.project } : { asked, lost: false, project, main, files: [], folder: project }); },
       // The server could not be asked: a section of the last paper still compiles as that paper, and
       // the next connection asks again, rather than make the section alone and show its errors.
       () => {
-        if (live) setPaper((prev) => prev?.files.includes(file) ? { ...prev, asked, lost: true } : { asked, lost: true, project, main, files: [] });
+        if (live) setPaper((prev) => prev && folderHere(prev, file) !== null ? { ...prev, asked, lost: true } : { asked, lost: true, project, main, files: [], folder: project });
       },
     );
     return () => { live = false; };
@@ -164,7 +165,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
       if (!live) return;
       const path = !(result instanceof Error) && result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
       const prev = shownRef.current.pdf;
-      const at = { doc: `${paperProject}/${paperMain}`, project: paperProject, sent };
+      const at = { doc: `${paperProject}/${paperMain}`, folder: paperFolder, sent };
       const next: Shown = path
         // The same path each time with a new `seq`: the open viewer reads the file again in place.
         ? { state: "ok", pdf: { doc: at.doc, path, seq: (prev?.seq ?? -1) + 1 }, failure: null }
@@ -175,7 +176,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
       setShown(next);
     })();
     return () => { live = false; gone.abort(); };
-  }, [ready, pdfWanted, paperKnown, compileKey, spaceId, paperProject, paperMain, file, version]);
+  }, [ready, pdfWanted, paperKnown, compileKey, spaceId, paperProject, paperMain, paperFolder, file, version]);
 
   /* The failed compile's line, marked in the open file when the error is in it, once its editor is
      drawn. Only on the text that was compiled: in the file the compile was sent from, the text it sent;
@@ -187,7 +188,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     const m = marks.current;
     if (!side || !m) return;
     const error = failure?.error;
-    const inThis = !!error?.file && !!error.line && `${failure!.project}/${error.file}` === file;
+    const inThis = !!error?.file && !!error.line && `${failure!.folder}/${error.file}` === file;
     const place = () => {
       const v = m.editorIn(side);
       if (!v) return false;
@@ -207,7 +208,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const logButton = useRef<HTMLButtonElement>(null);
   const closeLog = () => { setLogOpen(false); logButton.current?.focus(); };
   const fillFromView = useApp((s) => s.fillFromView);
-  const placeOf = (e: LatexError | null) => (e?.file && e.line ? { path: `${failure!.project}/${e.file}`, line: e.line } : null);
+  const placeOf = (e: LatexError | null) => (e?.file && e.line ? { path: `${failure!.folder}/${e.file}`, line: e.line } : null);
   const goTo = (e: LatexError) => {
     const to = placeOf(e);
     if (!to) return;
@@ -273,15 +274,24 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
 export type LatexPdfState = "updating" | "ok" | "failed";
 
 /** The paper the open file is part of, for the file as it was on disk when `asked`. `lost`: the server
- *  could not be asked, so this is the last answer or the file alone. */
-type Paper = { asked: string; lost: boolean; project: string; main: string; files: string[] };
+ *  could not be asked, so this is the last answer or the file alone. The server names real paths, with
+ *  symlinks followed; `folder` is the paper's folder as the pane names it, which the errors' places
+ *  are read against. */
+type Paper = { asked: string; lost: boolean; project: string; main: string; files: string[]; folder: string };
+
+/** The paper's folder as the pane names it: the open file's path less its place in the paper. */
+function folderHere(paper: { project: string; files: string[] }, file: string): string | null {
+  const inPaper = paper.files.filter((f) => f.startsWith(`${paper.project}/`)).map((f) => f.slice(paper.project.length))
+    .filter((rel) => file.endsWith(rel)).sort((a, b) => b.length - a.length)[0];
+  return inPaper ? file.slice(0, -inPaper.length) : null;
+}
 
 /** The last good PDF, which every state keeps; `seq` counts the good PDFs. The last failure stays
  *  through the next compile: its first error, the whole result (null when the call itself failed), the
  *  paper it was for, and the open file's text as it was sent, to know whether the error's line numbers
  *  still hold. */
 type Made = { doc: string; path: string; seq: number };
-type Failure = { doc: string; project: string; sent: { file: string; text: string }; error: LatexError | null; result: LatexCompileResult | null };
+type Failure = { doc: string; folder: string; sent: { file: string; text: string }; error: LatexError | null; result: LatexCompileResult | null };
 type Shown = { state: "making" | "ok" | "failed"; pdf: Made | null; failure: Failure | null };
 
 /** "Line 3: …" for the open file, "sections/model.tex, line 3: …" for another, the message alone

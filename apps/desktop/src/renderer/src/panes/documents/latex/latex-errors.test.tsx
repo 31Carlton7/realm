@@ -323,4 +323,16 @@ describe("a compile's errors", () => {
     await waitFor(() => expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(2));
     await waitFor(() => expect(markedLine(v)).toBe(2));
   });
+
+  it("reads the server's real paths against the pane's own, when a symlink sits between them", async () => {
+    // The server follows symlinks: the space's folder under its real name.
+    const real = `/private${ROOT}/papers`;
+    const latex = fakeLatex({ project: real, main: "main.tex", files: [`${real}/main.tex`, `${real}/sections/model.tex`] });
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    expect(latex.asked[0]!.params.project).toBe(real);
+    await latex.asked[0]!.answer(broken());
+    expect(await row()).toHaveTextContent("Line 3: A bracket");
+    await waitFor(async () => expect(markedLine(await source())).toBe(3));
+  });
 });
