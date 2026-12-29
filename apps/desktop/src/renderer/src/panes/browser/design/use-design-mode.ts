@@ -12,6 +12,19 @@ export interface DesignSelection { sessionId: string; element: DesignElement; pi
 /** One inspector edit kept for the change request: what the field read before, and what it says now. */
 export interface DesignChange { label: string; from: string; to: string; edits: DesignEdit[] }
 
+/** One element's pending edits, keyed by field. `element` and `picked` are from the pick that made the
+ *  first edit, so they describe the page as it was before any of them. */
+export interface DesignGroup { element: DesignElement; picked: BrowserPickedElement; changes: Record<string, DesignChange> }
+
+/** What puts the page's own value back: an empty value restores the element's inline style as it was
+ *  (`designEditScript`), and the text goes back to what the pick read. */
+function revertEdits(group: DesignGroup, key: string): DesignEdit[] {
+  const reverts = (group.changes[key]?.edits ?? []).map((e): DesignEdit => ({ prop: e.prop, value: e.prop === "text" ? group.element.text ?? "" : "" }));
+  // Two fields can set one property (direction and alignment both write `display`), so what is left re-applies after.
+  const kept = Object.entries(group.changes).filter(([k]) => k !== key).flatMap(([, c]) => c.edits);
+  return [...reverts, ...kept];
+}
+
 /** The accent as the window shows it now, for the marks on the page: the same read `ThemeBridge` makes, taken at each pick. */
 function readAccent(): string | undefined {
   return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || undefined;
@@ -36,14 +49,18 @@ function readTheme(): DesignTheme {
  * the next one until Escape, the toggle, or a navigation ends it. Option-click, and anything inside
  * the page's Ask box, reaches the page instead. The selection stays drawn on the page with its Ask box
  * under it (main owns both); what is typed there comes back through `onAsk`. Inspector edits apply to
- * the live page as they are made and are kept, per selection, for a change request.
+ * the live page as they are made and are kept per element, across picks, until they are sent, dropped,
+ * or the page goes to another address (the pane also clears them when a load starts).
  */
-export function useDesignMode(browserId: string, store: StoreApi<AppState> | null, say: (text: string, icon?: IconName) => void,
+export function useDesignMode(browserId: string, url: string, store: StoreApi<AppState> | null, say: (text: string, icon?: IconName) => void,
   onAsk: (ask: DesignAsk, selection: DesignSelection) => void) {
   const [on, setOn] = useState(false);
   const [selection, setSelection] = useState<DesignSelection | null>(null);
-  const [changes, setChanges] = useState<Record<string, DesignChange>>({});
+  const [kept, setKept] = useState<{ url: string; groups: Record<string, DesignGroup> }>({ url, groups: {} });
+  const groups = kept.url === url ? kept.groups : {};
   const run = useRef(0);
+
+  useEffect(() => { setKept((prev) => (prev.url === url ? prev : { url, groups: {} })); }, [url]);
 
   const end = useCallback(() => {
     run.current++;
@@ -75,7 +92,6 @@ export function useDesignMode(browserId: string, store: StoreApi<AppState> | nul
       if (!target) { say("Open a session pane in this group first."); break; }
       if (!picked.inspection || !picked.selector || picked.device) { say("Realm could not inspect this element.", "alert"); continue; }
       const { selector, text, rect, url } = picked;
-      setChanges({});
       setSelection({ sessionId: target.refId, element: { ...picked.inspection, selector, text, rect, url, tag: picked.tag.toLowerCase() || undefined }, picked });
     }
     if (run.current === id) end();
@@ -102,14 +118,42 @@ export function useDesignMode(browserId: string, store: StoreApi<AppState> | nul
    *  replaces the first; `from` is what the page read when the element was picked. */
   const edit = useCallback((key: string, change: DesignChange) => {
     if (!selection) return;
-    setChanges((prev) => {
-      const next = { ...prev };
-      if (change.to === change.from) delete next[key];
-      else next[key] = change;
-      return next;
+    const { selector } = selection.element;
+    setKept((prev) => {
+      const base = prev.url === url ? prev.groups : {};
+      const group = base[selector] ?? { element: selection.element, picked: selection.picked, changes: {} };
+      const changes = { ...group.changes };
+      if (change.to === change.from) delete changes[key];
+      else changes[key] = change;
+      const next = { ...base };
+      if (Object.keys(changes).length === 0) delete next[selector];
+      else next[selector] = { ...group, changes };
+      return { url, groups: next };
     });
-    void getBrowserBridges().host.designEdit(browserId, selection.element.selector, change.edits).catch(() => false);
-  }, [browserId, selection]);
+    void getBrowserBridges().host.designEdit(browserId, selector, change.edits).catch(() => false);
+  }, [browserId, url, selection]);
 
-  return { on, selection, toggle, end, changes: Object.values(changes), edited: new Set(Object.keys(changes)), edit };
+  /** The change list's ×: forget one edit and put the page's own value back. */
+  const drop = useCallback((selector: string, key: string) => {
+    const group = groups[selector];
+    if (!group?.changes[key]) return;
+    const changes = { ...group.changes };
+    delete changes[key];
+    setKept((prev) => {
+      const next = { ...prev.groups };
+      if (Object.keys(changes).length === 0) delete next[selector];
+      else next[selector] = { ...group, changes };
+      return { url: prev.url, groups: next };
+    });
+    void getBrowserBridges().host.designEdit(browserId, selector, revertEdits(group, key)).catch(() => false);
+  }, [browserId, groups]);
+
+  /** Empty the list: after a send, where the page keeps showing the edits until the agent's land, or
+   *  when a load has taken them off the page. */
+  const clear = useCallback(() => setKept({ url, groups: {} }), [url]);
+
+  // A group is added when its element's first edit is, so the newest element is the last key.
+  const ordered = Object.values(groups).reverse();
+  const current = selection ? groups[selection.element.selector]?.changes ?? {} : {};
+  return { on, selection, toggle, end, groups: ordered, current, edit, drop, clear };
 }

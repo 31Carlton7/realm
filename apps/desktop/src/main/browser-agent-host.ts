@@ -9,7 +9,7 @@ import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
 import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignEdit, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, INCOGNITO_AGENT_REFUSAL, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
-import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designEditScript, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
+import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designDotsScript, designEditScript, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
 import type { CredentialAuditEntry } from "./secret-store";
 import { credentialSiteMatch } from "./password-match";
 import { handoffAllows, isIdentityProvider, sentBy } from "./identity-providers";
@@ -676,6 +676,12 @@ export class BrowserAgentHost {
   setDesignPending(browserId: string, pending: DesignPending | null): void {
     const entry = this.attached.get(browserId);
     if (entry) void entry.binding.send("Runtime.evaluate", { expression: designPendingScript(pending) }).catch(() => {});
+  }
+
+  /** Dot each element whose edits are pending, beside the selection. */
+  setDesignDots(browserId: string, selectors: string[]): void {
+    const entry = this.attached.get(browserId);
+    if (entry) void entry.binding.send("Runtime.evaluate", { expression: designDotsScript(selectors) }).catch(() => {});
   }
 
   /**

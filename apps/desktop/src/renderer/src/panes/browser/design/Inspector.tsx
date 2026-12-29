@@ -4,19 +4,25 @@ import { Icon } from "@realm/ui";
 import { formatDuration } from "../../session/tool-group";
 import { SubagentModelMark } from "../../agents-tab/StateMark";
 import type { RunningEdit } from "./use-design-runs";
-import type { DesignChange } from "./use-design-mode";
+import type { DesignChange, DesignGroup } from "./use-design-mode";
+import { ChangeList, ColumnScroll } from "./ChangeList";
+import { filesPhrase } from "./changes";
 import { alignCell, alignEdits, borderOf, borderWidthEdits, directionEdits, directionOf, DIRECTIONS, elementName, firstFont, hexOf, opacityEdits, opacityPercent,
   paddingVH, px, radiusLabel, sizeEdits, TEXT_ALIGNS, textAlignOf, trackingPx, weightName, WEIGHTS, type Direction, type Layout, type TextAlign } from "./read-styles";
 
 type OnEdit = (key: string, change: DesignChange) => void;
+/** The selected element's pending edits by field: a re-picked element reads its edited values off the
+ *  page, so what it was before comes from here. */
+type Pending = Record<string, DesignChange>;
 
 /** One editable field in the mock's compact row: a leading key or glyph, and the value, applied as typed. */
-function Field({ id, label, value, title, lead, trail, mono, edited, onEdit, toEdits }: {
-  id: string; label: string; value: string; title?: string; lead?: ReactNode; trail?: string; mono?: boolean; edited: boolean;
+function Field({ id, label, value: read, title, lead, trail, mono, pending, onEdit, toEdits }: {
+  id: string; label: string; value: string; title?: string; lead?: ReactNode; trail?: string; mono?: boolean; pending?: DesignChange;
   onEdit: OnEdit; toEdits(value: string): DesignEdit[] | null;
 }) {
-  const [draft, setDraft] = useState(value);
-  return <label className="dm-field" title={title} data-edited={edited || undefined}>
+  const value = pending?.from ?? read;
+  const [draft, setDraft] = useState(pending?.to ?? read);
+  return <label className="dm-field" title={title} data-edited={pending !== undefined || undefined}>
     {lead}
     <input className={mono ? "dm-v dm-input dm-mono" : "dm-v dm-input"} aria-label={label} value={draft} spellCheck={false}
       onChange={(event) => {
@@ -39,21 +45,21 @@ const CELLS = ["Top left", "Top centre", "Top right", "Middle left", "Centre", "
 
 /** Layout: the size on each axis, the flex direction and gap, the alignment grid, padding, and margin
  *  read-only under a fold. Gap and alignment are drawn only for a flex container. */
-function LayoutSection({ layout, rect, spacing, edited, onEdit }: {
-  layout: Layout; rect: DesignElement["rect"]; spacing: DesignElement["styles"]["spacing"]; edited: Set<string>; onEdit: OnEdit;
+function LayoutSection({ layout, rect, spacing, pending, onEdit }: {
+  layout: Layout; rect: DesignElement["rect"]; spacing: DesignElement["styles"]["spacing"]; pending: Pending; onEdit: OnEdit;
 }) {
   const name = useId();
   const [direction, setDirection] = useState(directionOf(layout));
   const [cell, setCell] = useState(alignCell(layout, directionOf(layout)));
-  const field = (id: string) => ({ id, edited: edited.has(id), onEdit });
+  const field = (id: string) => ({ id, pending: pending[id], onEdit });
   const pad = paddingVH(spacing.padding), mar = paddingVH(spacing.margin);
   const size = (value: string, measured: number) => (/^(Fill|Hug)$/.test(value) ? String(Math.round(measured)) : undefined);
   const align = (next: number, along: Direction) =>
-    onEdit("align", { label: "Alignment", from: cell === null ? "None" : CELLS[cell]!, to: CELLS[next]!, edits: alignEdits(next, along) });
+    onEdit("align", { label: "Alignment", from: pending.align?.from ?? (cell === null ? "None" : CELLS[cell]!), to: CELLS[next]!, edits: alignEdits(next, along) });
   const choose = (next: Direction) => {
-    onEdit("direction", { label: "Direction", from: DIRECTION_NAMES[directionOf(layout)], to: DIRECTION_NAMES[next], edits: directionEdits(next, layout.display) });
+    onEdit("direction", { label: "Direction", from: pending.direction?.from ?? DIRECTION_NAMES[directionOf(layout)], to: DIRECTION_NAMES[next], edits: directionEdits(next, layout.display) });
     setDirection(next);
-    if (next !== "none" && cell !== null && edited.has("align")) align(cell, next);
+    if (next !== "none" && cell !== null && pending.align) align(cell, next);
   };
   return <div className="dm-sec">
     <div className="dm-sec-t">Layout</div>
@@ -97,31 +103,31 @@ function LayoutSection({ layout, rect, spacing, edited, onEdit }: {
 const ALIGN_NAMES: Record<TextAlign, string> = { left: "Left", center: "Centre", right: "Right", justify: "Justify" };
 const ALIGN_GLYPHS = { left: "alignLeft", center: "alignCenter", right: "alignRight", justify: "alignJustify" } as const;
 
-function TextAlignControl({ align, onEdit }: { align: TextAlign; onEdit: OnEdit }) {
+function TextAlignControl({ align, from, onEdit }: { align: TextAlign; from?: string; onEdit: OnEdit }) {
   const name = useId();
   const [chosen, setChosen] = useState(align);
   return <fieldset className="seg dm-seg4">
     <legend className="visually-hidden">Text alignment</legend>
     {TEXT_ALIGNS.map((a) => <label key={a} className="seg-opt" title={ALIGN_NAMES[a]} data-selected={chosen === a || undefined}>
       <input type="radio" name={name} value={a} aria-label={`Align ${ALIGN_NAMES[a].toLowerCase()}`} checked={chosen === a}
-        onChange={() => { setChosen(a); onEdit("textAlign", { label: "Text alignment", from: ALIGN_NAMES[align], to: ALIGN_NAMES[a], edits: [{ prop: "text-align", value: a }] }); }} />
+        onChange={() => { setChosen(a); onEdit("textAlign", { label: "Text alignment", from: from ?? ALIGN_NAMES[align], to: ALIGN_NAMES[a], edits: [{ prop: "text-align", value: a }] }); }} />
       <Icon name={ALIGN_GLYPHS[a]} size={14} />
     </label>)}
   </fieldset>;
 }
 
 /** The border's width and colour in one field. The colour is drawn once the element has a border, or one is typed. */
-function BorderField({ border, edited, onEdit }: { border: ReturnType<typeof borderOf>; edited: Set<string>; onEdit: OnEdit }) {
+function BorderField({ border, pending, onEdit }: { border: ReturnType<typeof borderOf>; pending: Pending; onEdit: OnEdit }) {
   const [width, setWidth] = useState(border.width === "0" ? "" : border.width);
   const [colour, setColour] = useState(border.colour ?? "");
   const drawn = parseFloat(width) > 0;
-  return <div className="dm-field" data-edited={edited.has("borderWidth") || edited.has("borderColour") || undefined}>
+  return <div className="dm-field" data-edited={pending.borderWidth || pending.borderColour ? true : undefined}>
     <input className="dm-v dm-input dm-bw" aria-label="Border width" placeholder="No border" value={width} spellCheck={false}
       onChange={(event) => {
         const next = event.target.value.trim();
         setWidth(next);
         const edits = borderWidthEdits(next || "0", border.style);
-        if (edits) onEdit("borderWidth", { label: "Border", from: border.width, to: next || "0", edits });
+        if (edits) onEdit("borderWidth", { label: "Border", from: pending.borderWidth?.from ?? border.width, to: next || "0", edits });
       }} />
     {drawn && <>
       {swatch(hexTo("border-color")(colour) ? colour.replace("#", "") : border.colour)}
@@ -130,7 +136,7 @@ function BorderField({ border, edited, onEdit }: { border: ReturnType<typeof bor
           const next = event.target.value.trim();
           setColour(next);
           const edits = hexTo("border-color")(next);
-          if (edits) onEdit("borderColour", { label: "Border colour", from: border.colour ?? "None", to: next, edits });
+          if (edits) onEdit("borderColour", { label: "Border colour", from: pending.borderColour?.from ?? border.colour ?? "None", to: next, edits });
         }} />
     </>}
   </div>;
@@ -165,15 +171,17 @@ function Running({ runs, sessionId, element }: { runs: RunningEdit[]; sessionId:
   </div>;
 }
 
-/** The inspector's foot: where the edits go. A local page's turn into a change request in the main
- *  prompter; any other site's can only be copied, because nothing Realm edits there is saved. */
-function Foot({ file, changes, local, onSend, onCopy }: { file: string | null; changes: DesignChange[]; local: boolean; onSend(): void; onCopy(): void }) {
-  if (changes.length === 0) return file ? <div className="dm-note"><Icon name="transcriptFileCode" size={12} />Edits save to <b>{file}</b></div> : null;
-  const count = `${changes.length} ${changes.length === 1 ? "edit" : "edits"}`;
+/** The column's foot, the same on both tabs: where every pending edit on the page goes. A local page's
+ *  turn into one change request in the main prompter; any other site's can only be copied, because
+ *  nothing Realm edits there is saved. With nothing pending, where the selected element's would go. */
+function Foot({ file, groups, local, onSend, onCopy }: { file: string | null; groups: DesignGroup[]; local: boolean; onSend(): void; onCopy(): void }) {
+  const total = groups.reduce((n, g) => n + Object.keys(g.changes).length, 0);
+  if (total === 0) return file ? <div className="dm-note"><Icon name="transcriptFileCode" size={12} />Edits save to <b>{file}</b></div> : null;
   if (local) {
+    const files = filesPhrase(groups.map((g) => (g.element.source ? g.element.source.file.split("/").pop() ?? null : null)));
     return <div className="dm-foot">
-      <span className="dm-foot-t">{count}{file && <> to <b>{file}</b></>}</span>
-      <button type="button" className="btn sm primary" onClick={onSend}>Send to prompter</button>
+      <span className="dm-foot-t"><b>{total} {total === 1 ? "edit" : "edits"}</b>{files && ` ${files}`}</span>
+      <div className="dm-foot-btns"><button type="button" className="btn sm primary" onClick={onSend}>Send to prompter</button></div>
     </div>;
   }
   return <div className="dm-foot" role="status">
@@ -182,27 +190,61 @@ function Foot({ file, changes, local, onSend, onCopy }: { file: string | null; c
   </div>;
 }
 
+export type DesignTab = "element" | "changes";
+
+/** The column's head: Realm's one segmented control, with the count of pending edits riding Changes. */
+function Tabs({ tab, count, onTab }: { tab: DesignTab; count: number; onTab(tab: DesignTab): void }) {
+  const name = useId();
+  const option = (value: DesignTab, label: string, extra?: ReactNode) => <label className="seg-opt" data-selected={tab === value || undefined}>
+    <input type="radio" name={name} value={value} checked={tab === value} onChange={() => onTab(value)} />{label}{extra}
+  </label>;
+  return <div className="dm-tabs">
+    <fieldset className="seg dm-tabs-seg">
+      <legend className="visually-hidden">Show</legend>
+      {option("element", "Element")}
+      {option("changes", "Changes", count > 0 && <span className="dm-tabs-n">{count}</span>)}
+    </fieldset>
+  </div>;
+}
+
 /**
- * Design mode's inspector column: what the picked element is, read off the page, in the mock's
- * compact rows. Each value can be changed in place, and the change shows on the page at once; the
- * foot says where the edits go, and Versions moves between what the agent has applied.
+ * Design mode's inspector column. Element is what the picked element is, read off the page, in the
+ * mock's compact rows: each value can be changed in place, and the change shows on the page at once.
+ * Changes is every pending edit on the page, with Versions under them. The foot says where the edits go.
  */
-export function Inspector({ element, runs = [], sessionId = null, changes = [], edited = new Set(), local = false, onEdit = () => {}, onSend = () => {}, onCopy = () => {}, onPin, versions }: {
+export function Inspector({ element, tab = "element", onTab = () => {}, runs = [], sessionId = null, pending = {}, groups = [], local = false,
+  onEdit = () => {}, onDrop = () => {}, onSend = () => {}, onCopy = () => {}, onPin, versions }: {
   element: DesignElement | null;
+  tab?: DesignTab;
+  onTab?(tab: DesignTab): void;
   runs?: RunningEdit[];
   sessionId?: string | null;
-  changes?: DesignChange[];
-  edited?: Set<string>;
+  /** The selected element's pending edits, by field. */
+  pending?: Pending;
+  /** Every element's pending edits on this page, newest first. */
+  groups?: DesignGroup[];
   local?: boolean;
   onEdit?: OnEdit;
+  onDrop?(selector: string, key: string): void;
   onSend?(): void;
   onCopy?(): void;
   /** Pins several elements to send together instead (annotate), from the empty state. */
   onPin?(): void;
   versions?: ReactNode;
 }) {
+  const count = groups.reduce((n, g) => n + Object.keys(g.changes).length, 0);
+  const file = element?.source ? element.source.file.split("/").pop() ?? null : null;
+  const foot = <Foot file={file} groups={groups} local={local} onSend={onSend} onCopy={onCopy} />;
+  if (tab === "changes") {
+    return <aside className="dm-insp" aria-label="Inspector">
+      <Tabs tab={tab} count={count} onTab={onTab} />
+      <ChangeList groups={groups} onDrop={onDrop} versions={versions} />
+      {foot}
+    </aside>;
+  }
   if (!element) {
     return <aside className="dm-insp" aria-label="Inspector">
+      <Tabs tab={tab} count={count} onTab={onTab} />
       <div className="dm-empty">
         <span className="dm-tile"><Icon name="designPick" size={20} /></span>
         <span className="dm-empty-title">Click to select</span>
@@ -210,68 +252,70 @@ export function Inspector({ element, runs = [], sessionId = null, changes = [], 
         {onPin && <button type="button" className="btn sm secondary" onClick={onPin}><Icon name="pin" size={14} />Pin several to send together</button>}
       </div>
       <Running runs={runs} sessionId={sessionId} element={element} />
+      {foot}
     </aside>;
   }
   const { name, tag } = elementName(element.selector, element.tag);
   const { type, colour, spacing, shape, layout } = element.styles;
-  const file = element.source ? element.source.file.split("/").pop() ?? null : null;
-  const field = (id: string) => ({ id, edited: edited.has(id), onEdit });
+  const field = (id: string) => ({ id, pending: pending[id], onEdit });
   const fill = hexOf(colour.fill), ink = hexOf(colour.ink);
   const weights = Object.entries(WEIGHTS);
   return <aside className="dm-insp" aria-label="Inspector">
+    <Tabs tab={tab} count={count} onTab={onTab} />
     <div className="dm-head">
       <div className="dm-name">{name}<span className="dm-tagchip">{tag}</span></div>
       {element.source && <div className="dm-src"><Icon name="transcriptFileCode" size={12} />{file}:{element.source.line}<Icon name="external" size={12} /></div>}
     </div>
     <Running runs={runs} sessionId={sessionId} element={element} />
-    {element.text && element.leaf && <div className="dm-sec">
-      <div className="dm-sec-t">Text</div>
-      <Field {...field("text")} label="Text" value={element.text} toEdits={(v) => [{ prop: "text", value: v }]} />
-    </div>}
-    {layout && <LayoutSection layout={layout} rect={element.rect} spacing={spacing} edited={edited} onEdit={onEdit} />}
-    <div className="dm-sec">
-      <div className="dm-sec-t">Type</div>
-      <div className="dm-r2">
-        <Field {...field("family")} label="Font" value={firstFont(type.family)} toEdits={(v) => (v ? [{ prop: "font-family", value: v }] : null)} />
-        <Field {...field("size")} label="Font size" value={px(type.size)} lead={<span className="dm-k">Aa</span>} toEdits={pxOf("font-size")} />
+    <ColumnScroll>
+      {element.text && element.leaf && <div className="dm-sec">
+        <div className="dm-sec-t">Text</div>
+        <Field {...field("text")} label="Text" value={element.text} toEdits={(v) => [{ prop: "text", value: v }]} />
+      </div>}
+      {layout && <LayoutSection layout={layout} rect={element.rect} spacing={spacing} pending={pending} onEdit={onEdit} />}
+      <div className="dm-sec">
+        <div className="dm-sec-t">Type</div>
+        <div className="dm-r2">
+          <Field {...field("family")} label="Font" value={firstFont(type.family)} toEdits={(v) => (v ? [{ prop: "font-family", value: v }] : null)} />
+          <Field {...field("size")} label="Font size" value={px(type.size)} lead={<span className="dm-k">Aa</span>} toEdits={pxOf("font-size")} />
+        </div>
+        <div className="dm-r2">
+          <label className="dm-field" data-edited={pending.weight !== undefined || undefined}>
+            <select className="dm-v dm-input dm-select" aria-label="Weight" defaultValue={type.weight}
+              onChange={(event) => onEdit("weight", { label: "Weight", from: pending.weight?.from ?? weightName(type.weight), to: weightName(event.target.value), edits: [{ prop: "font-weight", value: event.target.value }] })}>
+              {!WEIGHTS[type.weight] && <option value={type.weight}>{type.weight}</option>}
+              {weights.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <Icon name="chevronDown" size={12} className="dm-chev" />
+          </label>
+          <Field {...field("leading")} label="Line height" value={px(type.leading)} lead={<span className="dm-k">↕</span>} toEdits={pxOf("line-height")} />
+        </div>
+        <div className="dm-r2">
+          <Field {...field("tracking")} label="Letter spacing" title="Letter spacing" value={trackingPx(type.tracking)} lead={<Icon name="letterSpacing" size={14} />}
+            toEdits={(v) => (/^-?\d+(\.\d+)?$/.test(v) ? [{ prop: "letter-spacing", value: `${v}px` }] : null)} />
+          <TextAlignControl align={textAlignOf(type.align)} from={pending.textAlign?.from} onEdit={onEdit} />
+        </div>
       </div>
-      <div className="dm-r2">
-        <label className="dm-field" data-edited={edited.has("weight") || undefined}>
-          <select className="dm-v dm-input dm-select" aria-label="Weight" defaultValue={type.weight}
-            onChange={(event) => onEdit("weight", { label: "Weight", from: weightName(type.weight), to: weightName(event.target.value), edits: [{ prop: "font-weight", value: event.target.value }] })}>
-            {!WEIGHTS[type.weight] && <option value={type.weight}>{type.weight}</option>}
-            {weights.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <Icon name="chevronDown" size={12} className="dm-chev" />
-        </label>
-        <Field {...field("leading")} label="Line height" value={px(type.leading)} lead={<span className="dm-k">↕</span>} toEdits={pxOf("line-height")} />
+      <div className="dm-sec">
+        <div className="dm-sec-t">Colour</div>
+        <div className="dm-r2">
+          <Field {...field("fill")} label="Fill" value={fill ?? "None"} mono lead={swatch(fill)} toEdits={hexTo("background-color")} />
+          <Field {...field("ink")} label="Text colour" value={ink ?? "None"} mono lead={swatch(ink)} toEdits={hexTo("color")} />
+        </div>
       </div>
-      <div className="dm-r2">
-        <Field {...field("tracking")} label="Letter spacing" title="Letter spacing" value={trackingPx(type.tracking)} lead={<Icon name="letterSpacing" size={14} />}
-          toEdits={(v) => (/^-?\d+(\.\d+)?$/.test(v) ? [{ prop: "letter-spacing", value: `${v}px` }] : null)} />
-        <TextAlignControl align={textAlignOf(type.align)} onEdit={onEdit} />
+      <div className="dm-sec">
+        <div className="dm-sec-t">Shape</div>
+        <div className="dm-r2">
+          <Field {...field("radius")} label="Corner radius" value={radiusLabel(shape.radius, element.rect)} lead={<Icon name="squareRoundCorner" size={14} />}
+            toEdits={(v) => (/^full$/i.test(v) ? [{ prop: "border-radius", value: "9999px" }] : pxOf("border-radius")(v))} />
+          <Field {...field("opacity")} label="Opacity" title="Opacity" value={opacityPercent(shape.opacity)} lead={<span className="dm-k">%</span>} toEdits={opacityEdits} />
+        </div>
+        <div className="dm-r2">
+          <BorderField border={borderOf(shape.border)} pending={pending} onEdit={onEdit} />
+          <ShadowField shadow={shape.shadow ?? ""} />
+        </div>
       </div>
-    </div>
-    <div className="dm-sec">
-      <div className="dm-sec-t">Colour</div>
-      <div className="dm-r2">
-        <Field {...field("fill")} label="Fill" value={fill ?? "None"} mono lead={swatch(fill)} toEdits={hexTo("background-color")} />
-        <Field {...field("ink")} label="Text colour" value={ink ?? "None"} mono lead={swatch(ink)} toEdits={hexTo("color")} />
-      </div>
-    </div>
-    <div className="dm-sec">
-      <div className="dm-sec-t">Shape</div>
-      <div className="dm-r2">
-        <Field {...field("radius")} label="Corner radius" value={radiusLabel(shape.radius, element.rect)} lead={<Icon name="squareRoundCorner" size={14} />}
-          toEdits={(v) => (/^full$/i.test(v) ? [{ prop: "border-radius", value: "9999px" }] : pxOf("border-radius")(v))} />
-        <Field {...field("opacity")} label="Opacity" title="Opacity" value={opacityPercent(shape.opacity)} lead={<span className="dm-k">%</span>} toEdits={opacityEdits} />
-      </div>
-      <div className="dm-r2">
-        <BorderField border={borderOf(shape.border)} edited={edited} onEdit={onEdit} />
-        <ShadowField shadow={shape.shadow ?? ""} />
-      </div>
-    </div>
-    {versions}
-    <Foot file={file} changes={changes} local={local} onSend={onSend} onCopy={onCopy} />
+    </ColumnScroll>
+    {foot}
   </aside>;
 }

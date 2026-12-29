@@ -685,6 +685,7 @@ else contextBridge.exposeInMainWorld("realm", {
       ipcRenderer.invoke("browser:pick-element", id, accent, design, model),
     cancelPick: (id: string): Promise<void> => ipcRenderer.invoke("browser:cancel-pick", id),
     setDesignPending: (id: string, pending: DesignPending | null): Promise<void> => ipcRenderer.invoke("browser:design-pending", id, pending),
+    setDesignDots: (id: string, selectors: string[]): Promise<void> => ipcRenderer.invoke("browser:design-dots", id, selectors),
     /** Pending until the user acts in the page's design Ask box; null when the selection goes. */
     waitDesignAsk: (id: string): Promise<DesignAsk | null> => ipcRenderer.invoke("browser:design-wait-ask", id),
     designEdit: (id: string, selector: string, edits: DesignEdit[]): Promise<boolean> => ipcRenderer.invoke("browser:design-edit", id, selector, edits),

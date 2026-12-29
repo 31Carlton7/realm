@@ -79,6 +79,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     pickElement: (id) => { calls.push(`pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
     cancelPick: async (id) => { calls.push(`cancel-pick:${id}`); pickResolve?.(null); pickResolve = null; },
     setDesignPending: async () => {},
+    setDesignDots: async (id, selectors) => { calls.push(`design-dots:${id}:${JSON.stringify(selectors)}`); },
     waitDesignAsk: (id) => { calls.push(`wait-ask:${id}`); return new Promise((resolve) => { askResolve = resolve; }); },
     designEdit: async (id, selector, edits) => { calls.push(`design-edit:${id}:${selector}:${JSON.stringify(edits)}`); return true; },
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
@@ -1147,6 +1148,11 @@ describe("BrowserPane — design mode", () => {
   paneTestEnv();
   afterEach(async () => { await act(async () => { cleanup(); }); });
 
+  const HEADING = (url = "http://localhost:3000/"): BrowserPickedElement => {
+    const button = PICKED(url);
+    return { ...button, selector: "main > h1", tag: "h1", role: "heading", name: "Notes that keep up", text: "Notes that keep up", html: "<h1>Notes that keep up</h1>",
+      inspection: { ...button.inspection!, source: { file: "src/Hero.tsx", line: 38, column: null } } };
+  };
   const PICKED = (url: string): BrowserPickedElement => ({
     ref: 42, url, title: "Fieldnote", rect: { x: 4, y: 8, w: 168, h: 44 },
     selector: "main > div > a", tag: "a", role: "link", name: "Start free trial", text: "Start free trial", html: "<a>Start free trial</a>",
@@ -1195,6 +1201,62 @@ describe("BrowserPane — design mode", () => {
     expect(draft).toContain("@[");
     expect(draft).toContain("- Corner radius: 10 → Full");
     expect(store.getState().draftElements.se1![0]!.element).toMatchObject({ selector: "main > div > a" });
+  });
+
+  it("keeps each element's edits across picks, dots the last one on the page, and sends every element in one request", async () => {
+    const { f, store } = await mount();
+    await toggle();
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    await act(async () => { f.settlePick(HEADING()); });
+    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "44" } });
+    expect(f.calls).toContain('design-dots:b1:["main > h1","main > div > a"]');
+    expect(screen.getByText("2 edits").parentElement!.textContent).toBe("2 edits to Hero.tsx");
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 2" }));
+    expect([...document.querySelectorAll(".dm-group-h")].map((h) => h.firstChild!.textContent)).toEqual(["Heading", "Link"]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send to prompter" })); });
+    const draft = store.getState().drafts.se1!;
+    expect(draft).toContain("Make these design changes to them in the source:");
+    expect(draft).toContain("- Font size: 15 → 44");
+    expect(draft).toContain("- Corner radius: 10 → Full");
+    expect(store.getState().draftElements.se1!.map((c) => c.element)).toMatchObject([{ selector: "main > h1" }, { selector: "main > div > a" }]);
+    expect(screen.getByRole("radio", { name: "Changes" })).toBeTruthy();
+  });
+
+  it("shows a re-picked element's edits in Element, and forgets them all when the page goes to another address", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    await act(async () => { f.settlePick(HEADING()); });
+    await pick(f);
+    expect((screen.getByLabelText("Corner radius") as HTMLInputElement).value).toBe("Full");
+    act(() => f.emit(state({ url: "http://localhost:3000/pricing" })));
+    expect(screen.queryByRole("radio", { name: "Changes 1" })).toBeNull();
+  });
+
+  it("forgets the pending edits when the page reloads, because the page's live edits went with it", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    expect(screen.getByRole("radio", { name: "Changes 1" })).toBeTruthy();
+    act(() => f.emit(state({ url: "http://localhost:3000/", loading: true })));
+    expect(screen.queryByRole("radio", { name: "Changes 1" })).toBeNull();
+  });
+
+  it("drops one edit with its × and puts the page's own value back", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "18" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 2" }));
+    f.calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Drop the corner radius edit" }));
+    expect(f.calls).toContain('design-edit:b1:main > div > a:[{"prop":"border-radius","value":""},{"prop":"font-size","value":"18px"}]');
+    expect(screen.getByRole("radio", { name: "Changes 1" })).toBeTruthy();
+    expect(document.querySelectorAll(".dm-change")).toHaveLength(1);
   });
 
   it("says a site that is not local cannot keep its edits, and offers to copy them", async () => {
