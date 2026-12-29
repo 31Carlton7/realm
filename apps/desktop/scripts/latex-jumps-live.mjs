@@ -381,12 +381,14 @@ async function main() {
     await paneShot(c, "4b-realm-dark");
 
     // 3. After a jump, scroll away and type: the recompile leaves the PDF where the reader left it.
+    // Shorter for this, since beside the files column both pages fit the tall window and nothing scrolls.
+    await size(2400, 700);
     await sleep(2600);
     await focusAt(FAR);
     await cmdJ();
     const far = await until(async () => { const s = await jumpState(c); return s.ring?.inView && s.ring.page === 1 ? s : null; }, 15000, "the far ring").catch(stalled);
     await sleep(1000);
-    await evalIn(c, `(() => { const v = document.querySelector('.latex-pdf-side .pdf-view'); v.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); v.scrollTop = 120; v.dispatchEvent(new Event('scroll')); return true; })()`);
+    const left = await evalIn(c, `(() => { const v = document.querySelector('.latex-pdf-side .pdf-view'); v.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); v.scrollTop = 120; v.dispatchEvent(new Event('scroll')); return Math.round(v.scrollTop); })()`);
     await sleep(3000);
     let since = api.events.length;
     await focusAt(NEAR);
@@ -395,8 +397,8 @@ async function main() {
     await upToDate();
     await sleep(1500);
     const stayed = await jumpState(c);
-    results.stayed = { ringAt: far.scrollTop, left: 120, after: stayed.scrollTop };
-    check("after a jump, a recompile leaves the PDF where the reader scrolled it, with no ring", Math.abs(stayed.scrollTop - 120) <= 4 && !stayed.ring, results.stayed);
+    results.stayed = { ringAt: far.scrollTop, left, after: stayed.scrollTop };
+    check("after a jump, a recompile leaves the PDF where the reader scrolled it, with no ring", left === 120 && Math.abs(stayed.scrollTop - left) <= 4 && !stayed.ring, results.stayed);
 
     // 4. A jump while the PDF is older than the text: two lines added above with a broken command, so
     // the compile fails and the last good PDF stays. Both ways carry the line over the two.
