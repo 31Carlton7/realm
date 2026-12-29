@@ -136,7 +136,7 @@ export function coverFit(w: number, h: number, iw: number, ih: number, centered 
 }
 
 /** The look an effect other than Dither prints with: one device px a cell, since the effect is its own screen. */
-export const effectLook = (look: ColorLook, fx: EffectChoice): ColorLook => (fx === "dither" || look.depth === 0 ? look : { cell: 1, depth: look.depth });
+const effectLook = (look: ColorLook, fx: EffectChoice): ColorLook => (fx === "dither" || look.depth === 0 ? look : { cell: 1, depth: look.depth });
 
 /** The image screened at `w`×`h` device px, cover-fit: worked out the first time and kept after.
  *  An effect other than Dither (on a look `effectLook` gave) replaces the screen; `dpr` sizes it. */
