@@ -58,7 +58,7 @@ describe("the session title", () => {
     expect(title.querySelector(".panel-title-chevron")).not.toBeNull();
     const menu = await openMenu(title);
     expect(title).toHaveAttribute("aria-expanded", "true");
-    expect(rowNames(menu)).toEqual(["Pin", "Rename", "Share", "Copy", "Move to project", "Fork", "Archive", "Delete"]);
+    expect(rowNames(menu)).toEqual(["Pin", "Rename", "Share", "Copy", "Move to project", "Move to section", "Fork", "Archive", "Delete"]);
     expect(within(menu).getAllByRole("separator")).toHaveLength(3);
   });
 
