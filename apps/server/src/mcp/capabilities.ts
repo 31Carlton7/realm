@@ -51,7 +51,9 @@ const BLOCKS: Record<string, string> = {
     "a quick read-only lookup. `constraints.model` takes a model as the user says it (\"GPT-6 Luna\", \"Opus 5.5\") " +
     "and Realm runs it on the agent that has it; when the user names models for the work, start one sub-agent per " +
     "model. `agent_peers` and `agent_ask` put one question to another session here; `agent_answer` replies to one " +
-    "put to you.",
+    "put to you. When a sub-agent of yours is waiting on a question or an approval, `agent_wait`, `agent_status` or " +
+    "a message from Realm says so, and `agent_reply` answers it if the answer follows from what you know; the " +
+    "user's own things (passwords, payments, anything sent under their name) stay with the user.",
 
   "realm-ui":
     "- **Asking the user.** `ui_ask` puts up to four questions on Realm's own card and waits: a choice (with " +
@@ -94,6 +96,15 @@ const BLOCKS: Record<string, string> = {
     "another checkout), call `docs_open`: documents open in their editor, PDFs and pictures as previews, and " +
     "videos in Realm's own video player — never hand a video to QuickTime or `open`. `docs_reveal` selects any " +
     "file in the Finder. Never tell the user you cannot preview or reveal a file you made.",
+
+  "realm-canvas":
+    "- **Boards.** A board is a `.board` folder of cards (HTML screens, Markdown notes, pictures) the user " +
+    "arranges and comments on. `board_state` lists the space's boards and what the user has selected; " +
+    "`board_read` reads one, cards and open comments. `card_add` puts new cards on a board (making it) without " +
+    "covering others, `card_update` changes a card's body, title or place, `card_remove` moves cards to the " +
+    "board's bin and `comment_reply` answers or opens a comment thread. Change a board only through these: " +
+    "the user may be moving cards on it while you work. `docs_open` on the folder shows the board. Use a board " +
+    "when the user asks for one or for options side by side, not for a single file.",
 
   "realm-schedule":
     "- **Work on a clock.** `schedule_create` starts work LATER — once at a moment (\"in two weeks, open the PR\") " +
@@ -253,7 +264,7 @@ const SCREEN =
 /** Fixed order, so the same set of providers always produces the same bytes: the blocks are read
  *  top-down and registration order is not a reason for the browser to appear above delegation one
  *  day and below it the next. */
-const ORDER = ["realm-agent", "realm-ui", "realm-browser", "realm-docs", "realm-schedule", "realm-team", "realm-terminal", "realm-simulator", "realm-goal", "realm-workspace", "realm-memory", "realm-app", "realm-computer", "realm-vm"] as const;
+const ORDER = ["realm-agent", "realm-ui", "realm-browser", "realm-docs", "realm-canvas", "realm-schedule", "realm-team", "realm-terminal", "realm-simulator", "realm-goal", "realm-workspace", "realm-memory", "realm-app", "realm-computer", "realm-vm"] as const;
 
 const HEADER = "# Realm\n\nThis session runs in Realm, a workspace on the user's Mac.";
 const TOOLS =

@@ -161,6 +161,17 @@ describe("FakeAdapter, scripting a goal", () => {
     await h.dispose();
   });
 
+  it("reads the arguments off their own line, past a note Realm adds under the message", async () => {
+    const a = new FakeAdapter({ script: [{ on: "read", emit: [{ kind: "call", tool: "realm-browser__browser_read", input: {}, argsFromMessage: true }] }] });
+    const h = a.start({ cwd: "/tmp", mcpServers: [] });
+    const calls: unknown[] = [];
+    const c = (async () => { for await (const e of h.events) { if (e.type === "tool_call") calls.push(e.payload.input); if (e.type === "tool_result" || e.type === "error") break; } })();
+    // A lead's message carries Realm's note on its sub-agents after the text it was sent.
+    await h.send({ text: 'read {"browserId": "b42"}\n\n[Realm] Separately, an FYI was left for you {not json}.', attachments: [] }); await c;
+    expect(calls).toEqual([{ browserId: "b42" }]);
+    await h.dispose();
+  });
+
   it("says why it cannot list tools when it was handed no gateway", async () => {
     const a = new FakeAdapter({ script: [{ on: "x", emit: [{ kind: "list" }] }] });
     expect(await say(a, "x")).toEqual(["tools/list failed: no Realm gateway was handed to this session"]);

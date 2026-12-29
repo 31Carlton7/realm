@@ -80,6 +80,22 @@ describe("the files and outline column", () => {
     expect(paperFiles).toHaveBeenCalledTimes(3);
   });
 
+  it("opened again, draws the paper's last list at once while it asks again, and never another paper's", async () => {
+    const { paperFiles } = fakeLatex();
+    const first = render(<FilesColumn {...props({ spaceId: "again" })} />);
+    await screen.findByRole("button", { name: /main\.tex/ });
+    first.unmount();
+    paperFiles.mockImplementation(() => new Promise(() => {}));
+    const files = () => screen.getAllByRole("button").filter((b) => !b.classList.contains("latex-files-sec") && !b.classList.contains("latex-files-add")).map((b) => b.textContent);
+    const again = render(<FilesColumn {...props({ spaceId: "again" })} />);
+    expect(files()).toEqual(["main.texMain", "sections", "model.tex", "refs.bib"]);
+    expect(screen.getByRole("button", { name: /Fitting the constant/ })).toBeTruthy();
+    expect(paperFiles).toHaveBeenCalledTimes(2);
+    again.rerender(<FilesColumn {...props({ spaceId: "again", main: "other.tex" })} />);
+    expect(files()).toEqual(["model.tex"]);
+    expect(screen.queryByRole("button", { name: /Fitting the constant/ })).toBeNull();
+  });
+
   it("opens a file where its caret was, and a heading at its line", async () => {
     fakeLatex();
     const onOpen = vi.fn();

@@ -83,6 +83,11 @@ export class AppViewService {
   /** Views saved to the Library (`store/library-views.ts`). */
   get libraryViews(): LibraryViewsStore | undefined { return this.d.libraryViews; }
 
+  /** A page built elsewhere under the agent views' policy (a board's screen card), served the same way. */
+  serveCard(page: { html: string; csp: string }): { url: string; origin: string } {
+    return this.d.server.serveAgentView(page);
+  }
+
   release(url: string): void {
     this.d.server.release(url);
   }

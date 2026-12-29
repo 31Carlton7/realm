@@ -15,6 +15,7 @@ describe("REALM_READ_ONLY_TOOLS", () => {
       "realm-team__team_list", "realm-team__teammate_get", "realm-team__teammate_sessions", "realm-team__space_teams", "realm-team__team_board",
       "realm-memory__memory_index", "realm-memory__memory_read", "realm-memory__memory_search",
       "realm-goal__goal_status",
+      "realm-canvas__board_state", "realm-canvas__board_read",
     ]);
   });
 
@@ -29,6 +30,7 @@ describe("REALM_READ_ONLY_TOOLS", () => {
       "realm-workspace__project_link", "realm-workspace__project_unlink",
       "realm-team__team_message", "realm-team__team_board_update", "realm-team__team_set_access",
       "realm-memory__memory_save", "realm-memory__memory_remove", "realm-memory__memory_write_file",
+      "realm-canvas__card_add", "realm-canvas__card_update", "realm-canvas__card_remove", "realm-canvas__comment_reply",
     ]) expect(REALM_READ_ONLY_TOOLS).not.toContain(changes);
   });
 

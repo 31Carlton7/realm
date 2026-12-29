@@ -54,6 +54,7 @@ export * from "./computer-use";
 export * from "./laya";
 export * from "./latex";
 export * from "./latex-outline";
+export * from "./canvas";
 export * from "./notebooks";
 export * from "./resources";
 /* Colour maths, the shape of a palette, and reading a VS Code theme into one. Down here rather than
@@ -128,3 +129,5 @@ export * from "./browser-design";
 export * from "./app-drive";
 export * from "./cloud";
 export * from "./computers";
+export * from "./design-pick";
+export * from "./card-frame";

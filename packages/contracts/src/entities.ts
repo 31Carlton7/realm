@@ -236,7 +236,7 @@ export type DocumentEntry = z.infer<typeof DocumentEntrySchema>;
  *
  * `notebook` is a Jupyter `.ipynb`, read as cells and outputs rather than as the JSON it is stored in.
  */
-export const DocumentKindSchema = z.enum(["doc", "sheet", "slides", "latex", "html", "pdf", "preview", "code", "video", "notebook", "unsupported"]);
+export const DocumentKindSchema = z.enum(["doc", "sheet", "slides", "latex", "html", "pdf", "preview", "code", "video", "notebook", "board", "unsupported"]);
 export type DocumentKind = z.infer<typeof DocumentKindSchema>;
 
 /**

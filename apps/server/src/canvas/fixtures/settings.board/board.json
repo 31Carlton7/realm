@@ -1,0 +1,10 @@
+{
+  "format": "realm-board/1",
+  "title": "Settings page options",
+  "cards": [
+    { "id": "c7f2a1", "kind": "screen", "file": "cards/c7f2a1.html", "title": "A: one column",
+      "x": 0, "y": 0, "w": 390, "h": 844, "z": 1, "by": "agent", "rev": 4 },
+    { "id": "9b03de", "kind": "note", "file": "cards/9b03de.md", "title": "Why A",
+      "x": 0, "y": 880, "w": 390, "h": 240, "z": 2, "by": "you", "rev": 2 }
+  ]
+}

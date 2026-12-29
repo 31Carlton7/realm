@@ -144,7 +144,7 @@
    enough to read a name in get one, and everything else is named by its tooltip and its accessible
    name. Forty overlapping captions would hide the very thing they are naming. */
 .sim-ax-label { display: block; padding: 0 2px; overflow: hidden; white-space: nowrap;
-  font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--on-media); text-shadow: 0 0 3px rgb(0 0 0 / .8); }
+  font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--on-media); text-shadow: var(--on-media-halo); }
 .sim-ax-bar { position: absolute; inset: auto 8px 8px; display: flex; align-items: center; justify-content: space-between;
   gap: 8px; padding: 5px 6px 5px 10px; pointer-events: auto;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);

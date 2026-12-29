@@ -1259,7 +1259,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               onExpand={onExpandPlan && (() => onExpandPlan(b.planId))} onImplementWith={onImplementWith} />;
             // Drawn once it is answered. While it waits, the live card at the foot of the column IS the
             // question, and a second copy of it here would be two places to answer one thing.
-            case "question": return b.decision ? <AnsweredQuestion key={key} card={b.card} decision={b.decision} answers={b.answers} enter={enter} /> : null;
+            case "question": return b.decision ? <AnsweredQuestion key={key} card={b.card} decision={b.decision} answers={b.answers} answeredByLead={b.answeredByLead} enter={enter} /> : null;
             // A failure Realm knows the answer to says the answer here, under the message, because
             // this is where the reader is already looking. The command is offered to copy and
             // nothing more, and not at all while the sign-in card holds the prompter's place: the

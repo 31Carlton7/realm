@@ -1,0 +1,17 @@
+{
+  "format": "realm-board/1",
+  "title": "From a later Realm",
+  "grid": { "snap": 8, "visible": true },
+  "sections": [ { "id": "s1", "title": "Onboarding", "cards": ["0a0a0a"] } ],
+  "cards": [
+    { "id": "0a0a0a", "kind": "note", "file": "cards/0a0a0a.md", "title": "Kept", "x": 10, "y": 20,
+      "w": 300, "h": 200, "z": 1, "by": "you", "rev": 1, "colour": "teal", "locked": true },
+    { "id": "0b0b0b", "kind": "table", "file": "cards/0b0b0b.csv", "title": "A kind from later",
+      "x": 400, "y": 20, "w": 300, "h": 200, "z": 2, "by": "agent", "rev": 3, "columns": ["a", "b"] }
+  ],
+  "variants": [ { "id": "b", "name": "B", "branch": "realm/board-settings-b", "from": "main", "platform": "web", "port": 5174 } ],
+  "libraries": [ { "id": "ios27", "name": "iOS and iPadOS 27",
+    "source": { "kind": "figma", "fileKey": "k", "version": "1", "importedAt": "2026-12-29", "by": "you" },
+    "license": { "id": "apple-design-resources-2023-06-21", "scope": "user-import" } } ],
+  "fonts": [ { "family": "SF Pro", "how": "system" } ]
+}

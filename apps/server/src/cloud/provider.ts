@@ -1,7 +1,7 @@
 import type {
   CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, MadeByRealm, SshTarget,
 } from "@realm/contracts";
-import type { MachineDriverFactory } from "../computers/driver";
+import type { MachineDriverFactory, Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
 
 /** What create made: the provider's id for the machine, and where its realm-server answers when the
@@ -50,8 +50,9 @@ export interface CloudProvider {
   state(providerRef: string): Promise<CloudHostState | null>;
   endpoint(providerRef: string): Promise<CloudHostEndpoint | null>;
   /** Headers every request to the endpoint carries besides Realm's own access token, for a provider
-   *  that puts a lock of its own in front of it (a Blaxel private preview's token). */
-  accessHeaders?(providerRef: string): Promise<Record<string, string>>;
+   *  that puts a lock of its own in front of it (a Blaxel private preview's token). `renew` makes a new
+   *  lock in place of the one kept, after the endpoint refused it. */
+  accessHeaders?(providerRef: string, renew?: boolean): Promise<Record<string, string>>;
   /** List prices, no network: an estimate for a host nobody has made yet. */
   estimate(spec: CloudHostSpec): CloudEstimate;
   /** The machine named `name`, null when the provider has none. */
@@ -64,6 +65,8 @@ export interface CloudProvider {
   /** The machine's SSH host keys as the provider shows them, to pin before the first login. Empty
    *  while it shows none yet. */
   hostKeys?(providerRef: string): Promise<string[]>;
+  /** A Shell through the provider's own API, for a machine Realm does not log in to over SSH. */
+  exec?(providerRef: string): Promise<Shell>;
   /** The machine's page in the provider's own console. */
   consoleUrl?(providerRef: string): string;
 }

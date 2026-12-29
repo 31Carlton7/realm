@@ -138,7 +138,13 @@ const P = {
    *  transcript holds no card for that id; this row is the record that the call was asked about at all,
    *  and `toolUseId` is the call, when the harness named one, so its row can say it ran without asking. */
   permission_response: z.object({ requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional(),
-    fullAccess: z.object({ toolName: z.string(), title: z.string(), toolUseId: z.string().optional() }).optional() }),
+    fullAccess: z.object({ toolName: z.string(), title: z.string(), toolUseId: z.string().optional() }).optional(),
+    /** Who answered the card. Absent on every answer the person gave, and on every event from before a
+     *  lead could answer its sub-agent's card; `lead` is that session, and the note it gave. */
+    answeredBy: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("person") }),
+      z.object({ kind: z.literal("lead"), sessionId: z.string(), title: z.string(), note: z.string().optional() }),
+    ]).optional() }),
   status: z.object({ status: z.enum(["idle", "running", "waiting_permission", "error", "ended"]),
     /** The turn ended because the USER pressed stop, not because the agent finished or failed.
      *  Present only on the settle that an interrupt produced. It is what lets the transcript say

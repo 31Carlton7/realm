@@ -349,6 +349,10 @@ async function main() {
     await evalIn(c, `(document.querySelector('.documents-head .latex-files-toggle').click(), true)`);
     const floating = await columnIs((s) => s.open && s.floating, "the floating column");
     check("the switch brings it up floating over the source", floating.floating === true, floating);
+    // Every point of the column is the column's, the PDF's double-click hint included.
+    const covered = await evalIn(c, `(() => { const nav = document.querySelector('nav.latex-files').getBoundingClientRect();
+      return [0.1, 0.5, 0.9].flatMap((fy) => [0.2, 0.8].map((fx) => document.elementFromPoint(nav.left + nav.width * fx, nav.top + nav.height * fy)?.closest('nav.latex-files') != null)); })()`);
+    check("nothing is drawn over the floating column", covered.every(Boolean), covered);
     await paneShot(c, "narrow-5a-realm-dark");
     await row(c, "fit.tex");
     const gone = await columnIs((s) => !s.open && s.file === "fit", "the floating column gone");
@@ -435,9 +439,10 @@ async function main() {
     results.typing = { lines: results.longLines, open: sum(runs.open), shut: sum(runs.shut) };
     console.log("TYPING " + js(results.typing));
     check("each run measured every key, open and shut", [...runs.open, ...runs.shut].every((xs) => xs.length === KEYS), results.typing);
+    // The timing runs end with the column shut; open, it draws the long file's last list at once.
+    await setColumn(true);
     const longCol = await column(c);
     check("the long file's outline lists its sections", longCol.outline.length > 50, longCol.outline.length);
-    await setColumn(true);
 
     // 7. Pictures in the other looks.
     await open(model);

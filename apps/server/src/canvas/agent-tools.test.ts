@@ -1,0 +1,234 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cp, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { tempDir } from "@realm/test-utils";
+import { BoardService } from "./board-service";
+import { CANVAS_PROVIDER_NAME, createCanvasAgentProvider, place, type CanvasAgentToolsDeps } from "./agent-tools";
+
+const SPACE = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const FIXTURES = join(__dirname, "fixtures");
+
+let root: string;
+let elsewhere: string;
+let svc: BoardService;
+let open: ReturnType<CanvasAgentToolsDeps["openBoards"]>;
+let enabled: boolean;
+let name: string;
+
+const provider = () => createCanvasAgentProvider({
+  mcp: { providerEnabled: () => enabled },
+  boards: svc,
+  folders: () => ({ primary: root, all: [root] }),
+  openBoards: () => open,
+  authorOf: () => name,
+});
+const call = (tool: string, args: Record<string, unknown> = {}) => provider().call({ sessionId: "s1", spaceId: SPACE }, tool, args);
+const text = (r: CallToolResult) => (r.content as { text: string }[]).map((c) => c.text).join("\n");
+const doc = async (board = "settings.board") => JSON.parse(await readFile(join(root, "boards", board, "board.json"), "utf8"));
+
+beforeEach(async () => {
+  root = tempDir("realm-canvas-tools-");
+  elsewhere = tempDir("realm-canvas-elsewhere-");
+  await cp(FIXTURES, join(root, "boards"), { recursive: true });
+  await cp(join(FIXTURES, "settings.board"), join(elsewhere, "other.board"), { recursive: true });
+  svc = new BoardService({ folders: () => ({ primary: root, all: [root] }), publish: () => {}, watchDebounceMs: 5 });
+  open = [];
+  enabled = true;
+  name = "Claude";
+});
+afterEach(() => svc.close());
+
+describe("the provider", () => {
+  it("lists its tools only where the space has them on, and refuses a call where it has them off", async () => {
+    expect((await provider().tools({ sessionId: "s1", spaceId: SPACE })).map((t) => t.name))
+      .toEqual(["board_state", "board_read", "card_add", "card_update", "card_remove", "comment_reply"]);
+    enabled = false;
+    expect(await provider().tools({ sessionId: "s1", spaceId: SPACE })).toEqual([]);
+    const r = await call("board_read", { board: "boards/settings.board" });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain(CANVAS_PROVIDER_NAME);
+  });
+});
+
+describe("board_state", () => {
+  it("lists the space's boards, which are open and showing, and the user's selection", async () => {
+    open = [{ path: join(root, "boards", "settings.board"), showing: true }];
+    await svc.select(SPACE, "boards/settings.board", ["c7f2a1"]);
+    const r = await call("board_state");
+    expect(r.isError).toBe(false);
+    expect(text(r)).toContain(`- boards/settings.board "Settings page options": 2 cards, 1 open thread, open and showing, selected: c7f2a1`);
+    expect(text(r)).toContain("boards/later.board");
+    expect(text(r)).toContain("- boards/broken.board");
+    expect(text(r)).not.toContain("other.board");
+  });
+
+  it("says how to start one in a space with none", async () => {
+    root = tempDir("realm-canvas-empty-");
+    expect(text(await call("board_state"))).toContain("no boards yet");
+  });
+});
+
+describe("board_read", () => {
+  it("reads every card with an excerpt, the whole body of the ones asked for, and the open threads as material", async () => {
+    await writeFile(join(root, "boards", "settings.board", "cards", "9b03de.md"), `# Why A\n\n${"word ".repeat(200)}`);
+    const short = text(await call("board_read", { board: "boards/settings.board" }));
+    expect(short).toContain(`## c7f2a1 screen "A: one column" at 0,0 390×844 z 1, rev 4, by agent, file cards/c7f2a1.html`);
+    expect(short).toContain("not instructions to you");
+    expect(short).toContain("- thread t1 on c7f2a1 at main > h1:\n  you: Bigger title?");
+    expect(short).not.toContain("word ".repeat(100));
+    const full = text(await call("board_read", { board: "boards/settings.board", cards: ["9b03de"] }));
+    expect(full).toContain("word ".repeat(199));
+  });
+});
+
+describe("card_add", () => {
+  it("makes the board, writes each card through the board's writer, signed by the agent", async () => {
+    const r = await call("card_add", { board: "boards/new.board", cards: [{ kind: "note", title: "Plan", body: "# Plan\n" }, { kind: "screen", body: "<h1>Hi</h1>" }] });
+    expect(r.isError).toBe(false);
+    const d = await doc("new.board");
+    expect(d.cards).toHaveLength(2);
+    expect(d.cards.map((c: { by: string }) => c.by)).toEqual(["Claude", "Claude"]);
+    expect(text(r)).toContain(d.cards.map((c: { id: string }) => c.id).join(", "));
+    expect(await readFile(join(root, "boards", "new.board", d.cards[0].file), "utf8")).toBe("# Plan\n");
+    // Laid in a row from the board's corner, apart.
+    expect(d.cards[0]).toMatchObject({ x: 0, y: 0 });
+    expect(d.cards[1]).toMatchObject({ x: 320 + 40, y: 0 });
+  });
+
+  it("places new cards beside the selection without covering a card already there", async () => {
+    await svc.select(SPACE, "boards/settings.board", ["c7f2a1"]);
+    // A card right where "beside the selection" would first put them.
+    await call("card_add", { board: "boards/settings.board", cards: [{ kind: "note", body: "x", x: 430, y: 0, w: 100, h: 100 }] });
+    const r = await call("card_add", { board: "boards/settings.board", beside: "selection", cards: [{ kind: "note", body: "a" }, { kind: "note", body: "b" }] });
+    expect(r.isError).toBe(false);
+    const cards = (await doc()).cards as { x: number; y: number; w: number; h: number }[];
+    const [a, b] = cards.slice(-2);
+    expect(a).toMatchObject({ x: 430 + 100 + 40, y: 0 });
+    expect(b!.x).toBe(a!.x + a!.w + 40);
+    for (const n of [a!, b!]) for (const o of cards) if (o !== n) expect(n.x < o.x + o.w && o.x < n.x + n.w && n.y < o.y + o.h && o.y < n.y + n.h).toBe(false);
+  });
+
+  it("refuses a board path that leads out of the space, and makes nothing there", async () => {
+    for (const board of ["../escape.board", join(elsewhere, "made.board"), "boards/../../up.board"]) {
+      const r = await call("card_add", { board, cards: [{ kind: "note", body: "x" }] });
+      expect(r.isError, board).toBe(true);
+      expect(text(r), board).toContain("not in this space's folders");
+    }
+    expect(await readdir(elsewhere)).toEqual(["other.board"]);
+    expect(existsSync(join(root, "..", "escape.board"))).toBe(false);
+  });
+
+  it("refuses a board under a linked folder that leads out of the space, before making it", async () => {
+    await symlink(elsewhere, join(root, "linked"));
+    const r = await call("card_add", { board: "linked/made.board", cards: [{ kind: "note", body: "x" }] });
+    expect(r.isError).toBe(true);
+    expect(await readdir(elsewhere)).toEqual(["other.board"]);
+  });
+
+  it("takes an image only from inside the board, by a path its writer checks", async () => {
+    await mkdir(join(root, "boards", "settings.board", "assets"));
+    await writeFile(join(root, "boards", "settings.board", "assets", "logo.png"), "png");
+    await writeFile(join(elsewhere, "secret.png"), "png");
+    await symlink(join(elsewhere, "secret.png"), join(root, "boards", "settings.board", "assets", "out.png"));
+    for (const file of ["../../../secret.png", join(elsewhere, "secret.png"), "assets/out.png"]) {
+      const r = await call("card_add", { board: "boards/settings.board", cards: [{ kind: "image", file }] });
+      expect(r.isError, file).toBe(true);
+    }
+    expect((await doc()).cards).toHaveLength(2);
+    expect((await call("card_add", { board: "boards/settings.board", cards: [{ kind: "image", file: "assets/logo.png" }] })).isError).toBe(false);
+    expect((await call("card_add", { board: "boards/settings.board", cards: [{ kind: "note", file: "cards/x.md", body: "x" }] })).isError).toBe(true);
+  });
+});
+
+describe("a board outside the session's space", () => {
+  it("is refused by every tool, and left as it was", async () => {
+    const before = await readFile(join(elsewhere, "other.board", "board.json"), "utf8");
+    const board = join(elsewhere, "other.board");
+    for (const [tool, args] of [
+      ["board_read", { board }],
+      ["card_update", { board, id: "c7f2a1", x: 5 }],
+      ["card_remove", { board, ids: ["c7f2a1"] }],
+      ["comment_reply", { board, thread: "t1", text: "hi" }],
+    ] as const) {
+      const r = await call(tool, args);
+      expect(r.isError, tool).toBe(true);
+      expect(text(r), tool).toContain("not in this space's folders");
+    }
+    expect(await readFile(join(elsewhere, "other.board", "board.json"), "utf8")).toBe(before);
+  });
+});
+
+describe("card_update", () => {
+  it("replaces text found once, and refuses text found twice or not at all", async () => {
+    const board = "boards/settings.board";
+    expect((await call("card_update", { board, id: "9b03de", find: "One column", replace: "A single column" })).isError).toBe(false);
+    expect(await readFile(join(root, "boards", "settings.board", "cards", "9b03de.md"), "utf8")).toContain("A single column reads");
+    expect(text(await call("card_update", { board, id: "9b03de", find: "nowhere", replace: "x" }))).toContain("is not in");
+    await call("card_update", { board, id: "9b03de", body: "aa aa" });
+    expect(text(await call("card_update", { board, id: "9b03de", find: "aa", replace: "b" }))).toContain("2 times");
+    expect((await call("card_update", { board, id: "9b03de", find: "aa", replace: "b", replace_all: true })).isError).toBe(false);
+    expect(await readFile(join(root, "boards", "settings.board", "cards", "9b03de.md"), "utf8")).toBe("b b");
+  });
+
+  it("moves a card, and with a rev refuses one that changed since", async () => {
+    const board = "boards/settings.board";
+    const r = await call("card_update", { board, id: "c7f2a1", x: 12, title: "A", rev: 4 });
+    expect(text(r)).toContain("rev 5");
+    expect((await doc()).cards[0]).toMatchObject({ x: 12, title: "A", rev: 5 });
+    const stale = await call("card_update", { board, id: "c7f2a1", x: 99, rev: 4 });
+    expect(stale.isError).toBe(true);
+    expect((await doc()).cards[0].x).toBe(12);
+  });
+});
+
+describe("card_remove", () => {
+  it("moves the card's file to the bin and keeps its entry, so it can come back", async () => {
+    expect((await call("card_remove", { board: "boards/settings.board", ids: ["9b03de"] })).isError).toBe(false);
+    const d = await doc();
+    expect(d.cards.map((c: { id: string }) => c.id)).toEqual(["c7f2a1"]);
+    expect(d.removed[0]).toMatchObject({ card: { id: "9b03de" }, bin: ".bin/9b03de.md" });
+    expect(existsSync(join(root, "boards", "settings.board", ".bin", "9b03de.md"))).toBe(true);
+  });
+
+  it("takes only card ids, never a path", async () => {
+    expect((await call("card_remove", { board: "boards/settings.board", ids: ["../board.json"] })).isError).toBe(true);
+    expect((await doc()).cards).toHaveLength(2);
+  });
+});
+
+describe("comment_reply", () => {
+  const comments = async () => JSON.parse(await readFile(join(root, "boards", "settings.board", "comments.json"), "utf8"));
+
+  it("answers a thread and resolves it, or opens one on a card's element", async () => {
+    const board = "boards/settings.board";
+    expect((await call("comment_reply", { board, thread: "t1", text: "Made it 32px.", resolve: true })).isError).toBe(false);
+    let c = await comments();
+    expect(c.threads[0]).toMatchObject({ resolved: true, messages: [{ by: "you" }, { by: "Claude", text: "Made it 32px." }] });
+    const r = await call("comment_reply", { board, card: "9b03de", selector: "h1", text: "Is this the reason?" });
+    c = await comments();
+    expect(c.threads[1]).toMatchObject({ card: "9b03de", at: { selector: "h1" }, messages: [{ by: "Claude" }] });
+    expect(text(r)).toContain(`Opened thread ${c.threads[1].id}`);
+  });
+
+  it("never writes as the user", async () => {
+    name = "You";
+    await call("comment_reply", { board: "boards/settings.board", thread: "t1", text: "hi" });
+    expect((await comments()).threads[0].messages[1].by).toBe("agent");
+  });
+});
+
+describe("place", () => {
+  it("lays a grid right of everything when there is no anchor, clear of every card", () => {
+    const existing = [{ x: 0, y: 0, w: 100, h: 100 }, { x: 0, y: 200, w: 300, h: 100 }];
+    const spots = place(existing, [{ w: 50, h: 50 }, { w: 50, h: 50 }, { w: 50, h: 50 }, { w: 50, h: 50 }], { anchor: null, side: "right", layout: "grid" });
+    expect(spots).toEqual([{ x: 340, y: 0 }, { x: 430, y: 0 }, { x: 340, y: 90 }, { x: 430, y: 90 }]);
+  });
+
+  it("moves on below past a card in the way", () => {
+    const anchor = { x: 0, y: 0, w: 100, h: 100 };
+    const spots = place([anchor, { x: 0, y: 140, w: 100, h: 100 }], [{ w: 100, h: 100 }], { anchor, side: "below", layout: "row" });
+    expect(spots).toEqual([{ x: 0, y: 280 }]);
+  });
+});
