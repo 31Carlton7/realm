@@ -13,6 +13,28 @@ import WebKit
 @Suite("Views the agent wrote, on the phone")
 @MainActor
 struct AgentViewTests {
+    @Test(.timeLimit(.minutes(3)))
+    func temporaryAnEarlyLoadAndTheAppsState() async throws {
+        let began = Date()
+        func state() -> String {
+            let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+            return String(format: "t+%.1fs", Date().timeIntervalSince(began))
+                + " app \(UIApplication.shared.applicationState.rawValue) scene \(scene?.activationState.rawValue ?? -9)"
+                + " key \(Self.window() != nil) keyWindow \(Self.window()?.isKeyWindow ?? false) windows \(scene?.windows.count ?? -1)"
+        }
+        for n in 1...8 {
+            let before = state()
+            let (web, heard, coordinator) = try await Self.host(#"<script>window.__ran = 1; parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#)
+            _ = coordinator
+            let ok = await Self.until(5) { heard.heights.contains(42) }
+            let seen = await Self.seen(web)
+            let line = "DIAG4 [host #\(n)] heard \(ok) heights \(heard.heights) before {\(before)} after {\(state())} \(seen)"
+            print(line)
+            Issue.record("\(line)")
+            web.stopLoading()
+            web.removeFromSuperview()
+        }
+    }
     static func blocks(_ markdown: String) -> [MarkdownBlock] { MarkdownBlocks.parse(markdown) }
 
     static func views(_ markdown: String) -> [AgentViewBlock] {
@@ -163,12 +185,20 @@ struct AgentViewTests {
         var stopped = 0
     }
 
+    /// `body` alone under the demo page's policy. The demo page reports its own height, which would land
+    /// after the body's and, held to the bridge's pace, take its place.
+    static func page(_ body: String) -> AgentViewPage {
+        let policy = Demo.agentViewPage("", theme: AgentViewThemes.theme(.light)).csp
+        let scripts = body.replacingOccurrences(of: "<script>", with: "<script nonce=\"demo0nonce0000000000\">")
+        return AgentViewPage(html: "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>\(scripts)</body></html>", csp: policy, kept: false)
+    }
+
     /// A page around `body`, built and loaded the way the transcript builds one, in the app's window.
     static func host(_ body: String) async throws -> (web: WKWebView, heard: Heard, coordinator: AgentViewCoordinator) {
         let heard = Heard()
         let rules = try #require(await AgentViewPolicy.rules())
         let theme = AgentViewThemes.theme(.light)
-        let view = AgentWebView(page: Demo.agentViewPage(body, theme: theme), rules: rules, full: false, theme: theme, scrolls: false,
+        let view = AgentWebView(page: page(body), rules: rules, full: false, theme: theme, scrolls: false,
                                 onHeight: { heard.heights.append($0) }, onState: { heard.states.append($0) },
                                 onLeft: { heard.left += 1 }, onStopped: { heard.stopped += 1 })
         let coordinator = AgentViewCoordinator(view)
@@ -420,134 +450,5 @@ struct AgentViewTests {
             arguments: [:], contentWorld: .page)
         let bridge = try? await web.callAsyncJavaScript("return typeof realmViewFlush", arguments: [:], contentWorld: AgentViewPolicy.bridgeWorld)
         return "page \(String(describing: page)) bridgeFlush \(String(describing: bridge))"
-    }
-
-    struct Order {
-        var trace = true
-        var rules = true
-        var preferences = true
-        var viewSettings = true
-        /// "load-window": load at zero size, then frame and window (as build() and host() do).
-        var steps = ["load", "frame", "window"]
-    }
-
-    /// build()'s body, copied, with what changes the load order or the delegate switchable. The real server
-    /// answers through Trace, so every request to the scheme is written down.
-    static func probe(_ name: String, rules: WKContentRuleList, body: String, order: Order) async -> String {
-        let theme = AgentViewThemes.theme(.light)
-        let page = Demo.agentViewPage(body, theme: theme)
-        let address = AgentViewPolicy.address()
-        let heard = Heard()
-        let view = AgentWebView(page: page, rules: rules, full: false, theme: theme, scrolls: false,
-                                onHeight: { heard.heights.append($0) }, onState: { heard.states.append($0) },
-                                onLeft: { heard.left += 1 }, onStopped: { heard.stopped += 1 })
-        let coordinator = AgentViewCoordinator(view)
-        coordinator.address = address
-        let trace = Trace()
-        trace.address = address
-        trace.inner = coordinator
-        trace.server = AgentViewServer(address: address, html: AgentViewPolicy.document(html: page.html, csp: page.csp) ?? "", csp: page.csp)
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.setURLSchemeHandler(trace, forURLScheme: AgentViewPolicy.scheme)
-        if order.preferences {
-            configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-            configuration.preferences.isFraudulentWebsiteWarningEnabled = false
-            configuration.preferences.isElementFullscreenEnabled = false
-            configuration.defaultWebpagePreferences.allowsContentJavaScript = true
-            configuration.allowsInlineMediaPlayback = true
-            configuration.mediaTypesRequiringUserActionForPlayback = .all
-            configuration.allowsAirPlayForMediaPlayback = false
-            configuration.allowsPictureInPictureMediaPlayback = false
-            configuration.dataDetectorTypes = []
-        }
-        let content = WKUserContentController()
-        if order.rules { content.add(rules) }
-        content.addUserScript(WKUserScript(source: AgentViewPolicy.unreachable, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
-        content.addUserScript(WKUserScript(source: AgentViewPolicy.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true,
-                                           in: AgentViewPolicy.bridgeWorld))
-        content.add(AgentViewBridgeHandler(coordinator), contentWorld: AgentViewPolicy.bridgeWorld, name: "realmView")
-        configuration.userContentController = content
-        let web = WKWebView(frame: .zero, configuration: configuration)
-        web.navigationDelegate = order.trace ? trace : coordinator
-        web.uiDelegate = coordinator
-        if order.viewSettings {
-            web.isOpaque = false
-            web.backgroundColor = .clear
-            web.scrollView.backgroundColor = .clear
-            web.scrollView.isScrollEnabled = false
-            web.scrollView.bounces = false
-            web.scrollView.contentInsetAdjustmentBehavior = .never
-            web.allowsLinkPreview = false
-            web.allowsBackForwardNavigationGestures = false
-            web.isInspectable = false
-        }
-        coordinator.web = web
-        coordinator.told = theme
-        let start = Date()
-        let watching = [
-            web.observe(\.isLoading, options: [.new]) { _, change in
-                let text = "isLoading=\(change.newValue ?? false) " + String(format: "%.2fs", Date().timeIntervalSince(start))
-                Task { @MainActor in trace.events.append(text) }
-            },
-            web.observe(\.url, options: [.new]) { _, change in
-                let url = change.newValue.flatMap { $0 }.map { String($0.absoluteString.suffix(8)) } ?? "nil"
-                let text = "url=\(url) " + String(format: "%.2fs", Date().timeIntervalSince(start))
-                Task { @MainActor in trace.events.append(text) }
-            },
-        ]
-        for step in order.steps {
-            switch step {
-            case "load": web.load(URLRequest(url: address))
-            case "frame": web.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
-            case "window": window()?.insertSubview(web, at: 0)
-            case "yield": await Task.yield()
-            default: break
-            }
-        }
-        let settled = await until(6) { heard.heights.contains(24) || heard.heights.contains(42) || trace.failed != nil || (!web.isLoading && Date().timeIntervalSince(start) > 1) }
-        try? await Task.sleep(for: .milliseconds(300))
-        let state = await pageState(web)
-        _ = watching
-        web.stopLoading()
-        web.removeFromSuperview()
-        return "[\(name)] settled \(settled) finished \(trace.finished) heights \(heard.heights) left \(heard.left) stopped \(heard.stopped) loading \(web.isLoading) \(state) events \(trace.events.joined(separator: " | "))"
-    }
-
-    @Test(.timeLimit(.minutes(6)))
-    func temporaryWhichPieceHoldsThePageBack() async throws {
-        let rules = try #require(await AgentViewPolicy.rules())
-        let body = #"<script>window.__ran = 1; parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#
-        func say(_ line: String) {
-            print("DIAG3 \(line)")
-            Issue.record("DIAG3 \(line)")
-        }
-        for n in 1...2 {
-            let (web, heard, coordinator) = try await Self.host(body)
-            _ = coordinator
-            let settled = await Self.until(5) { heard.heights.contains(42) }
-            let state = await Self.pageState(web)
-            say("[host() as the tests call it #\(n)] settled \(settled) heights \(heard.heights) loading \(web.isLoading) \(state)")
-            web.removeFromSuperview()
-        }
-        let runs: [(String, Order)] = [
-            ("copy, load then frame then window (build order)", Order()),
-            ("copy, coordinator as delegate, build order", Order(trace: false)),
-            ("copy, window then frame then load", Order(steps: ["window", "frame", "load"])),
-            ("copy, frame then window then load", Order(steps: ["frame", "window", "load"])),
-            ("copy, frame then load then window", Order(steps: ["frame", "load", "window"])),
-            ("copy, window then load then frame", Order(steps: ["window", "load", "frame"])),
-            ("copy, load then yield then frame then window", Order(steps: ["load", "yield", "frame", "window"])),
-            ("copy, load and frame, never in a window", Order(steps: ["frame", "load"])),
-            ("copy, build order without content rules", Order(rules: false)),
-            ("copy, build order without preferences", Order(preferences: false)),
-            ("copy, build order without view settings", Order(viewSettings: false)),
-            ("copy, window first without content rules", Order(rules: false, steps: ["window", "frame", "load"])),
-        ]
-        for (name, order) in runs {
-            for n in 1...2 {
-                say(await Self.probe("\(name) #\(n)", rules: rules, body: body, order: order))
-            }
-        }
     }
 }
