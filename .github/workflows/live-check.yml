@@ -1,5 +1,5 @@
-# Temporary (tmp/speed-release-compare): two whole releases, app and server, timed in turn on one Mac.
-#   gh workflow run live-check.yml --ref tmp/speed-release-compare -f ref=<new sha> [-f base=<old sha>]
+# Temporary (tmp/speed-right-pane-report): the right pane's speed, two builds timed in turn on one Mac.
+#   gh workflow run live-check.yml --ref tmp/speed-right-pane-report -f ref=<new sha> -f base=<old sha> -f jobs='["pane-small","pane-big","pdf","wheel","profile"]'
 name: Live check
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
       base: { description: The older build, required: false, default: e90fad9dbef2e91264e8e72d677e26210699db61, type: string }
       jobs: { description: Which measures, required: false, default: '["drag","switch","fold"]', type: string }
       order: { description: "Launches, such as a:off,b:off", required: false, default: "", type: string }
-      quick: { description: "1 for a two-launch try of the script", required: false, default: "", type: string }
+      quick: { description: "A short launch order to try the script, such as b,a,b", required: false, default: "", type: string }
 permissions:
   contents: read
 env:
@@ -21,7 +21,7 @@ jobs:
       matrix:
         what: ${{ fromJSON(inputs.jobs) }}
     runs-on: ${{ vars.RUNNER_MACOS || 'macos-latest' }}
-    timeout-minutes: 85
+    timeout-minutes: 150
     env:
       OUT: ${{ github.workspace }}/live-out
       REF: ${{ inputs.ref }}
@@ -44,6 +44,7 @@ jobs:
       - run: pnpm build
       # The dependencies of the two differ only by a patch to node-pty, so both use the newer one's.
       - name: Build the older release beside it
+        if: matrix.what != 'wheel' && matrix.what != 'profile'
         run: |
           set -euo pipefail
           keep() { mv apps/desktop/out "apps/desktop/out-$1"; mv apps/server/dist "apps/server/dist-$1"; }
@@ -69,21 +70,22 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --depth=1 origin "$GITHUB_SHA"
-          for f in floating-speed-live.mjs fold-fix-live.mjs hover-sweep-live.mjs hover-parts-live.mjs veil-frames-live.mjs switch-trace-live.mjs; do git show "$GITHUB_SHA:apps/desktop/scripts/$f" > "apps/desktop/scripts/$f"; done
-          export LIVE_ORDER="${ORDER:-a,b,a,a,b,b,a,a,b,b,a,a,b}" LIVE_RUNS=4 LIVE_BUILDS=a,b
-          [ -z "$QUICK" ] || export LIVE_ORDER=a,b LIVE_RUNS=1
+          mkdir -p "$OUT"
+          for f in right-pane-live.mjs pdf-drift-live.mjs pane-wheel-live.mjs lib/wheel-poster.m; do git show "$GITHUB_SHA:apps/desktop/scripts/$f" > "apps/desktop/scripts/$f"; done
+          sudo -n footprint WindowServer 2>&1 | head -20 > "$OUT/windowserver-start.txt" || true
           case "$WHAT" in
-            drag) export LIVE_DO=drag,trace; f=floating-speed-live.mjs ;;
-            dragparts) export LIVE_DO=dragparts; f=floating-speed-live.mjs ;;
-            switch) export LIVE_DO=switch; f=floating-speed-live.mjs ;;
-            fold) f=fold-fix-live.mjs ;;
-            hover) f=hover-sweep-live.mjs ;;
-            frames) f=veil-frames-live.mjs ;;
-            parts) f=hover-parts-live.mjs ;;
-            keep) export LIVE_DO=keep; f=switch-trace-live.mjs ;;
-            strace) export LIVE_DO=strace; f=switch-trace-live.mjs ;;
+            pane-small) export LIVE_SIZE=small LIVE_ORDER="${ORDER:-b,a,b,b,a,a,b}"; f=right-pane-live.mjs ;;
+            pane-big) export LIVE_SIZE=big LIVE_ORDER="${ORDER:-b,a,b,b,a,a,b}"; f=right-pane-live.mjs ;;
+            profile) export LIVE_SIZE=small LIVE_PROFILE=1 LIVE_N=8 LIVE_ORDER="${ORDER:-b,b}"; f=right-pane-live.mjs ;;
+            pdf) export LIVE_PDF_MIN=6 LIVE_ORDER="${ORDER:-b,b,a,b,a,b,a}"; f=pdf-drift-live.mjs ;;
+            wheel)
+              clang -bundle -undefined dynamic_lookup -fobjc-arc -framework AppKit -o "$RUNNER_TEMP/wheel.node" apps/desktop/scripts/lib/wheel-poster.m
+              codesign -s - -f "$RUNNER_TEMP/wheel.node"
+              export WHEEL_ADDON="$RUNNER_TEMP/wheel.node" LIVE_ORDER="${ORDER:-1,2,3}"; f=pane-wheel-live.mjs ;;
           esac
+          [ -z "$QUICK" ] || export LIVE_ORDER="$QUICK" LIVE_N=4 LIVE_PDF_MIN=1
           node "apps/desktop/scripts/$f" 2>&1 | tee "$OUT/console.txt"
+          sudo -n footprint WindowServer 2>&1 | head -20 > "$OUT/windowserver-end.txt" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
