@@ -177,7 +177,8 @@ describe("Move to section, from the row's right-click", () => {
 
     fireEvent.click(within(await openSubmenu(/^Charlie/)).getByRole("menuitem", { name: "No section" }));
     await waitFor(() => expect(api.calls).toContain("setItemSection:i-c=null"));
-    await waitFor(() => expect(titles(group("Sessions")).sort()).toEqual(["Charlie", "Delta"]));
+    await waitFor(() => expect(titles(group("Sessions"))).toEqual(["Charlie"]));
+    expect(screen.queryByRole("group", { name: "Shipping" }) && titles(group("Shipping"))).toEqual(["Delta"]);
   });
 
   it("names a new section in place: Return makes it, Escape gives the row back", async () => {

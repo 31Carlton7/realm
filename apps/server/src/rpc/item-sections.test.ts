@@ -40,7 +40,7 @@ describe("session sections", () => {
     const set = await c.call("items.setSection", { id: itemId, section: "  Reviews  " });
     expect(set.result.section).toBe("Reviews");
     expect((await item(space.id, itemId)).section).toBe("Reviews");
-    await waitFor(() => c.events.some((e) => e.event === "items.changed" && e.params?.spaceId === space.id));
+    await waitFor(() => c.events.some((e) => e.event === "items.changed" && e.payload?.spaceId === space.id));
 
     expect((await c.call("items.setSection", { id: itemId, section: null })).result).not.toHaveProperty("section");
     expect((await item(space.id, itemId)).section).toBeUndefined();
