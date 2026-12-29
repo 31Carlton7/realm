@@ -204,7 +204,7 @@ export const VEIL_DIM = { min: 0.04, max: 0.16, haloed: 0.24 };
 /** How far out from a name's words its veil fades to nothing, in CSS px: far enough that no edge
  *  reads where the dither stops, short enough that one name's veil does not run into the next down
  *  a column (Sky Canyon, 12-29). */
-export const VEIL_REACH = 64;
+export const VEIL_REACH = 48;
 
 /** How dark a veil under `members` in the other pole may go. */
 const capOf = (members: TextRun[]) => (members.every((m) => m.halo) ? VEIL_DIM.haloed : VEIL_DIM.max);

@@ -721,7 +721,7 @@ Rules:
   owner, #1555: no blur behind words that read). Where none reads bare the guard lays the picture's
   own blur instead, darkened from 4% and only as far as the ink it picks needs, so the words stand on
   the picture rather than on a hole cut in it. That darkened blur is whole over the words and fades
-  to nothing 64px out from them, with no box and no edge: cut off at a box it read as a sticker
+  to nothing 48px out from them, with no box and no edge: cut off at a box it read as a sticker
   behind each name, and run out to 160px it joined the names down a column into one smear. The greeting takes none: it keeps its own ink, its flip and the picture lowered only where
   those fail (the owner, #1555: do not change the background behind it). A name takes its quiet ink
   there, then the body ink, then near-white with a halo: one dark shadow round its letters

@@ -33,7 +33,7 @@ const BEFORE = path.join(path.dirname(new URL(import.meta.url).pathname), "home-
 /** How far a cell of the band may sit from the before, in luminance, and the share of its fine detail it must keep. */
 const BAND_LUM = 0.02, BAND_DETAIL = [0.8, 1.25];
 /** VEIL_REACH in hero-backdrop-color.ts. */
-const REACH = 64;
+const REACH = 48;
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-home-dark-veil-live");
 fs.mkdirSync(OUT, { recursive: true });
 const rows = [];

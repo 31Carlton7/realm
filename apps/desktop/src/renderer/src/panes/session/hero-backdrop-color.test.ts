@@ -244,7 +244,7 @@ describe("the veil under a group name", () => {
       expect(veilAlpha(x + t * w, y + h + VEIL_REACH / 2, v!)).toBeGreaterThan(0);
       expect(veilAlpha(x + t * w, y + h + VEIL_REACH / 2, v!)).toBeLessThan(1);
     }
-    expect(VEIL_REACH).toBe(64);
+    expect(VEIL_REACH).toBe(48);
   });
 
   /* #1555: no blur behind words that already read. THE mutant: the bare picture never tried. */
