@@ -3,7 +3,8 @@
 # (first run fetching its packages, then warm), compiles it broken, replaces a running compile and times
 # one out. Stopping a compile sends real signals, which is why this runs here and not on a person's Mac.
 # On macOS the compiles run in Seatbelt and the job also checks a document cannot write outside its
-# output folder or read outside its project; Linux has no sandbox for it.
+# output folder or read outside its project. Linux has no sandbox for it, so there the job checks that
+# Realm refuses to install or compile at all.
 name: LaTeX engine
 
 on:
@@ -15,6 +16,9 @@ on:
       - packages/contracts/src/latex.ts
       - .github/workflows/latex-engine.yml
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: latex-engine-${{ github.ref }}

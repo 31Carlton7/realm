@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
-import { LatexCompiler, resolveProject, type CompileChild, type SpawnCompile } from "./compile";
+import { LOG_LIMIT, LatexCompiler, capLog, resolveProject, type CompileChild, type SpawnCompile } from "./compile";
 
 // Every process here is a fake: nothing in this file can reach a real process.kill. The real
 // compile, replace and timeout run against Tectonic in latex.live.test.ts, on a GitHub runner.
@@ -112,6 +112,21 @@ describe("LatexCompiler", () => {
     expect(r.errors).toEqual([{ file: "sections/model.tex", line: 3, plainMessage: "A bracket or delimiter is missing or does not match.", texMessage: "Missing delimiter (. inserted)." }]);
     expect(r.log).toBe(log);
     expect(buildDirs()).toEqual(["current"]);
+  });
+
+  it("parses the errors from the whole log, then sends only its end, saying it was cut", async () => {
+    const h = harness();
+    const result = h.compiler.compile({ project, main: "main.tex" });
+    const error = "(main.tex (sections/model\n! Missing delimiter (. inserted).\nl.3   \\bigr,\n))\n";
+    const log = error + "Overfull \\hbox\n".repeat(40_000) + "the last line\n";
+    finish(await h.spawnedCount(1), { code: 1, log });
+    const r = await result;
+    expect(r.errors[0]).toMatchObject({ file: "sections/model.tex", line: 3 });
+    expect(r.log.length).toBeLessThan(LOG_LIMIT + 200);
+    expect(r.log).toMatch(/^\[The log was \d+ KB; only its last 256 KB is here\.\]\n/);
+    expect(r.log.endsWith("the last line\n")).toBe(true);
+    expect(r.log).not.toContain("Missing delimiter");
+    expect(capLog("short")).toBe("short");
   });
 
   it("falls back to Tectonic's own error when TeX wrote no log", async () => {
