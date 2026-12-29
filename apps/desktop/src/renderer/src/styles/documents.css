@@ -752,10 +752,9 @@ span.documents-name:hover { background: none; }
 
 /* The fence is the transcript's panel (UiBlockNode): in the document column it takes the column's own
    rhythm, the mockup's 14 and 16 inset and its 20px lines. */
-.documents-rich-surface .md-code { --md-code-inset: 16px; margin: 0 0 12px; }
+.documents-rich-surface .md-code { --md-code-inset: 16px; position: relative; margin: 0 0 12px; padding-bottom: 0; }
 .documents-rich-surface .md-code pre { margin: 0 16px; padding: var(--sp-1) 0 14px; font: 400 13px/20px var(--font-mono); }
 .documents-state.t-xs { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
-.documents-rich-surface .md-code { position: relative; padding-bottom: 0; border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .documents-rich-surface pre code { line-height: inherit; font-weight: inherit; }
 .documents-rich-surface .md-code pre { color: var(--ink); }
 

@@ -1450,12 +1450,27 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
     expect(renderMarkdown("no code here")).not.toContain("md-code");
   });
 
-  it("draws no label for a fence with no language, and keeps the copy control", () => {
+  it("draws no logo and no label for a fence with no language, and keeps the copy control", () => {
     const code = new DOMParser().parseFromString(renderMarkdown("```\nplain\n```"), "text/html");
     expect(code.querySelector(".md-code-lang")).toBeNull();
+    expect(code.querySelector(".md-code-mark")).toBeNull();
     expect(code.querySelector(".md-code-bar .md-copy")).not.toBeNull();
-    // Its tooltip opens beside it, in the head, and never under it on the first line of code.
-    expect(code.querySelector(".md-code-bar .md-copy")?.getAttribute("data-tip-sides")).toBe("left above");
+  });
+
+  it("leads the head with the language's logo, by its name or its extension, and </> where there is none", () => {
+    // THE mutant: the mark read off the fence's own word as a file name, so ```python finds nothing.
+    const head = (fence: string) => new DOMParser().parseFromString(renderMarkdown(`\`\`\`${fence}\nx\n\`\`\``), "text/html").querySelector(".md-code-bar")!;
+    for (const [fence, id] of [["python", "python"], ["py", "python"], ["json", "json"], ["ts", "typescript"], ["shell", "console"]] as const) {
+      const bar = head(fence);
+      const mark = bar.firstElementChild!;
+      expect(mark.matches(".file-mark.md-code-mark"), fence).toBe(true);
+      expect(mark.getAttribute("data-mark"), fence).toBe(id);
+      expect(mark.querySelector("img")?.getAttribute("alt"), fence).toBe("");
+      expect(mark.nextElementSibling?.className, fence).toBe("md-code-lang");
+    }
+    const unknown = head("mermaidish").firstElementChild!;
+    expect(unknown.matches("svg.md-code-mark")).toBe(true);
+    expect(unknown.nextElementSibling?.textContent).toBe("mermaidish");
   });
 
   it("Copy code puts the fence's exact text on the clipboard and holds the ✓ for a beat (§6 icon swap)", async () => {
@@ -1468,11 +1483,13 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
       // Both glyphs stay mounted (the .tool-copy cross-fade rule serves this button too).
       expect(copy.querySelector(".copy-icon")).not.toBeNull();
       expect(copy.querySelector(".copied-icon")).not.toBeNull();
+      // It says what it does in a word, which is its tooltip too, so it has no title.
+      expect([...copy.querySelectorAll(".md-copy-word")].map((w) => w.textContent)).toEqual(["Copy", "Copied"]);
+      expect(copy).not.toHaveAttribute("title");
       fireEvent.click(copy);
       expect(writeText).toHaveBeenCalledWith("const a = 1;\nconst b = 2;\n");
       expect(copy).toHaveAttribute("data-copied");
-      // The check says it in a word too, which the stylesheet shows only while data-copied is set.
-      expect(copy.querySelector(".md-copy-word")?.textContent).toBe("Copied");
+      expect(copy).toHaveAccessibleName("Copy code");
       act(() => { vi.advanceTimersByTime(2_000); });
       expect(copy).not.toHaveAttribute("data-copied");
     } finally { vi.useRealTimers(); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODE_LANGUAGES, codeLanguageFor, extensionOf, fenceLanguageName } from "./code-languages";
+import { CODE_LANGUAGES, codeLanguageFor, extensionOf, fenceExtension, fenceLanguageName } from "./code-languages";
 
 describe("extensionOf", () => {
   it("takes the last dot of the file name, lowercased", () => {
@@ -89,5 +89,18 @@ describe("fenceLanguageName", () => {
   });
   it("has no name for no word", () => {
     expect(fenceLanguageName("")).toBe("");
+  });
+});
+
+describe("fenceExtension", () => {
+  it("takes a grammar's name to its extension and leaves an extension as it is", () => {
+    expect(fenceExtension("python")).toBe("py");
+    expect(fenceExtension("Python")).toBe("py");
+    expect(fenceExtension("typescript")).toBe("ts");
+    expect(fenceExtension("shell")).toBe("sh");
+    expect(fenceExtension("py")).toBe("py");
+    expect(fenceExtension("json")).toBe("json");
+    expect(fenceExtension("graphql")).toBe("graphql");
+    expect(fenceExtension("constructor")).toBe("constructor");
   });
 });

@@ -2152,9 +2152,15 @@ state change.
   corner, its buttons covered the last column's name (the owner, 12-05: "move them to the side"). A document's code block is the transcript's panel, its language and copy over the code
   and the same theme colours, so a fence reads alike in both. Its head is a row of its own, never a
   corner laid over the first line (the owner, 12-29: "It's hard to see the file type here and hit
-  the copy button"): the language by its name ("TypeScript", not `ts`) in the UI face and secondary
-  ink at the code's left edge, and Copy a full control a gap in from the curve that says Copied beside
-  its check. Down a long block the head sticks under the pane's top edge while the block is in view,
+  the copy button"): the language's logo at the code's left edge, the one a file of that language
+  wears, then its name ("TypeScript", not `ts`) in the UI face and secondary ink, and Copy a full
+  control. A language with no logo keeps the `</>` glyph, and a fence with no language shows neither.
+  Copy says Copy beside its glyph and Copied beside the check, in one box sized for the longer word,
+  so at rest, under the pointer and pressed only the glyph and the word change (the owner, 12-29:
+  "The rounding of the card changes when we press it copy"); the word is its tooltip, so it has none.
+  It stands one gap from the block's top and right, its corner nested in the block's. The block has one
+  corner wherever it is drawn, in chat, a document or a notebook: a corner picked per place is what
+  made the same block look right in one pane and wrong in the next. Down a long block the head sticks under the pane's top edge while the block is in view,
   and only while stuck stands on the block's face solid, as a table's pinned head does.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
