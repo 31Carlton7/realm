@@ -27,7 +27,7 @@ const MENTION = /(?<![\p{L}\p{N}_@./+-])@([a-z0-9][a-z0-9-]*)(?![\p{L}\p{N}_/@-]
 const SKIP = "a, pre, code, button, math, .katex, .msg-token";
 
 /** The size a mention's mark is drawn at, the app icon's size in a token. */
-export const TEAMMATE_MARK_PX = 14;
+const TEAMMATE_MARK_PX = 14;
 
 /* A teammate's mark is its own icon, as one picture per teammate set on a stylesheet rule keyed by its
    id (`--teammate-mark`, session.css paints it), not an SVG in every token: a long chat names teammates

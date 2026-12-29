@@ -44,7 +44,7 @@ function token(doc: Document, run: ChipRun, cx: UserTokens): HTMLElement {
   let el: HTMLElement;
   if (teammate) {
     drawTeammateMarks([teammate]);
-    el = teammateToken(doc, teammate.id, ref!.label, title);
+    el = teammateToken(doc, teammate.id, chip.label, title);
   } else {
     el = doc.createElement("span");
     el.className = "msg-token";
