@@ -441,7 +441,7 @@ type Runs = NonNullable<ScheduleAgentToolsDeps["runs"]>;
 function runIn(runs: Runs, ctx: ProviderCallContext, id: string, nothing: string): { run: Run; attempts: RunAttempt[] } | { error: CallToolResult } {
   const found = runs.get(id);
   if (!found || found.run.spaceId !== ctx.spaceId)
-    return { error: err(`no run with id ${id} in this space; run_list shows each one's id. ${nothing}`) };
+    return { error: err(`no run with id ${id} in this space; run_list shows each one's id.${nothing ? ` ${nothing}` : ""}`) };
   return found;
 }
 
