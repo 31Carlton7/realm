@@ -293,7 +293,8 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
       hushes.push({ rect, level: safeOpacity(sample(members, [], [veil(VEIL_DIM.min)]), ground), reach: HUSH_REACH });
       continue;
     }
-    if (other && sample(other, []).every((s) => worstContrast(s, ground, 1) >= s.need + GUARD_SPARE)) {
+    // A dark face draws a veil's runs as it drew them before the veil: lowered, never flipped.
+    if (other && !members.some((m) => m.veil) && sample(other, []).every((s) => worstContrast(s, ground, 1) >= s.need + GUARD_SPARE)) {
       flipped.push(group);
       chosen.push(...other);
       continue;
