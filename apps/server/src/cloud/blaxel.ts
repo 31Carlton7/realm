@@ -6,7 +6,9 @@ import {
   BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate,
   type BlaxelSandboxOptions, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
+import type { Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
+import { blaxelShell } from "./blaxel-shell";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
 import type { CloudProvider, CreatedHost } from "./provider";
 
@@ -73,6 +75,8 @@ export const BLAXEL_REALM_PORT = 8787;
  *  outlive standby and a crash (the sandbox's own filesystem is a RAM overlay). */
 export const BLAXEL_HOME = "/home/realm";
 const PREVIEW = "realm";
+const PREVIEW_TOKEN_LIFE_MS = 86_400_000;
+const PREVIEW_TOKEN_RENEW_MS = 3_600_000;
 const KEEP_AWAKE = "realm-keep-awake";
 const LABELS = { "made-by": "realm" };
 
@@ -102,7 +106,13 @@ export class BlaxelProvider implements CloudProvider {
   readonly id = "blaxel" as const;
   readonly pauseKind = "standby" as const;
 
-  constructor(private auth: BlaxelAuth, private http: typeof fetch = fetch, private wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {}
+  /** Each sandbox's preview token, reused until it is within an hour of its end. */
+  private previewTokens = new Map<string, { value: string; expiresAt: Date }>();
+
+  constructor(
+    private auth: BlaxelAuth, private http: typeof fetch = fetch, private wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+    private now = Date.now,
+  ) {}
 
   async connect(): Promise<CloudAccount> {
     return { provider: "blaxel", label: (await this.signIn()).workspace, regions: [...BLAXEL_REGIONS] };
@@ -171,6 +181,7 @@ export class BlaxelProvider implements CloudProvider {
     const sandbox = await this.sandbox(ref);
     const volumes = new Set([blaxelVolumeName(ref), ...(sandbox?.spec.volumes?.map((v) => v.name) ?? [])]);
     if (sandbox) await this.forget(`/sandboxes/${ref}`);
+    this.previewTokens.delete(ref);
     for (let tries = 0; await this.sandbox(ref) !== null; tries++) {
       if (tries === 150) throw new CtlError("CLOUD_HOST_STILL_THERE", `Blaxel is still deleting ${ref}; its volume is kept until it is gone`);
       await this.wait(2_000);
@@ -200,27 +211,44 @@ export class BlaxelProvider implements CloudProvider {
       spec: { expiresAt: expiresAt.toISOString() },
     }) as PreviewToken;
     if (!made.spec.token) throw new CtlError("CLOUD_PROVIDER_FAILED", "Blaxel made a preview token with no value");
-    return { value: made.spec.token, expiresAt: new Date(made.spec.expiresAt ?? expiresAt) };
+    const answered = new Date(made.spec.expiresAt ?? expiresAt);
+    return { value: made.spec.token, expiresAt: Number.isNaN(answered.getTime()) ? expiresAt : answered };
   }
 
-  /** The preview's lock, for every request the Mac sends the host: a token good for a day. */
+  /** The preview's lock, for every request the Mac sends the host: a token good for a day, made again
+   *  once less than an hour of it is left, so a dial never carries one that ends mid-handshake. */
   async accessHeaders(ref: string): Promise<Record<string, string>> {
-    const token = await this.previewToken(ref, new Date(Date.now() + 86_400_000));
+    let token = this.previewTokens.get(ref);
+    if (!token || token.expiresAt.getTime() - this.now() < PREVIEW_TOKEN_RENEW_MS) {
+      token = await this.previewToken(ref, new Date(this.now() + PREVIEW_TOKEN_LIFE_MS));
+      this.previewTokens.set(ref, token);
+    }
     return { "X-Blaxel-Preview-Token": token.value };
   }
 
   /** The sandbox's own API (processes, files), reached through Blaxel with the user's sign-in. */
   async sandboxApi(ref: string, read?: Sandbox): Promise<SandboxApi> {
-    const sandbox = read ?? await this.sandbox(ref);
-    if (!sandbox?.metadata.url) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
-    const { workspace, token } = await this.signIn();
-    return new SandboxApi(sandbox.metadata.url, { authorization: `Bearer ${token}`, "x-blaxel-workspace": workspace }, this.http);
+    const { url, headers } = await this.sandboxAt(ref, read);
+    return new SandboxApi(url, headers, this.http);
+  }
+
+  /** Commands and file copies in the sandbox, through its own process and filesystem API. */
+  async exec(ref: string): Promise<Shell> {
+    const { url, headers } = await this.sandboxAt(ref);
+    return blaxelShell(url, headers, this.http);
   }
 
   estimate(spec: CloudHostSpec): CloudEstimate {
     const estimate = blaxelEstimate(spec);
     if (estimate === null) throw new CtlError("CLOUD_NO_PRICE", `${spec.size} is not a Blaxel memory size in MB`);
     return estimate;
+  }
+
+  private async sandboxAt(ref: string, read?: Sandbox): Promise<{ url: string; headers: Record<string, string> }> {
+    const sandbox = read ?? await this.sandbox(ref);
+    if (!sandbox?.metadata.url) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
+    const { workspace, token } = await this.signIn();
+    return { url: sandbox.metadata.url, headers: { authorization: `Bearer ${token}`, "x-blaxel-workspace": workspace } };
   }
 
   private async signIn(): Promise<BlaxelSignIn> {
