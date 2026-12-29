@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useApp } from "../../state/store";
 import { BackdropRenderer, LOOKS, readPalette, resolveColor, type Palette, type Rect, type Rgb } from "./hero-backdrop";
-import { COLOR_LOOKS, paintColorBackdrop, type ColorRender, type Picture, type TextRun } from "./hero-backdrop-color";
+import { COLOR_LOOKS, NAME_HALO_SHADE, paintColorBackdrop, type ColorRender, type Picture, type TextRun } from "./hero-backdrop-color";
 import { loopMayRun, resolveBackdrop, type Backdrop } from "./backdrop-gallery";
 import { useYourBackgrounds } from "../../state/your-backgrounds";
 import { pictureFor } from "./backdrop-picture";
@@ -248,11 +248,16 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
  *  theme's ink cannot read on. Read through a probe, as `chatInks` reads its inks, so the line's own
  *  colour (which may already be the flip) does not answer for the theme's. */
 function poleInks(line: Element): { ink: TextRun["color"]; flip: TextRun["color"] } {
+  return readInks(line, { ink: "--ink", flip: "--canvas" });
+}
+
+/** The colours `vars` name, read through a hidden probe in `line`. */
+function readInks<K extends string>(line: Element, vars: Record<K, string>): Record<K, TextRun["color"]> {
   const probe = document.createElement("span");
   probe.hidden = true;
   line.appendChild(probe);
-  const read = (v: string): TextRun["color"] => { probe.style.color = `var(${v})`; return [...resolveColor(getComputedStyle(probe).color), 1]; };
-  const out = { ink: read("--ink"), flip: read("--canvas") };
+  const out = {} as Record<K, TextRun["color"]>;
+  for (const k in vars) { probe.style.color = `var(${vars[k]})`; out[k] = [...resolveColor(getComputedStyle(probe).color), 1]; }
   probe.remove();
   return out;
 }
@@ -261,16 +266,18 @@ function poleInks(line: Element): { ink: TextRun["color"]; flip: TextRun["color"
  *  composer, the home's group names (`data-on-picture`, hung from the dock), and the greeting, which
  *  stands on the picture with no surface of its own. The greeting's words are one group and are measured at rest, at full ink, because they fade in after the dock
  *  lifts and a draw taken mid-fade would hold them to nothing. The greeting and the group names stand on a veil in a light face. A group name is a group of its own,
- *  `picture:<n>` in the order the pane holds them, with a veil to stand on and, in a light face, its
- *  other pole to flip to. */
+ *  `picture:<n>` in the order the pane holds them, with a veil to stand on and, in a light face, the
+ *  body ink to strengthen to and the near-white on-media ink in its dark halo to flip to. A name's
+ *  inks are read from the tokens rather than off the line, which may already wear one of them. */
 function textRuns(pane: Element): TextRun[] {
   const box = pane.getBoundingClientRect();
   const runs: TextRun[] = [];
   const greeting = pane.querySelector(".hero-greeting");
   const inks = greeting ? poleInks(greeting) : null;
   const named = [...pane.querySelectorAll("[data-on-picture]")];
-  // A name takes the other pole only on the light face's veil; a dark face lowers the picture under it.
+  // A name takes another ink only on the light face's veil; a dark face lowers the picture under it.
   const light = !readPalette(document.documentElement).dark;
+  const nameInks = named.map((h) => readInks(h, { own: "--ink-2", full: "--ink", flip: "--on-media" }));
   const walker = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
@@ -285,14 +292,15 @@ function textRuns(pane: Element): TextRun[] {
     range.selectNodeContents(n);
     const alpha = Number(/rgba?\([^)]*,\s*([\d.]+)\)/.exec(cs.color)?.[1] ?? 1) * Number(cs.opacity);
     const [r, g, b] = resolveColor(cs.color);
-    const color: TextRun["color"] = words && inks ? inks.ink : [r, g, b, alpha];
     const name = named.findIndex((h) => h.contains(el));
+    const own = name >= 0 ? nameInks[name]! : null;
+    const color: TextRun["color"] = words && inks ? inks.ink : own ? own.own : [r, g, b, alpha];
     const group = words ? "greeting" : name >= 0 ? `picture:${name}` : String(runs.length);
-    const flip = words && inks ? inks.flip : name >= 0 && light ? poleInks(named[name]!).flip : undefined;
+    const extra: Partial<TextRun> = words && inks ? { flip: inks.flip } : own && light ? { full: own.full, flip: own.flip, flipHalo: NAME_HALO_SHADE } : {};
     for (const rect of range.getClientRects()) {
       if (rect.width < 1 || rect.height < 1) continue;
       runs.push({ rect: { x: rect.left - box.left, y: rect.top - box.top, w: rect.width, h: rect.height }, color, need, group,
-        ...(flip ? { flip } : {}), ...(words || name >= 0 ? { veil: true } : {}) });
+        ...extra, ...(words || name >= 0 ? { veil: true } : {}) });
     }
   }
   return runs;
@@ -309,16 +317,21 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
   const ref = useRef<HTMLCanvasElement>(null);
   const heldRef = useRef(held);
   heldRef.current = held;
-  // The groups the last draw gave the other pole's ink. A loop playing over the still is hushed for
-  // the theme's ink, so a line takes the flip only while the still is what shows.
-  const flipRef = useRef<string[]>([]);
+  // The groups the last draw gave the other pole's ink, and the names it gave the body ink. A loop
+  // playing over the still is hushed for the theme's ink, so a line takes either only while the still
+  // is what shows.
+  const flipRef = useRef<{ flipped: string[]; full: string[] }>({ flipped: [], full: [] });
   const underLoopRef = useRef(underLoop);
   underLoopRef.current = underLoop;
   const markInk = () => {
     const pane = ref.current?.parentElement;
     const still = !underLoopRef.current;
-    pane?.querySelector(".hero-greeting")?.toggleAttribute("data-ink-flip", still && flipRef.current.includes("greeting"));
-    pane?.querySelectorAll("[data-on-picture]").forEach((el, i) => el.toggleAttribute("data-ink-flip", still && flipRef.current.includes(`picture:${i}`)));
+    const { flipped, full } = flipRef.current;
+    pane?.querySelector(".hero-greeting")?.toggleAttribute("data-ink-flip", still && flipped.includes("greeting"));
+    pane?.querySelectorAll("[data-on-picture]").forEach((el, i) => {
+      el.toggleAttribute("data-ink-flip", still && flipped.includes(`picture:${i}`));
+      el.toggleAttribute("data-ink-full", still && full.includes(`picture:${i}`));
+    });
   };
   useEffect(markInk, [underLoop]);
   useEffect(() => {
@@ -362,7 +375,7 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
       const done = await paintColorBackdrop(canvas, w, h, look, pic, dpr, pal.ground, blur, () => textRuns(pane), stale);
       if (!done) return;
       drawn = key;
-      flipRef.current = done.flipped;
+      flipRef.current = { flipped: done.flipped, full: done.full };
       markInk();
       if (profile) renders.push(done);
     };
@@ -390,8 +403,8 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
       watch.disconnect();
       // The ref is gone by now, so the pane read when the effect ran is asked: a background turned
       // off must not leave the line in an ink chosen for a picture that is no longer there.
-      flipRef.current = [];
-      pane.querySelectorAll(".hero-greeting, [data-on-picture]").forEach((el) => el.removeAttribute("data-ink-flip"));
+      flipRef.current = { flipped: [], full: [] };
+      pane.querySelectorAll(".hero-greeting, [data-on-picture]").forEach((el) => { el.removeAttribute("data-ink-flip"); el.removeAttribute("data-ink-full"); });
     };
   // The key names the picture and its treatment; a new object for the same backdrop is not a new one.
   }, [backdrop.key, backdrop.moves, lookId]);

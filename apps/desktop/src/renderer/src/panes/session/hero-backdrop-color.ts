@@ -64,7 +64,13 @@ export const contrast = (a: Rgb, b: Rgb) => {
 
 /** A run of text over the picture: the picture's pixels under it (RGBA, as read off the canvas), its
  *  colour with alpha, and the ratio it must hold. */
-export type GuardSample = { pixels: Uint8ClampedArray; color: [number, number, number, number]; need: number };
+export type GuardSample = { pixels: Uint8ClampedArray; color: [number, number, number, number]; need: number; halo?: number };
+
+/** What the near-white name ink's halo (`--picture-name-halo`, the on-media shadow laid twice) takes
+ *  off the ground right beside its letters: nine in ten of the pixels one device pixel out from the
+ *  ink are darkened by at least this much (measured on 13px medium text in Chromium, at 2x). The
+ *  live check reads the same pixels. */
+export const NAME_HALO_SHADE = 0.55;
 
 /**
  * The highest opacity, up to 1, at which every sample still meets its ratio against the worst
@@ -85,7 +91,8 @@ function worstContrast(s: GuardSample, ground: Rgb, opacity: number): number {
   const p = s.pixels;
   for (let i = 0; i < p.length; i += 4) {
     const a = (p[i + 3]! / 255) * opacity;
-    const bg: Rgb = [0, 1, 2].map((k) => ground[k]! * (1 - a) + (p[i + k]! / 255) * a) as Rgb;
+    const shade = 1 - (s.halo ?? 0);
+    const bg: Rgb = [0, 1, 2].map((k) => (ground[k]! * (1 - a) + (p[i + k]! / 255) * a) * shade) as Rgb;
     min = Math.min(min, contrast(over(s.color, bg), bg));
   }
   return min;
@@ -223,13 +230,17 @@ function mask(alpha: (x: number, y: number) => number, w: number, h: number) {
 
 /** A run of text the picture could sit behind. Runs that share a `group` (the greeting's words) are
  *  lowered together, under one box, so the picture thins evenly behind the whole line. `flip` is the
- *  ink the run may take instead (the theme's other pole), when the picture would otherwise have to
- *  come down under it. A run that takes a `veil` (the greeting and the home's group names) stands, in a light face, on
- *  the picture blurred and a shade darker rather than on the picture lowered toward the ground; in a
- *  dark face the veil is not drawn. */
-export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"]; veil?: boolean };
+ *  ink the run may take instead (the theme's other pole, or near-white for a group name), when the
+ *  picture would otherwise have to come down under it, and `flipHalo` what the dark halo that ink
+ *  wears takes off the ground beside its letters. `full` is a stronger ink of the run's own pole (the
+ *  theme's body ink for a name in its quiet ink). A run that takes a `veil` (the greeting and the
+ *  home's group names) stands, in a light face, on the picture blurred and a shade darker rather than
+ *  on the picture lowered toward the ground; in a dark face the veil is not drawn. `halo` is the
+ *  halo the run wears as it is judged. */
+export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"]; flipHalo?: number;
+  full?: GuardSample["color"]; veil?: boolean; halo?: number };
 
-export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[]; veils: Veil[]; flipped: string[] };
+export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[]; veils: Veil[]; flipped: string[]; full: string[] };
 
 const union = (rects: Rect[]): Rect => {
   const x0 = Math.min(...rects.map((r) => r.x)), y0 = Math.min(...rects.map((r) => r.y));
@@ -252,19 +263,20 @@ export type Under = (rect: Rect, hushes: Hush[], veils: Veil[]) => Uint8ClampedA
  *
  * In a light face a group that takes a veil is never lowered toward the ground while a veil can
  * carry it: under it the picture is blurred and darkened by the least `dim` at which one of its inks
- * holds, the theme's own first and then its other pole, up to `VEIL_DIM.max`. Only where neither
- * holds by then is the picture lowered under the veil, as far as the theme's ink needs.
+ * holds, in order: its own ink, then its `full` ink, both on the least dim, then its other pole (in
+ * its halo, if it wears one) from the least dim up to `VEIL_DIM.max`. Only where none holds is the
+ * picture lowered under the veil, as far as its own ink needs.
  */
-export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hush[]; veils: Veil[]; opacity: number; flipped: string[] } {
+export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hush[]; veils: Veil[]; opacity: number; flipped: string[]; full: string[] } {
   const sample = (members: TextRun[], hushes: Hush[], veils: Veil[] = []) => members.flatMap((r) => {
     const pixels = under(r.rect, hushes, veils);
-    return pixels ? [{ pixels, color: r.color, need: r.need }] : [];
+    return pixels ? [{ pixels, color: r.color, need: r.need, ...(r.halo ? { halo: r.halo } : {}) }] : [];
   });
   const light = luminance(ground) > 0.5;
   const groups = new Map<string, TextRun[]>();
   for (const r of runs) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
   // What each group stands on and in which ink, in the pane's order, which is the order they are drawn in.
-  type Pick = { members: TextRun[]; own: TextRun[]; rect: Rect; flipped: boolean; veil?: Veil; hush?: Hush };
+  type Pick = { members: TextRun[]; own: TextRun[]; full: TextRun[] | null; rect: Rect; ink: "own" | "full" | "flip"; veil?: Veil; hush?: Hush };
   const picks = new Map<string, Pick>();
   // Every group's hush and veil, with group `g`'s swapped for `swap`.
   const layers = (g?: string, swap: Partial<Pick> = {}) => {
@@ -281,26 +293,31 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
   for (const [group, members] of groups) {
     const level = safeOpacity(sample(members, []), ground);
     const rect = union(members.map((m) => m.rect));
-    const pick: Pick = { members, own: members, rect, flipped: false };
+    const full = members.every((m) => m.full) ? members.map((m) => ({ ...m, color: m.full! })) : null;
+    const pick: Pick = { members, own: members, full, rect, ink: "own" };
     picks.set(group, pick);
     if (level >= 1) continue;
     // The other pole is held to the run's full ratio, since on the plain ground it would not read at all.
-    const other = members.every((m) => m.flip) ? members.map((m) => ({ ...m, color: m.flip! })) : null;
+    const other = members.every((m) => m.flip) ? members.map((m) => ({ ...m, color: m.flip!, halo: m.flipHalo })) : null;
     if (light && members.every((m) => m.veil)) {
       const veil = (dim: number): Veil => ({ rect, dim, reach: HUSH_REACH });
       pick.veil = veil(VEIL_DIM.min);
       if (holds(members, { hushes: [], veils: [pick.veil] }, 1, false)) continue;
+      if (full && holds(full, { hushes: [], veils: [pick.veil] }, 1, false)) {
+        Object.assign(pick, { ink: "full", members: full });
+        continue;
+      }
       // Darker helps only the light pole, so it is tried a percent at a time from the least.
       for (let pct = VEIL_DIM.min * 100; other && pct <= VEIL_DIM.max * 100; pct++) {
         if (!holds(other, { hushes: [], veils: [veil(pct / 100)] }, 1, true)) continue;
-        Object.assign(pick, { veil: veil(pct / 100), flipped: true, members: other });
+        Object.assign(pick, { veil: veil(pct / 100), ink: "flip", members: other });
         break;
       }
-      if (!pick.flipped) pick.hush = { rect, level: safeOpacity(sample(members, [], [pick.veil]), ground), reach: HUSH_REACH };
+      if (pick.ink === "own") pick.hush = { rect, level: safeOpacity(sample(members, [], [pick.veil]), ground), reach: HUSH_REACH };
       continue;
     }
     if (other && sample(other, []).every((s) => worstContrast(s, ground, 1) >= s.need + GUARD_SPARE)) {
-      Object.assign(pick, { flipped: true, members: other });
+      Object.assign(pick, { ink: "flip", members: other });
       continue;
     }
     pick.hush = { rect, level, reach: HUSH_REACH };
@@ -312,14 +329,14 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
   // Each veiled group was judged alone, but a neighbour's veil and hush reach under it too (a hush
   // lowering the picture toward the ground beside a name in the ground's colour washes it out), so
   // each is judged again with all of them in, until none moves: a flipped name darkens its veil, or
-  // takes the theme's ink back past the cap, and a name in the theme's ink lowers the picture
-  // further. A flipped name's veil only darkens, a hush only lowers and a flip only goes back, so
-  // this ends.
+  // gives the flip up past the cap; a name in its full ink gives that up where it no longer holds;
+  // and a name in its own ink lowers the picture further. A flipped name's veil only darkens, a hush
+  // only lowers and an ink only steps back (flip, full, own), so this ends.
   for (let moved = true; moved;) {
     moved = false;
     for (const [group, p] of picks) {
       if (!p.veil) continue;
-      if (p.flipped) {
+      if (p.ink === "flip") {
         const opacity = opacityOf();
         const at = (dim: number) => holds(p.members, layers(group, { veil: { ...p.veil!, dim } }), opacity, true);
         if (at(p.veil.dim)) continue;
@@ -327,14 +344,24 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
         let pct = Math.round(p.veil.dim * 100) + 1;
         while (pct <= VEIL_DIM.max * 100 && !at(pct / 100)) pct++;
         if (pct <= VEIL_DIM.max * 100) { p.veil = { ...p.veil, dim: pct / 100 }; continue; }
-        Object.assign(p, { flipped: false, members: p.own, veil: { ...p.veil, dim: VEIL_DIM.min } });
+        p.veil = { ...p.veil, dim: VEIL_DIM.min };
+        if (p.full && holds(p.full, layers(group, { veil: p.veil }), opacityOf(), false)) {
+          Object.assign(p, { ink: "full", members: p.full });
+          continue;
+        }
+        Object.assign(p, { ink: "own", members: p.own });
+      } else if (p.ink === "full") {
+        if (holds(p.members, layers(group), opacityOf(), false)) continue;
+        moved = true;
+        Object.assign(p, { ink: "own", members: p.own });
       }
       const { hushes, veils } = layers(group, { hush: undefined });
       const level = safeOpacity(sample(p.members, hushes, veils), ground);
       if (level < (p.hush?.level ?? 1)) { p.hush = { rect: p.rect, level, reach: HUSH_REACH }; moved = true; }
     }
   }
-  return { ...layers(), opacity: opacityOf(), flipped: [...picks].filter(([, p]) => p.flipped).map(([g]) => g) };
+  const inked = (ink: Pick["ink"]) => [...picks].filter(([, p]) => p.ink === ink).map(([g]) => g);
+  return { ...layers(), opacity: opacityOf(), flipped: inked("flip"), full: inked("full") };
 }
 
 /**
@@ -383,7 +410,7 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
     }
     return px;
   };
-  const { hushes, veils, opacity, flipped } = guard(texts(), under, ground);
+  const { hushes, veils, opacity, flipped, full } = guard(texts(), under, ground);
   const g = canvas.getContext("2d")!;
   g.save();
   g.clearRect(0, 0, w, h);
@@ -411,5 +438,5 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
   g.drawImage(mask((x, y) => pictureAlpha(x, y, hushes), w / dpr, h / dpr), 0, 0, w, h);
   g.restore();
   canvas.style.opacity = String(opacity);
-  return { screenMs: art.ms, composeMs: performance.now() - start, cached: art.cached, opacity, hushes, veils, flipped };
+  return { screenMs: art.ms, composeMs: performance.now() - start, cached: art.cached, opacity, hushes, veils, flipped, full };
 }

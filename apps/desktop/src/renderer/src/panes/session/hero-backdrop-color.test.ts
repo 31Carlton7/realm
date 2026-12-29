@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLOR_LOOKS, GUARD_SPARE, VEIL_DIM, contrast, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
+import { COLOR_LOOKS, GUARD_SPARE, NAME_HALO_SHADE, VEIL_DIM, contrast, coverFit, ditherColor, guard, pictureAlpha, safeOpacity, veiled, type GuardSample, type Hush, type TextRun, type Veil } from "./hero-backdrop-color";
 import { FRAG, type Rect, type Rgb } from "./hero-backdrop";
 
 const fill = (w: number, h: number, rgb: [number, number, number]) => {
@@ -171,11 +171,11 @@ describe("the greeting's ink", () => {
   const line: TextRun = { rect: { x: 0, y: 0, w: 40, h: 1 }, color: ink, need: 3, group: "greeting", flip };
 
   it("takes the ground's colour over a bright picture, and leaves the picture whole", () => {
-    expect(guard([line], flat([230, 236, 245]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: ["greeting"] });
+    expect(guard([line], flat([230, 236, 245]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: ["greeting"], full: [] });
   });
 
   it("keeps the theme's ink over a dark picture", () => {
-    expect(guard([line], flat([20, 24, 40]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: [] });
+    expect(guard([line], flat([20, 24, 40]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: [], full: [] });
   });
 
   it("keeps the theme's ink and brings the picture down where neither ink reads", () => {
@@ -306,6 +306,49 @@ describe("the veil under a group name", () => {
     }
     expect(min).toBeGreaterThanOrEqual(upper.need + GUARD_SPARE - 0.01);
     for (const v of r.veils) expect(v.dim).toBeLessThanOrEqual(VEIL_DIM.max);
+  });
+
+  /* The names over Sky Canyon and the wave sit on mid-tone picture, too light for near-white on a 16%
+     veil and too dark for the body ink, and fell back to the lowering the owner rejected as a white
+     patch. Near-white in a dark halo round its letters reads there; a pale picture takes the body ink.
+     THE mutants: the halo left out of the estimate, and the body ink never tried. */
+  const named: TextRun = { ...name, color: [0.42, 0.43, 0.46, 1], full: [0.22, 0.23, 0.26, 1], flip: [1, 1, 1, 1], flipHalo: NAME_HALO_SHADE };
+  /** The worst ratio of `ink` over what lands under the run with `shade` taken off it, as a halo does. */
+  const haloed = (under: ReturnType<typeof striped>["under"], ink: GuardSample["color"], r: ReturnType<typeof guard>, shade: number) => {
+    const p = under(named.rect, r.hushes, r.veils);
+    let min = Infinity;
+    for (let i = 0; i < p.length; i += 4) {
+      const a = (p[i + 3]! / 255) * r.opacity;
+      const bg = [0, 1, 2].map((k) => (light[k]! * (1 - a) + (p[i + k]! / 255) * a) * (1 - shade)) as Rgb;
+      min = Math.min(min, contrast(ink.slice(0, 3) as Rgb, bg));
+    }
+    return min;
+  };
+
+  it("gives a name on a mid-tone picture near-white in its halo on the veil, not a lowering", () => {
+    const pic = striped([150, 150, 150], [175, 175, 175]);
+    const r = guard([named], pic.under, light);
+    expect(r.flipped).toEqual(["picture:0"]);
+    expect(r.full).toEqual([]);
+    expect(r.hushes).toEqual([]);
+    expect(r.opacity).toBe(1);
+    expect(r.veils[0]!.dim).toBeLessThanOrEqual(VEIL_DIM.max);
+    expect(haloed(pic.under, named.flip!, r, NAME_HALO_SHADE)).toBeGreaterThanOrEqual(named.need + GUARD_SPARE - 0.01);
+    // Without its halo the same name has nothing that reads, and the picture comes down.
+    const bare = guard([{ ...named, flipHalo: undefined }], pic.under, light);
+    expect(bare.flipped).toEqual([]);
+    expect(bare.hushes).toHaveLength(1);
+  });
+
+  it("gives a name on a pale picture the body ink on the least veil", () => {
+    const pic = striped([215, 215, 215], [235, 235, 235]);
+    const r = guard([named], pic.under, light);
+    expect(r.full).toEqual(["picture:0"]);
+    expect(r.flipped).toEqual([]);
+    expect(r.hushes).toEqual([]);
+    expect(r.veils.map((v) => v.dim)).toEqual([VEIL_DIM.min]);
+    expect(haloed(pic.under, named.full!, r, 0)).toBeGreaterThanOrEqual(named.need + GUARD_SPARE - 0.01);
+    expect(haloed(pic.under, named.color, r, 0)).toBeLessThan(named.need);
   });
 
   it("lays the same veil under the greeting in a light face", () => {

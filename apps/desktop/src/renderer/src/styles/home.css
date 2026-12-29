@@ -31,8 +31,9 @@
 .home-group { display: flex; flex-direction: column; gap: var(--sp-2); }
 /* A section's name at the caption rung, in sentence case. It stands on the picture, so the backdrop's
    guard reads it (`data-on-picture`). Where the picture would bury it, a light face lays the picture's
-   own blur under it a shade darker, and the name takes whichever ink the guard proves reads there: the
-   theme's, or the ground's colour (`data-ink-flip`, HeroBackdrop.tsx). A dark face lowers the picture. */
+   own blur under it a shade darker, and the name takes the first ink the guard proves reads there: its
+   quiet ink, the body ink (`data-ink-full`), or near-white in a soft dark halo round its letters
+   (`data-ink-flip`, HeroBackdrop.tsx). A dark face lowers the picture. */
 .home-head {
   margin: 0;
   padding-inline: var(--sp-3);
@@ -41,7 +42,8 @@
   font-weight: var(--t-weight-medium);
   color: var(--ink-2);
 }
-.session-pane[data-composer="hero"] .home-head[data-ink-flip] { color: rgb(from var(--canvas) r g b); }
+.session-pane[data-composer="hero"] .home-head[data-ink-full] { color: var(--ink); }
+.session-pane[data-composer="hero"] .home-head[data-ink-flip] { color: var(--on-media); text-shadow: var(--picture-name-halo); }
 /* A group is a well on the page, as Settings draws its groups: its fill laid solid, so no dot of the
    picture shows through the words, no edge and no lift. */
 .home-well {
