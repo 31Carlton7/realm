@@ -297,7 +297,7 @@ struct MemoryView: View {
                 }
             }
         }
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .searchFieldOver {
             GlassSearchBar(prompt: "Search memory", query: $query)
         }
         .sheet(isPresented: $writing) {

@@ -187,9 +187,35 @@ extension View {
 
     /// The way back from a pushed screen: the system's back button, a chevron in Liquid Glass with no
     /// parent's name beside it (the owner, 12-29), and with it the edge swipe and the long press that
-    /// lists the screens under this one.
+    /// lists the screens under this one. The title stays centred, as the owner approved on 12-28; the
+    /// editor role would also drop the parent's name, but it moves the title to the leading edge.
     func glassBack() -> some View {
-        toolbarRole(.editor)
+        background(MinimalBack().frame(width: 0, height: 0))
+    }
+}
+
+/// The back button takes its words from the screen under it. This asks every screen in the stack for the
+/// chevron alone, before the next one is pushed over it.
+private struct MinimalBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+    func updateUIViewController(_ probe: Probe, context: Context) { probe.minimize() }
+
+    final class Probe: UIViewController {
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            minimize()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            minimize()
+        }
+
+        func minimize() {
+            for screen in navigationController?.viewControllers ?? [] {
+                screen.navigationItem.backButtonDisplayMode = .minimal
+            }
+        }
     }
 }
 

@@ -325,10 +325,8 @@ struct ScheduledView: View {
                 }
             }
         }
-        .safeAreaBar(edge: .top, spacing: 0) {
-            if tasks?.isEmpty == false {
-                GlassSearchBar(prompt: "Search tasks", query: $query)
-            }
+        .searchFieldOver(tasks?.isEmpty == false) {
+            GlassSearchBar(prompt: "Search tasks", query: $query)
         }
         .sheet(item: $sheet) { start in
             TaskSheet(start: start, spaces: spaces)

@@ -21,6 +21,16 @@ describe("the iPhone's chrome", () => {
     ]);
   });
 
+  it("floats every search field over its list, so the rows pass under its glass", () => {
+    // In a bar above the list, the scroll edge's blur filled the field's band and the glass had nothing
+    // behind it to bend.
+    const fields = sources.filter(({ path, text }) => path !== "Views/GlassSearchBar.swift" && text.includes("GlassSearchBar("));
+    expect(fields.length).toBeGreaterThan(0);
+    expect(fields.filter(({ text }) => /\.safeAreaBar\(edge: \.top[^{]*\{\s*(if [^{]*\{\s*)?GlassSearchBar\(/.test(text))
+      .map(({ path }) => path)).toEqual([]);
+    expect(fields.filter(({ text }) => !text.includes(".searchFieldOver")).map(({ path }) => path)).toEqual([]);
+  });
+
   it("uses the system popover for filters and Realm sheets for decisions", () => {
     // iOS 26 draws a dialog, an alert and a popover as a glass slab: a light grey one on the dark face.
     // A question goes on `ConfirmSheet` or `ChoiceSheet`, a name to change on `RenameSheet`.
@@ -60,10 +70,13 @@ describe("the iPhone's chrome", () => {
     const routes = root.slice(root.indexOf(".navigationDestination(for: Route.self)"));
     expect(routes).toContain(".glassBack()");
     expect(routes).not.toMatch(/placement: \.(topBarLeading|navigation)\b/);
-    // The editor role keeps the parent's name off the button; a hidden back button would take the glass,
-    // the edge swipe and the long-press list of screens with it.
+    // The minimal display mode keeps the parent's name off the button; a hidden back button would take
+    // the glass, the edge swipe and the long-press list of screens with it. The editor role would too, but
+    // it moves the title off the centre.
     const surfaces = sources.find(({ path }) => path === "Theme/Surfaces.swift")!.text;
-    expect(surfaces).toMatch(/func glassBack\(\) -> some View \{\s*toolbarRole\(\.editor\)\s*\}/);
+    expect(surfaces).toMatch(/func glassBack\(\) -> some View \{\s*background\(MinimalBack\(\)/);
+    expect(surfaces).toContain("navigationItem.backButtonDisplayMode = .minimal");
+    expect(sources.filter(({ text }) => /toolbarRole\(\.editor\)/.test(text)).map(({ path }) => path)).toEqual([]);
     expect(sources.filter(({ text }) => /navigationBarBackButtonHidden/.test(text)).map(({ path }) => path)).toEqual([]);
     // Every stack that pushes a screen gives it the same button.
     const pushes = sources.flatMap(({ path, text }) => [...text.matchAll(/^([ \t]*)\.navigationDestination\(for: \w+\.self\) \{[\s\S]*?\n\1\}/gm)]

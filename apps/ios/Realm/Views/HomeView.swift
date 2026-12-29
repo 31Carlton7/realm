@@ -127,13 +127,17 @@ struct HomeView: View {
         .listStyle(.plain)
         .listSectionSpacing(Self.sectionSpacing)
         .scrollContentBackground(.hidden)
-        .background { HomeDither() }
+        .background {
+            // Search's rows pass under its field: no dotted band of its own behind the glass.
+            if searching { Ground.transcript.ignoresSafeArea() } else { HomeDither() }
+        }
         .scrollEdgeEffectStyle(.soft, for: .all)
         .defaultScrollAnchor(Self.openingAnchor)
+        .defaultScrollAnchor(Self.openingAnchor, for: .sizeChanges)
         .id(HomeListIdentity(choice: choice, work: model.workTabShown, space: space?.id, section: workSection, searching: searching))
         .safeAreaBar(edge: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: Spacing.eight) {
-                if !searching {
+            if !searching {
+                VStack(alignment: .leading, spacing: Spacing.eight) {
                     HomeHeader(home: home, work: model.workTabShown, tabbed: !classic, search: { searching = true }, order: $order)
                     HomeSwitch(showingWork: $model.workTabShown)
                     if model.workTabShown, home != nil {
@@ -142,11 +146,12 @@ struct HomeView: View {
                         let listing = HomeListing(home: home, choice: choice)
                         HomeChips(filter: $filter, needsYou: listing.needsYou.count, pinned: listing.pinned.count)
                     }
-                } else {
-                    sessionSearch(rows: scoped?.hits.map(\.session) ?? [], spaces: spaces)
                 }
+                .padding(.bottom, Spacing.four)
             }
-            .padding(.bottom, Spacing.four)
+        }
+        .searchFieldOver(searching) {
+            sessionSearch(rows: scoped?.hits.map(\.session) ?? [], spaces: spaces)
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             // In the 4.0 look the tab bar and new chat stand in for the dock.
