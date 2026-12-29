@@ -305,12 +305,13 @@ export class HostRouter {
     this.hold(sessionId, "sessions.send", { text, ...(attachments.length > 0 ? { attachments } : {}), delivery, ...(relayed !== undefined ? { relayed } : {}) });
   }
 
-  async interrupt(sessionId: string): Promise<void> {
+  /** `subAgents: "only"` (Stop all) is for the sub-agents alone, and leaves the session's own turn be. */
+  async interrupt(sessionId: string, subAgents?: "only"): Promise<void> {
     // A Stop pressed mid-turn is for that turn: one the mirror sees start after this seq is a later one.
     // When it is pressed, so a sub-agent started there after it is left be (`drainNow`).
-    const running = ACTIVE.has(this.d.session(sessionId)?.status ?? "idle");
+    const running = subAgents !== "only" && ACTIVE.has(this.d.session(sessionId)?.status ?? "idle");
     const pressedAt = Date.now();
-    const held = this.hold(sessionId, "sessions.interrupt", { local: running ? { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0, pressedAt } : { pressedAt } });
+    const held = this.hold(sessionId, "sessions.interrupt", { local: running ? { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0, pressedAt } : { pressedAt, ...(subAgents ? { subAgents } : {}) } });
     const wait = setTimeout(() => {
       this.waits.delete(wait);
       if (!this.d.outbox.has(held.id)) return;
@@ -431,14 +432,15 @@ export class HostRouter {
   /**
    * What a held Stop stops. One pressed mid-turn is for the turn running then, and one pressed while
    * nothing ran is for the turn a message held before it has just started in this drain; each also
-   * stops the sub-agents under the session there. With no such turn, a host at `ADOPTS_FROM` still
-   * stops those sub-agents, adopted here or not, and an older one is sent nothing.
+   * stops the sub-agents under the session there. Stop all is for no turn. With no such turn, a host
+   * at `ADOPTS_FROM` still stops those sub-agents, adopted here or not, and an older one is sent nothing.
    */
   private stopFor(sessionId: string, hostId: string, held: Held, startedTurn: boolean): "too" | "only" | "plain" | "none" {
     const adopts = (this.protocols.get(hostId) ?? 1) >= ADOPTS_FROM;
-    const turnAfter = (held.params.local as { turnAfter?: number } | undefined)?.turnAfter;
-    const forTurn = turnAfter === undefined ? startedTurn
-      : ACTIVE.has(this.d.session(sessionId)?.status ?? "idle") && (this.turnStarts.get(sessionId) ?? 0) <= turnAfter;
+    const local = held.params.local as { turnAfter?: number; subAgents?: "only" } | undefined;
+    const turnAfter = local?.turnAfter;
+    const forTurn = local?.subAgents !== "only" && (turnAfter === undefined ? startedTurn
+      : ACTIVE.has(this.d.session(sessionId)?.status ?? "idle") && (this.turnStarts.get(sessionId) ?? 0) <= turnAfter);
     if (forTurn) return adopts ? "too" : "plain";
     return adopts ? "only" : "none";
   }

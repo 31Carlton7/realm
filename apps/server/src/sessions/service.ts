@@ -1704,7 +1704,7 @@ export class SessionService {
    *  `startedBefore`: a Stop the Mac held while the link was down is for the sub-agents at work when
    *  it was pressed, and one started since is left be, as are the runs the session started since. */
   async interrupt(id: string, opts: { keepDelegated?: boolean; subAgents?: "too" | "only"; startedBefore?: number } = {}): Promise<void> {
-    if (this.hosted(this.get(id))) return this.d.hostRouter!.interrupt(id);
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.interrupt(id, opts.subAgents === "only" ? "only" : undefined);
     if (opts.subAgents === "only") {
       if (opts.startedBefore === undefined) this.d.browserAgents?.parentInterrupted(id);
       return this.stopSubAgents(id, opts.startedBefore);
