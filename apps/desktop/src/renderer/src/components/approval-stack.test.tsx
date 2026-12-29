@@ -420,7 +420,7 @@ describe("Approval popups' motion", () => {
     // THE MUTANTS: a distance or a scale not scaled by --travel, which Reduce motion sets to 0; or the
     // global rule that stops every animation left to cut the cards in and out.
     const { readFileSync } = await import("node:fs");
-    const css = readFileSync(new URL("../styles/approvals.css", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../styles/approvals.css", `file://${new URL(import.meta.url).pathname}`), "utf8");
     const motion = css.slice(css.indexOf("/* Motion,"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
     const moves = [...motion.matchAll(/(?:^|[\s{;])((?:translate|scale|transform|--peek-from)\s*:[^;}]*)/g)].map((m) => m[1]!)
       .filter((d) => !/^transform:\s*var\(--peek-from\)/.test(d));
