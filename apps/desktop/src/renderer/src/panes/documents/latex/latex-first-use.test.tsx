@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import type { Item, LatexCompileParams, LatexCompileResult, LatexEngineStatus } from "@realm/contracts";
+
+// The pane listens for file changes through the rpc singleton; nothing here needs a real one.
+vi.mock("../../../rpc/client", () => ({ rpc: () => ({ on: () => () => {} }) }));
+// pdf.js never loads into jsdom: the viewer is a stand-in that says what it was asked to show.
+vi.mock("../PdfView", () => ({
+  PdfView: ({ documentsId, path, version }: { documentsId: string; path: string; version: string }) =>
+    <div data-testid="pdf" data-owner={documentsId} data-path={path} data-version={version} />,
+}));
+
+import { DocumentsPane } from "../DocumentsPane";
+import { StoreContext, createAppStore } from "../../../state/store";
+import { fakeApi, item } from "../../../state/store.test-fakes";
+import { setLatexClient, useLatexEngineState, type LatexClient } from "./engine";
+
+const DOCS_ID = "docs1";
+const ENV = "env-s1";
+const ROOT = "/Users/u/Realm/spaces/paper";
+const paneItem: Item = item("i1", "s1", { kind: "documents", title: "Documents", refId: DOCS_ID });
+const TOTAL = 21_704_674;
+const status = (over: Partial<LatexEngineStatus> = {}): LatexEngineStatus =>
+  ({ state: "missing", version: "0.17.0", totalBytes: TOTAL, receivedBytes: 0, error: null, confined: true, ...over });
+
+function fakeLatex(initial: LatexEngineStatus, compiled: (p: LatexCompileParams) => LatexCompileResult = ok) {
+  const calls: string[] = [];
+  let changed: ((s: LatexEngineStatus) => void) | null = null;
+  const compile = vi.fn(async (p: LatexCompileParams) => { calls.push("compile"); return compiled(p); });
+  const client: LatexClient = {
+    status: async () => { calls.push("status"); return initial; },
+    install: async () => { calls.push("install"); return status({ state: "installing" }); },
+    cancelInstall: async () => { calls.push("cancelInstall"); return status(); },
+    compile,
+    onChanged: (fn) => { changed = fn; return () => { changed = null; }; },
+  };
+  setLatexClient(client);
+  return { calls, compile, emit: (s: LatexEngineStatus) => act(() => { changed?.(s); }) };
+}
+
+function ok(p: LatexCompileParams): LatexCompileResult {
+  return { state: "ok", project: p.project, main: `${p.project}/${p.main}`, pdfPath: "/Users/u/Realm/latex/builds/abc/current/main.pdf",
+    synctexPath: null, errors: [], log: "", durationMs: 400, confined: true };
+}
+
+function renderPane(path = "papers/main.tex", text = "\\documentclass{article}\n") {
+  const api = fakeApi({
+    documentWorkspaces: { [DOCS_ID]: { id: DOCS_ID, spaceId: "s1", environmentId: ENV, openPaths: [path], activePath: path, createdAt: 0, updatedAt: 0 } },
+    documentFiles: { [DOCS_ID]: { [path]: text } },
+  });
+  const store = createAppStore(api);
+  store.setState({ environments: { [ENV]: { id: ENV, spaceId: "s1", path: ROOT, branch: null, kind: "folder", portBlockStart: 41000, createdAt: 0, updatedAt: 0 } as never } });
+  const tree = () => (
+    <StoreContext.Provider value={store}>
+      <DocumentsPane item={paneItem} visible />
+    </StoreContext.Provider>
+  );
+  const ui = render(tree());
+  return { api, store, ui, tree };
+}
+
+const view = () => screen.getByRole("group", { name: "View" });
+
+beforeEach(() => { localStorage.clear(); });
+afterEach(() => { cleanup(); setLatexClient(null); });
+
+describe("a .tex file's first use", () => {
+  it("offers the engine and downloads nothing until the button is pressed", async () => {
+    const latex = fakeLatex(status());
+    renderPane();
+    const button = await screen.findByRole("button", { name: "Download and make the PDF" });
+    expect(screen.getByText("Get the LaTeX engine")).toBeInTheDocument();
+    expect(screen.getByText(/Realm downloads Tectonic, about 22 MB/)).toBeInTheDocument();
+    expect(within(view()).getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
+    expect(latex.calls).toEqual(["status"]);
+    fireEvent.click(button);
+    await waitFor(() => expect(latex.calls).toEqual(["status", "install"]));
+    expect(latex.compile).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing of the engine for a file that is not LaTeX", async () => {
+    const latex = fakeLatex(status());
+    renderPane("notes.md", "# Notes");
+    await screen.findByRole("tab", { name: /^notes\b/ });
+    expect(latex.calls).toEqual([]);
+  });
+
+  it("shows the download in bytes, and Cancel stops it", async () => {
+    const latex = fakeLatex(status({ state: "installing", receivedBytes: 9_300_000 }));
+    renderPane();
+    expect(await screen.findByText("9.3 of 22 MB. Packages come next.")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Downloaded" })).toHaveAttribute("aria-valuenow", "9300000");
+    latex.emit(status({ state: "installing", receivedBytes: 15_000_000 }));
+    expect(screen.getByText("15.0 of 22 MB. Packages come next.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(latex.calls).toContain("cancelInstall"));
+    expect(await screen.findByRole("button", { name: "Download and make the PDF" })).toBeInTheDocument();
+  });
+
+  it("shows the server's reason when the download failed, and tries again", async () => {
+    const latex = fakeLatex(status({ state: "failed", error: "Tectonic could not be installed. The network went away." }));
+    renderPane();
+    expect(await screen.findByText("Tectonic could not be installed. The network went away.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(latex.calls).toEqual(["status", "install"]));
+  });
+
+  it("keeps editing as plain text, remembers it, and comes back to the engine from More", async () => {
+    fakeLatex(status());
+    const { ui, tree } = renderPane();
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing as plain text" }));
+    const source = await screen.findByLabelText("Edit main.tex");
+    expect(source.tagName).toBe("TEXTAREA");
+    expect(source).toHaveValue("\\documentclass{article}\n");
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+
+    // Remembered: the pane drawn again opens the text, not the offer.
+    ui.unmount();
+    render(tree());
+    expect(await screen.findByLabelText("Edit main.tex")).toBeInTheDocument();
+    expect(screen.queryByText("Get the LaTeX engine")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Make the PDF" }));
+    expect(await screen.findByRole("button", { name: "Download and make the PDF" })).toBeInTheDocument();
+    expect(localStorage.getItem("realm.latex.plainText")).toBeNull();
+  });
+
+  it("keeps today's plain text where the server cannot make PDFs", async () => {
+    fakeLatex(status({ state: "unsupported", totalBytes: null, confined: false }));
+    renderPane();
+    expect(await screen.findByLabelText("Edit main.tex")).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    expect(screen.queryByText("Get the LaTeX engine")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("menuitem", { name: "Make the PDF" })).toBeNull();
+  });
+
+  it("makes the PDF once installed: saves first, compiles the file's folder in its space, shows it", async () => {
+    const latex = fakeLatex(status({ state: "ready" }));
+    const { api } = renderPane();
+    // Typing in the source, then asking for the PDF before the autosave.
+    fireEvent.click(await within(await screen.findByRole("group", { name: "View" })).findByRole("button", { name: "Source" }));
+    fireEvent.change(await screen.findByLabelText("Edit main.tex"), { target: { value: "\\documentclass{article}\n% typed\n" } });
+    latex.compile.mockClear();
+    fireEvent.click(within(view()).getByRole("button", { name: "PDF" }));
+    await waitFor(() => expect(latex.compile).toHaveBeenCalled());
+    expect(latex.compile.mock.calls[0]![0]).toEqual({ spaceId: "s1", project: `${ROOT}/papers`, main: "main.tex" });
+    expect(api.calls).toContain(`writeDocument:${DOCS_ID}:papers/main.tex`);
+    const pdf = await screen.findByTestId("pdf");
+    expect(pdf).toHaveAttribute("data-owner", "_latex");
+    expect(pdf).toHaveAttribute("data-path", "abc/current/main.pdf");
+  });
+
+  it("shows a failed compile's first message over the source, which stays editable", async () => {
+    let fail = true;
+    const latex = fakeLatex(status({ state: "ready" }), (p) => fail
+      ? { ...ok(p), state: "failed", pdfPath: null, errors: [
+          { file: "main.tex", line: 3, plainMessage: "A bracket or delimiter is missing or does not match.", texMessage: "Missing delimiter (. inserted)." },
+          { file: "main.tex", line: 9, plainMessage: "The second one.", texMessage: "" },
+        ] }
+      : ok(p));
+    renderPane();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("main.tex, line 3: A bracket or delimiter is missing or does not match.");
+    expect(alert).not.toHaveTextContent("The second one.");
+    const source = screen.getByLabelText("Edit main.tex");
+    fireEvent.change(source, { target: { value: "fixed" } });
+    expect(screen.getByLabelText("Edit main.tex")).toHaveValue("fixed");
+    fail = false;
+    const before = latex.compile.mock.calls.length;
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(latex.compile.mock.calls.length).toBeGreaterThan(before));
+    expect(await screen.findByTestId("pdf")).toBeInTheDocument();
+  });
+});
+
+describe("useLatexEngineState", () => {
+  it("does not re-render on download progress, only when the state changes", async () => {
+    const latex = fakeLatex(status());
+    let renders = 0;
+    const hook = renderHook(() => { renders++; return useLatexEngineState(true); });
+    await waitFor(() => expect(hook.result.current).toBe("missing"));
+    latex.emit(status({ state: "installing" }));
+    const before = renders;
+    for (let i = 1; i <= 50; i++) latex.emit(status({ state: "installing", receivedBytes: i * 400_000 }));
+    expect(renders).toBe(before);
+    latex.emit(status({ state: "ready" }));
+    expect(hook.result.current).toBe("ready");
+    expect(renders).toBe(before + 1);
+  });
+});
