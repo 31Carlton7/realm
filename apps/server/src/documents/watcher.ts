@@ -44,7 +44,7 @@ export class DocumentWatcher {
   private dirs = new Map<string, { w: FSWatcher; files: Set<string> }>();
   private known = new Map<string, string | null>();
   private timers = new Map<string, NodeJS.Timeout>();
-  /** The stat each open file had when last looked at: the look after a watch change skips files whose stat is unchanged. */
+  /** The stat each open file had when last looked at, so `rescan` reads only files whose stat moved. */
   private stats = new Map<string, string | null>();
   private rescanTimer: NodeJS.Timeout | undefined;
   private closed = false;
