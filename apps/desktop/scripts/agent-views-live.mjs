@@ -1572,6 +1572,15 @@ async function focusSteal() {
     row(`focus steal: ${key === " " ? "Space" : "Enter"} meant for the prompter sends and fills nothing from the view`, fromView.length === 0 && !(await draftNow()).includes("grabbed"),
       { at, fromView, ...got, draft: await draftNow(), now: undefined });
   }
+  // After a grab Realm holds the view's frame inert; the person's pointer moving in lifts it, so their
+  // first click on its button is one message.
+  before = await messages();
+  const heldBefore = await ev(`!!(${sectionOf("Grabs focus")}).querySelector("iframe.app-view-frame[inert]")`);
+  const book = await clickIn("Grabs focus", "gs");
+  await settle();
+  got = await since(before);
+  row("focus steal: after a grab, the pointer moving into the view and one click on its button is exactly one message",
+    book.tries.length === 1 && got.count === 1 && got.said[0]?.text === "grabbed a send", { heldBefore, click: book, ...got, now: undefined });
   // The same with the window's real focus, not the check's emulated focus, to tell the two apart.
   await input("Emulation.setFocusEmulationEnabled", { enabled: false });
   await pressIn("Grabs focus", "gstill");

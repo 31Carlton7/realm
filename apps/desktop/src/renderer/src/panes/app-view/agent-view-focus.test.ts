@@ -10,6 +10,7 @@ function page(armed = false) {
   const add = vi.spyOn(window, "addEventListener");
   stops.push(keepFocusFromViews(window, bridge));
   onKey = add.mock.calls.find(([type]) => type === "keydown")![1] as (e: Partial<KeyboardEvent>) => void;
+  onPointer = add.mock.calls.find(([type]) => type === "pointermove")![1] as (e: Partial<PointerEvent>) => void;
   add.mockRestore();
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const prompter = $<HTMLTextAreaElement>("prompter");
@@ -20,6 +21,10 @@ function page(armed = false) {
 /** A key the person pressed in Realm's page: jsdom cannot dispatch a trusted one, so the listener hears it directly. */
 let onKey: (e: Partial<KeyboardEvent>) => void = () => {};
 const realKey = (key: string, more: Partial<KeyboardEvent> = {}) => onKey({ type: "keydown", key, isTrusted: true, ...more });
+let onPointer: (e: Partial<PointerEvent>) => void = () => {};
+const pointerAt = (x: number, y: number, isTrusted = true) => onPointer({ type: "pointermove", clientX: x, clientY: y, isTrusted });
+/** jsdom lays nothing out: the view's frame sits at 100,100 to 300,200. */
+const placeView = (view: HTMLIFrameElement) => { view.getBoundingClientRect = () => new DOMRect(100, 100, 200, 100); };
 const nextTask = () => new Promise((r) => setTimeout(r, 5));
 let stops: (() => void)[] = [];
 afterEach(() => { for (const s of stops) s(); stops = []; document.body.innerHTML = ""; vi.useRealTimers(); });
@@ -45,6 +50,70 @@ describe("focus a view takes by itself", () => {
     p.web.focus();
     expect(document.activeElement).toBe(p.web);
     expect(p.bridge.armed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a view's frame that took focus by itself", () => {
+  it("is held inert, so it can neither keep the keyboard nor take it again", () => {
+    const p = page();
+    p.view.focus();
+    // THE MUTANT: focus given back but the frame left as it was, and the keyboard stays in the view's
+    // frame (its own process) while Realm's page says the prompter has it.
+    expect(p.view.hasAttribute("inert")).toBe(true);
+    expect(document.activeElement).toBe(p.prompter);
+  });
+
+  it("is not held when the person put focus there", () => {
+    const p = page(true);
+    p.view.focus();
+    expect(p.view.hasAttribute("inert")).toBe(false);
+  });
+
+  it("is lifted by the person's pointer moving over it, and not held again while the pointer stays", () => {
+    const p = page();
+    placeView(p.view);
+    p.view.focus();
+    pointerAt(150, 150, false);
+    // THE MUTANT: no isTrusted check, and the page lifts it by a made-up move.
+    expect(p.view.hasAttribute("inert")).toBe(true);
+    pointerAt(20, 20);
+    expect(p.view.hasAttribute("inert")).toBe(true);
+    pointerAt(150, 150);
+    // THE MUTANT: no lifting on the pointer, and the person's click on the view lands on nothing.
+    expect(p.view.hasAttribute("inert")).toBe(false);
+    // A grab between the move and the click: focus goes back, the frame stays open for the click.
+    p.view.focus();
+    expect(document.activeElement).toBe(p.prompter);
+    expect(p.view.hasAttribute("inert")).toBe(false);
+    // The pointer leaves: the next grab holds it again.
+    pointerAt(20, 20);
+    p.view.focus();
+    expect(p.view.hasAttribute("inert")).toBe(true);
+  });
+
+  it("is held again once the person clicks back in Realm's page, though the pointer was over it", () => {
+    const p = page();
+    placeView(p.view);
+    pointerAt(150, 150);
+    p.view.focus();
+    pointerAt(150, 150);
+    p.after.focus();
+    p.view.focus();
+    // THE MUTANT: the pointer's mark kept past a focus change in Realm's page.
+    expect(p.view.hasAttribute("inert")).toBe(true);
+  });
+
+  it("is lifted by a Tab whose next stop it is, and only that", () => {
+    const p = page();
+    p.view.focus();
+    p.after.focus();
+    realKey("Tab");
+    expect(p.view.hasAttribute("inert")).toBe(true);
+    p.prompter.focus();
+    realKey("Tab");
+    // THE MUTANT: the next stop read without the held frames, and Tab skips the view for good.
+    expect(p.bridge.tabbedIn).toHaveBeenCalledWith(VIEW);
+    expect(p.view.hasAttribute("inert")).toBe(false);
   });
 });
 
