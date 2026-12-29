@@ -52,6 +52,8 @@ export interface TectonicEngineDeps {
   arch?: string;
   fetch?: typeof fetch;
   unpack?: Unpack;
+  /** The download, when a test brings its own bytes; otherwise the pin for this platform and CPU. */
+  asset?: TectonicAsset;
   /** Whether compiles here run in a sandbox; carried on the status for the first-use screen. */
   confined: () => boolean;
   publish: (status: LatexEngineStatus) => void;
@@ -66,7 +68,7 @@ export class TectonicEngine {
 
   constructor(private readonly d: TectonicEngineDeps) {
     this.platform = d.platform ?? process.platform;
-    this.asset = tectonicAsset(this.platform, d.arch ?? process.arch);
+    this.asset = d.asset ?? tectonicAsset(this.platform, d.arch ?? process.arch);
   }
 
   binary(): string {
