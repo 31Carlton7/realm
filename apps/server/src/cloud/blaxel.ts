@@ -73,6 +73,8 @@ export const BLAXEL_REALM_PORT = 8787;
  *  outlive standby and a crash (the sandbox's own filesystem is a RAM overlay). */
 export const BLAXEL_HOME = "/home/realm";
 const PREVIEW = "realm";
+const PREVIEW_TOKEN_LIFE_MS = 86_400_000;
+const PREVIEW_TOKEN_RENEW_MS = 3_600_000;
 const KEEP_AWAKE = "realm-keep-awake";
 const LABELS = { "made-by": "realm" };
 
@@ -102,7 +104,13 @@ export class BlaxelProvider implements CloudProvider {
   readonly id = "blaxel" as const;
   readonly pauseKind = "standby" as const;
 
-  constructor(private auth: BlaxelAuth, private http: typeof fetch = fetch, private wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {}
+  /** Each sandbox's preview token, reused until it is within an hour of its end. */
+  private previewTokens = new Map<string, { value: string; expiresAt: Date }>();
+
+  constructor(
+    private auth: BlaxelAuth, private http: typeof fetch = fetch, private wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+    private now = Date.now,
+  ) {}
 
   async connect(): Promise<CloudAccount> {
     return { provider: "blaxel", label: (await this.signIn()).workspace, regions: [...BLAXEL_REGIONS] };
@@ -171,6 +179,7 @@ export class BlaxelProvider implements CloudProvider {
     const sandbox = await this.sandbox(ref);
     const volumes = new Set([blaxelVolumeName(ref), ...(sandbox?.spec.volumes?.map((v) => v.name) ?? [])]);
     if (sandbox) await this.forget(`/sandboxes/${ref}`);
+    this.previewTokens.delete(ref);
     for (let tries = 0; await this.sandbox(ref) !== null; tries++) {
       if (tries === 150) throw new CtlError("CLOUD_HOST_STILL_THERE", `Blaxel is still deleting ${ref}; its volume is kept until it is gone`);
       await this.wait(2_000);
@@ -200,12 +209,18 @@ export class BlaxelProvider implements CloudProvider {
       spec: { expiresAt: expiresAt.toISOString() },
     }) as PreviewToken;
     if (!made.spec.token) throw new CtlError("CLOUD_PROVIDER_FAILED", "Blaxel made a preview token with no value");
-    return { value: made.spec.token, expiresAt: new Date(made.spec.expiresAt ?? expiresAt) };
+    const answered = new Date(made.spec.expiresAt ?? expiresAt);
+    return { value: made.spec.token, expiresAt: Number.isNaN(answered.getTime()) ? expiresAt : answered };
   }
 
-  /** The preview's lock, for every request the Mac sends the host: a token good for a day. */
+  /** The preview's lock, for every request the Mac sends the host: a token good for a day, made again
+   *  once less than an hour of it is left, so a dial never carries one that ends mid-handshake. */
   async accessHeaders(ref: string): Promise<Record<string, string>> {
-    const token = await this.previewToken(ref, new Date(Date.now() + 86_400_000));
+    let token = this.previewTokens.get(ref);
+    if (!token || token.expiresAt.getTime() - this.now() < PREVIEW_TOKEN_RENEW_MS) {
+      token = await this.previewToken(ref, new Date(this.now() + PREVIEW_TOKEN_LIFE_MS));
+      this.previewTokens.set(ref, token);
+    }
     return { "X-Blaxel-Preview-Token": token.value };
   }
 

@@ -22,7 +22,7 @@ export type CtlClient = {
  */
 export type Target =
   | { kind: "home"; home: string }
-  | { kind: "url"; url: string; token: string; ca: string | null; allowPlaintext: boolean };
+  | { kind: "url"; url: string; token: string; ca: string | null; allowPlaintext: boolean; headers?: Record<string, string> };
 
 /**
  * Where the server on `home` listens, from the state file it writes once its port is bound
@@ -85,7 +85,8 @@ export async function connect(target: Target, opts: { timeoutMs?: number } = {})
   } else {
     const checked = checkServerUrl(target.url, target.allowPlaintext);
     url = checked.href; protocols = [`realm.${target.token}`];
-    options = { handshakeTimeout: 15_000, followRedirects: false, ...(target.ca ? { ca: target.ca } : {}) };
+    // A redirect is never followed, so neither the token nor `headers` reaches a host other than this one.
+    options = { handshakeTimeout: 15_000, followRedirects: false, ...(target.ca ? { ca: target.ca } : {}), ...(target.headers ? { headers: target.headers } : {}) };
     where = checked.host;
   }
   const timeoutMs = opts.timeoutMs ?? 30_000;

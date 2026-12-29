@@ -110,7 +110,7 @@ import { HostSessionsStore } from "./store/host-sessions";
 import { HostDeliveries } from "./hosts/deliveries";
 import { HostRouter } from "./hosts/router";
 import { HostTokens, TokenFile } from "./hosts/tokens";
-import { cloudHostTarget } from "./hosts/dial";
+import { cloudHostTarget, previewHeaders } from "./hosts/dial";
 import { connect as connectHost } from "./ctl/client";
 import { LayaShadow } from "./laya/shadow";
 import { createLayaAssist, harnessEvalOverride, type LayaAssist } from "./laya/assist";
@@ -1140,12 +1140,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
     return token;
   };
-  /** One call to realm serve on a computer: straight to its tailnet name where it has one, as
-   *  `HostRouter` dials it, and through its tunnel otherwise. */
+  /** One call to realm serve on a computer: straight to its tailnet name or preview URL where it has
+   *  one, as `HostRouter` dials it, and through its tunnel otherwise. */
   const callComputer = async <T>(hostId: string, method: string, params?: unknown): Promise<T> => {
     const host = cloudHosts.reach(hostId);
-    if (host?.endpoint?.kind !== "tailnet") return callThrough<T>(tunnels, hostId, await hostToken(hostId), method, params);
-    const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId)));
+    if (host?.endpoint?.kind !== "tailnet" && host?.endpoint?.kind !== "preview") return callThrough<T>(tunnels, hostId, await hostToken(hostId), method, params);
+    const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId), null, await previewHeaders(host, cloudProviders)));
     try {
       return await client.call<T>(method, params);
     } finally {
@@ -1876,7 +1876,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     dial: async (hostId) => {
       const host = cloudHosts.reach(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
-      if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
+      if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), null, await previewHeaders(host, cloudProviders)));
       return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)), { linger: false });
     },
     knows: (id) => cloud.runsOn(id),

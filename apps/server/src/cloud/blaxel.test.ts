@@ -312,6 +312,29 @@ describe("BlaxelProvider", () => {
     expect(asked).toBeLessThanOrEqual(86_400_000);
   });
 
+  it("reuses a sandbox's preview token until an hour before it ends, then makes a new one", async () => {
+    let now = Date.parse("2026-12-05T12:00:00Z");
+    let made = 0;
+    const b = fakeBlaxel({ "POST /sandboxes/realm-h1/previews/realm/tokens": () => ({ spec: { token: `pv-${++made}`, expiresAt: new Date(now + 86_400_000).toISOString() } }) });
+    const p = new BlaxelProvider(signedIn, b.http, noWait, () => now);
+    expect(await p.accessHeaders("realm-h1")).toEqual({ "X-Blaxel-Preview-Token": "pv-1" });
+    now += 22 * 3_600_000;
+    expect(await p.accessHeaders("realm-h1")).toEqual({ "X-Blaxel-Preview-Token": "pv-1" });
+    now += 2 * 3_600_000 - 60_000;
+    expect(await p.accessHeaders("realm-h1")).toEqual({ "X-Blaxel-Preview-Token": "pv-2" });
+    expect(b.said()).toEqual(["POST /sandboxes/realm-h1/previews/realm/tokens", "POST /sandboxes/realm-h1/previews/realm/tokens"]);
+  });
+
+  it("takes the end it asked for when Blaxel answers one it cannot read, so the token is still renewed", async () => {
+    let now = Date.parse("2026-12-05T12:00:00Z");
+    let made = 0;
+    const b = fakeBlaxel({ "POST /sandboxes/realm-h1/previews/realm/tokens": () => ({ spec: { token: `pv-${++made}`, expiresAt: "soon" } }) });
+    const p = new BlaxelProvider(signedIn, b.http, noWait, () => now);
+    await p.accessHeaders("realm-h1");
+    now += 23.5 * 3_600_000;
+    expect(await p.accessHeaders("realm-h1")).toEqual({ "X-Blaxel-Preview-Token": "pv-2" });
+  });
+
   it("prices compute by memory per active second, and a paused host by its volume and snapshot", () => {
     const p = new BlaxelProvider(signedIn, fakeBlaxel({}).http);
     expect(p.estimate(SPEC)).toMatchObject({ runningPerHour: 0.3312, pausedPerMonth: 7.6 });

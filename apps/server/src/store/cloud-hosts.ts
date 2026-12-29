@@ -5,7 +5,7 @@ import {
 } from "@realm/contracts";
 import { now } from "./rows";
 
-export type HostReach = Pick<CloudHost, "id" | "provider" | "name" | "endpoint" | "account" | "accountId">;
+export type HostReach = Pick<CloudHost, "id" | "provider" | "name" | "endpoint" | "account" | "accountId" | "providerRef">;
 
 type Row = {
   id: string; provider: string; space_id: string | null; name: string; region: string; spec_json: string;
@@ -115,7 +115,7 @@ export class CloudHostsStore {
     const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
     const provider = DriverIdSchema.safeParse(r?.provider);
     if (!r || !provider.success) return null;
-    return { id: r.id, provider: provider.data, name: r.name, account: r.account, accountId: r.account_id,
+    return { id: r.id, provider: provider.data, name: r.name, account: r.account, accountId: r.account_id, providerRef: r.provider_ref,
       endpoint: r.endpoint_json === null ? null : CloudHostEndpointSchema.parse(JSON.parse(r.endpoint_json)) };
   }
 
