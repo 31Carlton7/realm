@@ -7,6 +7,7 @@ import {
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { FileInfo, getInfoItem } from "../../components/FileInfo";
 import { downloadPdfItems, revealFile } from "../../components/file-menu";
 import { tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useTabPress, useWheelScrollsSideways } from "../../components/tab-strip";
 import { ShowAllTabs } from "../../components/ShowAllTabs";
@@ -853,16 +854,18 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   );
 }
 
-/** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
- *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF,
- *  and for a PDF whether its page map is out. */
+/** The bar's More: the actions the pane already has for this file, in one place. Get info, Reveal,
+ *  Open with the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only),
+ *  Save as PDF, and for a PDF whether its page map is out. */
 function DocumentMore({ kind, filePath, readOnly, onRename }: {
   kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(false);
   const mapOn = usePdfMapOn();
   const items: MenuItem[] = [
+    ...(filePath ? [getInfoItem(() => setInfo(true))] : []),
     ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
     ...(filePath && canReveal() ? [{ label: showInLabel(), ...fileManagerRowIcon(), onSelect: () => revealPath(filePath) }] : []),
     ...(filePath ? [{ label: "Open with the default app", onSelect: () => { void window.realm?.openAttachment?.(filePath); } }] : []),
@@ -874,9 +877,10 @@ function DocumentMore({ kind, filePath, readOnly, onRename }: {
   if (items.length === 0) return null;
   return (
     <>
-      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open} title="More"
-        onClick={() => setOpen(true)}><Icon name="more" size={16} /></button>
+      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open || info} title="More"
+        onClick={() => { setInfo(false); setOpen(true); }}><Icon name="more" size={16} /></button>
       {open && <Menu anchorRef={anchor} align="right" label="More" items={items} onClose={() => setOpen(false)} />}
+      {info && filePath && <FileInfo path={filePath} anchorRef={anchor} onClose={() => setInfo(false)} />}
     </>
   );
 }

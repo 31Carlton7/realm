@@ -887,7 +887,7 @@
 }
 .composer-dock[data-layout="lifted"] :is(.composer-understrip .ghost-chip, .composer-bar .ghost-chip, .composer-bar .composer-attach):not([data-static], [aria-pressed="true"], [data-warning]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
   --fill: var(--fill-2);
-  color: var(--ink-2);
+  color: var(--understrip-ink, var(--ink-2));
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] :is(.composer-understrip, .composer-bar) .ghost-chip:focus-visible {
   outline: var(--outline-focus);
@@ -955,7 +955,7 @@
   font-size: var(--t-meta);
   line-height: var(--t-meta-line);
   font-weight: var(--t-weight-regular);
-  color: var(--ink-2);
+  color: var(--understrip-ink, var(--ink-2));
 }
 .composer-understrip .ghost-chip > svg { color: var(--understrip-icon, var(--ink-3)); }
 /* The chip centres the Apple's 12px box, but the mark stands on its foot: lift it onto This Mac's baseline. */
@@ -988,7 +988,11 @@
   --composer-picture-fill: color-mix(in srgb, var(--canvas) 84%, transparent);
   --composer-picture-blur: blur(32px) saturate(1.15);
 }
-:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip {
+/* Classic's strip over a new session's picture is a capsule of the card's ground. The row under the
+   card (One row, under) is not: it stands on the picture with nothing behind it in every state, and its
+   chips keep only their own hover fill (the owner, 12-28: "no background on the bottom at all, no
+   matter the state"). */
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip:not([data-place="ground"]) {
   background: var(--composer-picture-fill);
   backdrop-filter: var(--composer-picture-blur);
 }
@@ -1001,12 +1005,12 @@
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
 /* Over a picture the strip is a capsule, so its chips are capsules seated one gap in from its ends,
    the gap they stand from its top and foot, and a chip lit at either end follows the strip's curve. */
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:not([data-place="ground"]) {
   --understrip-icon: var(--ink-2);
   border-radius: var(--r-pill);
   padding: 0 3px;
 }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip {
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:not([data-place="ground"]) .ghost-chip {
   border-radius: var(--r-pill);
   corner-shape: round;
 }
@@ -1429,13 +1433,14 @@
 .composer-host-note > .btn { flex: none; white-space: nowrap; }
 
 /* ── One row (Settings ▸ General ▸ Prompter layout) ─────────────────────
-   A choice beside Classic, which stays the default. The card's first row is the message alone: the "+", the
-   words, the mic and send, one line tall when empty. As the draft grows the card grows upward and the
-   "+", the mic and send stay on its last line, as Messages holds them. The second row is everything
-   that sets how the message runs, in one order: the model, the access and the mode it sets aside, the
-   computer and its checkout, and the context meter at the far end. It is the under-strip's quiet row
-   wherever it stands: inside the card under the words (`one-row`), with no rule between them since the
-   card holds none, or under the card on the pane's ground (`one-row-below`), where the strip was. */
+   One row, under is the default, with Classic and One row beside it. The card's first row is the
+   message alone: the "+", the words, the mic and send, one line tall when empty. As the draft grows
+   the card grows upward and the "+", the mic and send stay on its last line, as Messages holds them.
+   The second row is everything that sets how the message runs, in one order: the model, the access
+   and the mode it sets aside, the computer and its checkout, and the context meter at the far end. It
+   is the under-strip's quiet row wherever it stands: inside the card under the words (`one-row`), with
+   no rule between them since the card holds none, or under the card on the pane's ground
+   (`one-row-below`), where the strip was. */
 .composer-dock[data-prompter] .composer-line {
   align-items: flex-end;
   justify-content: flex-start;
@@ -1507,9 +1512,10 @@
    send, two groups on one line. On a new session the checkout follows the computer until the first
    message, and as the row's unbounded name it shortens first; the model's name shortens after it. */
 .composer-dock[data-prompter="one-row-below"] .composer-settings > .understrip-end { flex: 0 1 auto; min-width: 0; gap: 2px; }
-/* Over a new session's picture the row is the strip's capsule, at the card's width; its chips keep the
-   row's own inset, so they still start under the "+" and the meter still ends under send. */
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter="one-row-below"] .composer-settings { padding: 0 var(--sp-2); }
+/* Over a picture the row has no ground of its own, so its words and glyphs hold by their ink alone: body
+   ink rather than the quiet one. On One light's Sky Canyon the quiet ink read 3.1:1 on average against
+   the new session's sky, and the ground's pole under 2:1 (prompter-under-default-live.mjs). */
+.session-pane:has(> .hero-backdrop) .composer-dock[data-prompter="one-row-below"] .composer-settings { --understrip-ink: var(--ink); --understrip-icon: var(--ink); }
 .composer-dock[data-prompter="one-row-below"] .composer-settings .understrip-end > .model-chip { flex: 0 1 auto; min-width: 0; }
 /* The level stays past Classic's 440px here, so the name keeps its tight join to the dot until the
    level leaves at 360px. */

@@ -207,7 +207,7 @@ describe("statFile", () => {
     const p = join(home, "report.md");
     await writeFile(p, "hello");
     const s = await statFile(join(home, "sub", "..", "report.md"));
-    expect(s).toEqual({ path: p, size: 5, mtimeMs: expect.any(Number) });
+    expect(s).toEqual({ path: p, size: 5, mtimeMs: expect.any(Number), birthtimeMs: expect.any(Number) });
   });
 
   it("answers null for a directory — a preview must not offer to save a copy of one", async () => {

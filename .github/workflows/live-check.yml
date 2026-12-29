@@ -80,6 +80,7 @@ on:
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - generating-row-live.mjs
+          - get-info-live.mjs
           - header-prompter-live.mjs
           - host-key-live.mjs
           - hover-all-live.mjs
@@ -88,6 +89,7 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - icon-row-live.mjs
+          - image-strip-live.mjs
           - idle-stop-live.mjs
           - incognito-live.mjs
           - label-contrast-live.mjs
@@ -118,6 +120,7 @@ on:
           - prompter-fade-live.mjs
           - prompter-pin-live.mjs
           - prompter-one-row-live.mjs
+          - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
           - realm-menus-live.mjs
