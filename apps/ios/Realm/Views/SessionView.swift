@@ -40,8 +40,9 @@ struct SessionView: View {
         // The request the foot holds is drawn there, not twice: answered, it comes back to where it
         // was asked, as the record of it.
         let footRequest = PendingRequest.first(in: transcript, outbox: model.store.outbox)?.request.requestId
-        let items = TranscriptLayout.items(transcript.rows.filter { !$0.isRequest(footRequest) && !$0.changedNothing },
-                                           settled: status != .running && status != .waiting)
+        let laidOut = transcript.rows.filter { !$0.isRequest(footRequest) && !$0.changedNothing }
+        let settled = status != .running && status != .waiting
+        let items = TranscriptLayout.items(laidOut, settled: settled)
         let drawn = items.suffix(shown)
         let finds = find.isOpen ? transcript.keys(saying: find.query) : []
         let place = FindPlace(keys: finds, current: find.current, macHasEarlier: transcript.hasMore, asking: find.asking)
@@ -94,6 +95,7 @@ struct SessionView: View {
                 }
                 .environment(\.newestTeammateCalls, TeammateCallState.newest(in: transcript.rows))
                 .environment(\.waitingTools, ToolWords.waiting(in: transcript.rows))
+                .environment(\.turnReplies, TranscriptLayout.replies(laidOut, settled: settled))
                 // Thinking is said where the next words will come, as Manus says it; what the turn is
                 // doing otherwise, and for how long, is the current step's card over the composer.
                 if transcript.isLive, status == .running, LiveActivity.of(transcript.rows) == .thinking {
@@ -376,6 +378,8 @@ extension EnvironmentValues {
     /// Called by a row that opens in place — a fold, a tool's output, the thinking — before it does:
     /// the reader is reading there, so the rows they opened stay where they are rather than the foot.
     @Entry var holdPlace: @MainActor () -> Void = {}
+    /// Each finished turn's whole reply, keyed by the answer it ends on: what that answer's Copy takes.
+    @Entry var turnReplies: [String: String] = [:]
 }
 
 /// What a running turn is doing where no row on screen says so already: a tool that runs and text
@@ -750,6 +754,34 @@ enum TranscriptLayout {
             close()
         }
         return items
+    }
+
+    /// The whole reply of each finished turn, keyed by the answer the turn ends on (the one row of its
+    /// words left out of the fold). An answer written in pieces between tool calls is one answer to the
+    /// person who pastes it, so its Copy takes every piece; a turn still going has no Copy yet, because
+    /// it would take half of what is coming. A turn the goal started itself arrives as a notice, not a
+    /// sent message, and starts a reply of its own all the same. An answer a stop cut off is never sent
+    /// final, so it still reads as streaming; once its turn has closed it is finished, and copies.
+    static func replies(_ rows: [TranscriptRow], settled: Bool) -> [String: String] {
+        var replies: [String: String] = [:]
+        var said: [String] = []
+        var final: String?
+        func close() {
+            if let final {
+                replies[final] = said.count == 1 ? said[0] : said.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n\n")
+            }
+            said = []
+            final = nil
+        }
+        for row in rows {
+            if case .user = row.content { close(); continue }
+            if row.goalTurn != nil { close(); continue }
+            guard case .assistant(let text, _) = row.content, !text.isEmpty else { continue }
+            said.append(text)
+            final = row.key
+        }
+        if settled { close() }
+        return replies
     }
 
     /// The item a row is drawn in: its own, or the run of work or the fold it is in.

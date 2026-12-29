@@ -306,7 +306,42 @@ describe("copy and quote on every finished message", () => {
     render(<Transcript sessionStatus="idle" onDecide={() => {}} transcript={model(turns)} />);
     fireEvent.click(document.querySelectorAll(".msg-assistant-row")[1]!.querySelector('[aria-label="Copy message"]')!);
     fireEvent.click(document.querySelectorAll(".msg-user-row")[0]!.querySelector('[aria-label="Copy message"]')!);
-    expect(writeText.mock.calls).toEqual([["Done with `one`."], ["first ask"]]);
+    // The answer's Copy takes its whole reply — both pieces — where Quote keeps the closing words.
+    expect(writeText.mock.calls).toEqual([["Looking at **it**.\n\nDone with `one`."], ["first ask"]]);
+  });
+
+  it("copies a reply written between tool calls whole, from the turn's line and from the newest bar", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<Transcript sessionId="s1" sessionStatus="idle" onDecide={() => {}} transcript={model(lined)} />);
+    fireEvent.click(document.querySelectorAll(".msg-run")[0]!.querySelector('[aria-label="Copy message"]')!);
+    fireEvent.click(document.querySelector('.msg-actions[data-turn-footer] [aria-label="Copy message"]')!);
+    expect(writeText.mock.calls).toEqual([["Looking first.\n\nThe answer is **here**."], ["Checking.\n\nAll done."]]);
+  });
+
+  it("gives an answer a stop cut off its Copy, once its turn has closed", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const stopped: Block = { kind: "run", ms: 1_000, startedAt: 1, ts: 2, stopped: true };
+    render(<Transcript sessionStatus="idle" onDecide={() => {}}
+      transcript={model([user("ask"), assistant("Cut off mid", true, "a1"), stopped, user("again"), assistant("Also cut", true, "b1")])} />);
+    const rows = [...document.querySelectorAll(".msg-assistant-row")];
+    expect(rows.map((r) => r.getAttribute("data-state"))).toEqual(["complete", "complete"]);
+    fireEvent.click(document.querySelectorAll(".msg-run")[0]!.querySelector('[aria-label="Copy message"]')!);
+    fireEvent.click(rows[1]!.querySelector('[aria-label="Copy message"]')!);
+    expect(writeText.mock.calls).toEqual([["Cut off mid"], ["Also cut"]]);
+  });
+
+  it("gives a goal's turn and another teammate's message a Copy too", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const goal: Block = { kind: "user", text: "Keep going on the goal.", goal: "continuation", ts: 0 };
+    const peer: Block = { kind: "user", text: "Tests pass on my side.", from: { sessionId: "s2", title: "Tester", teammateId: "tm1" }, ts: 0 };
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} transcript={model([goal, assistant("ok", false, "a1"), peer, assistant("good", false, "b1")])} />);
+    for (const host of [document.querySelector(".msg-user-row")!, document.querySelector(".msg-teammate-row")!]) {
+      fireEvent.click(host.querySelector('.msg-actions[data-hover] [aria-label="Copy message"]')!);
+    }
+    expect(writeText.mock.calls).toEqual([["Keep going on the goal."], ["Tests pass on my side."]]);
   });
 
   it("draws Copy alone where nothing can take a quote", () => {

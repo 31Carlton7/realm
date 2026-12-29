@@ -12,9 +12,13 @@
  *   2. Words between a turn's tool calls show nothing; pointing at an earlier turn's answer shows
  *      Copy and Quote in the line that closes the turn, which keeps its height.
  *   3. Quote puts the whole message in the prompter.
- *   4. Copy puts the message's source on the clipboard.
+ *   4. Copy, clicked with the real pointer, puts the message's source on the clipboard and shows its
+ *      tick: the person's words, an earlier turn's whole reply, and the newest turn's reply written in
+ *      five pieces between tool calls.
  *   5. Keyboard focus inside a message shows its row.
  *   6. A message still streaming shows none.
+ *   7. Where nothing can hover (a touch screen), the rows stand at rest.
+ *   8. An answer a stop cut off gets its Copy once the turn has closed.
  *
  * and measures the resting gap under every message and the turn lines' height, so a change
  * of rhythm is a number. Captures go to LIVE_OUT_DIR, named <tag>-<light|dark>-<theme>-<surface>.png.
@@ -128,6 +132,19 @@ async function emulate() {
 /** The pointer, really moved: `:hover` is the browser's, not a forced pseudo-state. */
 const pointAt = async (x, y) => { await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); await sleep(350); };
 const pointAway = () => pointAt(W - 40, 60);
+/** A real click on the control: moved to, pressed and released, as a hand would. */
+const clickAt = async ({ x, y }) => {
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await sleep(200);
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  await sleep(250);
+};
+const boxOf = (sel) => ev(`(() => { const b = ${sel}.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
+const clipboard = () => main.eval(`require("electron").clipboard.readText()`);
+const clearClipboard = () => main.eval(`require("electron").clipboard.writeText("")`);
+const tick = (sel) => ev(`(() => { const b = ${sel}; return { copied: b.hasAttribute("data-copied"), tick: +getComputedStyle(b.querySelector(".copied-icon")).opacity,
+  name: b.getAttribute("aria-label") }; })()`);
 const centre = (sel) => ev(`(() => { const el = ${sel}; el.scrollIntoView({ block: "center" }); const b = el.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
 
 const USERS = `[...document.querySelectorAll(".transcript-col > .msg-user-row")]`;
@@ -230,15 +247,36 @@ try {
   row("and no text in the column moved", js(aBefore) === js(aAfter), { boxes: aBefore.length, moved: aBefore.filter((b, i) => b !== aAfter[i]).length });
   row("the turn line keeps its height (px)", restLine.h === lineNow.h, { rest: restLine.h, hovered: lineNow.h });
 
-  // ── 4. Copy ──
-  await main.eval(`require("electron").clipboard.writeText("")`);
-  await ev(`(() => { ${LINE}.querySelector('[aria-label="Copy message"]')?.click(); return true; })()`);
+  // ── 4. Copy, clicked with the pointer ──
+  await clearClipboard();
+  const LINE_COPY = `${LINE}.querySelector('[aria-label="Copy message"]')`;
+  await clickAt(await boxOf(LINE_COPY));
+  const clip = await clipboard();
+  const lineTick = await tick(LINE_COPY);
+  row("Copy on an earlier turn puts its whole reply's markdown on the clipboard", clip === "Looking at the queue first.\n\nThe retry logic lives in `src/queue.ts`:\n\n- `backoff()` doubles the wait\n- `retry()` gives up after **five** tries", { clip });
+  row("and shows its tick, keeping its name", lineTick.copied && lineTick.tick > 0.9 && lineTick.name === "Copy message", lineTick);
+  await shot("light-one-answer-copied.png", await ev(`(() => { const t = ${ANSWERS}[1].getBoundingClientRect(), b = ${LINE}.getBoundingClientRect(), col = ${ANSWERS}[1].closest(".transcript-col").getBoundingClientRect();
+    return { x: Math.round(col.left) - 32, y: Math.max(0, Math.round(t.top) - 32), width: Math.round(col.width) + 64, height: Math.round(b.bottom - t.top) + 64 }; })()`));
+  await pointAway();
+  await sleep(1600);
+  const USER_COPY = `${USERS}[1].querySelector('[aria-label="Copy message"]')`;
+  const up1 = await centre(`${USERS}[1].querySelector(".msg-user")`);
+  await pointAt(up1.x, up1.y);
+  await clickAt(await boxOf(USER_COPY));
+  const userClip = await clipboard();
+  const userTick = await tick(USER_COPY);
+  row("Copy on the person's message puts their own words on the clipboard, with its tick", userClip === "Can it wait longer?" && userTick.copied, { userClip, userTick });
+  await shot("light-one-user-copied.png", await ev(`(() => { const el = ${USERS}[1]; const b = el.getBoundingClientRect(); const col = el.closest(".transcript-col").getBoundingClientRect();
+    return { x: Math.round(col.left) - 32, y: Math.max(0, Math.round(b.top) - 32), width: Math.round(col.width) + 64, height: Math.round(b.height) + 64 }; })()`));
+  await pointAway();
+  const BAR_COPY = `document.querySelector('.msg-actions[data-turn-footer] [aria-label="Copy message"]')`;
+  await ev(`(() => { ${BAR_COPY}.scrollIntoView({ block: "center" }); return true; })()`);
   await sleep(300);
-  const clip = await main.eval(`require("electron").clipboard.readText()`);
-  row("Copy puts the answer's markdown on the clipboard", clip === "The retry logic lives in `src/queue.ts`:\n\n- `backoff()` doubles the wait\n- `retry()` gives up after **five** tries", { clip });
-  await ev(`(() => { ${USERS}[1].querySelector('[aria-label="Copy message"]')?.click(); return true; })()`);
-  await sleep(300);
-  row("Copy puts the person's own words on the clipboard", (await main.eval(`require("electron").clipboard.readText()`)) === "Can it wait longer?", {});
+  await clickAt(await boxOf(BAR_COPY));
+  const barClip = await clipboard();
+  row("Copy on the newest answer takes the whole reply written between its tool calls", barClip === ["Starting at the entry point.", "Main hands jobs to the queue.", "The queue calls the worker.",
+    "The worker reports back.", "That is the whole path, four files end to end."].join("\n\n"), { barClip });
+  await pointAway();
 
   // ── 5. The keyboard ──
   await pointAway();
@@ -337,6 +375,20 @@ try {
   await sleep(600);
   await ev(`(() => { const t = [...document.querySelectorAll("textarea.composer-input")].find((t) => t.checkVisibility()); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, ""); t.dispatchEvent(new Event("input", { bubbles: true })); t.blur(); return true; })()`);
 
+  // ── 7. Nothing can hover ──
+  // A touch screen as Chromium emulates one, which is what makes `(hover: none)` true.
+  await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "hover", value: "none" }, { name: "prefers-reduced-transparency", value: "no-preference" }] }).catch(() => {});
+  await sleep(400);
+  const touch = await ev(`({ hoverNone: matchMedia("(hover: none)").matches,
+    rows: [...document.querySelectorAll(".msg-actions[data-hover]")].map((a) => +getComputedStyle(a).opacity),
+    lines: [...document.querySelectorAll(".transcript-col > .msg-run[data-quiet]")].filter((l) => l.querySelector(".msg-actions")).map((l) => +getComputedStyle(l).opacity) })`);
+  row("with no pointer to hover, every Copy row stands at rest", touch.hoverNone && touch.rows.length > 0 && touch.rows.every((o) => o === 1) && touch.lines.every((o) => o === 1), touch);
+  await shot("light-one-touch-rest.png", await colClip(`${ANSWERS}[1]`, 120));
+  await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await sleep(300);
+
   // ── 6. A message still streaming ──
   await api.call("sessions.send", { id: session.id, text: "Explain slowly.", attachments: [], mentions: [] });
   await until(() => ev(`!!document.querySelector('.msg-assistant-row[data-state="streaming"] .msg-assistant')?.textContent.trim()`), 15_000, "a streaming answer");
@@ -346,6 +398,20 @@ try {
   const streaming = await ev(`(() => { const r = document.querySelector('.msg-assistant-row[data-state="streaming"]'); return r ? { streaming: true, actions: r.querySelectorAll(".msg-actions").length } : { streaming: false }; })()`);
   row("a message still streaming shows no row under the pointer", streaming.streaming && streaming.actions === 0, streaming);
   await shot("light-one-streaming.png", await colClip(`document.querySelector('.msg-assistant-row[data-state="streaming"]') ?? ${ANSWERS}.at(-1)`, 32));
+
+  // ── 8. Stopped mid-sentence ──
+  const partial = await ev(`document.querySelector('.msg-assistant-row[data-state="streaming"] .msg-assistant').textContent.trim()`);
+  await api.call("sessions.interrupt", { id: session.id });
+  await until(() => ev(`!document.querySelector('.msg-assistant-row[data-state="streaming"]') && !!document.querySelector('.msg-actions[data-turn-footer], .transcript-col > .msg-assistant-row:last-of-type .msg-actions')`), 20_000, "the stopped turn's Copy").catch(() => {});
+  await sleep(800);
+  const STOP_COPY = `(() => { const r = ${ANSWERS}.at(-1); return r.querySelector('[aria-label="Copy message"]') ?? document.querySelector('.msg-actions[data-turn-footer] [aria-label="Copy message"]'); })()`;
+  const hasStopCopy = await ev(`!!${STOP_COPY}`);
+  await clearClipboard();
+  if (hasStopCopy) await clickAt(await boxOf(STOP_COPY));
+  const stopClip = await clipboard();
+  const full = "This answer arrives a word at a time so the check can look at a message while it is still streaming and see that no row is drawn under it until it has finished, which takes a while.";
+  row("an answer a stop cut off gets its Copy, which takes what was written", hasStopCopy && stopClip.length >= Math.min(partial.length, 8) && full.startsWith(stopClip.trim()), { hasStopCopy, partial, stopClip });
+  await shot("light-one-stopped-copy.png", await colClip(`${ANSWERS}.at(-1)`, 40));
   api.close();
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));

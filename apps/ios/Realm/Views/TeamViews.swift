@@ -572,6 +572,7 @@ struct TeammateSaid: View {
             }
             .accessibilityElement(children: .combine)
             MarkdownView(text)
+            MessageCopyButton(text: text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
