@@ -82,7 +82,7 @@ realm remote add server ws://127.0.0.1:7420`,
     ),
     h3("What it refuses"),
     ul(
-      "Listening on every address (`0.0.0.0`, `::`) or on a public one without TLS. No flag allows it.",
+      "Listening on every address (`0.0.0.0`, `::`) or on a public one without TLS. No flag allows it. The one exception is not a switch: a Blaxel sandbox's own IPv6 address, when Realm's setup starts the server there, because Blaxel's preview reaches the sandbox only on that address and only over plain HTTP.",
       "Listening on a private address, such as a LAN's or a tailnet's, without TLS, unless `--allow-plaintext` says the network encrypts on its own, as a tailnet or WireGuard does.",
       "On your laptop, sending a token over `ws://` to anything but your own machine, unless you pass `--allow-plaintext`.",
       "A connection without a valid access token. The server's own token, in `daemon.json`, doesn't open it.",
