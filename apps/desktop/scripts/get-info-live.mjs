@@ -170,7 +170,7 @@ try {
       const seen = await infoShown();
       await shot(`${tag}-info`);
       row(`${tag}: Get info opens, headed by the file's name`, seen?.name === name && seen.label === `Info for ${name}`, seen ?? shown);
-      row(`${tag}: the size is the runner's stat`, !!seen?.rows.Size?.endsWith(`(${st.size.toLocaleString("en-US")} bytes)`), { shown: seen?.rows.Size, bytes: st.size });
+      row(`${tag}: the size is the runner's stat`, seen?.rows.Size !== undefined && (st.size < 1000 ? seen.rows.Size === `${st.size} bytes` : seen.rows.Size.endsWith(`(${st.size.toLocaleString("en-US")} bytes)`)), { shown: seen?.rows.Size, bytes: st.size });
       row(`${tag}: the folder is where it is, ~-shortened`, seen?.rows.Where === tilde(path.dirname(file)) && seen.reveal, { shown: seen?.rows.Where, dir: path.dirname(file) });
       row(`${tag}: created and modified are the runner's, with the time`,
         seen?.rows.Modified === dateSaid(st.mtimeMs) && seen?.rows.Created === dateSaid(st.birthtimeMs), { shown: [seen?.rows.Created, seen?.rows.Modified], want: [dateSaid(st.birthtimeMs), dateSaid(st.mtimeMs)] });

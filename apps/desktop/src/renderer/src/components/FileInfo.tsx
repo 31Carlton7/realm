@@ -49,7 +49,7 @@ export function FileInfo({ path, anchorRef, pixels: known = null, onClose }: {
       {gone && <p className="file-info-gone" role="status">No longer on disk. This is what was known.</p>}
       <dl className="file-info-rows">
         <Row label="Kind">{typeLabel(path)}</Row>
-        {last && <Row label="Size">{formatSize(last.size)} ({last.size.toLocaleString()} bytes)</Row>}
+        {last && <Row label="Size">{formatSize(last.size)}{last.size >= 1000 && ` (${last.size.toLocaleString()} bytes)`}</Row>}
         {pixels && <Row label="Dimensions">{pixels.w} × {pixels.h}</Row>}
         <Row label="Where" action={!gone && (
           <button type="button" className="icon-btn" aria-label={showIn} title={showIn} onClick={() => revealFile(path)}>

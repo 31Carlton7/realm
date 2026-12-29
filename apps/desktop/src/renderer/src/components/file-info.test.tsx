@@ -97,6 +97,13 @@ describe("Get info", () => {
     expect(readPixels).not.toHaveBeenCalled();
   });
 
+  it("gives the exact bytes only where the size was rounded", async () => {
+    stub(() => ({ size: 23 }));
+    render(<Harness path="/Users/u/a.md" onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(rows(dialog)["Size"]).toBe("23 bytes"));
+  });
+
   it("closes on Escape and gives the keyboard back to the ⋯", async () => {
     stub(() => ({ size: 10 }));
     const onClose = vi.fn();
