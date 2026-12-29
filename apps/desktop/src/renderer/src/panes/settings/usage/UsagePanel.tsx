@@ -224,12 +224,12 @@ function Water({ totals }: { totals: UsageSummary["totals"] }) {
   const ml = waterEstimateMl(totals);
   if (!ml) return null;
   return (
-    <details className="sp-water" data-setting="usage-water">
+    <details className="sp-card sp-water" data-setting="usage-water">
       <summary>Water, about {formatWater(ml.low)} to {formatWater(ml.high)} (estimate)</summary>
       <p>
-        How this is worked out: published water per response, from data-centre cooling alone (low end) to
-        the electricity and hardware behind it too (high end), spread over 400 tokens. Output tokens count
-        in full, uncached input a quarter, cache reads a fortieth, roughly as list prices weigh them.
+        How this is worked out: two published figures for one response. Google's 0.26 mL (low end) counts
+        data-centre cooling only. Mistral's 45 mL (high end) also counts the electricity and hardware
+        behind it. Mistral's is for 400 tokens; Google gives no length, so 400 is assumed. Output tokens count in full, uncached input a quarter, cache reads a fortieth, roughly as list prices weigh them.
         Sources: {WATER_SOURCES.map((x, i) => <span key={x.url}>{i > 0 && ", "}<a href={x.url} target="_blank" rel="noreferrer">{x.label}</a></span>)}.
       </p>
     </details>

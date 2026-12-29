@@ -69,6 +69,7 @@ describe("the Usage panel", () => {
     // 900K uncached input and 100K output weigh as 325K output tokens: 211 mL to 37 L.
     const water = container.querySelector('[data-setting="usage-water"]')!;
     expect(water.querySelector("summary")!.textContent).toBe("Water, about 210 mL to 37 L (estimate)");
+    expect(water.querySelector("p")!.textContent).toContain("Google gives no length, so 400 is assumed");
     expect([...water.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       "https://arxiv.org/abs/2508.15734", "https://mistral.ai/news/our-contribution-to-a-global-environmental-standard-for-ai",
     ]);
