@@ -7,7 +7,7 @@ import { RpcError } from "../store/rows";
  *  `allow` attribute, so the document itself carries the refusal too. */
 const PERMISSIONS_POLICY = [
   "camera", "microphone", "geolocation", "display-capture", "clipboard-read", "clipboard-write", "fullscreen",
-  "payment", "usb", "serial", "hid", "bluetooth", "midi", "screen-wake-lock", "publickey-credentials-get", "xr-spatial-tracking",
+  "payment", "focus-without-user-activation", "usb", "serial", "hid", "bluetooth", "midi", "screen-wake-lock", "publickey-credentials-get", "xr-spatial-tracking",
 ].map((f) => `${f}=()`).join(", ");
 
 /** The most addresses held at once. A mount releases its own; this bounds the ones that never did. */

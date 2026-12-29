@@ -93,6 +93,13 @@ describe("agent view gestures: Enter and Space count only in a view the person p
     // THE MUTANT: ignore a disarm, and a view stays armed after the person left it.
     expect(b.record(1, VIEW, "key")).toBe(false);
     b.arm(1, VIEW, true);
+    b.arm(1, OTHER, true);
+    b.arm(2, VIEW, true);
+    b.disarmAll(1);
+    // THE MUTANT: disarm only one view, and another stays armed after the person typed in Realm's page.
+    expect(b.armed(1, VIEW) || b.armed(1, OTHER)).toBe(false);
+    expect(b.armed(2, VIEW)).toBe(true);
+    b.arm(1, VIEW, true);
     b.forget(1);
     expect(b.armed(1, VIEW)).toBe(false);
     expect(b.arm(1, "about:srcdoc", true)).toBe(false);

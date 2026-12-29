@@ -16,7 +16,7 @@ import { SERVER_ENTRY_SUFFIX, STOP_WAIT_MS, realProcessOps, runsServer, stopServ
 import { ProfileDirectory, isBrowserPartition, type ProfileFacts } from "./profile-directory";
 import { IncognitoJars, isIncognitoPartition } from "./incognito-jars";
 import { decideHandoff, handoffCopy, type DaemonWork } from "./handoff-policy";
-import { bundleIdOf, DAEMON_HANDOFF_MODE_DEFAULT, DAEMON_HANDOFF_MODE_KEY, platformCapabilities, resolveHandoffMode, type DaemonState, type MethodResult } from "@realm/contracts";
+import { AGENT_VIEW_BLINK_FEATURES, bundleIdOf, DAEMON_HANDOFF_MODE_DEFAULT, DAEMON_HANDOFF_MODE_KEY, platformCapabilities, resolveHandoffMode, type DaemonState, type MethodResult } from "@realm/contracts";
 import { closeDaemonLog, daemonLogPath, launcherLog, openDaemonLog } from "./daemon-log";
 import { DaemonSupervisor, type DaemonUiState } from "./daemon-supervisor";
 import { SessionTray, traySessions, type TraySession } from "./session-tray";
@@ -796,7 +796,7 @@ async function createWindow(info: { port: number; home: string; token: string },
     // Sandboxed, with the preload built as one CommonJS file (electron.vite.config.ts): it runs in every
     // frame (nodeIntegrationInSubFrames, so it can take WebRTC out of a view's children before their
     // first script), and a sandboxed preload is loaded at once and gives no frame a Node environment.
-    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true, enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: windowArguments({ ...info, profileId, spaceId, land }) },
   });
@@ -932,7 +932,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
     // window material: macOS's is a rectangle, so the material is cut to each shape the page draws
     // (panel-material.ts) and the window round them stays clear.
     ...(process.platform === "darwin" ? { type: "panel" as const } : {}),
-    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true, enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: [...windowArguments({ ...info, profileId: null, spaceId: null, land: null }), `--realm-surface=${QUICK_CHAT_SURFACE}`] },
   });
@@ -2542,6 +2542,8 @@ ipcMain.on("agent-view:tabbed-in", (e, url: unknown) => {
   e.returnValue = null;
   if (fromPage(e) && typeof url === "string" && !appDriveHost.acting) agentViewGestureBook.arm(e.sender.id, url, true);
 });
+/** Realm's page heard a key or a focus change of its own: no view keeps the person's focus. */
+ipcMain.on("agent-view:disarm", (e) => { if (fromPage(e)) agentViewGestureBook.disarmAll(e.sender.id); });
 ipcMain.on("agent-view:armed", (e, url: unknown) => {
   e.returnValue = fromPage(e) && typeof url === "string" && agentViewGestureBook.armed(e.sender.id, url);
 });

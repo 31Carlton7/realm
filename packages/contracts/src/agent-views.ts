@@ -28,6 +28,11 @@ export function isAgentViewUrl(url: string): boolean {
  *  view has no storage, no cookies and no way to reach Realm's page; no forms, popups, modals, top
  *  navigation or downloads. */
 export const AGENT_VIEW_SANDBOX = "allow-scripts";
+/** The frame's permissions: none, and no moving focus into itself without a press in it, so a view
+ *  on a timer cannot take the keys the person types elsewhere. Chromium keeps that check behind
+ *  `AGENT_VIEW_BLINK_FEATURES`, which every window that draws views turns on. */
+export const AGENT_VIEW_ALLOW = "focus-without-user-activation 'none'";
+export const AGENT_VIEW_BLINK_FEATURES = "BlockingFocusWithoutUserActivation";
 
 /**
  * The response header every agent view is served under, with `NONCE` replaced by a fresh nonce for
