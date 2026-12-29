@@ -14,6 +14,7 @@ import { useItemTitle } from "./ProgramMark";
 import { ShellGlyph } from "./ShellGlyph";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "./SpaceIcon";
 import { useOpenSpacePage } from "./sidebar/use-sidebar-model";
+import { titleMenuItems, useSessionActionRows } from "./session-actions";
 
 /** Slim per-panel header: item icon + click-to-rename title, per-kind meta (right), the kind's own
  *  actions, ⋯ menu — and a close for the kinds that have one. A session has none: it is left from the
@@ -86,6 +87,15 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   const Meta = paneMeta[item.kind];
   const Actions = paneActions[item.kind];
   const closeMenu = () => { setMenuOpen(false); setConfirmingDelete(false); };
+  /* A session's title opens its own menu (the owner, 12-29): what is done TO the session, where the
+     ⋯ keeps what is done with the pane. Rename is its R, and the bar's input is still what it starts. */
+  const titleMenuBtn = useRef<HTMLButtonElement>(null);
+  const [titleMenuOpen, setTitleMenuOpen] = useState(false);
+  const [titleConfirming, setTitleConfirming] = useState(false);
+  const titleRows = useSessionActionRows({ item, peek, rename: () => setRenaming(true),
+    confirmingDelete: titleConfirming, setConfirmingDelete: setTitleConfirming });
+  const closeTitleMenu = () => { setTitleMenuOpen(false); setTitleConfirming(false); };
+  const openTitleMenu = () => { setTitleConfirming(false); setTitleMenuOpen(true); };
   // Asked while the bar renders, which is every time the room or the split changes.
   const whyRow = onSplit ? splitRefusal?.("row") ?? null : null;
   const whyCol = onSplit ? splitRefusal?.("col") ?? null : null;
@@ -157,7 +167,15 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             ? <span className="panel-rename"><RenameInput item={item} onDone={() => { setRenaming(false); if (renameArmed) requestRename(null); }} /></span>
             : tabs ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)} />
             : incognitoName !== undefined ? <span className="panel-title" title={incognitoTabTip(incognitoName)}>{incognitoName}</span>
-            : (
+            : item.kind === "session" ? (
+              <button ref={titleMenuBtn} type="button" className="panel-title panel-title-menu" title="Session menu"
+                aria-label={`Session menu for ${item.title}`} aria-haspopup="menu" aria-expanded={titleMenuOpen}
+                onClick={() => (titleMenuOpen ? closeTitleMenu() : openTitleMenu())}
+                onKeyDown={(e) => { if (e.key === "ArrowDown" && !titleMenuOpen) { e.preventDefault(); openTitleMenu(); } }}>
+                <span className="panel-title-text">{shownTitle}</span>
+                <Icon name="chevronDown" size={12} className="panel-title-chevron" />
+              </button>
+            ) : (
               <button className="panel-title" title="Click to rename" aria-label={`Rename ${item.title}`}
                 onClick={() => setRenaming(true)}>{shownTitle}</button>
             )}
@@ -209,6 +227,10 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
           </button>
         )}
       </span>
+      {titleMenuOpen && (
+        <Menu anchorRef={titleMenuBtn} label={`Actions for ${item.title}`} className="session-title-menu"
+          onClose={closeTitleMenu} items={titleMenuItems(titleRows)} />
+      )}
       {!isBrowser && menuOpen && (
         <Menu anchorRef={menuBtn} align="right" label={`Actions for ${item.title}`} onClose={closeMenu} items={[
           /* Every row names its verb twice — once in the word, once in the glyph that the SAME

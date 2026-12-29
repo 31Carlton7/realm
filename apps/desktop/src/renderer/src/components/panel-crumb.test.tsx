@@ -35,7 +35,7 @@ describe("a session's breadcrumb", () => {
     const bar = crumb.closest(".panel-bar")!;
     expect(bar.textContent).toContain("Homework›Wants a yes");
     expect(crumb.nextElementSibling).toHaveTextContent("›");
-    expect(crumb.nextElementSibling!.nextElementSibling).toHaveAccessibleName("Rename Wants a yes");
+    expect(crumb.nextElementSibling!.nextElementSibling).toHaveAccessibleName("Session menu for Wants a yes");
     // THE MUTANT: the space in the chrome's ink — the colour would mark nothing in the window.
     const tile = crumb.querySelector<HTMLElement>(".panel-crumb-icon")!;
     expect(tile.style.backgroundColor).toBe(rgb("#3ddc97"));
