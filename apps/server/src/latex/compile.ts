@@ -1,6 +1,6 @@
 // Compiles a LaTeX project with the pinned Tectonic, one compile per project at a time.
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { constants, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -8,7 +8,7 @@ import { killTree } from "@realm/adapters";
 import type { ExecutionSandboxPolicy, LatexCompileParams, LatexCompileResult, LatexError } from "@realm/contracts";
 import { sandboxCommand } from "../sandbox/spawn";
 import { RpcError } from "../store/rows";
-import { latexBuildsDir, latexCachesDir, latexSeedDir } from "./engine";
+import { latexBuildsDir, latexCachesDir, latexDir, latexSeedDir } from "./engine";
 import { parseTexLog } from "./log";
 
 export const COMPILE_TIMEOUT_MS = 60_000;
@@ -73,21 +73,20 @@ export class LatexCompiler {
   private readonly slots = new Map<string, Slot>();
   private seeding: Promise<string | null> | null = null;
   private seedRun: Run | null = null;
+  private secret: Buffer | null = null;
 
   constructor(private readonly d: LatexCompilerDeps) {
     this.platform = d.platform ?? process.platform;
   }
 
   /** The space check is the service's (service.ts); this takes a project already allowed. */
-  async compile(p: Omit<LatexCompileParams, "spaceId">): Promise<LatexCompileResult> {
-    const { project, main } = resolveProject(p.project, p.main, this.d.userHome ?? homedir());
+  async compile(p: LatexCompileParams): Promise<LatexCompileResult> {
+    const { project, main, key, build } = this.paper(p.spaceId, p.project, p.main);
     if (!this.d.installed()) throw new RpcError("LATEX_NOT_INSTALLED", "Tectonic is not installed yet.");
-    const key = buildKey(project, main);
     const slot = this.slots.get(key) ?? { latest: 0, running: null };
     this.slots.set(key, slot);
     const seq = ++slot.latest;
     const started = (this.d.now ?? Date.now)();
-    const build = join(latexBuildsDir(this.d.home), key);
     const stem = basename(main, extname(main));
     const lastGood = () => {
       const pdf = join(build, "current", `${stem}.pdf`);
@@ -140,11 +139,23 @@ export class LatexCompiler {
     }
   }
 
-  /** Where the last good build of a project keeps its SyncTeX file, whether or not it is there. Takes
-   *  the project and main file as `compile` does, and resolves them the same way, so both name one folder. */
-  synctexOf(projectIn: string, mainIn: string): string {
+  /** Where the last good build of a paper keeps its SyncTeX file, whether or not it is there. */
+  synctexOf(spaceId: string, project: string, main: string): string {
+    const paper = this.paper(spaceId, project, main);
+    return join(paper.build, "current", `${basename(paper.main, extname(paper.main))}.synctex.gz`);
+  }
+
+  /**
+   * The paper's real folder and main file, and the build folder `compile` and `synctexOf` both use.
+   * Its name is the one thing that lets the preview server hand out the PDF (documents/preview.ts),
+   * so it is an HMAC under a secret kept in this home: knowing the paper's path is not enough to
+   * work it out, and each space that compiles the paper gets a folder of its own.
+   */
+  private paper(spaceId: string, projectIn: string, mainIn: string): { project: string; main: string; key: string; build: string } {
     const { project, main } = resolveProject(projectIn, mainIn, this.d.userHome ?? homedir());
-    return join(latexBuildsDir(this.d.home), buildKey(project, main), "current", `${basename(main, extname(main))}.synctex.gz`);
+    this.secret ??= buildSecret(this.d.home);
+    const key = createHmac("sha256", this.secret).update(`${spaceId}\0${project}\0${main}`).digest("hex").slice(0, 32);
+    return { project, main, key, build: join(latexBuildsDir(this.d.home), key) };
   }
 
   /** Stops every compile, for shutdown. */
@@ -273,8 +284,30 @@ export class LatexCompiler {
   }
 }
 
-/** A project's build folder name: the real folder and main file, hashed. */
-const buildKey = (project: string, main: string) => createHash("sha256").update(`${project}\0${main}`).digest("hex").slice(0, 16);
+/**
+ * The secret build folders are named with: 32 random bytes in <REALM_HOME>/latex/build-key, readable
+ * by the person alone. It outlives a restart, so the next server names the same folders and finds
+ * each paper's last good PDF. A file that is not 32 bytes is replaced, and the papers recompile.
+ */
+export function buildSecret(home: string): Buffer {
+  const file = join(latexDir(home), "build-key");
+  const kept = readBytes(file);
+  if (kept?.length === 32) return kept;
+  const secret = randomBytes(32);
+  const part = `${file}.${randomUUID()}`;
+  mkdirSync(latexDir(home), { recursive: true });
+  writeFileSync(part, secret, { mode: 0o600 });
+  renameSync(part, file);
+  return secret;
+}
+
+function readBytes(path: string): Buffer | null {
+  try {
+    return readFileSync(path);
+  } catch {
+    return null;
+  }
+}
 
 const killGroup = (pid: number, signal: NodeJS.Signals) => {
   process.kill(-pid, signal);

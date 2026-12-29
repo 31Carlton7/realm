@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync, readdirSync, realpathSync, statSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync, readdirSync, realpathSync, statSync, type Stats } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { isSecretPath } from "@realm/contracts";
 import { relInRoot } from "../documents/paths";
@@ -33,9 +33,12 @@ export class TexSources {
     try {
       const kept = this.kept.get(file);
       if (kept && kept.stamp === stampOf(statSync(file))) return kept.source;
-      fd = openSync(file, "r");
+      // Opened without waiting and checked on the open file, so a named pipe swapped in after any
+      // earlier check is refused here rather than holding the server's thread until a writer comes.
+      fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
       // Taken before the read, so a write that lands during it is read again next time.
       const stat = fstatSync(fd);
+      if (!stat.isFile()) return null;
       const buf = Buffer.alloc(Math.min(stat.size, FILE_BYTES));
       const text = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString("utf8");
       const source = { documentclass: hasDocumentclass(text), root: texRoot(text), refs: includes(text) };

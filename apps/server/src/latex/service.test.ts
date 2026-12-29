@@ -1,12 +1,14 @@
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { PassThrough } from "node:stream";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import type { LatexCompileResult } from "@realm/contracts";
+import { DocumentPreviewServer } from "../documents/preview";
 import type { CompileChild, SpawnCompile } from "./compile";
-import { tectonicBinary } from "./engine";
+import { latexBuildsDir, tectonicBinary } from "./engine";
 import { LatexService } from "./service";
 
 // Every process here is a fake: a compile that gets past the checks "runs" by writing a PDF.
@@ -59,6 +61,8 @@ function service(o: { platform?: string; sandbox?: boolean; afterCheck?: () => v
       if (id === "s1") return [space];
       if (id === "swap") { o.afterCheck?.(); return [space]; }
       if (id === "s2") return [other];
+      // Another space that holds the same folder as s1.
+      if (id === "s3") return [space];
       if (id === "home") return [user];
       throw new Error(`no such space: ${id}`);
     },
@@ -139,5 +143,32 @@ describe("LatexService.compile", () => {
       await expect(latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex" })).rejects.toMatchObject({ code: "LATEX_UNCONFINED" });
       expect(spawned).toEqual([]);
     }
+  });
+});
+
+describe("the compiled PDF through the preview server", () => {
+  let preview: DocumentPreviewServer | null = null;
+  afterEach(async () => { await preview?.close(); preview = null; });
+
+  it("is served at its own space's address, and nothing another space can work out leads to it", async () => {
+    const { latex } = service();
+    const a = await latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex" });
+    const b = await latex.compile({ spaceId: "s2", project: join(other, "draft"), main: "main.tex" });
+    const same = await latex.compile({ spaceId: "s3", project: join(space, "draft"), main: "main.tex" });
+    preview = new DocumentPreviewServer({ rootOf: () => null, katexDir: null, visNetworkDir: null, latexBuilds: latexBuildsDir(home) });
+    const port = await preview.listen();
+    // The token is the one every previewed page carries in its own address.
+    const get = (rel: string) => fetch(`http://127.0.0.1:${port}/p/${preview!.token}/_latex/${rel}`).then((r) => r.status);
+    const rel = (pdf: string) => relative(latexBuildsDir(home), pdf);
+    expect(await get(rel(a.pdfPath!))).toBe(200);
+    expect(await get(rel(b.pdfPath!))).toBe(200);
+    // A page in space B knows A's paper by its path: every key made from that path alone is a 404.
+    const paper = `${join(space, "draft")}\0${join(space, "draft", "main.tex")}`;
+    for (const made of [paper, `s1\0${paper}`]) {
+      const hash = createHash("sha256").update(made).digest("hex");
+      for (const key of [hash.slice(0, 16), hash.slice(0, 32), hash]) expect(await get(`${key}/current/main.pdf`)).toBe(404);
+    }
+    // Compiled in another space, the same paper is at an address of that space's own.
+    expect(rel(same.pdfPath!)).not.toBe(rel(a.pdfPath!));
   });
 });
