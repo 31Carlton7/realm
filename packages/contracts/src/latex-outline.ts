@@ -38,7 +38,6 @@ export type TexFacts = {
   graphics: { name: string; line: number }[];
   /** Bibliography files, as written (`refs` or `refs.bib`). */
   bibs: { name: string; line: number }[];
-  documentclass: boolean;
 };
 
 /** Past this many outline items a file's further ones are not listed. */
@@ -90,7 +89,6 @@ export function texFacts(text: string): TexFacts {
   const cites = new Set<string>();
   const graphics: TexFacts["graphics"] = [];
   const bibs: TexFacts["bibs"] = [];
-  let documentclass = false;
   let float: { line: number; float: "figure" | "table"; caption: string | null; label: string | null } | null = null;
   const push = (item: TexOutlineItem) => { if (items.length < TEX_ITEMS_PER_FILE) items.push(item); };
 
@@ -99,7 +97,6 @@ export function texFacts(text: string): TexFacts {
     const line = uncommented(lines[i]!);
     if (!line.includes("\\")) continue;
     const n = i + 1;
-    if (!documentclass && /\\documentclass(?![A-Za-z])/.test(line)) documentclass = true;
 
     // Everything a line holds, ordered by where it starts on the line.
     const found: { at: number; item?: TexOutlineItem; run?: () => void }[] = [];
@@ -162,7 +159,7 @@ export function texFacts(text: string): TexFacts {
       else f.run?.();
     }
   }
-  return { items, cites: [...cites], graphics, bibs, documentclass };
+  return { items, cites: [...cites], graphics, bibs };
 }
 
 /** The text of the braced argument that opens at `from`, braces inside it kept balanced. Only what is on

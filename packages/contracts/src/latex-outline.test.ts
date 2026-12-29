@@ -16,7 +16,6 @@ describe("texFacts", () => {
       "\\begin{table}\\caption{Readings from a kitchen thermometer.}\\end{table}",
       "\\bibliography{refs}",
     ].join("\n"));
-    expect(facts.documentclass).toBe(true);
     expect(facts.items).toEqual([
       { kind: "abstract", line: 3 },
       { kind: "section", line: 4, level: 2, title: "The model", numbered: true },
