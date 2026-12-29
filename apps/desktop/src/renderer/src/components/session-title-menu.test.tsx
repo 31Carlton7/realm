@@ -40,7 +40,7 @@ const openMenu = async (title: HTMLElement) => {
   return screen.findByRole("menu", { name: "Actions for Wants a yes" });
 };
 const rowNames = (menu: HTMLElement) =>
-  within(menu).queryAllByRole((role) => role.startsWith("menuitem")).map((r) => r.querySelector(".menu-label")?.textContent);
+  [...menu.querySelectorAll<HTMLElement>("[role^=menuitem]")].map((r) => r.querySelector(".menu-label")?.textContent);
 
 const writeText = vi.fn(async () => {});
 beforeEach(() => {
