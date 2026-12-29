@@ -1,4 +1,4 @@
-import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, AGENT_VIEW_VARIABLES, AgentViewHeightSchema, AgentViewStateMessageSchema, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
+import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, AGENT_VIEW_VALUE_MESSAGE, AGENT_VIEW_VARIABLES, AgentViewHeightSchema, AgentViewStateMessageSchema, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
 import { hostTheme } from "./host-context";
 
 /**
@@ -9,7 +9,7 @@ import { hostTheme } from "./host-context";
  * is opaque, so it posts as "null", and so does every other sandboxed frame: the origin is never taken
  * as proof of anything. What it says is held to a schema, and anything else is dropped.
  */
-export function agentViewReceiver(d: { target: () => Window | null; onHeight: (height: number, loaded: boolean) => void; onState?: (message: unknown) => void; onAction?: (message: unknown) => void }) {
+export function agentViewReceiver(d: { target: () => Window | null; onHeight: (height: number, loaded: boolean) => void; onState?: (message: unknown) => void; onAction?: (message: unknown) => void; onLive?: (message: unknown) => void }) {
   return (e: { source: unknown; data: unknown }): boolean => {
     const frame = d.target();
     if (!frame || e.source !== frame) return false;
@@ -19,6 +19,8 @@ export function agentViewReceiver(d: { target: () => Window | null; onHeight: (h
     // A state message is handed on unread: a view can post one as often and as large as it likes, so it
     // is held to the schema only when it is about to be written (`agentViewSaver`), the newest alone.
     if (d.onState && type === AGENT_VIEW_STATE_MESSAGE) { d.onState(e.data); return true; }
+    // An ask for a live value is held to its schema by the feed (`agentViewLiveFeed`).
+    if (d.onLive && type === AGENT_VIEW_LIVE_MESSAGE) { d.onLive(e.data); return true; }
     const m = AgentViewHeightSchema.safeParse(e.data);
     if (m.success) d.onHeight(m.data.height, m.data.loaded === true);
     return true;
@@ -91,4 +93,10 @@ export function agentViewTheme(doc: Document = document): AgentViewTheme {
 /** Sent to the frame by name of no origin, because it has none; it carries theme values only. */
 export function sendAgentViewTheme(target: Window | null, theme: AgentViewTheme): void {
   target?.postMessage({ type: AGENT_VIEW_THEME_MESSAGE, ...theme }, "*");
+}
+
+/** A live value, to this frame's own window only: it has no origin to name, and the value is the
+ *  view's own session's, which the view asked for. */
+export function sendAgentViewValue(target: Window | null, name: AgentViewLiveName, value: AgentViewLiveValue): void {
+  target?.postMessage({ type: AGENT_VIEW_VALUE_MESSAGE, name, value }, "*");
 }

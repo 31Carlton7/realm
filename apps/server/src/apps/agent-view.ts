@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, agentViewCsp, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
+import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_VALUE_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, agentViewCsp, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
 
 /**
  * The page an agent's ```realm-view fragment is served as: Realm's theme and quiet base styles first,
@@ -43,12 +43,30 @@ const prelude = (saved: string) => `(() => {
   const keep = (state) => parent.postMessage({ type: ${JSON.stringify(AGENT_VIEW_STATE_MESSAGE)}, state }, "*");
   // A view that saves its own state restores it too; Realm keeps its controls only while it has not.
   let own = !!saved && "own" in saved;
+  // What the view follows of its own session, by name: each callback hears the value as it stands, then
+  // each new one. One that throws harms only itself.
+  const following = new Map();
+  const live = (name, callback) => {
+    if (typeof callback !== "function") throw new TypeError("realm.live needs a callback");
+    let set = following.get(name);
+    if (!set) { set = new Set(); following.set(name, set); }
+    const entry = { callback };
+    set.add(entry);
+    if (set.size === 1) parent.postMessage({ type: ${JSON.stringify(AGENT_VIEW_LIVE_MESSAGE)}, name: String(name), on: true }, "*");
+    else if (set.last !== undefined) queueMicrotask(() => { if (set.has(entry)) try { callback(set.last); } catch {} });
+    return () => {
+      if (!set.delete(entry) || set.size > 0) return;
+      following.delete(name);
+      parent.postMessage({ type: ${JSON.stringify(AGENT_VIEW_LIVE_MESSAGE)}, name: String(name), on: false }, "*");
+    };
+  };
   Object.defineProperty(globalThis, "realm", { value: Object.freeze({
     state: own ? saved.own : null,
     save(value) { own = true; keep({ own: value }); },
     // Asks only: Realm's window acts on one only after a real click or key press in this page.
     fill(text) { parent.postMessage({ type: ${JSON.stringify(AGENT_VIEW_FILL_MESSAGE)}, text: String(text) }, "*"); },
     send(text) { parent.postMessage({ type: ${JSON.stringify(AGENT_VIEW_SEND_MESSAGE)}, text: String(text) }, "*"); },
+    live,
   }) });
   const keepable = (el) => !!el.id && (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement ||
     (el instanceof HTMLInputElement && !["password", "file", "hidden"].includes(el.type)));
@@ -71,6 +89,13 @@ const prelude = (saved: string) => `(() => {
   addEventListener("message", (e) => {
     if (e.source !== parent) return;
     const m = e.data;
+    if (m && m.type === ${JSON.stringify(AGENT_VIEW_VALUE_MESSAGE)}) {
+      const set = following.get(m.name);
+      if (!set) return;
+      set.last = m.value;
+      for (const entry of [...set]) try { entry.callback(m.value); } catch {}
+      return;
+    }
     if (!m || m.type !== ${JSON.stringify(AGENT_VIEW_THEME_MESSAGE)} || typeof m.variables !== "object") return;
     root.setAttribute("data-mode", m.mode === "light" ? "light" : "dark");
     root.style.colorScheme = m.mode === "light" ? "light" : "dark";
