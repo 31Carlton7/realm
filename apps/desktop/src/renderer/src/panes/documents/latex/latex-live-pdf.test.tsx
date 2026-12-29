@@ -14,12 +14,14 @@ vi.mock("../../../rpc/client", () => ({
     },
   }),
 }));
-// pdf.js never loads into jsdom: the viewer is a stand-in, counted each time it mounts.
+// pdf.js never loads into jsdom: the viewer is a stand-in, counted each time it mounts and renders.
 let pdfMounts = 0;
+let pdfRenders = 0;
 vi.mock("../PdfView", async () => {
   const { useEffect } = await import("react");
   return {
     PdfView: ({ path, version }: { path: string; version: string | null }) => {
+      pdfRenders++;
       useEffect(() => { pdfMounts++; }, []);
       return <div data-testid="pdf" data-path={path} data-version={version ?? ""} />;
     },
@@ -72,7 +74,7 @@ beforeAll(() => {
   });
 });
 afterAll(() => { if (realWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", realWidth); });
-beforeEach(() => { localStorage.clear(); listeners.clear(); pdfMounts = 0; });
+beforeEach(() => { localStorage.clear(); listeners.clear(); pdfMounts = 0; pdfRenders = 0; });
 afterEach(() => { cleanup(); setLatexClient(null); });
 
 function renderPane() {
@@ -166,6 +168,19 @@ describe("the live PDF", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(pdf).toHaveAttribute("data-version", "1");
     expect(head()).toHaveTextContent("Saved · PDF up to date");
+  });
+
+  it("does not render the PDF viewer for a keystroke", async () => {
+    const latex = fakeLatex();
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(ok);
+    await screen.findByTestId("pdf");
+    const v = await source();
+    const before = pdfRenders;
+    for (const ch of "abc") act(() => { v.dispatch({ changes: { from: v.state.doc.length, insert: ch } }); });
+    expect(head()).toHaveTextContent("Saving…");
+    expect(pdfRenders).toBe(before);
   });
 
   it("says nothing about the PDF while only the source is shown", async () => {

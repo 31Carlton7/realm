@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import type { LatexCompileResult, LatexEngineStatus } from "@realm/contracts";
 import { cancelLatexInstall, compileLatex, installLatex, latexBuildPath, useLatexEngine } from "./engine";
@@ -105,14 +105,17 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   useEffect(() => { onStateRef.current(state); }, [state]);
   useEffect(() => () => onStateRef.current(null), []);
 
+  // The pane renders on every keystroke; the viewer only when its PDF, place or head slot changes.
+  const viewer = useMemo(() => lastGood && (
+    <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
+      <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
+        scrollKey={`doc:${documentsId}:latex:${lastGood.doc}`} head={pdfShown ? headSlot : null} filePath={null} />
+    </Suspense>
+  ), [lastGood, documentsId, pdfShown, headSlot]);
   const pdf = !status ? null
     : !ready ? <FirstUse status={status} onPlainText={onPlainText} />
-    : lastGood ? (
-      <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
-        <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
-          scrollKey={`doc:${documentsId}:latex:${project}/${main}`} head={pdfShown ? headSlot : null} filePath={null} />
-      </Suspense>
-    ) : shown.state === "making" ? (
+    : viewer ? viewer
+    : shown.state === "making" ? (
       <Offer role="status" title="Making the PDF">
         <p className="latex-first-use-cap">The first time, Tectonic also fetches the packages this paper uses.</p>
       </Offer>
