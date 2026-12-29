@@ -359,12 +359,13 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
       const pic = await pictureFor(backdrop, pal.dark);
       if (!pic || stale()) return;
       const blur = parseFloat(getComputedStyle(root).getPropertyValue("--picture-blur")) || 0;
-      const done = await paintColorBackdrop(canvas, w, h, look, pic, dpr, pal.ground, blur, () => textRuns(pane), stale);
+      let used: TextRun[] = [];
+      const done = await paintColorBackdrop(canvas, w, h, look, pic, dpr, pal.ground, blur, () => (used = textRuns(pane)), stale);
       if (!done) return;
       drawn = key;
       flipRef.current = done.flipped;
       markInk();
-      if (profile) renders.push(done);
+      if (profile) renders.push({ ...done, runs: used } as ColorRender);
     };
     // A picture that will not decode (a broken file of the person's own, or no decoder at all) leaves
     // the plain ground rather than an unhandled rejection; the next real change tries again.

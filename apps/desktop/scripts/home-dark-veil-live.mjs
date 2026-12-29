@@ -180,7 +180,8 @@ async function shoot(state) {
       await settled();
       const name = `${state}-${picture}-${mode}`;
       const seen = () => ev(`(() => { const h = window.__heroBackdrop; const groups = {}; for (const r of h.runs()) groups[r.group] = (groups[r.group] ?? 0) + 1;
-        const r = h.renders.at(-1); return JSON.stringify({ renders: h.renders.length, groups, last: { veils: r.veils.length, hushes: r.hushes.length, ms: Math.round(r.composeMs) } }); })()`);
+        const r = h.renders.at(-1); const brief = (rs) => rs.filter((x) => x.group.startsWith('picture')).map((x) => [x.group, Math.round(x.rect.y), Math.round(x.rect.h), x.color.map((v) => Math.round(v * 100) / 100).join('/'), x.need]);
+        return JSON.stringify({ renders: h.renders.length, groups, last: { veils: r.veils.length, hushes: r.hushes.length, ms: Math.round(r.composeMs), runs: brief(r.runs ?? []) }, now: brief(h.runs()), mode: document.documentElement.dataset.mode }); })()`);
       console.log("DIAG", name, await seen());
       await sleep(3000);
       console.log("DIAG+3s", name, await seen());
