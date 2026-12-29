@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, readdirSync, realpathSync, statSync, type Stats } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { isSecretPath } from "@realm/contracts";
 import { relInRoot } from "../documents/paths";
@@ -16,25 +16,61 @@ const MAX_DEPTH = 8;
 const ROOT_LINES = 20;
 const MAX_TEX_PER_FOLDER = 50;
 
+const MAX_KEPT = 2 * MAX_FILES;
+
 export type Paper = { project: string; main: string; files: string[] };
+
+/** What the search needs to know of one file's text. */
+type Source = { documentclass: boolean; root: string | null; refs: Ref[] };
+
+/** Files already read, kept from one search to the next: a paper is looked up on every save, and all
+ *  but the saved file are as they were. Only what a file says is kept, never which files there are. */
+export class TexSources {
+  private readonly kept = new Map<string, { stamp: string; source: Source }>();
+
+  of(file: string): Source | null {
+    let fd: number | null = null;
+    try {
+      const kept = this.kept.get(file);
+      if (kept && kept.stamp === stampOf(statSync(file))) return kept.source;
+      fd = openSync(file, "r");
+      // Taken before the read, so a write that lands during it is read again next time.
+      const stat = fstatSync(fd);
+      const buf = Buffer.alloc(Math.min(stat.size, FILE_BYTES));
+      const text = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString("utf8");
+      const source = { documentclass: hasDocumentclass(text), root: texRoot(text), refs: includes(text) };
+      this.kept.delete(file);
+      if (this.kept.size >= MAX_KEPT) this.kept.delete(this.kept.keys().next().value!);
+      this.kept.set(file, { stamp: stampOf(stat), source });
+      return source;
+    } catch {
+      return null;
+    } finally {
+      if (fd !== null) closeSync(fd);
+    }
+  }
+}
+
+function stampOf(s: Stats): string {
+  return `${s.ino} ${s.size} ${s.mtimeMs} ${s.ctimeMs}`;
+}
 
 export class MainFileSearch {
   private reads = 0;
-  private readonly cache = new Map<string, string | null>();
+  private readonly cache = new Map<string, Source | null>();
 
   /** `roots` are the space's folders, symlinks followed. */
-  constructor(private readonly roots: string[]) {}
+  constructor(private readonly roots: string[], private readonly sources = new TexSources()) {}
 
   /** `file` is the open file, symlinks followed and already inside one of `roots`. Null when no
    *  paper was found: the file then compiles alone, as it always did. */
   find(file: string): Paper | null {
-    const text = this.read(file);
-    if (text === null) return null;
-    if (hasDocumentclass(text)) return this.paper(file);
+    const opened = this.read(file);
+    if (opened === null) return null;
+    if (opened.documentclass) return this.paper(file);
 
-    const named = texRoot(text);
-    if (named !== null) {
-      const main = this.allowed(resolve(dirname(file), named));
+    if (opened.root !== null) {
+      const main = this.allowed(resolve(dirname(file), opened.root));
       if (main !== null && main !== file && extname(main).toLowerCase() === ".tex") return this.paper(main);
     }
 
@@ -44,7 +80,7 @@ export class MainFileSearch {
       for (const candidate of this.texFiles(dir)) {
         if (candidate === file) continue;
         const source = this.read(candidate);
-        if (source === null || !hasDocumentclass(source)) continue;
+        if (!source?.documentclass) continue;
         const reached = this.reach(candidate);
         if (reached.includes(file)) return { project: dirname(candidate), main: basename(candidate), files: reached };
       }
@@ -63,9 +99,7 @@ export class MainFileSearch {
     for (let depth = 0; depth < MAX_DEPTH && level.length > 0; depth++) {
       const next: { file: string; base: string }[] = [];
       for (const { file, base } of level) {
-        const text = this.read(file);
-        if (text === null) continue;
-        for (const ref of includes(text)) {
+        for (const ref of this.read(file)?.refs ?? []) {
           const hit = this.resolveRef(ref, file, base);
           if (hit === null || seen.has(hit.file)) continue;
           seen.add(hit.file);
@@ -139,25 +173,14 @@ export class MainFileSearch {
     return files;
   }
 
-  private read(file: string): string | null {
+  private read(file: string): Source | null {
     const known = this.cache.get(file);
     if (known !== undefined) return known;
     if (this.reads >= MAX_FILES) return null;
     this.reads++;
-    let text: string | null = null;
-    let fd: number | null = null;
-    try {
-      fd = openSync(file, "r");
-      const buf = Buffer.alloc(Math.min(statSync(file).size, FILE_BYTES));
-      const n = readSync(fd, buf, 0, buf.length, 0);
-      text = buf.subarray(0, n).toString("utf8");
-    } catch {
-      text = null;
-    } finally {
-      if (fd !== null) closeSync(fd);
-    }
-    this.cache.set(file, text);
-    return text;
+    const source = this.sources.of(file);
+    this.cache.set(file, source);
+    return source;
   }
 }
 
@@ -175,7 +198,7 @@ function uncommented(line: string): string {
 }
 
 function hasDocumentclass(text: string): boolean {
-  return text.split("\n").some((line) => /\\documentclass(?![A-Za-z])/.test(uncommented(line)));
+  return text.includes("\\documentclass") && text.split("\n").some((line) => /\\documentclass(?![A-Za-z])/.test(uncommented(line)));
 }
 
 function texRoot(text: string): string | null {

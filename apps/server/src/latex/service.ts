@@ -6,7 +6,7 @@ import { relInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
 import { LatexCompiler, resolveProject, type LatexCompilerDeps } from "./compile";
 import { TectonicEngine, type TectonicEngineDeps } from "./engine";
-import { MainFileSearch } from "./main-file";
+import { MainFileSearch, TexSources } from "./main-file";
 
 /** The `latex.*` methods: the engine's install and the compiles on it. */
 export class LatexService {
@@ -16,6 +16,7 @@ export class LatexService {
   private readonly spaceFolders: (spaceId: string) => string[];
   private readonly userHome: string | undefined;
   private readonly confined: () => boolean;
+  private readonly sources = new TexSources();
 
   constructor(d: {
     home: string;
@@ -95,7 +96,7 @@ export class LatexService {
     if (file === null || isSecretPath(file) || extname(file).toLowerCase() !== ".tex" || !statSync(file).isFile()) return null;
     const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
     if (!roots.some((root) => relInRoot(root, file) !== null)) return null;
-    return new MainFileSearch(roots).find(file);
+    return new MainFileSearch(roots, this.sources).find(file);
   }
 
   stop(): void {

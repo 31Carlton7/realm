@@ -1,8 +1,9 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
+import { TexSources } from "./main-file";
 import { LatexService } from "./service";
 
 let root: string;
@@ -147,5 +148,35 @@ describe("LatexService.mainFile", () => {
     const started = Date.now();
     expect(find("h/s.tex")).toBeNull();
     expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it("sees every change made since the last lookup", () => {
+    put({ "main.tex": `${PAPER}\\input{aa}\n`, "aa.tex": "", "bb.tex": "" });
+    expect(paperOf("aa.tex")).toBe("main.tex");
+    expect(find("bb.tex")).toBeNull();
+    // The same length, so only the time of the write tells them apart.
+    put({ "main.tex": `${PAPER}\\input{bb}\n` });
+    expect(find("aa.tex")).toBeNull();
+    expect(paperOf("bb.tex")).toBe("main.tex");
+    // A main file that was not there before, then the first one gone.
+    put({ "all.tex": `${PAPER}\\input{aa}\n` });
+    expect(paperOf("aa.tex")).toBe("all.tex");
+    rmSync(join(space, "main.tex"));
+    expect(find("bb.tex")).toBeNull();
+  });
+});
+
+describe("TexSources", () => {
+  it("reads a file again only once it has changed", () => {
+    put({ "main.tex": `${PAPER}\\input{aa}\n` });
+    const sources = new TexSources();
+    const file = join(space, "main.tex");
+    const first = sources.of(file);
+    expect(first?.refs).toEqual([{ kind: "input", name: "aa" }]);
+    expect(sources.of(file)).toBe(first);
+    put({ "main.tex": `${PAPER}\\input{bb}\n` });
+    expect(sources.of(file)?.refs).toEqual([{ kind: "input", name: "bb" }]);
+    rmSync(file);
+    expect(sources.of(file)).toBeNull();
   });
 });
