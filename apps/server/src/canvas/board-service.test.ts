@@ -3,7 +3,7 @@ import { cp, mkdir, readFile, readdir, rename, symlink, writeFile } from "node:f
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import type { z } from "zod";
-import type { BoardOp, CanvasChangedSchema } from "@realm/contracts";
+import { BoardOpSchema, type CanvasChangedSchema } from "@realm/contracts";
 import { hashText } from "../documents/files";
 import { waitFor } from "../test-utils";
 import { BoardService } from "./board-service";
@@ -16,7 +16,8 @@ let events: z.infer<typeof CanvasChangedSchema>[];
 let svc: BoardService;
 const file = (...p: string[]) => join(root, "boards", ...p);
 const text = (...p: string[]) => readFile(file(...p), "utf8");
-const apply = (board: string, op: BoardOp, by = "you") => svc.apply(SPACE, `boards/${board}`, op, by);
+/** Through the schema first, as an op arrives over the wire. */
+const apply = async (board: string, op: z.input<typeof BoardOpSchema>, by = "you") => svc.apply(SPACE, `boards/${board}`, BoardOpSchema.parse(op), by);
 const read = (board: string, bodies: string[] = []) => svc.read(SPACE, `boards/${board}`, bodies);
 /** Saved the way an agent's Edit tool saves: a whole new file renamed into place. */
 const put = async (path: string, body: string) => { await writeFile(join(root, "put.tmp"), body); await rename(join(root, "put.tmp"), path); };
@@ -138,6 +139,16 @@ describe("a broken board.json", () => {
     expect(await text("settings.board", "board.json-2.broken")).toBe("{ second");
   });
 
+  it("is well again once a read that failed works, even with the file unchanged", async () => {
+    await read("settings.board");
+    await rename(file("settings.board", "board.json"), file("settings.board", "aside.json"));
+    await mkdir(file("settings.board", "board.json"));
+    expect((await read("settings.board")).broken).not.toBeNull();
+    await rename(file("settings.board", "board.json"), file("settings.board", "folder"));
+    await rename(file("settings.board", "aside.json"), file("settings.board", "board.json"));
+    expect((await read("settings.board")).broken).toBeNull();
+  });
+
   it("with no last good board, restores nothing and leaves the file as it is", async () => {
     const before = await text("broken.board", "board.json");
     const s = await read("broken.board");
@@ -168,7 +179,54 @@ describe("the bin", () => {
   });
 });
 
+describe("removing and restoring", () => {
+  it("takes a card named twice off once, and leaves the others", async () => {
+    const out = await apply("settings.board", { op: "card.remove", ids: ["9b03de", "9b03de"] });
+    expect(out.cards).toEqual(["9b03de"]);
+    const { doc } = await read("settings.board");
+    expect(doc.cards.map((c) => c.id)).toEqual(["c7f2a1"]);
+    expect(doc.removed).toHaveLength(1);
+  });
+
+  it("leaves a file where it is while another card uses it", async () => {
+    const twin = { id: "aaaaaa", kind: "note", file: "cards/9b03de.md", x: 0, y: 0, w: 100, h: 100, title: "", by: "you" };
+    await apply("settings.board", { op: "card.add", cards: [{ card: twin }] });
+    await apply("settings.board", { op: "card.remove", ids: ["9b03de"] });
+    expect((await read("settings.board", ["aaaaaa"])).bodies[0]!.text).toMatch(/^# Why A/);
+    await apply("settings.board", { op: "card.remove", ids: ["aaaaaa"] });
+    expect(await readdir(file("settings.board", ".bin"))).toEqual(["9b03de.md"]);
+  });
+
+  it("moves nothing out of the bin when one of the ids is not in it", async () => {
+    await apply("settings.board", { op: "card.remove", ids: ["9b03de"] });
+    await expect(apply("settings.board", { op: "card.restore", ids: ["9b03de", "ffffff"] })).rejects.toThrow(/ffffff/);
+    expect(await readdir(file("settings.board", ".bin"))).toEqual(["9b03de.md"]);
+    await apply("settings.board", { op: "card.restore", ids: ["9b03de"] });
+    expect((await read("settings.board", ["9b03de"])).bodies).toHaveLength(1);
+  });
+});
+
 describe("safety", () => {
+  it("makes no folder outside the board through a linked folder", async () => {
+    const outside = tempDir("realm-boards-out-");
+    await symlink(outside, file("settings.board", "cards", "out"));
+    await expect(apply("settings.board", { op: "card.add", cards: [card("aaaaaa", { file: "cards/out/new/a.md" })] })).rejects.toThrow(/leads out of the board/);
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("refuses a card file that links to an imported library or the bin inside the same board", async () => {
+    const lib = { id: "ios27", name: "Kit", source: { kind: "figma" }, license: { id: "kit", scope: "user-import" } };
+    await apply("settings.board", { op: "board.set", libraries: [lib] });
+    await mkdir(file("settings.board", "libraries", "ios27"), { recursive: true });
+    await mkdir(file("settings.board", ".bin"), { recursive: true });
+    await symlink(file("settings.board", "libraries", "ios27"), file("settings.board", "cards", "kit"));
+    await symlink(file("settings.board", ".bin"), file("settings.board", "cards", "old"));
+    for (const at of ["cards/kit/a.md", "cards/old/a.md"]) {
+      await expect(apply("settings.board", { op: "card.add", cards: [card("aaaaaa", { file: at })] }), at).rejects.toThrow(/leads to a file that is/);
+    }
+    expect(await readdir(file("settings.board", "libraries", "ios27"))).toEqual([]);
+  });
+
   it("opens only a real .board folder inside the space's folders", async () => {
     const outside = tempDir("realm-boards-out-");
     await cp(join(FIXTURES, "settings.board"), join(outside, "x.board"), { recursive: true });

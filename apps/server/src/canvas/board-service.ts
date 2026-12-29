@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import {
   BOARD_FORMAT, BoardCardSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT,
   type Board, type BoardApplyResult, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CanvasChangedSchema,
@@ -10,7 +10,7 @@ import { hashText, readDocument, readIfExists, writeAtomic, writeDocument } from
 import { DocumentWatcher } from "../documents/watcher";
 import { RpcError } from "../store/rows";
 import {
-  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, keepBroken, moveFromBin, moveToBin, parseBoard, userImportIds,
+  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, userImportIds,
   type Broken,
 } from "./board-files";
 
@@ -139,7 +139,10 @@ export class BoardService {
     } catch (e) {
       unreadable = (e as Error).message; // past the size guard, or a folder by that name
     }
-    if (unreadable) b.broken = { file: BOARD_JSON, line: null, message: unreadable };
+    if (unreadable) {
+      b.broken = { file: BOARD_JSON, line: null, message: unreadable };
+      b.hash = "unreadable"; // no file's hash, so the next read that works is parsed again
+    }
     else if (hash !== b.hash) {
       b.hash = hash;
       const parsed = text === null ? { doc: b.good ?? emptyBoard() } : parseBoard(text);
@@ -187,13 +190,13 @@ export class BoardService {
 
   /** The watcher heard a file of an open board change: board.json, comments.json or a card's file. */
   private async outsideChange(abs: string): Promise<void> {
-    const b = [...this.boards.values()].find((o) => abs.startsWith(`${o.dir}/`));
+    const b = [...this.boards.values()].find((o) => abs.startsWith(o.dir + sep));
     if (!b) return;
     await this.locked(b, async () => {
       const before = b.good;
       const wasBroken = b.broken;
       await this.refresh(b);
-      const rel = abs.slice(b.dir.length + 1);
+      const rel = inBoard(b.dir, abs);
       if (rel === BOARD_JSON) {
         if (b.broken && wasBroken) return;
         const cards = b.broken ? [] : changedCards(before, b.good);
@@ -297,29 +300,35 @@ export class BoardService {
         return { board: doc, cards: [op.id], inverse: { op: "card.body", id: op.id, text: old?.text ?? "", baseHash: out.hash } };
       }
       case "card.remove": {
-        const cards = op.ids.map(cardOf);
+        const cards = [...new Set(op.ids)].map(cardOf);
         for (const card of cards) {
           let bin: string | null = null;
-          if (card.file && FILE_CARD_KINDS.has(card.kind)) {
+          const shared = doc.cards.some((c) => c !== card && c.file === card.file);
+          if (card.file && FILE_CARD_KINDS.has(card.kind) && !shared) {
             const abs = await cardPath(b.dir, card.file, ui).catch(() => null);
             if (abs && (await stat(abs).catch(() => null))?.isFile()) bin = await moveToBin(b.dir, abs);
           }
           doc.cards.splice(doc.cards.indexOf(card), 1);
           doc.removed.push({ card, bin, at: now });
         }
-        return { board: doc, cards: op.ids, inverse: { op: "card.restore", ids: op.ids } };
+        const ids = cards.map((c) => c.id);
+        return { board: doc, cards: ids, inverse: { op: "card.restore", ids } };
       }
       case "card.restore": {
-        for (const id of op.ids) {
+        const ids = [...new Set(op.ids)];
+        // Every id is checked before any file moves, so a refused restore leaves the bin as it was.
+        for (const id of ids) {
           if (doc.cards.some((c) => c.id === id)) throw new RpcError("EXISTS", `card ${id} is already on the board`);
+          if (!doc.removed.some((r) => r.card.id === id)) throw new RpcError("NOT_FOUND", `card ${id} is not in the bin`);
+        }
+        for (const id of ids) {
           const at = doc.removed.map((r) => r.card.id).lastIndexOf(id);
-          if (at < 0) throw new RpcError("NOT_FOUND", `card ${id} is not in the bin`);
           const { card, bin } = doc.removed[at]!;
           const file = bin && card.file ? await moveFromBin(b.dir, bin, card.file, ui) : card.file;
           doc.removed.splice(at, 1);
           doc.cards.push(file === undefined ? card : { ...card, file });
         }
-        return { board: doc, cards: op.ids, inverse: { op: "card.remove", ids: op.ids } };
+        return { board: doc, cards: ids, inverse: { op: "card.remove", ids } };
       }
       case "board.set": {
         const { op: _, ...fields } = op;

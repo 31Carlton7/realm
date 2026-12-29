@@ -11,13 +11,14 @@ describe("badCardPath", () => {
 
   it("refuses every name that could reach outside the board or a file it must not touch", () => {
     for (const bad of ["", "../x.md", "cards/../../x.md", "/etc/passwd", "C:/x", "cards\\x.md", "cards//x.md", "./cards/x.md",
-      "a\0b", ".bin/old.md", "board.json", "comments.json", ".env", "cards/id_rsa", "cards/.ssh/config"]) {
+      "a\0b", ".bin/old.md", "board.json", "Board.JSON", "comments.json", ".env", "cards/id_rsa", "cards/.ssh/config"]) {
       expect(badCardPath(bad, none), JSON.stringify(bad)).not.toBeNull();
     }
   });
 
   it("refuses a file of a library licensed for this Mac only", () => {
     expect(badCardPath("libraries/ios27/c/button.html", new Set(["ios27"]))).toMatch(/this Mac only/);
+    expect(badCardPath("Libraries/iOS27/c/button.html", new Set(["ios27"]))).toMatch(/this Mac only/);
   });
 });
 

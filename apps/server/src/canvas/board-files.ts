@@ -9,6 +9,9 @@ export const COMMENTS_JSON = "comments.json";
 export const TOKENS_JSON = "tokens.json";
 export const BIN = ".bin";
 
+/** A path in the board as board.json names it, with forward slashes on every platform. */
+export const inBoard = (dir: string, abs: string): string => relative(dir, abs).split(sep).join("/");
+
 const within = (root: string, path: string): boolean => path.startsWith(root + sep);
 
 /**
@@ -25,7 +28,7 @@ export async function boardFolder(primary: string, folders: readonly string[], b
   const roots = await Promise.all(folders.map((f) => realpath(f).catch(() => null)));
   if (!roots.some((r) => r && within(r, dir))) throw new RpcError("BAD_PATH", `${board} is not in this space's folders`);
   const home = await realpath(primary).catch(() => null);
-  return { dir, name: home && within(home, dir) ? relative(home, dir).split(sep).join("/") : dir };
+  return { dir, name: home && within(home, dir) ? inBoard(home, dir) : dir };
 }
 
 /** The ids of the board's libraries that must never be stored in the board folder. */
@@ -39,7 +42,8 @@ export const userImportIds = (doc: Board): Set<string> =>
 export function badCardPath(rel: string, userImport: ReadonlySet<string>): string | null {
   if (!rel || rel.includes("\0")) return "an empty name or a NUL";
   if (isAbsolute(rel) || /^[a-zA-Z]:/.test(rel) || rel.includes("\\")) return "not relative to the board";
-  const parts = rel.split("/");
+  // Lower-cased: on a Mac's disk `Libraries/` and `libraries/` are one folder.
+  const parts = rel.toLowerCase().split("/");
   if (parts.some((p) => p === ".." || p === "." || p === "")) return "a `..`, `.` or empty part";
   if (parts[0] === BIN) return "inside the bin";
   if (parts.length === 1 && [BOARD_JSON, COMMENTS_JSON, TOKENS_JSON].includes(parts[0]!)) return "one of the board's own files";
@@ -58,15 +62,28 @@ export async function cardPath(dir: string, rel: string, userImport: ReadonlySet
   const abs = join(dir, rel);
   const real = await realpath(abs).catch(() => null);
   if (real) {
-    if (!within(dir, real)) throw new RpcError("BAD_PATH", `card file ${rel} leads out of the board`);
-    return real;
+    return checked(dir, real, rel, userImport);
   }
   if ((await lstat(abs).catch(() => null))?.isSymbolicLink()) throw new RpcError("BAD_PATH", `card file ${rel} is a link to nothing`);
-  if (o.create) await mkdir(dirname(abs), { recursive: true });
+  if (o.create) {
+    let up = dirname(abs);
+    let at = await realpath(up).catch(() => null);
+    while (!at && up !== dir) at = await realpath((up = dirname(up))).catch(() => null);
+    // Before mkdir, which would follow a linked folder and make the rest of the path wherever it leads.
+    if (at && at !== dir && !within(dir, at)) throw new RpcError("BAD_PATH", `card file ${rel} leads out of the board`);
+    await mkdir(dirname(abs), { recursive: true });
+  }
   const parent = await realpath(dirname(abs)).catch(() => null);
   if (!parent) throw new RpcError("NOT_FOUND", `card file ${rel} is not there`);
-  if (parent !== dir && !within(dir, parent)) throw new RpcError("BAD_PATH", `card file ${rel} leads out of the board`);
-  return join(parent, basename(abs));
+  return checked(dir, join(parent, basename(abs)), rel, userImport);
+}
+
+/** The rules again on where the name really leads: a link in the board may point at another part of it. */
+function checked(dir: string, real: string, rel: string, userImport: ReadonlySet<string>): string {
+  if (!within(dir, real)) throw new RpcError("BAD_PATH", `card file ${rel} leads out of the board`);
+  const why = badCardPath(inBoard(dir, real), userImport);
+  if (why) throw new RpcError("BAD_PATH", `card file ${rel} leads to a file that is ${why}`);
+  return real;
 }
 
 /** Why a board.json cannot be used, with its line when JSON.parse gave a position. */
@@ -120,7 +137,7 @@ export async function moveFromBin(dir: string, binRel: string, rel: string, user
   const target = await cardPath(dir, rel, userImport, { create: true });
   const name = await freeName(dirname(target), basename(target));
   await rename(from, join(dirname(target), name));
-  return relative(dir, join(dirname(target), name)).split(sep).join("/");
+  return inBoard(dir, join(dirname(target), name));
 }
 
 /**
