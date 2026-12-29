@@ -96,7 +96,7 @@ const STATES: Record<string, CloudHostState> = {
   DELETING: "destroying", FAILED: "failed",
 };
 
-type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null }; status?: string };
+type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null; runtime?: { envs?: { name: string; secret?: boolean }[] | null } }; status?: string };
 type Volume = { spec?: { region?: string } };
 type Preview = { spec: { url?: string; public?: boolean } };
 type PreviewToken = { spec: { token?: string; expiresAt?: string } };
@@ -160,22 +160,32 @@ export class BlaxelProvider implements CloudProvider {
    * included), so the sandbox is sent again in full, from Realm's own record of it and never from a
    * read, which adds Blaxel's own fields (the sandbox API's port, the resolved image). Variables are
    * left out when none changed, and Blaxel keeps every one it has, secrets and Realm's logging
-   * variable included (seen on a real sandbox, Dec 6 2026). When one did, the list goes whole: a
-   * variable given no new value is sent as `****`, which keeps the value Blaxel has, and Realm's
-   * logging variable always goes with it. Memory, image and variables restart the sandbox, and
+   * variable included (seen on a real sandbox, Dec 6 2026). When one did, the list goes whole, so the
+   * names Blaxel has are read first and one set outside Realm stays. A variable given no new value is
+   * sent as `****`, which keeps the value Blaxel has, and Realm's logging variable always goes with it. Memory, image and variables restart the sandbox, and
    * `serveInSandbox` checks the logging variable again after that.
    */
   async update(ref: string, spec: CloudHostSpec, was: CloudHostSpec): Promise<void> {
     const body = sandboxBody(ref, spec);
     const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
-    const newVariables = variablesChanged(o, BlaxelSandboxOptionsSchema.parse(was.blaxel ?? {}));
-    if (newVariables) body.spec.runtime.envs = variables(o, KEPT_VALUE);
+    const before = BlaxelSandboxOptionsSchema.parse(was.blaxel ?? {});
+    const newVariables = variablesChanged(o, before);
     try {
+      if (newVariables) body.spec.runtime.envs = variables(withTheirs(o, before, await this.listedVariables(ref)), KEPT_VALUE);
       await this.api("PUT", `/sandboxes/${ref}`, body, !newVariables);
     } catch (e) {
       if (e instanceof Missing) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
       throw e;
     }
+  }
+
+  /** The variables Blaxel has on a sandbox, by name; a read masks every value. Realm's logging variable
+   *  is always there, so an answer without a list is not taken to mean there are none. */
+  private async listedVariables(ref: string): Promise<{ name: string; secret: boolean }[]> {
+    const sandbox = await this.api("GET", `/sandboxes/${ref}`, undefined, false) as Sandbox | null;
+    const envs = sandbox?.spec?.runtime?.envs;
+    if (!envs) throw new CtlError("CLOUD_PROVIDER_FAILED", `Blaxel did not say which variables ${ref} has, so none were changed`);
+    return envs.map((e) => ({ name: e.name, secret: e.secret === true }));
   }
 
   /** Grows the sandbox's volume to `spec.diskGb` while it runs. Blaxel's PUT of a volume takes it
@@ -395,6 +405,14 @@ function variables(o: BlaxelSandboxOptions, missing: string): { name: string; va
     ...o.envs.filter((e) => !isRealmVariable(e.name)).map((e) => ({ name: e.name, value: e.value ?? missing, secret: e.secret })),
     { ...PROCESS_LOGGING_OFF, secret: false },
   ];
+}
+
+/** The person's variables with the ones Blaxel has that Realm never listed added. One Realm lists with
+ *  no new value and Blaxel no longer has is left out, or its value would become the keep mark itself. */
+function withTheirs(next: BlaxelSandboxOptions, was: BlaxelSandboxOptions, has: { name: string; secret: boolean }[]): BlaxelSandboxOptions {
+  const known = new Set([...next.envs, ...was.envs].map((e) => e.name));
+  const there = new Set(has.map((e) => e.name));
+  return { ...next, envs: [...next.envs.filter((e) => e.value !== undefined || there.has(e.name)), ...has.filter((e) => !known.has(e.name))] };
 }
 
 /** Whether a change sets a value, or adds, removes or re-marks a variable. Realm's own is not the person's to change. */
