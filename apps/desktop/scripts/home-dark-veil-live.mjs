@@ -169,7 +169,7 @@ async function behind(lines) {
 const report = {};
 async function shoot(state) {
   for (const picture of PICTURES) {
-    await api.call("settings.set", { key: "ui.background", value: picture });
+    await ev(`(async () => { await ${STORE}.getState().setBackground(${js(picture)}); return true; })()`);
     for (const mode of ["light", "dark"]) {
       await api.call("settings.set", { key: "ui.theme", value: mode });
       await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && ${PANE}?.querySelector('canvas.hero-backdrop')?.dataset.look === ${js(picture)}`), 15_000, `${picture} ${mode}`);
