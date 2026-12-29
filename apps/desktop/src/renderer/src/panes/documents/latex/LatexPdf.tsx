@@ -96,7 +96,7 @@ function Compiled({ spaceId, documentsId, project, main, version, headSlot, save
 }
 
 /** The first plain line of what went wrong, with its place in the source when TeX gave one. */
-export function firstMessage(result: LatexCompileResult): string {
+function firstMessage(result: LatexCompileResult): string {
   const error = result.errors[0];
   if (!error) return "The PDF could not be made.";
   const where = error.file && error.line ? `${error.file}, line ${error.line}: ` : error.line ? `Line ${error.line}: ` : "";

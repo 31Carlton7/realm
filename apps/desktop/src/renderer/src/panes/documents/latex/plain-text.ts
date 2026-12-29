@@ -13,7 +13,7 @@ export function setPlainLatex(on: boolean): void {
   try {
     if (on) globalThis.localStorage?.setItem(KEY, "1");
     else globalThis.localStorage?.removeItem(KEY);
-  } catch { /* storage full or gone: the choice lasts for this run only */ }
+  } catch { /* storage full or gone: the choice is not remembered */ }
   for (const fn of listeners) fn();
 }
 

@@ -99,8 +99,9 @@ export function compileLatex(p: LatexCompileParams): Promise<LatexCompileResult>
 /** A compile's PDF, as a path inside the builds folder, which the preview server serves under its
  *  `_latex` owner (documents/preview.ts). Null for a path anywhere else. */
 export function latexBuildPath(pdfPath: string): string | null {
-  const at = pdfPath.replaceAll("\\", "/").lastIndexOf("/latex/builds/");
-  return at < 0 ? null : pdfPath.replaceAll("\\", "/").slice(at + "/latex/builds/".length);
+  const path = pdfPath.replaceAll("\\", "/");
+  const at = path.lastIndexOf("/latex/builds/");
+  return at < 0 ? null : path.slice(at + "/latex/builds/".length);
 }
 
 /** Test seam: a fake server, and a fresh start. */
