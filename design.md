@@ -715,7 +715,10 @@ Rules:
   other run holds what it had on the plain ground. The greeting has no surface of its own (the owner,
   12-04: "I don't like having a background"), so before the picture comes down under it the guard
   tries the ground's own colour as its ink, and keeps that where it reads in full. A busy picture costs the picture, never the
-  words. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
+  words. In the light face, lowering the picture shows near-white paper, and under the home's group
+  names that read as a white patch (the owner, 12-28: "light blurs simply don't work"). There the
+  guard lays the picture's own blur instead, a few percent darker and only as dark as the ink it
+  picks needs, so the words stand on the picture rather than on a hole cut in it. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
   image should expand towards the bottom"): the pane's edge ends it the way the top edge does, and a
   fade partway down only leaves a band of plain ground that reads as the picture running out. The
   looks are data (`gallery.json`), and the same file, the effects and the settings keys are what the

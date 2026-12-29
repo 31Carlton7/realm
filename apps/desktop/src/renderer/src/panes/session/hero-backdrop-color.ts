@@ -8,8 +8,9 @@
  * The picture fills the pane to its bottom edge and runs behind the greeting and under the prompter,
  * whose ground is this picture blurred (styles.css, `--picture-ground`), so nothing is cleared round
  * the card. Under each run of text a contrast guard lowers the picture there, and only there, until
- * the words still read; under the home's group names a light face blurs and darkens it instead. A person's own picture shown as it is takes the same path with no screen, so
- * the guard is the same for it.
+ * the words still read; under the home's group names a light face blurs and darkens it instead. A
+ * person's own picture shown as it is takes the same path with no screen, so the guard is the same
+ * for it.
  */
 import type { Rect, Rgb } from "./hero-backdrop";
 
@@ -281,7 +282,7 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
       }
       // Darker helps only the light pole, so it is tried a percent at a time from the least.
       let dim = -1;
-      for (let d = VEIL_DIM.min; other && d <= VEIL_DIM.max + 1e-9; d += 0.01) if (holds(other, d, true)) { dim = +d.toFixed(2); break; }
+      for (let pct = VEIL_DIM.min * 100; other && dim < 0 && pct <= VEIL_DIM.max * 100; pct++) if (holds(other, pct / 100, true)) dim = pct / 100;
       if (dim >= 0) {
         veils.push(veil(dim));
         flipped.push(group);
