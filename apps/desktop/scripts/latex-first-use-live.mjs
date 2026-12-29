@@ -7,7 +7,7 @@
  * runner (live-check.yml), not a person's Mac. It boots the BUILT app on a scratch REALM_HOME with the
  * fake agent, opens paper/main.tex from the space's folder, and checks:
  *   1. the offer is shown and nothing is downloaded before the button is pressed
- *   2. Keep editing as plain text gives the textarea back with the file's text, with no Source/PDF
+ *   2. Keep editing as plain text gives the source alone with the file's text, with no Source/PDF
  *      switch, and More > Make the PDF brings the offer back
  *   3. in Realm's light and dark, One light and Atomize: the offer, then the real button pressed and
  *      the download's progress in bytes; then Cancel pressed mid-download (back to the offer, no
@@ -148,10 +148,11 @@ const pane = (c) => evalIn(c, `(() => {
     cap: [...document.querySelectorAll('.latex-first-use-cap')].map((p) => p.textContent),
     buttons: [...document.querySelectorAll('.latex-first-use button')].map((b) => b.textContent),
     track: track ? track.style.width : null,
-    source: q('textarea.documents-source')?.value ?? null,
+    // The source on screen: CodeMirror's view, from its content element, when its side is not hidden.
+    source: (() => { const el = q('.documents-editor[data-kind="latex"] .cm-content'); const v = el && !el.closest('[data-hidden]') ? el.cmTile?.root?.view : null; return v ? v.state.doc.toString() : null; })(),
     view: [...document.querySelectorAll('.documents-modes[aria-label="View"] button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')),
     pdfPages: document.querySelectorAll('.pdf-page').length,
-    alert: q('.latex-failed [role=alert]')?.textContent ?? null,
+    alert: q('.latex-view [role=alert]')?.textContent ?? null,
   };
 })()`);
 
@@ -243,15 +244,15 @@ async function main() {
     // 2. Plain text, and the way back.
     await press(c, "Keep editing as plain text");
     const plain = await until(async () => { const p = await pane(c); return p.source !== null ? p : null; }, 10000, "the plain text");
-    check("Keep editing as plain text gives the file's text back in the textarea", plain.source === PAPER && plain.title === null, { title: plain.title });
+    check("Keep editing as plain text gives the file's text back in the source", plain.source === PAPER && plain.title === null, { title: plain.title });
     check("plain text has no Source and PDF switch", plain.view.length === 0, plain.view);
     await shot(c, "plain-text-light");
     await c.send("Page.reload");
     await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after a reload");
     await window();
     await open();
-    await sleep(800);
-    check("plain text is remembered across a reload", (await pane(c)).source === PAPER && (await pane(c)).title === null);
+    const kept = await until(async () => { const p = await pane(c); return p.source !== null ? p : null; }, 10000, "the source after a reload").catch(() => null);
+    check("plain text is remembered across a reload", kept?.source === PAPER && kept?.title === null);
     await evalIn(c, `document.querySelector('.documents-head .documents-more').click(); true`);
     await sleep(300);
     check("More offers Make the PDF", await press(c, "Make the PDF", ".menu"));
