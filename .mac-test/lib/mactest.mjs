@@ -376,7 +376,12 @@ async function run() {
   if (builds.shas.before !== manifest.builds.before || builds.shas.after !== manifest.builds.after) refuseIf(["the builds changed since prepare: run.sh clean, then run.sh prepare"]);
   const lockOwner = env.MT_LOCK_DIR ? sh("sed", ["-n", "s/^pid: //p", path.join(env.MT_LOCK_DIR, "owner")]) : null;
   if (env.MT_LOCK_DIR && lockOwner !== String(process.ppid)) refuseIf([`the suite lock is not held for this run (owner pid ${lockOwner}, parent ${process.ppid})`]);
-  const { m, g, problems } = checkMachine("run");
+  // Hashing the builds above is a burst of work of its own, so a busy reading gets a few more tries.
+  let { m, g, problems } = checkMachine("run");
+  for (let i = 0; i < 5 && problems.length === 1 && problems[0].startsWith("the Mac is busy"); i++) {
+    await sleep(4000);
+    ({ m, g, problems } = checkMachine("run"));
+  }
   if (!g) problems.push("the drag tool is missing: run.sh prepare");
   refuseIf(problems);
   const p = plan(g.display);

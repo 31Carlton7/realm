@@ -83,7 +83,8 @@ one_run() { # <label> <action> <expected stop reason, a pattern>
   echo "$reason" | grep -qE "$want" && pass "$label: ended by: $reason" || fail "$label: ended by: $reason, expected $want"
   if [ "$action" = none ] && [ "$label" = normal ]; then
     [ $rc = 0 ] && pass "normal: exit 0" || fail "normal: exit $rc"
-    grep -qE "of 6 pairs" "$dir/summary.txt" && pass "normal: 6 pairs measured" || fail "normal: not 6 pairs"
+    # run trims whole pairs to stay near 5 minutes; the verdict needs 4.
+    grep -qE "of [4-6] pairs" "$dir/summary.txt" && pass "normal: $(grep -oE '[0-9] pairs' "$dir/summary.txt" | head -1) measured" || fail "normal: fewer than 4 pairs"
   fi
   echo "--- $label: stop reason, watchdog"
   grep -h '"what":"log"' "$dir/progress.jsonl" | grep -o '"s":"[^"]*STOP[^"]*' | head -2
