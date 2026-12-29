@@ -254,7 +254,7 @@ async function main() {
     fixed > broken, { fixed: +fixed.toFixed(2), broken: +broken.toFixed(2) });
 
   for (const [tag, data] of [["fixed", fixedShot], ["broken", brokenShot]]) {
-    const out = path.join(os.tmpdir(), `realm-prompter-fade-${tag}.png`);
+    const out = path.join(process.env.LIVE_OUT ?? os.tmpdir(), `realm-prompter-fade-${tag}.png`);
     fs.writeFileSync(out, Buffer.from(data, "base64"));
     console.log(`SCREENSHOT ${tag} ${out}`);
   }

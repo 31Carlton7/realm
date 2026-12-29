@@ -248,7 +248,7 @@ async function main() {
   check("the reply that follows keeps the reader at the bottom", echoed.slack <= NEAR_BOTTOM_PX && !echoed.pill, echoed);
 
   const shot = await c.send("Page.captureScreenshot", { format: "png" });
-  const out = path.join(os.tmpdir(), "realm-prompter-pin.png");
+  const out = path.join(process.env.LIVE_OUT ?? os.tmpdir(), "realm-prompter-pin.png");
   fs.writeFileSync(out, Buffer.from(shot.data, "base64"));
   console.log(`SCREENSHOT ${out}`);
 

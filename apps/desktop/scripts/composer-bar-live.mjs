@@ -345,10 +345,37 @@ async function main() {
   await c.send("Emulation.setDeviceMetricsOverride", { width: 700, height: 860, deviceScaleFactor: 2, mobile: false });
   await sleep(400);
   const shot = await c.send("Page.captureScreenshot", { format: "png" });
-  const out = path.join(os.tmpdir(), "realm-composer-bar.png");
+  const out = path.join(process.env.LIVE_OUT ?? os.tmpdir(), "realm-composer-bar.png");
   fs.writeFileSync(out, Buffer.from(shot.data, "base64"));
   console.log(`SCREENSHOT ${out}`);
   console.log(`SWEEP ${path.join(os.tmpdir(), "realm-composer-bar.json")}`);
+
+  // ── A message typed the way a person types one ──────────────────────────
+  // A teammate picked from the @ list, then words with inline code, sent with Return. What reaches
+  // the session is printed whole, so a run of this branch and one of main can be compared byte for
+  // byte: the prompter may be rebuilt under the words, never change them.
+  await api.call("teammates.create", { spaceId: session.spaceId, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
+  await evalIn(c, `document.querySelector(".session-pane .composer-input").focus()`);
+  await c.send("Input.insertText", { text: "@gro" });
+  const picked = await until(() => evalIn(c, `(() => {
+    const row = [...document.querySelectorAll("#mention-list [role=option]")].find((r) => r.textContent.includes("ground"));
+    if (!row) return false;
+    row.click();
+    return true; })()`), 15000, "the teammate in the @ list");
+  check("the teammate is in the @ list", picked);
+  await c.send("Input.insertText", { text: "ship `x` now" });
+  const before = await evalIn(c, `document.querySelector(".session-pane .composer-input").value`);
+  await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  const userMessages = async () => (await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 }))
+    .map((e) => e.event).filter((e) => e.type === "user_message").map((e) => e.payload.text);
+  const sent = await until(async () => (await userMessages()).find((t) => t.includes("ship `x` now")) ?? null, 20000, "the typed message");
+  fs.writeFileSync(path.join(process.env.LIVE_OUT ?? os.tmpdir(), "realm-composer-bar-sent.txt"), sent);
+  console.log(`TYPED ${JSON.stringify(before)}`);
+  console.log(`SENT ${JSON.stringify(sent)}`);
+  check("the typed message is sent with the teammate named and the inline code as typed",
+    /^@\S*ground\S* ship `x` now$/.test(sent.trim()), sent);
+  check("the box is empty once it has sent", await evalIn(c, `document.querySelector(".session-pane .composer-input").value === ""`));
 
   const errs = c.events.filter((e) => !e.includes("Autofill"));
   check("no renderer console errors", errs.length === 0, errs.slice(0, 5));
