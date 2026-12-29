@@ -138,7 +138,7 @@ describe("capabilitiesContext", () => {
     const text = capabilitiesContext([REALM_AGENT_PROVIDER_NAME])!;
     expect(text).toContain("you are the orchestrator");
     expect(text).toMatch(/start them as sub-agents with `agent_start`, one per part/);
-    expect(text).toContain("Sub-agents run in your permission mode and cannot start sub-agents of their own");
+    expect(text).toContain("Sub-agents run in your permission mode, and may start sub-agents of their own unless the user turned that off");
     expect(text).toContain("Prefer `agent_start` over a built-in sub-agent tool");
     expect(text).not.toContain("cannot ask you anything");
   });

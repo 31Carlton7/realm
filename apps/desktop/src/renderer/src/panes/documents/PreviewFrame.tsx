@@ -5,6 +5,7 @@ import { recallScroll, rememberScroll } from "../scroll-memory";
 import {
   guideEnvelope, guideStateFrom, guideStateKey, notePersisted, persistStorage, recallGuideState, rememberGuideState,
 } from "./guide-state";
+import { guideTheme, useGuideTheme } from "./guide-theme";
 
 /**
  * The preview surface for `html` guides (Plan 22 W1): an iframe onto the server's loopback preview
@@ -69,10 +70,12 @@ export function PreviewFrame({ documentsId, path, version, scrollKey }: {
         if (Object.keys(storage).length) rememberGuideState(key, { v: 1, local: storage });
       }
       const top = scrollKey ? recallScroll(scrollKey)?.top ?? null : null;
-      setInfo({ ...i, name: guideEnvelope(doc, recallGuideState(key), top) });
+      setInfo({ ...i, name: guideEnvelope(doc, recallGuideState(key), top, guideTheme()) });
     }).catch((e) => { if (!cancelled) setError(String(e)); });
     return () => { cancelled = true; };
   }, [previewInfo, readGuideProgress, documentsId, path, key, doc, scrollKey]);
+
+  useGuideTheme(frame, info !== null);
 
   const src = useMemo(() => {
     if (!info) return null;

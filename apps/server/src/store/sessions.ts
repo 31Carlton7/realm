@@ -6,7 +6,7 @@ import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./e
 
 type Row = { id: string; space_id: string; project_id: string | null; agent_kind: AgentKind; model: string | null; effort: string | null; fast_mode: number;
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
-  terminal_item_id: string | null; dispatched_by_kind: DispatchKind | null; dispatched_by_session_id: string | null;
+  terminal_item_id: string | null; dispatched_by_kind: DispatchKind | null; dispatched_by_session_id: string | null; forked_from_seq: number | null;
   teammate_id: string | null; teammate_home: number;
   provider_cursor: string | null; rewind_fork_json: string | null; rewind_refusal: string | null; activity_at: number; account_id: string | null; host: string; host_project_json: string | null; created_at: number; updated_at: number };
 /** Null for a project a newer Realm wrote in a shape this one cannot read: the session falls back to
@@ -22,6 +22,7 @@ const toSession = (r: Row): Session => ({
   permissionMode: r.permission_mode, environmentId: r.environment_id, cwd: r.cwd, status: r.status, providerSessionId: r.provider_session_id, title: r.title,
   lastEventSeq: r.last_event_seq, seenSeq: r.seen_seq, terminalItemId: r.terminal_item_id,
   dispatchedBy: r.dispatched_by_kind ? { kind: r.dispatched_by_kind, sessionId: r.dispatched_by_session_id } : null,
+  forkedFrom: r.forked_from_seq !== null && r.dispatched_by_session_id ? { sessionId: r.dispatched_by_session_id, seq: r.forked_from_seq } : null,
   teammateId: r.teammate_id, teammateHome: r.teammate_home === 1,
   activityAt: r.activity_at, accountId: r.account_id, host: r.host, hostProject: hostProjectOf(r.host_project_json),
   createdAt: r.created_at, updatedAt: r.updated_at,
@@ -222,6 +223,11 @@ export class SessionsStore {
     return this.get(id)!;
   }
   /** Marks a session another machine made through its access token (`sessions.create` over a link). */
+  /** Where a fork made of a session as it stood, or a side chat, forked from: the seq its source's
+   *  transcript had reached. The source is the row's `dispatchedBy`. */
+  markForkedFrom(id: string, seq: number): void {
+    this.db.prepare("UPDATE sessions SET forked_from_seq = ? WHERE id = ?").run(seq, id);
+  }
   markMadeThroughLink(id: string): void {
     this.db.prepare("UPDATE sessions SET made_through_link = 1 WHERE id = ?").run(id);
   }

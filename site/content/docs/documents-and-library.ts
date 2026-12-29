@@ -13,7 +13,7 @@ export default page({
       "Documents with nothing open, on the Library's files.",
     ),
     p(
-      "Open **Documents** from the side panel's **+**, or **View ▸ Documents**. With no file open it's a home for your files: what this session made and was given, then the Library's, under one search that also finds files in the session's checkout by name.",
+      "Open **Documents** from the side panel's **+**, or **View ▸ Documents**. With no file open it's a home for your files, in two tabs. **This session** has what the session made and was given, and **Library** has the Library's. One search covers both, and also finds files in the session's checkout by name.",
     ),
     ul(
       "[[⌘P]] opens a file by name, from anywhere.",

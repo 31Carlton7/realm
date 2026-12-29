@@ -20,7 +20,11 @@ export const OUTPUT_TAIL = 4096;
 const TOKEN_LIKE = /[A-Za-z0-9_-]{32,}/g;
 const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g;
 
-export const redact = (text: string): string => text.replace(PRIVATE_KEY, "[redacted]").replace(TOKEN_LIKE, "[redacted]");
+/** A host key's whole SHA256 fingerprint, which is public and which the log keeps to say what was trusted. */
+const FINGERPRINT = /(SHA256:[A-Za-z0-9+/]{43})(?![A-Za-z0-9+/=_-])/;
+
+export const redact = (text: string): string => text.replace(PRIVATE_KEY, "[redacted]")
+  .split(FINGERPRINT).map((part, i) => (i % 2 === 1 ? part : part.replace(TOKEN_LIKE, "[redacted]"))).join("");
 
 export class ComputerLog {
   /** When each computer's current file was begun, read from its first line once. */

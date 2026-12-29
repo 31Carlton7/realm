@@ -97,6 +97,9 @@ const cloudHostTunnelBackfill = `UPDATE cloud_hosts SET endpoint_json = '{"kind"
 /** 1 for a session another machine made through its access token: a Mac's link to this computer. Work
  *  such a session starts on its own here never shows on that Mac (`refuseThroughLink`). */
 const sessionThroughLinkMigration = "ALTER TABLE sessions ADD COLUMN made_through_link INTEGER NOT NULL DEFAULT 0;";
+/** How far the source's transcript had got when a fork or side chat was made of it (`forkedFrom`); the
+ *  source itself is `dispatched_by_session_id`. Null for every other session. */
+const sessionForkedFromSeqMigration = "ALTER TABLE sessions ADD COLUMN forked_from_seq INTEGER;";
 
 /** Views the agent wrote that Realm keeps: opened as a tab, or holding state they saved
  *  (`store/agent-views.ts`). Keyed by session and view; the rows go with their session. */
@@ -1655,6 +1658,7 @@ export const migrations: string[] = [
   cloudHostNeverMadeMigration,
   cloudHostTunnelBackfill,
   sessionThroughLinkMigration,
+  sessionForkedFromSeqMigration,
   agentViewsMigration,
 ];
 
@@ -1680,6 +1684,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [sessionHostProjectMigration, ["sessions", "host_project_json"]],
   [cloudHostNeverMadeMigration, ["cloud_hosts", "never_made"]],
   [sessionThroughLinkMigration, ["sessions", "made_through_link"]],
+  [sessionForkedFromSeqMigration, ["sessions", "forked_from_seq"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1711,4 +1716,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
   [cloudHostTunnelBackfill, [["cloud_hosts", "setup_state"]]],
   [sessionThroughLinkMigration, [["sessions", "id"]]],
+  [sessionForkedFromSeqMigration, [["sessions", "id"]]],
 ]);

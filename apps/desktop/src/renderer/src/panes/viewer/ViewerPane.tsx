@@ -182,7 +182,13 @@ export function ViewerScreen({ appId, title, visible, onEnded }: {
   }, [viewer, visible, checkGone]);
 
   // Each picture is a new connection, which shows nothing until its first frame.
-  useEffect(() => { setLive(false); }, [viewer, visible]);
+  // Reset while rendering, not in an effect: an effect runs after the new `<img>` is in the page, so
+  // a first frame that lands before it would be wiped, leaving "Connecting" over a picture that is drawn.
+  const [connection, setConnection] = useState({ viewer, visible });
+  if (connection.viewer !== viewer || connection.visible !== visible) {
+    setConnection({ viewer, visible });
+    setLive(false);
+  }
   const onFrame = (img: HTMLImageElement) => {
     setLive(true);
     if (img.naturalWidth > 0) setNatural((n) => (n?.width === img.naturalWidth && n?.height === img.naturalHeight ? n : { width: img.naturalWidth, height: img.naturalHeight }));
