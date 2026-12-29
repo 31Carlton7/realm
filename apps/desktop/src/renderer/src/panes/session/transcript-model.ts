@@ -156,7 +156,11 @@ export type Rating = "up" | "down";
  *  `toolKind` is the ACP kind of the call the request is about, taken from that call's block: an ACP
  *  agent names its request by the call's title, so the kind is the only thing that says it runs a
  *  command. Absent for every other agent, and where no call matches. */
-export type PendingPermission = { requestId: string; toolName: string; input: Record<string, unknown>; title: string; ask?: AskCard; toolKind?: string };
+export type PendingPermission = { requestId: string; toolName: string; input: Record<string, unknown>; title: string; ask?: AskCard; toolKind?: string;
+  /** The agent's own words on why it asks (`permission_request.reason`). */
+  reason?: string;
+  /** The folder an Allow also lets the agent write anywhere in (`permission_request.writeRoot`). */
+  writeRoot?: string };
 export type Usage = { costUsd: number; inputTokens: number; outputTokens: number; numTurns: number;
   /** How much of the window the conversation occupies, as the harness measured it — see the `usage`
    *  event's own note for why this is never derived from the numbers beside it. Undefined for every
@@ -465,7 +469,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     case "permission_request": {
       const asked = blocks.findLast((b): b is ToolBlock => b.kind === "tool" && b.result === null && asksAbout(b, e.payload));
       const toolKind = asked?.toolKind;
-      const p: PendingPermission = { requestId: e.payload.requestId, toolName: e.payload.toolName, input: e.payload.input, title: e.payload.title, ...(e.payload.ask ? { ask: e.payload.ask } : {}), ...(toolKind ? { toolKind } : {}) };
+      const p: PendingPermission = { requestId: e.payload.requestId, toolName: e.payload.toolName, input: e.payload.input, title: e.payload.title, ...(e.payload.ask ? { ask: e.payload.ask } : {}), ...(toolKind ? { toolKind } : {}), ...(e.payload.reason ? { reason: e.payload.reason } : {}), ...(e.payload.writeRoot ? { writeRoot: e.payload.writeRoot } : {}) };
       const card = questionOf(e.payload);
       if (card && !blocks.some((b) => b.kind === "question" && b.requestId === p.requestId)) {
         const question: Block = { kind: "question", requestId: p.requestId, card, input: e.payload.input, ts: e.ts };

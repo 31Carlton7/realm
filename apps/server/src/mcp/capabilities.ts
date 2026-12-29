@@ -40,7 +40,7 @@ const BLOCKS: Record<string, string> = {
     "- **Sub-agents — you are the orchestrator.** When the work has parts that do not depend on each other — " +
     "areas to survey, features to change separately, a review beside the next step — start them as " +
     "sub-agents with `agent_start`, one per part, each in its own `constraints.newWorktree` when it edits; keep " +
-    "working, or call `agent_wait` with `deferred: true` to receive the reports in a new turn. `agent_status` lists their state. Use a blocking wait if you need the results now. `agent_run` hands " +
+    "working, or call `agent_wait` with `deferred: true` to receive the reports in a new turn. `agent_status` lists their state. Use a blocking wait if you need the results now. `agent_send` adds to a sub-agent's task or starts a finished one again; `agent_stop` stops one. `agent_run` hands " +
     "over one task and blocks; `agent_review` puts a read-only reviewer over finished work; `browser_agent_run` " +
     "hands one web goal to an agent that only browses. Each is a real session the user can watch, answer and stop. " +
     "Sub-agents run in your permission mode and cannot start sub-agents of their own. Keep the work here when a " +
@@ -172,6 +172,8 @@ const BLOCKS: Record<string, string> = {
     "When a tool says a pane is not open in the app, call `pane_show` (`realm-workspace__pane_show`) with the id " +
     "it named and retry, rather than asking the user to reopen it. `sessions_list` and `session_read` read this " +
     "space's sessions; `session_open` opens a new one beside yours when the user asks (it is not delegation). " +
+    "`session_fork` forks a session into a new worktree to try an approach without touching it, and the fork " +
+    "brings its result back as a short note with `session_merge_back`. " +
     "`space_list` and `space_switch` name and move between spaces; `space_create` makes one when the user asks " +
     "(only in their own turn, three at most, never a second space of a name they have); `project_list` names the folders " +
     "and repositories a space works in, and `project_link` and `project_unlink` attach or detach one when the user asks " +

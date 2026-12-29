@@ -9,11 +9,11 @@ export default page({
     h2("The Documents tab"),
     figure(
       { crop: "documents-home" },
-      "The side panel's Documents tab with no file open. A Search files field with ⌘P and a New button. Under This session, auto-compact.ts and orgs.ts. Under Library, eight files including migrations.ts, AppSettings.tsx, blocks.md, three pictures, release-brief.pdf and launch-notes.md, each with where it came from, and Show all 10.",
-      "Documents with nothing open: this session's files, then the Library's.",
+      "The side panel's Documents tab with no file open. Library, a Search field and buttons to filter, sort and change the view. Two tabs, This session 1 and Library 10, on Library. Under Folders, guides and src, then the four newest files, each with what it is, who made it and when.",
+      "Documents with nothing open, on the Library's files.",
     ),
     p(
-      "Open **Documents** from the side panel's **+**, or **View ▸ Documents**. With no file open it's a home for your files: what this session made and was given, then the Library's, under one search that also finds files in the session's checkout by name.",
+      "Open **Documents** from the side panel's **+**, or **View ▸ Documents**. With no file open it's a home for your files, in two tabs. **This session** has what the session made and was given, and **Library** has the Library's. One search covers both, and also finds files in the session's checkout by name.",
     ),
     ul(
       "[[⌘P]] opens a file by name, from anywhere.",
@@ -67,7 +67,7 @@ export default page({
     h2("The Library"),
     figure(
       { crop: "library-files" },
-      "Library ▸ Files, with tabs for All, Images, Documents, Code and Data. Under Today, square tiles: auto-compact.ts, migrations.ts and AppSettings.tsx, each labelled with the session that made it; two pictures shown edge to edge; and release-brief.pdf, marked Added.",
+      "Library ▸ Recents: everything made or added in four spaces, newest first, with a search field and Add files. Under Today, tiles for Rate limits and keys, study guide.html, Hero, version 3, darker.png, Eagle Crest, printable map.pdf and Pricing page.html. Under Yesterday, two PDFs you added, Launch post, draft 2.md and a study guide. Each tile names who made it and when.",
       "The Library's newest files, each labelled with where it came from.",
     ),
     p(

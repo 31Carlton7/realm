@@ -146,6 +146,10 @@ Treat a Realm screen as a field of work, not a stack of cards.
   above the pane's middle, and the line under the card hangs below the block. The card is exactly as
   wide as the text column, edge for edge with the prose (the owner, 12-21: "the prompter should be
   just as wide as the text"); a setting that widens the text leaves the card at its own width, centred.
+- Where a started session is moved is not a layout's choice. A layout that drops the checkout chip once
+  the first message is sent (One row, under) leaves the move in the session's ⋯ menu, as Move to beside
+  Share as web page, in every layout: a row that comes and goes with a setting reads as a fault. It lists
+  the chip's own targets in the chip's own words, and opens the same Move sheet.
 - Attached files are one row of squares at the head of the card, every file the same square (the
   owner, 12-21: "square previews instead of pills"). When they do not fit, the row ends in a square
   that counts the rest and opens them in place on more rows, with Show less at the end. They never
@@ -775,6 +779,10 @@ and the prompter (`--shadow-frame` and `--shadow-raised`); a popover
   corner, and it is the same line over every full view, the image viewer included, which used to
   paint its head across it. `frame-lift.test.ts` holds the frame to its own value in both faces and
   the prompter to its own, and `frame-edge-live.mjs` measures the line on the screen.
+  Every point of the window is somebody's ground: a box that keeps room for the rim grounds that room
+  itself rather than trusting whatever stands beside it to reach over. The frame's last point on the
+  right showed the window's material beside the floating panel for that reason (12-26), and
+  `frame-edge-live.mjs` reads the last painted column against a ground no theme has.
   What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
@@ -1777,6 +1785,13 @@ state change.
   it now lists the rest of the space's own sessions in place, and Activity keeps its own toggle. For
   the same reason a Needs you row drops the name of the space on screen — the column's head already
   says it, and the title needs the width — and keeps it in its accessible name.
+- A space's own sessions and the runs its schedules started are two sides of one list, Sessions |
+  Scheduled, on the one segmented control in the caption's place, so the list does not move down.
+  Each side keeps its own five and its own "Show all", and the "+" makes what that side lists: a
+  session, or a task in the Schedules page's own sheet. A space with no runs shows no switch, only
+  the caption. The side not showing wears the unread dot while something new rests there, so a run
+  that landed is seen without the list being changed for it (the owner: "tab switcher between
+  scheduled and regular messages").
 - A long list of choices folds after three rows (the owner, 11-17, on Appearance's themes and
   backgrounds: "there's just so many lists of items and there's a lot to scroll through"). Under the
   rows a "Show all <n>" names the whole list's count, as the sidebar's does, and opens the rest IN
@@ -1849,6 +1864,12 @@ state change.
 - Provider, model, mode, workspace, and connector context belong near the composer because they
   change what the next send means.
 - Keep raw logs and exhaustive tool detail available without making them compete with the result.
+- A picture or video being made is said in its generator's own row, not in a card under it (the
+  owner: "could we do something different?"). The row reads "Generating image" with the prompt
+  and any stated size, and leads with a frame in the shape of what is coming that fills with the
+  accent a few times, then stands empty beside the spinner every running row has: a frame left full
+  reads as done while the picture is a minute away. Done, it reads "Generated image" at the same
+  height, so nothing below it moves.
 - The files a reply names are one set, and a set lines up: every row the same tile, so every name
   starts at one x, and a picture fills that tile, cropped to its top, rather than widening it or
   shrinking to a strip inside it. A fact every row shares is said once or not at all; the session's
@@ -2241,7 +2262,9 @@ state change.
   a look closed unsaved takes it away. The answer always lands on the surface it was asked from:
   going to the session is a button, never a jump (the owner, 12-04: "keeping us where we're at").
   A page of HTML is rendered, not photographed: a study guide fills the stage as the documents pane
-  frames it. Back and forward through the files sit in the head beside the name, on the row that
+  frames it, and in the window's theme: the pane hands the frame its tokens as the guide's own `--rg-*`
+  variables, live, so a guide is never the grey and purple of a page that knows no theme, and a guide
+  states no colour, font or corner of its own. Back and forward through the files sit in the head beside the name, on the row that
   holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
   reads as noise rather than context. A picture's dotted canvas, like the simulator's pane, is the theme's
   canvas, never the frame's grey (the owner, 12-05), and the middle button pans it at any zoom over any tool.

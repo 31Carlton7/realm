@@ -48,6 +48,24 @@ export const AgentRunConstraintsSchema = z.object({
 });
 export type AgentRunConstraints = z.infer<typeof AgentRunConstraintsSchema>;
 
+/** `agent_send`: a lead adds to one of its own sub-agents' task, or changes its course. A child that
+ *  has finished starts a new turn with its context kept, on a fresh budget (`timeoutMs`, or the one it
+ *  started with). */
+export const AgentSendArgsSchema = z.object({
+  handle: IdSchema,
+  message: z.string().trim().min(1).max(20_000),
+  /** auto: steer a running turn, start an idle child. queue: wait for the current turn to end. */
+  mode: z.enum(["auto", "queue", "steer"]).default("auto"),
+  timeoutMs: z.number().int().min(5_000).max(3_600_000).optional(),
+});
+
+/** `agent_stop`: a lead stops one of its own sub-agents, and every sub-agent that one started. */
+export const AgentStopArgsSchema = z.object({
+  handle: IdSchema,
+  /** Shown on the child's card and in its report: "Stopped by its lead: <reason>". */
+  reason: z.string().trim().min(1).max(200).optional(),
+});
+
 /**
  * How deep delegation may nest. A root session (one nobody delegated) is depth 0; the child it
  * spawns is depth 1, and at `MAX_DELEGATION_DEPTH` the `agent_run` family disappears from the

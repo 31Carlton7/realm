@@ -22,6 +22,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ap-well { letter-spacing: normal; }
+.ap-writes { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); margin-top: var(--sp-1-5); overflow-wrap: anywhere; }
 .ap-btns { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); }
 .ap-count { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-left: auto; border-radius: var(--r-pill); background: var(--orange-tint); color: var(--orange); font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-weight: var(--t-weight-semibold); }
 

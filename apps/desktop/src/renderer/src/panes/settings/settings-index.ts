@@ -186,6 +186,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     available: () => capabilities().accessibility },
   ...ASSISTANT_CHORDS.map(({ key, label }): SettingEntry => ({ id: `assistant-chord:${key}`, tab: "keys", section: "Meeting assistant", label, terms: "meeting assistant fn shortcut",
     available: () => capabilities().accessibility })),
+  { id: "assistant-model", tab: "keys", section: "Meeting assistant", label: "Assistant model", terms: "meeting answers claude haiku sonnet opus quick chat model",
+    available: () => capabilities().accessibility },
   { id: "keys-try", tab: "keys", section: "Meeting assistant", label: "Try it", terms: "test keyboard fn double-tap", available: () => capabilities().accessibility },
   // Keys: every command a chord can be bound to, under the group the page lists it in.
   { id: "keys", tab: "keys", label: "Shortcuts", terms: "keyboard keybindings hotkeys chord" },

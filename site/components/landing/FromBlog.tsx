@@ -36,7 +36,7 @@ export function FromBlog() {
       <div className={s.galleryArt}>
         {items.map((item) => (
           <Link key={item.href} href={item.href} aria-label={item.label}>
-            <Cover name={item.cover} sizes="(max-width: 740px) 50vw, 280px" />
+            <Cover name={item.cover} sizes="(max-width: 740px) 50vw, 280px" lazy />
           </Link>
         ))}
       </div>

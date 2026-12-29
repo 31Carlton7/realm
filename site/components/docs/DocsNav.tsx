@@ -5,18 +5,18 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
 
+import d from "./docs.module.css"
+
 /** The nav's shape, which the server hands over: titles and slugs only, never a page's body. */
 export type NavGroup = { title: string; pages: { slug: string; title: string }[] }
 
 /**
- * The docs' own map: every page under its group, in reading order, with the one being read marked.
+ * The docs' own map: every page under its group, in reading order, with the one being read marked, set as
+ * the app's sidebar is.
  *
  * Beside the page from 1024px, in a column that stays put while the page scrolls. Below that there is
  * no column to give it, so it folds into one control at the head of the page that names where the
  * reader is and opens the whole map in place; following a link folds it again.
- *
- * It is set as the 3.0 design's "On this page" (components/changelog/Contents): a label in ink over
- * quiet links, the current one in ink.
  */
 export function DocsNav({ groups }: { groups: NavGroup[] }) {
   const path = usePathname() ?? ""
@@ -27,79 +27,42 @@ export function DocsNav({ groups }: { groups: NavGroup[] }) {
   const here = groups.flatMap((group) => group.pages).find((doc) => doc.slug === current)
 
   return (
-    <nav aria-label="Docs" className="min-w-0">
-      <div className="lg:hidden">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="docs-map"
-          onClick={() => setOpenOn(open ? null : path)}
-          className="row-link flex min-h-12 w-full items-center justify-between gap-4 rounded-[14px] bg-panel px-4 text-left [--row-hover:var(--color-surface)]"
-        >
-          <span className="min-w-0">
-            <span className="block text-[13px] text-ink-2">Docs</span>
-            <span className="block truncate text-[15px] text-ink">{here?.title ?? "Overview"}</span>
-          </span>
-          <Chevron open={open} />
-        </button>
-      </div>
-      <div id="docs-map" className={`${open ? "block" : "hidden"} mt-3 pb-4 lg:mt-0 lg:block lg:pb-0`}>
-        <Map groups={groups} current={current} />
+    <nav aria-label="Docs" className={`${d.map} docs-nav-scroll`}>
+      <button type="button" aria-expanded={open} aria-controls="docs-map" onClick={() => setOpenOn(open ? null : path)}>
+        <span>
+          <span>Docs</span>
+          {here?.title ?? "Overview"}
+        </span>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+      </button>
+      <div id="docs-map" data-open={open || undefined}>
+        <ol>
+          <Row href="/docs" label="Overview" here={false} />
+        </ol>
+        {groups.map((group, index) => (
+          <div key={group.title}>
+            {/* Not a heading: the map comes before the page's h1, and its groups are labels for lists. */}
+            <p id={`docs-group-${index}`}>{group.title}</p>
+            <ol aria-labelledby={`docs-group-${index}`}>
+              {group.pages.map((doc) => (
+                <Row key={doc.slug} href={`/docs/${doc.slug}`} label={doc.title} here={doc.slug === current} />
+              ))}
+            </ol>
+          </div>
+        ))}
       </div>
     </nav>
-  )
-}
-
-function Map({ groups, current }: { groups: NavGroup[]; current: string }) {
-  return (
-    <div className="space-y-5">
-      <ol>
-        <Row href="/docs" label="Overview" here={current === ""} />
-      </ol>
-      {groups.map((group, index) => (
-        <div key={group.title}>
-          {/* Not a heading: the map comes before the page's h1, and its groups are labels for lists. */}
-          <p id={`docs-group-${index}`} className="text-[14px] leading-[20px] font-[600] text-ink">
-            {group.title}
-          </p>
-          <ol aria-labelledby={`docs-group-${index}`} className="mt-1.5">
-            {group.pages.map((doc) => (
-              <Row key={doc.slug} href={`/docs/${doc.slug}`} label={doc.title} here={doc.slug === current} />
-            ))}
-          </ol>
-        </div>
-      ))}
-    </div>
   )
 }
 
 function Row({ href, label, here }: { href: string; label: string; here: boolean }) {
   return (
     <li>
-      <Link
-        href={href as Route}
-        aria-current={here ? "page" : undefined}
-        className={`flex min-h-11 items-center text-[14px] leading-[1.35] hover:text-ink hover:underline lg:min-h-10 ${here ? "font-[500] text-ink" : "text-ink-2"}`}
-      >
-        <span className="min-w-0 text-pretty">{label}</span>
+      <Link href={href as Route} aria-current={here ? "page" : undefined}>
+        {label}
       </Link>
     </li>
-  )
-}
-
-function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden
-      className={`h-4 w-4 shrink-0 text-ink-2 transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 6l4 4 4-4" />
-    </svg>
   )
 }

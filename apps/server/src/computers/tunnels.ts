@@ -66,8 +66,9 @@ const answers = (port: number) => new Promise<boolean>((resolve) => {
 /**
  * One `ssh -N -L` per computer, from a free port on this Mac's 127.0.0.1 to realm serve on the
  * computer's. A tunnel opens on first need and stays while something holds it, then 10 minutes after
- * its last use. One that drops is redialled with backoff for as long as it stays open; one whose host
- * key changed stops and is not redialled until it is opened again after the key is pinned anew.
+ * its last use. One that drops is redialled with backoff while something holds it; one that is down
+ * with nothing holding it closes, and the next need opens it again. One whose host key changed stops
+ * and is not redialled until it is opened again after the key is pinned anew.
  */
 export class TunnelManager {
   private readonly tunnels = new Map<string, Tunnel>();
@@ -90,6 +91,12 @@ export class TunnelManager {
     return t.dialing ?? this.dial(t);
   }
 
+  /** Why the computer's tunnel will not dial again until it is opened anew, if it will not. */
+  refusal(hostId: string): CtlError | null {
+    const error = this.tunnels.get(hostId)?.error;
+    return error && refused(error) ? error : null;
+  }
+
   hold(hostId: string): void {
     const t = this.tunnel(hostId);
     t.holds++;
@@ -99,14 +106,15 @@ export class TunnelManager {
 
   release(hostId: string): void {
     const t = this.tunnels.get(hostId);
-    if (!t || t.holds === 0) return;
-    if (--t.holds === 0) this.idleFrom(t);
+    if (t) this.letGo(t);
   }
 
-  /** After the Mac wakes: every tunnel's ssh is likely dead, so each is dialled again at once. */
+  /** After the Mac wakes: every tunnel's ssh is likely dead, so each one something holds is dialled
+   *  again at once, and the rest close. */
   wake(): void {
-    for (const t of this.tunnels.values()) {
+    for (const t of [...this.tunnels.values()]) {
       if (t.error && refused(t.error)) continue;
+      if (t.holds === 0) { this.close(t.hostId, "closed: the Mac woke and nothing holds it"); continue; }
       if (t.redial) clearTimeout(t.redial);
       t.redial = null;
       t.failures = 0;
@@ -131,21 +139,23 @@ export class TunnelManager {
 
   /** `dial` on the tunnel's port, holding the tunnel until the client is closed or drops, so the idle
    *  close never cuts a live link. A client's own `close()` does not call its `onClose` listeners, so
-   *  the hold is given back there too. */
-  async dialThrough<C extends { onClose(listener: () => void): void; close(): void }>(hostId: string, dial: (port: number) => Promise<C>): Promise<C> {
+   *  the hold is given back there too. With `linger` false, a client that keeps its own idle wait
+   *  (HostRouter's link) takes the tunnel with it when Realm closes it and nothing else holds it. */
+  async dialThrough<C extends { onClose(listener: () => void): void; close(): void }>(hostId: string, dial: (port: number) => Promise<C>, o: { linger?: boolean } = {}): Promise<C> {
+    const t = this.tunnel(hostId);
     this.hold(hostId);
     let client: C;
     try {
       client = await dial(await this.port(hostId));
     } catch (e) {
-      this.release(hostId);
+      this.letGo(t);
       throw e;
     }
     let held = true;
-    const letGo = () => { if (held) { held = false; this.release(hostId); } };
-    client.onClose(letGo);
+    const giveBack = (closing: boolean) => { if (held) { held = false; this.letGo(t, closing && o.linger === false); } };
+    client.onClose(() => giveBack(false));
     const close = client.close.bind(client);
-    client.close = () => { letGo(); close(); };
+    client.close = () => { giveBack(true); close(); };
     return client;
   }
 
@@ -156,6 +166,16 @@ export class TunnelManager {
       this.tunnels.set(hostId, t);
     }
     return t;
+  }
+
+  /** Gives back one hold on `t`, a tunnel closed since included. Once nothing holds it, it closes at
+   *  once when `now` is set or it is down, and after the idle wait otherwise. One whose host key was
+   *  refused waits too, so the next need gets that refusal rather than another ssh. */
+  private letGo(t: Tunnel, now = false): void {
+    if (t.holds === 0 || --t.holds > 0 || !this.open(t)) return;
+    if (now) this.close(t.hostId, "closed with the link through it");
+    else if (t.port === null && !t.dialing && !(t.error && refused(t.error))) this.close(t.hostId, "closed: it is down and nothing holds it");
+    else this.idleFrom(t);
   }
 
   private idleFrom(t: Tunnel): void {
@@ -191,6 +211,7 @@ export class TunnelManager {
 
   private redialLater(t: Tunnel): void {
     if (!this.open(t) || t.redial) return;
+    if (t.holds === 0) { this.close(t.hostId, "closed: it is down and nothing holds it"); return; }
     const wait = this.backoffMs[Math.min(t.failures, this.backoffMs.length - 1)]!;
     t.failures++;
     t.redial = setTimeout(() => {

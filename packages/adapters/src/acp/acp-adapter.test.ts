@@ -374,6 +374,19 @@ describe("AcpAdapter", () => {
     await handle.dispose();
   });
 
+  it.each([
+    ["PERMITEDIT", { command: "str_replace", path: "a.ts" }],
+    ["PERMITOTHER", { command: "lookup", path: "a.ts" }],
+  ])("names no command on a request for a call that runs none, whatever its input calls a command (%s)", async (text, input) => {
+    const { handle, evs } = await booted();
+    await handle.send({ text, attachments: [] });
+    await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
+    const req = of(evs, "permission_request")[0]!.payload;
+    expect(req.input).toEqual(input);
+    expect(req.command).toBeUndefined();
+    await handle.dispose();
+  });
+
   it("bridges a permission request, allows it, and surfaces the tool result", async () => {
     const { handle, evs } = await booted();
     await handle.send({ text: "PERMIT", attachments: [] });
@@ -385,6 +398,8 @@ describe("AcpAdapter", () => {
     expect(req.toolName).toBe("Run step 0");
     expect(req.title).toBe("Run step 0");
     expect(req.input).toEqual({ command: "echo 0" });
+    // The call says it runs a command, so the request carries the command its title may not.
+    expect(req.command).toBe("echo 0");
     expect(req.suggestions).toHaveLength(3);
     expect(req.suggestions[0]).toMatchObject({ optionId: "allow-once", kind: "allow_once" });
 

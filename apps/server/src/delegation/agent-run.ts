@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, AgentKindSchema, AgentRunConstraintsSchema, MAX_DELEGATION_DEPTH, type AgentKind, type AgentRunConstraints, type DelegableModel, type DelegationOutcome, type Session } from "@realm/contracts";
+import { AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, AgentKindSchema, AgentRunConstraintsSchema, AgentSendArgsSchema, AgentStopArgsSchema, MAX_DELEGATION_DEPTH, type AgentKind, type AgentRunConstraints, type DelegableModel, type DelegationOutcome, type Session } from "@realm/contracts";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { fenceAgentOutput, sessionLink } from "@realm/contracts";
 import { placeInLine } from "@realm/view";
@@ -7,6 +7,7 @@ import { childPermissionMode, cleanupWorktree, errorMessage, modeLabel, rank, re
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok } from "../mcp/tool-result";
 import type { RpcServer } from "../rpc/server";
+import type { ItemsStore } from "../store/items";
 import { NotFoundError } from "../store/rows";
 import { GIT_DIFF_FLAGS, gitCapture, type GitRun } from "../workspace/git-exec";
 import { HOW_TO_ANSWER, goesTogether, listMessages } from "../sessions/inbox";
@@ -21,10 +22,12 @@ export const AGENT_RUN_TOOL_NAME = "agent_run";
 export const AGENT_START_TOOL_NAME = "agent_start";
 export const AGENT_WAIT_TOOL_NAME = "agent_wait";
 export const AGENT_STATUS_TOOL_NAME = "agent_status";
+export const AGENT_SEND_TOOL_NAME = "agent_send";
+export const AGENT_STOP_TOOL_NAME = "agent_stop";
 
-/** The four names as one list — the provider's tool filter and the depth-budget refusals both need
+/** The names as one list — the provider's tool filter and the depth-budget refusals both need
  *  "is this one of the delegation tools", and two hand-written lists is how they drift apart. */
-export const AGENT_RUN_FAMILY = [AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME] as const;
+export const AGENT_RUN_FAMILY = [AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_SEND_TOOL_NAME, AGENT_STOP_TOOL_NAME] as const;
 
 /** The persisted mark of an `agent_run` child session — same posture as `browserAgent.child:` (in
  *  the settings KV, Realm's own DB) so a child that survives a server restart is STILL excluded from
@@ -85,7 +88,13 @@ export type AgentChildRecord = {
   /** Why Realm stopped this child itself, when it did: said on its card and in the lead's report in
    *  place of "stopped by the user". Absent for every child nobody but the user stopped. */
   stopNote?: string;
+  /** How many messages its lead has sent it with `agent_send`. */
+  sends?: number;
 };
+
+/** A lead that sends one child more than this many messages inside the window is warned, not refused. */
+const SENDS_BEFORE_WARNING = 5;
+const SEND_WINDOW_MS = 2 * 60_000;
 
 /** How many changed files a report names before it says how many more there are. */
 const FILES_LISTED = 40;
@@ -187,6 +196,8 @@ export class AgentRunService {
     teammates?: { childOf(parentId: string): { teammateId: string; handle: string; permissionMode: string; askedBy: string | null } | null };
     /** How a child's worktree is asked what changed; `gitCapture` unless a test swaps it. */
     git?: GitRun;
+    /** Finds a child's sidebar item, which a revived run's settle names. */
+    items?: Pick<ItemsStore, "findByRefId">;
   }) {}
 
   /* ------------------------------ the seams other code consults ------------------------------ */
@@ -221,6 +232,7 @@ export class AgentRunService {
       ...(time(r.budgetMs) !== undefined ? { budgetMs: time(r.budgetMs) } : {}),
       ...(time(r.workedMs) !== undefined ? { workedMs: time(r.workedMs) } : {}),
       ...(typeof r.stopNote === "string" ? { stopNote: r.stopNote } : {}),
+      ...(time(r.sends) !== undefined ? { sends: time(r.sends) } : {}),
     };
   }
 
@@ -413,6 +425,7 @@ export class AgentRunService {
   /** A session was deleted. As a parent: cancel its run. As a child: forget its persisted record and
    *  its per-session skill stage — the restriction dies with the session, never leaks to a future id. */
   release(sessionId: string): void {
+    this.recentSends.delete(sessionId);
     this.d.engine.parentInterrupted(sessionId);
     this.d.engine.end(sessionId);
     if (this.childRecord(sessionId)) {
@@ -611,34 +624,6 @@ export class AgentRunService {
       spawned: true, childId, title: created.session.title, budgetMs, mode: modeSentence(granted, leadMode, constraints?.permissionMode, agentKind),
       ...(start ? { start: startSentence(start) } : {}), on: `${AGENT_META[agentKind].label} · ${modelLabel}`,
     };
-    const graceMs = t.graceMs ?? DEFAULT_GRACE_MS;
-    // The watcher is started BEFORE the first send and owns the execution deadline whether or not
-    // anyone ever waits — that is what keeps a forgotten detached child from running forever. When the
-    // deadline comes it asks for the report first. The request is steered, never queued: a child in a
-    // long tool call or a wait would otherwise not see it until the grace was over.
-    const watch = (run: ActiveRun, worktreeFiles: (() => Promise<WorktreeFiles>) | undefined): Promise<SettledRun> => {
-      this.d.engine.watch(run, childId, this.d.sessions.get(childId).lastEventSeq, Date.now() + budgetMs, t.pollMs, {
-        grace: { ms: graceMs, askForReport: () => this.d.sessions.send(childId, { text: reportNowMessage(graceMs), attachments: [] }, "steer") },
-        ...(worktreeFiles ? { worktreeFiles } : {}),
-      });
-      return run.settled!;
-    };
-    // The settle half of the `agentOpened` idiom, hung off the WATCHER rather than anyone's await:
-    // an `agent_start` child settles with nobody waiting on it, and a fan-out of those is exactly
-    // the layout this announcement exists to clear. Once per run, because `run.settled` resolves
-    // once. The rejection arm is there only because an unobserved rejection takes the process down —
-    // drain resolves for every outcome (see `watch`).
-    const announceSettle = (run: ActiveRun): void => {
-      void run.settled!.then(
-        (s) => {
-          // Written before it is announced, so anything that re-reads on the announcement reads it.
-          this.noteSettled(childId, s.outcome, run);
-          this.recordDeferredReport(childId, s);
-          this.d.rpc.broadcast("session.agentSettled", { spaceId: ctx.spaceId, sessionId: childId, itemId: created.itemId, outcome: s.outcome });
-        },
-        () => { /* surfaced through run.done / the awaiting tool */ },
-      ).catch((error) => console.error("[delegation] Could not record a delegated report", error));
-    };
     const sendGoal = () => this.d.sessions.send(childId, { text: childMessage(goal), attachments: [] });
 
     if (waits) {
@@ -648,26 +633,57 @@ export class AgentRunService {
         const begun = await this.beginWaiting(run, childId, placed.value);
         if (begun.cut) return begun.cut;
         if (placed.value.start) spawned.start = startSentence(placed.value.start);
-        const settled = watch(run, begun.worktreeFiles);
+        const settled = this.watchChild(run, childId, budgetMs, begun.worktreeFiles);
         try { await sendGoal(); } catch (e) {
           run.cancelled = true;
           return neverBegan("failed", `Realm could not send it its goal: ${errorMessage(e)}`);
         }
         return settled;
       }, { detached, byPerson });
-      announceSettle(run);
+      this.announceSettle(run, ctx.spaceId, childId, created.itemId);
       return Object.assign(spawned, { run });
     }
 
     const worktreeFiles = createdWorktree ? await this.changedFilesReader(createdWorktree.path) : undefined;
     const run = this.d.engine.begin(ctx.sessionId, childId, { detached, byPerson });
-    void watch(run, worktreeFiles);
-    announceSettle(run);
+    void this.watchChild(run, childId, budgetMs, worktreeFiles);
+    this.announceSettle(run, ctx.spaceId, childId, created.itemId);
     try { await sendGoal(); } catch (e) {
       this.d.engine.end(ctx.sessionId, run);
       return err(`could not send the goal to the delegated session: ${errorMessage(e)}`);
     }
     return Object.assign(spawned, { run });
+  }
+
+  /** The watcher is started BEFORE the first send and owns the execution deadline whether or not
+   *  anyone ever waits — that is what keeps a forgotten detached child from running forever. When the
+   *  deadline comes it asks for the report first. The request is steered, never queued: a child in a
+   *  long tool call or a wait would otherwise not see it until the grace was over. */
+  private watchChild(run: ActiveRun, childId: string, budgetMs: number, worktreeFiles?: () => Promise<WorktreeFiles>): Promise<SettledRun> {
+    const t: Timeouts = this.d.timeouts ?? DEFAULT_TIMEOUTS;
+    const graceMs = t.graceMs ?? DEFAULT_GRACE_MS;
+    this.d.engine.watch(run, childId, this.d.sessions.get(childId).lastEventSeq, Date.now() + budgetMs, t.pollMs, {
+      grace: { ms: graceMs, askForReport: () => this.d.sessions.send(childId, { text: reportNowMessage(graceMs), attachments: [] }, "steer") },
+      ...(worktreeFiles ? { worktreeFiles } : {}),
+    });
+    return run.settled!;
+  }
+
+  /** The settle half of the `agentOpened` idiom, hung off the WATCHER rather than anyone's await: an
+   *  `agent_start` child settles with nobody waiting on it, and a fan-out of those is exactly the
+   *  layout this announcement exists to clear. Once per run, because `run.settled` resolves once. The
+   *  rejection arm is there only because an unobserved rejection takes the process down — drain
+   *  resolves for every outcome (see `watch`). */
+  private announceSettle(run: ActiveRun, spaceId: string, childId: string, itemId: string | undefined): void {
+    void run.settled!.then(
+      (s) => {
+        // Written before it is announced, so anything that re-reads on the announcement reads it.
+        this.noteSettled(childId, s.outcome, run);
+        this.recordDeferredReport(childId, s);
+        if (itemId) this.d.rpc.broadcast("session.agentSettled", { spaceId, sessionId: childId, itemId, outcome: s.outcome });
+      },
+      () => { /* surfaced through run.done / the awaiting tool */ },
+    ).catch((error) => console.error("[delegation] Could not record a delegated report", error));
   }
 
   /** A waiting child has its slot and its checkout: move it there and mark it begun. Answers how its
@@ -1023,6 +1039,113 @@ export class AgentRunService {
     return { outcome, finalText, lastStatus, texts, editedFiles: [...files], interrupted, lastEventAt, endedOnPlan };
   }
 
+  /* ------------------------------------ agent_send / agent_stop ------------------------------------ */
+
+  /** When each child was last sent something by its lead, inside `SEND_WINDOW_MS`. */
+  private readonly recentSends = new Map<string, number[]>();
+
+  /** The child's record and title when it is the caller's own sub-agent, or the refusal's words. */
+  private ownChild(leadId: string, handle: string): { record: AgentChildRecord; title: string } | string {
+    const record = this.childRecord(handle);
+    if (!record || record.parentSessionId !== leadId)
+      return `refused: ${handle} is not one of your sub-agents. ${AGENT_SEND_TOOL_NAME} and ${AGENT_STOP_TOOL_NAME} reach only the agents this session started.`;
+    return { record, title: this.described(handle).title };
+  }
+
+  /** Count a send on the child's record, and the warning line when the lead is sending too often. */
+  private countSend(handle: string, record: AgentChildRecord, title: string): { record: AgentChildRecord; warning: string } {
+    const now = Date.now();
+    const recent = [...(this.recentSends.get(handle) ?? []).filter((t) => now - t < SEND_WINDOW_MS), now];
+    this.recentSends.set(handle, recent);
+    const counted = { ...record, sends: (record.sends ?? 0) + 1 };
+    const warning = recent.length > SENDS_BEFORE_WARNING
+      ? `\n\nThat is ${recent.length} messages in 2 minutes to ${title}. Each one is read in its turn: give it room to work.`
+      : "";
+    return { record: counted, warning };
+  }
+
+  /** `agent_send`: a message from the lead to one of its sub-agents. A running child is steered or
+   *  queued; one that has finished starts a new turn with its context kept, and goes back into the
+   *  lead's `agent_wait` set on a fresh budget. */
+  async send(ctx: ProviderCallContext, rawArgs: unknown): Promise<CallToolResult> {
+    const parsed = AgentSendArgsSchema.safeParse(rawArgs ?? {});
+    if (!parsed.success) return err(`invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+    const { handle, message, mode, timeoutMs } = parsed.data;
+    const own = this.ownChild(ctx.sessionId, handle);
+    if (typeof own === "string") return err(own);
+    let lead: Session, child: Session;
+    try { lead = this.d.sessions.get(ctx.sessionId); child = this.d.sessions.get(handle); } catch { return err(`${handle} no longer exists.`); }
+    const { title } = own;
+    const msg = { text: message, attachments: [], from: { sessionId: lead.id, title: lead.title } };
+    const { record, warning } = this.countSend(handle, own.record, title);
+    const run = this.d.engine.runsOf(ctx.sessionId).find((r) => r.childSessionId === handle);
+
+    if (run && run.done === null) {
+      this.d.settings.set(childKey(handle), record);
+      if (this.d.engine.awaitsGoal(handle)) {
+        await this.d.sessions.send(handle, msg, "queue");
+        return ok(`Queued for ${title}: it has not begun yet, and reads it after its goal.${warning}`);
+      }
+      if (child.status === "waiting_permission") {
+        await this.d.sessions.send(handle, msg, "queue");
+        return ok(`Queued for ${title}. ${title} is waiting on the person for: ${this.openCard(handle) ?? "an approval"}. Your message does not answer that; it reads it once they have.${warning}`);
+      }
+      await this.d.sessions.send(handle, msg, mode === "queue" ? "queue" : "steer");
+      return ok(`${mode === "queue" ? `Queued for ${title}: it will read it when its turn ends.` : `Steered into ${title}'s running turn.`}${warning}`);
+    }
+
+    // It has finished. It keeps the mode it was granted, held again to the lead's mode as it is now.
+    const leadMode = this.d.teammates?.childOf(ctx.sessionId)?.permissionMode ?? lead.permissionMode;
+    const granted = childPermissionMode(leadMode, child.permissionMode, child.agentKind);
+    if (!granted.ok) return err(granted.message);
+    if (rank(granted.mode) < rank(child.permissionMode)) await this.d.sessions.setOptions(handle, { permissionMode: granted.mode });
+    const t: Timeouts = this.d.timeouts ?? DEFAULT_TIMEOUTS;
+    const budgetMs = timeoutMs ?? record.budgetMs ?? (t.baseMs + DEFAULT_MAX_TURNS * t.perTurnMs);
+    const uncollected = run !== undefined;
+    const revived = this.d.engine.revive(ctx.sessionId, handle);
+    const { settledAt: _settledAt, outcome: _outcome, workedMs: _workedMs, stopNote: _stopNote, waiting: _waiting, ...open } = record;
+    this.d.settings.set(childKey(handle), { ...open, startedAt: revived.startedAt, budgetMs } satisfies AgentChildRecord);
+    void this.watchChild(revived, handle, budgetMs);
+    this.announceSettle(revived, ctx.spaceId, handle, this.d.items?.findByRefId(handle)?.id);
+    try { await this.d.sessions.send(handle, msg); } catch (e) {
+      revived.cancelled = true;
+      this.d.engine.end(ctx.sessionId, revived);
+      return err(`could not send to ${title}: ${errorMessage(e)}`);
+    }
+    return ok([
+      `${title} had finished; it is working on your message now, with a budget of ${clock(budgetMs)}. Collect it with ${AGENT_WAIT_TOOL_NAME} (handle: ${handle}).`,
+      ...(uncollected ? [`Its earlier report was not collected; session_read reads it in its transcript.`] : []),
+    ].join(" ") + warning);
+  }
+
+  /** The title of the card a child is waiting on, from the end of its transcript. */
+  private openCard(childId: string): string | null {
+    const open = new Map<string, string>();
+    const from = Math.max(0, this.d.sessions.get(childId).lastEventSeq - 200);
+    for (const { event } of this.d.sessions.events(childId, from, 200)) {
+      if (event.type === "permission_request") open.set(event.payload.requestId, event.payload.title);
+      if (event.type === "permission_response") open.delete(event.payload.requestId);
+    }
+    return [...open.values()].at(-1) ?? null;
+  }
+
+  /** `agent_stop`: the lead stops one of its sub-agents through the session's own stop, the one its
+   *  Stop button uses, which stops every sub-agent it started as well. The reason is written first, so
+   *  the report and the card say who stopped it and why. */
+  async stop(ctx: ProviderCallContext, rawArgs: unknown): Promise<CallToolResult> {
+    const parsed = AgentStopArgsSchema.safeParse(rawArgs ?? {});
+    if (!parsed.success) return err(`invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+    const { handle, reason } = parsed.data;
+    const own = this.ownChild(ctx.sessionId, handle);
+    if (typeof own === "string") return err(own);
+    const run = this.d.engine.runsOf(ctx.sessionId).find((r) => r.childSessionId === handle);
+    if (!run || run.done !== null) return ok(`${own.title} had already finished; there was nothing to stop.`);
+    const under = this.d.engine.running(handle).filter((r) => r.interruptOnCancel).length;
+    this.d.settings.set(childKey(handle), { ...own.record, stopNote: reason ? `Stopped by its lead: ${reason}` : "Stopped by its lead." } satisfies AgentChildRecord);
+    await this.d.sessions.interrupt(handle);
+    return ok(`Stopped ${own.title}${under > 0 ? ` (and ${under} sub-agent${under === 1 ? "" : "s"} it started)` : ""}.`);
+  }
+
   /* -------------------------------------- agent_status --------------------------------------- */
 
   /** What this session has in flight, and what is waiting to be collected. Read-only. */
@@ -1030,9 +1153,11 @@ export class AgentRunService {
     const runs = this.d.engine.runsOf(ctx.sessionId);
     if (runs.length === 0)
       return ok(`No delegated agents. Start as many as the work needs with ${AGENT_START_TOOL_NAME}, or run one to completion with ${AGENT_RUN_TOOL_NAME}.`);
+    const records = this.records(runs.map((r) => r.childSessionId));
     const lines = runs.map((r) => {
       const state = r.done === null ? (r.cancelled ? "cancelling" : r.place !== undefined ? `waiting for the Mac, ${placeInLine(r.place)}` : "running") : `finished (${statusOf(r.done)}) — uncollected`;
-      return `- ${r.childSessionId}: ${state}`;
+      const sends = records.get(r.childSessionId)?.sends ?? 0;
+      return `- ${r.childSessionId}: ${state}${sends > 0 ? `, ${sends} message${sends === 1 ? "" : "s"} from you` : ""}`;
     });
     const collectable = runs.filter((r) => r.done !== null).length;
     const waiting = runs.filter((r) => r.place !== undefined).length;
@@ -1331,6 +1456,38 @@ export const AGENT_STATUS_TOOL: Tool = {
   description:
     `List this session's delegated agents: which are still running, which are waiting for the Mac and their place in line, and which have finished with a report waiting to be collected by ${AGENT_WAIT_TOOL_NAME}. Read-only — it never blocks and never starts or stops anything.`,
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
+
+export const AGENT_SEND_TOOL: Tool = {
+  name: AGENT_SEND_TOOL_NAME,
+  description:
+    `Send a message to one of YOUR sub-agents. While it works, \`auto\` steers the message into its current turn; \`queue\` holds it until that turn ends. A sub-agent that has finished starts a new turn with its context intact and goes back into your ${AGENT_WAIT_TOOL_NAME} set. Use it to add to a task or change course, not to start unrelated work: that is ${AGENT_START_TOOL_NAME}. It cannot answer a question or approval the sub-agent is waiting on: those stay with the user.`,
+  inputSchema: {
+    type: "object",
+    properties: {
+      handle: { type: "string", description: `The sub-agent's handle, as ${AGENT_START_TOOL_NAME} returned it.` },
+      message: { type: "string", description: "What to tell it." },
+      mode: { type: "string", enum: ["auto", "queue", "steer"], description: "auto (default) steers a running turn and starts a finished sub-agent; queue waits for its current turn to end; steer always goes into the running turn." },
+      timeoutMs: { type: "number", description: "For a sub-agent that has finished: its new budget of working time, in ms (5s–1h). Default: the budget it started with." },
+    },
+    required: ["handle", "message"],
+    additionalProperties: false,
+  },
+};
+
+export const AGENT_STOP_TOOL: Tool = {
+  name: AGENT_STOP_TOOL_NAME,
+  description:
+    `Stop one of YOUR sub-agents now, and every sub-agent it started. Its partial report stays collectable with ${AGENT_WAIT_TOOL_NAME}. Give a short \`reason\`: the user reads it on the card.`,
+  inputSchema: {
+    type: "object",
+    properties: {
+      handle: { type: "string", description: `The sub-agent's handle, as ${AGENT_START_TOOL_NAME} returned it.` },
+      reason: { type: "string", description: "Why, in a few words. Shown as \"Stopped by its lead: <reason>\"." },
+    },
+    required: ["handle"],
+    additionalProperties: false,
+  },
 };
 
 /** "2:10" — a duration the way a clock shows it. */

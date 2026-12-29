@@ -2,6 +2,7 @@ import {
   BLAXEL_IMAGES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, DEFAULT_CLOUD_HOST_SPECS, type Capabilities, type DriverMeta, type DriverOption,
 } from "@realm/contracts";
 import type { CloudProvider } from "../cloud/provider";
+import { CtlError } from "../ctl/errors";
 import type { MachineDriverFactory } from "./driver";
 
 /** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
@@ -28,6 +29,21 @@ export const IDLE_STOP_CHOICES = [
   { value: "15", label: "15 minutes" }, { value: "30", label: "30 minutes" }, { value: "60", label: "1 hour" },
   { value: "120", label: "2 hours" }, { value: "240", label: "4 hours" },
 ];
+
+/**
+ * Refuses a changed value that `driver` lists no choice for, from the list alone, so it is refused
+ * before a provider or the computer is asked anything. A value the computer already has stays, listed
+ * or not, so one made with a type no longer offered still saves its other fields. A field fixed at
+ * create is left to the caller, which refuses any change to it.
+ */
+export function refuseUnlisted(driver: DriverMeta, was: Record<string, unknown>, next: Record<string, unknown>): void {
+  for (const option of driver.options) {
+    if (option.type !== "choice" || !option.choices || option.mutable === "no" || !(option.key in next)) continue;
+    const value = String(next[option.key]);
+    if (value === String(was[option.key]) || option.choices.some((c) => c.value === value)) continue;
+    throw new CtlError("CLOUD_SPEC_FIXED", `${driver.name} offers ${option.choices.map((c) => c.value).join(", ")} as its ${option.label.toLowerCase()}, not ${value}`);
+  }
+}
 
 /** A VM's fields as today's create takes them. Its labels, and when it stops itself once Realm runs
  *  on it, can be changed after create; a driver that can change its size says so itself. */

@@ -2,7 +2,8 @@
    the cover cards and lists, the article and the story layouts, the page's contents and the reading
    column. The colours are the tokens in app/globals.css. */
 
-.journal, .articlePage { --column: 1080px; padding-top: clamp(110px, 11vw, 160px); }
+.journal, .articlePage, .wayOn { --column: 1080px; }
+.journal, .articlePage { padding-top: clamp(110px, 11vw, 160px); }
 .journalHead { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 42px; }
 .journalHead > p { max-width: 25ch; }
 
@@ -72,25 +73,30 @@
   align-items: start;
   padding-block: 48px 90px;
 }
+/* With no sections to list, the notes keep the reading column. */
+.contents[hidden] + * { grid-column: -2 / -1; }
 .contents { position: sticky; top: 90px; }
 .contents h2 { font-size: 14px; line-height: 20px; font-weight: 600; }
 .contents ol { list-style: none; margin: 6px 0 0; padding: 0; }
 .contents a { min-height: 40px; }
-.nextRelease { padding: 26px 0 32px; border-top: 1px solid var(--line); }
-.nextRelease > p { margin-bottom: 4px; }
 
-/* The way on from an entry: the changes that shipped in a release, and its neighbours. */
-.changes { list-style: none; margin: 0 0 26px; padding: 0; }
+/* Under an entry's notes: the changes that shipped in a release, or the release a change shipped in. */
+.shipped { padding-bottom: 72px; }
+.shipped > p { margin-bottom: 4px; }
+.changes { list-style: none; margin: 0; padding: 0; }
 .changes a { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; min-height: 44px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .changes a:hover span:first-child { color: var(--accent-ink); }
 .changes a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .changes span:first-child { color: var(--ink); transition: color 180ms var(--ease-fade); }
 .changes span:last-child { flex: none; font-size: 14px; color: var(--ink-3); }
-.neighbours { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 40px; }
-.neighbours > div:last-child { text-align: right; margin-left: auto; }
+
+/* An entry fills the column between its lines, so the way on runs from one to the other and its words keep to the notes' own edges. */
+.entry { display: flex; flex-direction: column; flex: 1; }
+.wayOn { --pad: max(var(--gutter), calc((min(var(--frame), 100vw - 2 * var(--gutter)) - var(--column)) / 2)); }
 
 @media (max-width: 740px) {
   .journal, .articlePage { width: calc(100% - 40px); }
+  .wayOn { --pad: 20px; }
   .journalHead { display: block; margin-bottom: 28px; }
   .journalHead > p { margin-top: 10px; max-width: none; }
   .releaseList .releaseLink { grid-template-columns: 1fr; gap: 14px; }

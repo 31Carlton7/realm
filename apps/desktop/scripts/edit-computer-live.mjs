@@ -9,7 +9,10 @@
  *
  *   running      a VM just renamed build-box and labelled in the window: up for, its price an hour with
  *                Usage, Realm on it, the fields its driver lets change and the line of what it does not.
- *   stopped      after Stop: stopped for, Start, and the price of its disk alone.
+ *   stopped      after Stop: stopped for, Start, and the price of its disk alone. Stop again changes nothing.
+ *   refused      a machine type Google Cloud is not offered on, saved from the window: its refusal in a
+ *                toast, the window and the machine as they were. Over the socket that refusal and a
+ *                computer whose Realm cannot be asked keep their own codes, not INTERNAL.
  *   resizing     a sandbox's memory changed: "Saving restarts" before Save, and Save and restart.
  *   out-of-date  Realm on build-box older than this Mac's: Update Realm on it.
  *   rolled-back  an update whose check failed and went back, with the error and Try again.
@@ -50,7 +53,7 @@ function rpc(port, token) {
     ready: new Promise((res) => ws.addEventListener("open", res)),
     call: (method, params) => new Promise((res, rej) => {
       const i = String(++id);
-      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(Object.assign(new Error(`${method}: ${msg.error?.message}`), { code: msg.error?.code }))));
       ws.send(js({ id: i, method, params }));
     }),
     close: () => ws.close(),
@@ -89,13 +92,15 @@ async function type(selector, text) {
   await app.page.send("Input.insertText", { text });
 }
 
-/** The sheet's own box, in each face. */
-async function shots(tag, name) {
+/** The sheet's own box, in each face, and the notices' too when `withToasts`. */
+async function shots(tag, name, withToasts = false) {
   for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
     await sleep(400);
-    const b = await evalIn(`__live.box(${dialog(name)})`);
+    const b = await evalIn(`(() => { const d = __live.box(${dialog(name)}); const t = ${withToasts} && document.querySelector('.toasts .toast');
+      if (!t) return d; const n = __live.box(t); const x = Math.min(d.x, n.x), y = Math.min(d.y, n.y);
+      return { x, y, w: Math.max(d.x + d.w, n.x + n.w) - x, h: Math.max(d.y + d.h, n.y + n.h) - y }; })()`);
     const r = await app.page.send("Page.captureScreenshot", { format: "png", clip: { x: Math.max(0, b.x - 24), y: Math.max(0, b.y - 24), width: b.w + 48, height: b.h + 48, scale: 2 } });
     const file = path.join(OUT_DIR, `${tag}-${mode}.png`);
     fs.writeFileSync(file, Buffer.from(r.data, "base64"));
@@ -175,10 +180,31 @@ async function main() {
   await until(async () => (await dialogText("build-box")).includes("Stopped for"), 15_000, "stopped");
   check("Stop stops the machine at its provider", (await api.call("computers.state", { id: vm.id })).status === "stopped");
   check("stopped: Start, and only the disk bills", await evalIn(`!!${button("Start", dialog("build-box"))}`) && (await dialogText("build-box")).includes("only its disk bills: about $10.00 a month"));
+  const stoppedAt = (await api.call("computers.state", { id: vm.id })).since;
+  await sleep(1_100);
+  const again = await api.call("computers.stop", { id: vm.id });
+  check("Stop on a machine already stopped leaves it stopped since it stopped", again.status === "stopped" && again.since === stoppedAt, { was: stoppedAt, now: again.since });
   await shots("stopped", "build-box");
   await press(button("Start", dialog("build-box")));
   await until(async () => (await dialogText("build-box")).includes("Up for"), 15_000, "running again");
   check("Start runs it again", (await api.call("computers.state", { id: vm.id })).status === "running");
+
+  // refused: the window offers only Google Cloud's list, so the unlisted type is put in its menu here.
+  const refusal = (edit) => api.call("computers.edit", { id: vm.id, edit }).then(() => null, (e) => ({ code: e.code, message: e.message }));
+  const unlisted = await refusal({ options: { size: "n2-standard-2" } });
+  check("refused: an unlisted machine type keeps its code over the socket", unlisted?.code === "CLOUD_SPEC_FIXED" && unlisted.message.includes("not n2-standard-2"), unlisted);
+  await evalIn(`(() => { const s = ${dialog("build-box")}.querySelector('select'); s.add(new Option('n2-standard-2', 'n2-standard-2'));
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'n2-standard-2'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await press(button("Save and restart", dialog("build-box")));
+  await until(() => evalIn(`[...document.querySelectorAll('.toast[role="alert"]')].some((t) => t.textContent.includes("not n2-standard-2"))`), 10_000, "the refusal's notice");
+  const after = await api.call("computers.state", { id: vm.id });
+  check("refused: the window stays open on the choice, and the machine is as it was",
+    await evalIn(`${dialog("build-box")}.querySelector('select').value`) === "n2-standard-2" && after.options.size === "e2-standard-4" && after.status === "running", after.options);
+  await shots("refused", "build-box", true);
+  sql(`UPDATE cloud_hosts SET setup_state = 'ready' WHERE id = '${vm.id}';`);
+  const unasked = await refusal({ options: { size: "e2-small" } });
+  check("refused: a computer whose Realm cannot say whether a turn runs keeps HOST_UNREACHABLE", unasked?.code === "HOST_UNREACHABLE" && unasked.message.includes("cannot tell whether a turn is running"), unasked);
+  check("refused: and its machine type is unchanged", (await api.call("computers.state", { id: vm.id })).options.size === "e2-standard-4");
   await closeEdit("build-box");
 
   // resizing

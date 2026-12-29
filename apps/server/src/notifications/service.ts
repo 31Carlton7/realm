@@ -1,4 +1,4 @@
-import { AGENT_META, AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, prKey, sessionDoneWhen, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type PrRef, type Session, type SessionEvent } from "@realm/contracts";
+import { AGENT_META, AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, permissionCommand, prKey, sessionDoneWhen, writeAccessLine, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type PrRef, type Session, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
 import type { ProbeResult } from "@realm/adapters";
 import type { RpcServer } from "../rpc/server";
 import type { SettingsStore } from "../store/settings";
@@ -11,6 +11,15 @@ export const LAST_PROBE_KEY = "notifications.lastProbe";
 
 /** Permission requests a notification's Allow and Deny cannot answer. */
 const IN_APP_ONLY: ReadonlySet<string> = new Set(["ExitPlanMode", AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD]);
+
+/** What a permission's notification says, since its Allow answers from the notification alone: the
+ *  command it would run, else the request's title and any folder the Allow lets the agent write to. */
+function permissionBody(p: SessionEventPayload<"permission_request">): string {
+  const command = permissionCommand(p);
+  if (command) return command.trim();
+  const title = p.title || p.toolName;
+  return p.writeRoot ? `${title} · ${writeAccessLine(p.writeRoot)}` : title;
+}
 
 /** Session-status transitions that count as a turn SETTLING. `waiting_permission` is in the from-set
  *  only for the crash path (an adapter dying under an unanswered card) — an answered permission goes
@@ -156,7 +165,7 @@ export class NotificationsService {
       const question = ev.payload.ask !== undefined || ev.payload.toolName === "AskUserQuestion";
       const onSite = ev.payload.toolName === "browser_fill_credential" && typeof (ev.payload.input as { page?: unknown } | null)?.page === "string";
       this.notify({ category: "permission", spaceId: session.spaceId, sessionId: session.id, refId: ev.payload.requestId,
-        title: this.askerTitle(session), body: ev.payload.title || ev.payload.toolName, acted: false,
+        title: this.askerTitle(session), body: permissionBody(ev.payload), acted: false,
         tool: { name: ev.payload.toolName, onSite },
         ...(question ? { hint: { kind: "question" as const, ...(asked ? { line: asked } : {}) } } : {}) });
       return;

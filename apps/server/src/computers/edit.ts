@@ -3,6 +3,7 @@ import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
 import { NotFoundError } from "../store/rows";
+import { refuseUnlisted } from "./drivers";
 import { sshKeyComment } from "./ssh-keys";
 
 /** DevPod's four, from what a provider says about a machine. A machine between two states is busy. */
@@ -35,6 +36,8 @@ export class ComputerEdits {
     busy: (hostId: string) => Promise<boolean>;
     /** Refuses a computer on a disconnected account. */
     guard: (computer: Computer) => void;
+    /** Closes the computer's SSH tunnel, once Stop has landed: nothing there answers it now. */
+    closeTunnel?: (hostId: string) => void;
     clock?: () => number;
   }) {}
 
@@ -113,6 +116,7 @@ export class ComputerEdits {
         throw new CtlError("CLOUD_SPEC_FIXED", `${option?.label ?? key} can only be chosen when ${computer.name} is made`);
       }
     }
+    if (computer.spec) refuseUnlisted(driver, computer.spec, Object.fromEntries(options));
     const restarting = options.flatMap(([key, value]) => {
       const option = driver.options.find((o) => o.key === key)!;
       return option.mutable === "restart" && String(value) !== String(computer.spec![key as keyof CloudHostSpec]) ? [option] : [];
@@ -193,17 +197,25 @@ export class ComputerEdits {
     return minutes === 0 ? null : minutes;
   }
 
+  /** A machine its provider already says is where it was asked to go is left alone. Every state goes
+   *  through `observe`, so a row whose Remove did not finish stays `destroying` and still says so. */
   private async power(id: string, to: "start" | "stop"): Promise<ComputerState> {
     const { computer, driver } = this.get(id);
     if (driver.kind !== "machine" || !driver.capabilities.stop) throw new CtlError("CLOUD_SPEC_FIXED", `${driver.name} cannot ${to} ${computer.name}`);
     if (computer.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${computer.name} was never made`);
     const p = this.provider(computer);
-    this.d.store.setState(id, to === "start" ? "starting" : "pausing", this.now());
-    try {
-      await (to === "start" ? p.start(computer.providerRef) : p.pause(computer.providerRef));
-    } finally {
-      this.d.store.setState(id, (await p.state(computer.providerRef).catch(() => null)) ?? "unknown", this.now());
+    const was = await p.state(computer.providerRef).catch(() => null);
+    if (was !== null && statusOf(was) === (to === "start" ? "running" : "stopped")) {
+      this.d.store.observe(id, was, this.now());
+    } else {
+      this.d.store.observe(id, to === "start" ? "starting" : "pausing", this.now());
+      try {
+        await (to === "start" ? p.start(computer.providerRef) : p.pause(computer.providerRef));
+      } finally {
+        this.d.store.observe(id, (await p.state(computer.providerRef).catch(() => null)) ?? "unknown", this.now());
+      }
     }
+    if (to === "stop") this.d.closeTunnel?.(id);
     return this.state(id);
   }
 
