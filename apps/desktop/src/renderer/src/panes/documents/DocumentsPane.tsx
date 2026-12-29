@@ -944,6 +944,27 @@ function ConflictBar({ onKeepMine, onTakeTheirs }: { onKeepMine: () => void; onT
 }
 
 /**
+ * Where a Markdown file outside the space draws its relative pictures from: the preview listener's
+ * address for this workspace, which serves a picture only from the folder of a file open on its tab
+ * strip (#1621). Undefined while it is asked for — the editor reads it once, as it mounts — and null
+ * for a file inside the space, or when there is no listener to ask.
+ */
+function useOutsidePictures(documentsId: string, wanted: boolean): string | null | undefined {
+  const previewInfo = useApp((s) => s.previewInfo);
+  const [base, setBase] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    previewInfo().then(
+      (i) => { if (live) setBase(`http://127.0.0.1:${i.port}/p/${i.token}/${encodeURIComponent(documentsId)}/`); },
+      () => { if (live) setBase(null); },
+    );
+    return () => { live = false; };
+  }, [previewInfo, documentsId, wanted]);
+  return wanted ? base : null;
+}
+
+/**
  * The editor host. W2 adds the rich Markdown editor for `doc` and `slides`; the source view remains for
  * every kind and is the only view for `sheet` and `latex` until W3 and W5 replace it.
  */
@@ -974,6 +995,7 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
   const blinkCaret = useApp((s) => s.caret.animation !== "solid");
   // A PDF and a Quick Look render have no text at all, so neither has a source view to toggle to.
   const showStructured = structured !== null && (mode === "rich" || structured === "pdf" || structured === "render");
+  const outside = useOutsidePictures(documentsId, showStructured && structured === "rich" && isOutsideTab(buffer.path));
   return (
     <div className="documents-editor" data-kind={kind}>
       <div className="documents-surface">
@@ -1007,8 +1029,9 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
             {structured === "grid"
               ? <SheetEditor key={buffer.path} path={buffer.path} text={buffer.text} onChange={onChange}
                   scrollKey={`doc:${documentsId}:grid:${buffer.path}`} />
+              : outside === undefined ? <div className="pane-placeholder muted">Loading editor…</div>
               : <RichTextEditor key={buffer.path} text={buffer.text} onChange={onChange} readOnly={readOnly}
-                  root={root} path={buffer.path}
+                  root={root} path={buffer.path} outside={outside}
                   scrollKey={`doc:${documentsId}:rich:${buffer.path}`} />}
           </Suspense>
         ) : kind === "code" || kind === "notebook" ? (

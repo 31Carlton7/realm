@@ -44,6 +44,7 @@ on:
           - add-computer-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
+          - assistant-model-live.mjs
           - aws-gate-off-live.mjs
           - back-home-live.mjs
           - browser-design-live.mjs
@@ -64,6 +65,7 @@ on:
           - docs-home-first-grid-live.mjs
           - docs-library-live.mjs
           - docs-nav-live.mjs
+          - docs-outside-images-live.mjs
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
           - edge-band-live.mjs
@@ -76,7 +78,9 @@ on:
           - floating-chat-live.mjs
           - floating-pane-live.mjs
           - frame-edge-live.mjs
+          - generating-row-live.mjs
           - header-prompter-live.mjs
+          - host-key-live.mjs
           - hover-all-live.mjs
           - hover-audit-live.mjs
           - hover-fade-live.mjs
@@ -127,6 +131,7 @@ on:
           - settings-set-live.mjs
           - setup-node-notice-live.mjs
           - show-all-refresh-live.mjs
+          - sidebar-scheduled-switch-live.mjs
           - sidebar-subagents-cap-live.mjs
           - sidebar-width-live.mjs
           - smooth-pills-live.mjs
@@ -137,11 +142,15 @@ on:
           - stopped-send-live.mjs
           - subagent-loading-live.mjs
           - subagent-tables-live.mjs
+          - team-board-columns-live.mjs
           - team-board-live.mjs
+          - team-dividers-live.mjs
           - team-fyi-live.mjs
           - teammate-cost-live.mjs
+          - study-guide-theme-live.mjs
           - tab-drag-order-live.mjs
           - tab-drag-still-live.mjs
+          - tab-hover-fade-live.mjs
           - title-band-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
@@ -191,6 +200,7 @@ env:
     computers-section-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
+    host-key-live.mjs
     idle-stop-live.mjs
     incognito-live.mjs
     label-contrast-live.mjs

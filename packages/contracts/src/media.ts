@@ -91,24 +91,38 @@ const toSlashes = (path: string): string => path.replace(/\\/g, "/");
  *
  * A relative src is the file's own folder's, as on GitHub, and a leading `/` is the space folder's,
  * as GitHub reads one against the repository. Anything with a scheme (`https:`, `data:`) or a
- * protocol-relative `//host` is left as written, and so is everything in a file outside the space
- * (`documentPath` absolute), which has no folder Realm may serve from.
+ * protocol-relative `//host` is left as written.
+ *
+ * A file outside the space (`documentPath` absolute) has no space folder, so its relative pictures
+ * are asked of the preview listener at `outside` — `http://127.0.0.1:<port>/p/<token>/<documentsId>/`
+ * — which serves a picture only while that workspace has the file open, and only from its folder
+ * (`DocumentService.readsBesidePage`, #1621). Without `outside`, and for a Windows path, which that
+ * address cannot carry, the src is left as written.
  *
  * Only the drawn element sees the result. The document keeps the src it was written with, so a save
  * never writes this URL into the file.
  */
-export function documentImageSrc(src: string, documentPath: string, root: string | null): string {
-  if (!root || src === "" || src.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(src) || isAbsolutePath(documentPath)) return src;
+export function documentImageSrc(src: string, documentPath: string, root: string | null, outside: string | null = null): string {
+  if (src === "" || src.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(src)) return src;
+  const isOutside = isAbsolutePath(documentPath);
+  if (isOutside ? !outside || !documentPath.startsWith("/") : !root) return src;
   let decoded: string;
   try { decoded = toSlashes(decodeURIComponent(src.replace(/[?#].*$/, ""))); } catch { return src; }
+  if (isOutside && decoded.startsWith("/")) return src;
   const parts = decoded.startsWith("/") ? [] : toSlashes(documentPath).split("/").slice(0, -1);
   for (const part of decoded.split("/")) {
     if (part === "" || part === ".") continue;
+    if (isOutside) {
+      // The leading "" is the top of the disk, which nothing climbs past.
+      if (part !== "..") parts.push(part);
+      else if (parts.length > 1) parts.pop();
+      continue;
+    }
     // A climb past the folder stays in the path: main refuses it, where a clamp would show another file.
     if (part === ".." && parts.length > 0 && parts[parts.length - 1] !== "..") parts.pop();
     else parts.push(part);
   }
-  return spaceImageUrl(root, parts.join("/"));
+  return isOutside ? `${outside}${parts.map(encodeURIComponent).join("/")}` : spaceImageUrl(root!, parts.join("/"));
 }
 
 /** One media file main confirmed is really there. `size` is a fact about the file on disk, so a card

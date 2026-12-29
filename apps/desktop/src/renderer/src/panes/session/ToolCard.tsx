@@ -8,13 +8,14 @@ import { clip, pastVerb, editStat, editTarget, failureReason, mcpParts, prettyJs
 import { flattenRun, formatCallDuration, formatDuration, formatToolRun, isHarnessLaunch, isTeammateCall, sameSteps, summarizeToolRun, type ToolBlock, type ToolStep } from "./tool-group";
 import { ErrorPanel, ToolInputBody, ToolPanelBody, ToolResultBody } from "./rich/ToolViews";
 import { DRAW_LIMIT, mediaWorkFor, resultCount, toolInputView, toolPanel, toolResultView } from "./rich/tool-view";
-import { GeneratingCanvas, ToolMedia } from "./media/MediaView";
+import { GeneratingFrame, ToolMedia, genResolution } from "./media/MediaView";
 import { ChildSessions, delegatedChildIds } from "./DelegatedRuns";
 import { AgentLaunchLine, DelegationLine, DelegationWait, isDelegationLine, isDelegationWait } from "./DelegationLine";
 import { TeammateCallLine } from "./TeammateCallLine";
 import { useElapsed } from "./use-elapsed";
 import { STEP_ESTIMATE, STEP_GAP, STEP_OVERSCAN, STEPS_WINDOW_MIN, offsetIn, scrollParent, useFinding } from "./tool-steps-window";
 import { AppView } from "../app-view/AppView";
+import { prefersReducedMotion } from "../../reduced-motion";
 
 type ToolState = "running" | "waiting" | "ok" | "error" | "none";
 
@@ -31,6 +32,11 @@ const ELAPSED_AFTER_MS = 3_000;
  *  one boolean before its memoized body, so a request opening re-renders the row it names and no
  *  other. */
 export const ToolWaiting = createContext<ReadonlySet<string>>(new Set());
+
+/** How long a generator's frame fills before the row hands over to its spinner: three fills of
+ *  1.4s (`.gen-frame > i` in media.css). A row drawn again past this, scrolled back into view while
+ *  the picture is still coming, starts with the spinner rather than filling three more times. */
+const GEN_FILLS_MS = 4_200;
 
 /** How long the copy button holds its ✓ before cross-fading back to the copy glyph (§6 icon swap). */
 const COPIED_MS = 1400;
@@ -260,28 +266,40 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   const inputView = everOpened.current && !panel ? toolInputView(block.name, block.input) : null;
   const resultView = everOpened.current && !panel && block.result ? toolResultView(block.name, block.input, block.result.content, block.result.isError) : null;
   const cwd = useContext(ToolCwd);
-  /* The generating canvas, on the one call it belongs to: media being made, right now. Bound to
-     `state === "running"` — the call's REAL settled state — so the canvas cannot outlive the work,
-     and a failure leaves a failed card rather than a ring still turning. While it is up it is the
-     call's one loader: the row keeps its glyph rather than turning a second one beside it. */
-  const work = state === "running" ? mediaWorkFor(block.name, block.input) : null;
+  /* A generator tool says what it is making in its own row: a frame the shape of the picture or video
+     for its lead glyph, "Generating image" for its name and the prompt as its object. The frame
+     fills three times and then stands empty beside the spinner every other running row has, because
+     a frame left full reads as done. Bound to the call's real state, so a failure is a failed row. */
+  const work = mediaWorkFor(block.name, block.input);
+  const making = work !== null && (state === "running" || state === "waiting");
+  const [filled, setFilled] = useState(() => prefersReducedMotion() || Date.now() - block.ts >= GEN_FILLS_MS);
+  const name = work && state === "running" ? work.label
+    : work && state === "ok" ? `Generated ${work.kind}`
+    : state === "running" && verb === "Run" ? "Running" : state === "ok" || state === "error" ? pastVerb(verb) : verb;
+  const size = work && genResolution(work.aspect);
   /* Every other call answers with an empty list on the name alone, before the result is read. */
   const children = delegatedChildIds(block);
   return (
     /* The id on the element, so anything that needs to point AT a specific call can find it. */
     <div className="tool-card" data-tool-use-id={block.toolUseId}
-      data-state={state} data-open={open || undefined} data-enter={enter || undefined}>
+      data-state={state} data-gen={making ? (filled ? "held" : "filling") : undefined} data-open={open || undefined} data-enter={enter || undefined}>
       <button className="tool-row" aria-expanded={open} aria-label={`${block.name} tool call`} title={block.name}
         onClick={(e) => setOpen(expand(e, !open, memory))}>
         {/* The lead slot: what KIND of act this was, in the ink of a quiet line; red once it failed. A
             settled call wears no tick: thirty identical ticks carry nothing. Running is the Orbit at
             the row's end, and only a call waiting on the person trades its glyph for the question. */}
         <span className="tool-status icon-swap" data-on={state === "waiting" || undefined} role="img" aria-label={STATE_LABEL[state]}>
-          <span className="swap-off" data-glyph={glyph}><Icon name={glyph} size={16} /></span>
+          <span className="swap-off" data-glyph={glyph}>
+            {making && work ? <GeneratingFrame kind={work.kind} onCycled={() => setFilled(true)} /> : <Icon name={work?.kind ?? glyph} size={16} />}
+          </span>
           <span className="swap-on">{state === "waiting" && <Icon name="shieldQuestion" size={14} />}</span>
         </span>
-        <span className="tool-name">{state === "running" && verb === "Run" ? "Running" : state === "ok" || state === "error" ? pastVerb(verb) : verb}</span>
-        <span className="tool-object"><ToolObject block={block} summary={summary} title={clip(said, TITLE_CHARS)} /></span>
+        <span className="tool-name">{name}</span>
+        <span className="tool-object">
+          {work?.detail
+            ? <span className="tool-summary" data-form="prose" title={clip(work.detail, TITLE_CHARS)}>{clip(work.detail)}</span>
+            : <ToolObject block={block} summary={summary} title={clip(said, TITLE_CHARS)} />}
+        </span>
         <span className="tool-row-meta">
           {stat && (
             /* A zero side is dropped rather than printed: "−0" on a pure addition is a count of
@@ -300,17 +318,14 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
             <span className="tool-meta" data-tone="quiet" title="The agent's CLI asked about this call, and Full access allowed it without asking you.">Ran without asking</span>
           )}
           {outcome && <span className="tool-result-count">{outcome}</span>}
+          {size && <span className="gen-res">{size}</span>}
           {state === "running" && elapsed >= ELAPSED_AFTER_MS && <span className="tool-time">{formatDuration(elapsed)}</span>}
           {state !== "running" && duration && <span className="tool-time">{duration}</span>}
-          {state === "running" ? (!work && <Spinner size={12} />) : <Icon name="chevronRight" size={14} className="tool-chevron" />}
+          {state === "running" ? ((!making || filled) && <Spinner size={12} />) : <Icon name="chevronRight" size={14} className="tool-chevron" />}
         </span>
       </button>
       {/* Why it failed, without opening it; open, the body says it in full. */}
       {reason && !open && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
-      {/* Outside the expander on purpose: the placeholder's whole job is to be seen while the work
-          happens, and a canvas the reader has to open a card to find would be a spinner with extra
-          steps. It leaves of its own accord when the result lands. */}
-      {work && <GeneratingCanvas kind={work.kind} label={work.label} detail={work.detail} aspect={work.aspect} />}
       {/* The view the server drew for this call, outside the expander: it is what the call was for,
           and a reader should not have to open a card to find it. */}
       {block.view && <AppView viewId={block.view.viewId} viewRef={block.view} mode="inline" />}

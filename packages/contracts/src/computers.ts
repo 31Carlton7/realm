@@ -231,8 +231,24 @@ export const ComputerStateSchema = z.object({
   price: z.object({ perHour: z.number().nonnegative(), perMonthStopped: z.number().nonnegative(), perHourBySize: z.record(z.number().nonnegative()).optional() }).nullable(),
   removes: z.array(RemovedThingSchema),
   keeps: z.string().nullable(),
+  /** Realm will not log in to it because the host key it offers is not the one Realm trusted, in setup
+   *  or since. `computers.hostKey.check` shows the two. */
+  identityChanged: z.boolean().optional(),
 });
 export type ComputerState = z.infer<typeof ComputerStateSchema>;
+
+/** One host key: `line` is `type key`, as `computers.hostKey.trust` takes it back. */
+export const HostKeySchema = z.object({ type: z.string(), fingerprint: z.string(), line: z.string() });
+export type HostKey = z.infer<typeof HostKeySchema>;
+
+/** The keys Realm trusted for a computer and the ones it offers now. `provider` is whether the keys its
+ *  cloud shows for the machine are the offered ones, null where it shows none. */
+export const HostKeyCheckSchema = z.object({
+  trusted: z.array(HostKeySchema),
+  offered: z.array(HostKeySchema),
+  provider: z.enum(["match", "mismatch"]).nullable(),
+});
+export type HostKeyCheck = z.infer<typeof HostKeyCheckSchema>;
 
 /** A computer's own setting for stop when idle (SPEC 5.4): the minutes with no turn and no client
  *  before realm serve there powers it off, 0 or unset being never. The Mac writes it there, at setup's
