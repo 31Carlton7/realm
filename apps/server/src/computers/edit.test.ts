@@ -297,6 +297,25 @@ describe("ComputerEdits", () => {
     expect(JSON.stringify(options)).not.toMatch(/s3cret|SANDBOX_DISABLE_PROCESS_LOGGING/);
   });
 
+  it("reads a sandbox's network as one fixed line, its proxy secrets by name and never by value, and refuses a change to it", async () => {
+    const { hosts, edits, blaxel } = setup();
+    const options = BlaxelSandboxOptionsSchema.parse({ network: { allowedDomains: ["*.example.com"],
+      routing: [{ destinations: ["api.example.com"], secrets: [{ name: "key-one", value: "pr0xy-v4lue" }] }] } });
+    const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: options });
+    const state = await edits.state(made.id);
+    expect(state.options.network).toBe("allows *.example.com; to api.example.com with secrets key-one");
+    expect(JSON.stringify(state)).not.toContain("pr0xy");
+    await expect(edits.edit(made.id, { options: { network: "" } })).rejects.toThrow("Network can only be chosen when");
+    await expect(edits.edit(made.id, { options: { displayName: "Other" } })).rejects.toThrow("Realm does not keep their values");
+    expect(blaxel.calls.filter((c) => c.startsWith("update"))).toEqual([]);
+  });
+
+  it("reads no network for a sandbox made before Realm offered one", async () => {
+    const { hosts, edits } = setup();
+    const made = await hosts.add("blaxel", null);
+    expect((await edits.state(made.id)).options.network).toBeNull();
+  });
+
   it("puts a sandbox's name in Blaxel and expiry into its Blaxel options, and grows its volume, with no restart to ask about", async () => {
     const { hosts, setups, blaxel, edits, askedBusy } = setup({ turn: true });
     const made = await hosts.add("blaxel", null);

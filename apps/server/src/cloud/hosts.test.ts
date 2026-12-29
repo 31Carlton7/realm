@@ -331,6 +331,7 @@ describe("CloudHostService", () => {
       [{ ...made.spec, blaxel: { ...o, kernel: ["tun"] } }, /sandbox's kernel can only be chosen when it is made/],
       [{ ...made.spec, blaxel: { ...o, volumeTemplate: "tools:1" } }, /sandbox's volume template can only be chosen when it is made/],
       [{ ...made.spec, blaxel: { ...o, scratchGb: 10, scratchPath: "/scratch" } }, /sandbox's scratch disk can only be chosen when it is made/],
+      [{ ...made.spec, blaxel: { ...o, network: { ...o.network, allowedDomains: ["api.example.com"] } } }, /sandbox's network can only be chosen when it is made/],
       [{ ...made.spec, diskGb: 40 }, /volume can grow but never shrink: it has 50 GB/],
       [{ ...made.spec, diskGb: 60.5 }, /volume can grow but never shrink/],
     ];
@@ -359,6 +360,42 @@ describe("CloudHostService", () => {
     expect(store.get(made.id)).toMatchObject({ region: "us-was-1", spec: { region: "us-was-1", blaxel: { ports: [{ target: 3000, protocol: "HTTP" }] } } });
     const vm = await hosts.add("gcp", null);
     expect(vm.region).toBe("us-central1");
+  });
+
+  const SECRETS: CloudHostSpec = { ...SANDBOX, blaxel: BlaxelSandboxOptionsSchema.parse({ ...SANDBOX.blaxel, network: {
+    allowedDomains: ["api.example.com"], routing: [{ destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, secrets: [{ name: "key-one", value: "pr0xy-v4lue" }] }],
+  } }) };
+
+  it("hands a proxy secret's value to Blaxel and writes down only its name and where it goes", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { store, hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SECRETS);
+    expect([...blaxel.machines.values()][0]!.spec.blaxel!.network.routing[0]!.secrets).toEqual([{ name: "key-one", value: "pr0xy-v4lue" }]);
+    expect(made.spec.blaxel!.network.routing).toEqual([{ destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, body: {}, secrets: [{ name: "key-one" }] }]);
+    expect(made.spec.blaxel!.network.allowedDomains).toEqual(["api.example.com"]);
+    expect(JSON.stringify(store.get(made.id))).not.toContain("pr0xy");
+  });
+
+  it("changes nothing but the volume on a sandbox with proxy secrets, and says why", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { store, hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SECRETS);
+    await expect(hosts.update(made.id, { ...made.spec, size: "16384" })).rejects.toThrow(/proxy secrets, and Realm does not keep their values/);
+    await expect(hosts.update(made.id, { ...made.spec, blaxel: { ...made.spec.blaxel!, displayName: "Other" } })).rejects.toThrow(/Make a new sandbox to change it/);
+    expect(blaxel.calls.filter((c) => /^(update|grow) /.test(c))).toEqual([]);
+    expect((await hosts.update(made.id, { ...made.spec, diskGb: 60 })).spec.diskGb).toBe(60);
+    expect(blaxel.calls.filter((c) => /^(update|grow) /.test(c))).toEqual([`grow ${made.providerRef} 60`]);
+    expect(store.get(made.id)!.spec.blaxel!.network.routing[0]!.secrets).toEqual([{ name: "key-one" }]);
+  });
+
+  it("changes a sandbox with a network but no proxy secrets, its network kept as it was made", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const network = { vpc: "vpc-a", allowedDomains: ["*.example.com"], firewall: ["proxy"] };
+    const made = await hosts.add("blaxel", null, { ...SANDBOX, blaxel: BlaxelSandboxOptionsSchema.parse({ ...SANDBOX.blaxel, network }) });
+    const changed = await hosts.update(made.id, { ...made.spec, size: "16384" });
+    expect(blaxel.calls.filter((c) => /^(update|grow) /.test(c))).toEqual([`update ${made.providerRef}`]);
+    expect(changed.spec.blaxel!.network).toEqual(made.spec.blaxel!.network);
   });
 
   it("grows a sandbox's volume first, then sends the rest in one change, and keeps both", async () => {

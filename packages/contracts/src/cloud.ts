@@ -151,6 +151,106 @@ export function blaxelKernelProblem(kernel: readonly BlaxelKernelOption[]): stri
 export const BLAXEL_GRACE_MAX_SECONDS = 300;
 const graceSeconds = z.number().int().min(0).max(BLAXEL_GRACE_MAX_SECONDS).default(0);
 
+/** Hosts a sandbox reaches while Realm sets it up and runs its agents. A proxy allowlist that leaves
+ *  one out stops that step, so the sheet warns about it. */
+export const BLAXEL_REALM_HOSTS = [
+  // Realm's server tarball: computers/downloads.json, a GitHub release, which redirects to its file host.
+  "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+  // The pinned `claude` package: NPM_REGISTRY in apps/server/src/computers/install-file.ts.
+  "registry.npmjs.org",
+  // Claude Code's own API, which every turn on the sandbox dials.
+  "api.anthropic.com",
+] as const;
+
+/** Whether a proxy domain pattern covers a host. `*.example.com` covers `a.example.com` and
+ *  `a.b.example.com` but not `example.com` (docs.blaxel.ai/Sandboxes/Proxy-domains). */
+export function blaxelDomainCovers(pattern: string, host: string): boolean {
+  const p = pattern.trim().toLowerCase();
+  return p === "*" || p === host || (p.startsWith("*.") && host.endsWith(p.slice(1)));
+}
+
+/** Realm's hosts an allowlist leaves out. An empty allowlist lets every host through. */
+export function blaxelHostsLeftOut(allowed: readonly string[]): string[] {
+  if (allowed.length === 0) return [];
+  return BLAXEL_REALM_HOSTS.filter((host) => !allowed.some((p) => blaxelDomainCovers(p, host)));
+}
+
+/** Firewall rulesets (`network.firewall.rulesets`). Blaxel's third, `default`, does nothing. */
+export const BLAXEL_FIREWALL_RULESETS = ["proxy", "dedicated-ip"] as const;
+export const BLAXEL_FIREWALL_WORDS: Record<(typeof BLAXEL_FIREWALL_RULESETS)[number], string> = {
+  proxy: "Only through the proxy", "dedicated-ip": "Only through the egress gateway",
+};
+
+const domain = z.string().trim().regex(/^(\*|(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)$/, "a domain such as api.example.com or *.example.com");
+const secretName = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "up to 64 letters, digits, dashes and underscores");
+
+/**
+ * A sandbox's network (docs.blaxel.ai/Sandboxes/Proxy and the create reference's `network`). `vpc`
+ * goes in the spec beside `network`. A proxy rule's secret values are sent to Blaxel at create and
+ * never kept, like variable values: a stored spec has only their names. The top-level
+ * `allowedDomains` and `forbiddenDomains` are deprecated in favour of the proxy's and not offered.
+ */
+export const BlaxelNetworkSchema = z.object({
+  vpc: z.string().trim().min(1).nullable().default(null),
+  subnet: z.string().trim().min(1).nullable().default(null),
+  /** A gateway that exists in the workspace's default VPC, for a dedicated outbound IP. */
+  egressGateway: z.string().trim().min(1).nullable().default(null),
+  egressMode: z.string().trim().min(1).nullable().default(null),
+  allowedDomains: z.array(domain).default([]),
+  forbiddenDomains: z.array(domain).default([]),
+  /** Domains that skip the proxy and go direct. */
+  bypass: z.array(domain).default([]),
+  routing: z.array(z.object({
+    destinations: z.array(domain).min(1),
+    headers: z.record(z.string()).default({}),
+    body: z.record(z.string()).default({}),
+    secrets: z.array(z.object({ name: secretName, value: z.string().optional() })).default([]),
+  }).superRefine((r, ctx) => {
+    const names = r.secrets.map((s) => s.name);
+    names.forEach((name, i) => {
+      if (names.indexOf(name) !== i) ctx.addIssue({ code: "custom", path: ["secrets", i, "name"], message: `${name} is listed twice` });
+    });
+  })).default([]),
+  firewall: z.array(z.enum(BLAXEL_FIREWALL_RULESETS)).default([]),
+});
+export type BlaxelNetwork = z.infer<typeof BlaxelNetworkSchema>;
+
+/** A sandbox's network as Edit's read-only line says it, or null at every default. Secrets by name only. */
+export function blaxelNetworkWords(n: BlaxelNetwork): string | null {
+  const list = (xs: readonly string[]) => xs.join(", ");
+  const parts = [
+    n.vpc && `VPC ${n.vpc}`, n.subnet && `subnet ${n.subnet}`,
+    n.egressGateway && `egress through ${n.egressGateway}${n.egressMode ? ` (${n.egressMode})` : ""}`,
+    !n.egressGateway && n.egressMode && `egress ${n.egressMode}`,
+    n.allowedDomains.length > 0 && `allows ${list(n.allowedDomains)}`,
+    n.forbiddenDomains.length > 0 && `forbids ${list(n.forbiddenDomains)}`,
+    n.bypass.length > 0 && `bypasses ${list(n.bypass)}`,
+    ...n.routing.map((r) => `to ${list(r.destinations)}${r.secrets.length > 0 ? ` with secrets ${list(r.secrets.map((x) => x.name))}` : ""}`),
+    n.firewall.length > 0 && `firewall: ${list(n.firewall.map((f) => BLAXEL_FIREWALL_WORDS[f].toLowerCase()))}`,
+  ].filter((p): p is string => typeof p === "string" && p !== "");
+  return parts.length > 0 ? parts.join("; ") : null;
+}
+
+/** Whether a sandbox has secrets Blaxel's proxy injects, whose values Realm does not keep. */
+export const blaxelHasProxySecrets = (n: BlaxelNetwork) => n.routing.some((r) => r.secrets.length > 0);
+
+/** The first network choice Blaxel would refuse with the kernel and memory-for-files choices, in a
+ *  sentence naming both sides, or null. Firewalled sandboxes run on Mark 3.0 only
+ *  (docs.blaxel.ai/Sandboxes/Proxy-domains); Android, Landlock and the preview kernel are refused on
+ *  Mark 3.0 and memory for files is Carbon only (create reference, `runtime`). Without Android, the
+ *  preview kernel cannot be used with a dedicated egress gateway (same). */
+export function blaxelNetworkProblem(n: BlaxelNetwork, kernel: readonly BlaxelKernelOption[], diskPercent: number | null): string | null {
+  if (n.firewall.length > 0) {
+    const carbon = kernel.find((k) => k === "android" || k === "landlock" || k === "kernelPreview");
+    if (carbon) return `A firewall runs only on Mark 3.0, and ${BLAXEL_KERNEL_WORDS[carbon]} needs Carbon.`;
+    if (diskPercent !== null) return "A firewall runs only on Mark 3.0, and memory for files needs Carbon.";
+  }
+  if (n.egressGateway !== null && kernel.includes("kernelPreview") && !kernel.includes("android")) {
+    return `${BLAXEL_KERNEL_WORDS.kernelPreview} cannot be used with an egress gateway unless ${BLAXEL_KERNEL_WORDS.android} is on too.`;
+  }
+  return null;
+}
+
 /**
  * Everything about a Blaxel sandbox besides its region, memory and volume size, which are the spec's
  * own `region`, `size` and `diskGb`. Each field defaults to what Realm made before the options
@@ -198,6 +298,7 @@ export const BlaxelSandboxOptionsSchema = z.object({
   /** A scratch disk made with the sandbox and gone when it stops: its size and where it is mounted. */
   scratchGb: z.number().int().positive().nullable().default(null),
   scratchPath: z.string().regex(/^\/[^\0]+$/, "an absolute path such as /scratch").nullable().default(null),
+  network: BlaxelNetworkSchema.default({}),
 }).superRefine((o, ctx) => {
   const ports = o.ports.map((p) => p.target);
   ports.forEach((port, i) => {
@@ -213,6 +314,8 @@ export const BlaxelSandboxOptionsSchema = z.object({
   });
   const kernel = blaxelKernelProblem(o.kernel);
   if (kernel) ctx.addIssue({ code: "custom", path: ["kernel"], message: kernel.slice(0, -1) });
+  const network = blaxelNetworkProblem(o.network, o.kernel, o.diskPercent);
+  if (network) ctx.addIssue({ code: "custom", path: ["network"], message: network.slice(0, -1) });
   if ((o.scratchGb === null) !== (o.scratchPath === null)) {
     ctx.addIssue({ code: "custom", path: [o.scratchGb === null ? "scratchGb" : "scratchPath"], message: "A scratch disk needs both a size and a path" });
   }

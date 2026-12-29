@@ -1,4 +1,4 @@
-import { BlaxelSandboxOptionsSchema, CloudHostSpecSchema, isRealmVariable, realmRuns, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, CloudHostSpecSchema, blaxelNetworkWords, isRealmVariable, realmRuns, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
 import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
@@ -260,8 +260,8 @@ function optionsOf(spec: CloudHostSpec): Record<string, unknown> {
   const { provider: _, blaxel, idleStopSet: __, ...own } = spec;
   const options = { ...own, idleStopMinutes: ownIdleStop(spec) };
   if (spec.provider !== "blaxel") return options;
-  const { labels: ___, envs, ...sandbox } = BlaxelSandboxOptionsSchema.parse(blaxel ?? {});
-  return { ...options, ...sandbox, envs: envs.filter((e) => !isRealmVariable(e.name)).map(({ name, secret }) => ({ name, secret })) };
+  const { labels: ___, envs, network, ...sandbox } = BlaxelSandboxOptionsSchema.parse(blaxel ?? {});
+  return { ...options, ...sandbox, network: blaxelNetworkWords(network), envs: envs.filter((e) => !isRealmVariable(e.name)).map(({ name, secret }) => ({ name, secret })) };
 }
 
 /** Whether an edited value is not the one a computer has: a variable list by its JSON, a number or

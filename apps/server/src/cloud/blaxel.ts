@@ -4,8 +4,8 @@ import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  BLAXEL_AUTO_REGION, BLAXEL_HOME, BLAXEL_LOGGING_VARIABLE, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate, isRealmVariable,
-  type BlaxelSandboxOptions, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
+  BLAXEL_AUTO_REGION, BLAXEL_HOME, BLAXEL_LOGGING_VARIABLE, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelHasProxySecrets, isRealmVariable,
+  type BlaxelNetwork, type BlaxelSandboxOptions, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
 import type { Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
@@ -133,6 +133,8 @@ export class BlaxelProvider implements CloudProvider {
    *  own region, and that region is the one answered for the row. */
   async create(name: string, spec: CloudHostSpec): Promise<CreatedHost> {
     const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
+    const unset = o.network.routing.flatMap((r) => r.secrets).find((s) => !s.value);
+    if (unset) throw new CtlError("USAGE", `The proxy secret ${unset.name} needs a value`);
     const volume = blaxelVolumeName(name);
     const madeVolume = await this.api("POST", "/volumes", volumeBody(volume, spec)) as Volume | null;
     const placed = madeVolume?.spec?.region;
@@ -166,6 +168,7 @@ export class BlaxelProvider implements CloudProvider {
    * `serveInSandbox` checks the logging variable again after that.
    */
   async update(ref: string, spec: CloudHostSpec, was: CloudHostSpec): Promise<void> {
+    refuseOverProxySecrets(was);
     const body = sandboxBody(ref, spec);
     const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
     const before = BlaxelSandboxOptionsSchema.parse(was.blaxel ?? {});
@@ -393,6 +396,40 @@ export function onBlaxelLifecycle(
   };
 }
 
+/** Blaxel's PUT replaces a sandbox's whole network, and a proxy secret's value is write-only there and
+ *  not kept by Realm, so a PUT could empty it. What a PUT leaving `network` out does is not documented,
+ *  so a sandbox with proxy secrets is not changed at all. */
+export function refuseOverProxySecrets(spec: CloudHostSpec): void {
+  if (blaxelHasProxySecrets(BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {}).network)) {
+    throw new CtlError("CLOUD_SPEC_FIXED", "This sandbox has proxy secrets, and Realm does not keep their values. Blaxel replaces its whole network on every change, so a change here could empty them. Make a new sandbox to change it.");
+  }
+}
+
+/** The sandbox's network as Blaxel takes it, each part left out at its default. Secret values are
+ *  there only at create, the one time Realm has them. */
+function networkBody(n: BlaxelNetwork): SandboxNetworkBody | undefined {
+  const egress = { ...(n.egressGateway && { gateway: n.egressGateway }), ...(n.egressMode && { mode: n.egressMode }) };
+  const routing = n.routing.map((r) => ({
+    destinations: r.destinations,
+    ...(Object.keys(r.headers).length > 0 && { headers: r.headers }),
+    ...(Object.keys(r.body).length > 0 && { body: r.body }),
+    ...(r.secrets.length > 0 && { secrets: Object.fromEntries(r.secrets.map((s) => [s.name, s.value ?? ""])) }),
+  }));
+  const proxy = {
+    ...(n.allowedDomains.length > 0 && { allowedDomains: n.allowedDomains }),
+    ...(n.forbiddenDomains.length > 0 && { forbiddenDomains: n.forbiddenDomains }),
+    ...(n.bypass.length > 0 && { bypass: n.bypass }),
+    ...(routing.length > 0 && { routing }),
+  };
+  const body: SandboxNetworkBody = {
+    ...(n.subnet && { subnet: n.subnet }),
+    ...(Object.keys(egress).length > 0 && { egress }),
+    ...(Object.keys(proxy).length > 0 && { proxy }),
+    ...(n.firewall.length > 0 && { firewall: { rulesets: n.firewall } }),
+  };
+  return Object.keys(body).length > 0 ? body : undefined;
+}
+
 /** The sandbox's labels, Realm's own always among them, and its display name when it has one. */
 function naming(o: BlaxelSandboxOptions): { labels: Record<string, string>; displayName?: string } {
   return { labels: { ...o.labels, ...LABELS }, ...(o.displayName && { displayName: o.displayName }) };
@@ -433,10 +470,18 @@ function expirationPolicies(o: BlaxelSandboxOptions): { type: string; value: str
   return due.filter((d): d is [string, string] => d[1] !== null).map(([type, value]) => ({ type, value, action: "delete" }));
 }
 
+type SandboxNetworkBody = {
+  subnet?: string; egress?: { gateway?: string; mode?: string }; firewall?: { rulesets: string[] };
+  proxy?: { allowedDomains?: string[]; forbiddenDomains?: string[]; bypass?: string[];
+    routing?: { destinations: string[]; headers?: Record<string, string>; body?: Record<string, string>; secrets?: Record<string, string> }[] };
+};
+
 type SandboxBody = {
   metadata: { name: string; labels: Record<string, string>; displayName?: string; externalId?: string };
   spec: {
     region: string;
+    vpc?: string;
+    network?: SandboxNetworkBody;
     runtime: { image: string; memory: number; generation: "mk3"; ports: { name: string; target: number; protocol: string }[];
       envs?: { name: string; value: string; secret: boolean }[]; standbyGracePeriodSeconds?: number; terminationGracePeriodSeconds?: number;
       diskPercent?: number; extraArgs?: Record<string, "enabled"> };
@@ -451,10 +496,13 @@ function sandboxBody(name: string, spec: CloudHostSpec): SandboxBody {
   const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
   const policies = expirationPolicies(o);
   const lifecycle = { ...(policies.length > 0 && { expirationPolicies: policies }), ...(o.terminatedRetention && { terminatedRetention: o.terminatedRetention }) };
+  const network = networkBody(o.network);
   return {
     metadata: { name, ...naming(o), ...(o.externalId && { externalId: o.externalId }) },
     spec: {
       region: spec.region,
+      ...(o.network.vpc && { vpc: o.network.vpc }),
+      ...(network && { network }),
       runtime: {
         image: o.image, memory: Number(spec.size), generation: "mk3",
         ports: [

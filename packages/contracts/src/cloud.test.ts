@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BlaxelSandboxOptionsSchema, CloudHostEndpointSchema, CloudHostSpecSchema, DEFAULT_CLOUD_HOST_SPECS, StoredCloudHostSpecSchema, blaxelEstimate,
-  blaxelKernelProblem, isRealmVariable, type BlaxelKernelOption,
+  BLAXEL_REALM_HOSTS, BlaxelNetworkSchema, blaxelDomainCovers, blaxelHostsLeftOut, blaxelKernelProblem, blaxelNetworkWords, isRealmVariable, type BlaxelKernelOption,
 } from "./cloud";
 
 describe("cloud contracts", () => {
@@ -27,6 +27,7 @@ describe("cloud contracts", () => {
       image: "blaxel/base-image:latest", displayName: null, labels: {}, ports: [], envs: [],
       maxAge: null, idleDelete: null, deleteAt: null, standbyGraceSeconds: 0, terminationGraceSeconds: 0,
       externalId: null, terminatedRetention: null, diskPercent: null, kernel: [], volumeTemplate: null, scratchGb: null, scratchPath: null,
+      network: { vpc: null, subnet: null, egressGateway: null, egressMode: null, allowedDomains: [], forbiddenDomains: [], bypass: [], routing: [], firewall: [] },
     });
     expect(CloudHostSpecSchema.parse(DEFAULT_CLOUD_HOST_SPECS.blaxel).blaxel).toBeUndefined();
   });
@@ -118,5 +119,55 @@ describe("cloud contracts", () => {
   it("prices a Blaxel sandbox from its memory and volume, and nothing for a size that is not MB", () => {
     expect(blaxelEstimate({ size: "8192", diskGb: 50 })).toMatchObject({ runningPerHour: 0.3312, pausedPerMonth: 7.6 });
     expect(blaxelEstimate({ size: "large", diskGb: 50 })).toBeNull();
+  });
+});
+
+describe("a Blaxel sandbox's network", () => {
+  it("names each of Realm's hosts an allowlist leaves out, and none when there is no allowlist", () => {
+    expect(blaxelHostsLeftOut([])).toEqual([]);
+    expect(blaxelHostsLeftOut(["api.example.com"])).toEqual([...BLAXEL_REALM_HOSTS]);
+    expect(blaxelHostsLeftOut(["github.com", "*.githubusercontent.com", "registry.npmjs.org"])).toEqual(["api.anthropic.com"]);
+    expect(blaxelHostsLeftOut(["*"])).toEqual([]);
+  });
+
+  it("covers a subdomain with a wildcard, but not the bare domain", () => {
+    expect(blaxelDomainCovers("*.example.com", "a.b.example.com")).toBe(true);
+    expect(blaxelDomainCovers("*.example.com", "example.com")).toBe(false);
+    expect(blaxelDomainCovers("*.example.com", "notexample.com")).toBe(false);
+    expect(blaxelDomainCovers("API.example.com", "api.example.com")).toBe(true);
+  });
+
+  it.each([
+    [{ firewall: ["proxy"] }, ["android"], null, "A firewall runs only on Mark 3.0, and Android needs Carbon"],
+    [{ firewall: ["dedicated-ip"] }, ["landlock"], null, "A firewall runs only on Mark 3.0, and Landlock needs Carbon"],
+    [{ firewall: ["proxy"] }, ["kernelPreview"], null, "A firewall runs only on Mark 3.0, and Preview kernel needs Carbon"],
+    [{ firewall: ["proxy"] }, [], 50, "A firewall runs only on Mark 3.0, and memory for files needs Carbon"],
+    [{ egressGateway: "gw-a" }, ["kernelPreview"], null, "Preview kernel cannot be used with an egress gateway unless Android is on too"],
+  ] as const)("refuses %j with kernel %j and memory for files %j, naming both", (network, kernel, diskPercent, message) => {
+    const parsed = BlaxelSandboxOptionsSchema.safeParse({ network, kernel, diskPercent });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error!.issues.map((i) => i.message)).toContain(message);
+  });
+
+  it.each([
+    [{ firewall: ["proxy"] }, ["tun", "iptables"], null],
+    [{ egressGateway: "gw-a" }, ["kernelPreview", "android"], null],
+    [{ egressGateway: "gw-a", egressMode: "dedicated", vpc: "vpc-a" }, [], 50],
+  ] as const)("takes %j with kernel %j and memory for files %j", (network, kernel, diskPercent) => {
+    expect(BlaxelSandboxOptionsSchema.safeParse({ network, kernel, diskPercent }).success).toBe(true);
+  });
+
+  it("refuses a domain that is not one, and a secret listed twice in a rule", () => {
+    expect(BlaxelNetworkSchema.safeParse({ allowedDomains: ["https://api.example.com"] }).success).toBe(false);
+    expect(BlaxelNetworkSchema.safeParse({ routing: [{ destinations: ["a.example.com"], secrets: [{ name: "k" }, { name: "k" }] }] }).success).toBe(false);
+    expect(BlaxelNetworkSchema.safeParse({ routing: [{ destinations: [] }] }).success).toBe(false);
+  });
+
+  it("says a network with its secrets by name only, and nothing at every default", () => {
+    expect(blaxelNetworkWords(BlaxelNetworkSchema.parse({}))).toBeNull();
+    expect(blaxelNetworkWords(BlaxelNetworkSchema.parse({
+      vpc: "vpc-a", egressGateway: "gw-a", egressMode: "dedicated", allowedDomains: ["*.example.com"],
+      routing: [{ destinations: ["api.example.com"], secrets: [{ name: "key-one", value: "v4lue" }] }], firewall: ["proxy"],
+    }))).toBe("VPC vpc-a; egress through gw-a (dedicated); allows *.example.com; to api.example.com with secrets key-one; firewall: only through the proxy");
   });
 });
