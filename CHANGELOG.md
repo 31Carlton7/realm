@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.2.3 - 2026-12-28
+
+<!-- tour: https://realm.computer/tour/3-2 -->
+
+Fixes for long PDFs, the spaces rail and tab names.
+
+### Fixed
+
+- A PDF's page bar shows the whole page number. In a file of 100 pages or more, page 589 read "58 of 600".
+- The spaces in the rail keep scrolling when the gap between two spaces passes under the pointer. With many spaces, the list could stop until you moved the pointer.
+- Hovering a tab fades its name only where the close button covers it. A short name like "Computers" lost its last letters on hover even in a wide tab.
+
 ## v3.2.2 - 2026-12-28
 
 <!-- tour: https://realm.computer/tour/3-2 -->
