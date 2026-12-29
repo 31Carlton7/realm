@@ -155,7 +155,7 @@ const ATOMIZE = {
 
 /** The source's CodeMirror view, from the page: its content element carries the view's tile. */
 const VIEW = `((sel) => { const el = document.querySelector(sel); return el?.cmTile?.root?.view ?? null; })`;
-const SOURCE = ".latex-split > .latex-side:first-child .cm-content";
+const SOURCE = ".latex-split > .latex-side:not(.latex-pdf-side) .cm-content";
 
 /** What the pane shows for the .tex file. */
 const pane = (c) => evalIn(c, `(() => {
