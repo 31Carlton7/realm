@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import { chmodSync, existsSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
 import { PROCESS_LOGGING_OFF } from "../cloud/blaxel";
 import { checkListen, classifyAddress, listenFromEnv, listenUrl, parseListenAddress, SANDBOX_GRANT_FILE, SANDBOX_GRANT_MS, sandboxGrant, type ListenConfig } from "./listen";
 
@@ -86,12 +86,9 @@ describe("a plain listener on a Blaxel sandbox's own address", () => {
   const V6 = "2001:db8:1::5";
   const sandbox = { [PROCESS_LOGGING_OFF.name]: PROCESS_LOGGING_OFF.value };
   const plain = (host = V6, port = 8787): ListenConfig => ({ host, port, tls: null, allowPlaintext: true });
-  const homes: string[] = [];
-  afterEach(() => { for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true }); });
   /** A home holding the grant setup writes: `{ host, port }`, 0600. */
   const granted = (said: unknown = { host: V6, port: 8787 }, mode = 0o600) => {
-    const home = mkdtempSync(join(tmpdir(), "realm-grant-"));
-    homes.push(home);
+    const home = tempDir("realm-grant-");
     writeFileSync(join(home, SANDBOX_GRANT_FILE), JSON.stringify(said), { mode });
     chmodSync(join(home, SANDBOX_GRANT_FILE), mode);
     return home;

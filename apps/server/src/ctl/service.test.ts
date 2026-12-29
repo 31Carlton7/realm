@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
+import { tempDir } from "@realm/test-utils";
 import { join } from "node:path";
 import { SANDBOX_GRANT_FILE } from "../access/listen";
 import { PROCESS_LOGGING_OFF } from "../cloud/blaxel";
@@ -219,7 +220,7 @@ describe("a plain listener on a Blaxel sandbox's own address, from the command l
   const listen = "[2001:db8:1::5]:8787";
   /** A sandbox home holding the grant setup writes, and `realm` run there with everything else faked. */
   async function there(argv: string[], grant: boolean) {
-    const home = mkdtempSync(join(tmpdir(), "realm-grant-"));
+    const home = tempDir("realm-grant-");
     if (grant) writeFileSync(join(home, SANDBOX_GRANT_FILE), JSON.stringify({ host: "2001:db8:1::5", port: 8787 }), { mode: 0o600 });
     const out: string[] = [];
     const files = new Map<string, string>();
@@ -233,7 +234,6 @@ describe("a plain listener on a Blaxel sandbox's own address, from the command l
       service: { platform: "linux", userHome: home, uid: 501, writeFile: (p, t) => files.set(p, t), removeFile: (p) => files.delete(p), mkdir: () => {} },
     });
     const left = existsSync(join(home, SANDBOX_GRANT_FILE));
-    rmSync(home, { recursive: true, force: true });
     return { code, out: out.join("\n"), files, served, left };
   }
 
