@@ -8564,7 +8564,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // One row per app, however many times Connect is pressed: a second press on a row whose
         // OAuth was abandoned restarts the flow on the SAME row rather than minting a twin.
         const name = connectorServerName(c);
-        const existing = get().mcpServers.find((s) => s.name === name);
+        // The Connections page holds the space's list in `mcpServers`; design mode's Design tab, in `connectors`.
+        const existing = get().mcpServers.find((s) => s.name === name) ?? get().connectors[spaceId]?.find((s) => s.name === name);
         const server = existing ?? await get().addMcpServer({ spaceId, name, transport: c.transport, url: c.url });
         if (c.oauth === "none") return { kind: "added", serverId: server.id };
         // A vendor that issues no client on the fly gets the one the user registered, and the

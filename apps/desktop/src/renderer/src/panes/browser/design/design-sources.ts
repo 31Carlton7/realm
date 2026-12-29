@@ -38,7 +38,7 @@ const writes = (vendor: DesignVendor, via: DesignSource["via"]): boolean => vend
  * that works, then the one that can write, then the desktop app's. A Claude session with no working
  * Figma server of Realm's reaches Figma through claude.ai's own connector.
  */
-export function designSources(servers: readonly McpServer[], session: { agentKind: AgentKind }): DesignSource[] {
+export function designSources(servers: readonly McpServer[], session: { agentKind: AgentKind | null }): DesignSource[] {
   return VENDORS.map((vendor): DesignSource => {
     const remote = connectorById(vendor)!;
     const routes = servers.flatMap((server) => {
