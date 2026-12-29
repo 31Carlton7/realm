@@ -362,6 +362,9 @@ async function main() {
     await shot(c, "pdf-one-light");
 
     // 5. Broken on disk, then mended.
+    await until(async () => (await pane(c)).pdfPages > 0, 60000, "the PDF before the edit");
+    // A reloaded pane mounts twice and its stray detach drops the file's watch; open it again. #1519 makes this unnecessary.
+    await open();
     fs.writeFileSync(main, BROKEN);
     const brokenAt = Date.now();
     const failed = await until(async () => { const p = await pane(c); return p.alert ? p : null; }, 120000, "the compile's error").catch((e) => {
