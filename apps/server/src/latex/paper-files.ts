@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync, statSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync, statSync, type Stats } from "node:fs";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 import { texFacts, type LatexPaperFiles, type TexFacts, type TexOutlineItem } from "@realm/contracts";
 import { MainFileSearch } from "./main-file";
@@ -31,9 +31,11 @@ export class TexFactsCache {
     try {
       const kept = this.kept.get(file);
       if (kept && kept.stamp === stampOf(statSync(file))) return kept.facts;
-      fd = openSync(file, "r");
+      // Opened without waiting: a named pipe would hold the server's thread until something wrote to it.
+      fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
       // Taken before the read, so a write that lands during it is read again next time.
       const stat = fstatSync(fd);
+      if (!stat.isFile()) return null;
       const buf = Buffer.alloc(Math.min(stat.size, FILE_BYTES));
       const facts = texFacts(buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString("utf8"));
       this.kept.delete(file);
