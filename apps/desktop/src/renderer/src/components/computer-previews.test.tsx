@@ -66,6 +66,8 @@ describe("Previews in Edit", () => {
     fireEvent.click(sheet.getByRole("button", { name: "Add preview" }));
     await waitFor(() => expect(api.calls).toContain("cloudAddPreview:h1:3000"));
     expect(api.calls.some((c) => c.startsWith("computerEdit") || c.startsWith("cloudUpdateHost"))).toBe(false);
+    expect(await sheet.findByRole("button", { name: "Add a preview" })).toBeInTheDocument();
+    expect(sheet.queryByRole("group", { name: "New preview" })).toBeNull();
   });
 
   it("says what public means before it is made", async () => {
