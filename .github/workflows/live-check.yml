@@ -154,6 +154,7 @@ on:
           - latex-first-use-live.mjs
           - latex-source-live.mjs
           - latex-live-pdf-live.mjs
+          - latex-errors-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
