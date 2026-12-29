@@ -1,6 +1,5 @@
 /* A .tex file's PDF side (panes/documents/latex/LatexPdf.tsx): the engine offer, its download, and a
-   compile's error over the source. Ported from the approved 7-first-use and 7b mockups' `.empty` and
-   `.track`. */
+   compile's error over the source. */
 
 .latex-first-use { height: 100%; display: grid; place-items: center; padding-bottom: calc(var(--sp-8) + var(--sp-2)); }
 .latex-first-use-in { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(var(--sp-2) + var(--sp-0-5)); max-width: 380px; padding: 0 var(--sp-6); }
