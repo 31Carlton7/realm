@@ -53,8 +53,13 @@ describe("background effects keep the picture's colours", () => {
     }
   }
 
-  it("takes gaps and rib edges toward a colour the picture has", () => {
-    expect(darkest(SRC)).toEqual([0, 0, 128]);
+  it("takes gaps and rib edges toward the picture's own darkest colour", () => {
+    let best: number[] = [], least = Infinity;
+    for (let i = 0; i < SRC.length; i += 4) {
+      const l = 0.2126 * SRC[i]! + 0.7152 * SRC[i + 1]! + 0.0722 * SRC[i + 2]!;
+      if (l < least) { least = l; best = [SRC[i]!, SRC[i + 1]!, SRC[i + 2]!]; }
+    }
+    expect(darkest(SRC)).toEqual(best);
   });
 
   it("averages the picture under each pixel cell, with no dither inside", () => {
