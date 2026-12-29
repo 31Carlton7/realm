@@ -102,85 +102,31 @@ function useOpenInRealm(): (file: MediaFile) => void {
   };
 }
 
-/** The longest side a canvas may take. Big enough to read as a placeholder for a picture, small
- *  enough that a run of them does not push the conversation off the screen. */
-const GEN_MAX_PX = 320;
-
-/** The width a `w / h` ratio wants, to fit inside a GEN_MAX_PX square.
- *
- *  Computed rather than left to CSS because CSS cannot do it: `aspect-ratio` with BOTH `max-width`
- *  and `max-height` set does not preserve the ratio — it clamps each side independently, so a 9:16
- *  canvas came out square, which is precisely the thing this component exists to avoid. Giving it a
- *  definite width and letting `aspect-ratio` derive the height is unambiguous. Anything unparseable
- *  falls back to the full square. */
-export function genWidthPx(aspect: string, max = GEN_MAX_PX): number {
-  const [w, h] = aspect.split("/").map((n) => Number(n.trim()));
-  if (!w || !h || !Number.isFinite(w) || !Number.isFinite(h)) return max;
-  return Math.round(w * Math.min(max / w, max / h));
-}
-
 /**
- * The frame size to print in the canvas's corner, or null when there is none to print.
+ * The frame size to print on the generator's row, or null when there is none to print.
  *
  * `aspect` carries two different things and only one of them is a resolution. When `aspectIn` found
- * a `1920x1080` in the command it is the real frame the agent asked for, and saying so is the most
- * useful thing this placeholder can add. When nothing was found the value is a FALLBACK RATIO —
- * `1 / 1`, `16 / 9` — and rendering "1 × 1" in a corner would be Realm inventing a number the agent
- * never wrote. Three digits is the line, and it is the same line `aspectIn` already draws for the
- * same reason: below it, a pair of adjacent numbers is not a frame size.
+ * a `1920x1080` in the input it is the real frame the agent asked for, and saying so is the most
+ * useful thing the row can add. When nothing was found the value is a FALLBACK RATIO — `1 / 1`,
+ * `16 / 9` — and printing "1 × 1" would be Realm inventing a number the agent never wrote. Three
+ * digits is the line, and it is the same line `aspectIn` already draws for the same reason: below
+ * it, a pair of adjacent numbers is not a frame size.
  */
 export function genResolution(aspect: string): string | null {
   const [w, h] = aspect.split("/").map((n) => n.trim());
   return w && h && /^\d{3,5}$/.test(w) && /^\d{3,5}$/.test(h) ? `${w} × ${h}` : null;
 }
 
-/**
- * The canvas an image or a video occupies while it is being made.
- *
- * It is a PLACEHOLDER at the size of the thing coming: a box of the right shape says "your picture
- * will land here", so the transcript does not jump when it does, and that is why the aspect ratio
- * and the label are props rather than constants. Inside it is only the kind's glyph and one slow
- * ring turning round it — a quiet well, not a picture pretending to resolve. Under Reduce motion
- * the ring goes and the glyph stays, because a ring frozen mid-turn reads as a hang.
- *
- * Shown by the tool call's REAL state — it is on screen exactly as long as the call has no result —
- * never by a timer. A generation that fails leaves a failed tool card, not a canvas turning
- * forever.
- */
-export function GeneratingCanvas({ kind = "image", label, detail, aspect = "1 / 1" }: {
-  /** Which glyph the canvas wears: what is coming, drawn as the transcript draws it elsewhere. */
-  kind?: "image" | "video";
-  label: string;
-  /** The prompt, or the command's own description — what is being made, in the agent's words. */
-  detail?: string | null;
-  aspect?: string;
-}) {
-  const resolution = genResolution(aspect);
+/** A picture or a video on its way, drawn as a frame in the shape of what is coming (a square, or
+ *  16 by 10 for a video) whose inside fills with the accent from its foot three times and then
+ *  stands empty. It is the generator row's lead glyph and the icon picker's pending tile. Each fill
+ *  fades as it tops out, so the frame never rests full: a full frame reads as done while the picture
+ *  may still be a minute away. `onCycled` hears the last fill end, which is when the row hands over
+ *  to its spinner. Decorative: whatever holds it says what is being made. */
+export function GeneratingFrame({ kind = "image", onCycled }: { kind?: "image" | "video"; onCycled?: () => void }) {
   return (
-    <div className="gen-wrap">
-      {/* `aspectRatio` stays alongside the width so that a column too narrow for it clamps the width
-          and lets the HEIGHT follow, rather than squashing the shape. */}
-      <div className="gen-canvas" data-kind={kind} style={{ aspectRatio: aspect, width: genWidthPx(aspect) }} role="img" aria-label={label}>
-        {/* Decorative: the caption below is what a screen reader is given. */}
-        <GeneratingMark kind={kind} />
-        {resolution && <span className="gen-res">{resolution}</span>}
-      </div>
-      <div className="gen-meta">
-        <span className="gen-label shimmer-text">{label}</span>
-        {detail && <span className="gen-detail" title={detail}>{detail}</span>}
-      </div>
-    </div>
-  );
-}
-
-/** The kind's glyph with one slow ring turning round it: the canvas's centre, and the whole of the
- *  loader where a picture on its way has no canvas of its own (the icon picker's tile). Decorative —
- *  whatever holds it says what is being made. */
-export function GeneratingMark({ kind = "image", size = 20 }: { kind?: "image" | "video"; size?: number }) {
-  return (
-    <span className="gen-mark" aria-hidden="true">
-      <span className="gen-spin" />
-      <Icon name={kind} size={size} className="gen-glyph" />
+    <span className="gen-frame" data-kind={kind} aria-hidden="true">
+      <i onAnimationEnd={onCycled} />
     </span>
   );
 }

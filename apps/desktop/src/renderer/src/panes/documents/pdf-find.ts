@@ -8,7 +8,9 @@ import type { PdfTextRun } from "./pdf-source";
  * cross from one run into the next, and the text layer draws one span per run.
  */
 export type HitPiece = { run: number; start: number; end: number };
-export type PdfHit = { page: number; pieces: HitPiece[] };
+/** `at` is how far down its page the hit is, as a fraction, from the run it starts in; the middle of
+ *  the page where the file gave no place for its text. */
+export type PdfHit = { page: number; pieces: HitPiece[]; at: number };
 
 /** Case is ignored, and so is how many spaces a PDF happened to put between two words. */
 const fold = (s: string): string => s.toLowerCase();
@@ -41,7 +43,7 @@ export function findInPage(page: number, runs: readonly PdfTextRun[], query: str
       if (last && last.run === c.run) last.end = c.at + 1;
       else pieces.push({ run: c.run, start: c.at, end: c.at + 1 });
     }
-    if (pieces.length > 0) hits.push({ page, pieces });
+    if (pieces.length > 0) hits.push({ page, pieces, at: runs[pieces[0]!.run]!.y ?? 0.5 });
   }
   return hits;
 }

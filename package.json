@@ -19,6 +19,7 @@
     "ios:public-beta": "node scripts/ios-public-beta.mjs",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint --deny-warnings",
+    "live": "node scripts/live-local.mjs",
     "dev": "pnpm --filter @realm/server build && pnpm -r --parallel --filter @realm/server --filter @realm/desktop dev",
     "dist": "node scripts/check-server-hashes.mjs && pnpm build && pnpm --filter @realm/desktop dist",
     "dist:dir": "pnpm build && pnpm --filter @realm/desktop dist:dir",

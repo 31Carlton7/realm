@@ -254,6 +254,13 @@ The home page's share card and the tours' are drawn by `scripts/home-card.mjs` (
 the landing page's own window and sky; run it again when those change. The cards of the changelog, the
 docs and the blog are drawn at build (`lib/og/card.tsx`).
 
+The home page, the changelog, the docs home and a release can also carry a moving card: a silent loop of a
+few seconds that starts and ends on the still one, named as the page's `og:video`. Messages plays it; an app
+that plays no video shows the still, as before. After adding a release to the changelog, run
+`pnpm capture:moving` (`scripts/moving-cards.mjs`; it needs ffmpeg) and commit `public/og/moving/` and
+`lib/og/moving.json` with it. A page with no loop drawn for it shows only its still, and so do the changelog
+and the docs home once their count of releases or pages has moved on from the loop's.
+
 `app/layout.tsx` lists the icons rather than leaving them to Next's file names, because Safari's mask
 icon has no file convention and naming any icon in the metadata replaces the file-based ones.
 

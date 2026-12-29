@@ -89,6 +89,19 @@ it("never redials a computer whose host key changed, until it is opened again", 
   expect(typeof (await manager.port("h1"))).toBe("number");
 });
 
+it("says why it refuses a computer until its tunnel is closed, and nothing for one that only dropped", async () => {
+  const ssh = fakeSsh(["changed", "down"]);
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, backoffMs: [10_000] });
+  expect(manager.refusal("h1")).toBeNull();
+  await expect(manager.port("h1")).rejects.toMatchObject({ code: "HOST_IDENTITY_CHANGED" });
+  expect(manager.refusal("h1")).toMatchObject({ code: "HOST_IDENTITY_CHANGED" });
+  manager.close("h1");
+  expect(manager.refusal("h1")).toBeNull();
+  manager.hold("h1");
+  await expect(manager.port("h1")).rejects.toMatchObject({ code: "HOST_UNREACHABLE" });
+  expect(manager.refusal("h1")).toBeNull();
+});
+
 it("keeps a changed host key's refusal after the link that needed the tunnel gives up on it", async () => {
   const ssh = fakeSsh(["changed", "up"]);
   manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, backoffMs: [10] });

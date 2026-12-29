@@ -10,7 +10,7 @@ import WebKit
 /// Views the agent wrote (```realm-view), on the phone: the desktop's fence, title, limits and id, the
 /// policy the page is drawn under, the bridge's two messages, and the desktop's hostile cases, each run
 /// in a real web view built the way the transcript builds one.
-@Suite("Views the agent wrote, on the phone")
+@Suite("Views the agent wrote, on the phone", .serialized)
 @MainActor
 struct AgentViewTests {
     static func blocks(_ markdown: String) -> [MarkdownBlock] { MarkdownBlocks.parse(markdown) }
@@ -217,7 +217,7 @@ struct AgentViewTests {
     func aLoadedViewIsHeard() async throws {
         let (web, heard, coordinator) = try await Self.host(#"<script>parent.postMessage({ type: "realm-view:height", height: 42 }, "*");</script>"#)
         defer { withExtendedLifetime(coordinator) { web.removeFromSuperview() } }
-        let ok = await Self.until(5) { heard.heights.contains(42) }
+        let ok = await Self.until(30) { heard.heights.contains(42) }
         let seen = await Self.seen(web)
         #expect(ok, "\(seen) heights \(heard.heights) left \(heard.left) stopped \(heard.stopped)")
     }

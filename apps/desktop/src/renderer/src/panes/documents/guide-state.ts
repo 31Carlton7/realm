@@ -67,13 +67,16 @@ export function guideStateFrom(raw: unknown): GuideState | null {
  * The frame's `name`: the envelope the runtime's boot reads before any of the guide's own scripts run,
  * which is how a guide's storage is already there when the guide first asks for it. `doc` is what the
  * runtime will find in its own URL — the workspace and the path — so a page the frame navigates to
- * is never handed this one's state. Empty when there is nothing to hand over.
+ * is never handed this one's state. `theme` is the window's theme (`guide-theme.ts`), so the page's
+ * first paint is already in it. Empty when there is nothing to hand over.
  */
-export function guideEnvelope(doc: string, state: GuideState | null, top: number | null): string {
-  if (!state && !(top && top > 0)) return "";
+export function guideEnvelope(doc: string, state: GuideState | null, top: number | null, theme?: unknown): string {
+  const hasState = !!state || !!(top && top > 0);
+  if (!hasState && !theme) return "";
+  if (!hasState) return JSON.stringify({ k: GUIDE_STATE_MARK, doc, theme });
   const handed: GuideState = { ...(state ?? { v: 1 }) };
   if (top && top > 0) handed.top = top;
-  return JSON.stringify({ k: GUIDE_STATE_MARK, doc, state: handed });
+  return JSON.stringify({ k: GUIDE_STATE_MARK, doc, state: handed, ...(theme ? { theme } : {}) });
 }
 
 /* ---- the guide's localStorage, written through to its sidecar ---------------------------------- */

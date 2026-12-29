@@ -1,5 +1,38 @@
 # Changelog
 
+## v3.2.3 - 2026-12-28
+
+<!-- tour: https://realm.computer/tour/3-2 -->
+
+Fixes for long PDFs, the spaces rail and tab names.
+
+### Fixed
+
+- A PDF's page bar shows the whole page number. In a file of 100 pages or more, page 589 read "58 of 600".
+- The spaces in the rail keep scrolling when the gap between two spaces passes under the pointer. With many spaces, the list could stop until you moved the pointer.
+- Hovering a tab fades its name only where the close button covers it. A short name like "Computers" lost its last letters on hover even in a wide tab.
+
+## v3.2.2 - 2026-12-28
+
+<!-- tour: https://realm.computer/tour/3-2 -->
+
+Approvals now show exactly what you're allowing, along with fixes for readability, tabs, teammates and cloud computers.
+
+### Fixed
+
+- A command approval is titled with the command it would run, on the card, the popup, the terminal line and the Mac and phone notifications. The agent's reason is still shown under it.
+- A file-change approval from Codex names the files it changes. When allowing it also lets the agent write to a folder, every place the approval shows up says which folder.
+- Section labels and timestamps were hard to read in dark mode, and in some themes imported from VS Code. They now have enough contrast in every theme.
+- Show all tabs works from the keyboard: Tab reaches a row's close button, and Delete or Backspace closes the row. A tab strip you scrolled by hand stays put when a tab opens or closes.
+- With "Tell me" set to "When the work is done", asking a teammate that was already busy with someone else's work told you it was done straight away. Now Realm waits until that work actually finishes.
+- A page opened while Realm was still switching spaces could vanish once the switch finished.
+- Stopping a cloud computer that was already stopped no longer resets its "stopped since" time, and a computer that may still be billing keeps its warning through Stop and Start.
+- Choosing a computer size that isn't on the list is refused before anything is asked of the cloud provider.
+- A sub-agent's Report row no longer shows a raw tag from the Claude CLI.
+- The captions in Settings show in full.
+- Choosing a run on a space's Tasks page no longer fades out the previous one, and a folder you visited that has since been deleted says so.
+- The window's top-right corner is no longer left unpainted when the side panel is open.
+
 ## v3.2.1 - 2026-12-27
 
 <!-- tour: https://realm.computer/tour/3-2 -->
