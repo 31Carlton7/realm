@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { emptyGuideProgress, recordGuideAttempt, type DocumentEntry } from "@realm/contracts";
 import { DOCS_PROVIDER_NAME, createDocsAgentProvider, type DocsAgentToolsDeps } from "./agent-tools";
@@ -155,6 +155,20 @@ describe("realm-docs provider", () => {
     expect((await h.call("docs_mark", { path: "deck.pdf", page: 1, box: { x: 0.8, y: 0, w: 0.5, h: 0.1 } })).isError).toBe(true);
     expect((await h.call("docs_mark", { path: "deck.pdf", page: 1 })).isError).toBe(true);
     expect(h.shows).toEqual([]);
+  });
+
+  it("neither docs_open nor docs_mark reads a PDF where secrets are kept, so neither gives its page count away", async () => {
+    const h = harness();
+    const file = join(tempDir("realm-docs-secret-"), ".ssh", "keys.pdf");
+    mkdirSync(dirname(file));
+    writeFileSync(file, makePdf(["The passphrase"]));
+    for (const [tool, args] of [["docs_open", { page: 9 }], ["docs_mark", { page: 9, note: "x" }], ["docs_mark", { page: 1, quote: "passphrase" }]] as const) {
+      const r = await h.call(tool, { path: file, ...args });
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain("holds secrets");
+      expect(r.text).not.toMatch(/has \d+ page/);
+    }
+    expect(h.opened).toEqual([]);
   });
 
   /* THE mutant: a clear sent as an open, which opened the file and brought its tab to the front. */

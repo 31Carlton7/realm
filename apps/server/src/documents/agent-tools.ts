@@ -1,5 +1,5 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { GUIDES_DIR, LECTURES_DIR, isVideoFile, newId, progressSidecarPath, weakTopics, type DocumentEntry, type FindRun, type GuideProgress, type PdfShow } from "@realm/contracts";
+import { GUIDES_DIR, LECTURES_DIR, isSecretPath, isVideoFile, newId, progressSidecarPath, weakTopics, type DocumentEntry, type FindRun, type GuideProgress, type PdfShow } from "@realm/contracts";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import { clip, err, head, ok } from "../mcp/tool-result";
 import type { McpService } from "../mcp/service";
@@ -191,6 +191,7 @@ async function fileOf(d: DocsAgentToolsDeps, ctx: ProviderCallContext, path: str
 /** The page an agent named (from 1), checked against the PDF: its runs of text, or an error naming the count. */
 async function pageOf(d: DocsAgentToolsDeps, abs: string, path: string, page: unknown): Promise<{ runs: FindRun[] } | { error: string }> {
   if (typeof page !== "number" || !Number.isInteger(page)) return { error: "page must be a whole number, from 1" };
+  if (isSecretPath(abs)) return { error: `${path} is in a place that holds secrets, so Realm does not read it` };
   const r = await d.pdfPage(abs, page);
   if (r.runs === null) return { error: `${path} has ${r.pages} page${r.pages === 1 ? "" : "s"}, so there is no page ${page}. Nothing was changed.` };
   return { runs: r.runs };
