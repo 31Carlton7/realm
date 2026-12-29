@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, agentViewCsp, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
+import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, agentViewCsp, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
 
 /**
  * The page an agent's ```realm-view fragment is served as: Realm's theme and quiet base styles first,
@@ -46,6 +46,9 @@ const prelude = (saved: string) => `(() => {
   Object.defineProperty(globalThis, "realm", { value: Object.freeze({
     state: own ? saved.own : null,
     save(value) { own = true; keep({ own: value }); },
+    // Asks only: Realm's window acts on one only after a real click or key press in this page.
+    fill(text) { parent.postMessage({ type: ${JSON.stringify(AGENT_VIEW_FILL_MESSAGE)}, text: String(text) }, "*"); },
+    send(text) { parent.postMessage({ type: ${JSON.stringify(AGENT_VIEW_SEND_MESSAGE)}, text: String(text) }, "*"); },
   }) });
   const keepable = (el) => !!el.id && (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement ||
     (el instanceof HTMLInputElement && !["password", "file", "hidden"].includes(el.type)));

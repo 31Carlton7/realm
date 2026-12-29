@@ -26,7 +26,7 @@ import {
 import { CatalogFontSchema, EditorThemeSchema, InstalledFontSchema, StoredThemeSchema } from "./theme-seed";
 import { McpCallSchema, McpImportCandidateSchema, McpSecretsSchema, McpServerNameSchema, McpServerSchema, McpServerStatusSchema, McpToolSchema, McpTransportSchema, McpOauthStatusSchema, McpSignInOptionsSchema } from "./mcp";
 import { AppViewSchema } from "./mcp-apps";
-import { AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_TITLE_MAX, AgentViewPlaceSchema, AgentViewStateSchema, AgentViewThemeSchema } from "./agent-views";
+import { AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_TITLE_MAX, AgentViewPlaceSchema, AgentViewSenderSchema, AgentViewStateSchema, AgentViewThemeSchema } from "./agent-views";
 import { BrowserActorSchema } from "./browser-agent";
 import { CLAUDE_PROJECT_LEFT_OUT, MEMORY_DOC_MAX, MemoryClaudeBackfillSchema, MemoryClaudeImportSchema, MemoryRemoteCheckSchema, MemoryRepoCommitSchema, MemoryRepoScopeSchema, MemoryRepoStateSchema, MemorySourcesSchema, MemoryStateSchema } from "./memory";
 import { MemoryLibraryEntrySchema, MemoryLibraryFileSchema, MemoryLibrarySourceSchema, MemoryLibraryTypeSchema } from "./memory-library";
@@ -2549,7 +2549,7 @@ export const Methods = {
    *
    *  `spoken` says the text was transcribed from voice mode: the transcript marks it, and the agent is
    *  told its reply will be read aloud. */
-  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema, drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional(), spoken: z.literal(true).optional() })
+  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema, drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional(), spoken: z.literal(true).optional(), fromView: AgentViewSenderSchema.optional() })
     .refine((p) => p.text.length > 0 || p.attachments.length > 0 || (p.tabs?.length ?? 0) > 0, { message: "a message needs text, an attachment or a tab" }), result: z.object({ ok: z.literal(true) }) },
   /** The Mac has the replies to these delivery ids, so the computer forgets them. Sent when the Mac
    *  has no other call to carry them in `confirmedDeliveries`. */

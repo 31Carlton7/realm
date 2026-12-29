@@ -1,4 +1,4 @@
-import { LOCAL_HOST, designContext, sessionListRow, type SessionListRow, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender } from "@realm/contracts";
+import { LOCAL_HOST, designContext, sessionListRow, type SessionListRow, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender, type AgentViewSender, agentViewTextRefusal, agentViewTitleRefusal } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -111,6 +111,9 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
   /** Transcribed from voice mode. Marks the transcript's message; the agent is told at the wire
    *  (`SPOKEN_NOTE`). */
   spoken?: true;
+  /** Sent by a view the agent wrote, on the person's click in it. Marks the transcript's message, and
+   *  the agent is told at the wire (`fromViewNote`). Held to `refuseFromView`. */
+  fromView?: AgentViewSender;
   /** The model, level and fast mode the session was set to when this message was queued, put back on
    *  the session as its turn goes out, as `permissionMode` is. A picker moved while it waits is about
    *  the messages typed after, not this one. Only for the agent it was queued on. */
@@ -120,6 +123,12 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
  *  a reply, so the agent is asked to keep the answer in prose and leave those in the chat. Added in
  *  `resolveMentions` rather than kept on the message, so a retry of the turn says it once. */
 export const SPOKEN_NOTE = "\n\n[Realm] The person said this aloud in voice mode and it was transcribed, so a word may be misheard. Your reply will be read aloud: answer in short spoken sentences, and leave code, tables and long lists in the chat, saying that you have.";
+
+/** What the agent is told about a message a view sent, so it does not take the view's text for something
+ *  the person typed. Added at the wire like `SPOKEN_NOTE`, so the transcript keeps the text exactly. */
+export function fromViewNote(title: string): string {
+  return `\n\n[Realm] This message was sent by the view ${JSON.stringify(title)} that you wrote, when the person clicked a control in it. It is the view's text, not words the person typed.`;
+}
 
 /** A message the person typed or another session sent, as opposed to one Realm wrote itself. */
 export const isFromSomeone = (msg: Pick<SendMessage, "byPerson" | "from">): boolean => msg.byPerson === true || msg.from !== undefined;
@@ -696,6 +705,7 @@ export class SessionService {
    * delegation and run services send into children they have just created — reads the setting.
    */
   async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
+    if (msg.fromView) this.refuseFromView(id, msg);
     if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery, relayedOf(msg), msg.spoken);
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
@@ -1200,8 +1210,8 @@ export class SessionService {
     if (text.length === 0 && files.length === 0 && !old.tabs?.cards.length) throw new Error("a message needs text or at least one attachment");
     // Words an agent driving the window wrote are that agent's, whoever queued the message first:
     // a person's queued message rewritten by an agent must not go out as the person's. Edited words are
-    // typed, so they are no longer what this Mac heard either.
-    const { byPerson: _wasPerson, spoken: _wasSpoken, ...rest } = old;
+    // typed, so they are no longer what this Mac heard, or what a view sent, either.
+    const { byPerson: _wasPerson, spoken: _wasSpoken, fromView: _wasView, ...rest } = old;
     const by: Partial<SendMessage> = sender.from ? { from: sender.from, windowDrive: sender.windowDrive } : { byPerson: old.byPerson };
     const msg: SendMessage = { ...rest, ...by, text, attachments: files,
       ...(old.elements ? { elements: keepLiveChips(text, old.elements) } : {}),
@@ -1524,7 +1534,7 @@ export class SessionService {
     return sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
       ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
       ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(joined ? { joined } : {}), ...(msg.fyi ? { fyi: msg.fyi } : {}), ...(msg.board ? { board: msg.board } : {}), ...(refs.length ? { refs } : {}),
-      ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}), ...(msg.spoken ? { spoken: msg.spoken } : {}) });
+      ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}), ...(msg.spoken ? { spoken: msg.spoken } : {}), ...(msg.fromView ? { fromView: msg.fromView } : {}) });
   }
 
   /** What takes a message's queue row away, in the transaction that records it. */
@@ -1613,7 +1623,7 @@ export class SessionService {
     // if it is still attached.
     const context = elementContext(msg.elements ?? [], msg.attachments) + sessionRefContext(msg.sessionRefs ?? [])
       + mentionRefContext(refs, { macSkill: mac ? this.canonical(mac.path) : null, missing: files.missing, withheld: files.withheld })
-      + (msg.tabs?.context ?? "") + (msg.note ?? "") + (msg.windowDrive && msg.from ? windowDriveNote(msg.from.title) : "") + (msg.spoken ? SPOKEN_NOTE : "");
+      + (msg.tabs?.context ?? "") + (msg.note ?? "") + (msg.windowDrive && msg.from ? windowDriveNote(msg.from.title) : "") + (msg.spoken ? SPOKEN_NOTE : "") + (msg.fromView ? fromViewNote(msg.fromView.title) : "");
     const attachments = [...msg.attachments, ...files.attach, ...(msg.tabs?.images ?? [])];
     if (tokens.length === 0) return { text: msg.text + context, attachments };
     const skills: SkillMention[] = [];
@@ -1751,6 +1761,24 @@ export class SessionService {
       // Still waiting for a slot, or being set up.
       else this.d.browserAgents?.dropWaiting?.(child.id);
     }
+  }
+
+  /**
+   * A view's send speaks as the person, so it is held here as well as in Realm's window. Its text is plain
+   * text (`agentViewTextRefusal`) with nothing beside it: no files, skills, chips or cards. It never lands
+   * while a card waits for the person (a permission, a question, a plan or a sign-in): a typed message
+   * would steer or queue past one, and a view must not be what moves the turn on from it. A session on
+   * another computer is refused, because the mark would not travel with the message.
+   */
+  private refuseFromView(id: string, msg: SendMessage): void {
+    const refusal = agentViewTextRefusal(msg.text);
+    const titled = msg.fromView ? agentViewTitleRefusal(msg.fromView.title) : null;
+    if (refusal ?? titled) throw new RpcError("VIEW_SEND_REFUSED", `Realm did not send the view's message: ${refusal ?? titled}`);
+    if (msg.attachments.length || msg.mentions?.length || msg.elements?.length || msg.sessionRefs?.length || msg.mentionRefs?.length || msg.tabRefs?.length) {
+      throw new RpcError("VIEW_SEND_REFUSED", "Realm did not send the view's message: a view sends text alone");
+    }
+    if (this.d.events.openPermissionRequests(id).length > 0) throw new RpcError("VIEW_SEND_REFUSED", "Realm did not send the view's message: the session is waiting for your answer on a card");
+    if (this.hosted(this.get(id))) throw new RpcError("VIEW_SEND_REFUSED", "Realm did not send the view's message: views cannot send to a session on another computer yet");
   }
 
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void | Promise<void> {

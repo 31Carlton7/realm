@@ -75,6 +75,18 @@ describe("views the agent wrote that Realm keeps", () => {
     expect(store.get({ sessionId: "a", viewId: one })).toMatchObject({ title: "Tip", source: view, state: null });
   });
 
+  it("clears only the session it names, not another's view with the same id", () => {
+    const store = new AgentViewsStore(openDatabase(previous()));
+    for (const sessionId of ["a", "b"]) {
+      store.keep({ sessionId, viewId: one, title: "Tip", source: view });
+      store.save({ sessionId, viewId: one }, { own: sessionId });
+    }
+    // THE MUTANT: drop session_id from clear's WHERE, and a fork's Start over wipes the other session's state.
+    store.clear({ sessionId: "a", viewId: one });
+    expect(store.get({ sessionId: "a", viewId: one })?.state).toBeNull();
+    expect(store.get({ sessionId: "b", viewId: one })?.state).toEqual({ own: "b" });
+  });
+
   it("gives each kept view a ref an item can carry, the same on every keep", () => {
     const store = new AgentViewsStore(openDatabase(previous()));
     const ref = store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });

@@ -40,6 +40,7 @@ describe("the views listener", () => {
     expect(r.headers["content-type"]).toBe("text/html; charset=utf-8");
     expect(r.headers["referrer-policy"]).toBe("no-referrer");
     expect(r.headers["permissions-policy"]).toContain("camera=()");
+    expect(r.headers["permissions-policy"]).toContain("focus-without-user-activation=()");
     expect(r.headers["set-cookie"]).toBeUndefined();
   });
 

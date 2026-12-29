@@ -102,6 +102,20 @@ describe("saving a view's state", () => {
     await saver.flush();
     expect(send).toHaveBeenLastCalledWith({ own: 2 });
   });
+
+  it("sends the last change at once when the window goes, not behind a write under way", async () => {
+    let answer: (ok: boolean) => void = () => {};
+    const send = vi.fn((_state: unknown) => new Promise<boolean>((res) => { answer = res; }));
+    const saver = agentViewSaver(send, undefined, 500);
+    saver.push(msg({ own: 1 }));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    saver.push(msg({ own: 2 }));
+    // THE MUTANT: flush(true) queued behind the first write, which never answers before the page is gone.
+    void saver.flush(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith({ own: 2 });
+    answer(true);
+  });
 });
 
 const place = { sessionId: "s1", viewId: "msg_1:0:00000000" };

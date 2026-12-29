@@ -2,7 +2,8 @@ import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent }
 import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, QuickChatShortcutState, SecurityCodesStatus, AgentSigninsStatus, PasswordFillAllow, PasswordImportResult, PasswordPaneEvent, PasswordRevealResult, PasswordSaveAnswer } from "@realm/contracts";
 import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
-import { SUB_FRAME_REMOVED_GLOBALS } from "@realm/contracts/src/agent-views";
+import { SUB_FRAME_REMOVED_GLOBALS, isAgentViewUrl } from "@realm/contracts/src/agent-views";
+import { reportGestures } from "./agent-view-gestures";
 import type { LinkSkin } from "../main/browser-host";
 import type { BackdropState } from "../main/backdrop-state";
 import type { TccRow } from "../main/tcc";
@@ -27,7 +28,12 @@ function removeFromSubFrame(): void {
     args: [SUB_FRAME_REMOVED_GLOBALS],
   });
 }
-if (!process.isMainFrame) removeFromSubFrame();
+if (!process.isMainFrame) {
+  removeFromSubFrame();
+  if (isAgentViewUrl(location.href)) {
+    reportGestures(window, (by) => ipcRenderer.sendSync("agent-view:gesture", by), (on) => ipcRenderer.sendSync("agent-view:arm", on));
+  }
+}
 else contextBridge.exposeInMainWorld("realm", {
   port: port === undefined ? NaN : Number(port), home: arg("realm-home") ?? "",
   /** The RPC token, offered as the `realm.<token>` subprotocol on every dial. Realm's socket binds
@@ -132,6 +138,15 @@ else contextBridge.exposeInMainWorld("realm", {
    *  for `prefers-reduced-motion`, so the stylesheet's own media queries are what carry it out. */
   motion: {
     set: (pref: ReducedMotionPref): Promise<void> => ipcRenderer.invoke("motion:set", pref),
+  },
+  /** Spends a press the person made in the agent view at `url`, for one fill or send. Arms the view
+   *  when the person tabbed into it from Realm's page, says whether the person put focus there, and
+   *  disarms every view when the person types or moves focus in Realm's page. */
+  agentViews: {
+    spendGesture: (url: string): Promise<boolean> => ipcRenderer.invoke("agent-view:spend", url),
+    tabbedIn: (url: string): void => { ipcRenderer.sendSync("agent-view:tabbed-in", url); },
+    armed: (url: string): boolean => ipcRenderer.sendSync("agent-view:armed", url) === true,
+    disarm: (): void => ipcRenderer.send("agent-view:disarm"),
   },
   /** The element picker over this window (main/app-pick.ts): whether the person is picking, and the
    *  picture of a pick — the window's own capture of the element and a margin, kept where a pasted
