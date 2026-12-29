@@ -155,6 +155,7 @@ on:
           - latex-source-live.mjs
           - latex-live-pdf-live.mjs
           - latex-errors-live.mjs
+          - latex-jumps-live.mjs
           - latex-catch-up-repeat-live.mjs
           - fsevents-restart-live.mjs
           - watch-missed-write-live.mjs
