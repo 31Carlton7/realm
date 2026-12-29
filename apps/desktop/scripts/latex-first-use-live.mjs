@@ -9,8 +9,9 @@
  *   1. the offer is shown and nothing is downloaded before the button is pressed
  *   2. Keep editing as plain text gives the textarea back with the file's text, with no Source/PDF
  *      switch, and More > Make the PDF brings the offer back
- *   3. in Realm's light and dark, One light and Atomize: the offer, then the real button pressed, the
- *      download's progress in bytes, and Cancel (back to the offer, no partial file left)
+ *   3. in Realm's light and dark, One light and Atomize: the offer, then the real button pressed and
+ *      the download's progress in bytes; then Cancel pressed mid-download (back to the offer, no
+ *      partial file left)
  *   4. pressed once more and left alone: installed, the file compiled and drawn by the PDF viewer, and
  *      the progress events per download counted (one per percent at most)
  *   5. the file broken on disk: the compile's first error over the source, then mended: the PDF again
@@ -49,7 +50,7 @@ const PAPER = [
   "\\end{document}",
   "",
 ].join("\n");
-const BROKEN = PAPER.replace("\\[ \\frac{dT}{dt} = -k\\,(T - T_a). \\]", "\\[ \\frac{dT}{dt} = -k\\,\\bigl(T - T_a. \\]");
+const BROKEN = PAPER.replace("\\frac{dT}{dt}", "\\fracc{dT}{dt}");
 
 const portFree = (port) => new Promise((resolve) => {
   const s = connect({ port, host: "127.0.0.1" });
@@ -257,7 +258,24 @@ async function main() {
     await offer();
     check("Make the PDF brings the offer back", true);
 
-    // 3. The offer and the download in each look, cancelled each time.
+    // 3. The offer and the download in each look. On GitHub's runner the whole download takes under a
+    // second, so it finishes after its picture; the engine is then taken off this scratch home and the
+    // window reloaded, which brings the offer back.
+    const reset = async (mode) => {
+      await until(async () => (await api.call("latex.status", {})).state === "ready", 60000, "ready before the reset");
+      await sleep(1500);
+      fs.rmSync(path.join(latexDir, "tectonic-0.17.0"), { recursive: true, force: true });
+      await c.send("Page.reload");
+      await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after the reset");
+      await window();
+      await open();
+      await look(mode);
+      await offer();
+    };
+    const settled = () => until(async () => {
+      const p = await pane(c);
+      return p.title === "Get the LaTeX engine" || p.title === "Making the PDF" || p.pdfPages ? p : null;
+    }, 60000, "the download settled");
     const looks = [["light", "realm-light"], ["dark", "realm-dark"], ["light", "one-light"], ["dark", "atomize"]];
     for (const [mode, label] of looks) {
       if (label === "one-light") {
@@ -272,9 +290,6 @@ async function main() {
       await look(mode);
       await offer();
       await shot(c, `offer-${label}`);
-      // On GitHub's runner the whole download can take under 1.5 s, so Cancel may land after it has
-      // finished. Then the engine is taken off this scratch home and the window reloaded, which brings
-      // the offer back, and the look is tried again.
       let shown = false;
       for (let attempt = 1; attempt <= 5 && !shown; attempt++) {
         const since = api.events.length;
@@ -288,34 +303,42 @@ async function main() {
           await shot(c, `progress-${label}`);
           shown = true;
           check(`progress shows in bytes (${label})`, /^\d+\.\d of 22 MB\. Packages come next\.$/.test(moving.cap[0] ?? ""), moving.cap);
-          await press(c, "Cancel");
         }
-        const after = await until(async () => {
-          const p = await pane(c);
-          return p.title === "Get the LaTeX engine" || p.title === "Making the PDF" || p.pdfPages ? p : null;
-        }, 60000, `after Cancel (${label})`);
+        const after = await settled();
         const events = api.events.slice(since).filter((e) => e.event === "latex.changed" && e.payload.state === "installing").length;
-        if (after.title === "Get the LaTeX engine") {
-          results.cancels = (results.cancels ?? 0) + 1;
-          check(`Cancel goes back to the offer, with no partial file (${label})`, partials().length === 0 && (await api.call("latex.status", {})).state === "missing", partials());
-          results.downloads.push({ label, cancelled: true, events, ms: Date.now() - pressedAt });
-        } else {
-          console.log(`INFO the download finished before Cancel (${label}, try ${attempt}); taking the engine off and reloading`);
-          results.downloads.push({ label, cancelled: false, events, ms: Date.now() - pressedAt });
-          await until(async () => (await api.call("latex.status", {})).state === "ready", 60000, "ready before the reset");
-          await sleep(1500);
-          fs.rmSync(path.join(latexDir, "tectonic-0.17.0"), { recursive: true, force: true });
-          await c.send("Page.reload");
-          await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after the reset");
-          await window();
-          await open();
-          await look(mode);
-          await offer();
-        }
+        results.downloads.push({ label, events, ms: Date.now() - pressedAt });
+        if (after.title !== "Get the LaTeX engine") await reset(mode);
       }
       check(`a picture of the download in progress (${label})`, shown);
     }
-    check("Cancel was pressed mid-download and the offer came back at least once", (results.cancels ?? 0) >= 1, results.cancels ?? 0);
+
+    // Cancel, pressed in the page the moment it shows, since a round trip per look can miss a download
+    // this short.
+    for (let attempt = 1; attempt <= 5 && !results.cancelledAfterMs; attempt++) {
+      const since = api.events.length;
+      const at = await evalIn(c, `(async () => {
+        const find = (label) => [...document.querySelectorAll('.documents-pane button')].find((b) => b.textContent.trim() === label);
+        find('Download and make the PDF').click();
+        const t0 = performance.now();
+        while (performance.now() - t0 < 20000) {
+          const cancel = find('Cancel');
+          if (cancel) { cancel.click(); return Math.round(performance.now() - t0); }
+          await new Promise((r) => setTimeout(r, 2));
+        }
+        return -1;
+      })()`);
+      const after = await settled();
+      const events = api.events.slice(since).filter((e) => e.event === "latex.changed");
+      if (after.title === "Get the LaTeX engine") {
+        results.cancelledAfterMs = at;
+        check("Cancel mid-download goes back to the offer, with no partial file", partials().length === 0 && (await api.call("latex.status", {})).state === "missing",
+          { pressedAfterMs: at, partials: partials(), last: events.at(-1)?.payload.state });
+      } else {
+        console.log(`INFO the download finished before Cancel (try ${attempt}, Cancel pressed after ${at} ms); taking the engine off and reloading`);
+        await reset("dark");
+      }
+    }
+    check("Cancel was pressed mid-download and the offer came back", !!results.cancelledAfterMs, results.cancelledAfterMs ?? null);
 
     // 4. Pressed once more and left alone. Atomize is the look from here.
     const since = api.events.length;
@@ -340,7 +363,11 @@ async function main() {
 
     // 5. Broken on disk, then mended.
     fs.writeFileSync(main, BROKEN);
-    const failed = await until(async () => { const p = await pane(c); return p.alert ? p : null; }, 120000, "the compile's error");
+    const brokenAt = Date.now();
+    const failed = await until(async () => { const p = await pane(c); return p.alert ? p : null; }, 120000, "the compile's error").catch((e) => {
+      console.log("COMPILED " + js(api.events.filter((x) => x.event === "latex.compiled" && x.at >= brokenAt).map((x) => ({ state: x.payload.state, errors: x.payload.errors }))));
+      throw e;
+    });
     check("a failed compile shows its first message, with its line, over the source", /line \d+/.test(failed.alert) && failed.source === BROKEN, failed.alert);
     await shot(c, "error-one-light");
     fs.writeFileSync(main, PAPER);
