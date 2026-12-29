@@ -1,0 +1,384 @@
+import { randomBytes } from "node:crypto";
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  BOARD_FORMAT, BoardCardSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT,
+  type Board, type BoardApplyResult, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CanvasChangedSchema,
+} from "@realm/contracts";
+import type { z } from "zod";
+import { hashText, readDocument, readIfExists, writeAtomic, writeDocument } from "../documents/files";
+import { DocumentWatcher } from "../documents/watcher";
+import { RpcError } from "../store/rows";
+import {
+  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, keepBroken, moveFromBin, moveToBin, parseBoard, userImportIds,
+  type Broken,
+} from "./board-files";
+
+export type BoardServiceDeps = {
+  /** The space's own folder, and every folder of it a board may be in. */
+  folders(spaceId: string): { primary: string; all: string[] };
+  publish(event: z.infer<typeof CanvasChangedSchema>): void;
+  now?: () => number;
+  watchDebounceMs?: number;
+};
+
+type Open = {
+  spaceId: string; dir: string; name: string;
+  /** The hash of board.json as last read or written. Another hash on disk means someone else wrote it. */
+  hash: string | null;
+  /** The last board.json that parsed, shown read-only while the file on disk is broken. */
+  good: Board | null;
+  broken: Broken | null;
+  comments: BoardComments; commentsHash: string | null; commentsBroken: boolean;
+  rev: number;
+  selection: string[];
+  queue: Promise<unknown>;
+};
+
+type Applied = { cards: string[]; inverse: BoardOp | null; conflict?: BoardApplyResult["conflict"]; board?: Board; comments?: BoardComments };
+
+const emptyBoard = (): Board => BoardSchema.parse({ format: BOARD_FORMAT });
+/** Fields `card.set` and `board.set` never take: the service's own, and machine-specific paths. */
+const OWN_FIELDS = ["id", "kind", "file", "rev"];
+const PATH_FIELDS = ["path", "worktree", "cwd"];
+const DEFAULT_EXT: Record<string, string> = { screen: "html", note: "md" };
+
+/**
+ * The one writer of a board's board.json and comments.json (SPEC §3). Every change is an op, applied
+ * under a lock per board to a fresh read of the file, to the named card and fields only, and written
+ * atomically; every write is one `canvas.changed`. Card bodies go through the documents' base-hash
+ * guard. Outside edits are heard through a DocumentWatcher. A broken board.json is never written over.
+ * Nothing is deleted: a removed card's file goes to `.bin/`.
+ */
+export class BoardService {
+  private boards = new Map<string, Open>();
+  private watcher: DocumentWatcher;
+
+  constructor(private d: BoardServiceDeps) {
+    this.watcher = new DocumentWatcher((abs) => void this.outsideChange(abs), d.watchDebounceMs);
+  }
+
+  async read(spaceId: string, board: string, bodies: readonly string[] = []): Promise<BoardState> {
+    const b = await this.open(spaceId, board);
+    return this.locked(b, async () => { await this.refresh(b); return this.state(b, bodies); });
+  }
+
+  async apply(spaceId: string, board: string, op: BoardOp, by: string): Promise<BoardApplyResult> {
+    const b = await this.open(spaceId, board);
+    return this.locked(b, async () => {
+      await this.refresh(b);
+      const isComment = op.op.startsWith("comment.");
+      if (isComment && b.commentsBroken) throw new RpcError("BOARD_BROKEN", `${COMMENTS_JSON} does not parse; fix it or move it aside to comment`);
+      if (!isComment && b.broken) throw new RpcError("BOARD_BROKEN", `${BOARD_JSON} does not parse (${b.broken.message}); restore the last good board first`);
+      const doc = structuredClone(b.good ?? emptyBoard());
+      const done = await this.applyOp(b, doc, op, by);
+      if (done.conflict) return { rev: b.rev, cards: [], inverse: null, conflict: done.conflict };
+      if (done.board) await this.writeBoard(b, done.board);
+      if (done.comments) await this.writeComments(b, done.comments);
+      return { rev: this.changed(b, done.cards), cards: done.cards, inverse: done.inverse, conflict: null };
+    });
+  }
+
+  /** The window's selection, kept here and never in the file, so opening a board never dirties it. */
+  async select(spaceId: string, board: string, cards: string[]): Promise<{ ok: true }> {
+    (await this.open(spaceId, board)).selection = cards;
+    return { ok: true };
+  }
+
+  /** Restore last good: the broken file is kept as board.json.broken (never over an earlier one) first. */
+  async restore(spaceId: string, board: string): Promise<BoardState> {
+    const b = await this.open(spaceId, board);
+    return this.locked(b, async () => {
+      await this.refresh(b);
+      if (b.broken) {
+        if (!b.good) throw new RpcError("NO_LAST_GOOD", `${BOARD_JSON} has not parsed since Realm started, so there is no last good board to restore`);
+        await keepBroken(b.dir);
+        await this.writeBoard(b, b.good);
+        b.broken = null;
+        this.changed(b, b.good.cards.map((c) => c.id));
+      }
+      return this.state(b, []);
+    });
+  }
+
+  close(): void {
+    this.watcher.close();
+  }
+
+  // ------------------------------------------------------------------ the board's files
+
+  private async open(spaceId: string, board: string): Promise<Open> {
+    const { primary, all } = this.d.folders(spaceId);
+    const { dir, name } = await boardFolder(primary, all, board);
+    let b = this.boards.get(dir);
+    if (!b) {
+      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [] }, commentsHash: null, commentsBroken: false, rev: 0, selection: [], queue: Promise.resolve() };
+      this.boards.set(dir, b);
+      await this.locked(b, () => this.refresh(b!));
+      for (const f of [BOARD_JSON, COMMENTS_JSON]) await this.watcher.watch(join(dir, f));
+      await this.watchCards(b);
+    }
+    return b;
+  }
+
+  /** One op at a time per board, in the order they came. */
+  private locked<T>(b: Open, fn: () => Promise<T>): Promise<T> {
+    const run = b.queue.then(fn, fn);
+    b.queue = run.catch(() => {});
+    return run;
+  }
+
+  /** Re-read whatever someone else wrote since the service last read or wrote it. */
+  private async refresh(b: Open): Promise<void> {
+    let text: string | null = null;
+    let hash: string | null = null;
+    let unreadable: string | null = null;
+    try {
+      const file = await readIfExists(join(b.dir, BOARD_JSON));
+      if (file) ({ text, hash } = file);
+    } catch (e) {
+      unreadable = (e as Error).message; // past the size guard, or a folder by that name
+    }
+    if (unreadable) b.broken = { file: BOARD_JSON, line: null, message: unreadable };
+    else if (hash !== b.hash) {
+      b.hash = hash;
+      const parsed = text === null ? { doc: b.good ?? emptyBoard() } : parseBoard(text);
+      if ("doc" in parsed) { b.good = parsed.doc; b.broken = null; } else b.broken = parsed.broken;
+    }
+    const comments = await readIfExists(join(b.dir, COMMENTS_JSON)).catch(() => null);
+    if ((comments?.hash ?? null) !== b.commentsHash) {
+      b.commentsHash = comments?.hash ?? null;
+      const parsed = comments ? BoardCommentsSchema.safeParse(safeJson(comments.text)) : { success: true as const, data: { threads: [] } };
+      b.commentsBroken = !parsed.success;
+      if (parsed.success) b.comments = parsed.data;
+    }
+  }
+
+  private async writeBoard(b: Open, doc: Board): Promise<void> {
+    const text = boardText(doc);
+    await writeAtomic(join(b.dir, BOARD_JSON), text);
+    b.hash = hashText(text);
+    b.good = doc;
+    this.watcher.noteWrite(join(b.dir, BOARD_JSON), b.hash);
+    await this.watchCards(b);
+  }
+
+  private async writeComments(b: Open, comments: BoardComments): Promise<void> {
+    const text = boardText(comments);
+    await writeAtomic(join(b.dir, COMMENTS_JSON), text);
+    b.comments = comments;
+    b.commentsHash = hashText(text);
+    this.watcher.noteWrite(join(b.dir, COMMENTS_JSON), b.commentsHash);
+  }
+
+  private async watchCards(b: Open): Promise<void> {
+    const ui = userImportIds(b.good ?? emptyBoard());
+    for (const c of b.good?.cards ?? []) {
+      const abs = c.file ? await cardPath(b.dir, c.file, ui).catch(() => null) : null;
+      if (abs) await this.watcher.watch(abs);
+    }
+  }
+
+  private changed(b: Open, cards: string[]): number {
+    b.rev++;
+    this.d.publish({ spaceId: b.spaceId, board: b.name, rev: b.rev, cards, broken: b.broken });
+    return b.rev;
+  }
+
+  /** The watcher heard a file of an open board change: board.json, comments.json or a card's file. */
+  private async outsideChange(abs: string): Promise<void> {
+    const b = [...this.boards.values()].find((o) => abs.startsWith(`${o.dir}/`));
+    if (!b) return;
+    await this.locked(b, async () => {
+      const before = b.good;
+      const wasBroken = b.broken;
+      await this.refresh(b);
+      const rel = abs.slice(b.dir.length + 1);
+      if (rel === BOARD_JSON) {
+        if (b.broken && wasBroken) return;
+        const cards = b.broken ? [] : changedCards(before, b.good);
+        await this.watchCards(b);
+        this.changed(b, cards);
+      } else if (rel === COMMENTS_JSON) {
+        this.changed(b, []);
+      } else {
+        const card = b.good?.cards.find((c) => c.file === rel);
+        if (card) this.changed(b, [card.id]);
+      }
+    });
+  }
+
+  private async state(b: Open, bodyIds: readonly string[]): Promise<BoardState> {
+    const doc = b.good ?? emptyBoard();
+    const ui = userImportIds(doc);
+    const notices: string[] = [];
+    if (b.commentsBroken) notices.push(`${COMMENTS_JSON} does not parse, so these are the last comments that did.`);
+    for (const id of ui) {
+      const there = await readdir(join(b.dir, "libraries", id)).catch(() => null);
+      if (there?.length) notices.push(`libraries/${id} holds files of a library licensed for this Mac only. Realm does not read, serve or write them; move them out of the board before sharing it.`);
+    }
+    const bodies: BoardState["bodies"] = [];
+    for (const id of bodyIds) {
+      const card = doc.cards.find((c) => c.id === id);
+      if (!card?.file || card.kind === "image") continue;
+      try {
+        const { text, hash } = await readDocument(await cardPath(b.dir, card.file, ui), { refuseBinary: true });
+        bodies.push({ id, text, hash });
+      } catch (e) {
+        notices.push(`Card ${id}: ${(e as Error).message}`);
+      }
+    }
+    const tokensFile = await readIfExists(join(b.dir, TOKENS_JSON)).catch(() => null);
+    const tokens = tokensFile ? BoardTokensSchema.safeParse(safeJson(tokensFile.text)) : null;
+    if (tokens && !tokens.success) notices.push(`${TOKENS_JSON} does not parse, so the board has no tokens.`);
+    return { board: b.name, rev: b.rev, doc, comments: b.comments, tokens: tokens?.success ? tokens.data : null, broken: b.broken, notices, selection: b.selection, bodies };
+  }
+
+  // ------------------------------------------------------------------ ops
+
+  private async applyOp(b: Open, doc: Board, op: BoardOp, by: string): Promise<Applied> {
+    const ui = userImportIds(doc);
+    const now = this.d.now?.() ?? Date.now();
+    const cardOf = (id: string): BoardCard => {
+      const card = doc.cards.find((c) => c.id === id);
+      if (!card) throw new RpcError("NOT_FOUND", `no card ${id} on this board`);
+      return card;
+    };
+    switch (op.op) {
+      case "card.add": {
+        const taken = new Set([...doc.cards, ...doc.removed.map((r) => r.card)].map((c) => c.id));
+        const added: { card: BoardCard; abs: string | null; body?: string }[] = [];
+        // Everything is checked before anything is written, so a refused card leaves no stray files.
+        for (const { card: given, body } of op.cards) {
+          const id = given.id ?? freshId(taken);
+          if (taken.has(id)) throw new RpcError("EXISTS", `card ${id} is already on this board`);
+          taken.add(id);
+          const file = given.file ?? (DEFAULT_EXT[given.kind] ? `cards/${id}.${DEFAULT_EXT[given.kind]}` : undefined);
+          const parsed = KnownCardSchema.safeParse({ ...given, id, file, by, rev: 1 });
+          if (!parsed.success) throw new RpcError("BAD_CARD", `card ${id}: ${parsed.error.issues[0]!.path.join(".")} ${parsed.error.issues[0]!.message}`);
+          const card = BoardCardSchema.parse(parsed.data);
+          let abs: string | null = null;
+          if (card.file) abs = await cardPath(b.dir, card.file, ui, { create: body !== undefined });
+          if (body !== undefined) {
+            if (card.kind !== "screen" && card.kind !== "note") throw new RpcError("BAD_CARD", `a ${card.kind} card has no text body`);
+            if (await readIfExists(abs!).catch(() => true)) throw new RpcError("EXISTS", `${card.file} is already there; name another file or leave out the body`);
+          }
+          added.push({ card, abs, body });
+        }
+        for (const a of added) {
+          if (a.body === undefined) continue;
+          const out = await writeDocument(a.abs!, a.body, null);
+          if (!out.ok) throw new RpcError("EXISTS", `${a.card.file} appeared while it was being written`);
+          this.watcher.noteWrite(a.abs!, out.hash);
+        }
+        doc.cards.push(...added.map((a) => a.card));
+        const ids = added.map((a) => a.card.id);
+        return { board: doc, cards: ids, inverse: { op: "card.remove", ids } };
+      }
+      case "card.set": {
+        const card = cardOf(op.id);
+        const fields = withoutKeys(op.fields, OWN_FIELDS, "card.set");
+        const before: Record<string, unknown> = {};
+        for (const k of Object.keys(fields)) before[k] = (card as Record<string, unknown>)[k];
+        const next = BoardCardSchema.safeParse({ ...card, ...fields, rev: card.rev + 1 });
+        if (!next.success) throw new RpcError("BAD_CARD", `card ${op.id}: ${next.error.issues[0]!.message}`);
+        doc.cards[doc.cards.indexOf(card)] = next.data;
+        return { board: doc, cards: [op.id], inverse: { op: "card.set", id: op.id, fields: before } };
+      }
+      case "card.body": {
+        const card = cardOf(op.id);
+        if (!card.file || (card.kind !== "screen" && card.kind !== "note")) throw new RpcError("BAD_CARD", `card ${op.id} has no text body`);
+        const abs = await cardPath(b.dir, card.file, ui, { create: true });
+        const old = await readIfExists(abs);
+        const out = await writeDocument(abs, op.text, op.baseHash);
+        if (!out.ok) return { cards: [], inverse: null, conflict: { id: op.id, currentText: out.currentText, currentHash: out.currentHash } };
+        this.watcher.noteWrite(abs, out.hash);
+        card.rev++;
+        return { board: doc, cards: [op.id], inverse: { op: "card.body", id: op.id, text: old?.text ?? "", baseHash: out.hash } };
+      }
+      case "card.remove": {
+        const cards = op.ids.map(cardOf);
+        for (const card of cards) {
+          let bin: string | null = null;
+          if (card.file && FILE_CARD_KINDS.has(card.kind)) {
+            const abs = await cardPath(b.dir, card.file, ui).catch(() => null);
+            if (abs && (await stat(abs).catch(() => null))?.isFile()) bin = await moveToBin(b.dir, abs);
+          }
+          doc.cards.splice(doc.cards.indexOf(card), 1);
+          doc.removed.push({ card, bin, at: now });
+        }
+        return { board: doc, cards: op.ids, inverse: { op: "card.restore", ids: op.ids } };
+      }
+      case "card.restore": {
+        for (const id of op.ids) {
+          if (doc.cards.some((c) => c.id === id)) throw new RpcError("EXISTS", `card ${id} is already on the board`);
+          const at = doc.removed.map((r) => r.card.id).lastIndexOf(id);
+          if (at < 0) throw new RpcError("NOT_FOUND", `card ${id} is not in the bin`);
+          const { card, bin } = doc.removed[at]!;
+          const file = bin && card.file ? await moveFromBin(b.dir, bin, card.file, ui) : card.file;
+          doc.removed.splice(at, 1);
+          doc.cards.push(file === undefined ? card : { ...card, file });
+        }
+        return { board: doc, cards: op.ids, inverse: { op: "card.remove", ids: op.ids } };
+      }
+      case "board.set": {
+        const { op: _, ...fields } = op;
+        for (const v of fields.variants ?? []) withoutKeys(v, PATH_FIELDS, "a variant names its branch, and");
+        for (const lib of fields.libraries ?? []) {
+          const extra = Object.keys(lib).filter((k) => !["id", "name", "source", "license"].includes(k));
+          if (lib.license.scope === USER_IMPORT && extra.length) {
+            throw new RpcError("USER_IMPORT", `library ${lib.id} is licensed for this Mac only: the board keeps its id, name, source and license, not ${extra.join(", ")}`);
+          }
+        }
+        const before: Record<string, unknown> = {};
+        for (const k of Object.keys(fields)) before[k] = (doc as Record<string, unknown>)[k];
+        Object.assign(doc, fields);
+        return { board: doc, cards: [], inverse: { op: "board.set", ...before } as BoardOp };
+      }
+      case "comment.add": {
+        cardOf(op.card);
+        const comments = structuredClone(b.comments);
+        comments.threads.push({ id: randomBytes(4).toString("hex"), card: op.card, at: op.at, resolved: false, messages: [{ by, at: now, text: op.text }] });
+        return { comments, cards: [op.card], inverse: null };
+      }
+      case "comment.reply":
+      case "comment.resolve": {
+        const comments = structuredClone(b.comments);
+        const thread = comments.threads.find((t) => t.id === op.thread);
+        if (!thread) throw new RpcError("NOT_FOUND", `no comment thread ${op.thread} on this board`);
+        if (op.op === "comment.reply") {
+          thread.messages.push({ by, at: now, text: op.text });
+          return { comments, cards: [thread.card], inverse: null };
+        }
+        const was = thread.resolved;
+        thread.resolved = op.resolved;
+        return { comments, cards: [thread.card], inverse: { op: "comment.resolve", thread: op.thread, resolved: was } };
+      }
+    }
+  }
+}
+
+/** A six-hex id no card on the board, or in its bin, has. */
+function freshId(taken: ReadonlySet<string>): string {
+  for (;;) {
+    const id = randomBytes(3).toString("hex");
+    if (!taken.has(id)) return id;
+  }
+}
+
+function withoutKeys<T extends object>(fields: T, refused: readonly string[], what: string): T {
+  const bad = Object.keys(fields).filter((k) => refused.includes(k));
+  if (bad.length) throw new RpcError("BAD_FIELD", `${what} cannot set ${bad.join(", ")}`);
+  return fields;
+}
+
+function safeJson(text: string): unknown {
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
+/** The cards whose entry differs between two reads, including ones added or gone. */
+function changedCards(before: Board | null, after: Board | null): string[] {
+  const was = new Map((before?.cards ?? []).map((c) => [c.id, JSON.stringify(c)]));
+  const now = new Map((after?.cards ?? []).map((c) => [c.id, JSON.stringify(c)]));
+  return [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.get(id) !== now.get(id));
+}

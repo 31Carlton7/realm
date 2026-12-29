@@ -1,0 +1,251 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cp, mkdir, readFile, readdir, rename, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
+import type { z } from "zod";
+import type { BoardOp, CanvasChangedSchema } from "@realm/contracts";
+import { hashText } from "../documents/files";
+import { waitFor } from "../test-utils";
+import { BoardService } from "./board-service";
+
+const SPACE = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const FIXTURES = join(__dirname, "fixtures");
+
+let root: string;
+let events: z.infer<typeof CanvasChangedSchema>[];
+let svc: BoardService;
+const file = (...p: string[]) => join(root, "boards", ...p);
+const text = (...p: string[]) => readFile(file(...p), "utf8");
+const apply = (board: string, op: BoardOp, by = "you") => svc.apply(SPACE, `boards/${board}`, op, by);
+const read = (board: string, bodies: string[] = []) => svc.read(SPACE, `boards/${board}`, bodies);
+/** Saved the way an agent's Edit tool saves: a whole new file renamed into place. */
+const put = async (path: string, body: string) => { await writeFile(join(root, "put.tmp"), body); await rename(join(root, "put.tmp"), path); };
+const quiet = () => new Promise((r) => setTimeout(r, 120));
+const card = (id: string, extra: Record<string, unknown> = {}) => ({ card: { id, kind: "note", x: 0, y: 0, w: 100, h: 100, ...extra }, body: `# ${id}\n` });
+
+beforeEach(async () => {
+  root = tempDir("realm-boards-");
+  await cp(FIXTURES, join(root, "boards"), { recursive: true });
+  events = [];
+  svc = new BoardService({
+    folders: () => ({ primary: root, all: [root] }),
+    publish: (e) => { events.push(e); },
+    now: () => 1_767_000_000_000,
+    watchDebounceMs: 5,
+  });
+});
+afterEach(() => svc.close());
+
+describe("reading", () => {
+  it("reads the cards, their bodies on request, and comments, without touching the file", async () => {
+    const before = await text("settings.board", "board.json");
+    const s = await read("settings.board", ["9b03de"]);
+    expect(s.board).toBe("boards/settings.board");
+    expect(s.doc.cards.map((c) => c.id)).toEqual(["c7f2a1", "9b03de"]);
+    expect(s.bodies).toEqual([{ id: "9b03de", text: "# Why A\n\nOne column reads in one pass.\n", hash: expect.any(String) }]);
+    expect(s.comments.threads[0]!.messages[0]!.text).toBe("Bigger title?");
+    await svc.select(SPACE, "boards/settings.board", ["c7f2a1"]);
+    expect((await read("settings.board")).selection).toEqual(["c7f2a1"]);
+    expect(await text("settings.board", "board.json")).toBe(before);
+  });
+
+  it("keeps a later version's fields and cards through a write", async () => {
+    await apply("later.board", { op: "card.set", id: "0a0a0a", fields: { x: 50 } });
+    const doc = JSON.parse(await text("later.board", "board.json"));
+    expect(doc.grid).toEqual({ snap: 8, visible: true });
+    expect(doc.sections[0].cards).toEqual(["0a0a0a"]);
+    expect(doc.cards[0]).toMatchObject({ x: 50, colour: "teal", locked: true, rev: 2 });
+    expect(doc.cards[1]).toMatchObject({ kind: "table", columns: ["a", "b"] });
+    expect(doc.variants[0].port).toBe(5174);
+  });
+});
+
+describe("one writer", () => {
+  it("adds thirty cards in one write and one event, and its inverse removes them", async () => {
+    await read("settings.board");
+    const out = await apply("settings.board", { op: "card.add", cards: Array.from({ length: 30 }, (_, i) => card(i.toString(16).padStart(6, "0"))) }, "agent");
+    expect(events).toHaveLength(1);
+    expect(events[0]!.cards).toHaveLength(30);
+    const doc = JSON.parse(await text("settings.board", "board.json"));
+    expect(doc.cards).toHaveLength(32);
+    expect(doc.cards[2]).toMatchObject({ file: "cards/000000.md", by: "agent", rev: 1 });
+    expect(await text("settings.board", "cards", "00001d.md")).toBe("# 00001d\n");
+    expect(out.inverse).toEqual({ op: "card.remove", ids: out.cards });
+  });
+
+  it("re-reads an outside write first, so moving a card keeps what someone else changed in it", async () => {
+    await read("settings.board");
+    const doc = JSON.parse(await text("settings.board", "board.json"));
+    doc.cards[0].title = "A: one column, by the agent";
+    doc.cards[1].title = "Why A, by the agent";
+    await writeFile(file("settings.board", "board.json"), JSON.stringify(doc));
+    await apply("settings.board", { op: "card.set", id: "c7f2a1", fields: { x: 200, y: 40 } });
+    const after = JSON.parse(await text("settings.board", "board.json"));
+    expect(after.cards[0]).toMatchObject({ title: "A: one column, by the agent", x: 200, y: 40, rev: 5 });
+    expect(after.cards[1].title).toBe("Why A, by the agent");
+  });
+
+  it("refuses to set a card's own fields or a variant's path", async () => {
+    await expect(apply("settings.board", { op: "card.set", id: "c7f2a1", fields: { file: "../x" } as never })).rejects.toMatchObject({ code: "BAD_FIELD" });
+    await expect(apply("settings.board", { op: "board.set", variants: [{ id: "b", name: "B", branch: "b", platform: "web", path: "/Users/x/wt" }] })).rejects.toMatchObject({ code: "BAD_FIELD" });
+  });
+
+  it("answers each op with its inverse", async () => {
+    const set = await apply("settings.board", { op: "card.set", id: "9b03de", fields: { x: 9, title: "New" } });
+    expect(set.inverse).toEqual({ op: "card.set", id: "9b03de", fields: { x: 0, title: "Why A" } });
+    await apply("settings.board", set.inverse!);
+    expect(JSON.parse(await text("settings.board", "board.json")).cards[1]).toMatchObject({ x: 0, title: "Why A" });
+    const titled = await apply("settings.board", { op: "board.set", title: "Renamed" });
+    expect(titled.inverse).toEqual({ op: "board.set", title: "Settings page options" });
+  });
+});
+
+describe("card bodies", () => {
+  it("writes through the base hash, and answers a stale save with what is there instead of writing", async () => {
+    const [{ hash }] = (await read("settings.board", ["9b03de"])).bodies;
+    await writeFile(file("settings.board", "cards", "9b03de.md"), "# The agent's version\n");
+    const stale = await apply("settings.board", { op: "card.body", id: "9b03de", text: "# Mine\n", baseHash: hash! });
+    expect(stale.conflict).toEqual({ id: "9b03de", currentText: "# The agent's version\n", currentHash: hashText("# The agent's version\n") });
+    expect(await text("settings.board", "cards", "9b03de.md")).toBe("# The agent's version\n");
+    const mine = await apply("settings.board", { op: "card.body", id: "9b03de", text: "# Mine\n", baseHash: stale.conflict!.currentHash });
+    expect(mine.conflict).toBeNull();
+    expect(await text("settings.board", "cards", "9b03de.md")).toBe("# Mine\n");
+    expect(mine.inverse).toEqual({ op: "card.body", id: "9b03de", text: "# The agent's version\n", baseHash: hashText("# Mine\n") });
+  });
+});
+
+describe("a broken board.json", () => {
+  it("is never written over: the last good board shows read-only, and restore keeps the broken file first", async () => {
+    await read("settings.board");
+    const broken = '{\n  "format": "realm-board/1",\n  "cards": [\n';
+    await writeFile(file("settings.board", "board.json"), broken);
+    const s = await read("settings.board");
+    expect(s.broken).toMatchObject({ file: "board.json", line: 3 });
+    expect(s.doc.cards).toHaveLength(2);
+    await expect(apply("settings.board", { op: "card.set", id: "c7f2a1", fields: { x: 1 } })).rejects.toMatchObject({ code: "BOARD_BROKEN" });
+    await expect(apply("settings.board", { op: "card.remove", ids: ["c7f2a1"] })).rejects.toMatchObject({ code: "BOARD_BROKEN" });
+    expect(await text("settings.board", "board.json")).toBe(broken);
+    expect(await text("settings.board", "cards", "c7f2a1.html")).toContain("Settings");
+
+    const restored = await svc.restore(SPACE, "boards/settings.board");
+    expect(restored.broken).toBeNull();
+    expect(await text("settings.board", "board.json.broken")).toBe(broken);
+    expect(JSON.parse(await text("settings.board", "board.json")).cards).toHaveLength(2);
+
+    await writeFile(file("settings.board", "board.json"), "{ second");
+    await svc.restore(SPACE, "boards/settings.board");
+    expect(await text("settings.board", "board.json.broken")).toBe(broken);
+    expect(await text("settings.board", "board.json-2.broken")).toBe("{ second");
+  });
+
+  it("with no last good board, restores nothing and leaves the file as it is", async () => {
+    const before = await text("broken.board", "board.json");
+    const s = await read("broken.board");
+    expect(s.broken).toMatchObject({ line: 5, message: "Unexpected end of JSON input" });
+    await expect(svc.restore(SPACE, "boards/broken.board")).rejects.toMatchObject({ code: "NO_LAST_GOOD" });
+    await expect(apply("broken.board", { op: "card.add", cards: [card("abcdef")] })).rejects.toMatchObject({ code: "BOARD_BROKEN" });
+    expect(await text("broken.board", "board.json")).toBe(before);
+    expect(await readdir(file("broken.board"))).toEqual(["board.json"]);
+  });
+});
+
+describe("the bin", () => {
+  it("moves a removed card's file into .bin, under a new name on a clash, and restores it", async () => {
+    await mkdir(file("settings.board", ".bin"));
+    await writeFile(file("settings.board", ".bin", "9b03de.md"), "an older card by this name");
+    const out = await apply("settings.board", { op: "card.remove", ids: ["9b03de"] });
+    expect(out.inverse).toEqual({ op: "card.restore", ids: ["9b03de"] });
+    expect(await text("settings.board", ".bin", "9b03de-2.md")).toBe("# Why A\n\nOne column reads in one pass.\n");
+    expect(await text("settings.board", ".bin", "9b03de.md")).toBe("an older card by this name");
+    const doc = JSON.parse(await text("settings.board", "board.json"));
+    expect(doc.cards.map((c: { id: string }) => c.id)).toEqual(["c7f2a1"]);
+    expect(doc.removed[0]).toMatchObject({ card: { id: "9b03de", file: "cards/9b03de.md" }, bin: ".bin/9b03de-2.md" });
+
+    await apply("settings.board", out.inverse!);
+    expect(await text("settings.board", "cards", "9b03de.md")).toBe("# Why A\n\nOne column reads in one pass.\n");
+    expect(await text("settings.board", ".bin", "9b03de.md")).toBe("an older card by this name");
+    expect(JSON.parse(await text("settings.board", "board.json")).removed).toEqual([]);
+  });
+});
+
+describe("safety", () => {
+  it("opens only a real .board folder inside the space's folders", async () => {
+    const outside = tempDir("realm-boards-out-");
+    await cp(join(FIXTURES, "settings.board"), join(outside, "x.board"), { recursive: true });
+    await symlink(join(outside, "x.board"), file("link.board"));
+    await mkdir(file("plain"));
+    await expect(read("link.board")).rejects.toMatchObject({ code: "BAD_PATH" });
+    await expect(svc.read(SPACE, join(outside, "x.board"))).rejects.toMatchObject({ code: "BAD_PATH" });
+    await expect(svc.read(SPACE, "boards/plain")).rejects.toMatchObject({ code: "BAD_PATH" });
+    await expect(svc.read(SPACE, "../x.board")).rejects.toMatchObject({ code: expect.stringMatching(/BAD_PATH|NOT_FOUND/) });
+  });
+
+  it("never reads or writes a card file that leads out of the board", async () => {
+    const outside = tempDir("realm-boards-out-");
+    await writeFile(join(outside, "secret.md"), "not yours");
+    await symlink(join(outside, "secret.md"), file("settings.board", "cards", "evil.md"));
+    const doc = JSON.parse(await text("settings.board", "board.json"));
+    doc.cards.push(
+      { id: "eeeee1", kind: "note", file: "cards/evil.md", x: 0, y: 0, w: 1, h: 1 },
+      { id: "eeeee2", kind: "note", file: "../../secret.md", x: 0, y: 0, w: 1, h: 1 },
+      { id: "eeeee3", kind: "note", file: ".env", x: 0, y: 0, w: 1, h: 1 },
+    );
+    await writeFile(file("settings.board", "board.json"), JSON.stringify(doc));
+    const s = await read("settings.board", ["eeeee1", "eeeee2", "eeeee3"]);
+    expect(s.bodies).toEqual([]);
+    expect(s.notices).toHaveLength(3);
+    for (const id of ["eeeee1", "eeeee2", "eeeee3"]) {
+      await expect(apply("settings.board", { op: "card.body", id, text: "x", baseHash: null })).rejects.toMatchObject({ code: "BAD_PATH" });
+    }
+    await apply("settings.board", { op: "card.remove", ids: ["eeeee1", "eeeee2"] });
+    expect(await readFile(join(outside, "secret.md"), "utf8")).toBe("not yours");
+    await expect(apply("settings.board", { op: "card.add", cards: [{ card: { kind: "note", file: "../../x.md", x: 0, y: 0, w: 1, h: 1 }, body: "x" }] })).rejects.toMatchObject({ code: "BAD_PATH" });
+  });
+
+  it("keeps a user-import library out of the board folder", async () => {
+    await expect(apply("later.board", { op: "card.add", cards: [{ card: { kind: "screen", file: "libraries/ios27/c/button.html", x: 0, y: 0, w: 1, h: 1 }, body: "<b>" }] })).rejects.toMatchObject({ code: "BAD_PATH" });
+    const lib = { id: "ios27", name: "iOS", source: { kind: "figma" }, license: { id: "apple", scope: "user-import" } };
+    await expect(apply("later.board", { op: "board.set", libraries: [{ ...lib, components: [{ name: "Button" }] }] })).rejects.toMatchObject({ code: "USER_IMPORT" });
+    await apply("later.board", { op: "board.set", libraries: [lib] });
+    await mkdir(file("later.board", "libraries", "ios27", "c"), { recursive: true });
+    await writeFile(file("later.board", "libraries", "ios27", "c", "button.html"), "<b>");
+    expect((await read("later.board")).notices).toEqual([expect.stringMatching(/^libraries\/ios27 holds files of a library licensed for this Mac only/)]);
+  });
+});
+
+describe("outside edits", () => {
+  it("hears a card's file and board.json change, and names the cards", async () => {
+    await read("settings.board");
+    await put(file("settings.board", "cards", "c7f2a1.html"), "<main>Changed by an agent's Edit</main>");
+    await waitFor(() => events.length >= 1);
+    expect(events[0]).toMatchObject({ board: "boards/settings.board", cards: ["c7f2a1"], broken: null });
+    const doc = JSON.parse(await text("settings.board", "board.json"));
+    doc.cards[1].x = 999;
+    await put(file("settings.board", "board.json"), JSON.stringify(doc));
+    await waitFor(() => events.length >= 2);
+    expect(events[1]!.cards).toEqual(["9b03de"]);
+    await writeFile(file("settings.board", "cards", "new.md"), "not on the board");
+    await quiet();
+    expect(events).toHaveLength(2);
+  });
+
+  it("does not hear its own writes as someone else's", async () => {
+    await apply("settings.board", { op: "card.set", id: "c7f2a1", fields: { x: 3 } });
+    await quiet();
+    expect(events).toHaveLength(1);
+  });
+});
+
+describe("comments", () => {
+  it("adds, replies and resolves, writing comments.json only", async () => {
+    const before = await text("settings.board", "board.json");
+    await apply("settings.board", { op: "comment.add", card: "9b03de", at: { x: 4, y: 8 }, text: "Shorter?" }, "agent");
+    const id = JSON.parse(await text("settings.board", "comments.json")).threads[1].id;
+    await apply("settings.board", { op: "comment.reply", thread: id, text: "Done" });
+    const resolved = await apply("settings.board", { op: "comment.resolve", thread: id, resolved: true });
+    expect(resolved.inverse).toEqual({ op: "comment.resolve", thread: id, resolved: false });
+    const thread = JSON.parse(await text("settings.board", "comments.json")).threads[1];
+    expect(thread).toMatchObject({ card: "9b03de", resolved: true, messages: [{ by: "agent", text: "Shorter?" }, { by: "you", text: "Done" }] });
+    expect(await text("settings.board", "board.json")).toBe(before);
+  });
+});
