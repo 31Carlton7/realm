@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 
-vi.mock("../rpc/client", () => ({ rpc: () => ({ on: () => () => {}, call: async () => [] }) }));
+vi.mock("../rpc/client", () => ({
+  rpc: () => ({
+    on: () => () => {},
+    call: async (method: string) => method === "search.sessions"
+      ? [{ sessionId: "sess1", spaceId: "s1", title: "Agent", seq: 401, snippet: [{ text: "alpha", match: true }] }]
+      : [],
+  }),
+}));
 
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
@@ -88,5 +95,14 @@ describe("a hit picked from All sessions", () => {
     await expectOn("alpha the old answer");
     // Drawn from memory: nothing read from the server.
     expect(reads()).toBe(0);
+  }, 15_000);
+
+  it("lands on a hit in the session it was picked from", async () => {
+    Element.prototype.scrollIntoView = () => {};
+    await mount({ seq: 401, text: "alpha the old answer" });
+    act(() => finderFor("i1")!.open({ query: "alpha", scope: "all" }));
+    // THE MUTANT: going back to This session without the hit's seq, on the newest match drawn.
+    fireEvent.click(await screen.findByRole("option", { name: /Agent/ }));
+    await expectOn("alpha the old answer");
   }, 15_000);
 });
