@@ -54,12 +54,12 @@ export function saved(b: Buffer, hash: string): Buffer {
  * The pane's write of `text` landed. Typing that went in while it was being written is still unsaved,
  * but disk now holds that write: kept on the old hash, the next save would be refused and the reader
  * asked to choose between their text and an earlier copy of it. A buffer nobody has typed in took its
- * text from disk since, and keeps it.
+ * text from disk since, and keeps it. A file deleted meanwhile stays deleted until they ask for it back.
  */
 export function writeLanded(b: Buffer, text: string, hash: string): Buffer {
   if (b.text === text) return saved(b, hash);
   if (!b.dirty) return b;
-  return { ...b, baseHash: hash, conflict: b.conflict?.theirHash === hash ? null : b.conflict, missing: false };
+  return { ...b, baseHash: hash, conflict: b.conflict?.theirHash === hash ? null : b.conflict };
 }
 
 /**
