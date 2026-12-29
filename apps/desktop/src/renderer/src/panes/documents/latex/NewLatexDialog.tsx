@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as 
 import type { LatexTemplate } from "@realm/contracts";
 import { Sheet } from "../../../components/Sheet";
 import { Spinner } from "../../../components/Spinner";
-import { rpc } from "../../../rpc/client";
 import { useApp } from "../../../state/store";
 import { newLatexDocument } from "./engine";
 
@@ -43,6 +42,7 @@ function freeName(stem: string, taken: ReadonlySet<string>): string {
  */
 export function NewLatexDialog({ spaceId, documentsId, onClose }: { spaceId: string; documentsId: string; onClose: () => void }) {
   const spaceName = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.name ?? "this space");
+  const listDocumentEntries = useApp((s) => s.listDocumentEntries);
   const [template, setTemplate] = useState<LatexTemplate>("blank");
   const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState<string | null>(null);
@@ -53,12 +53,12 @@ export function NewLatexDialog({ spaceId, documentsId, onClose }: { spaceId: str
 
   useEffect(() => {
     let live = true;
-    void rpc().call("documents.list", { documentsId, dir: "" }).then(
-      ({ entries }) => { if (live) setTaken(new Set(entries.map((e) => e.name.toLowerCase()))); },
+    void listDocumentEntries(documentsId, "").then(
+      (entries) => { if (live) setTaken(new Set(entries.map((e) => e.name.toLowerCase()))); },
       () => {},
     );
     return () => { live = false; };
-  }, [documentsId]);
+  }, [listDocumentEntries, documentsId]);
   // The sheet puts the keyboard on its first control as it opens; the name is what is typed first.
   useEffect(() => {
     const frame = requestAnimationFrame(() => field.current?.focus());
