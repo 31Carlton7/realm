@@ -126,7 +126,7 @@ const chosen = () => ev(`(() => { const r = window.__heroBackdrop.renders.at(-1)
       ink: getComputedStyle(el).color, halo: getComputedStyle(el).textShadow !== 'none',
       rect: { x: b.left - box.left, y: b.top - box.top, w: b.width, h: b.height } }; });
   const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  return { opacity: r.opacity, flipped: r.flipped, full: r.full,
+  return { opacity: r.opacity, flipped: r.flipped, full: r.full, reads: r.reads,
     veils: (r.veils ?? []).map((v) => ({ dim: v.dim, over: lines.filter((l) => meets(l.rect, v.rect)).map((l) => l.name) })),
     hushes: r.hushes.map((h) => ({ level: h.level, over: lines.filter((l) => meets(l.rect, h.rect)).map((l) => l.name) })), lines }; })()`);
 

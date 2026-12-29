@@ -240,7 +240,10 @@ function mask(alpha: (x: number, y: number) => number, w: number, h: number) {
 export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"]; flipHalo?: number;
   full?: GuardSample["color"]; veil?: boolean; halo?: number };
 
-export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[]; veils: Veil[]; flipped: string[]; full: string[] };
+export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[]; veils: Veil[]; flipped: string[]; full: string[];
+  /** Per group, the worst ratio the guard expects its ink to hold and the lightest ground it expects
+   *  under it (luminance, before any halo), for a live check to hold against what it measures. */
+  reads: Record<string, { ratio: number; lightest: number }> };
 
 const union = (rects: Rect[]): Rect => {
   const x0 = Math.min(...rects.map((r) => r.x)), y0 = Math.min(...rects.map((r) => r.y));
@@ -267,7 +270,8 @@ export type Under = (rect: Rect, hushes: Hush[], veils: Veil[]) => Uint8ClampedA
  * its halo, if it wears one) from the least dim up to `VEIL_DIM.max`. Only where none holds is the
  * picture lowered under the veil, as far as its own ink needs.
  */
-export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hush[]; veils: Veil[]; opacity: number; flipped: string[]; full: string[] } {
+export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hush[]; veils: Veil[]; opacity: number; flipped: string[]; full: string[];
+  reads: ColorRender["reads"] } {
   const sample = (members: TextRun[], hushes: Hush[], veils: Veil[] = []) => members.flatMap((r) => {
     const pixels = under(r.rect, hushes, veils);
     return pixels ? [{ pixels, color: r.color, need: r.need, ...(r.halo ? { halo: r.halo } : {}) }] : [];
@@ -361,7 +365,21 @@ export function guard(runs: TextRun[], under: Under, ground: Rgb): { hushes: Hus
     }
   }
   const inked = (ink: Pick["ink"]) => [...picks].filter(([, p]) => p.ink === ink).map(([g]) => g);
-  return { ...layers(), opacity: opacityOf(), flipped: inked("flip"), full: inked("full") };
+  const opacity = opacityOf();
+  const all = layers();
+  const reads: ColorRender["reads"] = {};
+  for (const [g, p] of picks) {
+    const samples = sample(p.members, all.hushes, all.veils);
+    let lightest = 0;
+    for (const s of samples) {
+      for (let i = 0; i < s.pixels.length; i += 4) {
+        const a = (s.pixels[i + 3]! / 255) * opacity;
+        lightest = Math.max(lightest, luminance([0, 1, 2].map((k) => ground[k]! * (1 - a) + (s.pixels[i + k]! / 255) * a) as Rgb));
+      }
+    }
+    reads[g] = { ratio: +Math.min(...samples.map((s) => worstContrast(s, ground, opacity))).toFixed(2), lightest: +lightest.toFixed(3) };
+  }
+  return { ...all, opacity, flipped: inked("flip"), full: inked("full"), reads };
 }
 
 /**
@@ -410,7 +428,7 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
     }
     return px;
   };
-  const { hushes, veils, opacity, flipped, full } = guard(texts(), under, ground);
+  const { hushes, veils, opacity, flipped, full, reads } = guard(texts(), under, ground);
   const g = canvas.getContext("2d")!;
   g.save();
   g.clearRect(0, 0, w, h);
@@ -438,5 +456,5 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
   g.drawImage(mask((x, y) => pictureAlpha(x, y, hushes), w / dpr, h / dpr), 0, 0, w, h);
   g.restore();
   canvas.style.opacity = String(opacity);
-  return { screenMs: art.ms, composeMs: performance.now() - start, cached: art.cached, opacity, hushes, veils, flipped, full };
+  return { screenMs: art.ms, composeMs: performance.now() - start, cached: art.cached, opacity, hushes, veils, flipped, full, reads };
 }

@@ -171,11 +171,11 @@ describe("the greeting's ink", () => {
   const line: TextRun = { rect: { x: 0, y: 0, w: 40, h: 1 }, color: ink, need: 3, group: "greeting", flip };
 
   it("takes the ground's colour over a bright picture, and leaves the picture whole", () => {
-    expect(guard([line], flat([230, 236, 245]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: ["greeting"], full: [] });
+    expect(guard([line], flat([230, 236, 245]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: ["greeting"], full: [], reads: expect.any(Object) });
   });
 
   it("keeps the theme's ink over a dark picture", () => {
-    expect(guard([line], flat([20, 24, 40]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: [], full: [] });
+    expect(guard([line], flat([20, 24, 40]), ground)).toEqual({ hushes: [], veils: [], opacity: 1, flipped: [], full: [], reads: expect.any(Object) });
   });
 
   it("keeps the theme's ink and brings the picture down where neither ink reads", () => {
