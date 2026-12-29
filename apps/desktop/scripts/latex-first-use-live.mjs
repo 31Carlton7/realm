@@ -199,7 +199,8 @@ async function boot() {
     electron.kill("SIGKILL");
     await sleep(500);
     reapPort(SERVER_PORT);
-    fs.rmSync(scratch, { recursive: true, force: true });
+    // Tectonic may still be writing its package cache as the app goes.
+    try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.log(`left ${scratch}: ${e.message}`); }
   };
   return { c, api, space, home, window, stop };
 }
@@ -271,27 +272,50 @@ async function main() {
       await look(mode);
       await offer();
       await shot(c, `offer-${label}`);
-      const since = api.events.length;
-      const pressedAt = Date.now();
-      check(`the real button is pressed (${label})`, await press(c, "Download and make the PDF"));
-      // As soon as bytes show, the picture, then Cancel.
-      const moving = await until(async () => {
-        const p = await pane(c);
-        return p.title === "Getting the LaTeX engine" && p.track && p.track !== "0%" ? p : p.title === "Making the PDF" || p.pdfPages ? { done: true } : null;
-      }, 60000, `progress (${label})`, 30).catch(() => null);
-      if (moving && !moving.done) {
-        await shot(c, `progress-${label}`);
-        check(`progress shows in bytes (${label})`, /^\d+\.\d of 22 MB\. Packages come next\.$/.test(moving.cap[0] ?? ""), moving.cap);
-        await press(c, "Cancel");
-        await offer();
-        const events = api.events.slice(since).filter((e) => e.event === "latex.changed");
-        check(`Cancel goes back to the offer, with no partial file (${label})`, partials().length === 0 && (await api.call("latex.status", {})).state === "missing", partials());
-        results.downloads.push({ label, cancelled: true, events: events.length, ms: Date.now() - pressedAt });
-      } else {
-        check(`progress was on screen long enough to see (${label})`, false, moving);
-        break;
+      // On GitHub's runner the whole download can take under 1.5 s, so Cancel may land after it has
+      // finished. Then the engine is taken off this scratch home and the window reloaded, which brings
+      // the offer back, and the look is tried again.
+      let shown = false;
+      for (let attempt = 1; attempt <= 5 && !shown; attempt++) {
+        const since = api.events.length;
+        const pressedAt = Date.now();
+        check(`the real button is pressed (${label}, try ${attempt})`, await press(c, "Download and make the PDF"));
+        const moving = await until(async () => {
+          const p = await pane(c);
+          return p.title === "Getting the LaTeX engine" && p.track && p.track !== "0%" ? p : p.title === "Making the PDF" || p.pdfPages ? { done: true } : null;
+        }, 60000, `progress (${label})`, 20);
+        if (!moving.done) {
+          await shot(c, `progress-${label}`);
+          shown = true;
+          check(`progress shows in bytes (${label})`, /^\d+\.\d of 22 MB\. Packages come next\.$/.test(moving.cap[0] ?? ""), moving.cap);
+          await press(c, "Cancel");
+        }
+        const after = await until(async () => {
+          const p = await pane(c);
+          return p.title === "Get the LaTeX engine" || p.title === "Making the PDF" || p.pdfPages ? p : null;
+        }, 60000, `after Cancel (${label})`);
+        const events = api.events.slice(since).filter((e) => e.event === "latex.changed" && e.payload.state === "installing").length;
+        if (after.title === "Get the LaTeX engine") {
+          results.cancels = (results.cancels ?? 0) + 1;
+          check(`Cancel goes back to the offer, with no partial file (${label})`, partials().length === 0 && (await api.call("latex.status", {})).state === "missing", partials());
+          results.downloads.push({ label, cancelled: true, events, ms: Date.now() - pressedAt });
+        } else {
+          console.log(`INFO the download finished before Cancel (${label}, try ${attempt}); taking the engine off and reloading`);
+          results.downloads.push({ label, cancelled: false, events, ms: Date.now() - pressedAt });
+          await until(async () => (await api.call("latex.status", {})).state === "ready", 60000, "ready before the reset");
+          await sleep(1500);
+          fs.rmSync(path.join(latexDir, "tectonic-0.17.0"), { recursive: true, force: true });
+          await c.send("Page.reload");
+          await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after the reset");
+          await window();
+          await open();
+          await look(mode);
+          await offer();
+        }
       }
+      check(`a picture of the download in progress (${label})`, shown);
     }
+    check("Cancel was pressed mid-download and the offer came back at least once", (results.cancels ?? 0) >= 1, results.cancels ?? 0);
 
     // 4. Pressed once more and left alone. Atomize is the look from here.
     const since = api.events.length;
@@ -302,7 +326,8 @@ async function main() {
     results.downloads.push({ label: "install", events: installing.length, bytes: ready.payload.totalBytes, ms: ready.at - pressedAt });
     check("installed", ready.payload.state === "ready", ready.payload);
     check("progress went out at most once per percent", installing.length <= 101 && installing.length > 1, installing.length);
-    const compiled = await until(() => api.events.slice(since).find((e) => e.event === "latex.compiled"), 600000, "the first compile");
+    // After the install: a compile started before an earlier reset may still finish and answer.
+    const compiled = await until(() => api.events.slice(since).find((e) => e.event === "latex.compiled" && e.at >= ready.at), 600000, "the first compile");
     results.firstCompile = { state: compiled.payload.state, ms: compiled.payload.durationMs, confined: compiled.payload.confined, errors: compiled.payload.errors };
     check("the file was compiled, confined, after the install", compiled.payload.state === "ok" && compiled.payload.confined === true, results.firstCompile);
     const drawn = await until(async () => { const p = await pane(c); return p.pdfPages > 0 ? p : null; }, 60000, "the PDF drawn");
