@@ -24,6 +24,10 @@
    with no rule between them. */
 .latex-view[data-view="both"] .latex-pdf-side { background: var(--fill-1); }
 
+/* The view switch and the PDF's own controls leave a narrow bar little room, so the state gives way
+   before Show in Finder and More leave the pane. */
+.documents-state[data-pdf] { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* The source wraps, as prose does, so nothing scrolls under the line numbers: no rail and no rule
    (design.md). A wrapped paragraph takes the body's leading, as the mockup draws it. */
 .documents-editor[data-kind="latex"] .cm-scroller { line-height: calc(var(--t-body-line) * var(--code-text-scale, 1)); }

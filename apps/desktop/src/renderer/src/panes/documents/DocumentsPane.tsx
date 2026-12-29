@@ -835,8 +835,10 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   const outside = isOutsideTab(buffer.path);
   const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
   const pdfState = latex?.pdf ? latex.pdfState : null;
-  // A failed compile says only that, since the PDF beside the source is older than the file.
-  const saved = pdfState === "failed" ? LATEX_PDF_LABELS.failed : pdfState ? `Saved · ${LATEX_PDF_LABELS[pdfState]}` : "Saved";
+  /* A failed compile says only that, since the PDF beside the source is older than the file. A pane too
+     narrow for Both has no room for "Saved" as well, and a PDF that is up to date was made from the saved file. */
+  const pdfAlone = pdfState === "failed" || !latex?.views.includes("both");
+  const saved = !pdfState ? "Saved" : pdfAlone ? LATEX_PDF_LABELS[pdfState] : `Saved · ${LATEX_PDF_LABELS[pdfState]}`;
   const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : saved, "read-only": "Read-only" }[state];
   return (
     <div className="documents-head">
@@ -861,7 +863,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {/* Shown, never edited: the rename field takes the name, and the extension stays the file's. */}
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
-      <span className="documents-state t-xs muted" data-state={state} role="status"
+      <span className="documents-state t-xs muted" data-state={state} data-pdf={latex?.pdf || undefined} role="status"
         title={state === "clean" && pdfState === "failed" ? "The PDF shown is the last one that worked." : undefined}>
         {state === "read-only" && <Icon name="padlock" size={12} />}{stateLabel}
       </span>

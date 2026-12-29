@@ -9,10 +9,6 @@ const PdfView = lazy(() => import("../PdfView").then((m) => ({ default: m.PdfVie
 /** The preview server's owner segment for compiled PDFs (documents/preview.ts). */
 const LATEX_OWNER = "_latex";
 
-/** How long the keys rest before a new PDF goes in. The viewer lays out and draws every page in reach
- *  on the thread that types, so a swap between two keys holds up the next one. */
-const SWAP_REST_MS = 300;
-
 /**
  * A `.tex` file inside the space: its source and its PDF, shown as `view` says. Both sides stay
  * mounted whichever is shown, so a switch keeps the source's caret, undo history, scroll and unsaved
@@ -75,7 +71,6 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
    *  switch away runs again on the way back. */
   const made = useRef<{ key: string; shown: Shown } | null>(null);
   const sourceSide = useRef<HTMLDivElement>(null);
-  const lastKey = useRef(-Infinity);
   const unmadeRef = useRef(unmade);
   unmadeRef.current = unmade;
   useEffect(() => {
@@ -99,10 +94,6 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
       // A newer version of the file is on its way: this result is older than the newest edit.
       if (!live) return;
       const path = !(result instanceof Error) && result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
-      if (path) {
-        for (let rest; (rest = lastKey.current + SWAP_REST_MS - performance.now()) > 0;) await new Promise((r) => setTimeout(r, rest));
-        if (!live) return;
-      }
       const prev = shownRef.current.pdf;
       const next: Shown = path
         // The same path each time with a new `seq`: the open viewer reads the file again in place.
@@ -158,7 +149,6 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
       ) : null}
       <div className="latex-split">
         <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined}
-          onKeyDownCapture={() => { lastKey.current = performance.now(); }}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMending(false); }}>{source}</div>
         <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>{pdf}</div>
       </div>

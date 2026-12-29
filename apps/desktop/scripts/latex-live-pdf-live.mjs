@@ -362,7 +362,7 @@ async function main() {
     await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after a reload");
     await window();
   };
-  const upToDate = () => until(async () => { const p = await pdfSide(c); return p.state === "Saved · PDF up to date" && p.pages > 0 ? p : null; }, 120000, "up to date");
+  const upToDate = () => until(async () => { const p = await pdfSide(c); return p.state?.endsWith("PDF up to date") && p.pages > 0 ? p : null; }, 120000, "up to date");
   const compiled = (since) => api.events.slice(since).filter((e) => e.event === "latex.compiled");
   const focusAt = (line, file = SOURCE) => evalIn(c, `(() => { const v = ${VIEW}(${js(file)}); const at = v.state.doc.line(${line}).to; v.dispatch({ selection: { anchor: at } }); v.focus(); return true; })()`);
   try {
@@ -587,8 +587,13 @@ async function main() {
     await look("dark");
     await states("realm-dark");
     await size(1280, 900);
+    // Picked before the narrow switch is in, PDF would be the wide pane's choice too.
+    await until(() => evalIn(c, `document.querySelectorAll('.documents-modes[aria-label="View"] button').length === 2`), 10000, "the narrow switch");
     await pick(c, "PDF");
     await upToDate();
+    const bar = await evalIn(c, `(() => { const right = (s) => document.querySelector(s)?.getBoundingClientRect().right;
+      return { pane: right('.documents-pane'), more: right('.documents-head .documents-more'), state: document.querySelector('.documents-state')?.textContent }; })()`);
+    check("a narrow pane keeps More inside its bar", bar.more <= bar.pane, bar);
     await paneShot(c, "narrow-pdf-realm-dark");
     await look("light");
     await paneShot(c, "narrow-pdf-realm-light");
