@@ -190,6 +190,9 @@ export function DocumentsPane({ item }: PaneProps) {
            the reader's typing, and nothing else would show it to them. */
         const held = keptTyping(documentsId);
         const paths = [...row.openPaths, ...[...held.keys()].filter((p) => !row.openPaths.includes(p))];
+        // #1519's part alone: the watches come back with the pane.
+        void setDocumentTabs(documentsId, paths, row.activePath)
+          .catch(() => setDocumentTabs(documentsId, row.openPaths, row.activePath)).catch(() => {});
         /* The strip keeps `paths` order however the reads finish; a tab the reader opened meanwhile
            stays after them. */
         const place = (path: string, b: Buffer) => setBuffers((prev) => {
@@ -221,7 +224,7 @@ export function DocumentsPane({ item }: PaneProps) {
       } catch (e) { if (!cancelled) setError(String(e)); }
     })();
     return () => { cancelled = true; };
-  }, [getDocuments, readDocument, documentsId]);
+  }, [getDocuments, readDocument, setDocumentTabs, documentsId]);
 
   // ---- release watches when the pane unmounts ---------------------------------------------------
   // Closing a pane is layout-only (Plan 4), so the tab strip must survive it — `detach` drops the
