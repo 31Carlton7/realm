@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, isAbsolute, relative } from "node:path";
 import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexMainFile, type LatexMainFileParams } from "@realm/contracts";
@@ -6,7 +6,7 @@ import { relInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
 import { LatexCompiler, resolveProject, type LatexCompilerDeps } from "./compile";
 import { TectonicEngine, type TectonicEngineDeps } from "./engine";
-import { MainFileSearch } from "./main-file";
+import { MainFileSearch, TexSources } from "./main-file";
 
 /** The `latex.*` methods: the engine's install and the compiles on it. */
 export class LatexService {
@@ -16,6 +16,7 @@ export class LatexService {
   private readonly spaceFolders: (spaceId: string) => string[];
   private readonly userHome: string | undefined;
   private readonly confined: () => boolean;
+  private readonly sources = new TexSources();
 
   constructor(d: {
     home: string;
@@ -91,10 +92,11 @@ export class LatexService {
   mainFile(p: LatexMainFileParams): LatexMainFile | null {
     if (!isAbsolute(p.path) || p.path.includes("\0")) return null;
     const file = realOrNull(p.path);
-    if (file === null || isSecretPath(file) || extname(file).toLowerCase() !== ".tex") return null;
+    // A named pipe called x.tex would hold the search's read open forever.
+    if (file === null || isSecretPath(file) || extname(file).toLowerCase() !== ".tex" || !statSync(file).isFile()) return null;
     const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
     if (!roots.some((root) => relInRoot(root, file) !== null)) return null;
-    return new MainFileSearch(roots).find(file);
+    return new MainFileSearch(roots, this.sources).find(file);
   }
 
   stop(): void {

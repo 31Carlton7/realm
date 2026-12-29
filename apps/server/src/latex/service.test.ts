@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
+import type { LatexCompileResult } from "@realm/contracts";
 import type { CompileChild, SpawnCompile } from "./compile";
 import { tectonicBinary } from "./engine";
 import { LatexService } from "./service";
@@ -36,11 +37,13 @@ beforeEach(() => {
   writeFileSync(join(home, "latex", "seed", "ready"), "");
 });
 
-function service(o: { platform?: string; sandbox?: boolean; afterCheck?: () => void } = {}) {
+function service(o: { platform?: string; sandbox?: boolean; afterCheck?: () => void; spawnFails?: boolean } = {}) {
   const spawned: string[][] = [];
+  const published: LatexCompileResult[] = [];
   const timers: number[] = [];
   const spawn: SpawnCompile = (_command, args, { cwd }) => {
     spawned.push([cwd, ...args]);
+    if (o.spawnFails) throw new Error("spawn EACCES");
     const child = new FakeChild();
     const out = args[args.indexOf("--outdir") + 1]!;
     setImmediate(() => {
@@ -59,14 +62,14 @@ function service(o: { platform?: string; sandbox?: boolean; afterCheck?: () => v
       if (id === "home") return [user];
       throw new Error(`no such space: ${id}`);
     },
-    publishStatus: () => {}, publishCompiled: () => {},
+    publishStatus: () => {}, publishCompiled: (r) => { published.push(r); },
     compiler: {
       spawn, killGroup: () => { throw new Error("nothing to stop"); },
       setTimeout: (fn, ms) => { timers.push(ms); return setTimeout(fn, ms); },
       clearTimeout: (t) => clearTimeout(t as NodeJS.Timeout),
     },
   });
-  return { latex, spawned, timers };
+  return { latex, spawned, timers, published };
 }
 
 describe("LatexService.compile", () => {
@@ -75,6 +78,13 @@ describe("LatexService.compile", () => {
     const r = await latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex" });
     expect(r).toMatchObject({ state: "ok", confined: true });
     expect(spawned).toHaveLength(1);
+  });
+
+  it("answers and publishes a compile that throws, so a compile it replaced stops waiting", async () => {
+    const { latex, published } = service({ spawnFails: true });
+    const r = await latex.compile({ spaceId: "s1", project: join(space, "draft"), main: "main.tex" });
+    expect(r).toMatchObject({ state: "failed", errors: [{ file: null, line: null, plainMessage: "spawn EACCES" }] });
+    expect(published).toEqual([r]);
   });
 
   it("gives the compile the caller's time limit", async () => {

@@ -127,6 +127,12 @@ export class LatexCompiler {
       }
       const errors = texLog === null ? [] : parseTexLog(texLog, { main: relative(project, main).split(sep).join("/"), inProject: (name) => inProject(project, dirname(main), name) });
       return answer("failed", errors.length ? errors : [tectonicError(ended.output)], log);
+    } catch (e) {
+      // Answered like any other failure, so the service publishes it and a compile this one stopped,
+      // which waits for the newest answer, hears how it ended.
+      if (seq !== slot.latest) return answer("superseded", [], "");
+      const message = e instanceof Error ? e.message : String(e);
+      return answer("failed", [{ file: null, line: null, plainMessage: message, texMessage: "" }], "");
     } finally {
       rmSync(out, { recursive: true, force: true });
       if (slot.running === run) slot.running = null;

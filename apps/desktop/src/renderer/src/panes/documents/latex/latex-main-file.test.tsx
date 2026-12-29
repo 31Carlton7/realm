@@ -45,6 +45,7 @@ const ok = (p: LatexCompileParams): LatexCompileResult => ({ state: "ok", projec
 
 /** Compiles wait for the test to answer them; `mainFile` answers `found` at once, or waits when `hold` is set. */
 function fakeLatex(found: LatexMainFile | null, o: { hold?: boolean } = {}) {
+  const reconnected = new Set<() => void>();
   const asked: { params: LatexCompileParams; answer: () => Promise<void> }[] = [];
   const compile = vi.fn((params: LatexCompileParams) => new Promise<LatexCompileResult>((resolve) => {
     asked.push({ params, answer: () => act(async () => { resolve(ok(params)); }) });
@@ -54,6 +55,7 @@ function fakeLatex(found: LatexMainFile | null, o: { hold?: boolean } = {}) {
     if (o.hold) held.push(() => act(async () => { resolve(found); }));
     else resolve(found);
   }));
+  const reconnect = () => act(async () => { for (const fn of [...reconnected]) fn(); });
   const client: LatexClient = {
     status: async () => status("ready"),
     install: async () => status("installing"),
@@ -62,10 +64,10 @@ function fakeLatex(found: LatexMainFile | null, o: { hold?: boolean } = {}) {
     mainFile,
     onChanged: () => () => {},
     onCompiled: () => () => {},
-    onReconnected: () => () => {},
+    onReconnected: (fn) => { reconnected.add(fn); return () => { reconnected.delete(fn); }; },
   };
   setLatexClient(client);
-  return { compile, asked, mainFile, held };
+  return { compile, asked, mainFile, held, reconnect };
 }
 
 beforeEach(() => { localStorage.clear(); listeners.clear(); pdfMounts = 0; });
@@ -169,6 +171,29 @@ describe("a section of a paper", () => {
 
   it("compiles the file alone, as before, when no main file is found", async () => {
     const latex = fakeLatex(null);
+    renderPane(SECTION);
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    expect(latex.asked[0]!.params).toEqual({ spaceId: "s1", project: `${ROOT}/papers/sections`, main: "model.tex" });
+  });
+
+  it("keeps the paper when the lookup cannot reach the server, and asks again on reconnect", async () => {
+    const latex = fakeLatex(PAPER_FOUND);
+    const { api } = renderPane(SECTION);
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer();
+    latex.mainFile.mockRejectedValueOnce(new Error("disconnected"));
+    writeOutside(api, SECTION, "The model, revised.\n");
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    // Not the section alone, which would show the section's missing documentclass as an error.
+    expect(latex.asked[1]!.params).toEqual({ spaceId: "s1", project: `${ROOT}/papers`, main: "main.tex" });
+    expect(latex.mainFile).toHaveBeenCalledTimes(2);
+    await latex.reconnect();
+    await waitFor(() => expect(latex.mainFile).toHaveBeenCalledTimes(3));
+  });
+
+  it("compiles the file alone when the first lookup cannot reach the server", async () => {
+    const latex = fakeLatex(PAPER_FOUND);
+    latex.mainFile.mockRejectedValueOnce(new Error("disconnected"));
     renderPane(SECTION);
     await waitFor(() => expect(latex.asked).toHaveLength(1));
     expect(latex.asked[0]!.params).toEqual({ spaceId: "s1", project: `${ROOT}/papers/sections`, main: "model.tex" });

@@ -58,6 +58,8 @@ function fakeLatex(state: LatexEngineStatus["state"]) {
     install: async () => status("installing"),
     cancelInstall: async () => status("missing"),
     compile,
+    // Each file is a paper of its own.
+    mainFile: async () => null,
     onChanged: () => () => {},
     onCompiled: () => () => {},
     onReconnected: () => () => {},

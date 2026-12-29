@@ -36,6 +36,8 @@ function fakeLatex(initial: LatexEngineStatus | (() => Promise<LatexEngineStatus
     // was taken while it was still installing arrive.
     cancelInstall: async () => { calls.push("cancelInstall"); changed?.(status()); return status({ state: "installing", receivedBytes: 1 }); },
     compile,
+    // Each file is a paper of its own.
+    mainFile: async () => null,
     onChanged: (fn) => { changed = fn; return () => { changed = null; }; },
     onCompiled: () => () => {},
     onReconnected: (fn) => { reconnected = fn; return () => { reconnected = null; }; },
@@ -176,7 +178,7 @@ describe("a .tex file's first use", () => {
       : ok(p));
     renderPane();
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("main.tex, line 3: A bracket or delimiter is missing or does not match.");
+    expect(alert).toHaveTextContent("Line 3: A bracket or delimiter is missing or does not match.");
     expect(alert).not.toHaveTextContent("The second one.");
     const editor = await source();
     typeInto(editor, "fixed");
@@ -184,8 +186,8 @@ describe("a .tex file's first use", () => {
     expect(await source()).toBe(editor);
     fail = false;
     const before = latex.compile.mock.calls.length;
-    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(latex.compile.mock.calls.length).toBeGreaterThan(before));
+    // A TeX error is mended by typing: the save after the pause compiles again.
+    await waitFor(() => expect(latex.compile.mock.calls.length).toBeGreaterThan(before), { timeout: 3000 });
     expect(await screen.findByTestId("pdf")).toBeInTheDocument();
   });
 });

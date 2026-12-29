@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { latexStall, traceLatexRpc } from "./lib/latex-stall.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9481), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8999);
@@ -362,7 +363,12 @@ async function main() {
     await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after a reload");
     await window();
   };
-  const upToDate = () => until(async () => { const p = await pdfSide(c); return p.state?.endsWith("PDF up to date") && p.pages > 0 ? p : null; }, 120000, "up to date");
+  await traceLatexRpc(c, evalIn);
+  const stalled = async (e) => { console.log("PDF SIDE " + js(await pdfSide(c))); await latexStall(c, evalIn, api, { root: space.folderPath, view: `${VIEW}(${js(SOURCE)})` }); throw e; };
+  const upToDate = () => until(async () => { const p = await pdfSide(c); return p.state?.endsWith("PDF up to date") && p.pages > 0 ? p : null; }, 120000, "up to date").catch(stalled);
+  /* After a reload the pane sometimes mounts twice, and the unmount between drops the server's watches,
+     which a mount does not put back (#1519). Opening the file again once it is up puts them back. */
+  const settled = async () => { await upToDate(); await open(); };
   const compiled = (since) => api.events.slice(since).filter((e) => e.event === "latex.compiled");
   const focusAt = (line, file = SOURCE) => evalIn(c, `(() => { const v = ${VIEW}(${js(file)}); const at = v.state.doc.line(${line}).to; v.dispatch({ selection: { anchor: at } }); v.focus(); return true; })()`);
   try {
@@ -448,7 +454,7 @@ async function main() {
     await evalIn(c, `(window.__frames = [], true)`);
     since = api.events.length;
     fs.writeFileSync(main, good.replace("\\frac{dT}{dt}", "\\fracc{dT}{dt}"));
-    const broken = await until(async () => { const p = await pdfSide(c); return p.alert ? p : null; }, 60000, "the error");
+    const broken = await until(async () => { const p = await pdfSide(c); return p.alert && !p.state.includes("Updating") ? p : null; }, 60000, "the error");
     check("a broken edit keeps the last good PDF in the same viewer", broken.pages > 0 && broken.mark === "kept" && broken.view === "both", broken);
     check("the head says Showing the last good PDF", broken.state === "Showing the last good PDF", broken.state);
     check("the PDF keeps its place under the error", Math.abs(broken.scrollTop - placed.scrollTop) <= 4 && broken.zoom === placed.zoom, broken);
@@ -577,7 +583,7 @@ async function main() {
       await paneShot(c, `wide-both-up-to-date-${label}`);
       // A new comment each time, so the file never comes back to a hash it had before.
       fs.writeFileSync(main, `${good.replace("\\frac{dT}{dt}", "\\fracc{dT}{dt}")}% ${label}\n`);
-      await until(async () => (await pdfSide(c)).alert, 60000, `the error in ${label}`).catch(async (e) => { console.log("PDF SIDE " + js(await pdfSide(c))); throw e; });
+      await until(async () => (await pdfSide(c)).alert, 60000, `the error in ${label}`).catch(stalled);
       await paneShot(c, `wide-both-last-good-${label}`);
       fs.writeFileSync(main, good);
       await upToDate();
@@ -614,6 +620,7 @@ async function main() {
     await reload();
     await size(2400, 1200);
     await open();
+    await settled();
     for (const [mode, label] of [["light", "one-light"], ["dark", "atomize"]]) { await look(mode); await states(label); }
     for (const [k, value] of Object.entries({ "ui.themeName.light": "codex", "ui.themeName.dark": "realm", "ui.theme": "light" })) await api.call("settings.set", { key: k, value });
     await reload();

@@ -8,8 +8,7 @@ export interface LatexClient {
   install(): Promise<LatexEngineStatus>;
   cancelInstall(): Promise<LatexEngineStatus>;
   compile(p: LatexCompileParams): Promise<LatexCompileResult>;
-  /** Absent on a client that predates it: every file then compiles alone. */
-  mainFile?(p: LatexMainFileParams): Promise<LatexMainFile | null>;
+  mainFile(p: LatexMainFileParams): Promise<LatexMainFile | null>;
   onChanged(fn: (status: LatexEngineStatus) => void): () => void;
   /** Every compile that finished, whoever asked for it. */
   onCompiled(fn: (result: LatexCompileResult) => void): () => void;
@@ -99,25 +98,43 @@ export async function cancelLatexInstall(): Promise<void> {
 }
 
 /** One compile runs per project, and a newer one asked for by another pane or an agent stops this one:
- *  the answer is then the newer one's. */
-export async function compileLatex(p: LatexCompileParams): Promise<LatexCompileResult> {
+ *  the answer is then the newer one's. The server publishes every compile that finishes, but an answer
+ *  sent while the connection was down is lost, so a reconnect asks again. `signal` ends the wait when
+ *  the pane no longer wants the answer, and the promise then never settles. */
+export async function compileLatex(p: LatexCompileParams, signal?: AbortSignal): Promise<LatexCompileResult> {
   const c = client;
   if (!c) throw new Error("Realm's server cannot make PDFs.");
   const result = await c.compile(p);
   if (result.state !== "superseded") return result;
-  return new Promise((resolve) => {
-    const off = c.onCompiled((newer) => {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      offCompiled();
+      offReconnected();
+      signal?.removeEventListener("abort", stop);
+    };
+    const offCompiled = c.onCompiled((newer) => {
       if (newer.project !== result.project || newer.main !== result.main) return;
-      off();
+      stop();
       resolve(newer);
     });
+    const offReconnected = c.onReconnected(() => {
+      stop();
+      compileLatex(p, signal).then(resolve, reject);
+    });
+    if (signal?.aborted) stop();
+    else signal?.addEventListener("abort", stop);
   });
 }
 
-/** The paper `p.path` is part of, or null when none was found or the server cannot say (an older
- *  one, or no server): the file is then compiled alone. */
+/** The paper `p.path` is part of, or null when none was found or there is no server: the file is then
+ *  compiled alone. Throws when the call itself failed (a dropped connection, an older server). */
 export async function findLatexMain(p: LatexMainFileParams): Promise<LatexMainFile | null> {
-  return client?.mainFile ? client.mainFile(p).catch(() => null) : null;
+  return client ? client.mainFile(p) : null;
+}
+
+/** Each time the connection to the server comes back. */
+export function onLatexReconnected(fn: () => void): () => void {
+  return client ? client.onReconnected(fn) : () => {};
 }
 
 /** A compile's PDF, as a path inside the builds folder, which the preview server serves under its

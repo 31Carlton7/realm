@@ -660,10 +660,16 @@ export function DocumentsPane({ item }: PaneProps) {
             {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : latexSides && root ? (
               <div className="documents-editor" data-kind={kind}>
                 <div className="documents-surface">
-                  <LatexPdf spaceId={item.spaceId} documentsId={documentsId}
+                  <LatexPdf spaceId={item.spaceId} documentsId={documentsId} sessionId={sessionId}
                     project={`${root.replace(/\/$/, "")}/${buf.path}`.replace(/\/[^/]*$/, "")} main={baseName(buf.path)}
-                    version={buf.baseHash} headSlot={headSlot} save={() => save(buf.path)}
+                    version={buf.baseHash} text={buf.text} typed={buf.dirty} headSlot={headSlot} save={() => save(buf.path)}
                     onPlainText={() => setPlainLatex(true)} onState={setLatexPdfState}
+                    onGoTo={(abs, line) => {
+                      const top = `${root.replace(/\/$/, "")}/`;
+                      if (!abs.startsWith(top)) return;
+                      const path = abs.slice(top.length);
+                      run(async () => { await openPath(path); setReveal({ path, line }); });
+                    }}
                     source={editor("source")} view={latexView.view} sourceAsk={sourceAsk} />
                 </div>
               </div>
