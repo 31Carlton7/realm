@@ -157,6 +157,7 @@ on:
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
           - waiting-line-live.mjs
+          - water-usage-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
       scripts:
