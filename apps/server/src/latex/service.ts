@@ -1,11 +1,12 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, relative } from "node:path";
-import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus } from "@realm/contracts";
+import { extname, isAbsolute, relative } from "node:path";
+import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexMainFile, type LatexMainFileParams } from "@realm/contracts";
 import { relInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
 import { LatexCompiler, resolveProject, type LatexCompilerDeps } from "./compile";
 import { TectonicEngine, type TectonicEngineDeps } from "./engine";
+import { MainFileSearch } from "./main-file";
 
 /** The `latex.*` methods: the engine's install and the compiles on it. */
 export class LatexService {
@@ -80,6 +81,20 @@ export class LatexService {
     const result = await this.compiler.compile({ project, main: relative(project, main), timeoutMs: p.timeoutMs });
     if (result.state !== "superseded") this.publishCompiled(result);
     return result;
+  }
+
+  /**
+   * The paper an open `.tex` belongs to, for the pane to compile in its place. Null when the file is
+   * not a `.tex` inside the space's folders, is a secret, or no main file was found: the pane then
+   * compiles the file alone. Reads only inside the space's folders, symlinks followed.
+   */
+  mainFile(p: LatexMainFileParams): LatexMainFile | null {
+    if (!isAbsolute(p.path) || p.path.includes("\0")) return null;
+    const file = realOrNull(p.path);
+    if (file === null || isSecretPath(file) || extname(file).toLowerCase() !== ".tex") return null;
+    const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
+    if (!roots.some((root) => relInRoot(root, file) !== null)) return null;
+    return new MainFileSearch(roots).find(file);
   }
 
   stop(): void {

@@ -1606,6 +1606,7 @@ export function registerMethods(d: Deps): void {
   reg("latex.install", () => latex().install());
   reg("latex.cancelInstall", () => latex().cancelInstall());
   reg("latex.compile", (p) => latex().compile(p));
+  reg("latex.mainFile", (p) => latex().mainFile(p));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

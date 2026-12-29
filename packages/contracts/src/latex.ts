@@ -77,3 +77,22 @@ export const LatexCompileParamsSchema = z.object({
   timeoutMs: z.number().int().min(1_000).max(600_000).optional(),
 });
 export type LatexCompileParams = z.infer<typeof LatexCompileParamsSchema>;
+
+export const LatexMainFileParamsSchema = z.object({
+  spaceId: z.string().min(1),
+  /** The open `.tex` file, absolute. */
+  path: z.string().min(1),
+});
+export type LatexMainFileParams = z.infer<typeof LatexMainFileParamsSchema>;
+
+/** The paper a `.tex` file is part of: the file itself when it has a `\documentclass`, the file its
+ *  `% !TEX root` line names, or a main file in its folder or one above that pulls it in. */
+export const LatexMainFileSchema = z.object({
+  /** The main file's folder, symlinks followed: what `latex.compile` takes as `project`. */
+  project: z.string(),
+  /** The main file's name in `project`. */
+  main: z.string(),
+  /** The main file and every file it pulls in, absolute, symlinks followed. */
+  files: z.array(z.string()),
+});
+export type LatexMainFile = z.infer<typeof LatexMainFileSchema>;

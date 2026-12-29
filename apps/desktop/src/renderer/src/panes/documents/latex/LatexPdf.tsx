@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import type { LatexCompileResult, LatexEngineStatus } from "@realm/contracts";
-import { cancelLatexInstall, compileLatex, installLatex, latexBuildPath, useLatexEngine } from "./engine";
+import { rpc } from "../../../rpc/client";
+import { cancelLatexInstall, compileLatex, findLatexMain, installLatex, latexBuildPath, useLatexEngine } from "./engine";
 import type { LatexView } from "./view";
 
 const PdfView = lazy(() => import("../PdfView").then((m) => ({ default: m.PdfView })));
@@ -22,6 +23,11 @@ const LATEX_OWNER = "_latex";
  *
  * The last good PDF stays in the same viewer while the next one is made and after a compile fails,
  * so the reader keeps their page, scroll and zoom; a failure puts its first error in a row above.
+ *
+ * A section compiles as the paper it is part of (`latex.mainFile`), asked again each time the open file
+ * changes on disk. Nothing compiles until the answer for the file as it is on disk is in, and until
+ * then the last paper's PDF stays, so going between a paper's files keeps one viewer at its place.
+ * Another of the paper's files changing in a tab that is open somewhere makes the PDF again too.
  */
 export function LatexPdf({ spaceId, documentsId, project, main, version, headSlot, save, onPlainText, onState, source, view, sourceAsk }: {
   spaceId: string;
@@ -50,8 +56,15 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   shownRef.current = shown;
   const [attempt, setAttempt] = useState(0);
   const failed = ready && shown.state === "failed";
-  // Another file's PDF is never this one's last good PDF.
-  const doc = `${project}/${main}`;
+  const file = `${project}/${main}`;
+  const [paper, setPaper] = useState<{ asked: string; project: string; main: string; files: string[] } | null>(null);
+  const asked = JSON.stringify([spaceId, file, version]);
+  const answered = paper?.asked === asked;
+  const paperProject = paper?.project ?? project;
+  const paperMain = paper?.main ?? main;
+  const [touched, setTouched] = useState(0);
+  // Another paper's PDF is never this one's last good PDF.
+  const doc = `${paperProject}/${paperMain}`;
   const lastGood = shown.pdf?.doc === doc ? shown.pdf : null;
   // Until the engine has answered, or while no compile has ever worked, there is nothing to put
   // beside the source.
@@ -74,8 +87,28 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   const unmadeRef = useRef(unmade);
   unmadeRef.current = unmade;
   useEffect(() => {
-    if (!ready || !pdfWanted) return;
-    const key = JSON.stringify([spaceId, project, main, version, attempt]);
+    if (!ready || !pdfWanted || answered) return;
+    let live = true;
+    void findLatexMain({ spaceId, path: file }).then((found) => {
+      if (live) setPaper({ asked, ...(found ?? { project, main, files: [] }) });
+    });
+    return () => { live = false; };
+  }, [ready, pdfWanted, answered, asked, spaceId, file, project, main]);
+
+  const files = paper?.files;
+  useEffect(() => {
+    if (!files || files.length < 2) return;
+    return rpc().on("documents.fileChanged", ({ path }) => {
+      // The open file's own writes come back as a new version.
+      if (file.endsWith(`/${path}`)) return;
+      if (files.some((f) => f.endsWith(`/${path}`))) setTouched((n) => n + 1);
+    });
+  }, [files, file]);
+
+  const compileKey = JSON.stringify([spaceId, paperProject, paperMain, file, version, attempt, touched]);
+  useEffect(() => {
+    if (!ready || !pdfWanted || !answered) return;
+    const key = compileKey;
     // Already made from this file on disk: only what was typed since needs writing, and that write
     // brings a new version, which comes back here as a new compile.
     if (made.current?.key === key) {
@@ -90,20 +123,20 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
       const saved = await saveRef.current().catch(() => null);
       // The write made a new version, which comes back here as its own compile.
       if (!live || (saved !== null && saved !== version)) return;
-      const result = await compileLatex({ spaceId, project, main }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
+      const result = await compileLatex({ spaceId, project: paperProject, main: paperMain }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
       // A newer version of the file is on its way: this result is older than the newest edit.
       if (!live) return;
       const path = !(result instanceof Error) && result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
       const prev = shownRef.current.pdf;
       const next: Shown = path
         // The same path each time with a new `seq`: the open viewer reads the file again in place.
-        ? { state: "ok", pdf: { doc: `${project}/${main}`, path, seq: (prev?.seq ?? -1) + 1 } }
+        ? { state: "ok", pdf: { doc: `${paperProject}/${paperMain}`, path, seq: (prev?.seq ?? -1) + 1 } }
         : { state: "failed", message: result instanceof Error ? result.message : firstMessage(result), pdf: prev };
       made.current = { key, shown: next };
       setShown(next);
     })();
     return () => { live = false; };
-  }, [ready, pdfWanted, spaceId, project, main, version, attempt]);
+  }, [ready, pdfWanted, answered, compileKey, spaceId, paperProject, paperMain, version]);
 
   /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
      a wider pane or the switch in another pane shows the source too, and the person may be typing
@@ -116,7 +149,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
   }, [sourceAsk]);
 
   // The file on disk changed and its compile has not answered yet (the effect above starts it).
-  const behind = made.current?.key !== JSON.stringify([spaceId, project, main, version, attempt]);
+  const behind = made.current?.key !== compileKey;
   const state: LatexPdfState | null = !ready || !pdfShown || !lastGood ? null
     : behind || shown.state === "making" ? "updating"
     : shown.state;
@@ -130,7 +163,7 @@ export function LatexPdf({ spaceId, documentsId, project, main, version, headSlo
     : lastGood ? (
       <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
         <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
-          scrollKey={`doc:${documentsId}:latex:${project}/${main}`} head={pdfShown ? headSlot : null} filePath={null} />
+          scrollKey={`doc:${documentsId}:latex:${doc}`} head={pdfShown ? headSlot : null} filePath={null} />
       </Suspense>
     ) : shown.state === "making" ? (
       <Offer role="status" title="Making the PDF">

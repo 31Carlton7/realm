@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus } from "@realm/contracts";
+import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus, LatexMainFile, LatexMainFileParams } from "@realm/contracts";
 import { rpc } from "../../../rpc/client";
 
 /** The four calls and two events of the server's LaTeX engine (`latex.*`). */
@@ -8,6 +8,8 @@ export interface LatexClient {
   install(): Promise<LatexEngineStatus>;
   cancelInstall(): Promise<LatexEngineStatus>;
   compile(p: LatexCompileParams): Promise<LatexCompileResult>;
+  /** Absent on a client that predates it: every file then compiles alone. */
+  mainFile?(p: LatexMainFileParams): Promise<LatexMainFile | null>;
   onChanged(fn: (status: LatexEngineStatus) => void): () => void;
   /** Every compile that finished, whoever asked for it. */
   onCompiled(fn: (result: LatexCompileResult) => void): () => void;
@@ -22,6 +24,7 @@ function liveClient(): LatexClient {
     install: () => c.call("latex.install", {}),
     cancelInstall: () => c.call("latex.cancelInstall", {}),
     compile: (p) => c.call("latex.compile", p),
+    mainFile: (p) => c.call("latex.mainFile", p),
     onChanged: (fn) => c.on("latex.changed", fn),
     onCompiled: (fn) => c.on("latex.compiled", fn),
     onReconnected: (fn) => c.onStatusChange((state) => { if (state === "connected") fn(); }),
@@ -109,6 +112,12 @@ export async function compileLatex(p: LatexCompileParams): Promise<LatexCompileR
       resolve(newer);
     });
   });
+}
+
+/** The paper `p.path` is part of, or null when none was found or the server cannot say (an older
+ *  one, or no server): the file is then compiled alone. */
+export async function findLatexMain(p: LatexMainFileParams): Promise<LatexMainFile | null> {
+  return client?.mainFile ? client.mainFile(p).catch(() => null) : null;
 }
 
 /** A compile's PDF, as a path inside the builds folder, which the preview server serves under its
