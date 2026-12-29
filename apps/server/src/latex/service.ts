@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, isAbsolute, relative, sep } from "node:path";
 import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexMainFile, type LatexMainFileParams, type LatexPdfPlace, type LatexSourcePlace, type LatexSyncToPdfParams, type LatexSyncToSourceParams } from "@realm/contracts";
@@ -72,7 +72,7 @@ export class LatexService {
   async compile(p: LatexCompileParams): Promise<LatexCompileResult> {
     if (!this.confined()) throw new RpcError("LATEX_UNCONFINED", "Realm makes PDFs only where it can sandbox the compile, which is macOS with sandbox-exec.");
     const { project, main } = this.paper(p);
-    const result = await this.compiler.compile({ project, main: relative(project, main), timeoutMs: p.timeoutMs });
+    const result = await this.compiler.compile({ spaceId: p.spaceId, project, main: relative(project, main), timeoutMs: p.timeoutMs });
     if (result.state !== "superseded") this.publishCompiled(result);
     return result;
   }
@@ -98,7 +98,7 @@ export class LatexService {
    *  Never a path the window names: the build folder is the one `compile` writes for this paper. */
   private async built(p: { spaceId: string; project: string; main: string }): Promise<{ project: string; sync: SyncTex } | null> {
     const { project, main } = this.paper(p);
-    const sync = await this.synctex.get(this.compiler.synctexOf(project, relative(project, main)), project);
+    const sync = await this.synctex.get(this.compiler.synctexOf(p.spaceId, project, relative(project, main)), project);
     return sync ? { project, sync } : null;
   }
 
@@ -130,8 +130,9 @@ export class LatexService {
   mainFile(p: LatexMainFileParams): LatexMainFile | null {
     if (!isAbsolute(p.path) || p.path.includes("\0")) return null;
     const file = realOrNull(p.path);
-    // A named pipe called x.tex would hold the search's read open forever.
-    if (file === null || isSecretPath(file) || extname(file).toLowerCase() !== ".tex" || !statSync(file).isFile()) return null;
+    // Anything but a regular file, such as a named pipe called x.tex, or a file gone since, reads as
+    // nothing in the search (TexSources), so the answer is null.
+    if (file === null || isSecretPath(file) || extname(file).toLowerCase() !== ".tex") return null;
     const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
     if (!roots.some((root) => relInRoot(root, file) !== null)) return null;
     return new MainFileSearch(roots, this.sources).find(file);

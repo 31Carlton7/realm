@@ -373,7 +373,7 @@ async function main() {
       throw e;
     });
     // Since the live PDF (slice 4) the last good PDF stays under the row, whichever side was shown.
-    check("a failed compile shows its first message, with its line, over the last good PDF", /line \d+/.test(failed.alert) && failed.pdfPages > 0, { alert: failed.alert, pages: failed.pdfPages });
+    check("a failed compile shows its first message, with its line, over the last good PDF", /line \d+/i.test(failed.alert) && failed.pdfPages > 0, { alert: failed.alert, pages: failed.pdfPages });
     await shot(c, "error-one-light");
     fs.writeFileSync(main, PAPER);
     await until(async () => { const p = await pane(c); return !p.alert && p.pdfPages > 0 ? p : null; }, 120000, "the PDF again");

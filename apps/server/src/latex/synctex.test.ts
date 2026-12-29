@@ -168,7 +168,7 @@ describe("LatexService jumps", () => {
     publishStatus: () => {}, publishCompiled: () => {},
   });
   const built = (latex: LatexService, text = FIXTURE.replaceAll("/paper", paper)) => {
-    const at = latex.compiler.synctexOf(paper, "main.tex");
+    const at = latex.compiler.synctexOf("s1", paper, "main.tex");
     mkdirSync(dirname(at), { recursive: true });
     writeFileSync(at, gzipSync(text));
   };

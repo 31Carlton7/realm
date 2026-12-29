@@ -21,6 +21,8 @@ beforeEach(() => {
     sandboxAvailable: () => true,
     spaceFolders: (id) => {
       if (id === "s1") return [space];
+      // Asked after the path is resolved: the file goes in between, as a save that renames it would.
+      if (id === "vanish") { rmSync(join(space, "gone.tex")); return [space]; }
       throw new Error(`no such space: ${id}`);
     },
     publishStatus: () => {}, publishCompiled: () => {},
@@ -127,6 +129,11 @@ describe("LatexService.mainFile", () => {
     expect(Date.now() - start).toBeLessThan(1000);
   });
 
+  it("answers null for a .tex removed after its path was resolved", () => {
+    put({ "gone.tex": PAPER });
+    expect(latex.mainFile({ spaceId: "vanish", path: join(space, "gone.tex") })).toBeNull();
+  });
+
   it("never reads a secret path", () => {
     put({ "main.tex": `${PAPER}\\input{.ssh/sec}\n`, ".ssh/sec.tex": "" });
     expect(find(".ssh/sec.tex")).toBeNull();
@@ -178,5 +185,15 @@ describe("TexSources", () => {
     expect(sources.of(file)?.refs).toEqual([{ kind: "input", name: "bb" }]);
     rmSync(file);
     expect(sources.of(file)).toBeNull();
+  });
+
+  it("refuses a named pipe without waiting on it, whatever was checked before", () => {
+    const pipe = join(space, "pipe.tex");
+    execFileSync("mkfifo", [pipe]);
+    // A writer after 2 s, as above, so a read that waits ends and fails the test instead of hanging it.
+    spawn("sh", ["-c", 'sleep 2; [ -p "$0" ] && exec 3<>"$0"', pipe], { stdio: "ignore" }).unref();
+    const start = Date.now();
+    expect(new TexSources().of(pipe)).toBeNull();
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 });
