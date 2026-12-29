@@ -28,7 +28,7 @@ import { PreviewFrame } from "./PreviewFrame";
 import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
 import { QuickLookView } from "./QuickLookView";
 import { PaneStage } from "../../components/viewer/ViewerStage";
-import { NotebookView } from "../../components/notebook/NotebookView";
+import { NotebookView, useShowsRunButtons } from "../../components/notebook/NotebookView";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
@@ -793,7 +793,9 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   const readOnly = readsOnly(buffer.path);
   const outside = isOutsideTab(buffer.path);
   const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
-  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
+  // With Run buttons on the page it is the cells that are read-only, not what the cell runs do.
+  const runsCells = useShowsRunButtons(kind === "notebook" && mode === "rich" ? filePath : null);
+  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": runsCells ? "Cells are read-only" : "Read-only" }[state];
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />

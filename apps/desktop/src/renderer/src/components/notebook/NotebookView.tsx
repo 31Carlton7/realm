@@ -142,10 +142,19 @@ const NO_STORE = { subscribe: () => () => {}, getState: () => null } as unknown 
  * What runs this notebook's cells, or null where nothing can: a page drawn with no store (a test), or a
  * notebook with no absolute path, or no space to start its kernel in.
  */
+const runnableFile = (path: string | null): string | null => (path?.startsWith("/") && path.toLowerCase().endsWith(".ipynb") ? path : null);
+
+/** Whether a page for this path shows Run buttons: the pane's bar says which of its cells are read-only. */
+export function useShowsRunButtons(path: string | null): boolean {
+  const store = useAppStoreMaybe();
+  const spaceId = useSyncExternalStore((store ?? NO_STORE).subscribe, () => store?.getState().activeSpaceId ?? null);
+  return !!store && !!spaceId && runnableFile(path) !== null;
+}
+
 function useRunner(path: string | null, cells: readonly NbCell[]): Runner | null {
   const store = useAppStoreMaybe();
   const source = store ?? NO_STORE;
-  const file = path?.startsWith("/") && path.toLowerCase().endsWith(".ipynb") ? path : null;
+  const file = runnableFile(path);
   const run = useSyncExternalStore(source.subscribe, () => (store && file ? store.getState().notebookRuns[file] ?? NO_RUN : NO_RUN));
   const kernelId = run.kernel?.kernelId;
   const kernel = useSyncExternalStore(source.subscribe, () => (store && kernelId ? store.getState().notebookKernelStates[kernelId] ?? null : null));

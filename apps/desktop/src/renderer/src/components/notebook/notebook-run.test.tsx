@@ -109,6 +109,38 @@ describe("running a cell", () => {
     expect(document.querySelector(".nb-chip")!.textContent).toBe("Idle");
   });
 
+  it("holds runs pressed while the kernel starts, and sends them in order once it is up", async () => {
+    const { api, store } = setUp();
+    let up!: () => void;
+    const start = api.notebookKernelStart;
+    api.notebookKernelStart = async (spaceId, path) => { await new Promise<void>((r) => { up = r; }); return start(spaceId, path); };
+    const run = (id: string) => store.getState().runNotebookCells("s1", PATH, [{ id, code: id }]);
+    const first = run("a");
+    await waitFor(() => expect(store.getState().notebookRuns[PATH]!.starting).toBe(true));
+    void run("b");
+    void run("c");
+    expect(api.calls.filter((c) => c.startsWith("notebookRun:"))).toEqual([]);
+    up();
+    await first;
+    await waitFor(() => expect(api.calls.filter((c) => c.startsWith("notebookRun:"))).toEqual(["notebookRun:k1:a", "notebookRun:k1:b", "notebookRun:k1:c"]));
+    expect(store.getState().notebookRuns[PATH]!.waiting).toEqual([]);
+  });
+
+  it("drops the held runs, and shows the error, when the kernel will not start", async () => {
+    const { api, store } = setUp();
+    let fail!: () => void;
+    api.notebookKernelStart = () => new Promise((_, reject) => { fail = () => reject(new Error("no kernel")); });
+    const run = (id: string) => store.getState().runNotebookCells("s1", PATH, [{ id, code: id }]);
+    const first = run("a");
+    await waitFor(() => expect(store.getState().notebookRuns[PATH]!.starting).toBe(true));
+    void run("b");
+    fail();
+    await first;
+    const state = store.getState().notebookRuns[PATH]!;
+    expect(state).toMatchObject({ starting: false, error: "no kernel", waiting: [] });
+    expect(api.calls.some((c) => c.startsWith("notebookRun:"))).toBe(false);
+  });
+
   it("starts a new kernel once the last one has stopped", async () => {
     const { api, cell, send } = setUp();
     fireEvent.click(cell("a").querySelector("button.nb-run")!);

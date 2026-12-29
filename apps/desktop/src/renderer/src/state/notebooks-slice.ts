@@ -124,21 +124,26 @@ export function notebooksSlice<S extends Host>(api: NotebooksApi, get: () => S, 
     notebookRuns: {}, notebookKernelStates: {},
 
     async runNotebookCells(spaceId, path, cells) {
-      if (cells.length === 0 || runOf(path).starting) return;
+      if (cells.length === 0) return;
+      // The kernel is still starting: hold these behind the ones that started it.
+      if (runOf(path).starting) return put(path, { waiting: [...runOf(path).waiting, ...cells] });
       let kernelId = live(path);
-      put(path, { starting: kernelId === null, error: null });
+      put(path, { starting: kernelId === null, error: null, waiting: [] });
       try {
         await restarts.get(path);
+        let queued: NotebookRun["waiting"] = [];
         if (!kernelId) {
           const setup = await api.notebookSetup(path);
-          if (setup.server === null) return put(path, { starting: false, setup, waiting: cells });
+          if (setup.server === null) return put(path, { starting: false, setup, waiting: [...cells, ...runOf(path).waiting] });
           const k = await api.notebookKernelStart(spaceId, path);
           adopt(k);
           kernelId = k.kernelId;
+          queued = runOf(path).waiting;
+          put(path, { waiting: [] });
         }
-        for (const cell of cells) await api.notebookRun(kernelId, cell.id, cell.code);
+        for (const cell of [...cells, ...queued]) await api.notebookRun(kernelId, cell.id, cell.code);
       } catch (e) {
-        put(path, { starting: false, error: message(e) });
+        put(path, { starting: false, error: message(e), waiting: [] });
       }
     },
     async interruptNotebook(path) {
