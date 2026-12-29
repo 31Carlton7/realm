@@ -137,6 +137,14 @@ export function loggedShell(shell: Shell, log: (text: string) => void): Shell {
         throw e;
       }
     },
+    ...(shell.spawn && {
+      spawn: async (name: string, cmd: string, o?: { signal?: AbortSignal }) => {
+        log(`$ ${cmd} (as ${name})`);
+        await shell.spawn!(name, cmd, o);
+      },
+    }),
+    ...(shell.running && { running: shell.running.bind(shell) }),
+    ...(shell.read && { read: shell.read.bind(shell) }),
     close: () => shell.close(),
   };
 }

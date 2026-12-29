@@ -1,0 +1,5 @@
+{
+  "format": "realm-board/1",
+  "title": "Half written by an agent",
+  "cards": [
+    { "id": "aaaaaa", "kind": "note", "file": "cards/aaaaaa.md", "x": 0, "y": 0, "w": 100, "h": 100 },

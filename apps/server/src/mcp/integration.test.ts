@@ -217,7 +217,7 @@ describe("mcp over rpc", () => {
     expect(before).toEqual([
       row("realm-browser", true), row("realm-agent", true), row("realm-ui", true),
       row("realm-computer", false), row("realm-terminal", true),
-      row("realm-app", false), row("realm-docs", true),
+      row("realm-app", false), row("realm-docs", true), row("realm-canvas", true),
       row("realm-vm", false), row("realm-simulator", true),
       row("realm-goal", true), row("realm-workspace", true), row("realm-schedule", true), row("realm-team", true), row("realm-memory", true),
     ]);
@@ -226,7 +226,7 @@ describe("mcp over rpc", () => {
     expect((await c.call("mcp.providers.list", { spaceId: work.id })).result.providers).toEqual([
       row("realm-browser", false), row("realm-agent", true), row("realm-ui", true),
       row("realm-computer", false), row("realm-terminal", true),
-      row("realm-app", false), row("realm-docs", true),
+      row("realm-app", false), row("realm-docs", true), row("realm-canvas", true),
       row("realm-vm", false), row("realm-simulator", true),
       row("realm-goal", true), row("realm-workspace", true), row("realm-schedule", true), row("realm-team", true), row("realm-memory", true),
     ]);

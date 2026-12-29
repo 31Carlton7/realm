@@ -26,8 +26,9 @@ type PendingPrompt = { sessionId: string; toolKey: string; settle: Settle; timer
   /** Only a person may answer Allow (`GateOptions.personOnly`). */
   personOnly?: boolean };
 
-/** Who answered a card: a person, on Realm's window or their phone, or Realm's own code in process. */
-export type Answerer = "person" | "process";
+/** Who answered a card: a person, on Realm's window or their phone, Realm's own code in process, or
+ *  the lead session of the sub-agent that raised it (`agent_reply`), with the note it gave. */
+export type Answerer = "person" | "process" | { lead: string; note?: string };
 
 /**
  * How a question ended, for the caller that asked it. `refused`: Realm declined it before anyone saw
@@ -145,6 +146,11 @@ export class BrowserPermissionBroker {
    *  Full access may answer Allow on. A question, and a gate that asks even in Full access, are not. */
   skippedUnderBypass(requestId: string): boolean {
     return this.pending.get(requestId)?.bypassable === true;
+  }
+
+  /** Only a person may answer Allow on this card (`GateOptions.personOnly`). */
+  personOnly(requestId: string): boolean {
+    return this.pending.get(requestId)?.personOnly === true;
   }
 
   /** The user's answer, routed here by `SessionService.respondPermission`. Unknown ids are ignored
