@@ -137,7 +137,7 @@ type Span = { from: number; to: number; open: number; close: number; mark: Mark 
  * hold it. A span whose content is exactly one inner span keeps that inner one as literal text:
  * `**_a_**` and `_**a**_` would be the same document, and the markdown has to come back as typed.
  */
-export function parseInline(line: string): PMNode[] {
+function parseInline(line: string): PMNode[] {
   if (!line) return [];
   const spans: Span[] = [];
   const masked = line.split("");
@@ -265,7 +265,7 @@ function writeBlock(node: PMNode, pos: number, w: Writer, prefix: Prefix): void 
     writeInline(node, pos + 1, w);
   } else if (node.type === CODE_BLOCK) {
     const { open, close, bare } = node.attrs as { open: string; close: string | null; bare: boolean };
-    w.line(prefix, open === "");
+    w.line(prefix, false);
     w.hidden(open);
     w.visible("", pos + 1, 0);
     const text = node.textContent;

@@ -43,7 +43,7 @@ function rulesPlugin(): Plugin<Undoable | null> {
 }
 
 /** Puts back what the last rule hid, if a rule was the last thing done. */
-export const undoRule: Command = (state, dispatch) => {
+const undoRule: Command = (state, dispatch) => {
   const last = rules.getState(state);
   if (!last) return false;
   if (dispatch) {
@@ -279,7 +279,7 @@ export type DraftCommand = keyof typeof draftCommands;
 /* ── Paste ──────────────────────────────────────────────────────────────────────────────────── */
 
 /** Pasted markdown as a slice: a line at either end joins the line the caret is in. */
-export function pastedSlice(text: string): Slice {
+function pastedSlice(text: string): Slice {
   const doc = parseDraft(text);
   return new Slice(doc.content, doc.firstChild!.type === LINE ? 1 : 0, doc.lastChild!.type === LINE ? 1 : 0);
 }
@@ -297,7 +297,7 @@ function pasteMarkdown(view: EditorView, event: ClipboardEvent): boolean {
 }
 
 /** What a copy puts on the clipboard as text: the markdown of what was selected. */
-export function copiedText(slice: Slice): string {
+function copiedText(slice: Slice): string {
   const first = slice.content.firstChild;
   const blocks = first?.isInline ? Fragment.from(LINE!.create(null, slice.content)) : slice.content;
   const doc = draftSchema.nodes.doc!.createAndFill(null, blocks);
