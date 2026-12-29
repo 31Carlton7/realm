@@ -32,14 +32,15 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-        with:
-          path: tool
-          persist-credentials: false
+      # The app first: its checkout cleans the workspace, which would take a tool/ checked out before it.
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.AFTER }}
           fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: tool
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
