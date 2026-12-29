@@ -23,7 +23,7 @@ function cardLine(s: DesignSource, refusal: string | undefined): string {
 
 function SourceCard({ source, refusal, onConnect, onRetry }: { source: DesignSource; refusal?: string; onConnect(): void; onRetry(): void }) {
   const name = cardName(source);
-  return <div className="dm-cxc" role="group" aria-label={name} data-state={source.state}>
+  return <div className="dm-cxc" role="group" aria-label={name}>
     <ConnectionMark icon={source.connector.icon} size={28} />
     <div className="dm-cxc-b"><div className="dm-cxc-n">{name}</div><div className="dm-cxc-a">{cardLine(source, refusal)}</div></div>
     {source.state === "offline" && <button type="button" className="btn sm" onClick={onRetry}>Try again</button>}
@@ -52,7 +52,7 @@ export function DesignFiles({ sources, refused = {}, onConnect, onRetry, onMarke
       <span className="dm-empty-title">Compare with a design</span>
       <span className="dm-empty-cap">{ready ? "Paste a Figma or Paper link, or use the app's selection." : "Connect Figma or Paper to bring a frame in."}</span>
     </div>
-    <div className="dm-sec dm-cx">
+    <div className="dm-sec">
       <div className="dm-sec-t">Connections</div>
       {sources.map((s) => <SourceCard key={s.vendor} source={s} refusal={refused[s.connector.id]} onConnect={() => onConnect(s)} onRetry={() => onRetry(s)} />)}
       <button type="button" className="btn sm ghost dm-market" onClick={onMarket}>Open the connector market</button>
@@ -62,8 +62,7 @@ export function DesignFiles({ sources, refused = {}, onConnect, onRetry, onMarke
 
 /**
  * The Design tab wired to the space's servers. Connect and Try again go through the market's own
- * path (`connectApp`, `retryMcpServer`), and the market opens here as the Add a
- * connection sheet.
+ * path (`connectApp`, `retryMcpServer`), and the market opens here as the Add a connection sheet.
  */
 export function DesignConnections({ spaceId, agentKind }: { spaceId: string; agentKind: AgentKind | null }) {
   const servers = useApp((s) => s.connectors[spaceId]);
