@@ -5,6 +5,8 @@
  *   B. reload the window, open main.tex, write it broken.
  *   D. as latex-live-pdf-live's pictures: a narrow pane with a second paper open, theme names changed,
  *      reload, wide, open main.tex, the mode set and waited for, then main.tex written broken.
+ *   E. main.tex open; the pane's watches dropped as an unmount drops them (documents.detach), the window
+ *      reloaded so the pane mounts again, then main.tex written broken. 6 rounds.
  *   C. as A, with " more" typed on line 10 and compiled before the mended write, as latex-errors-live does.
  * 30 rounds of A and 15 of B (a reload is slow and a check has 12 minutes); LIVE_PARTS=a or b for one.
  */
@@ -229,7 +231,7 @@ const errorState = (c) => evalIn(c, `(() => {
 async function main() {
   const { c, api, space, window, stop } = await boot();
   const parts = (process.env.LIVE_PARTS || "a,b").split(",");
-  const results = { a: [], b: [], c: [], d: [] };
+  const results = { a: [], b: [], c: [], d: [], e: [] };
   const size = (width, height) => c.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
   const look = async (mode) => {
     await until(async () => {
@@ -247,8 +249,9 @@ async function main() {
   fs.mkdirSync(path.join(dir, "sections"), { recursive: true });
   fs.writeFileSync(main, GOOD);
   fs.writeFileSync(data, DATA);
+  let documentsId = null;
   const open = async (file = main) => {
-    await api.call("documents.openPath", { spaceId: space.id, path: file });
+    ({ documentsId } = await api.call("documents.openPath", { spaceId: space.id, path: file }));
     await until(() => evalIn(c, `document.querySelector('.documents-pane .documents-name')?.textContent === ${js(path.basename(file).replace(/\.[^.]+$/, ""))}`), 20000, `${path.basename(file)} open`);
   };
   const reload = async () => {
@@ -360,6 +363,29 @@ async function main() {
         results.d.push({ n, ok, seenMs: seen(since, t), mounts: m });
         console.log(`ROUND d ${n} ${ok ? "ok" : "STALLED"} seen ${seen(since, t)} ms mounts ${js(m)}`);
       }
+    }
+    if (parts.includes("e")) for (let n = 1; n <= 6; n++) {
+      fs.writeFileSync(main, GOOD);
+      await open();
+      await upToDate(60000).catch(() => {});
+      await api.call("documents.detach", { documentsId });
+      const from = Date.now();
+      await reload();
+      await size(2400, 1200);
+      await until(() => evalIn(c, `document.querySelector('.documents-pane .documents-name')?.textContent === "main"`), 20000, "main.tex back after the reload");
+      await upToDate(60000).catch(async (e) => { console.log(`SETUP e round ${n}`); await stall(); throw e; });
+      await sleep(500);
+      const since = api.events.length;
+      const t = Date.now();
+      fs.writeFileSync(main, `${BROKEN}% round ${n}\n`);
+      const ok = await round("e", n, failing, async () => {
+        await open();
+        fs.writeFileSync(main, `${BROKEN}% round ${n} again\n`);
+        await failing(60000).catch(async (e) => { console.log("NO RECOVERY"); await stall(); throw e; });
+      });
+      const m = await mounts(from);
+      results.e.push({ n, ok, seenMs: seen(since, t), mounts: m });
+      console.log(`ROUND e ${n} ${ok ? "ok" : "STALLED"} seen ${seen(since, t)} ms mounts ${js(m)}`);
     }
   } finally {
     console.log("RESULTS " + js(results));
