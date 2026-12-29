@@ -172,7 +172,7 @@ describe("CloudService", () => {
 
   it("names the workspace bl is signed in to and the default sandbox's price, asking Blaxel nothing", async () => {
     const { cloud, blaxelCalls } = setup();
-    expect((await cloud.status()).blaxel).toMatchObject({ workspace: "ws-one", problem: null, spec: { size: "8192", diskGb: 50 }, estimate: { runningPerHour: 0.3312 } });
+    expect((await cloud.status()).blaxel).toMatchObject({ workspace: "ws-one", problem: null, spec: { size: "8192", diskGb: 8 }, estimate: { runningPerHour: 0.3312 } });
     expect(blaxelCalls).toEqual([]);
     expect((await setup({ blaxelWorkspace: null }).cloud.status()).blaxel).toMatchObject({ workspace: null, problem: expect.stringMatching(/bl login/) });
   });

@@ -47,7 +47,7 @@ describe("Add a computer sheet", () => {
     fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
     await waitFor(() => expect(store.getState().sheet).toBeNull());
     expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`);
-    expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({ region: "us-pdx-1", size: "8192", diskGb: 50 });
+    expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({ region: "us-pdx-1", size: "8192", diskGb: 8 });
     // The machine chip reads hosts on its own, so it is asked again once the machine is made.
     expect(api.calls.slice(api.calls.indexOf(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`))).toContain("listHosts");
   });
