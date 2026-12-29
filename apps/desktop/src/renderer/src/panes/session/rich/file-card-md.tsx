@@ -11,9 +11,9 @@ import { BLOCK_MARK } from "./ui-block-md";
 import { useAppStoreMaybe } from "../../../state/store";
 
 /**
- * A closed ```realm-file fence, one path a line, drawn as its pictures and a card for each other file: how an agent names
- * the outputs that matter in its reply. The code renderer parks the paths in a stamped placeholder
- * (`fileCardFence`) and this portals the cards in, the same way `useUiBlockPortals` does for charts.
+ * A closed ```realm-file fence, one path a line, drawn as its pictures and a card for each other
+ * file: how an agent names the outputs that matter in its reply. The code renderer parks the paths in
+ * a stamped placeholder (`fileCardFence`) and this portals them in, the same way `useUiBlockPortals` does for charts.
  * Until the fence closes, or without a session to open files in, it stays the code it was written as.
  */
 export function fileCardFence(lang: string, raw: string, text: string): string | null {

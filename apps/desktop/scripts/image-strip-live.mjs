@@ -24,8 +24,8 @@ const TAG = process.env.LIVE_TAG ?? "run";
 fs.mkdirSync(OUT, { recursive: true });
 const REPO = path.resolve(import.meta.dirname, "../../..");
 
-/** Each picture's crop of one painting, as fractions of it: x, y, width, height. */
-const SHAPES = { "wide.png": [0, 0.3, 1, 0.4], "tall.png": [0.35, 0, 0.3, 1], "square.png": [0.2, 0.1, 0.5625, 0.9] };
+/** Each picture's crop of one painting as its width and height, in parts of the painting's short side. */
+const SHAPES = { wide: [2, 1], tall: [0.5, 1], square: [1, 1] };
 const MIXED = ["wide.png", "tall.png", "square.png", "launch-report.pdf"];
 const MANY = Array.from({ length: 10 }, (_, i) => `shot-${i + 1}-${["wide", "tall", "square"][i % 3]}.png`);
 const fence = (names) => `\`\`\`realm-file\n${names.join("\n")}\n\`\`\`\n`;
@@ -197,11 +197,12 @@ try {
     for (const name of names) {
       const to = path.join(cwd, name);
       if (name.endsWith(".pdf")) { fs.writeFileSync(to, Buffer.alloc(580_000)); continue; }
-      const shape = SHAPES[name] ?? SHAPES[`${name.match(/(wide|tall|square)/)[1]}.png`];
+      const shape = SHAPES[name.match(/(wide|tall|square)/)[1]];
       // Cut in main, which has an image library; the check's own Node has none.
       await main.eval(`(() => { const { nativeImage } = require("electron"); const img = nativeImage.createFromPath(${JSON.stringify(art)});
-        const { width, height } = img.getSize(); const [x, y, w, h] = ${JSON.stringify(shape)};
-        require("fs").writeFileSync(${JSON.stringify(to)}, img.crop({ x: Math.round(x * width), y: Math.round(y * height), width: Math.round(w * width), height: Math.round(h * height) }).toPNG()); return true; })()`);
+        const { width, height } = img.getSize(); const [a, b] = ${JSON.stringify(shape)}; const unit = Math.min(width / a, height / b) * 0.9;
+        const w = Math.round(a * unit), h = Math.round(b * unit);
+        require("fs").writeFileSync(${JSON.stringify(to)}, img.crop({ x: Math.round((width - w) / 2), y: Math.round((height - h) / 2), width: w, height: h }).toPNG()); return true; })()`);
     }
     await api.call("sessions.send", { id: session.id, text: prompt, attachments: [], mentions: [] });
     await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, `${title} reply`);
