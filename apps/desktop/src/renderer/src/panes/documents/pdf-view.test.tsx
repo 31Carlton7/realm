@@ -21,6 +21,10 @@ const fire = (event: string, p: unknown) => { act(() => { for (const cb of [...(
    pages whose text is known. */
 type FakeRuns = { str: string; eol: boolean }[];
 const opened: PdfSource[] = [];
+/** Every page whose text layer was laid out, in order. */
+const laidOut: number[] = [];
+/** What every page's draw waits on: done at once unless a test holds it. */
+let drawing: Promise<void> = Promise.resolve();
 let next: { pages: number; size?: { w: number; h: number }; text?: (i: number) => FakeRuns } | { fail: "password" | "corrupt"; reason: string } = { pages: 12 };
 vi.mock("./pdf-source", () => {
   class PdfOpenError extends Error { constructor(readonly kind: string, reason: string) { super(reason); } }
@@ -36,11 +40,14 @@ vi.mock("./pdf-source", () => {
         promise: Promise.resolve({
           pages: spec.pages,
           size: async () => spec.size ?? { w: 816, h: 1056 },
-          render: async () => {},
+          render: () => drawing,
           drawFrom: () => {},
           text: async (i: number) => text(i),
+          textKey: async (i: number) => JSON.stringify(text(i)),
           textLayer: async (i: number, box: HTMLElement) => {
-            const spans = text(i).map((r) => { const s = document.createElement("span"); s.textContent = r.str; box.append(s); return s; });
+            laidOut.push(i);
+            const spans = text(i).map((r) => { const s = document.createElement("span"); s.textContent = r.str; return s; });
+            box.replaceChildren(...spans);
             return { spans, rescale: () => {}, cancel: () => {} };
           },
           links: async () => [],
@@ -122,7 +129,7 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 let restore: () => void;
 beforeEach(() => {
   localStorage.removeItem("realm.pdfMap");
-  listeners.clear(); opened.length = 0; next = { pages: 12 }; paneWidth = 900; viewHeight = 600; landing = "at once"; aimedAt.length = 0;
+  listeners.clear(); opened.length = 0; laidOut.length = 0; drawing = Promise.resolve(); next = { pages: 12 }; paneWidth = 900; viewHeight = 600; landing = "at once"; aimedAt.length = 0;
   restore = giveLayout();
 });
 afterEach(() => { restore(); });
@@ -326,6 +333,30 @@ describe("Realm's own PDF viewer", () => {
     await waitFor(() => expect(field().value).toBe("4"));
   });
 
+  /* THE mutants: every page in reach laid out again on each new PDF of the same text (the swap that
+     held the typing), and the old text or bitmap taken off before the new one is in (a blank frame). */
+  it("a rewrite lays out only the pages whose text changed, and keeps each page's old text and bitmap until the new are in", async () => {
+    next = { pages: 3, text: (i) => [{ str: `Page ${i + 1}`, eol: true }] };
+    renderPdf();
+    await waitFor(() => expect([...laidOut].sort()).toEqual([0, 1, 2]));
+    const page = (n: number) => document.querySelectorAll(".pdf-page")[n]!;
+    await waitFor(() => expect(page(0).querySelector(".pdf-canvas")).not.toBeNull());
+    const oldCanvas = page(0).querySelector(".pdf-canvas");
+    let draw = () => {};
+    drawing = new Promise((r) => { draw = r; });
+    next = { pages: 3, text: (i) => [{ str: i === 1 ? "Page 2, changed" : `Page ${i + 1}`, eol: true }] };
+    fire("documents.fileChanged", { environmentId: ENV, path: "slides/l4.pdf", hash: "h2" });
+    await waitFor(() => expect(laidOut.slice(3)).toEqual([1]));
+    expect(page(1).querySelector(".textLayer")?.textContent).toBe("Page 2, changed");
+    expect(page(0).querySelector(".textLayer")?.textContent).toBe("Page 1");
+    // The new bitmap is still being drawn: the old one stays.
+    expect(page(0).querySelector(".pdf-canvas")).toBe(oldCanvas);
+    await act(async () => { draw(); await drawing; });
+    await waitFor(() => expect(page(0).querySelector(".pdf-canvas")).not.toBe(oldCanvas));
+    expect(page(0).querySelectorAll(".pdf-canvas")).toHaveLength(1);
+    expect(laidOut.slice(3)).toEqual([1]);
+  });
+
   it("comes back to the same page after the pane is unmounted (a space switch)", async () => {
     const first = renderPdf();
     await waitFor(() => expect(field().value).toBe("1"));
@@ -369,6 +400,30 @@ describe("Realm's own PDF viewer", () => {
     expect(screen.queryByRole("textbox", { name: "Find in PDF" })).toBeNull();
     await waitFor(() => expect(document.querySelector(".pdf-hit")).toBeNull());
     expect(document.querySelector(".pdf-page .textLayer")?.textContent).toContain("a needle here");
+  });
+
+  /* THE mutant: the search run afresh on each new PDF, which drops the count and takes the reader back
+     to the first hit after their page. */
+  it("a find left open over a rewrite stays on its hit, and counts the new text", async () => {
+    next = { pages: 6, text: (i) => [{ str: i % 2 === 0 ? "a needle here" : "hay", eol: true }] };
+    renderPdf();
+    await waitFor(() => expect(field().value).toBe("1"));
+    act(() => { scroller().focus(); });
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    const find = await screen.findByRole("textbox", { name: "Find in PDF" });
+    fireEvent.change(find, { target: { value: "needle" } });
+    await waitFor(() => expect(screen.getByText("1 of 3")).toBeInTheDocument(), { timeout: 2000 });
+    fireEvent.keyDown(find, { key: "Enter" });
+    await waitFor(() => expect(screen.getByText("2 of 3")).toBeInTheDocument());
+    const counts: string[] = [];
+    const label = screen.getByText("2 of 3");
+    const watch = new MutationObserver(() => counts.push(label.textContent ?? ""));
+    watch.observe(label, { characterData: true, childList: true, subtree: true });
+    next = { pages: 6, text: () => [{ str: "a needle here", eol: true }] };
+    fire("documents.fileChanged", { environmentId: ENV, path: "slides/l4.pdf", hash: "h2" });
+    await waitFor(() => expect(screen.getByText("2 of 6")).toBeInTheDocument(), { timeout: 2000 });
+    watch.disconnect();
+    expect(counts.filter((c) => !c.startsWith("2 of"))).toEqual([]);
   });
 
   /* THE mutant: a field two digits wide, which showed page 589 of 600 as "58". */

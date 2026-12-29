@@ -1,30 +1,34 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /* pdf.js's TextLayer, as far as the seam uses it: it appends one span per run to the container it is
    given, and notes whether that container was in the document while it did. */
-const seen = vi.hoisted(() => ({ connected: [] as boolean[], drawing: [] as { canvas: HTMLCanvasElement; finish: () => void }[] }));
+const seen = vi.hoisted(() => ({ connected: [] as boolean[], drawing: [] as { canvas: HTMLCanvasElement; finish: () => void }[], runs: ["x", "y"] }));
 vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url", () => ({ default: "worker.mjs" }));
 vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => {
   class TextLayer {
     textDivs: HTMLElement[] = [];
-    constructor(private readonly o: { textContentSource: { items: { str: string }[] }; container: HTMLElement }) {
+    constructor(private readonly o: { textContentSource: ReadableStream<{ items: { str: string }[] }>; container: HTMLElement }) {
       o.container.style.setProperty("--min-font-size", "1");
     }
     async render() {
-      for (const it of this.o.textContentSource.items) {
-        const span = document.createElement("span");
-        span.textContent = it.str;
-        this.o.container.append(span);
-        this.textDivs.push(span);
-        seen.connected.push(this.o.container.isConnected);
+      const reader = this.o.textContentSource.getReader();
+      for (let r = await reader.read(); !r.done; r = await reader.read()) {
+        for (const it of r.value.items) {
+          const span = document.createElement("span");
+          span.textContent = it.str;
+          this.o.container.append(span);
+          this.textDivs.push(span);
+          seen.connected.push(this.o.container.isConnected);
+        }
       }
     }
     update() {}
     cancel() {}
   }
   const page = {
+    view: [0, 0, 612, 792], rotate: 0,
     getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale }),
-    getTextContent: async () => ({ items: [{ str: "x", hasEOL: false }, { str: "y", hasEOL: true }] }),
+    getTextContent: async () => ({ items: seen.runs.map((str, k) => ({ str, hasEOL: k === seen.runs.length - 1 })), styles: {} }),
     /* A draw that lasts until the test finishes it. */
     render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
       let finish = () => {};
@@ -42,6 +46,14 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => {
 
 import { openPdf } from "./pdf-source";
 
+/* The PDF's work goes a piece a task, after the typing rests: the clock is the test's. */
+let hour = 0;
+beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }); vi.setSystemTime(Date.now() + 3_600_000 * ++hour); seen.drawing.length = 0; seen.runs = ["x", "y"]; });
+// The queue is the module's: what a test left in it goes before the next test's clock.
+afterEach(async () => { await vi.runAllTimersAsync(); vi.useRealTimers(); });
+const settle = () => vi.advanceTimersByTimeAsync(10);
+const microtasks = async () => { for (let k = 0; k < 50; k++) await Promise.resolve(); };
+
 describe("a page's text layer", () => {
   it("is laid out off the document and put in the page's box once, whole", async () => {
     // pdf.js measures every run on a canvas in the document, and each font it sets there recalculates
@@ -49,7 +61,9 @@ describe("a page's text layer", () => {
     const doc = await openPdf("http://127.0.0.1/p/t/d/sheet.pdf").promise;
     const box = document.createElement("div");
     document.body.append(box);
-    const layer = await doc.textLayer(0, box, 1);
+    const made = doc.textLayer(0, box, 1, new AbortController().signal);
+    await settle();
+    const layer = (await made)!;
     expect(seen.connected).toEqual([false, false]);
     expect([...box.children].map((s) => s.textContent)).toEqual(["x", "y"]);
     expect(layer.spans.every((s) => box.contains(s))).toBe(true);
@@ -65,7 +79,6 @@ describe("drawing pages", () => {
     const canvases = Array.from({ length: 6 }, () => document.createElement("canvas"));
     const aborts = canvases.map(() => new AbortController());
     const started = () => seen.drawing.map((d) => canvases.indexOf(d.canvas));
-    const settle = () => new Promise((r) => setTimeout(r, 0));
     doc.drawFrom(5);
     const all = canvases.map((c, i) => doc.render(i, c, 1, aborts[i]!.signal));
     await settle();
@@ -78,5 +91,96 @@ describe("drawing pages", () => {
     for (let k = 2; k < 5; k++) { seen.drawing[k]!.finish(); await settle(); }
     await Promise.all(all);
     expect(started()).toEqual([0, 1, 5, 3, 2]);
+  });
+});
+
+describe("a new PDF put in beside typing", () => {
+  const boxes = (n: number) => Array.from({ length: n }, () => { const b = document.createElement("div"); document.body.append(b); return b; });
+  const key = (name = "a", tag = "textarea") => {
+    const el = document.createElement(tag);
+    document.body.append(el);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+    el.remove();
+  };
+  const filled = (bs: HTMLElement[]) => bs.filter((b) => b.childElementCount > 0).length;
+
+  /* THE mutant: every page's text layer built and put in at once, one long stretch on the thread that
+     types (220 to 690 ms a swap). */
+  it("puts the text layers in a page at a time, each in a task of its own", async () => {
+    const doc = await openPdf("http://127.0.0.1/p/t/d/a.pdf").promise;
+    const bs = boxes(3);
+    const all = bs.map((b, i) => doc.textLayer(i, b, 1, new AbortController().signal));
+    await microtasks();
+    expect(filled(bs)).toBe(0);
+    let was = 0;
+    for (let k = 0; k < 50 && filled(bs) < 3; k++) {
+      await vi.advanceTimersToNextTimerAsync();
+      expect(filled(bs) - was).toBeLessThanOrEqual(1);
+      was = filled(bs);
+    }
+    expect((await Promise.all(all)).every((l) => l !== null)).toBe(true);
+  });
+
+  it("lays a long page's text out a batch a task", async () => {
+    seen.runs = Array.from({ length: 1000 }, (_, k) => `r${k}`);
+    seen.connected.length = 0;
+    const doc = await openPdf("http://127.0.0.1/p/t/d/b.pdf").promise;
+    const made = doc.textLayer(0, boxes(1)[0]!, 1, new AbortController().signal);
+    await microtasks();
+    expect(seen.connected).toHaveLength(0);
+    await vi.advanceTimersToNextTimerAsync();
+    expect(seen.connected.length).toBeGreaterThan(0);
+    expect(seen.connected.length).toBeLessThan(1000);
+    expect(seen.connected.length % 400).toBe(0);
+    await settle();
+    expect((await made)!.spans).toHaveLength(1000);
+  });
+
+  /* THE mutant: a piece started while keys are arriving, so the next key waits behind it. */
+  it("starts nothing while keys are arriving, and catches up once they rest", async () => {
+    const doc = await openPdf("http://127.0.0.1/p/t/d/c.pdf").promise;
+    const [box] = boxes(1);
+    key();
+    void doc.textLayer(0, box!, 1, new AbortController().signal);
+    void doc.render(1, document.createElement("canvas"), 1, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(60);
+    key();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(filled([box!])).toBe(0);
+    expect(seen.drawing).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(filled([box!])).toBe(1);
+    expect(seen.drawing).toHaveLength(1);
+  });
+
+  /* THE mutant: every key taken for typing, so a held Page Down draws one piece each 400 ms and the
+     pages go by blank. */
+  it("does not wait on the keys that move through the PDF", async () => {
+    const doc = await openPdf("http://127.0.0.1/p/t/d/f.pdf").promise;
+    key("PageDown", "div");
+    key("Enter", "input");
+    void doc.render(0, document.createElement("canvas"), 1, new AbortController().signal);
+    await settle();
+    expect(seen.drawing).toHaveLength(1);
+  });
+
+  it("does not starve while the typing never rests", async () => {
+    const doc = await openPdf("http://127.0.0.1/p/t/d/d.pdf").promise;
+    key();
+    void doc.render(0, document.createElement("canvas"), 1, new AbortController().signal);
+    for (let t = 0; t < 600 && seen.drawing.length === 0; t += 40) { key(); await vi.advanceTimersByTimeAsync(40); }
+    expect(seen.drawing).toHaveLength(1);
+  });
+
+  it("leaves the box as it was when the page is let go before its text is in", async () => {
+    const doc = await openPdf("http://127.0.0.1/p/t/d/e.pdf").promise;
+    const [box] = boxes(1);
+    box!.append(document.createElement("i"));
+    const stop = new AbortController();
+    const made = doc.textLayer(0, box!, 1, stop.signal);
+    stop.abort();
+    await settle();
+    expect(await made).toBeNull();
+    expect(box!.innerHTML).toBe("<i></i>");
   });
 });

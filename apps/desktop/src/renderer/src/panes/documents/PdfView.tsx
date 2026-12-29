@@ -259,8 +259,13 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   const [hit, setHit] = useState(0);
   const reveal = useRef(false);
   const findField = useRef<HTMLInputElement>(null);
+  /* The search a new PDF repeats keeps its marks until the new ones are found and does not move the
+     reader to a hit; the query is the same, so the reader is where they chose to be. */
+  const searched = useRef<string | null>(null);
   useEffect(() => {
-    setHits([]); setHit(0);
+    const again = finding && searched.current === query;
+    searched.current = finding ? query : null;
+    if (!again) { setHits([]); setHit(0); }
     if (!finding || !doc || !query.trim()) { setSearching(false); return; }
     let live = true;
     setSearching(true);
@@ -276,11 +281,12 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
         if (first < 0 && i >= from && onPage.length > 0) first = found.length;
         found.push(...onPage);
         // Every few pages, so a long document shows its count climbing rather than nothing.
-        if (i % 8 === 7 || i === doc.pages - 1) setHits([...found]);
+        if (!again && (i % 8 === 7 || i === doc.pages - 1)) setHits([...found]);
       }
       if (!live) return;
       setSearching(false);
-      if (found.length > 0) { reveal.current = true; setHit(first < 0 ? 0 : first); }
+      if (again) { setHits(found); setHit((h) => Math.min(h, Math.max(0, found.length - 1))); }
+      else if (found.length > 0) { reveal.current = true; setHit(first < 0 ? 0 : first); }
     }, 150);
     return () => { live = false; clearTimeout(t); };
     // `page` is read once, at the start of a search, on purpose: scrolling to a hit must not restart it.
@@ -687,23 +693,36 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
     }, () => {});
     return () => ctl.abort();
   }, [doc, index, scale, live]);
-  // Out of reach, the bitmap goes and pdf.js lets go of what it decoded for the page.
+  // Out of reach, the bitmap and the text go and pdf.js lets go of what it decoded for the page.
+  const shownText = useRef<{ key: string; layer: PdfTextLayer } | null>(null);
   useEffect(() => {
     if (live) return;
     sheet.current?.querySelector(".pdf-canvas")?.remove();
     setPainted(false);
+    shownText.current?.layer.cancel();
+    shownText.current = null;
+    textBox.current?.replaceChildren();
+    setText(null);
+    setLinks([]);
     doc.release(index);
   }, [doc, index, live]);
 
-  // The text, laid out once while in reach; a zoom re-measures it rather than laying it out again.
+  // The text, laid out once while in reach; a zoom re-measures it rather than laying it out again. A
+  // new PDF lays it out again only if the page's text changed, and the old text stays until it is in.
   useEffect(() => {
     const box = textBox.current;
     if (!live || !box) return;
-    let layer: PdfTextLayer | null = null;
-    let gone = false;
-    void doc.textLayer(index, box, scale).then((l) => { if (gone) l.cancel(); else { layer = l; setText(l); } }, () => {});
-    void doc.links(index).then((l) => { if (!gone) setLinks(l); }, () => {});
-    return () => { gone = true; layer?.cancel(); box.replaceChildren(); setText(null); setLinks([]); };
+    const ctl = new AbortController();
+    void doc.textKey(index).then(async (key) => {
+      if (ctl.signal.aborted || shownText.current?.key === key) return;
+      const layer = await doc.textLayer(index, box, scale, ctl.signal);
+      if (!layer) return;
+      shownText.current?.layer.cancel();
+      shownText.current = { key, layer };
+      setText(layer);
+    }).catch(() => {});
+    void doc.links(index).then((l) => { if (!ctl.signal.aborted) setLinks(l); }, () => {});
+    return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- laid out at the scale it arrived at; `rescale` follows
   }, [doc, index, live]);
   useEffect(() => { text?.rescale(scale); }, [text, scale]);

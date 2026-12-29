@@ -3,6 +3,7 @@ import {
   type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { isField } from "../../components/tab-strip";
 import { PT_TO_PX, type PageSize, type PdfPlace } from "./pdf-layout";
 import { rangeAnswerer } from "./range-reads";
 
@@ -57,7 +58,11 @@ export interface PdfDocument {
   render(index: number, canvas: HTMLCanvasElement, scale: number, signal: AbortSignal): Promise<void>;
   /** The page the reader is on, which the pages waiting to be drawn are ordered by. */
   drawFrom(index: number): void;
-  textLayer(index: number, container: HTMLElement, scale: number): Promise<PdfTextLayer>;
+  /** A page's text laid out, waiting its turn as drawing does, then put in the container in place of
+   *  what it held. Null if `signal` aborted it first, and the container is left as it was. */
+  textLayer(index: number, container: HTMLElement, scale: number, signal: AbortSignal): Promise<PdfTextLayer | null>;
+  /** The same string for two pages whose text layers would be the same, across two documents. */
+  textKey(index: number): Promise<string>;
   text(index: number): Promise<PdfTextRun[]>;
   links(index: number): Promise<PdfLink[]>;
   /** Where an internal link goes, as a place in the document. */
@@ -175,6 +180,63 @@ function openError(e: unknown): PdfOpenError {
 
 type TextContent = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
 
+/** How long after a typed key the PDF holds its next piece of work, so a key never waits behind one. */
+const QUIET_MS = 120;
+/** The longest a held piece waits for the typing to rest: past it, one goes anyway. */
+const STARVE_MS = 400;
+/** Runs of a page's text laid out in one piece. */
+const TEXT_BATCH = 400;
+
+// Only typing holds the PDF back. An arrow or Page Down on the pages, and Return in the find or page
+// field, ask for the very page being drawn.
+let lastKey = -Infinity;
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && isField(e.target as Element | null)) lastKey = Date.now();
+}, true);
+const held: (() => void)[] = [];
+let heldSince = 0;
+let pumping: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Resolves in a task of its own once no key has come for `QUIET_MS`, one waiter a task, so the PDF's
+ * work (a page drawn a chunk at a time, a text layer a batch at a time) gives way to typing beside it.
+ * A new PDF lands inside a pause in the typing; done in one go, the next key waited for all of it.
+ */
+function whenQuiet(): Promise<void> {
+  return new Promise((go) => {
+    if (held.length === 0) heldSince = Date.now();
+    held.push(go);
+    pump();
+  });
+}
+
+function pump() {
+  if (pumping || held.length === 0) return;
+  const wait = Math.max(0, Math.min(lastKey + QUIET_MS, heldSince + STARVE_MS) - Date.now());
+  pumping = setTimeout(() => {
+    pumping = null;
+    const now = Date.now();
+    if (now - lastKey >= QUIET_MS || now - heldSince >= STARVE_MS) {
+      heldSince = now;
+      held.shift()!();
+    }
+    pump();
+  }, wait);
+}
+
+/** A page's text handed to pdf.js's TextLayer `TEXT_BATCH` runs at a time, each after `whenQuiet`. */
+function inPieces(content: TextContent, signal: AbortSignal): ReadableStream {
+  let at = 0;
+  return new ReadableStream({
+    async pull(stream) {
+      if (at > 0) await whenQuiet();
+      if (signal.aborted || at >= content.items.length) { stream.close(); return; }
+      stream.enqueue({ ...content, items: content.items.slice(at, at + TEXT_BATCH) });
+      at += TEXT_BATCH;
+    },
+  }, { highWaterMark: 0 });
+}
+
 /** Pages drawn at once. pdf.js paints on this thread, and a fling or a zoom otherwise starts every page
  *  in reach together, all painting into the same frames (#1130). */
 const DRAWING_AT_ONCE = 2;
@@ -222,6 +284,7 @@ function wrap(doc: PDFDocumentProxy): PdfDocument {
       if (!(await turn(i, signal))) return;
       try {
         const p = await page(i);
+        await whenQuiet();
         if (signal.aborted) return;
         const css = p.getViewport({ scale: scale * PT_TO_PX });
         let ratio = window.devicePixelRatio || 1;
@@ -230,6 +293,7 @@ function wrap(doc: PDFDocumentProxy): PdfDocument {
         canvas.width = Math.floor(vp.width);
         canvas.height = Math.floor(vp.height);
         const job = p.render({ canvas, viewport: vp });
+        job.onContinue = (next: () => void) => { void whenQuiet().then(next); };
         const stop = () => job.cancel();
         signal.addEventListener("abort", stop);
         try { await job.promise; } finally { signal.removeEventListener("abort", stop); }
@@ -238,21 +302,40 @@ function wrap(doc: PDFDocumentProxy): PdfDocument {
       }
     },
     drawFrom(i) { reader = i; },
-    async textLayer(i, container, scale) {
-      const p = await page(i);
-      // Laid out off the document, then put in whole. pdf.js measures every run by setting a font on a
-      // canvas in the document, and each set recalculates the style of everything connected: a math
-      // sheet's six thousand runs laid out in place held the window for close to a minute.
-      const detached = container.cloneNode(false) as HTMLElement;
-      const layer = new TextLayer({ textContentSource: await textOf(i), container: detached, viewport: p.getViewport({ scale: scale * PT_TO_PX }) });
-      await layer.render();
-      container.style.cssText = detached.style.cssText;
-      container.append(...detached.childNodes);
-      return {
-        spans: layer.textDivs,
-        rescale: (s) => layer.update({ viewport: p.getViewport({ scale: s * PT_TO_PX }) }),
-        cancel: () => layer.cancel(),
-      };
+    async textLayer(i, container, scale, signal) {
+      const [p, content] = await Promise.all([page(i), textOf(i)]);
+      if (!(await turn(i, signal))) return null;
+      try {
+        await whenQuiet();
+        if (signal.aborted) return null;
+        // Laid out off the document, then put in whole. pdf.js measures every run by setting a font on a
+        // canvas in the document, and each set recalculates the style of everything connected: a math
+        // sheet's six thousand runs laid out in place held the window for close to a minute.
+        const detached = container.cloneNode(false) as HTMLElement;
+        const layer = new TextLayer({ textContentSource: inPieces(content, signal), container: detached, viewport: p.getViewport({ scale: scale * PT_TO_PX }) });
+        await layer.render();
+        await whenQuiet();
+        if (signal.aborted) { layer.cancel(); return null; }
+        container.style.cssText = detached.style.cssText;
+        container.replaceChildren(...detached.childNodes);
+        return {
+          spans: layer.textDivs,
+          rescale: (s) => layer.update({ viewport: p.getViewport({ scale: s * PT_TO_PX }) }),
+          cancel: () => layer.cancel(),
+        };
+      } finally {
+        drawn();
+      }
+    },
+    async textKey(i) {
+      const [content, p] = await Promise.all([textOf(i), page(i)]);
+      // Font names are numbered per document, so a run's font is its family and metrics, not its name.
+      const runs = content.items.map((it: TextContent["items"][number]) => {
+        if (!("str" in it)) return `${it.type}:${it.id ?? ""}`;
+        const f = content.styles[it.fontName];
+        return [it.str, it.dir, it.width, it.height, it.transform.join(" "), it.hasEOL, f?.fontFamily, f?.ascent, f?.descent, f?.vertical].join("\u0001");
+      });
+      return [p.view.join(" "), p.rotate, ...runs].join("\u0002");
     },
     async text(i) {
       const [content, p] = await Promise.all([textOf(i), page(i)]);
