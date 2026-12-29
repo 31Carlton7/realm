@@ -3,6 +3,8 @@
  * to count how often it happens and print where it stopped (lib/latex-stall.mjs).
  *   A. main.tex broken and shown; write it mended, at once open sections/data.tex and then main.tex.
  *   B. reload the window, open main.tex, write it broken.
+ *   D. as latex-live-pdf-live's pictures: a narrow pane with a second paper open, theme names changed,
+ *      reload, wide, open main.tex, the mode set and waited for, then main.tex written broken.
  *   C. as A, with " more" typed on line 10 and compiled before the mended write, as latex-errors-live does.
  * 30 rounds of A and 15 of B (a reload is slow and a check has 12 minutes); LIVE_PARTS=a or b for one.
  */
@@ -227,7 +229,18 @@ const errorState = (c) => evalIn(c, `(() => {
 async function main() {
   const { c, api, space, window, stop } = await boot();
   const parts = (process.env.LIVE_PARTS || "a,b").split(",");
-  const results = { a: [], b: [], c: [] };
+  const results = { a: [], b: [], c: [], d: [] };
+  const size = (width, height) => c.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
+  const look = async (mode) => {
+    await until(async () => {
+      if (await evalIn(c, `document.documentElement.dataset.mode === ${js(mode)}`)) return true;
+      await api.call("settings.set", { key: "ui.theme", value: mode });
+      return false;
+    }, 10000, `mode ${mode}`, 1000);
+    await sleep(600);
+  };
+  /** The pane's own calls since `from` that show it mounting again or letting go of its watches. */
+  const mounts = (from) => evalIn(c, `(window.__latexTrace ?? []).filter((e) => e.at >= ${from} && (e.call === 'documents.get' || e.call === 'documents.detach')).map((e) => e.call)`);
   const dir = path.join(space.folderPath, "paper");
   const main = path.join(dir, "main.tex");
   const data = path.join(dir, "sections", "data.tex");
@@ -315,6 +328,38 @@ async function main() {
       });
       results.b.push({ n, ok, seenMs: seen(since, t) });
       console.log(`ROUND b ${n} ${ok ? "ok" : "STALLED"} seen ${seen(since, t)} ms`);
+    }
+    if (parts.includes("d")) {
+      const other = path.join(dir, "the cooling of coffee in a paper cup.tex");
+      fs.writeFileSync(other, GOOD.replace("\\input{sections/data}", ""));
+      for (let n = 1; n <= 12; n++) {
+        fs.writeFileSync(main, GOOD);
+        await size(1280, 900);
+        await open(other);
+        await upToDate(60000).catch(() => {});
+        await open();
+        await upToDate(60000).catch(() => {});
+        await look(n % 2 ? "dark" : "light");
+        await size(2400, 1200);
+        for (const [k, value] of Object.entries(n % 2 ? { "ui.themeName.light": "one", "ui.themeName.dark": "realm" } : { "ui.themeName.light": "codex", "ui.themeName.dark": "realm" })) await api.call("settings.set", { key: k, value });
+        const from = Date.now();
+        await reload();
+        await size(2400, 1200);
+        await open();
+        await look(n % 2 ? "light" : "dark");
+        await upToDate(60000).catch(async (e) => { console.log(`SETUP d round ${n}`); await stall(); throw e; });
+        await sleep(500);
+        const since = api.events.length;
+        const t = Date.now();
+        fs.writeFileSync(main, `${BROKEN}% round ${n}\n`);
+        const ok = await round("d", n, failing, async () => {
+          fs.writeFileSync(main, `${BROKEN}% round ${n} again\n`);
+          await failing(60000).catch(async (e) => { console.log("NO RECOVERY"); await stall(); throw e; });
+        });
+        const m = await mounts(from);
+        results.d.push({ n, ok, seenMs: seen(since, t), mounts: m });
+        console.log(`ROUND d ${n} ${ok ? "ok" : "STALLED"} seen ${seen(since, t)} ms mounts ${js(m)}`);
+      }
     }
   } finally {
     console.log("RESULTS " + js(results));
