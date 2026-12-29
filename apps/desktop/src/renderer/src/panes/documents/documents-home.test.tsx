@@ -820,11 +820,12 @@ describe("the documents home's folders, opened in place", () => {
 });
 
 describe("the documents home's first look", () => {
-  it("shows the Realm mark while its lists are on the way", async () => {
-    // THE MUTANT: an empty pane under the bar until the lists land.
+  it("shows the grid loader, not Realm's mark, while its lists are on the way", async () => {
+    // THE MUTANTS: an empty pane under the bar until the lists land, and the mark back in its place.
     await mount({ artifacts: [art("a1", "lead", "plan.md", 100)] });
     const loading = await screen.findByRole("status", { name: "Loading files" });
-    expect(loading.querySelectorAll("path[fill]")).toHaveLength(3);
+    expect(loading.querySelector(".spinner")?.querySelectorAll(".spinner-cell")).toHaveLength(9);
+    expect(loading.querySelector("svg")).toBeNull();
     await namesIn("This session");
     expect(screen.queryByRole("status", { name: "Loading files" })).toBeNull();
   });

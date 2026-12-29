@@ -4752,7 +4752,6 @@ describe("light mode", () => {
     [".attach-ext", "on the attached page"], [".attach-play", "on a video frame"],
     // The Library tile's caption, which comes up over the file's own picture.
     [".library-tile-caption", "on the file's own picture"],
-    [".loading-mark-glow", "the white glow crossing the blue mark, white in both modes as the boot mark's is"],
     // HSV's square is white to the hue across and the colour to black down, in either mode: it is the colour space drawn, not ink.
     [".cp-field", "the colour picker's saturation and brightness field"],
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
