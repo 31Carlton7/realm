@@ -110,6 +110,15 @@ describe("a view opened from the Library", () => {
     expect(queryByRole("button", { name: "Save to Library" })).toBeNull();
   });
 
+  it("is told no live value, whatever it asks", async () => {
+    const { post, frame } = await drawn({ saved: ID, mode: "tab" });
+    const told = vi.spyOn(frame.contentWindow!, "postMessage");
+    for (const name of ["tests", "agents", "spend"]) post({ type: "realm-view:live", name, on: true });
+    await act(async () => { await new Promise((r) => setTimeout(r, 1100)); });
+    // THE MUTANT: read the live values of whichever session the store has, and another session's data reaches it.
+    expect(told.mock.calls.filter(([m]) => (m as { type?: string }).type === "realm-view:value")).toEqual([]);
+  });
+
   it("says in one quiet line that its controls do nothing here, only when it has any", async () => {
     const withControls = await drawn({ saved: ID, mode: "tab" });
     expect(withControls.getByText(LIBRARY_VIEW_UNTIED)).toBeTruthy();
