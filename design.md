@@ -1999,12 +1999,18 @@ state change.
   "Thinking" — and what floats over the composer is only what wants a press: the link's trouble,
   the way back to the newest row. A "Working" capsule over the queue read as a button and said what
   the bar's subtitle already said (the owner, 10-26: "looks ugly in general").
-- Over the phone's composer, what the turn is doing, the goal it serves and how far the agent's plan
-  has got are one dock, never a card each (the owner, 11-04: three stacked cards read as clutter).
-  Its first line is the plan's item under way, else the turn's step, with the clock; under it, in
-  the quieter words, the goal and the plan's count over its hairline. Each part opens its own thing:
-  the goal its sheet, the plan its items in place. Between turns it is only the goal and the plan,
-  and its one colour is amber for Blocked.
+- Over the phone's composer, the goal a session serves and how far the agent's plan has got are one
+  dock, never a card each (the owner, 11-04: three stacked cards read as clutter). Its first line is
+  the plan's item under way; under it, in the quieter words, the goal and the plan's count over its
+  hairline. Each part opens its own thing: the goal its sheet, the plan its items in place. Its one
+  colour is amber for Blocked. The tool a turn is calling is the transcript's line, never a card over
+  the composer (the owner, 12-30: the `agent_wait` card and the "N sub-agents" chip both went).
+- What runs beside a session's turn — a simulator, a machine, a running terminal, a browser open on
+  the Mac, the sub-agents still working — is one small glass card just over the composer and as wide
+  as it, there only while something runs (the owner, 12-30). It names the first thing running, then a
+  slash and "3 agents"; each half opens one glass popup on its own tab, Agents or Running, whose rows
+  open the sub-agent's session or the pane's viewer. A finished sub-agent is not running and is not on
+  it.
 - On the phone, the composer is the system's Liquid Glass (the owner, 12-29), and nothing says only that a
   turn is working: no spinner on a row, no Working in a bar, no "Working" line in the dock, no agent's
   mark and name over each reply. The Stop button already says a turn runs (12-29: "we don't need an

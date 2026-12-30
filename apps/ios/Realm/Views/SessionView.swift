@@ -581,7 +581,8 @@ struct FoldedRequest: View {
     }
 }
 
-/// The chips over the composer: Review changes for what the last turn changed, and the reply the Mac suggests, which a press puts in the field to send or to change.
+/// The chips over the composer: Review changes for what the last turn changed, and the reply the Mac
+/// suggests, which a press puts in the field to send or to change.
 /// They scroll sideways, and at the accessibility sizes wrap onto rows of their own, with the reply whole.
 struct FootChips: View {
     let sessionId: String
