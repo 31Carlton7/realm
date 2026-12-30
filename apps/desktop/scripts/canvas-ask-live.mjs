@@ -252,8 +252,17 @@ try {
   const under = await until(box, 5_000, "the box").catch(() => null);
   const noteFace = await rectOf('[data-card="f10001"] .board-face');
   row("a click on a card opens the box under it, inside the pane", !!under && under.y >= noteFace.y + noteFace.h && !under.above && under.target === "Plan", { under, noteFace });
+  row("a board in a pane of its own asks the only session on screen with it", /^Send to /.test(under?.to ?? "") && under.none === null, under);
+
+  at("no session beside the board");
+  await ev(`(() => { for (const p of document.querySelectorAll('.panel')) if (!p.querySelector('.documents-pane')) p.querySelector('.panel-bar button[aria-label^="Close"]')?.click(); return true; })()`);
+  await until(() => ev(`!document.querySelector('.composer-input') && !!document.querySelector('.board-ground')`), 10_000, "the board alone");
+  await sleep(500);
+  await settle();
+  await click(await centre('[data-card="f10001"] .board-face'));
+  const alone = await until(async () => { const b = await box(); return b?.none ? b : null; }, 5_000, "the box with nobody to ask").catch(box);
   row("with no session beside the board the box says so and offers a new one",
-    under?.none === "Open this board beside a session to ask about it." && (await ev(`!!document.querySelector('.board-ask .btn-quiet')`)), under);
+    alone?.none === "Open this board beside a session to ask about it." && (await ev(`!!document.querySelector('.board-ask .btn-quiet')`)), alone);
   await pictures("c5c-no-session");
 
   at("a session beside the board");
