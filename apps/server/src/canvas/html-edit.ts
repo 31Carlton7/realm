@@ -1,5 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import { DESIGN_EDIT_PROPS, type DesignEdit } from "@realm/contracts";
+import { INSTANCE_ATTRIBUTE } from "./library";
 
 /**
  * Edits made in a screen card (a style from the inspector, a text typed in place), written into the
@@ -17,6 +18,7 @@ export const MADE_BY_SCRIPT = "This text is made by the page's script; ask the a
 export const ELEMENT_BY_SCRIPT = "This element is made by the page's script; ask the agent to change it.";
 export const MORE_THAN_TEXT = "This element holds more than text; ask the agent to change it.";
 export const NOT_A_STYLE = "Realm changes only the inspector's own properties here.";
+export const IN_COMPONENT = "This is part of a component from a library; change the component, or the instance's data-prop- values in the card.";
 
 export type HtmlEditResult = { ok: true; html: string } | { ok: false; reason: string };
 
@@ -32,6 +34,7 @@ export function setStyles(html: string, selector: string, edits: DesignEdit[]): 
   if (styles.some((e) => !EDITABLE.has(e.prop) || /[;{}<>\n\r]/.test(e.value))) return { ok: false, reason: NOT_A_STYLE };
   const el = findOne(html, selector);
   if (!el) return { ok: false, reason: ELEMENT_BY_SCRIPT };
+  if (insideInstance(el)) return { ok: false, reason: IN_COMPONENT };
   const start = el.sourceCodeLocation!.startTag!;
   const attr = el.attrs.find((a) => a.name === "style" && !a.prefix);
   const loc = attr ? el.sourceCodeLocation!.attrs?.style : undefined;
@@ -64,6 +67,7 @@ export function setStyles(html: string, selector: string, edits: DesignEdit[]): 
 export function setText(html: string, selector: string, was: string, text: string): HtmlEditResult {
   const el = findOne(html, selector);
   if (!el) return { ok: false, reason: MADE_BY_SCRIPT };
+  if (isInstance(el) || insideInstance(el)) return { ok: false, reason: IN_COMPONENT };
   if (NOT_TEXT.has(el.tagName) || el.childNodes.some((c) => "tagName" in c)) return { ok: false, reason: MORE_THAN_TEXT };
   const runs = el.childNodes.filter((c): c is DefaultTreeAdapterTypes.TextNode => c.nodeName === "#text");
   if (el.childNodes.length > runs.length || runs.length > 1) return { ok: false, reason: MORE_THAN_TEXT };
@@ -81,6 +85,13 @@ export function setText(html: string, selector: string, was: string, text: strin
   const lead = /^\s*/.exec(raw)![0];
   const trail = raw.length > lead.length ? /\s*$/.exec(raw)![0] : "";
   return { ok: true, html: html.slice(0, startOffset) + lead + typed + trail + html.slice(endOffset) };
+}
+
+/** An instance's element (`data-rc`): its own style is the card's, and what it holds is the component's. */
+const isInstance = (el: Element): boolean => el.attrs.some((a) => a.name === INSTANCE_ATTRIBUTE && !a.prefix);
+function insideInstance(el: Element): boolean {
+  for (let up = el.parentNode; up && "tagName" in up; up = up.parentNode) if (isInstance(up)) return true;
+  return false;
 }
 
 const collapse = (s: string): string => s.replace(/\s+/g, " ").trim();

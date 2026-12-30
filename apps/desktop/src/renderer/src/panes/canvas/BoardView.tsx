@@ -459,7 +459,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
               <BoardCardView key={card.id} card={card} text={card.kind === "note" ? bodies[card.id]?.text : undefined} selected={selected.includes(card.id)}
                 using={using === card.id}
                 frame={served && card.file && live.has(card.id)
-                  ? <ScreenFrame spaceId={spaceId} board={served} file={card.file} title={card.title || "Screen"} version={bodies[card.id]?.hash}
+                  ? <ScreenFrame spaceId={spaceId} board={served} file={card.file} title={card.title || "Screen"} version={bodies[card.id] && `${bodies[card.id]!.hash}${bodies[card.id]!.look ?? ""}`}
                       using={using === card.id} onMessage={(m) => heard(card.id, m)} />
                   : null}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />

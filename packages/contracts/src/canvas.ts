@@ -10,7 +10,7 @@ import { IdSchema } from "./ids";
  *   tokens.json      colours, type, spacing, radius and shadows, by name
  *   cards/           one file per screen or note
  *   assets/          pictures and fonts
- *   libraries/<id>/  a library kept in the board, with its library.json
+ *   libraries/<id>/  a library kept in the board, with its library.json (see LibraryFileSchema)
  *   .bin/            the files of removed cards
  *
  * Every object is read with `.passthrough()`, so fields a later version adds are kept and written back.
@@ -55,6 +55,7 @@ export const BoardCardSchema = z.object({
   by: z.string().default("you"),
   /** How many times this card has changed. */
   rev: z.number().int().nonnegative().default(1),
+  /** The component instances its HTML holds, kept by the service from the file whoever wrote it. */
   uses: z.array(CardUseSchema).optional(),
 }).passthrough();
 export type BoardCard = z.infer<typeof BoardCardSchema>;
@@ -142,6 +143,21 @@ export const CommentThreadSchema = z.object({
 export const BoardCommentsSchema = z.object({ threads: z.array(CommentThreadSchema).default([]) }).passthrough();
 export type BoardComments = z.infer<typeof BoardCommentsSchema>;
 
+/**
+ * `tokens.json`, the board's colours, type, spacing, radius and shadows. A served screen gets each token
+ * as a CSS custom property, so a screen and a component both say `var(--color-ink)`:
+ *
+ *   --<group>-<name>          `color.ink` is `--color-ink`, `spacing.md` is `--spacing-md`
+ *   --<group>-<name>-<key>    a style with several values: `type.body.size` is `--type-body-size`
+ *
+ * Names are lower-cased, and anything but a letter, digit or dash becomes a dash (`lineHeight` is
+ * `line-height`). A number is pixels in `spacing`, `radius`, and a type style's `size`, `line-height`
+ * and `letter-spacing`; anywhere else it is written as it is. A value given per mode
+ * (`{ "light": "#fff", "dark": "#000" }`, its keys all in `modes`) takes the first mode on `:root`, and
+ * each mode under `[data-mode="<mode>"]`, so any element can switch the part of the page inside it.
+ * Any other group is written the same way. A library may carry a `tokens.json` too: it goes in before
+ * the board's, so the board's own values win.
+ */
 /** A token's value, or its value in each mode (`{ light: "#fff", dark: "#000" }`), or a type style. */
 const TokenValueSchema = z.union([z.string(), z.number(), z.record(z.string(), z.union([z.string(), z.number()]))]);
 const TokenGroupSchema = z.record(z.string(), TokenValueSchema);
@@ -151,15 +167,48 @@ export const BoardTokensSchema = z.object({
   radius: TokenGroupSchema.optional(), shadow: TokenGroupSchema.optional(),
 }).passthrough();
 
-/** `libraries/<id>/library.json`: one HTML body per component variant, under `c/`. */
+/**
+ * `library.json` in a library's folder, `<id>/library.json`:
+ *
+ *   <id>/library.json    this file: the library's id (the folder's name), name, source, license, components
+ *   <id>/styles.css      optional, named by `styles`: put in once on a page that uses the library
+ *   <id>/tokens.json     optional: the library's own token values, the board's win
+ *   <id>/c/<file>.html   one body of HTML and CSS per variant, named by the variant's `file`
+ *   <id>/assets/         pictures and fonts the bodies and stylesheet name by path
+ *
+ * Every path is relative to the library's folder and is read from inside it only. A body is markup and
+ * style: its scripts and event handlers are dropped. `<slot name="label">Save</slot>` is where an
+ * instance's `data-prop-label` goes, as text; without one the slot's own content stays. A body may hold
+ * other instances (`<div data-rc="<lib>/<Component>">`), of its own library or another.
+ *
+ * An instance, in a screen's HTML:
+ *   <div data-rc="ios27/Button" data-variant="Style=Filled,Size=Large" data-prop-label="Save"></div>
+ * Realm fills the element with the variant's body when it serves the card. An axis left out takes the
+ * component's first value.
+ */
 export const LibraryComponentSchema = z.object({
   name: z.string().min(1),
   properties: z.record(z.string(), z.array(z.string())).default({}),
   variants: z.array(z.object({ props: z.record(z.string(), z.string()).default({}), file: z.string().min(1) }).passthrough()).default([]),
 }).passthrough();
 export const LibraryFileSchema = BoardLibrarySchema.extend({
+  styles: z.string().min(1).optional(),
   components: z.array(LibraryComponentSchema).default([]),
 });
+export type LibraryFile = z.infer<typeof LibraryFileSchema>;
+
+/**
+ * Where a library was found: in the board's own `libraries/`, among the person's imports in Realm's
+ * home on this Mac, or among the kits Realm ships.
+ */
+export const LIBRARY_PLACES = ["board", "imported", "realm"] as const;
+export const LibraryListingSchema = z.object({
+  id: BoardSlugSchema, name: z.string(), place: z.enum(LIBRARY_PLACES),
+  source: LibrarySourceSchema, license: LicenseSchema,
+  components: z.array(z.object({ name: z.string(), properties: z.record(z.string(), z.array(z.string())) })),
+});
+export type LibraryListing = z.infer<typeof LibraryListingSchema>;
+export const CanvasLibrariesResultSchema = z.object({ libraries: z.array(LibraryListingSchema), notices: z.array(z.string()) });
 
 /** A board, named as `canvas.*` calls name it: relative to the space's own folder, or absolute. */
 export const BoardRefSchema = z.object({ spaceId: IdSchema, board: z.string().min(1) });
@@ -192,8 +241,12 @@ export const BoardOpSchema = z.discriminatedUnion("op", [
 ]);
 export type BoardOp = z.infer<typeof BoardOpSchema>;
 
-/** A card's file as read: its text and the hash a `card.body` names as its base. */
-export const CardBodySchema = z.object({ id: CardIdSchema, text: z.string(), hash: z.string() });
+/**
+ * A card's file as read: its text and the hash a `card.body` names as its base. `look`, for a screen,
+ * is a hash of the other files its page is drawn from (the components it uses and the tokens), so the
+ * page loads again when one of them changes even though the card's own file did not.
+ */
+export const CardBodySchema = z.object({ id: CardIdSchema, text: z.string(), hash: z.string(), look: z.string().optional() });
 
 /** Why a board is shown read-only: its board.json does not parse, or is from a later format. */
 export const BoardBrokenSchema = z.object({ file: z.string(), line: z.number().int().nullable(), message: z.string() });
