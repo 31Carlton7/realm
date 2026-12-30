@@ -145,8 +145,9 @@ async function attachSessionWindow(sessionId) {
   await sessionPage.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   return on(sessionPage);
 }
-/** Realm's own windows. A Mac also keeps the quick chat's panel ready, always on top and out of sight. */
-const sessionWindows = () => main.eval(`(() => require("electron").BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !w.isAlwaysOnTop())
+/** Realm's own windows. A Mac also keeps the quick chat's panel ready out of sight, the one that cannot be
+ *  resized. (Here every window is always on top on a Mac, so that does not tell them apart.) */
+const sessionWindows = () => main.eval(`(() => require("electron").BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isResizable())
   .map((w) => ({ title: w.getTitle(), bounds: w.getBounds() })))()`);
 
 try {
