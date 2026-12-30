@@ -251,6 +251,8 @@ export type Api = TeammatesApi & {
   reorderSpaces(ids: string[]): Promise<void>;
   deleteSpace(id: string): Promise<void>;
   createProject(spaceId: string, name: string, rootPath: string): Promise<Project>;
+  /** `environments.forProject` — the project's own checkout, made on first use. */
+  projectCheckout(projectId: string): Promise<Environment>;
   /** `cwd`: the checkout the shell starts in — the server's primary one when absent. */
   createTerminal(spaceId: string, cwd?: string): Promise<{ terminalId: string; itemId: string }>;
   /** `browsers.create` — row + item; the native view is the pane's own business (Plan 11 W1). An
@@ -2769,6 +2771,8 @@ export type AppState = TeammatesSlice & {
    *  selector, Plan 12 W1). Same server guard as the agent switch — after the first event the chip is a
    *  label, so this is only ever called while it is legal. */
   setSessionEnvironment(id: string, environmentId: string): Promise<void>;
+  /** The id of a project's own checkout, made if no session has run there yet. */
+  projectCheckout(projectId: string): Promise<string>;
   /** The selector's "New worktree…": make the worktree (titled from the draft's first words, or the
    *  server's "session" default) AND move the session into it — one action, so creating without
    *  selecting cannot happen. */
@@ -8217,6 +8221,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // what was persisted, never what was hoped.
         mergeSession(await api.setSessionEnvironment(id, environmentId));
         refreshGitFor(id); // a different checkout: the branch/diff chips must describe THAT tree now
+      },
+      async projectCheckout(projectId) {
+        const env = await api.projectCheckout(projectId);
+        if (inProfile(env.spaceId)) set({ environments: { ...get().environments, [env.id]: env } });
+        return env.id;
       },
       async moveSessionToNewWorktree(sessionId) {
         const s = get().sessions[sessionId]; if (!s) return;

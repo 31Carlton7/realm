@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
@@ -884,6 +885,13 @@ export function registerMethods(d: Deps): void {
 
   reg("environments.list", (p) => d.environments.list(p.spaceId));
   reg("environments.get", (p) => { const e = d.environments.get(p.id); if (!e) throw new NotFoundError("environment", p.id); return e; });
+  reg("environments.forProject", (p) => {
+    const project = d.projects.get(p.projectId); if (!project) throw new NotFoundError("project", p.projectId);
+    if (!statSync(project.rootPath, { throwIfNoEntry: false })?.isDirectory()) throw new RpcError("PATH_NOT_DIRECTORY", `${project.rootPath} is not a folder on this computer`);
+    const env = d.environments.ensureAt(project.spaceId, project.rootPath, "checkout");
+    rpc.broadcast("environments.changed", { spaceId: env.spaceId });
+    return env;
+  });
   reg("environments.delete", (p) => {
     // Forgetting the row of a worktree Realm made would strand the directory and its branch on disk,
     // reachable only through `git worktree list` and no longer removable by `removeWorktree` — which
