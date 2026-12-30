@@ -7,8 +7,9 @@ import { newestRows, SECTION_ROWS, type SessionRow } from "./model";
 import { ListRowView } from "./SessionRows";
 
 /**
- * A section the person filed sessions under, drawn as a teammate group is: a caption over its rows
- * that folds on a click and remembers it, with the amber dot while folded and something waits on you.
+ * A section the person filed sessions under: a caption the size of the Sessions heading over its rows.
+ * It folds as a teammate group does, on a click and remembered, with the amber dot while folded and
+ * something waits on you.
  * Its right-click renames the section or removes it, which sends its sessions back to the plain list.
  */
 export function SessionSection({ spaceId, name, rows, asking, onChanged }: {
