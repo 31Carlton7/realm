@@ -1055,6 +1055,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       return elsewhere;
     },
     newWindow: async () => { calls.push("newWindow"); return data.newWindowOpens; },
+    raiseAfterSignIn: async () => { calls.push("raiseAfterSignIn"); },
     listSpaces: async () => { calls.push("listSpaces"); await wait("listSpaces"); return [...data.spaces]; },
     listItems: async (sid) => { calls.push(`listItems:${sid}`); await wait(`listItems:${sid}`); return data.items[sid] ?? []; },
     listAllItems: async () => {

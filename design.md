@@ -1279,11 +1279,17 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   question the user actually arrived with — where the code is — before the ones the product needs.
 - For someone who has never opened a terminal, first run's decision is which assistant, signed in
   with which account — and a card that only REPORTS "Not installed" or "Signed out" hands them a
-  problem with no way to solve it. The agents Realm carries end to end are cards that do what their
-  state needs in place: Install, Sign in with Claude, Sign in with ChatGPT, a field for the code the
-  sign-in page shows, Ready. No command to copy, no terminal, no space required first; Claude needs
-  no install at all, because Realm carries the binary its sessions run. Where Realm cannot do the
-  step (no npm on the Mac), the card says why and points at what provides it. The sidebar shows
+  problem with no way to solve it. So the one choice is which agent, and the one button does what
+  that card needs: add it, then sign it in, then go on, and its words say so ("Set up Codex", or
+  Continue when there is nothing to do). The card carries no Install or Sign in of its own, because
+  three presses for one decision read as three decisions. Progress is said in one place, the card's
+  status line ("Adding Codex… 40%", the percent the install reports and never a time it cannot
+  keep), then the browser card while the person signs in; a field for a code appears only when the
+  page gives one, and Realm comes back in front when the sign-in finishes. A step that fails keeps
+  the card picked, says its sentence in ink beside a warning mark, and the next press starts from
+  that step, never an install already done. No command to copy, no terminal, no space required first; Claude needs no install at
+  all, because Realm carries the binary its sessions run. Where Realm cannot do the step (no npm on
+  the Mac), the card says why and points at what provides it. The sidebar shows
   progress and reflects the selected agent and space as they are chosen. Ready keeps that context
   beside the live composer until the first prompt lands. Probe the two lead cards ahead of the
   agents behind the fold, because a card that says "Checking…" until

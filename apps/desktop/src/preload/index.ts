@@ -541,6 +541,8 @@ else contextBridge.exposeInMainWorld("realm", {
       ipcRenderer.invoke("window:focus-space", spaceId, sessionId ?? null, by ?? "person"),
     setSpace: (spaceId: string | null): void => ipcRenderer.send("window:set-space", spaceId),
     newWindow: (): Promise<boolean> => ipcRenderer.invoke("window:new"),
+    /** First run's sign-in finished in the browser: this window comes forward, when Realm is not in front. */
+    raiseAfterSignIn: (): Promise<boolean> => ipcRenderer.invoke("window:raise-after-sign-in"),
     drawn: (): void => ipcRenderer.send("window:drawn"),
     unheardPanes: (): Promise<{ spaceId: string; itemId: string; openedBy: string }[]> => ipcRenderer.invoke("window:unheard-panes"),
     /** Main is about to unload this window (main/window-idle.ts). `save` writes its view down, or
