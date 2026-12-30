@@ -77,9 +77,9 @@ export const BASE_CSS = `
 :where(input[type=checkbox]:not([role=switch])):where(:checked, :indeterminate) { border-color: var(--realm-accent-fill, var(--accent)); background: var(--realm-accent-fill, var(--accent)); }
 :where(input[type=checkbox]:not([role=switch])):where(:checked)::after { opacity: 1; }
 :where(input[type=checkbox]:not([role=switch])):where(:indeterminate)::after { left: 2.5px; top: 5.5px; width: 8px; height: 0; rotate: none; border-width: 0 0 1.5px 0; opacity: 1; }
-:where(input[type=radio]) { appearance: none; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 0 8px 0 0; vertical-align: -4px;
+:where(input[type=radio]) { appearance: none; position: relative; flex: none; width: 18px; height: 18px; margin: 0 8px 0 0; vertical-align: -4px;
   border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--realm-line-strong, var(--line)); cursor: pointer; }
-:where(input[type=radio])::after { content: ""; width: 8px; height: 8px; border-radius: 999px; background: #fff; opacity: 0; }
+:where(input[type=radio])::after { content: ""; position: absolute; left: 5px; top: 5px; width: 8px; height: 8px; border-radius: 999px; background: #fff; opacity: 0; }
 :where(input[type=radio]):where(:checked) { background: var(--accent); box-shadow: none; }
 :where(input[type=radio]):where(:checked)::after { opacity: 1; }
 :where(input[type=checkbox][role=switch]) { appearance: none; position: relative; flex: none; width: 32px; height: 20px; margin: 0 8px 0 0; vertical-align: -5px;

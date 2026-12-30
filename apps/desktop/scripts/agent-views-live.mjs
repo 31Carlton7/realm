@@ -2386,11 +2386,16 @@ async function look() {
     await api.call("settings.set", { key: "ui.theme", value: face });
     await sleep(1500);
     const tag = `look-${palette === "atomize-color-theme" ? "atomize" : palette}-${face}`;
+    const faces = new Map();
     row(`${tag}: the ground pictures are taken on`, null, await groundForPictures());
     await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
     for (const [, title] of views) {
       const slug = title.toLowerCase().replace(/[^a-z]+/g, "-").replace(/-$/, "");
       await until(async () => (await reveal(title)) && (await frames(`document.readyState === "complete" ? "yes" : null`)).some((f) => f.data === "yes"), 15_000, `${title} drawn`);
+      // A tall card centred still reaches the transcript's top fade, which lightens its head: its top goes
+      // below the fade, and nothing in the window keeps a focus ring from an earlier part.
+      await ev(`(() => { const s = ${sectionOf(title)}, t = s.closest(".transcript"); document.activeElement?.blur();
+        t.scrollTop += s.getBoundingClientRect().top - t.getBoundingClientRect().top - 72; return true; })()`);
       await sleep(600);
       const file = await shot(`${tag}-${slug}`, sectionOf(title), 2);
       if (!file) continue;
@@ -2400,11 +2405,14 @@ async function look() {
         return { w: r.width + 16, h: r.height + 16, head: [8 + r.width / 2, 8 + 4], mid: [8 + 10, 8 + (r.height + h.bottom - r.top) / 2], foot: [8 + r.width * 0.75, 8 + r.height - 5] }; })()`);
       const [head, mid, foot] = await pixels(file, ["head", "mid", "foot"].map((k) => [box[k][0] / box.w, box[k][1] / box.h]));
       row(`${tag} ${title}: the head and the body are one colour, with no slab or strip`, near(head, mid) && near(head, foot), { head, mid, foot });
+      // Its face, read while it is drawn: a frame scrolled far off is dropped, so they are not all there at the end.
+      for (const f of await frames(`document.readyState === "complete" ? JSON.stringify({ at: location.host, title: document.querySelector("h2")?.textContent ?? "", inter: document.fonts.check('14px "Inter"'),
+        body: getComputedStyle(document.body).fontFamily, ground: getComputedStyle(document.documentElement).backgroundColor + " " + getComputedStyle(document.body).backgroundColor, waiting: document.documentElement.hasAttribute("data-fonts") }) : null`)) {
+        try { const r = JSON.parse(f.data); faces.set(r.at, r); } catch {}
+      }
     }
     await shot(`${tag}-realm-code-card`, codeCard, 2);
-    const faces = await frames(`document.readyState === "complete" ? JSON.stringify({ title: document.querySelector("h2")?.textContent ?? document.querySelector("p")?.textContent ?? "", inter: document.fonts.check('14px "Inter"'),
-      body: getComputedStyle(document.body).fontFamily, ground: getComputedStyle(document.documentElement).backgroundColor + " " + getComputedStyle(document.body).backgroundColor, waiting: document.documentElement.hasAttribute("data-fonts") }) : null`);
-    const read = faces.map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).filter(Boolean);
+    const read = [...faces.values()];
     row(`${tag}: every view is set in Realm's face, on no ground of its own`, read.length >= views.length && read.every((r) => r.inter && /Inter/.test(r.body) && r.ground === "rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)" && !r.waiting), read);
 
     // Each control under the pointer, then with the keyboard on it.
@@ -2442,11 +2450,12 @@ async function look() {
   for (const [name, html] of [["trip-budget", BUDGET], ["packing-list", GROW], ["trip-budget-classes", BUDGET_CLASSES], ["book-the-trip", FORM], ["five-days", TABLE]]) {
     const served = await api.call("agentViews.page", { html, theme: { mode: "light", variables: PHONE } });
     const file = path.join(OUT, `look-phone-390-${name}.png`);
-    const wide = await main(`(async () => { const { BrowserWindow } = require("electron");
+    // `require` is the console's, gone after the first await: both modules are taken before it.
+    const wide = await main(`(async () => { const { BrowserWindow } = require("electron"), fs = require("fs");
       const w = new BrowserWindow({ show: false, width: 390, height: 760, useContentSize: true, webPreferences: { sandbox: true, javascript: true } });
       try { await w.loadURL("data:text/html;base64," + ${js(Buffer.from(served.html).toString("base64"))}); await new Promise((r) => setTimeout(r, 1200));
         const m = await w.webContents.executeJavaScript("({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth })");
-        require("fs").writeFileSync(${js(file)}, (await w.webContents.capturePage()).toPNG()); return m; } finally { w.destroy(); } })()`).catch((e) => ({ error: String(e.message) }));
+        fs.writeFileSync(${js(file)}, (await w.webContents.capturePage()).toPNG()); return m; } finally { w.destroy(); } })()`).catch((e) => ({ error: String(e.message) }));
     for (const dir of outs.slice(1)) if (fs.existsSync(file)) fs.copyFileSync(file, path.join(dir, path.basename(file)));
     row(`phone, 390 wide: ${name} runs past no edge`, typeof wide?.scroll === "number" && wide.client >= 380 && wide.scroll <= wide.client, wide);
   }
