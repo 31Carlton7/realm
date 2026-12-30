@@ -83,10 +83,8 @@ const marksField = StateField.define<Marks>({
     for (const e of tr.effects) {
       if (e.is(clear)) return { hunks: [], pending: null, lines: Decoration.none, gutter: RangeSet.empty };
       if (e.is(claim)) {
-        // No reload since the last claim: the new version is the editor's own save, and changes no mark.
-        if (m.pending === null) return m;
         // An outside write leaves no marks, as the earlier ones no longer say what is whose.
-        const hunks = e.value ? m.pending : [];
+        const hunks = e.value ? m.pending ?? m.hunks : [];
         return { hunks, pending: null, ...drawn(tr.state.doc, hunks) };
       }
     }
@@ -96,7 +94,8 @@ const marksField = StateField.define<Marks>({
     }
     if (m.hunks.length === 0 && m.pending === null) return m;
     const hunks = m.hunks.map((h) => mapped(h, tr.changes));
-    return { hunks, pending: null, lines: m.lines.map(tr.changes), gutter: m.gutter.map(tr.changes) };
+    // Drawn again from the hunks: a mapped line mark would move onto a line typed just above it.
+    return { hunks, pending: null, ...drawn(tr.state.doc, hunks) };
   },
   provide: (f) => [
     EditorView.decorations.from(f, (m) => m.lines),

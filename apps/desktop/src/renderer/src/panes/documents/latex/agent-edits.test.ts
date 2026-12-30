@@ -66,6 +66,16 @@ describe("agent marks", () => {
     view.destroy();
   });
 
+  it("keeps a line typed just above the agent's out of it, so Undo leaves it", () => {
+    const view = editor(BEFORE);
+    reload(view, AFTER);
+    claimReload(view, true);
+    type(view, AFTER.indexOf(ADDED), "% above\n");
+    expect(marked(view)).toEqual([ADDED.trimEnd()]);
+    expect(undoAgentEdits(view)).toBe("undone");
+    expect(view.state.doc.toString()).toBe(BEFORE.replace("\\end{equation}\n", "\\end{equation}\n% above\n"));
+  });
+
   it("refuses Undo once the person has typed inside the agent's lines, and changes nothing", () => {
     const view = editor(BEFORE);
     reload(view, AFTER);
@@ -128,6 +138,7 @@ describe("writesFile", () => {
     expect(writesFile(call("Edit", { file_path: "./sections/../sections/fit.tex" }), "/p/sections/fit.tex", "/p/")).toBe(true);
     expect(writesFile(call("Edit", { file_path: "fit.tex" }), "/p/sections/fit.tex", "/p")).toBe(false);
     expect(writesFile(call("Edit", { file_path: "sections/fit.tex" }), "/p/sections/fit.tex")).toBe(false);
+    expect(writesFile(call("Edit", { file_path: "fit.tex" }), "/fit.tex")).toBe(false);
     expect(writesFile(call("edit", {}, { kind: "edit", paths: ["sections/fit.tex"] }), "/p/sections/fit.tex", "/p")).toBe(true);
   });
   it("takes a Codex apply_patch that changes or moves onto the file, by the paths its changes name", () => {

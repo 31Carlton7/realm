@@ -331,7 +331,8 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const jumps = useMemo<PdfJumps>(() => ({
     onDoubleClick: (at) => { void toSourceRef.current(at); },
     ring,
-    onRinged: (seq) => setRing((r) => r?.seq === seq ? null : r),
+    // An agent's ring stays until its marks go; a jump's is spent once the view has moved to it.
+    onRinged: (seq) => setRing((r) => r?.seq === seq && !r.tone ? null : r),
   }), [ring]);
 
   /* Back to the source by the switch: the keyboard goes with it, to the caret it left. A failed compile,
