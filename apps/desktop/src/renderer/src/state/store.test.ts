@@ -4025,12 +4025,24 @@ describe("what changed while you were away", () => {
 
     it("is not marked unread again by the echo of its own mark, arriving after the person came back and read", async () => {
       // THE MUTANT: apply every unread echo, which puts the dot back on a session already read.
-      const { store } = await open();
-      await store.getState().markSessionUnread("sx");
+      const { api, store } = await open();
+      let answer = () => {};
+      api.markSessionUnread = () => new Promise<void>((resolve) => { answer = resolve; });
+      const marked = store.getState().markSessionUnread("sx");
       store.getState().releaseUnreadHold("sx");
       await store.getState().markSessionRead("sx");
       store.getState().applySessionSeen({ sessionId: "sx", seenSeq: 2, unread: true });
       expect(sessionCounts(store.getState(), "sx").seen).toBe(3);
+      answer();
+      await marked;
+    });
+
+    it("follows another window's mark after one of its own that the server had nothing to do for", async () => {
+      // THE MUTANT: wait for an echo that never comes, and take the other window's mark for it.
+      const { store } = await open();
+      await store.getState().markSessionUnread("sx");
+      store.getState().releaseUnreadHold("sx");
+      await store.getState().markSessionRead("sx");
       store.getState().applySessionSeen({ sessionId: "sx", seenSeq: 2, unread: true });
       expect(sessionCounts(store.getState(), "sx").seen).toBe(2);
     });

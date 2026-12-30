@@ -9906,10 +9906,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         try { await api.markSessionUnread(sessionId); }
         catch (e) {
           heldUnread.delete(sessionId);
-          ownUnread.delete(sessionId);
           set(countsMoved(sessionId, before));
           throw e;
         }
+        // The echo comes ahead of the reply, and not at all when the server's mark was already there.
+        finally { ownUnread.delete(sessionId); }
       },
       async markSessionRead(sessionId) {
         const before = sessionCounts(get(), sessionId);
