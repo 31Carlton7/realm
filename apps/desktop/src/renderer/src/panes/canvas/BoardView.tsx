@@ -55,6 +55,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const run = useApp((s) => s.run);
   const owner = useBoardOwner(documentsId);
   const newSession = useApp((s) => s.newSessionInstant);
+  const openInSidePane = useApp((s) => s.openInSidePane);
+  const itemId = useApp((s) => s.items.find((i) => i.kind === "documents" && i.refId === documentsId)?.id ?? null);
   /** The target whose Ask box Escape closed; it opens again for the next selection. */
   const [askShut, setAskShut] = useState<string | null>(null);
   const ground = useRef<HTMLDivElement>(null);
@@ -652,7 +654,10 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             {askOpen && state && (
               <BoardAsk target={askOpen} anchor={askOpen.at} ground={box!} owner={owner}
                 onSend={async (prompt) => { await rpc().call("canvas.ask", boardAsk({ spaceId, board }, owner!, askOpen, prompt)); }}
-                onNewSession={() => run(() => newSession(null, undefined, spaceId))}
+                onNewSession={() => run(async () => {
+                  const made = await newSession(null, undefined, spaceId);
+                  if (made && itemId) await openInSidePane(made, itemId, { show: true });
+                })}
                 onClose={() => { setAskShut(askKey(askOpen)); ground.current?.focus({ preventScroll: true }); }} />
             )}
             {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}

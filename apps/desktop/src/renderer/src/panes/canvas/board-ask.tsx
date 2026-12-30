@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Icon } from "@realm/ui";
-import { ownerOfTab, type CanvasAskParams, type DesignElement } from "@realm/contracts";
+import { ownerOfTab, primaryLeaves, type CanvasAskParams, type DesignElement } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import type { Box, Rect } from "./board-geometry";
 
@@ -24,14 +24,21 @@ export function askPlace(anchor: Rect, size: { w: number; h: number }, ground: B
   return { x, y: Math.max(ASK_EDGE, Math.min(below, ground.h - ASK_TOOLS - size.h)), above: false };
 }
 
-/** The session whose tab of the side panel holds the board's Documents pane, or null when it stands alone. */
+/**
+ * The session the board is beside: the one whose side panel holds its tab, or, for a board in a pane of
+ * its own, the only session on screen with it. Null with none there, or with several and nothing to say which.
+ */
 export function useBoardOwner(documentsId: string): { id: string; title: string } | null {
-  return useApp((s) => {
-    const item = s.items.find((i) => i.kind === "documents" && i.refId === documentsId);
-    const owner = item && s.layout ? ownerOfTab(s.layout, item.id) : null;
-    const it = owner ? s.items.find((i) => i.id === owner) : undefined;
-    return it?.kind === "session" ? { id: it.refId, title: it.title } : null;
-  }, (a, b) => a?.id === b?.id && a?.title === b?.title);
+  const item = useApp((s) => {
+    const board = s.items.find((i) => i.kind === "documents" && i.refId === documentsId);
+    if (!board || !s.layout) return null;
+    const session = (id: string | null) => s.items.find((i) => i.id === id && i.kind === "session") ?? null;
+    const owner = ownerOfTab(s.layout, board.id);
+    if (owner) return session(owner);
+    const beside = primaryLeaves(s.layout).map((leaf) => session(leaf.itemId)).filter((i) => i !== null);
+    return beside.length === 1 ? beside[0]! : null;
+  });
+  return item && { id: item.refId, title: item.title };
 }
 
 /** What a box is about: a card, or an element of a screen card's page. Its draft is kept under this key. */
@@ -41,7 +48,7 @@ export const askKey = (t: AskTarget): string => `${t.card}\n${t.element?.selecto
 /** Each target's unsent words, for this window only, so a draft comes back with its card or element. */
 const drafts = new Map<string, string>();
 
-/** The ask itself: only ever to the session that owns the board's tab. */
+/** The ask itself: only ever to the session the board is beside. */
 export const boardAsk = (ref: { spaceId: string; board: string }, owner: { id: string }, target: AskTarget, prompt: string): CanvasAskParams => ({
   spaceId: ref.spaceId, board: ref.board, sessionId: owner.id, card: target.card, prompt,
   ...(target.element ? { element: target.element } : {}),
@@ -116,7 +123,7 @@ export function BoardAsk({ target, anchor, ground, owner, onSend, onNewSession, 
         <textarea className="board-ask-in" rows={1} value={text} placeholder={`Ask about ${target.name}`} aria-label="Ask"
           onChange={(e) => type(e.target.value)} />
       ) : (
-        <div className="board-ask-none" role="status">No session is beside this board, so there is nobody to ask.</div>
+        <div className="board-ask-none" role="status">Open this board beside a session to ask about it.</div>
       )}
       {said && <div className="board-ask-said" role="status">{said}</div>}
       <div className="board-ask-ctl">

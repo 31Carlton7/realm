@@ -1704,7 +1704,7 @@ export function registerMethods(d: Deps): void {
     if (d.sessions.get(p.sessionId).spaceId !== p.spaceId) throw new RpcError("INVALID_PARAMS", "The board and the session must be in the same space.");
     const card = (await canvas().read(p.spaceId, p.board)).doc.cards.find((c) => c.id === p.card);
     if (!card) throw new RpcError("NOT_FOUND", "That card is no longer on the board.");
-    await d.sessions.send(p.sessionId, { text: p.prompt, ...senderOf(undefined, ctx), note: boardAskContext(p.board, card, p.element) }, "queue");
+    await d.sessions.send(p.sessionId, { text: p.prompt, attachments: [], ...senderOf(undefined, ctx), note: boardAskContext(p.board, card, p.element) }, "queue");
     return { ok: true as const };
   });
   reg("canvas.restore", (p) => canvas().restore(p.spaceId, p.board));

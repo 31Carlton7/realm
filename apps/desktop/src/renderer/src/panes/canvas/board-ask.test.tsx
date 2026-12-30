@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { BoardSchema, type BoardState, type DesignElement } from "@realm/contracts";
+import { BoardSchema, type BoardState, type DesignElement, type Item, type Layout } from "@realm/contracts";
 
 /* The server in miniature: one note, and every ask it is handed. `held` keeps an ask on its way. */
 const cards = [{ id: "a00001", kind: "note", file: "cards/plan.md", title: "Plan", x: 0, y: 40, w: 300, h: 176 }];
@@ -98,7 +98,7 @@ describe("the Ask box on a board", () => {
     owner = null;
     await openWithNoteChosen();
     expect(field()).toBeNull();
-    expect(screen.getByText("No session is beside this board, so there is nobody to ask.")).toBeTruthy();
+    expect(screen.getByText("Open this board beside a session to ask about it.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New session" })).toBeTruthy();
   });
 
@@ -148,6 +148,35 @@ describe("an ask about an element", () => {
       onSend={async () => {}} onNewSession={() => {}} onClose={() => {}} />);
     expect(field()!.placeholder).toBe("Ask about Button");
     expect(box()!.querySelector(".board-ask-target")!.textContent).toBe("Button");
+  });
+});
+
+describe("the session a board is beside", () => {
+  const item = (id: string, kind: Item["kind"], refId: string, title: string) => ({ id, spaceId: "s1", kind, refId, title }) as Item;
+  const items = [item("doc", "documents", "docs1", "boards"), item("a", "session", "sa", "Alpha"), item("b", "session", "sb", "Beta")];
+  const pane = (id: string, itemId: string): Layout => ({ type: "leaf", id, itemId });
+  const row = (...children: Layout[]): Layout => ({ type: "split", id: "r", dir: "row", children, sizes: children.map(() => 1 / children.length) }) as Layout;
+  const panel = (owner: string): Layout => ({ type: "leaf", id: "p", itemId: "doc", tabs: ["doc"], owner });
+
+  async function ownerIn(layout: Layout) {
+    const { useBoardOwner } = await vi.importActual<typeof import("./board-ask")>("./board-ask");
+    const store = createAppStore(fakeApi());
+    store.setState({ items, layout });
+    const seen: ({ id: string; title: string } | null)[] = [];
+    const Probe = () => { seen.push(useBoardOwner("docs1")); return null; };
+    render(<StoreContext.Provider value={store}><Probe /></StoreContext.Provider>);
+    return seen.at(-1);
+  }
+
+  it("is the one whose side panel holds the board's tab, whatever else is on screen", async () => {
+    expect(await ownerIn(row(pane("1", "a"), pane("2", "b"), panel("b")))).toEqual({ id: "sb", title: "Beta" });
+  });
+  it("is the only session on screen when the board has a pane of its own", async () => {
+    expect(await ownerIn(row(pane("1", "a"), pane("2", "doc")))).toEqual({ id: "sa", title: "Alpha" });
+  });
+  it("is nobody when the board stands alone, or two sessions are beside its pane", async () => {
+    expect(await ownerIn(pane("1", "doc"))).toBeNull();
+    expect(await ownerIn(row(pane("1", "a"), pane("2", "doc"), pane("3", "b")))).toBeNull();
   });
 });
 

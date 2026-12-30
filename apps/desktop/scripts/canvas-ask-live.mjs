@@ -86,8 +86,6 @@ let api = null;
 const thrown = [];
 const ev = (expr) => limit(app.page.eval(expr), 30_000, `page: ${expr.slice(0, 80)}`);
 const input = (method, params) => limit(app.page.send(method, params), 10_000, method);
-/** ⌘ on a Mac, Ctrl elsewhere: the key the system's own paste is held with. The board reads ⌘ on every platform. */
-const mod = process.platform === "darwin" ? 4 : 2;
 const META = 4;
 /** A window behind the person's own holds back timers, and the note saves on one. */
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -224,19 +222,23 @@ try {
   await until(() => press("boards", ".documents-pane [role=listitem] button"), 15_000, "the boards folder");
   await until(() => press("ask.board", ".documents-pane [role=listitem] button"), 15_000, "ask.board");
   await until(() => ev(`document.querySelectorAll('.board-card').length === 2 && !!document.querySelector('[data-card="f10001"] .md')`), 20_000, "the board's two cards");
-  // At 100%, where a board point is a window point.
-  await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
-  await key("0", "Digit0", 48);
-  await sleep(500);
-  // Both cards down the pane's left, clear of the inspector column on its right, with room under each for the choice.
-  const middle = await centre(".board-ground");
-  for (let i = 0; i < 6; i++) {
-    const g = await rectOf(".board-ground"), n = await rectOf('[data-card="f10001"] .board-face');
-    const dx = n.x - (g.x + 40), dy = n.y - (g.y + 80);
-    if (Math.abs(dx) < 2 && Math.abs(dy) < 2) break;
-    await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: middle.x, y: middle.y, deltaX: dx, deltaY: dy });
-    await sleep(400);
-  }
+  /** The board at 100%, its cards down the pane's left, and the keyboard on it. */
+  const settle = async () => {
+    // At 100%, where a board point is a window point.
+    await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
+    await key("0", "Digit0", 48);
+    await sleep(500);
+    // Both cards down the pane's left, clear of the inspector column on its right, with room under each for the choice.
+    const middle = await centre(".board-ground");
+    for (let i = 0; i < 6; i++) {
+      const g = await rectOf(".board-ground"), n = await rectOf('[data-card="f10001"] .board-face');
+      const dx = n.x - (g.x + 40), dy = n.y - (g.y + 80);
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) break;
+      await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: middle.x, y: middle.y, deltaX: dx, deltaY: dy });
+      await sleep(400);
+    }
+  };
+  await settle();
 
   /* ── card ── */
   at("card");
@@ -250,12 +252,22 @@ try {
   const under = await until(box, 5_000, "the box").catch(() => null);
   const noteFace = await rectOf('[data-card="f10001"] .board-face');
   row("a click on a card opens the box under it, inside the pane", !!under && under.y >= noteFace.y + noteFace.h && !under.above && under.target === "Plan", { under, noteFace });
-  const owned = !!under?.to;
-  if (!owned) {
-    row("with no session beside the board the box says so and offers a new one",
-      /No session is beside this board/.test(under?.none ?? "") && (await ev(`!!document.querySelector('.board-ask .btn-quiet')`)), under);
-    await pictures("c5c-no-session");
-  } else {
+  row("with no session beside the board the box says so and offers a new one",
+    under?.none === "Open this board beside a session to ask about it." && (await ev(`!!document.querySelector('.board-ask .btn-quiet')`)), under);
+  await pictures("c5c-no-session");
+
+  at("a session beside the board");
+  // A second session in the space, so an ask sent to the wrong one would be seen.
+  await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Another session", permissionMode: "default" });
+  await ev(`(() => { document.querySelector('.board-ask .btn-quiet').click(); return true; })()`);
+  await until(() => ev(`!!document.querySelector('.composer-input') && !!document.querySelector('.board-ground')`), 20_000, "the new session with the board beside it");
+  await until(() => ev(`document.querySelectorAll('.board-card').length === 2 && !!document.querySelector('[data-card="f10001"] .md')`), 20_000, "the board in the session's side panel");
+  await sleep(800);
+  await settle();
+  await click(await centre('[data-card="f10001"] .board-face'));
+  const beside = await until(async () => { const b = await box(); return b?.to ? b : null; }, 8_000, "the box with somebody to ask").catch(box);
+  row("New session opens a session with the board beside it, and the box now has somebody to ask", !!beside?.to && beside.none === null && beside.target === "Plan", beside);
+  if (beside?.to) {
     await pictures("c5c-card-below");
     const sessions = (await api.call("sessions.list", { spaceId: space.id }).catch(() => null)) ?? [];
     const ids = (Array.isArray(sessions) ? sessions : sessions.sessions ?? []).map((x) => x.id);
