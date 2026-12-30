@@ -111,6 +111,8 @@ export const RemovedCardSchema = z.object({
   bin: z.string().nullable(),
   at: z.number().int(),
   arrows: z.array(BoardArrowSchema).optional(),
+  /** The comment threads that went to the bin with it, which come back when it does. */
+  threads: z.array(z.string()).optional(),
 }).passthrough();
 export type RemovedCard = z.infer<typeof RemovedCardSchema>;
 
@@ -168,13 +170,28 @@ export const CommentAnchorSchema = z.union([
   z.object({ x: z.number().finite(), y: z.number().finite() }).passthrough(),
   z.object({ selector: z.string().min(1) }).passthrough(),
 ]);
-export const CommentMessageSchema = z.object({ by: z.string(), at: z.number().int(), text: z.string() }).passthrough();
+/**
+ * One message of a thread. `by` is `you`, or the agent's name, set by the server from who sent it and
+ * never from what the sender says. `id` names it for `comment.retract`; a message written without one
+ * (by hand, or by an earlier Realm) cannot be taken back. A retracted message is kept and not shown.
+ */
+export const CommentMessageSchema = z.object({
+  by: z.string(), at: z.number().int(), text: z.string(), id: z.string().optional(), retracted: z.boolean().optional(),
+}).passthrough();
+/** `at` for an element also carries the point where its corner was, which the pin falls back to while the page is not drawn. */
 export const CommentThreadSchema = z.object({
   id: BoardSlugSchema, card: CardIdSchema, at: CommentAnchorSchema.optional(),
   resolved: z.boolean().default(false), messages: z.array(CommentMessageSchema).default([]),
 }).passthrough();
-export const BoardCommentsSchema = z.object({ threads: z.array(CommentThreadSchema).default([]) }).passthrough();
+export type CommentThread = z.infer<typeof CommentThreadSchema>;
+/** `removed`: threads deleted by whoever started them, or taken to the bin with their card. Nothing is deleted. */
+export const BoardCommentsSchema = z.object({
+  threads: z.array(CommentThreadSchema).default([]),
+  removed: z.array(CommentThreadSchema).default([]),
+}).passthrough();
 export type BoardComments = z.infer<typeof BoardCommentsSchema>;
+/** Who started a thread: the author of its first message. Only they delete it. */
+export const threadAuthor = (t: Pick<CommentThread, "messages">): string | undefined => t.messages[0]?.by;
 
 /**
  * `tokens.json`, the board's colours, type, spacing, radius and shadows. A served screen gets each token
@@ -295,6 +312,10 @@ export const NewCardSchema = z.object({
  * the axes and texts it names on an instance, and leaves the rest as the file has them (an empty text takes
  * the prop out); `detach` writes the component's own markup in the instance's place. Its inverse carries `undo`: the whole file as the
  * change left it (`was`) and as it was (`put`), put back only while the file still reads as `was`.
+ *
+ * Comments are written as whoever sent the op. `comment.remove` and `comment.restore` take a thread
+ * to `removed` and back, and only its author's; `comment.retract` hides or shows one message, and only
+ * its own author's. A card removed takes its threads with it, and `card.restore` brings them back.
  */
 export const BoardOpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("card.add"), cards: z.array(NewCardSchema).min(1) }),
@@ -325,6 +346,9 @@ export const BoardOpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("comment.add"), card: CardIdSchema, at: CommentAnchorSchema.optional(), text: z.string().min(1) }),
   z.object({ op: z.literal("comment.reply"), thread: BoardSlugSchema, text: z.string().min(1) }),
   z.object({ op: z.literal("comment.resolve"), thread: BoardSlugSchema, resolved: z.boolean() }),
+  z.object({ op: z.literal("comment.remove"), thread: BoardSlugSchema }),
+  z.object({ op: z.literal("comment.restore"), thread: BoardSlugSchema }),
+  z.object({ op: z.literal("comment.retract"), thread: BoardSlugSchema, message: z.string().min(1), retracted: z.boolean() }),
 ]);
 export type BoardOp = z.infer<typeof BoardOpSchema>;
 
@@ -377,7 +401,8 @@ export const BoardApplyResultSchema = z.object({
 export type BoardApplyResult = z.infer<typeof BoardApplyResultSchema>;
 
 export const CanvasReadParamsSchema = BoardRefSchema.extend({ bodies: z.array(CardIdSchema).default([]) });
-export const CanvasApplyParamsSchema = BoardRefSchema.extend({ op: BoardOpSchema, by: z.string().min(1).default("you") });
+/** What the window sends is the person's: the server signs it `you`, so no author is taken from here. */
+export const CanvasApplyParamsSchema = BoardRefSchema.extend({ op: BoardOpSchema });
 export const CanvasSelectParamsSchema = BoardRefSchema.extend({ cards: z.array(CardIdSchema) });
 /** Restore last good: keeps the broken file as `board.json.broken` first, then writes the last good. */
 export const CanvasRestoreParamsSchema = BoardRefSchema;
