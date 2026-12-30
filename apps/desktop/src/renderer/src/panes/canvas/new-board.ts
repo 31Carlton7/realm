@@ -1,5 +1,5 @@
 import { freeFileName, type DocumentEntry } from "@realm/contracts";
-import { rpc } from "../../rpc/client";
+import { rpc, RpcError } from "../../rpc/client";
 
 export const BOARDS_FOLDER = "boards";
 export const NEW_BOARD_STEM = "Untitled board";
@@ -17,7 +17,10 @@ export type NewBoardDeps = {
  */
 export async function createBoard(spaceId: string, root: string, d: NewBoardDeps): Promise<string> {
   const top = await d.list("").catch(() => [] as DocumentEntry[]);
-  if (!top.some((e) => e.isDir && e.name === BOARDS_FOLDER)) await d.createFolder(BOARDS_FOLDER).catch(() => {});
+  // A boards folder made since the list was read is the folder wanted; any other failure is the person's to see.
+  if (!top.some((e) => e.isDir && e.name === BOARDS_FOLDER)) {
+    await d.createFolder(BOARDS_FOLDER).catch((e) => { if (!(e instanceof RpcError && e.code === "EXISTS")) throw e; });
+  }
   const there = await d.list(BOARDS_FOLDER).catch(() => [] as DocumentEntry[]);
   const path = `${BOARDS_FOLDER}/${freeFileName(NEW_BOARD_STEM, "board", there.map((e) => e.name))}`;
   await d.createFolder(path);

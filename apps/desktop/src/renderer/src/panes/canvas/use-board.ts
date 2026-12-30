@@ -18,6 +18,10 @@ export type BoardView = {
   restore: () => Promise<void>;
   /** One change to the board. The answer's `inverse` is what an undo of it sends. */
   apply: (op: BoardOp) => Promise<BoardApplyResult>;
+  /** Read the board again, and the text of these cards with it; answers their text by card id. */
+  refresh: (ids?: readonly string[]) => Promise<Record<string, string>>;
+  /** Tell the server which cards this window has selected: what an agent reads as "these". */
+  select: (ids: readonly string[]) => Promise<unknown>;
 };
 
 /**
@@ -36,9 +40,10 @@ export function useBoard(spaceId: string, board: string): BoardView {
   const name = useRef<string | null>(null);
   const live = useRef(true);
 
-  const read = useCallback(async (ids: readonly string[]) => {
+  const read = useCallback(async (ids: readonly string[]): Promise<Record<string, string>> => {
     const next = await rpc().call("canvas.read", { spaceId, board, bodies: [...ids] });
-    if (!live.current) return;
+    const texts = Object.fromEntries(next.bodies.map((b) => [b.id, b.text]));
+    if (!live.current) return texts;
     name.current = next.board;
     setState(next);
     setError(null);
@@ -49,6 +54,7 @@ export function useBoard(spaceId: string, board: string): BoardView {
         return out;
       });
     }
+    return texts;
   }, [spaceId, board]);
 
   useEffect(() => {
@@ -87,5 +93,12 @@ export function useBoard(spaceId: string, board: string): BoardView {
 
   const apply = useCallback((op: BoardOp) => rpc().call("canvas.apply", { spaceId, board, op, by: "you" }), [spaceId, board]);
 
-  return { state, error, bodies, versions, want, restore, apply };
+  const refresh = useCallback((ids: readonly string[] = []) => {
+    for (const id of ids) asked.current.add(id);
+    return read(ids);
+  }, [read]);
+
+  const select = useCallback((ids: readonly string[]) => rpc().call("canvas.select", { spaceId, board, cards: [...ids] }), [spaceId, board]);
+
+  return { state, error, bodies, versions, want, restore, apply, refresh, select };
 }

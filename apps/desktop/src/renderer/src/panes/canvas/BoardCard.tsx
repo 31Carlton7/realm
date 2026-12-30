@@ -10,17 +10,19 @@ import { cardLabel, noteKind } from "./board-cards";
  * a picture is its file, and a screen is a placeholder until screens are framed. A kind this version
  * does not draw keeps its place, with its title and a plain line.
  */
-export const BoardCardView = memo(function BoardCardView({ card, text, picture }: {
+export const BoardCardView = memo(function BoardCardView({ card, text, picture, selected }: {
   card: BoardCard;
   /** The note's text, once it has been read. */
   text: string | undefined;
   /** The picture's address, for an image card. */
   picture: string | null;
+  /** Chosen: its label turns the accent. The outline and corners are the board's, drawn over the layer. */
+  selected: boolean;
 }) {
   const label = cardLabel(card, text);
   const drawn = card.kind === "note" && text !== undefined && noteKind(text) !== "Note";
   return (
-    <div className="board-card" data-card={card.id} data-kind={card.kind}
+    <div className="board-card" data-card={card.id} data-kind={card.kind} data-selected={selected || undefined}
       style={{ left: card.x, top: card.y, width: card.w, height: card.h }}>
       <div className="board-card-label">
         {label.kind}
