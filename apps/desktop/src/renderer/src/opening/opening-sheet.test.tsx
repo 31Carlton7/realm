@@ -38,6 +38,31 @@ it("puts the keyboard on Get started, and shows its ring only once a key is pres
   expect(onClose).toHaveBeenCalled();
 });
 
+it("jumps to Get started on a key while the line settles", async () => {
+  const { container } = mount(api(), false);
+  await act(async () => hand({ skipped: false }));
+  const start = container.querySelector(".opening-start")!;
+  expect(start.hasAttribute("data-waiting")).toBe(true);
+  fireEvent.keyDown(window, { key: "a" });
+  expect(start.hasAttribute("data-waiting")).toBe(false);
+});
+
+it("shows its last frame at once under Reduce Motion", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
+  const { container } = mount(api(), false);
+  await act(async () => hand({ skipped: false }));
+  expect(container.querySelector(".opening-start")!.hasAttribute("data-waiting")).toBe(false);
+  vi.unstubAllGlobals();
+});
+
+it("lets the layer go once its wall is on screen", async () => {
+  const bridge = api();
+  mount(bridge, false);
+  expect(bridge.shown).not.toHaveBeenCalled();
+  await act(async () => hand({ skipped: false }));
+  await vi.waitFor(() => expect(bridge.shown).toHaveBeenCalledTimes(1));
+});
+
 it("draws a replay unseen until the layer hands over", async () => {
   const { container } = mount(api(), true);
   const sheet = container.querySelector(".opening-sheet")!;
