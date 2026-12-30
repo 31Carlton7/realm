@@ -21,8 +21,9 @@
  *             component tells only the screens that use it to load again.
  *   slots     a sheet holding a list holding two buttons, drawn; a pick on the inner button names it by
  *             its path in the card's file, and a live edit sent with that path finds it on the page.
- *   glass     data-glass over a striped ground bends it at the rim and not in the middle, light and dark,
- *             resized once; the flat face under Reduce Transparency; pictures at three sizes.
+ *   glass     data-glass over a striped ground bends it at both edges and not in the middle, light and
+ *             dark, resized once and zoomed as a board zooms; the flat face under Reduce Transparency;
+ *             pictures at three sizes.
  *   processes renderer processes and memory with 0, 1, 12 and 40 live screens (a measurement, not a pass).
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT.
  */
@@ -34,7 +35,7 @@ import { createServer, request } from "node:http";
 import { once } from "node:events";
 import { inflateSync } from "node:zlib";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
@@ -325,7 +326,7 @@ try {
     page.body.includes(`data:image/svg+xml;base64,${b64(1)}`) && !page.body.includes(b64(2)) && !page.body.includes(b64(3)), { status: page.status, bytes: page.body.length });
   await mount("assets", assets.url);
   const sizes = await until(async () => {
-    const s = await inCard(assets.origin, `Object.fromEntries([...document.images].map((i) => [i.id, i.complete ? i.naturalWidth : "loading"]))`);
+    const s = await inCard(assets.origin, `document.readyState !== "loading" && Object.fromEntries([...document.images].map((i) => [i.id, i.complete ? i.naturalWidth : "loading"]))`);
     return s && typeof s === "object" && !Object.values(s).includes("loading") ? s : null;
   }, 15_000, "the asset card's pictures");
   row("only the picture inside the board is drawn", sizes.inside === 1 && sizes.up === 0 && sizes.absolute === 0 && sizes.link === 0 && sizes.web === 0, sizes);
@@ -526,27 +527,42 @@ try {
     .g { position: absolute; top: 40px; width: 144px; height: 96px; border-radius: 28px; }</style>
     <div ${mode === "dark" ? `data-mode="dark"` : ""}><div class="g" id="bent" data-glass style="left: 24px"></div>` +
     `<div class="g" id="flat" data-glass style="left: 192px; --glass-bend: 0"></div></div>`;
-  const rowOf = async (y, xs) => {
-    const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390, height: 300, scale: 1 } });
+  /** Pixels of the card's row `y` at each of `xs`, in the card's own pixels whatever it is drawn at. */
+  const rowOf = async (y, xs, zoom) => {
+    const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390 * zoom, height: 150 * zoom, scale: 1 } });
     const { w, bpp, px } = decodePng(Buffer.from(shot.data, "base64"));
-    return xs.map((x) => { const i = (y * w + x) * bpp; return [px[i], px[i + 1], px[i + 2]]; });
+    const drawn = (n) => Math.round((n + 0.5) * zoom - 0.5);
+    return xs.map((x) => { const i = (drawn(y) * w + drawn(x)) * bpp; return [px[i], px[i + 1], px[i + 2]]; });
   };
   /** Each pixel along the middle row of the bent pane against the same place of the unbent one, 168 px to its right. */
-  const bending = async (left, width) => {
-    const xs = Array.from({ length: width - 4 }, (_, i) => left + 2 + i);
-    const bent = await rowOf(88, xs);
-    const flat = await rowOf(88, xs.map((x) => x + 168));
+  const bending = async (width, zoom = 1) => {
+    const xs = Array.from({ length: width - 4 }, (_, i) => 26 + i);
+    const bent = await rowOf(88, xs, zoom);
+    const flat = await rowOf(88, xs.map((x) => x + 168), zoom);
     const diff = bent.map((p, i) => Math.abs(p[0] - flat[i][0]) + Math.abs(p[1] - flat[i][1]) + Math.abs(p[2] - flat[i][2]));
     const mean = (a) => Math.round(a.reduce((s, v) => s + v, 0) / Math.max(1, a.length));
-    return { rim: mean(diff.slice(0, 16)), middle: mean(diff.slice(Math.floor(diff.length / 2) - 8, Math.floor(diff.length / 2) + 8)) };
+    const half = Math.floor(diff.length / 2);
+    return { left: mean(diff.slice(0, 16)), middle: mean(diff.slice(half - 8, half + 8)), right: mean(diff.slice(-16)) };
   };
-  // GitHub's machines may have Reduce Transparency on, which is the flat face.
-  const seeThrough = (value) => input("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value }] });
-  await seeThrough("no-preference");
+  const bends = (b) => b.left > 60 && b.right > 60 && b.middle < 30;
+  /**
+   * The card's own debug connection, with Reduce Transparency off: GitHub's Macs have it on. The card
+   * runs in a process of its own, which a setting given to the page does not reach.
+   */
+  const frameOf = async (origin) => {
+    const t = await until(async () => (await app.targets()).find((x) => x.type === "iframe" && x.url.startsWith(origin)) ?? null, 10_000, "the card's own target");
+    const frame = await cdp(t.webSocketDebuggerUrl);
+    await reduceTransparency(frame, false);
+    return frame;
+  };
+  const reduceTransparency = (frame, on) =>
+    frame.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: on ? "reduce" : "no-preference" }] });
+  const zoomTo = (name, zoom) => ev(`(() => { const f = document.querySelector(${js(`iframe[data-card="${name}"]`)}); f.style.transformOrigin = "0 0"; f.style.transform = "scale(${zoom})"; return true; })()`);
   for (const mode of ["light", "dark"]) {
     fs.writeFileSync(path.join(boardDir, "cards", `glass-${mode}.html`), glassCard(mode));
     const g = await card(`glass-${mode}.html`);
     await mount(`glass-${mode}`, g.url, { h: 300 });
+    const frame = await frameOf(g.origin);
     const filter = await until(async () => { const f = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent")).backdropFilter`); return typeof f === "string" && f.includes("url(") ? f : null; }, 15_000, "the glass filter").catch(() => null);
     if (!filter) {
       const why = await inCard(g.origin, `({ on: document.documentElement.hasAttribute("data-glass-on"), inline: document.querySelector("#bent").getAttribute("style"),
@@ -554,27 +570,37 @@ try {
         supports: CSS.supports("backdrop-filter", "url(#x) brightness(1.06)"), reduced: matchMedia("(prefers-reduced-transparency: reduce)").matches,
         scripts: document.scripts.length, glassScript: [...document.scripts].some((s) => s.textContent.includes("feDisplacementMap")) })`);
       row(`glass (${mode}): the filter is set`, false, why);
+      frame.close();
       await unmount(`glass-${mode}`);
       continue;
     }
     await sleep(800);
-    const first = await bending(24, 144);
-    row(`glass (${mode}): the ground is bent at the rim and not in the middle`, first.rim > 60 && first.middle < 30, { ...first, filter });
+    const first = await bending(144);
+    row(`glass (${mode}): the ground is bent at both edges and not in the middle`, bends(first), { ...first, filter });
+    // Without a GPU, as on GitHub's Linux machines, Chromium shrinks a filter's picture twice in a frame drawn below its own size.
+    for (const zoom of process.platform === "linux" ? [2] : [0.5, 2]) {
+      await zoomTo(`glass-${mode}`, zoom);
+      await sleep(500);
+      const zoomed = await bending(144, zoom);
+      row(`glass (${mode}): and with the board at ${zoom * 100}%`, bends(zoomed), zoomed);
+    }
+    await zoomTo(`glass-${mode}`, 1);
+    await sleep(500);
     await inCard(g.origin, `for (const el of document.querySelectorAll(".g")) el.style.width = "120px"; true`);
     await sleep(800);
-    const resized = await bending(24, 120);
+    const resized = await bending(120);
     const maps = await inCard(g.origin, `document.querySelectorAll("svg filter").length`);
-    row(`glass (${mode}): resized once, it is drawn again for its new size`, resized.rim > 60 && resized.middle < 30 && maps >= 3, { ...resized, maps });
+    row(`glass (${mode}): resized once, it is drawn again for its new size`, bends(resized) && maps >= 3, { ...resized, maps });
     if (mode === "dark") {
       const face = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent"), "::before").backgroundColor`);
       row("glass (dark): the face is dark glass", /rgba\(28, 28, 30/.test(face), face);
     }
-    await seeThrough("reduce");
+    await reduceTransparency(frame, true);
     await sleep(500);
     const reduced = await inCard(g.origin, `({ filter: getComputedStyle(document.querySelector("#bent")).backdropFilter, face: getComputedStyle(document.querySelector("#bent"), "::before").backgroundColor })`);
-    const flatRow = await bending(24, 120);
-    row(`glass (${mode}): Reduce Transparency gets the flat face`, reduced.filter === "none" && /0\.94\)$/.test(reduced.face) && flatRow.rim < 30, { ...reduced, ...flatRow });
-    await seeThrough("no-preference");
+    const flatRow = await bending(120);
+    row(`glass (${mode}): Reduce Transparency gets the flat face`, reduced.filter === "none" && /0\.94\)$/.test(reduced.face) && flatRow.left < 30 && flatRow.right < 30, { ...reduced, ...flatRow });
+    frame.close();
     await unmount(`glass-${mode}`);
     await api.call("apps.release", { url: g.url });
   }
@@ -593,10 +619,13 @@ try {
     fs.writeFileSync(path.join(boardDir, "cards", `sizes-${mode}.html`), html);
     const g = await card(`sizes-${mode}.html`);
     await mount(`sizes-${mode}`, g.url, { h: 300 });
+    const frame = await frameOf(g.origin);
     await until(async () => { const f = await inCard(g.origin, `getComputedStyle(document.querySelector(".panel")).backdropFilter`); return typeof f === "string" && f.includes("url(") ? f : null; }, 15_000, "the glass sizes");
+    await zoomTo(`sizes-${mode}`, 2);
     await sleep(800);
-    const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390, height: 300, scale: 2 } });
+    const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 780, height: 600, scale: 1 } });
     for (const dir of outs) fs.writeFileSync(path.join(dir, `glass-sizes-${mode}.png`), Buffer.from(shot.data, "base64"));
+    frame.close();
     await unmount(`sizes-${mode}`);
     await api.call("apps.release", { url: g.url });
   }
