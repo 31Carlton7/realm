@@ -66,7 +66,6 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, on
     body = <Pick api={api} draft={draft} onDraft={onDraft} ended={ended} />;
     foot = <>
       <Account status={status!} api={api} onStatus={setStatus} />
-      <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
       <button type="submit" form="figma-pick" className="btn primary" disabled={draft.look !== null && draft.ticked.size === 0}>
         {draft.look ? bringLabel(draft.look, draft.ticked) : "Look at the file"}
       </button>
@@ -86,7 +85,7 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, on
   }
 
   return (
-    <Sheet title="Bring in from Figma" onClose={close} width={520} footer={foot}
+    <Sheet title="Bring in from Figma" onClose={close} width={600} footer={foot}
       titleAside={<Icon name="figma" size={14} colored />}>
       <div className="figma-sheet" data-view={view ?? "wait"}>{body}</div>
     </Sheet>
