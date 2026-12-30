@@ -11,6 +11,7 @@ const mutants = [
   ["group deleted although something is foreign", AZ, "if (foreign.length === 0) await this.deleteGroup", "if (true) await this.deleteGroup"],
   ["tag check dropped", AZ, "if (!madeByRealm(found.tags) || tagOf(found.tags, \"realm-host\") !== name) {", "if (tagOf(found.tags, \"realm-host\") !== name) {"],
   ["realm-host check dropped", AZ, "if (!madeByRealm(found.tags) || tagOf(found.tags, \"realm-host\") !== name) {", "if (!madeByRealm(found.tags)) {"],
+  ["untagged VM not refused", AZ, "if (vm && !madeByRealm(vm.tags)) {", "if (false) {"],
   ["group name check dropped", AZ, "if (!same(group, name) || !/^realm-/i.test(group)) {", "if (false) {"],
   ["lock error read as gone", AZ, "if (e instanceof CtlError && LOCKED.test(e.message)) {", "if (e instanceof CtlError && LOCKED.test(e.message)) { return;"],
   ["signed-out read as gone", AZ, "as { tags?: Record<string, string> } | null;\n    } catch (e) {\n      if (notFound(e)) return null;",

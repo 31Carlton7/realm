@@ -564,6 +564,13 @@ describe("Azure remove", () => {
     }
   });
 
+  it("deletes nothing when the VM itself has lost Realm's tag", async () => {
+    const things = realmThings().map((t) => (t.name === "realm-x" ? { ...t, tags: null } : t));
+    const g = azureGroup({ things, vm: { tags: null } });
+    await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: "The virtual machine realm-x does not carry Realm's made-by tag, so Realm leaves it alone" });
+    expect(g.deletes).toEqual([]);
+  });
+
   it("treats an answer that is not a list as an error, never as a group with nothing of anyone else's", async () => {
     for (const answer of [null, {}, { value: [] }]) {
       const g = azureGroup({ list: () => answer });

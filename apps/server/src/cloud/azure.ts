@@ -376,9 +376,12 @@ export class AzureProvider implements CloudProvider {
       throw new CtlError("CLOUD_PROVIDER_FAILED", `The resource group ${group} does not carry Realm's tags for ${name}, so Realm leaves it alone`);
     }
     const vm = await this.vm(ref);
+    if (vm && !madeByRealm(vm.tags)) {
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `The virtual machine ${name} does not carry Realm's made-by tag, so Realm leaves it alone`);
+    }
     const things = await this.things(subscription, group);
     const realms = realmsIn(things, [vm]);
-    if (vm && madeByRealm(vm.tags)) {
+    if (vm) {
       const attached = [...vm.storageProfile?.dataDisks?.map((d) => ({ id: d.managedDisk?.id, deleteOption: d.deleteOption })) ?? [], ...vm.networkProfile?.networkInterfaces ?? []];
       const takes = attached.filter((a) => same(a.deleteOption, "Delete") && !things.some((t) => t.id && a.id && same(t.id, a.id) && realms(t)));
       if (takes.length > 0) {
@@ -547,7 +550,8 @@ export class AzureProvider implements CloudProvider {
       return { kind: "machine", name, ref: vmRef(subscription, group, name), of: null, perHour: price?.runningPerHour ?? null, perMonth: price?.pausedPerMonth ?? null, consoleUrl: null };
     });
     if (machines.length > 0) return made;
-    // A disk's or address's price alone is not in azure-prices.ts, so these are listed unpriced.
+    // Only a disk is listed, unpriced: MadeByRealm has no kind for an address, and azure-prices.ts has
+    // no price for a disk alone.
     return things.filter((t) => t.id && t.name && same(t.type, DISK_TYPE) && realms(t))
       .map((t) => ({ kind: "disk", name: t.name!, ref: t.id!, of: null, perHour: null, perMonth: null, consoleUrl: null }));
   }
