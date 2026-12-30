@@ -240,7 +240,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       focusBoard: (card) => { if (document.activeElement === frameOf(card)) ground.current?.focus({ preventScroll: true }); },
       tell: (card, command) => tellPage(card, command),
       refuse: (sentence) => setRefused(sentence),
-      retext: (card, selector, text) => retext(card, selector, text),
+      // Typed in the page, so the column's fields are read again: none of them has the keyboard.
+      retext: (card, selector, text) => { retext(card, selector, text); setReread((n) => n + 1); },
     },
   });
 
