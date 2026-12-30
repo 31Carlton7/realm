@@ -399,12 +399,12 @@
 :root[data-mode="light"]:not([data-squircle]) :is(.edit-summary, .permission-card, .question-card, .question-answered, .plan-card,
   .plan-decision, .app-view-request, .stat-tile, .usage-card) { background: var(--fill-1); }
 /* A card on a wall. Over the dither or a person's picture a card's fill alone let it sink into the
-   dots, so the cards that stand on a page or a transcript wear one hairline on their own curve, in
+   dots, so the cards that stand on a page or a transcript (a permission, a question, a plan, an app's request included) wear one hairline on their own curve, in
    `--card-edge`, and nothing else: no lift, no lit edge, and under the pointer only the fill answers
    (the owner, 12-29). The painted cards take it as the painter's ring, so it is one stroke on the
    curve the fill is drawn on; the rest draw it as a border on their declared corner. */
-:is(.fcs, .sp-card, .usage-card, .stat-tile, .edit-summary) { border: var(--hairline-w) solid var(--card-edge); }
-:root[data-squircle] :is(.usage-card, .stat-tile, .edit-summary) { border: 0; --sq-ring: var(--card-edge); --sq-ring-w: var(--hairline-w); }
+:is(.fcs, .sp-card, .usage-card, .stat-tile, .edit-summary, .permission-card, .question-card, .question-answered, .plan-card, .plan-decision, .app-view-request) { border: var(--hairline-w) solid var(--card-edge); }
+:root[data-squircle] :is(.usage-card, .stat-tile, .edit-summary, .permission-card, .question-card, .question-answered, .plan-card, .plan-decision, .app-view-request) { border: 0; --sq-ring: var(--card-edge); --sq-ring-w: var(--hairline-w); }
 :root[data-squircle] .saved-turn-open:hover { --sq-fill: var(--fill-2); }
 :root[data-squircle] .settings-link-row:hover { --sq-fill: var(--fill-2); }
 :root[data-squircle] .library-tile:hover { --sq-fill: var(--fill-2); }

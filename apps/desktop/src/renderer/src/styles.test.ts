@@ -4464,8 +4464,9 @@ describe("one card", () => {
     // The owner, 12-29: over the dither a card's fill alone let it sink into the dots. THE MUTANTS: the
     // edge taken off one of these cards, drawn in a second colour, or the token pointed at the ink.
     expect(tokensCss).toContain("--card-edge: var(--line-strong);");
-    const ON_WALL = [".fcs", ".sp-card", ".usage-card", ".stat-tile", ".edit-summary"];
-    const PAINTED = [".usage-card", ".stat-tile", ".edit-summary"];
+    const IN_TRANSCRIPT = [".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request"];
+    const ON_WALL = [".fcs", ".sp-card", ".usage-card", ".stat-tile", ...IN_TRANSCRIPT];
+    const PAINTED = [".usage-card", ".stat-tile", ...IN_TRANSCRIPT];
     const inList = (sel: string) => (r: (typeof RULES)[number]) =>
       r.selectors.some((s) => s.replace(/^:root\[data-squircle\] /, "").startsWith(":is(") && s.split(/[(,)]/).map((p) => p.trim()).includes(sel));
     for (const sel of ON_WALL) {
