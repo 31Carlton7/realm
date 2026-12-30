@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect } from "react";
 import { useApp, useAppStore } from "../state/store";
 
 /**
@@ -16,7 +16,6 @@ export function SessionWindowBridge() {
   const own = useApp((s) => s.windowSession);
   const booted = useApp((s) => s.booted);
   const item = useApp((s) => (own ? s.items.find((i) => i.kind === "session" && i.refId === own) : undefined));
-  useLayoutEffect(() => { document.documentElement.toggleAttribute("data-session-window", own !== null); }, [own]);
   useEffect(() => { if (own && item) window.realm?.windows?.setSessionTitle?.(item.title); }, [own, item?.title]);
   useEffect(() => { if (own && booted && (!item || item.archived)) window.close(); }, [own, booted, item]);
   useEffect(() => {

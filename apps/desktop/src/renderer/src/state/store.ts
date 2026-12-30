@@ -6146,7 +6146,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const was = get().sessionWindows;
         set({ sessionWindows: sessionIds });
         if (get().windowSession) return;
-        for (const id of was) if (!sessionIds.includes(id)) takeHandoff(id);
+        // Back from its own window to this one, the window holding its space: its draft and place come too.
+        for (const id of was) if (!sessionIds.includes(id) && get().items.some((i) => i.kind === "session" && i.refId === id)) takeHandoff(id);
         if (!layoutHydrated || panesElsewhere(viewNow(), get().items, sessionIds).length === 0) return;
         set(writeView(withoutPanesElsewhere(viewNow(), get().items, sessionIds)));
         await persist();

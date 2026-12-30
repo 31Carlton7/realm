@@ -3339,14 +3339,9 @@ async function reattach(target?: { sessionId: string; spaceId: string | null } |
   if (relaunchIfBundleReplaced()) return;
   if (process.platform === "darwin") app.dock?.show();
   const profileId = target?.spaceId ? await profileOfSpace(target.spaceId) : null;
-  const sessionWin = target && "sessionId" in target ? windows.windowForSession(target.sessionId) : null;
-  if (sessionWin && !sessionWin.isDestroyed()) {
-    if (process.platform === "darwin") app.dock?.show();
-    await raiseAwake(sessionWin);
-    sessionTray.hide();
-    return;
-  }
-  let win = (target?.spaceId ? windows.windowForSpace(target.spaceId) ?? await openHeld(target.spaceId) : null)
+  // A session in a window of its own is already open there.
+  const ownWindow = target && "sessionId" in target ? windows.windowForSession(target.sessionId) : null;
+  let win = ownWindow ?? (target?.spaceId ? windows.windowForSpace(target.spaceId) ?? await openHeld(target.spaceId) : null)
     ?? (profileId ? windows.windowFor(profileId) : null) ?? windows.primary();
   if (win && !win.isDestroyed()) {
     await raiseAwake(win);
@@ -3356,7 +3351,7 @@ async function reattach(target?: { sessionId: string; spaceId: string | null } |
   }
   sessionTray.hide();
   void bridgeClient?.call("browserHost.register", { hasWindow: true }).catch(() => {});
-  if (target) win?.webContents.send("sessionId" in target ? "realm:open-session" : "realm:open-document", target);
+  if (target && !ownWindow) win?.webContents.send("sessionId" in target ? "realm:open-session" : "realm:open-document", target);
 }
 
 function raiseWindow(win: BrowserWindow, by: RaiseBy = "person"): void {
