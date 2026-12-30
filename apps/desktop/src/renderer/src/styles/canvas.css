@@ -22,6 +22,8 @@
   background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1.2px); }
 :root[data-mode="light"] .board-ground { background-color: var(--page);
   background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.2px); }
+/* Nothing on the ground is text to pick up with a drag or ⌘A: those choose cards here. */
+.board-ground { user-select: none; -webkit-user-select: none; }
 .board-ground[data-tool="hand"] { cursor: grab; }
 .board-ground[data-panning] { cursor: grabbing; }
 .board-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -44,6 +46,21 @@
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
 .board-card-aside { font-family: var(--font-mono); font-weight: var(--t-weight-regular); color: var(--ink-2); }
 .board-card-aside { letter-spacing: normal; }
+.board-card[data-selected] > .board-card-label, .board-card[data-selected] .board-card-aside { color: var(--accent-ink); }
+
+/* Selection: the design-mode drawing, round the card. Drawn over the layer in the ground's own pixels,
+   so the line and the corners keep their size at any zoom; only the curve follows the card's. */
+.board-selection { position: absolute; inset: 0; pointer-events: none; }
+.board-sel { position: absolute; }
+.board-sel-ring { position: absolute; inset: -5px; border: 1.5px solid var(--accent);
+  border-radius: calc(var(--sq-lg) * var(--board-scale, 1) + 5px); corner-shape: superellipse(var(--sq-k)); }
+.board-sel-handle { position: absolute; width: 8px; height: 8px; pointer-events: auto; background: var(--on-media); border: 1.5px solid var(--accent); border-radius: 2px; }
+/* The corner is small to see and larger to take hold of. */
+.board-sel-handle::before { content: ""; position: absolute; inset: -8px; }
+.board-sel-handle.tl { left: -5px; top: -5px; cursor: nwse-resize; } .board-sel-handle.tr { right: -5px; top: -5px; cursor: nesw-resize; }
+.board-sel-handle.bl { left: -5px; bottom: -5px; cursor: nesw-resize; } .board-sel-handle.br { right: -5px; bottom: -5px; cursor: nwse-resize; }
+/* The box a drag on the ground draws: the accent's line over its tint. */
+.board-marquee { position: absolute; border: 1px solid var(--accent); background: var(--accent-tint); }
 
 .board-face { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--fill-1-solid);
   border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }

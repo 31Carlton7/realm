@@ -1,17 +1,30 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { chordFromEvent, documentStem, type BoardCard } from "@realm/contracts";
+import { chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { EmptyState } from "../../components/EmptyState";
 import { wheelFactor, zoomLabel } from "../../components/viewer/zoom";
 import { isEditableTarget } from "../../keys/commands";
 import { BoardCardView } from "./BoardCard";
-import { fitView, groundDots, nearCards, panView, stepView, zoomAround, type Box, type View } from "./board-geometry";
+import { fitView, groundDots, nearCards, panView, stepView, toBoard, toScreen, zoomAround, type Box, type Point, type Rect, type View } from "./board-geometry";
+import { CLICK_SLOP, CORNERS, cardsInBox, duplicateOp, movedBy, orderOps, placeOps, resizedBy, spanOf, toggled, type Corner } from "./board-arrange";
 import { useBoard } from "./use-board";
+import { UndoStack } from "./undo";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
 const views = new Map<string, View>();
+/** Each board's undo, for this window only, so a tab closed and opened again can still take back. */
+const stacks = new Map<string, UndoStack>();
+
+/** What a held pointer is doing. `from` is where the cards were when it went down, `to` where they are now. */
+type Gesture =
+  | { kind: "pan"; pointer: number; x: number; y: number }
+  | { kind: "move"; pointer: number; start: Point; from: Map<string, Rect>; to: Map<string, Rect> | null; alone: string | null }
+  | { kind: "resize"; pointer: number; start: Point; id: string; corner: Corner; from: Rect; to: Rect | null }
+  | { kind: "box"; pointer: number; start: Point; before: string[]; base: string[]; moved: boolean };
+
+const ARROWS = new Map<string, Point>([["left", { x: -1, y: 0 }], ["right", { x: 1, y: 0 }], ["up", { x: 0, y: -1 }], ["down", { x: 0, y: 1 }]]);
 
 type Tool = "select" | "hand";
 
@@ -20,13 +33,18 @@ type Tool = "select" | "hand";
  * fingers pan, a pinch or ⌘ with the wheel zooms round the pointer, and Space held or the hand tool
  * drags. Only the cards near the view are mounted, and a note's text is read once it is near.
  *
+ * With the select tool a card is chosen by a click, more by ⇧-click or a box drawn on the ground,
+ * and the chosen ones are moved, sized from a corner, copied, ordered and sent to the bin. A card
+ * follows the pointer from this view's own numbers, and one op per card goes out when it lifts; each
+ * gesture is one step of this window's undo. A read-only board can be selected and nothing else.
+ *
  * `board` is the board's folder as the canvas calls take it (absolute); `path` is the tab's own, which
  * is also how the documents' preview server names the board's pictures.
  */
 export function BoardView({ spaceId, documentsId, board, path }: {
   spaceId: string; documentsId: string; board: string; path: string;
 }) {
-  const { state, error, bodies, versions, want, restore } = useBoard(spaceId, board);
+  const { state, error, bodies, versions, want, restore, apply, refresh, select } = useBoard(spaceId, board);
   const run = useApp((s) => s.run);
   const ground = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
@@ -37,8 +55,39 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const [zoomMenu, setZoomMenu] = useState(false);
   const zoomButton = useRef<HTMLButtonElement>(null);
   const pictures = usePictureBase(documentsId);
+  const [selected, setSelected] = useState<string[]>([]);
+  /** Where the cards a gesture or the arrows are moving are drawn until the board holds them there. */
+  const [placing, setPlacing] = useState<Map<string, Rect> | null>(null);
+  /** The box being drawn on the ground, in the ground's pixels. */
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [cardMenu, setCardMenu] = useState<Point | null>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const nudge = useRef<Point | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const stack = useMemo(() => {
+    let s = stacks.get(board);
+    if (!s) stacks.set(board, (s = new UndoStack()));
+    return s;
+  }, [board]);
 
   const cards = useMemo(() => [...(state?.doc.cards ?? [])].sort((a, b) => a.z - b.z), [state]);
+  const placed = useMemo(() => (placing ? cards.map((c) => { const r = placing.get(c.id); return r ? { ...c, ...r } : c; }) : cards), [cards, placing]);
+  const readOnly = !!state?.broken;
+
+  // A card that left the board, by an op or an agent, leaves the selection.
+  useEffect(() => {
+    setSelected((ids) => { const kept = ids.filter((id) => cards.some((c) => c.id === id)); return kept.length === ids.length ? ids : kept; });
+  }, [cards]);
+
+  // The server hears the selection once it settles: after a box is drawn, not at each step of it.
+  const told = useRef("");
+  useEffect(() => {
+    if (marquee || !state) return;
+    const key = selected.join(" ");
+    if (key === told.current) return;
+    told.current = key;
+    select(selected).catch(() => {});
+  }, [selected, marquee, state, select]);
 
   useLayoutEffect(() => {
     const el = ground.current;
@@ -58,7 +107,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   useEffect(() => { if (view) views.set(board, view); }, [board, view]);
 
   const shown = view ?? { left: 0, top: 0, scale: 1 };
-  const near = useMemo(() => (box && view ? nearCards(cards, view, box) : []), [cards, view, box]);
+  // A card being moved stays mounted wherever it is taken, past the culling edge too.
+  const near = useMemo(() => {
+    if (!box || !view) return [];
+    const ids = new Set(nearCards(placed, view, box).map((c) => c.id));
+    return placed.filter((c) => ids.has(c.id) || placing?.has(c.id));
+  }, [placed, placing, view, box]);
   const nearNotes = near.filter((c) => c.kind === "note").map((c) => c.id).join(" ");
   useEffect(() => { if (nearNotes) want(nearNotes.split(" ")); }, [nearNotes, want]);
 
@@ -97,11 +151,66 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const step = (dir: 1 | -1) => { if (box) setView(stepView(shown, dir, box)); };
   const actual = () => { if (box) setView(zoomAround(shown, 1, { x: box.w / 2, y: box.h / 2 })); };
 
+  /** One change after another, each a failure's toast, with the board read again before the view lets go of its own numbers. */
+  const serial = (task: () => Promise<unknown>) => {
+    queue.current = queue.current.then(() => new Promise<void>((done) => run(() => task().finally(async () => {
+      await refresh().catch(() => {});
+      if (!gesture.current && !nudge.current) setPlacing(null);
+      done();
+    }))));
+  };
+  const send = (ops: BoardOp[], then?: (results: BoardApplyResult[]) => void) => {
+    if (ops.length === 0) { setPlacing(null); return; }
+    serial(async () => then?.(await stack.run(ops, apply)));
+  };
+
+  const undo = () => serial(() => stack.undo(apply));
+  const redo = () => serial(() => stack.redo(apply));
+  const remove = () => { if (selected.length) send([{ op: "card.remove", ids: selected }], () => setSelected([])); };
+  const order = (to: "front" | "back") => send(orderOps(cards, selected, to));
+  const duplicate = () => {
+    const ids = selected;
+    if (ids.length === 0) return;
+    serial(async () => {
+      const worded = cards.filter((c) => ids.includes(c.id) && (c.kind === "note" || c.kind === "screen")).map((c) => c.id);
+      const texts = worded.length ? await refresh(worded) : {};
+      const op = duplicateOp(cards, ids, texts);
+      if (op) setSelected((await stack.run([op], apply))[0]!.cards);
+    });
+  };
+
+  /** The arrows move the selection by a point, or ten with ⇧; held, they are one step when let go. */
+  const arrow = (d: Point, by: number) => {
+    const n = nudge.current = { x: (nudge.current?.x ?? 0) + d.x * by, y: (nudge.current?.y ?? 0) + d.y * by };
+    setPlacing(new Map(cards.filter((c) => selected.includes(c.id)).map((c) => [c.id, movedBy(c, n.x, n.y)])));
+  };
+  const endNudge = () => {
+    if (!nudge.current) return;
+    nudge.current = null;
+    if (placing) send(placeOps(cards, placing));
+  };
+
+  /** Escape during a gesture puts everything back as it was when the pointer went down. */
+  const cancelGesture = (): boolean => {
+    const g = gesture.current;
+    if (!g || g.kind === "pan") return false;
+    gesture.current = null;
+    if (ground.current?.hasPointerCapture(g.pointer)) ground.current.releasePointerCapture(g.pointer);
+    if (g.kind === "box") { setSelected(g.before); setMarquee(null); } else setPlacing(null);
+    return true;
+  };
+
   /* ⌘0, ⌘+ and ⌘− are the window's own zoom (View ▸ Actual Size, Zoom In, Zoom Out) and stay so. The
-     board answers ⌘1 for fit, and the viewer's bare keys while the ground has the keyboard. */
+     board answers ⌘1 for fit, and the viewer's bare keys while the ground has the keyboard. ⌘D is no
+     command of Realm's, so a copy takes it here. While the pointer or the keyboard is in a text
+     field, ⌘Z and the rest are the field's. */
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (isEditableTarget(e.target)) return;
+    // A menu's keys reach here through its portal; they are the menu's.
+    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || pointerInField()) return;
     const chord = chordFromEvent(e.nativeEvent);
+    const busy = gesture.current !== null && gesture.current.kind !== "pan";
+    const edits = !readOnly && !busy;
+    const dir = chord ? ARROWS.get(chord.replace("shift+", "")) : undefined;
     const act = chord === "mod+1" ? fit
       : chord === "+" || chord === "=" || chord === "shift+=" ? () => step(1)
       : chord === "-" ? () => step(-1)
@@ -109,33 +218,126 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       : chord === "space" ? () => setSpace(true)
       : chord === "h" ? () => setTool("hand")
       : chord === "v" ? () => setTool("select")
+      : chord === "mod+a" ? () => setSelected(cards.map((c) => c.id))
+      : chord === "escape" && busy ? cancelGesture
+      : chord === "escape" && selected.length > 0 ? () => setSelected([])
+      : dir && edits && selected.length > 0 ? () => arrow(dir, chord!.startsWith("shift+") ? 10 : 1)
+      : (chord === "backspace" || chord === "delete") && edits ? remove
+      : chord === "mod+d" && edits ? duplicate
+      : chord === "mod+z" && edits ? undo
+      : chord === "mod+shift+z" && edits ? redo
       : null;
     if (!act) return;
     e.preventDefault();
     e.stopPropagation();
     act();
   };
+  const onKeyUp = (e: ReactKeyboardEvent) => {
+    const chord = chordFromEvent(e.nativeEvent);
+    if (chord && ARROWS.has(chord.replace("shift+", ""))) endNudge();
+  };
 
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
-  const onPointerDown = (e: ReactPointerEvent) => {
-    const hand = tool === "hand" || space || e.button === 1;
-    if (!hand || (e.button !== 0 && e.button !== 1)) return;
-    e.preventDefault();
-    ground.current?.focus({ preventScroll: true });
+  /** A pointer's place on the ground, in the ground's pixels. */
+  const local = (e: { clientX: number; clientY: number }): Point => {
+    const r = ground.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const rectOf = (id: string): Rect | null => {
+    const c = placed.find((x) => x.id === id);
+    return c ? { x: c.x, y: c.y, w: c.w, h: c.h } : null;
+  };
+  const hold = (e: ReactPointerEvent, g: Gesture) => {
+    gesture.current = g;
     ground.current?.setPointerCapture(e.pointerId);
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    setPanning(true);
   };
+
+  const onPointerDown = (e: ReactPointerEvent) => {
+    const target = e.target as Element;
+    if (target.closest(".board-tools, .board-minizoom")) return;
+    const hand = tool === "hand" || space || e.button === 1;
+    if ((e.button !== 0 && e.button !== 1) || (!hand && e.button !== 0) || gesture.current) return;
+    e.preventDefault();
+    endNudge();
+    ground.current?.focus({ preventScroll: true });
+    if (hand) {
+      hold(e, { kind: "pan", pointer: e.pointerId, x: e.clientX, y: e.clientY });
+      setPanning(true);
+      return;
+    }
+    const start = { x: e.clientX, y: e.clientY };
+    const handle = target.closest<HTMLElement>("[data-handle]");
+    if (handle && !readOnly) {
+      const id = handle.dataset.card!, from = rectOf(id);
+      if (from) hold(e, { kind: "resize", pointer: e.pointerId, start, id, corner: handle.dataset.handle as Corner, from, to: null });
+      return;
+    }
+    const id = target.closest<HTMLElement>(".board-card")?.dataset.card;
+    if (id) {
+      const next = e.shiftKey ? toggled(selected, id) : selected.includes(id) ? selected : [id];
+      setSelected(next);
+      if (readOnly || !next.includes(id)) return;
+      const from = new Map(next.flatMap((x) => { const r = rectOf(x); return r ? [[x, r] as const] : []; }));
+      hold(e, { kind: "move", pointer: e.pointerId, start, from, to: null, alone: !e.shiftKey && next.length > 1 ? id : null });
+      return;
+    }
+    hold(e, { kind: "box", pointer: e.pointerId, start: local(e), before: selected, base: e.shiftKey ? selected : [], moved: false });
+  };
+
   const onPointerMove = (e: ReactPointerEvent) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    setView((v) => (v ? panView(v, e.clientX - d.x, e.clientY - d.y) : v));
-    drag.current = { ...d, x: e.clientX, y: e.clientY };
+    const g = gesture.current;
+    if (!g || g.pointer !== e.pointerId) return;
+    if (g.kind === "pan") {
+      setView((v) => (v ? panView(v, e.clientX - g.x, e.clientY - g.y) : v));
+      gesture.current = { ...g, x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (g.kind === "box") {
+      const at = local(e);
+      if (!g.moved && Math.hypot(at.x - g.start.x, at.y - g.start.y) < CLICK_SLOP) return;
+      g.moved = true;
+      const span = spanOf(g.start, at);
+      setMarquee(span);
+      const from = toBoard(shown, span);
+      const touched = cardsInBox(cards, { ...from, w: span.w / shown.scale, h: span.h / shown.scale });
+      setSelected([...g.base, ...touched.filter((x) => !g.base.includes(x))]);
+      return;
+    }
+    const dx = e.clientX - g.start.x, dy = e.clientY - g.start.y;
+    if (!g.to && Math.hypot(dx, dy) < CLICK_SLOP) return;
+    const s = shown.scale;
+    if (g.kind === "move") {
+      g.to = new Map([...g.from].map(([id, r]) => [id, movedBy(r, dx / s, dy / s)]));
+      setPlacing(g.to);
+    } else {
+      g.to = resizedBy(g.from, g.corner, dx / s, dy / s);
+      setPlacing(new Map([[g.id, g.to]]));
+    }
   };
-  const endDrag = (e: ReactPointerEvent) => {
-    if (drag.current?.id !== e.pointerId) return;
-    drag.current = null;
-    setPanning(false);
+
+  const onPointerUp = (e: ReactPointerEvent) => {
+    const g = gesture.current;
+    if (!g || g.pointer !== e.pointerId) return;
+    gesture.current = null;
+    if (g.kind === "pan") setPanning(false);
+    else if (g.kind === "box") {
+      setMarquee(null);
+      if (!g.moved && g.base.length === 0) setSelected([]);
+    } else if (g.kind === "move") {
+      if (g.to) send(placeOps(cards, g.to));
+      else if (g.alone) setSelected([g.alone]);
+    } else if (g.to) send(placeOps(cards, new Map([[g.id, g.to]])));
+  };
+  const onPointerCancel = (e: ReactPointerEvent) => {
+    if (gesture.current?.pointer !== e.pointerId) return;
+    if (gesture.current.kind === "pan") { gesture.current = null; setPanning(false); } else cancelGesture();
+  };
+
+  const onContextMenu = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    const id = (e.target as Element).closest<HTMLElement>(".board-card")?.dataset.card;
+    if (!id || readOnly || gesture.current) return;
+    if (!selected.includes(id)) setSelected([id]);
+    setCardMenu({ x: e.clientX, y: e.clientY });
   };
 
   const zoomItems: MenuItem[] = [
@@ -144,15 +346,24 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     { label: "Zoom to 100%", kbd: "0", onSelect: actual },
     { label: "Zoom to fit", kbd: "⌘1", onSelect: fit },
   ];
+  const cardItems: MenuItem[] = [
+    { label: "Duplicate", kbd: "⌘D", onSelect: duplicate },
+    { kind: "separator" },
+    { label: "Bring to front", onSelect: () => order("front") },
+    { label: "Send to back", onSelect: () => order("back") },
+    { kind: "separator" },
+    { label: "Remove", kbd: "⌫", onSelect: remove },
+  ];
 
   const name = documentStem(path.split("/").pop() ?? path);
   const broken = state?.broken ?? null;
   const said = broken ? "Read-only" : state && state.doc.cards.length === 0 ? "New" : state ? "Saved" : "";
   const dots = groundDots(shown);
   const empty = state !== null && cards.length === 0;
+  const chosen = near.filter((c) => selected.includes(c.id));
 
   return (
-    <div className="board-pane" onKeyDown={onKeyDown}>
+    <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}>
       <div className="board-bar">
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
@@ -179,13 +390,29 @@ export function BoardView({ spaceId, documentsId, board, path }: {
         <div ref={ground} className="board-ground" tabIndex={0} role="application" aria-label={`Board ${name}`}
           data-tool={tool === "hand" || space ? "hand" : "select"} data-panning={panning || undefined}
           style={{ backgroundSize: `${dots.size}px ${dots.size}px`, backgroundPosition: `${dots.x}px ${dots.y}px` }}
-          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
+          onContextMenu={onContextMenu}>
           <div className="board-layer" data-mounted={near.length}
             style={{ transform: `translate(${shown.left}px, ${shown.top}px) scale(${shown.scale})` }}>
             {near.map((card: BoardCard) => (
-              <BoardCardView key={card.id} card={card} text={bodies[card.id]?.text}
+              <BoardCardView key={card.id} card={card} text={bodies[card.id]?.text} selected={selected.includes(card.id)}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />
             ))}
+          </div>
+          {/* The selection is drawn over the layer at the screen's own size, so it reads the same at any zoom. */}
+          <div className="board-selection" style={{ "--board-scale": shown.scale } as CSSProperties}>
+            {chosen.map((c) => {
+              const at = toScreen(shown, c);
+              return (
+                <div key={c.id} className="board-sel" data-sel={c.id}
+                  style={{ left: at.x, top: at.y, width: c.w * shown.scale, height: c.h * shown.scale }}>
+                  <div className="board-sel-ring">
+                    {!readOnly && CORNERS.map((k) => <span key={k} className={`board-sel-handle ${k}`} data-handle={k} data-card={c.id} />)}
+                  </div>
+                </div>
+              );
+            })}
+            {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
           {empty && (
             <EmptyState className="board-empty" icon="board" title="A new board">
@@ -206,9 +433,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
       </div>
+      {cardMenu && <Menu items={cardItems} at={cardMenu} label={selected.length > 1 ? `${selected.length} cards` : "Card"} onClose={() => setCardMenu(null)} />}
     </div>
   );
 }
+
+/** Whether the pointer rests on a text field, which keeps ⌘Z and the arrows for itself. */
+const pointerInField = (): boolean => document.querySelector("input:hover, textarea:hover, [contenteditable='true']:hover") !== null;
 
 /** The documents' preview server, which serves a board's pictures as it serves any file in the folder. */
 function usePictureBase(documentsId: string): string | null {
