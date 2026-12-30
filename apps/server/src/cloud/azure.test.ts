@@ -372,6 +372,13 @@ describe("Azure state", () => {
     await expect(signedOut.p.state(REF)).rejects.toMatchObject({ code: "CLOUD_SIGNED_OUT" });
     const offline = provider({ more: () => { throw new CtlError("CLOUD_PROVIDER_FAILED", "HTTPSConnectionPool(host='management.azure.com', port=443): Max retries exceeded"); } });
     await expect(offline.p.state(REF)).rejects.toThrow(/Max retries/);
+    const vmUnreadable = provider({
+      more: (args) => {
+        if (args[0] === "group") return { tags: { "made-by": "realm" } };
+        throw new CtlError("CLOUD_PROVIDER_FAILED", "(AuthorizationFailed) The client does not have authorization to perform action 'Microsoft.Compute/virtualMachines/read'");
+      },
+    });
+    await expect(vmUnreadable.p.state(REF)).rejects.toThrow(/AuthorizationFailed/);
   });
 
   it("keeps a row whose group is still there when Remove cannot delete it", async () => {
