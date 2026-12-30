@@ -25,7 +25,7 @@ const ACCOUNTS = [
 ];
 
 type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[];
-  keyName?: (provider: "gcp" | "aws" | "blaxel") => string; db?: string };
+  keyName?: (provider: "gcp" | "aws" | "blaxel" | "azure") => string; db?: string };
 
 /** Each answer is read when the CLI is asked, so a test can sign a CLI in to another account midway. */
 function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
@@ -48,7 +48,8 @@ function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
       if (answers.awsAccount === null) throw new CtlError("CLOUD_SIGNED_OUT", "Unable to locate credentials");
       return { Account: answers.awsAccount ?? "000000000000" };
     }
-    if (said.startsWith("ec2 describe-security-groups")) return { SecurityGroups: [{ GroupId: "sg-00000000000000001" }] };
+    if (said.startsWith("ec2 describe-regions")) return { Regions: [{ RegionName: "us-east-1" }] };
+    if (said.startsWith("ec2 describe-security-groups")) return { SecurityGroups: [{ GroupId: "sg-00000000000000001", Tags: [{ Key: "made-by", Value: "realm" }] }] };
     if (said.startsWith("ec2 authorize-security-group-ingress")) return { Return: true };
     if (said.startsWith("ec2 run-instances")) return { Instances: [{ InstanceId: "i-00000000000000001" }] };
     throw new Error(`unexpected aws ${said}`);
@@ -70,7 +71,7 @@ function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
   const keyDeletes: string[] = [];
   const store = new CloudHostsStore(db);
   const cloud = new CloudService({
-    gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, keyName: answers.keyName, disconnected: new DisconnectedAccounts(settings),
+    gcloud, aws, az: async () => { throw new Error("unexpected az"); }, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, keyName: answers.keyName, disconnected: new DisconnectedAccounts(settings),
     deleteRealmKey: async (p) => { keyDeletes.push(p); },
     hosts: new CloudHostService(store, new CloudProviders([...cloudDrivers({ gcp, aws: ec2, blaxel }), ...more])),
   });
@@ -196,12 +197,12 @@ describe("CloudService", () => {
     expect((await cloud.status()).hosts).toEqual([]);
   });
 
-  it("adds an EC2 instance and lists it by region and instance id, with no endpoint until it joins the tailnet, and by its driver once AWS is gated off", async () => {
+  it("adds an EC2 instance and lists it by region and instance id, with no endpoint of its own, and by its driver once AWS is gated off", async () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     const { cloud, awsCalls } = setup();
     const after = await cloud.add("aws", null);
     expect(after.hosts).toMatchObject([{ provider: "aws", lastState: "running", providerRef: "us-east-1/i-00000000000000001", endpoint: null }]);
-    expect(awsCalls.filter((c) => c.startsWith("ec2"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
+    expect(awsCalls.filter((c) => c.startsWith("ec2") && !c.startsWith("ec2 describe-regions"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
     vi.stubEnv("REALM_AWS_HOSTS", undefined);
     expect(cloud.drivers().map((d) => d.id)).not.toContain("aws");
     expect((await cloud.status()).hosts).toMatchObject([{ provider: "aws", driver: { name: "AWS", logo: "aws" } }]);
@@ -391,10 +392,10 @@ describe("computers.drivers", () => {
   it("says each driver links the way its endpoint is dialled today", () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect(Object.fromEntries(setup().cloud.drivers().map((d) => [d.id, d.capabilities.link])))
-      .toEqual({ existing: "ssh-tunnel", gcp: "ssh-tunnel", aws: "tailnet" });
+      .toEqual({ existing: "ssh-tunnel", gcp: "ssh-tunnel", aws: "ssh-tunnel" });
   });
 
   it("refuses a driver this build does not have, by name", async () => {
-    await expect(setup().cloud.add("azure", null)).rejects.toThrow(/cannot run hosts on azure/);
+    await expect(setup().cloud.add("hetzner", null)).rejects.toThrow(/cannot run hosts on hetzner/);
   });
 });

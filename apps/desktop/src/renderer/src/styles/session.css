@@ -21,6 +21,7 @@
    from the pane's bottom-right corner, so what lies past the pane is up and to the left, where it
    adds nothing a box could scroll to. */
 .hero-backdrop[data-wall] { inset: auto 0 0 auto; }
+.hero-backdrop[data-plain] { inset: 0; background: var(--canvas); }
 /* While the pane is resized the empty session's picture keeps its last frame until the size settles,
    centred and cover-cropped, so it crops and
    grows rather than squeezing. The chat's is softened enough to simply stretch. */
@@ -40,7 +41,7 @@
    in, so text under the pane bar runs out into the pane's ground, not the wall's dots (the owner,
    12-25). Below that the wall eases in over the same depth, so it has no edge where it starts. A wash
    rather than a mask on the wall: the wall is opaque on the canvas, and a mask would show what is under
-   the pane, the see-through sheet. Only over a drawn wall, since one that could not draw shows that
+   the pane, the see-through sheet. Only over a drawn wall, since until then the pane shows that
    sheet. */
 canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
   background: linear-gradient(var(--canvas) var(--fade-top-h),
@@ -1098,7 +1099,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
    it (the owner, 12-04: "we probably don't even need that lighter background card"). */
 :is(.subagent-view, .transcript-col) .tool-body > .tool-section + .tool-section,
 :is(.subagent-view, .transcript-col) .tool-body > * + .tool-panel,
-:is(.subagent-view, .transcript-col) .tool-body .tool-raw > .tool-section { box-shadow: var(--tx-top-rule); }
+:is(.subagent-view, .transcript-col) .tool-body .tool-raw .tool-section { box-shadow: var(--tx-top-rule); }
 :is(.subagent-view, .transcript-col) .tool-body .tool-label { height: 36px; margin: 0; padding: 0 6px 0 14px; }
 :is(.subagent-view, .transcript-col) .tool-body .tool-label .tool-copy { width: var(--h-sm); height: var(--h-sm); border-radius: var(--sq-sm); color: var(--ink-3); }
 :is(.subagent-view, .transcript-col) .tool-body .tool-well { padding: 0 14px 12px; border-radius: 0; background: none; color: var(--ink); }
@@ -1426,6 +1427,10 @@ button.edit-file:hover { background: var(--fill-2); }
 .tool-card[data-open] > .tool-body-wrap, .sched-runs-wrap[data-open], .subagent-view-result-wrap[data-open] { grid-template-rows: 1fr; }
 .tool-body-clip, .sched-runs-clip, .subagent-view-result-clip { overflow: hidden; min-height: 0; }
 .tool-card[data-open] > .tool-body-wrap .tool-body { opacity: 1; }
+/* A card find opens to show a match opens at once, so the match is measured where it will rest. */
+.transcript-wrap[data-finding] :is(.tool-body-wrap, .tool-body) { transition: none; }
+/* A fold's body (find/fold.tsx) is a box of its own only while find holds it hidden. */
+.find-fold:not([hidden]) { display: contents; }
 
 /* Grouped runs: one head line over the run's rows. */
 .tool-group { border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-size: var(--t-meta); }

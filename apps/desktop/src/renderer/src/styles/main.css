@@ -124,8 +124,8 @@ button.panel-title:hover { background: var(--fill-2); }
 :root:not([data-overlay-scrollbars]) .pane-tabs[data-dissolve-x] { scrollbar-width: none; }
 /* The same for every other strip that keeps no bar — the documents pane's open files, a page's rail
    lying down in a narrow pane (and a skill's contents, which keep none standing up either), the
-   activity calendar: the dissolve hands each its bar back, and each already says it runs on by fading. */
-:root:not([data-overlay-scrollbars]) :is(.documents-tabs-scroll, .page-rail, .cal-scroll):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
+   activity calendar, a reply's pictures: the dissolve hands each its bar back, and each already says it runs on by fading. */
+:root:not([data-overlay-scrollbars]) :is(.documents-tabs-scroll, .page-rail, .cal-scroll, .fc-strip):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
 .pane-tabs-add { flex: none; color: var(--ink-3); }
 .pane-tabs-add[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
 /* The pinned tabs take their share of the strip at most and scroll past it, so however many there

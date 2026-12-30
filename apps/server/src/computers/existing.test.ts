@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
-import { checkExisting, configAliases, fingerprint, remoteSuggestions, sshConfigHosts } from "./existing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkExisting, configAliases, fingerprint, remoteSuggestions, sshConfigHosts, systemProblem } from "./existing";
 import { SSH, ownIdentity } from "./ssh";
 
 const run = promisify(execFile);
@@ -92,6 +92,42 @@ describe.skipIf(!existsSync(SSH))("with the system ssh", () => {
     const { userHome } = home();
     expect(await checkExisting({ host: "x", port: 22, user: "x", alias: "piped" }, userHome))
       .toMatchObject({ answered: false, keySource: null, problem: expect.stringMatching(/ProxyCommand/) });
+  });
+});
+
+describe("what a check says about the system it found", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("still refuses another Mac with REALM_MAC_HOSTS off, as before", () => {
+    vi.stubEnv("REALM_MAC_HOSTS", undefined);
+    expect(systemProblem("studio", "Darwin arm64\n15.2\n")).toBe("studio is a Mac. Setting up another Mac comes in a later Realm.");
+  });
+
+  it("accepts an Apple silicon Mac on macOS 14 or newer with it on", () => {
+    vi.stubEnv("REALM_MAC_HOSTS", "1");
+    expect(systemProblem("studio", "Darwin arm64\n14.0\n")).toBeNull();
+    expect(systemProblem("studio", "Darwin arm64\n26.1\n")).toBeNull();
+  });
+
+  it.each([
+    ["an Intel Mac", "Darwin x86_64\n15.2\n", "Realm needs a Mac with Apple silicon, and studio has an Intel processor."],
+    ["one on macOS 13", "Darwin arm64\n13.6.1\n", "Realm needs macOS 14 or newer, and studio runs macOS 13.6.1."],
+  ])("refuses %s with it on, saying what is needed and what it found", (_what, said, problem) => {
+    vi.stubEnv("REALM_MAC_HOSTS", "1");
+    expect(systemProblem("studio", said)).toBe(problem);
+  });
+
+  it("leaves a Mac whose version could not be read to Connect, which says it is not known", () => {
+    vi.stubEnv("REALM_MAC_HOSTS", "1");
+    expect(systemProblem("studio", "Darwin arm64\n")).toBeNull();
+  });
+
+  it("answers Linux the same with the switch on or off", () => {
+    for (const on of [undefined, "1"]) {
+      vi.stubEnv("REALM_MAC_HOSTS", on);
+      expect(systemProblem("lab", "Linux x86_64\n")).toBeNull();
+      expect(systemProblem("lab", "FreeBSD amd64\n")).toBe("lab runs FreeBSD, and Realm needs Linux.");
+    }
   });
 });
 

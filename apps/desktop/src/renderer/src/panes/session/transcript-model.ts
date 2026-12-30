@@ -29,7 +29,8 @@ export type Block =
       seq?: number; ts: number }
   | { kind: "delegation_completed"; group: DelegationGroup; ts: number }
   | { kind: "delegation_report"; ts: number }
-  | { kind: "assistant"; messageId: string; text: string; streaming: boolean; ts: number }
+  /** `seq`: the `assistant_text` event it is, as on a user block. Absent while it streams. */
+  | { kind: "assistant"; messageId: string; text: string; streaming: boolean; seq?: number; ts: number }
   | { kind: "thinking"; messageId: string; text: string; ts: number }
   /** `parentToolUseId` is the Task/Agent call this one was made UNDER — Claude's
    *  `parent_tool_use_id`, set only on a sub-agent's own calls. Absent is the ordinary case: the
@@ -415,7 +416,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     }
     case "assistant_text": {
       const i = findLast(blocks, (b) => b.kind === "assistant" && b.messageId === e.payload.messageId && b.streaming);
-      const block: Block = { kind: "assistant", messageId: e.payload.messageId, text: e.payload.text, streaming: false, ts: e.ts };
+      const block: Block = { kind: "assistant", messageId: e.payload.messageId, text: e.payload.text, streaming: false, ...(seq !== undefined ? { seq } : {}), ts: e.ts };
       if (i >= 0) blocks[i] = block; else blocks.push(block);
       return { ...t, blocks };
     }

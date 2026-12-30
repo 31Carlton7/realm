@@ -10,6 +10,8 @@ import { IdSchema } from "./ids";
  *
  *   - `gcp` — a Compute Engine VM with a persistent disk.
  *   - `aws` — an EC2 instance with an EBS volume. The same shape as `gcp`.
+ *   - `azure` — a virtual machine with a managed disk, the same shape again. Signed in and checked
+ *     only, behind REALM_AZURE_HOSTS=1, until making one is built.
  *   - `blaxel` — a sandbox: a micro-VM Blaxel puts on standby by itself when no request reaches it,
  *     and wakes on the next one. There is no "stop" to call and no tailnet to join; Realm reaches it
  *     through the sandbox's preview URL.
@@ -21,7 +23,7 @@ import { IdSchema } from "./ids";
 
 /** The providers whose accounts Realm can store and disconnect: account sign-in is still written
  *  per provider (`cloud/accounts.ts`). */
-export const CloudAccountProviderSchema = z.enum(["gcp", "aws", "blaxel"]);
+export const CloudAccountProviderSchema = z.enum(["gcp", "aws", "blaxel", "azure"]);
 export type CloudAccountProvider = z.infer<typeof CloudAccountProviderSchema>;
 
 /**
@@ -178,6 +180,8 @@ export const DEFAULT_CLOUD_HOST_SPECS = {
   gcp: { provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false },
   aws: { provider: "aws", region: "us-east-1", size: "m7g.xlarge", diskGb: 100, idleStopMinutes: 30, spot: false },
   blaxel: { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false },
+  /** 64 GB, since a managed disk bills at its tier and 100 GB would bill as 128. */
+  azure: { provider: "azure", region: "eastus", size: "Standard_D4ps_v6", diskGb: 64, idleStopMinutes: 30, spot: false },
 } as const satisfies Record<CloudAccountProvider, CloudHostSpec>;
 
 /** Blaxel list prices, USD (blaxel.ai/pricing, Dec 4 2026). Compute is billed per GB of memory per
@@ -276,6 +280,10 @@ export type CloudEstimate = z.infer<typeof CloudEstimateSchema>;
 export const GcpBillingAccountSchema = z.object({ id: z.string(), name: z.string(), open: z.boolean() });
 export type GcpBillingAccount = z.infer<typeof GcpBillingAccountSchema>;
 
+/** An Azure subscription the az sign-in can make machines on, by its id and display name. */
+export const AzureSubscriptionSchema = z.object({ id: z.string(), name: z.string() });
+export type AzureSubscription = z.infer<typeof AzureSubscriptionSchema>;
+
 /** A CLI sign-in the user disconnected from Realm: the gcloud account email, the AWS account id or
  *  the Blaxel workspace. Realm lists no machine made on it, makes none, and reads nothing with it,
  *  until the user reconnects it. The CLI stays signed in; Realm only remembers not to use it. */
@@ -361,6 +369,19 @@ export const CloudStatusSchema = z.object({
     realmKey: z.boolean().default(false),
     keyName: z.string().nullable().default(null),
   }).nullable(),
+  /** Who the az CLI is signed in as (null with `problem` saying why), the enabled subscriptions it
+   *  can see and the one chosen for Realm's machines. No price until Realm has Azure's list prices.
+   *  Null unless the server runs with REALM_AZURE_HOSTS=1, and absent from an older server. */
+  azure: z.object({
+    account: z.string().nullable(),
+    problem: z.string().nullable(),
+    subscriptions: z.array(AzureSubscriptionSchema),
+    subscription: z.string().nullable(),
+    spec: CloudHostSpecSchema,
+    estimate: CloudEstimateSchema.nullable(),
+    realmKey: z.boolean().default(false),
+    keyName: z.string().nullable().default(null),
+  }).nullable().default(null),
   /** Machines made on a disconnected account are left out until it is reconnected. */
   hosts: z.array(CloudHostSchema),
   disconnectedAccounts: z.array(CloudDisconnectedAccountSchema).default([]),
@@ -368,7 +389,7 @@ export const CloudStatusSchema = z.object({
   accounts: z.array(CloudStoredAccountSchema.extend({ disconnected: z.boolean() })).default([]),
   /** The account a new machine goes on when none is picked, by provider: a stored account's id, or
    *  `cli` (the default) for the CLI sign-in. */
-  defaultAccounts: z.object({ gcp: z.string(), aws: z.string(), blaxel: z.string() })
-    .default({ gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT }),
+  defaultAccounts: z.object({ gcp: z.string(), aws: z.string(), blaxel: z.string(), azure: z.string().default(CLI_CLOUD_ACCOUNT) })
+    .default({ gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT, azure: CLI_CLOUD_ACCOUNT }),
 });
 export type CloudStatus = z.infer<typeof CloudStatusSchema>;

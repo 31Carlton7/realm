@@ -38,6 +38,11 @@ export class CloudHostService {
 
   countOn(accountId: string): number { return this.store.countOn(accountId); }
 
+  /** The row made as the provider's `ref`, unless it is being removed. */
+  rowOf(ref: string): CloudHost | null {
+    return this.store.list().find((h) => h.providerRef === ref && h.lastState !== "destroying") ?? null;
+  }
+
   /** Makes a machine of `spec`, or of the default shape, as `account`: who the CLI is signed in as, or
    *  the stored account `accountId`. The row is written first, so a create that fails or never returns
    *  still leaves a record of what may be billing. */
@@ -184,8 +189,11 @@ export class CloudHostService {
       }
       // Only the provider saying the machine is gone removes the row. Until then it stays in
       // `destroying`, which `list` reports as a Remove that may not have finished.
+      // A provider can also say the machine is gone but something of it is not (an AWS spot request
+      // still open), which keeps the row too.
       const now = await within(p.state(ref), this.removeWaitMs).catch(() => undefined);
-      if (now !== null) {
+      const partLeft = failed instanceof CtlError && failed.code === "CLOUD_REMOVE_UNFINISHED";
+      if (now !== null || partLeft) {
         const why = failed instanceof Error ? ` (${failed.message})` : "";
         throw new CtlError("CLOUD_REMOVE_UNFINISHED", `Removing may not have finished. ${host.name} may still be billing.${why}`);
       }

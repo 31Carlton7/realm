@@ -419,11 +419,13 @@ export class CheckpointService {
    * Called before an environment row goes away. The refs come from BOTH the rows and `for-each-ref`,
    * because they are the two ways to know and either can be the incomplete one: a row lost to a failed
    * write still left a ref behind, and that ref pins its objects in the main repository for good.
+   *
+   * `repo` is where to run git when the environment's own directory is already gone: any checkout of
+   * the same repository shares its ref store.
    */
-  async forgetEnvironment(environmentId: string): Promise<void> {
-    const env = this.d.environments.get(environmentId);
+  async forgetEnvironment(environmentId: string, repo?: string): Promise<void> {
     const rows = this.d.checkpoints.list(environmentId);
-    const path = env?.path;
+    const path = repo ?? this.d.environments.get(environmentId)?.path;
     if (path && existsSync(path)) {
       const refs = new Set([...this.d.checkpoints.refs(environmentId), ...await this.d.git.listRefs(path, environmentId)]);
       await this.d.git.deleteRefs(path, [...refs]);

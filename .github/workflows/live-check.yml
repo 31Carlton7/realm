@@ -58,6 +58,7 @@ on:
           - cloud-left-billing-live.mjs
           - close-tab-live.mjs
           - code-review-button-live.mjs
+          - composer-bar-live.mjs
           - codex-approval-live.mjs
           - cloud-machines-live.mjs
           - computers-section-live.mjs
@@ -74,11 +75,13 @@ on:
           - empty-pane-ground-live.mjs
           - fast-bolt-live.mjs
           - file-cards-live.mjs
+          - find-hit-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - generating-row-live.mjs
+          - get-info-live.mjs
           - header-prompter-live.mjs
           - host-key-live.mjs
           - hover-all-live.mjs
@@ -87,6 +90,7 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - icon-row-live.mjs
+          - image-strip-live.mjs
           - idle-stop-live.mjs
           - incognito-live.mjs
           - label-contrast-live.mjs
@@ -114,7 +118,10 @@ on:
           - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
+          - prompter-fade-live.mjs
+          - prompter-pin-live.mjs
           - prompter-one-row-live.mjs
+          - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
           - realm-menus-live.mjs
@@ -157,6 +164,7 @@ on:
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
           - waiting-line-live.mjs
+          - wallpaper-without-webgl-live.mjs
           - water-usage-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
@@ -215,6 +223,7 @@ env:
     space-first-visit-live.mjs
     stopped-send-live.mjs
     subagent-loading-live.mjs
+    wallpaper-without-webgl-live.mjs
 
 jobs:
   plan:
