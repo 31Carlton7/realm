@@ -147,7 +147,8 @@ async function clip(look) {
     // The first launch plays and is waved through; the clip's window is the replay's.
     const winTarget = await until(async () => (await pages(app)).find((p) => p.url.includes("/index.html")), 45_000, "the window");
     const win = await attach(winTarget);
-    await win.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+    const moving = () => win.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+    await moving();
     await win.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await until(() => win.eval(`!!document.querySelector('.opening-sheet .opening-start:not([data-waiting])')`), 45_000, "the first launch's button");
     await win.eval(`document.querySelector('.opening-start').click(), true`);
@@ -166,13 +167,16 @@ async function clip(look) {
 
     // The replay, at the window's size and 2x, its line held at its first frame.
     await metrics(win, RECT.w, RECT.h);
+    // Asked for while the page was loading, it can be lost, and GitHub's Macs have Reduce Motion on.
+    await moving();
+    await until(() => win.eval(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 5000, "motion");
     await win.eval(`localStorage.setItem("realm.openingClock", "1"), window.__openingAt = 0, true`);
     await app.main.eval(`(() => { const { Menu } = require("electron"); const w = ${realmWindow}; w.focus();
       const find = (items) => { for (const i of items) { if (i.label === "Play the Intro") return i; const s = i.submenu && find(i.submenu.items); if (s) return s; } return null; };
       find(Menu.getApplicationMenu().items).click(undefined, w); return true; })()`);
     await until(() => win.eval(`(() => { const s = document.querySelector('.opening-sheet'); return s && !s.hasAttribute('data-held'); })()`), 30_000, "the replay's handover");
     await until(async () => !(await pages(app)).some((p) => p.url.includes("/opening.html") && !p.url.includes("capture")), 10_000, "the replay's layer to go").catch(() => {});
-    const first = await win.eval(`(() => { const s = document.querySelector('.opening-sheet'); return { mask: getComputedStyle(s.querySelector('.opening-line')).maskImage !== 'none', button: !s.querySelector('.opening-start').hasAttribute('data-waiting') }; })()`);
+    const first = await win.eval(`(() => { const s = document.querySelector('.opening-sheet'); return { mask: getComputedStyle(s.querySelector('.opening-line')).maskImage !== 'none', button: !s.querySelector('.opening-start').hasAttribute('data-waiting'), still: s.hasAttribute('data-still') }; })()`);
     row(`${look}: the window's first frame is the wall alone, the line and the button still to come`, first.mask && !first.button, first);
     const palette = await win.eval(`(() => { const s = getComputedStyle(document.documentElement);
       const rgb = (css) => { const k = document.createElement('canvas'); k.width = k.height = 1; const g = k.getContext('2d'); g.fillStyle = css; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255); };
