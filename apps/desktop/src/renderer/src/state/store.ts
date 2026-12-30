@@ -5598,6 +5598,18 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     storeApi.subscribe((s, prev) => {
       if (s.focusedLeafId !== prev.focusedLeafId && s.focusedLeafId && s.view && layoutHydrated) schedulePersist();
     });
+    /* A session coming on screen takes the draft and place its own window left, however it was opened:
+       that window may have closed while no page had the session loaded. Taken here, ahead of the render,
+       so the transcript mounts at its place. */
+    const sessionsShown = (s: AppState): string[] => {
+      const shown = new Set([...allItems(s.layout ?? emptyLayout()), s.peek?.item.id]);
+      return s.items.flatMap((i) => (i.kind === "session" && shown.has(i.id) ? [i.refId] : []));
+    };
+    storeApi.subscribe((s, prev) => {
+      if (s.layout === prev.layout && s.peek === prev.peek && s.items === prev.items) return;
+      const before = new Set(sessionsShown(prev));
+      for (const id of sessionsShown(s)) if (!before.has(id)) takeHandoff(id);
+    });
 
     /* ── The window's trail ──────────────────────────────────────────────────────────────────────
        Recorded from ONE place: a subscription to every write. Every way the keyboard moves — a row
@@ -6173,6 +6185,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const spaceId = get().sessionSpace[sessionId] ?? get().sessions[sessionId]?.spaceId;
         if (!spaceId || !api.openSessionWindow || get().windowSession === sessionId) return;
         if (get().sessionWindows.includes(sessionId) && await api.focusSessionWindow?.(sessionId)) return;
+        // What its last window left and nothing has shown since goes on to the next one.
+        takeHandoff(sessionId);
         giveSession(localStorage, sessionId, get());
         await api.openSessionWindow(sessionId, spaceId);
       },

@@ -86,6 +86,45 @@ describe("Open in new window", () => {
     await store.getState().applySessionWindows([]);
     expect(store.getState().drafts.se1).toBe("typed over there");
   });
+
+  it("a window that was not up when the session's own closed takes the draft once the session is opened", async () => {
+    localStorage.setItem("realm.sessionHandoff:se1", JSON.stringify({ draft: { drafts: "typed over there" }, scroll: null }));
+    const store = createAppStore(data());
+    await store.getState().boot();
+    expect(store.getState().drafts.se1).toBeUndefined();
+    await store.getState().openItem("i-s", store.getState().focusedLeafId);
+    expect(store.getState().drafts.se1).toBe("typed over there");
+  });
+
+  it("a window that boots with the session on screen takes the draft", async () => {
+    const api = data();
+    const before = createAppStore(api);
+    await before.getState().boot();
+    await before.getState().openItem("i-s", before.getState().focusedLeafId);
+    localStorage.setItem("realm.sessionHandoff:se1", JSON.stringify({ draft: { drafts: "typed over there" }, scroll: null }));
+    const store = createAppStore(api);
+    await store.getState().boot();
+    expect(allItems(store.getState().layout!)).toContain("i-s");
+    expect(store.getState().drafts.se1).toBe("typed over there");
+  });
+
+  it("leaves the draft for the session's own window while that is where the session is", async () => {
+    localStorage.setItem("realm.sessionHandoff:se1", JSON.stringify({ draft: { drafts: "typed over there" }, scroll: null }));
+    const store = createAppStore(data({ sessionsInOwnWindows: ["se1"] }));
+    await store.getState().boot();
+    await store.getState().openItem("i-t", store.getState().focusedLeafId);
+    expect(localStorage.getItem("realm.sessionHandoff:se1")).toContain("typed over there");
+  });
+
+  it("opened in a window again without being shown here, it goes with the draft its last window left", async () => {
+    localStorage.setItem("realm.sessionHandoff:se1", JSON.stringify({ draft: { drafts: "typed over there" }, scroll: null }));
+    const api = data();
+    const store = createAppStore(api);
+    await store.getState().boot();
+    await store.getState().openSessionInWindow("se1");
+    expect(localStorage.getItem("realm.sessionHandoff:se1")).toContain("typed over there");
+    expect(api.calls.some((c) => c.startsWith("openSessionWindow:se1"))).toBe(true);
+  });
 });
 
 describe("a session window", () => {
@@ -101,6 +140,8 @@ describe("a session window", () => {
     render(<StoreContext.Provider value={store}><Main /></StoreContext.Provider>);
     const menu = await openMenu(await screen.findByRole("button", { name: "Session menu for Wants a yes" }));
     expect(within(menu).queryByRole("menuitem", { name: /Open in new window/ })).toBeNull();
+    // Listed in the sidebar, though this window draws none.
+    expect(within(menu).getByRole("menuitem", { name: /^Move to section/ })).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole("menuitem", { name: /Move back to main window/ }));
     await waitFor(() => expect(api.calls).toContain("returnSessionWindow:se1"));
   });
