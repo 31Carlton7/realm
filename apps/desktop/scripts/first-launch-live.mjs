@@ -71,6 +71,10 @@ const sheet = (c) => c.eval(`(() => { const s = document.querySelector('.opening
     focused: document.activeElement === b, line: h?.textContent ?? null, mask: h ? getComputedStyle(h).webkitMaskImage : null,
     label: s.getAttribute('aria-labelledby'), hidden: [...s.querySelectorAll('canvas')].every((c) => c.getAttribute('aria-hidden') === 'true') }; })()`);
 
+/** Whether the page counts itself seen, and how many frames it draws in half a second: a covered window draws none. */
+const frames = (c) => c.eval(`new Promise((done) => { let n = 0; const tick = () => { n++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  setTimeout(() => done({ visible: document.visibilityState, focused: document.hasFocus(), frames: n }), 500); })`);
+
 /** Two PNGs compared in a page: how many pixels differ, and by how much at most, per channel. */
 async function compare(c, a, b) {
   return c.eval(`(async () => {
@@ -201,14 +205,12 @@ async function playedThrough() {
     await until(() => windowTarget(next), 45_000, "the window on the second launch");
     await sleep(3000);
     row("the second launch does not play it", !(await layerTarget(next)));
-    const second = await windowTarget(next);
-    const w2 = await attach(second);
+    const w2 = await windowPage(next);
     row("…and its window has no sheet", !(await w2.eval(`!!document.querySelector('.opening-sheet')`)));
 
     // 6. Help ▸ Play the Intro, over that window.
-    await w2.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     const before = await w2.eval(`document.querySelector('#root').innerHTML.length`);
-    await next.main.eval(`(() => { const { Menu } = require("electron"); const w = ${windowOf(second)}; w.focus();
+    await next.main.eval(`(() => { const { Menu } = require("electron"); const w = ${w2.inMain}; w.focus();
       const find = (items) => { for (const i of items) { if (i.label === "Play the Intro") return i; const s = i.submenu && find(i.submenu.items); if (s) return s; } return null; };
       find(Menu.getApplicationMenu().items).click(undefined, w); return true; })()`);
     const replayLayer = await until(() => layerTarget(next), 10_000, "the replay's layer").catch(() => null);
@@ -217,7 +219,8 @@ async function playedThrough() {
     row("…with the window's sheet drawn unseen until the handover", heldSheet?.held === true, heldSheet);
     await until(async () => (await sheet(w2))?.held === false, 20_000, "the replay's handover").catch(() => {});
     await until(async () => (await sheet(w2))?.button, 5000, "the replay's button").catch(() => {});
-    row("…and ends on Get started", (await sheet(w2))?.button === true);
+    const ended = await sheet(w2);
+    row("…and ends on Get started", ended?.button === true, ended?.button ? undefined : { ...ended, ...await frames(w2) });
     const closed = await getStarted(w2);
     await sleep(300);
     const after = await w2.eval(`document.querySelector('#root').innerHTML.length`);
