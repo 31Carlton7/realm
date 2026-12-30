@@ -36,6 +36,7 @@ The audit was taken on `integration/v2.3` (Realm 2.2.0) by listing every tool th
 | Workspace | workspace_state, pane_show, sessions_*, session_open, space_*, settings_* | covered | covered |
 | | environment_list, worktree_create, worktree_status, worktree_remove (added later) | n/a | named |
 | | notify_user (added later) | n/a | named |
+| | connection_list, connection_tools, connection_test, connection_set_enabled, connection_add (added later) | n/a | named |
 | Pull requests | pr_wait, pr_status (added later) | n/a. Agents each polled GitHub with `gh pr checks --watch` or a sleep loop, and together spent the account's hourly limit. | named, with what they replace |
 | Memory repo | memory_index/read/search/save/remove/write_file | **no block**. The memory service's own block names save/read only when a repo is attached. | block (only where a repo is attached) |
 | Realm UI / Mac apps / machines | app_*, computer_*, vm_* | covered | covered |
@@ -86,6 +87,7 @@ These are deliberate, and `realm_capabilities` names where the user does each on
 - Linking or unlinking a project outside a turn the user started, or in another profile's space; renaming a project or setting its default branch.
 - Removing a worktree outside a turn the user started, in another space, while a session works in it, or one Realm did not make; throwing away uncommitted files or unpushed commits without `force` and the user's card.
 - More than five `notify_user` notifications an hour from one session, any notification while the user has agent notes off, and turning either Notifications switch back on.
+- Adding or switching a connection outside a turn the user started, or in another space; a connection key's value in any tool's arguments or result (`connection_add` names keys, and the user types them on Realm's masked card); OAuth sign-in, editing, removing or sharing a connection to the profile.
 - Team roles and policies.
 - Another space's sessions and schedules, and changing its teammates; a Lead only reads its team and messages them. Any other profile.
 - Opening Realm's own pages (Settings, Library, Code Review).
