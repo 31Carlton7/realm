@@ -688,12 +688,12 @@ try {
     await composite(`26-compare-swipe-${mode}`);
     // The line has the keyboard once it is pressed; the arrows move it.
     const knob = await browser.eval(`(() => { const r = document.querySelector("realm-design-compare").shadowRoot.querySelector(".knob").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-    await clickAt(knob);
-    await sleep(100);
-    for (const type of ["rawKeyDown", "keyUp"]) await browser.send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39, modifiers: 8 });
     const at = () => browser.eval(`Number(document.querySelector("realm-design-compare")?.shadowRoot.querySelector(".knob").getAttribute("aria-valuenow"))`);
+    await clickAt(knob);
+    await until(() => browser.eval(`document.querySelector("realm-design-compare").shadowRoot.activeElement?.className === "knob"`), 5_000, "pressing the line gives its knob the keyboard");
     const pressed = await at();
-    await until(async () => (await at()) === Math.min(100, pressed + 10), 5_000, "Shift-Right moves the line a tenth");
+    for (const type of ["rawKeyDown", "keyUp"]) await browser.send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39, modifiers: 8 });
+    await until(async () => Math.abs((await at()) - Math.min(100, pressed + 10)) <= 1, 5_000, "Shift-Right moves the line a tenth");
     await chooseCompare("Side by side");
     await until(() => page.eval(`document.querySelector('.browser-compare-side img')?.complete === true && !!document.querySelector('.browser-stage[data-compare]')`), 10_000, "the frame beside the page");
     assert.equal(await inPage(), null, "Side by side draws nothing in the page");

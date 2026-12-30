@@ -372,7 +372,7 @@
    are glyphs in equal quarters. */
 .dm-compare { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .seg.dm-compare-seg { --seg-h: var(--h-md); display: flex; min-width: 0; }
-.dm-compare-seg .seg-opt { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; padding: 3px 10px; font-size: var(--t-body); line-height: var(--t-body-line); }
+.dm-compare-seg .seg-opt { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; padding: 3px 6px; font-size: var(--t-body); line-height: var(--t-body-line); }
 .dm-compare-seg[data-glyphs] .seg-opt { flex: 1 1 0; padding: 3px 0; }
 .seg.dm-compare-words { position: absolute; left: 0; top: 0; width: max-content; visibility: hidden; pointer-events: none; }
 .dm-compare-words .seg-opt { flex: none; }
