@@ -12,6 +12,7 @@ const applied: BoardOp[] = [];
 let answer: (op: BoardOp) => Partial<BoardApplyResult> | null = () => null;
 let changed: ((e: { spaceId: string; board: string; rev: number; cards: string[]; broken: null }) => void) | null = null;
 let saves = 0;
+const seen = new Map<string, string>([["# Plan\n\nShip it.\n", "h0"]]);
 /** While set, a `card.body` waits for it: a save still on its way. */
 let held: Promise<void> | null = null;
 
@@ -41,7 +42,9 @@ function write(op: BoardOp): BoardApplyResult {
   if (op.op !== "card.body") return { rev: 2, cards: [], inverse: null, conflict: null };
   const id = op.id, now = files[id]!;
   if (op.baseHash !== now.hash) return { rev: 2, cards: [], inverse: null, conflict: { id, currentText: now.text, currentHash: now.hash } };
-  const hash = `h${++saves}`;
+  // A hash names the text, as the service's does: writing a text back gives back its hash.
+  const hash = Object.values(files).find((f) => f.text === op.text)?.hash ?? seen.get(op.text) ?? `h${++saves}`;
+  seen.set(op.text, hash);
   files[id] = { text: op.text, hash };
   return { rev: 2, cards: [id], inverse: { op: "card.body", id, text: now.text, baseHash: hash }, conflict: null, hash };
 }
@@ -73,6 +76,8 @@ beforeEach(() => {
   applied.length = 0;
   saves = 0;
   held = null;
+  seen.clear();
+  seen.set("# Plan\n\nShip it.\n", "h0");
   answer = () => null;
   sized = [
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000),
