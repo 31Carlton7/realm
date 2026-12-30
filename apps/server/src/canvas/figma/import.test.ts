@@ -284,7 +284,7 @@ describe("an import", () => {
     const job = await importInto();
     expect(job.state).toBe("done");
     expect(refused.size).toBe(2);
-    expect(new Set(jobs.filter((j) => j.state === "waiting").map((j) => j.waitUntil))).toEqual(new Set([1_767_000_001_000]));
+    expect(jobs.filter((j) => j.state === "waiting").map((j) => j.waitUntil)).toEqual([1_767_000_001_000]);
     expect(fake.seen.filter((s) => s.path === `/v1/images/${KEY}`)).toHaveLength(2);
     expect(fake.seen.filter((s) => s.path === `/v1/files/${KEY}/images`)).toHaveLength(2);
   });
