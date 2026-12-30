@@ -8,11 +8,11 @@
   .top h1 { margin: 0; font: 600 24px/32px var(--font-sans); letter-spacing: -0.02em; color: var(--color-ink); }
   .actions { display: flex; gap: 8px; }
   .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-  .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+  .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
   .people { display: flex; flex-direction: column; gap: 16px; }
   .person { display: flex; align-items: center; gap: 12px; }
   .person .who { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 14px/20px var(--font-sans); color: var(--color-ink); }
-  .person .who span { color: var(--color-ink-2); }
+  .person .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink-2); }
   .amount { font: 500 14px/20px var(--font-sans); color: var(--color-ink); font-variant-numeric: tabular-nums; }
   .wide { display: block; }
   .narrow { display: none; }

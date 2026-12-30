@@ -209,6 +209,7 @@
   display: flex; flex-direction: column;
   border: 1px solid var(--color-border); border-radius: calc(var(--radius-base) * 1.5);
   background: var(--color-surface); color: var(--color-ink); box-shadow: var(--shadow-sm);
+  height: 100%; /* cards side by side in a grid end on one line */
 }
 .rw-card-muted { background: var(--color-subtle); box-shadow: none; }
 .rw-card-head { display: flex; flex-direction: column; gap: var(--spacing-1); padding: var(--spacing-5) var(--spacing-5) 0; }
@@ -220,7 +221,7 @@
 
 .rw-stat { display: flex; flex-direction: column; gap: var(--spacing-1); padding: var(--spacing-5); }
 .rw-stat-label { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); color: var(--color-ink-2); font-weight: var(--type-label-weight); }
-.rw-stat-value { font-size: var(--type-display-size); line-height: var(--type-display-line-height); font-weight: var(--type-display-weight); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.rw-stat-value { font-size: calc(var(--type-display-size) * 0.8); line-height: var(--type-display-line-height); font-weight: var(--type-display-weight); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .rw-stat-change { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1); font-size: var(--type-small-size); color: var(--color-ink-2); }
 .rw-stat-change .rw-trend { display: inline-flex; align-items: center; gap: 2px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .rw-up .rw-trend { color: var(--color-success-text); }
