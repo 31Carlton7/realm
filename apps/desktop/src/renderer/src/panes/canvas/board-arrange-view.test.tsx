@@ -259,7 +259,7 @@ describe("copying, removing and ordering", () => {
     await waitFor(() => expect(document.querySelector('[data-card="aaaaaa"]')).toBeNull());
     fireEvent.contextMenu(face("bbbbbb"), { clientX: 20, clientY: 20 });
     expect(selectedIds()).toEqual(["bbbbbb"]);
-    expect(screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/⌘D|⌫/, "").trim())).toEqual(["Duplicate", "Bring to front", "Send to back", "Remove"]);
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/⌘D|⌫/, "").trim())).toEqual(["Duplicate", "Section from selection", "Bring to front", "Send to back", "Remove"]);
     fireEvent.click(screen.getByRole("menuitem", { name: /Bring to front/ }));
     await waitFor(() => expect(applied().at(-1)).toEqual({ op: "card.set", id: "bbbbbb", fields: { z: 1 } }));
   });
