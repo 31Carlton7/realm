@@ -981,9 +981,9 @@ async function main() {
 
     // A picture's colours are the page's own sRGB values on any display, as Figma's are, so the two can be compared.
     fs.writeFileSync(path.join(boards, "reach.board", "cards", "colours.html"), `<style>body{margin:0;display:flex}div{width:40px;height:40px}</style>` +
-      ["rgb(22,179,100)", "rgb(255,0,0)", "rgb(18,52,86)", "rgb(250,200,30)"].map((c) => `<div style="background:${c}"></div>`).join(""));
+      ["rgb(30,170,90)", "rgb(255,0,0)", "rgb(18,52,86)", "rgb(250,200,30)"].map((c) => `<div style="background:${c}"></div>`).join(""));
     const swatches = decodePng(Buffer.from((await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/reach.board", card: "cards/colours.html", w: 160, h: 40, urgent: true })).png, "base64"));
-    const known = [[22, 179, 100], [255, 0, 0], [18, 52, 86], [250, 200, 30]];
+    const known = [[30, 170, 90], [255, 0, 0], [18, 52, 86], [250, 200, 30]];
     const came = known.map((_, i) => rgb(swatches, 2 * (20 + i * 40), 40));
     check("a card picture's known colours come back exact", came.every((c, i) => c.join() === known[i].join()), { came, known });
 

@@ -15,8 +15,8 @@ import { agentViewRequestAllowed } from "./agent-view-requests";
  *
  * A picture's colours are the page's own sRGB values on any display. The window is offscreen, and
  * Electron's offscreen view reports a screen with the default colour space, sRGB, whatever profile
- * the Mac's display has; a shown window would follow the display (Display P3 turned X5's
- * rgb(22 179 100) into (83 176 107)). The page's fonts have loaded before it is captured.
+ * the Mac's display has; a shown window would follow the display, and on a Display P3 Mac a
+ * green came back 61 redder. The page's fonts have loaded before it is captured.
  */
 
 /** Device pixels per board unit unless the caller asks for another. */
