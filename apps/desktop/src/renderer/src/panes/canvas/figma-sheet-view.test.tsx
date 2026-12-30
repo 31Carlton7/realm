@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { FigmaJob, FigmaLookResult, FigmaReport, FigmaStatus } from "@realm/contracts";
-import { FigmaSheet, type FigmaApi, type PickDraft } from "./FigmaSheet";
+import { figmaSinceLine, type FigmaJob, type FigmaLookResult, type FigmaReport, type FigmaStatus } from "@realm/contracts";
+import { FigmaSheet, type FigmaApi, type Latest, type PickDraft } from "./FigmaSheet";
 
 vi.mock("../../rpc/client", () => ({ rpc: () => ({ on: () => () => {}, call: async () => null }) }));
 
@@ -216,7 +216,7 @@ describe("Done", () => {
       report({ name: "Toast", node: "5:1", outcome: "gone" }),
       report({ name: "Card", node: "6:1", unlinked: [{ node: "6:2", name: "Avatar", reason: "its component is in another file" }] }),
     ], ["tokens.json was edited here since the last import, so Realm kept it as it is."]));
-    await screen.findByText(/are on your board/);
+    await screen.findByText("2 new components, 1 kept because you changed it here.");
     expect([...document.querySelectorAll(".figma-group h4")].map((h) => h.textContent)).toEqual([
       "Came in as a picture", "Fonts this Mac does not have", "Kept as you changed it", "Gone from Figma and kept", "Could not stay linked", "Also",
     ]);
@@ -231,7 +231,7 @@ describe("Done", () => {
 
   it("says why when Take Figma’s could not start, and clears it on the next press", async () => {
     const s = show(fakeApi(), done([report({ name: "Chip", node: "2:1", outcome: "kept" })]));
-    await screen.findByText(/on your board/);
+    await screen.findByText("1 kept because you changed it here.");
     s.take.mockRejectedValueOnce(new Error("An import is already running on this board."));
     fireEvent.click(button("Take Figma’s"));
     expect((await screen.findByText("An import is already running on this board.")).closest("[role=alert]")).toBeTruthy();
@@ -247,6 +247,46 @@ describe("Done", () => {
     cleanup();
     show(fakeApi(), done([report({ name: "Chip", node: "2:1" })]), {}, "j1");
     await screen.findByLabelText("Link to a Figma file, a page or a frame");
+  });
+});
+
+describe("Get the latest", () => {
+  const latestSheet = (latest: Latest | null, o: { connected?: boolean } = {}, the: FigmaJob | null = null) => {
+    const api = fakeApi(o);
+    const calls = { close: vi.fn(), connected: vi.fn() };
+    const view = (l: Latest | null, j: FigmaJob | null) => (
+      <FigmaSheet api={api} job={j} seen={null} draft={{ link: "", look: null, ticked: new Set(), keep: "board" }} onDraft={() => {}} latest={l}
+        onConnected={calls.connected} onClose={calls.close} onDone={() => {}} onTakeFigmas={async () => {}} />
+    );
+    const utils = render(view(latest, the));
+    return { api, ...calls, set: (l: Latest | null, j: FigmaJob | null = the) => utils.rerender(view(l, j)) };
+  };
+
+  it("says Figma is being asked, then goes to Working when the job starts", async () => {
+    const s = latestSheet({ state: "asking" });
+    expect(await screen.findByText("Asking Figma what changed")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Get the latest from Figma" })).toBeTruthy();
+    s.set(null, job({ step: "Reading 2 components and 1 frame" }));
+    expect(await screen.findByText("Reading 2 components and 1 frame")).toBeTruthy();
+  });
+
+  it("with the file as it was, says since when, and Done closes it", async () => {
+    const s = latestSheet({ state: "same", since: "2026-12-30T17:12:00Z" });
+    expect((await screen.findByText(figmaSinceLine("2026-12-30T17:12:00Z"))).closest("[role=status]")).toBeTruthy();
+    fireEvent.click(button("Done"));
+    expect(s.close).toHaveBeenCalled();
+  });
+
+  it("says a refusal in a status row", async () => {
+    latestSheet({ state: "refused", why: "That library did not come from Figma." });
+    expect((await screen.findByText("That library did not come from Figma.")).closest("[role=alert]")).toBeTruthy();
+  });
+
+  it("signed out, shows Connect, and goes on once Figma is connected", async () => {
+    const s = latestSheet({ state: "connect" }, { connected: false });
+    fireEvent.change(await screen.findByPlaceholderText("figd_…"), { target: { value: "figd_good" } });
+    fireEvent.click(button("Connect"));
+    await waitFor(() => expect(s.connected).toHaveBeenCalledTimes(1));
   });
 });
 

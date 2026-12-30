@@ -65,7 +65,7 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, latest = null, onCo
   const view = status ? sheetView(status.connected, job, seen) : null;
   const finished = view === "done" && job ? job : null;
   // Get the latest holds the sheet until its job starts, except where Figma has to be connected first.
-  const asking = latest && view !== "connect" && view !== "working" ? latest : null;
+  const asking = latest && view !== null && view !== "connect" && view !== "working" ? latest : null;
   const close = () => { if (finished) onDone(finished); else onClose(); };
 
   let body: ReactNode = <div className="figma-sheet-wait" aria-busy="true" />;
