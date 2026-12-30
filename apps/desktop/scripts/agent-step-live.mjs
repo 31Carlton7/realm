@@ -186,7 +186,7 @@ try {
   // Again: Codex is not installed twice; the browser card waits.
   fs.rmSync(at("login-fail"));
   await press();
-  const waiting = await until(signInText, 30_000, "waiting for the browser").catch(() => null);
+  const waiting = await until(async () => { const t = await signInText(); return t?.includes("Waiting for browser") ? t : null; }, 30_000, "waiting for the browser").catch(signInText);
   row("the next press signs in again, waiting on the browser", !!waiting && waiting.includes("Connect Codex") && waiting.includes("Waiting for browser"), waiting);
   row("…without adding Codex again", npmRuns() === 2, npmRuns());
   row("…with no field for a code until the page gives one", !(await ev(`!!document.querySelector('.agent-code')`)), null);
