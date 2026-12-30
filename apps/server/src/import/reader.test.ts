@@ -121,12 +121,13 @@ describe("the import scan's thread", () => {
     expect(there.sources.map((s) => s.unreadable)).toEqual([1, 1, 0]);
   }, 30_000);
 
-  it("brings the sessions over when setup starts the import", async () => {
+  it("brings over the sources setup asked for, and only those", async () => {
     const imports = service(built);
-    imports.startSessionImport();
+    imports.startSessionImport(undefined, ["claude"]);
     await vi.waitFor(() => expect(imports.sessionImportStatus()?.phase).not.toMatch(/scanning|importing/), { timeout: 20_000 });
-    expect(imports.sessionImportStatus()?.phase).toBe("completed");
-    expect(imports.sessionImportStatus()?.imported).toBe(8);
+    const status = imports.sessionImportStatus()!;
+    expect(status.phase).toBe("completed");
+    expect(status.sources.map((s) => [s.source, s.imported, s.unreadable])).toEqual([["claude", 7, 1], ["codex", 0, 0], ["cursor", 0, 0]]);
     expect(scanSession).not.toHaveBeenCalled();
   }, 30_000);
 
