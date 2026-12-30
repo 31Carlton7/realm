@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cp, mkdir, readFile, readdir, rename, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -7,6 +7,20 @@ import { BoardOpSchema, type CanvasChangedSchema } from "@realm/contracts";
 import { hashText } from "../documents/files";
 import { waitFor } from "../test-utils";
 import { BoardService } from "./board-service";
+
+/** How long a card's write takes to return once the file is in place. */
+const slow = vi.hoisted(() => ({ ms: 0 }));
+vi.mock("../documents/files", async (original) => {
+  const real = await original<typeof import("../documents/files")>();
+  return {
+    ...real,
+    writeDocument: async (...args: Parameters<typeof real.writeDocument>) => {
+      const out = await real.writeDocument(...args);
+      if (slow.ms) await new Promise((r) => setTimeout(r, slow.ms));
+      return out;
+    },
+  };
+});
 
 const SPACE = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const FIXTURES = join(__dirname, "fixtures");
@@ -35,7 +49,7 @@ beforeEach(async () => {
     watchDebounceMs: 5,
   });
 });
-afterEach(() => svc.close());
+afterEach(() => { slow.ms = 0; svc.close(); });
 
 describe("reading", () => {
   it("reads the cards, their bodies on request, and comments, without touching the file", async () => {
@@ -350,6 +364,30 @@ describe("outside edits", () => {
     await apply("settings.board", { op: "card.set", id: "c7f2a1", fields: { x: 3 } });
     await quiet();
     expect(events).toHaveLength(1);
+  });
+});
+
+describe("Realm's own writes", () => {
+  const body = async (text: string) => {
+    const { bodies } = await read("settings.board", ["9b03de"]);
+    await apply("settings.board", { op: "card.body", id: "9b03de", text, baseHash: bodies[0]!.hash });
+  };
+
+  it("are said once, though the watcher reads the file before the write returns", async () => {
+    slow.ms = 80;
+    await body("Mine\n");
+    await quiet();
+    expect(events).toHaveLength(1);
+  });
+
+  it("are an outside change when the agent puts the same text back over its own", async () => {
+    const path = file("settings.board", "cards", "9b03de.md");
+    await body("Mine\n");
+    await put(path, "The agent's\n");
+    await waitFor(() => events.length === 2);
+    await put(path, "Mine\n");
+    await waitFor(() => events.length === 3);
+    expect(events[2]!.cards).toEqual(["9b03de"]);
   });
 });
 
