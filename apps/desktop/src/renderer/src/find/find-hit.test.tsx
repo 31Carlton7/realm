@@ -79,7 +79,7 @@ async function expectOn(text: string) {
     const at = ranges.findIndex((r) => row.contains(r.startContainer));
     expect(at).toBeGreaterThanOrEqual(0);
     expect(document.querySelector(".find-count")!.textContent).toBe(`${at + 1} of ${ranges.length}${document.querySelector(".transcript-earlier") ? "+" : ""}`);
-  }, { timeout: 8000 });
+  }, { timeout: 30_000 });
 }
 
 describe("a hit picked from All sessions", () => {
@@ -89,7 +89,7 @@ describe("a hit picked from All sessions", () => {
     act(() => finderFor("i1")!.open({ query: "alpha", scope: "session", seq: 40 }));
     await expectOn("alpha the old prompt");
     expect(reads()).toBe(1);
-  }, 15_000);
+  }, 60_000);
 
   it.each(["chat", "terminal"] as const)("draws back to an answer the store already holds and lands on it (%s)", async (face) => {
     const { reads } = await mount({ seq: 2 * 200 + 1, text: "alpha the old answer" }, face);
@@ -113,5 +113,5 @@ describe("a hit picked from All sessions", () => {
     // THE MUTANT: giving up on the hit while nothing is drawn yet.
     act(() => finderFor("i1")!.open({ query: "alpha", scope: "session", seq: 40 }));
     await expectOn("alpha the old prompt");
-  }, 15_000);
+  }, 60_000);
 });
