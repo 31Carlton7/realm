@@ -79,12 +79,37 @@ export const DesignFrameRefSchema = z.object({
   nodeId: z.string().max(64).nullable(),
   image: z.object({ path: z.string().min(1).max(4096), mime: z.string().max(64) }).nullable(),
   context: z.string().max(DESIGN_CONTEXT_MAX).nullable(),
+  /** The frame's width in Figma's points, off its outline, where Realm read it. */
+  width: z.number().positive().max(100_000).nullable().optional(),
 });
 export type DesignFrameRef = z.infer<typeof DesignFrameRefSchema>;
 
 /** `browsers.designFrame`'s answer: the frame, with its screenshot's bytes for the row's thumbnail. */
 export const DesignFrameSchema = DesignFrameRefSchema.extend({ thumbnail: z.string().nullable() });
 export type DesignFrame = z.infer<typeof DesignFrameSchema>;
+
+/** Design mode's Compare: the frame laid over the page (Overlay, at `opacity`), split from it by a
+ *  dragged line (Swipe, the frame left of `at`, a share of its width), or drawn in a column beside it. */
+export type DesignCompareMode = "off" | "overlay" | "swipe" | "side";
+export const DESIGN_COMPARE_MODES: readonly DesignCompareMode[] = ["off", "overlay", "swipe", "side"];
+
+/** The largest picture main will lay over a page: a Figma frame's screenshot at 2x is a few megabytes. */
+export const DESIGN_COMPARE_IMAGE_MAX = 24 * 1024 * 1024;
+
+/** What main draws in the page for Overlay and Swipe. `image` is the frame's picture as a data URL,
+ *  left out when it is the one already drawn. `selector` is the element the frame is laid on (its
+ *  width), else the frame stands at the page's top left at `width` CSS pixels (0: the picture's own). */
+export const DesignCompareSchema = z.object({
+  mode: z.enum(["overlay", "swipe"]),
+  image: z.string().max(DESIGN_COMPARE_IMAGE_MAX).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/).optional(),
+  selector: z.string().max(4096).nullable(),
+  width: z.number().min(0).max(20_000),
+  opacity: z.number().min(0).max(1),
+  at: z.number().min(0).max(1),
+  label: z.string().max(300),
+  theme: DesignThemeSchema,
+});
+export type DesignCompare = z.infer<typeof DesignCompareSchema>;
 
 /** The note a frame adds to a design ask: what to match or build, and the frame's design context,
  *  fenced. With no element, the frame is built as new UI. */

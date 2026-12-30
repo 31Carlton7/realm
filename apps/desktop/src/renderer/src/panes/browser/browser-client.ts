@@ -1,4 +1,4 @@
-import type { BlockedDownload, PasskeyNotice, PasswordPaneEvent, PasswordSaveAnswer, Browser, BrowserAnnotateResult, BrowserDownloadResult, DesignAsk, DesignEdit, DesignPending, DesignReread, DesignTheme, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare } from "@realm/contracts";
+import type { BlockedDownload, PasskeyNotice, PasswordPaneEvent, PasswordSaveAnswer, Browser, BrowserAnnotateResult, BrowserDownloadResult, DesignAsk, DesignCompare, DesignEdit, DesignPending, DesignReread, DesignTheme, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 import type { LinkSkin } from "./link-skin";
 
@@ -80,6 +80,10 @@ export type BrowserHostBridge = {
   designInspect(id: string, selector: string): Promise<DesignReread | null>;
   /** Applies inspector edits to the selected element on the live page. */
   designEdit(id: string, selector: string, edits: DesignEdit[]): Promise<boolean>;
+  /** Lays the design frame over the page for Overlay and Swipe, or takes it off with null. */
+  setDesignCompare(id: string, compare: DesignCompare | null): Promise<void>;
+  /** Resolves true when Escape takes Compare off the page, false when the page goes. */
+  waitDesignCompare(id: string): Promise<boolean>;
   /** Plan 26 W7d — the picker kept armed: pending until the user presses Send in the page's own
    *  toolbar (every pin, and a screenshot of them saved into `dir`) or ends the session. */
   annotate(id: string, accent?: string, dir?: string | null): Promise<BrowserAnnotateResult>;

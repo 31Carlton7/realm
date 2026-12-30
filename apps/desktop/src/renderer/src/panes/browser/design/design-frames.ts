@@ -53,7 +53,7 @@ export function linkOnlyFrame(link: string): DesignFrame | null {
 }
 
 /** What an ask carries of a frame: everything but the row's thumbnail. */
-export const frameRef = ({ link, name, file, nodeId, image, context }: LinkedFrame): DesignFrameRef => ({ link, name, file, nodeId, image, context });
+export const frameRef = ({ link, name, file, nodeId, image, context, width }: LinkedFrame): DesignFrameRef => ({ link, name, file, nodeId, image, context, width });
 
 /** Forgets every page's frames. Tests only. */
 export function resetFrames(): void { pages.clear(); changed(); }

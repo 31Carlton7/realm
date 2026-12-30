@@ -31,10 +31,11 @@ function failure(r: CallToolResult, selection: boolean): RpcError {
 }
 
 /** The frame's name and id off `get_metadata`'s outline, whose first element is the node asked for. */
-function outlineHead(xml: string): { name: string | null; nodeId: string | null } {
+function outlineHead(xml: string): { name: string | null; nodeId: string | null; width: number | null } {
   const head = /<[a-z-]+\b([^>]*)>/i.exec(xml)?.[1] ?? "";
   const attr = (key: string) => new RegExp(`\\b${key}="([^"]*)"`).exec(head)?.[1] ?? null;
-  return { name: attr("name"), nodeId: attr("id") };
+  const width = Number(attr("width"));
+  return { name: attr("name"), nodeId: attr("id"), width: width > 0 ? width : null };
 }
 
 /**
@@ -86,5 +87,6 @@ export async function readDesignFrame(d: DesignFrameDeps, input: { link: string 
     image,
     thumbnail: picture?.type === "image" ? `data:${picture.mimeType};base64,${picture.data}` : null,
     context: code ? code.slice(0, DESIGN_CONTEXT_MAX) : null,
+    width: outline.width,
   };
 }

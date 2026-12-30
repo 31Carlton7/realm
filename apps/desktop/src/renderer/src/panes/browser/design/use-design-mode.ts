@@ -33,7 +33,7 @@ function readAccent(): string | undefined {
 }
 
 /** The window's own colours, resolved, for what the page draws (see `designSelectionScript`). */
-function readTheme(): DesignTheme {
+export function readTheme(): DesignTheme {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string) => style.getPropertyValue(name).trim();
   // Opaque, in the prompter's own colour (no see-through surfaces, 12-05): the path bar and the Ask box sit on the page.

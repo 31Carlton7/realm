@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, DesignAsk, DesignReread, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
+import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, DesignAsk, DesignCompare, DesignReread, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
 const rpcCalls = vi.hoisted(() => [] as { method: string; params: unknown }[]);
 /** A refusal the next designAsk throws, as the server's is when a turn is already running. */
 const designAskRefusal = vi.hoisted(() => ({ message: null as string | null }));
@@ -65,6 +65,8 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   /** The armed pick's resolver — the real bridge stays pending until the user clicks in the view. */
   let pickResolve: ((el: BrowserPickedElement | null) => void) | null = null;
   let askResolve: ((a: DesignAsk | null) => void) | null = null;
+  let compareResolve: ((left: boolean) => void) | null = null;
+  const compares: (DesignCompare | null)[] = [];
   /** What the page reads for an element again after a dropped edit (`designInspect`). */
   let reread: DesignReread | null = null;
   /** The armed annotation's resolver — pending until the user presses Send in the page's toolbar. */
@@ -92,6 +94,8 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     waitDesignAsk: (id) => { calls.push(`wait-ask:${id}`); return new Promise((resolve) => { askResolve = resolve; }); },
     designEdit: async (id, selector, edits) => { calls.push(`design-edit:${id}:${selector}:${JSON.stringify(edits)}`); return true; },
     designInspect: async (id, selector) => { calls.push(`design-inspect:${id}:${selector}`); return reread; },
+    setDesignCompare: async (_id, compare) => { compares.push(compare); },
+    waitDesignCompare: () => new Promise((resolve) => { compareResolve = resolve; }),
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
     cancelAnnotate: async (id) => { calls.push(`cancel-annotate:${id}`); annotateResolve?.({ outcome: "closed" }); annotateResolve = null; },
     setAccent: (accent) => { calls.push(`set-accent:${accent}`); },
@@ -154,6 +158,9 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     setSaveResult: (r: BrowserDownloadResult) => { saveResult = r; },
     settlePick: (el: BrowserPickedElement | null) => { pickResolve?.(el); pickResolve = null; },
     ask: (a: DesignAsk | null) => { askResolve?.(a); askResolve = null; },
+    compares,
+    /** Escape in the page took Compare away (true), or the page went (false). */
+    compareLeft: (left: boolean) => { compareResolve?.(left); compareResolve = null; },
     setReread: (r: DesignReread | null) => { reread = r; },
     settleAnnotate: (r: BrowserAnnotateResult) => { annotateResolve?.(r); annotateResolve = null; },
     setMenuState: (m: Partial<BrowserMenuState>) => { menuState = { ...menuState, ...m }; },

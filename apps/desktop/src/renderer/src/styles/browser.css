@@ -277,6 +277,8 @@
 .dm-linkfield { padding-right: 2px; }
 .dm-linkfield > svg { flex: none; color: var(--ink-3); }
 .dm-linkfield .dm-input::placeholder { color: var(--ink-3); }
+/* The hint is one line in every face: cut with an ellipsis where the field is too narrow, never wrapped. */
+.dm-linkfield .dm-input { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .dm-linkfield > .btn { flex: none; height: var(--h-sm); border-radius: var(--r-xs); }
 .dm-frame-status { display: flex; align-items: center; gap: 6px; margin-top: 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
 .dm-frame-status > svg { flex: none; color: var(--red); }
@@ -310,8 +312,11 @@
 .dm-foot-t { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
 .dm-foot-t b { font-weight: var(--t-weight-medium); color: var(--ink); }
 .dm-foot-btns { display: flex; gap: 8px; }
-/* The mockup's small buttons, at --t-small. A long model name clips inside Apply rather than pushing it past the column. */
-.dm-foot-btns .btn { flex: 1; min-width: 0; overflow: hidden; font-size: var(--t-small); line-height: var(--t-small-line); }
+/* The mockup's small buttons, at --t-small. Send to prompter keeps its words; the primary takes the rest,
+   and a model name too long for it ends in an ellipsis inside the button's own padding. */
+.dm-foot-btns .btn { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: var(--t-small); line-height: var(--t-small-line); }
+.dm-foot-btns .btn.primary { flex: 1 1 auto; }
+.dm-foot-btns .btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The Changes tab: one group per element, its rows in the transcript's design-edit grammar (.msg-design-edit). */
 .dm-group { padding: 10px 16px 8px; border-top: var(--hairline-w) solid var(--line); }
 .dm-group:first-child { border-top: 0; }
@@ -360,3 +365,22 @@
   --link-bubble-inset: var(--sp-1-5);
   --link-bubble-in: opacity var(--dur-fast) var(--ease-out-strong);
   --link-bubble-out: opacity var(--dur-press) var(--ease-fade); }
+
+/* Compare: the one segmented control, each segment its word's width with the same room round every word
+   (free room shared equally), never quarters. `.dm-compare-words` is the four words laid out at their own
+   width, unseen, for the control to tell whether the column holds them; where it does not, the segments
+   are glyphs in equal quarters. */
+.dm-compare { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.seg.dm-compare-seg { --seg-h: var(--h-md); display: flex; min-width: 0; }
+.dm-compare-seg .seg-opt { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; padding: 3px 10px; font-size: var(--t-body); line-height: var(--t-body-line); }
+.dm-compare-seg[data-glyphs] .seg-opt { flex: 1 1 0; padding: 3px 0; }
+.seg.dm-compare-words { position: absolute; left: 0; top: 0; width: max-content; visibility: hidden; pointer-events: none; }
+.dm-compare-words .seg-opt { flex: none; }
+.dm-opacity { gap: 8px; }
+.dm-opacity-k { flex: none; font-size: var(--t-small); color: var(--ink-2); }
+.dm-opacity input[type="range"] { max-width: none; }
+/* Side by side: the frame's picture in a column as wide as the page's, left of it, scrolling on its own. */
+.browser-stage[data-compare] { flex-direction: row; }
+.browser-stage[data-compare] > .browser-view-host { flex: 1 1 0; }
+.browser-compare-side { order: -1; flex: 1 1 0; min-width: 0; min-height: 0; overflow: auto; background: var(--canvas); border-right: var(--hairline-w) solid var(--line); outline: 0; }
+.browser-compare-side > img { display: block; width: 100%; height: auto; }
