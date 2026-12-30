@@ -14,7 +14,7 @@
  * On a Linux runner it checks the window's ground there instead: with no material behind it, the panes
  * and the sidebar are the theme's own solid colours in light and in dark (`ground-*.png`).
  *
- * Ports: LIVE_SERVER_PORT (8799), LIVE_CDP_PORT (9239). Scratch and pictures under LIVE_DIR. Nothing is
+ * Ports: LIVE_SERVER_PORT (8799), LIVE_CDP_PORT (9239). Scratch under LIVE_DIR, pictures in LIVE_OUT_DIR. Nothing is
  * billed: setup's own session is deleted for one on the fake agent and nothing is typed into a composer. The window
  * cannot take focus (REALM_LIVE_SCRATCH). Kills only what listens on its own ports.
  */
@@ -29,7 +29,7 @@ import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
 const LIVE_DIR = process.env.LIVE_DIR ?? path.join(repoRoot, "../.verify/platform-chrome-live");
-const shots = path.join(LIVE_DIR, "shots");
+const shots = process.env.LIVE_OUT_DIR ?? path.join(LIVE_DIR, "shots");
 fs.mkdirSync(shots, { recursive: true });
 const scratch = fs.mkdtempSync(path.join(LIVE_DIR, "run-"));
 const home = path.join(scratch, "home");
