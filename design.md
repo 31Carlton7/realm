@@ -2004,18 +2004,26 @@ state change.
   Its first line is the plan's item under way, else the turn's step, with the clock; under it, in
   the quieter words, the goal and the plan's count over its hairline. Each part opens its own thing:
   the goal its sheet, the plan its items in place. Between turns it is only the goal and the plan,
-  and its one colour is amber for Blocked; working is the spinner, in ink.
+  and its one colour is amber for Blocked.
+- On the phone, the composer is the system's Liquid Glass (the owner, 12-29), and nothing says only that a
+  turn is working: no spinner on a row, no Working in a bar, no "Working" line in the dock, no agent's
+  mark and name over each reply. The Stop button already says a turn runs (12-29: "we don't need an
+  indicator saying if it's working or not").
 - On the phone, orange signals a request that needs you and red signals a failure. A status uses the
   same tone in the list and its detail, alongside a word or a distinct glyph. A teammate's colour
   identifies it, and a blue dot marks an unread result.
 - For you gives needs-you work, unread results and active work two rows each. Work holds the full
   list across the selected profile and can narrow to one space. A row leads with its title. The
   subtitle names the owning space with its mark, and the teammate avatar carries that same mark.
-- On the phone, Home navigation, New session, and search controls take the system's Liquid Glass.
-  Search results begin beneath the field. Filter and Sort are separate actions. Filter stays open
+- On the phone, Home navigation, New session, search controls and the bar's buttons, the back button
+  first, take the system's Liquid Glass, at the owner's request (12-29: "i'd opt to use a liquid glass
+  back button for the top nav too"); the desktop's no-glass rule for controls stands. The search field
+  is the system's interactive glass with nothing painted under or over it, and its results begin
+  beneath the field and scroll under it. Filter and Sort are separate actions. Filter stays open
   across changes, and Sort closes after a selection. The field and actions share a glass container.
   Dither and wallpaper belong on their own layer under the content. Reading surfaces keep their own
-  ground, and the Photos edge softens what scrolls under other bars.
+  ground, and what scrolls under a top bar softens in the system's scroll edge blur, with no ground
+  painted round the bar.
 - On the phone a menu is Realm's (the audit's first question, decided 11-12). iOS 26 draws every system
   menu as glass with the screen read through it — a chart's bars through Mode, the list through the
   profile switcher — so a tap that opens a menu opens `RealmMenu`: the card's solid surface with a

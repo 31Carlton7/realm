@@ -287,6 +287,7 @@ export type ComputerAgent = z.infer<typeof ComputerAgentSchema>;
 export const SessionHeldSchema = z.object({
   hostId: z.string(),
   stopped: z.boolean(),
-  sends: z.array(z.object({ id: z.string(), text: z.string(), createdAt: z.number() })),
+  /** `spoken`: said in voice mode, which waits on it rather than listening again. */
+  sends: z.array(z.object({ id: z.string(), text: z.string(), createdAt: z.number(), spoken: z.literal(true).optional() })),
 });
 export type SessionHeld = z.infer<typeof SessionHeldSchema>;

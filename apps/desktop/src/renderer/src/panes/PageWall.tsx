@@ -19,9 +19,10 @@ export const PAGE_KINDS: ReadonlySet<Item["kind"]> = new Set([
 export function PageWall({ item, shown, children }: { item: Item; shown: boolean; children: ReactNode }) {
   const pref = useApp((s) => s.background);
   const motion = useApp((s) => s.backgroundMotion);
+  const fx = useApp((s) => s.backgroundEffect);
   const spaceId = useApp((s) => s.activeSpaceId);
   const mine = useYourBackgrounds();
-  const backdrop = useMemo(() => resolveBackdrop(pref, spaceId ?? item.id, motion, mine), [pref, spaceId, item.id, motion, mine]);
+  const backdrop = useMemo(() => resolveBackdrop(pref, spaceId ?? item.id, motion, mine, undefined, fx), [pref, spaceId, item.id, motion, mine, fx]);
   return <div className="page-wall-host">
     {backdrop && <WallBackdrop backdrop={backdrop} shown={shown} looks={PAGE_LOOK} />}
     {children}

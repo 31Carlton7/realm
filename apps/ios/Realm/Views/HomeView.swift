@@ -32,6 +32,13 @@ struct HomeView: View {
     /// Between a section's last row and the next head: a little more than between its own rows.
     static let sectionSpacing: CGFloat = 12
 
+    /// Where the list opens: its top, but its foot for the demo's scrolled screenshots.
+    #if DEBUG
+    private static var openingAnchor: UnitPoint? { Demo.scrolled ? .bottom : nil }
+    #else
+    private static let openingAnchor: UnitPoint? = nil
+    #endif
+
 
     var body: some View {
         @Bindable var model = model
@@ -120,12 +127,20 @@ struct HomeView: View {
         .listStyle(.plain)
         .listSectionSpacing(Self.sectionSpacing)
         .scrollContentBackground(.hidden)
-        .background { HomeDither() }
+        .background {
+            // Search's rows pass under its field: no dotted band of its own behind the glass.
+            if searching { Ground.transcript.ignoresSafeArea() } else { HomeDither() }
+        }
         .scrollEdgeEffectStyle(.soft, for: .all)
+        .defaultScrollAnchor(Self.openingAnchor)
+        .defaultScrollAnchor(Self.openingAnchor, for: .sizeChanges)
+        #if DEBUG
+        .demoScrolledUnderSearch(to: searching ? matches?.hits.dropFirst(2).first?.id : nil)
+        #endif
         .id(HomeListIdentity(choice: choice, work: model.workTabShown, space: space?.id, section: workSection, searching: searching))
         .safeAreaBar(edge: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: Spacing.eight) {
-                if !searching {
+            if !searching {
+                VStack(alignment: .leading, spacing: Spacing.eight) {
                     HomeHeader(home: home, work: model.workTabShown, tabbed: !classic, search: { searching = true }, order: $order)
                     HomeSwitch(showingWork: $model.workTabShown)
                     if model.workTabShown, home != nil {
@@ -134,11 +149,12 @@ struct HomeView: View {
                         let listing = HomeListing(home: home, choice: choice)
                         HomeChips(filter: $filter, needsYou: listing.needsYou.count, pinned: listing.pinned.count)
                     }
-                } else {
-                    sessionSearch(rows: scoped?.hits.map(\.session) ?? [], spaces: spaces)
                 }
+                .padding(.bottom, Spacing.four)
             }
-            .padding(.bottom, Spacing.four)
+        }
+        .searchFieldOver(searching) {
+            sessionSearch(rows: scoped?.hits.map(\.session) ?? [], spaces: spaces)
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             // In the 4.0 look the tab bar and new chat stand in for the dock.
@@ -843,9 +859,10 @@ struct SessionRowView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let state = RowState(row)
+        // Working goes unsaid: the row says what it is about instead (the owner, 12-29).
+        let state = RowState(row).flatMap { $0 == .working ? nil : $0 }
         HStack(alignment: .center, spacing: 12) {
-            RowTile(row: row, space: space, state: state)
+            RowTile(row: row, space: space)
             VStack(alignment: .leading, spacing: Spacing.four) {
                 let line = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
@@ -925,7 +942,6 @@ struct SessionRowView: View {
 private struct RowTile: View {
     let row: SessionRow
     let space: Space?
-    let state: RowState?
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 40
 
     var body: some View {
@@ -938,13 +954,6 @@ private struct RowTile: View {
             }
         }
         .frame(width: side, height: side)
-        .overlay {
-            if state == .working {
-                Circle()
-                    .strokeBorder(Tone.working.agentColor, lineWidth: 1.5)
-                    .restingPulse(when: true)
-            }
-        }
         .accessibilityHidden(true)
     }
 }
@@ -1241,3 +1250,20 @@ struct NoResults: View {
         return "This searches the sessions listed here: \(listed). \(rest)"
     }
 }
+
+#if DEBUG
+private extension View {
+    /// `-demoScrolled 1` on search: once the results are in and the keyboard is up, the third result goes to
+    /// the top, so the two above it pass under the field's glass. The opening anchor alone left the list at
+    /// its top, as the results arrive after it.
+    func demoScrolledUnderSearch(to row: String?) -> some View {
+        ScrollViewReader { proxy in
+            task(id: row) {
+                guard Demo.scrolled, let row else { return }
+                try? await Task.sleep(for: .seconds(1))
+                proxy.scrollTo(row, anchor: .top)
+            }
+        }
+    }
+}
+#endif

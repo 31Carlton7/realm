@@ -404,12 +404,10 @@ private struct PasteLinkSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Pair", action: pair)
                         .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .presentationDetents([.medium, .large])

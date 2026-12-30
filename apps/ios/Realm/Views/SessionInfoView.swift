@@ -119,7 +119,6 @@ struct SessionInfoSheet: View {
                     Button(role: .close) { dismiss() }
                         .accessibilityLabel("Close")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         // At the accessibility sizes half the screen holds less than the first section.

@@ -31,8 +31,9 @@ struct MainTabs: View {
     init() {
         // Home's badge counts what needs the person: the theme's Needs you, not the system's red. The
         // bar's own appearance draws it; the item proxy's badge colour does not reach SwiftUI's tabs.
+        // Transparent, so the appearance lays no background of its own under the bar's glass.
         let bar = UITabBarAppearance()
-        bar.configureWithDefaultBackground()
+        bar.configureWithTransparentBackground()
         for item in [bar.stackedLayoutAppearance, bar.inlineLayoutAppearance, bar.compactInlineLayoutAppearance] {
             for state in [item.normal, item.selected] {
                 state.badgeBackgroundColor = UIColor { ThemeStore.color(.needsYou, traits: $0) }
@@ -152,13 +153,13 @@ private extension View {
     }
 }
 
-/// New chat: a glass circle floating over the tab bar.
+/// New chat: a glass circle floating over the tab bar, its glyph drawn as the tabs draw theirs.
 struct NewChatButton: View {
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Hugeicon("edit", size: 24)
+            Image("Icons/edit")
                 .foregroundStyle(Theme.label)
                 .frame(width: 56, height: 56)
                 .contentShape(Circle())
@@ -195,7 +196,7 @@ struct SpacesView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
-        .softEdges(ground: Ground.transcript)
+        .tabEdges()
         .overlay {
             if spaces.isEmpty {
                 EmptyState("No spaces yet", icon: "grid", description: "Spaces from your Mac appear here.")

@@ -5,8 +5,9 @@ import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "no
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
-import type { LatexEngineStatus } from "@realm/contracts";
+import { LATEX_TEMPLATES, type LatexEngineStatus } from "@realm/contracts";
 import { probeSandboxExec } from "../sandbox/service";
+import { newLatexDocument } from "./new-document";
 import { LatexService } from "./service";
 
 const live = process.env.REALM_LATEX_LIVE === "1";
@@ -83,6 +84,17 @@ describe.skipIf(!live || process.platform !== "darwin")("Tectonic, for real", { 
     const warm = await latex.compile({ spaceId: SPACE, project: sample, main: "main.tex" });
     console.log(`warm compile: ${warm.state} in ${warm.durationMs} ms`);
     expect(warm.state).toBe("ok");
+  });
+
+  it("compiles every New LaTeX document template with no errors and nothing undefined", async () => {
+    for (const template of LATEX_TEMPLATES) {
+      const main = await newLatexDocument(space, template, `template-${template}`);
+      const r = await latex.compile({ spaceId: SPACE, project: join(space, main, ".."), main: "main.tex" });
+      console.log(`template ${template}: ${r.state} in ${r.durationMs} ms`);
+      expect(r.errors, template).toEqual([]);
+      expect(r.state, template).toBe("ok");
+      expect(r.log, template).not.toMatch(/undefined (?:on input line|references)|Citation `[^']+' on page \d+ undefined/);
+    }
   });
 
   it("reports the broken delimiter in sections/model.tex line 3, keeping the last good PDF", async () => {

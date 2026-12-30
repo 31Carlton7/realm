@@ -28,8 +28,8 @@ struct TeamRow: View {
     }
 }
 
-/// One teammate in Home's row: its mark, and under it its name with the sidebar's dot while it works or
-/// waits on the person, bold while its chat is unread.
+/// One teammate in Home's row: its mark, and under it its name with the sidebar's dot while it waits on
+/// the person, bold while its chat is unread.
 struct TeammateAvatar: View {
     let teammate: Teammate
     @Environment(AppModel.self) private var model
@@ -48,7 +48,7 @@ struct TeammateAvatar: View {
             VStack(spacing: 6) {
                 TeammateSpaceMark(teammate: teammate, size: mark)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    if TeammateWords.state(teammate.state) != nil {
+                    if teammate.state == .needsYou {
                         StateDot(state: teammate.state)
                             .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
                     }
@@ -146,16 +146,14 @@ struct TeamView: View {
         .listSectionSpacing(HomeView.sectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
-        .softEdges(ground: Ground.transcript)
+        .tabEdges()
         .navigationTitle("Team")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NewTeammateButton(spaceId: teammates.first { shown.contains($0.spaceId) }?.spaceId ?? spaces.first?.id)
             }
-            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .topBarTrailing) { EditButton() }
-            .sharedBackgroundVisibility(.hidden)
         }
         .refreshable { await model.work.loadTeam() }
     }
@@ -394,7 +392,8 @@ private struct TeammateDoing: View {
                 Text(space.name).foregroundStyle(Theme.secondary).lineLimit(1).layoutPriority(1)
                 if !doing.isEmpty { Text("·") }
             }
-            if !archived, let word = TeammateWords.state(teammate.state) {
+            // Working goes unsaid, as in a session's bar; Needs you is said.
+            if !archived, teammate.state == .needsYou, let word = TeammateWords.state(teammate.state) {
                 HStack(spacing: Spacing.four) {
                     StateDot(state: teammate.state)
                     Text(word)
@@ -416,8 +415,7 @@ private struct TeammateDoing: View {
     }
 }
 
-/// A teammate's state as the sidebar's dot: the quiet ink, breathing, while it works; amber while it
-/// waits on the person; nothing while idle.
+/// A teammate's state as the sidebar's dot: amber while it waits on the person; nothing while idle.
 struct StateDot: View {
     let state: TeammateState?
 
@@ -425,14 +423,13 @@ struct StateDot: View {
         Circle()
             .fill((state ?? .idle).tone.agentColor)
             .frame(width: 7, height: 7)
-            .restingPulse(when: state == .working)
             .opacity(state == nil || state == .idle ? 0 : 1)
             .accessibilityHidden(true)
     }
 }
 
-/// A teammate's chat is headed by the teammate, not by its session: its icon, its name, and how it
-/// stands or the one line of what it does, where a session's title stands.
+/// A teammate's chat is headed by the teammate, not by its session: its icon, its name, and Needs you
+/// or the one line of what it does, where a session's title stands.
 struct TeammateTitle: View {
     let teammate: Teammate
     let connected: Bool
@@ -455,25 +452,10 @@ struct TeammateTitle: View {
     }
 
     private var line: String {
-        if connected, let state = TeammateWords.state(teammate.state) { return state }
+        // Working goes unsaid here, as in a session's bar; Needs you is said.
+        if connected, teammate.state == .needsYou, let state = TeammateWords.state(teammate.state) { return state }
         let role = TeammateWords.role(teammate.brief)
         return role.isEmpty ? "@\(teammate.handle)" : role
-    }
-}
-
-/// Who answers in a teammate's chat: the teammate, where a session's agent would be named.
-struct TeammateSpeaker: View {
-    let teammate: Teammate
-
-    var body: some View {
-        HStack(spacing: 8) {
-            TeammateSpaceMark(teammate: teammate, size: 20)
-            Text(teammate.name)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.label)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 

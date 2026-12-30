@@ -9,10 +9,10 @@ const sources = readdirSync(views, { recursive: true, encoding: "utf8" })
   .filter((path) => path.endsWith(".swift"))
   .map((path) => ({ path, text: readFileSync(new URL(path, views), "utf8") }));
 
-/** Each `ToolbarItem(...) { ... }` in a file, with its placement, cut at the next item or the toolbar's end. */
+/** Each `ToolbarItem(...) { ... }` in a file, with its placement, cut at the brace that closes it. */
 function toolbarItems(text: string) {
-  return [...text.matchAll(/ToolbarItem\(placement: \.(\w+)\) \{([\s\S]*?)\n\s*\}\n\s*\.sharedBackgroundVisibility/g)]
-    .map((m) => ({ placement: m[1]!, body: m[2]! }));
+  return [...text.matchAll(/^([ \t]*)ToolbarItem\(placement: \.(\w+)\) \{([\s\S]*?)\n\1\}/gm)]
+    .map((m) => ({ placement: m[2]!, body: m[3]! }));
 }
 
 describe("a sheet's bar", () => {

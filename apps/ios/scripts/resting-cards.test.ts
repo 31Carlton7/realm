@@ -2,13 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 /** design.md: a card is its fill and nothing else, and what floats over content keeps its shadow. On
- *  the phone that is the composer and what rides on it, the request dock, the floating New session
- *  button, the find bar at the foot, the toast, a menu, and the mention list over the composer
+ *  the phone that is what rides on the composer (glass, which carries its own depth), the request
+ *  dock, the floating New session button, the find bar at the foot, the toast, a menu, and the
+ *  mention list over the composer
  *  (the owner, 11-15: "I dislike cards with shadows here"). Every shadow the app draws is listed
  *  here by the type that casts it, so a resting card that gains one fails. */
 const FLOATING: Record<string, string> = {
   "Theme/Surfaces.swift ChipButtonStyle": "a chip over the composer",
-  "Views/ComposerView.swift ComposerView": "the composer",
   "Views/CurrentStep.swift WorkDock": "the work dock over the composer",
   "Views/PairView.swift ScannerScreen": "the note over the camera",
   "Views/RealmMenu.swift RealmMenuPanel": "a menu, over whatever opened it",

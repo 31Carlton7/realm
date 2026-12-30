@@ -236,7 +236,7 @@ struct ChipLabel<Icon: View>: View {
                     .lineLimit(1)
             }
             Hugeicon("chevronDown", .caption)
-                .foregroundStyle(Theme.tertiary)
+                .foregroundStyle(Theme.secondary)
         }
         .padding(.horizontal, detail?.level == .ultra ? 10 : 8)
         .frame(minHeight: ComposerLayout.button)
@@ -409,7 +409,6 @@ struct SettingsSheetFrame<Content: View, Foot: View>: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Close", hugeicon: "close") { dismiss() }
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
         }
         .presentationDetents([.medium, .large])

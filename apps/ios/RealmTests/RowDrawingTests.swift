@@ -285,6 +285,15 @@ struct SessionRowTests {
         #expect(restingWords.contains("Opus 5.5") && !restingWords.contains("Waiting"), "\(restingWords)")
     }
 
+    /// Working is no state worth a word: the row says what it is about.
+    @Test func aWorkingRowSaysWhatItIsAbout() throws {
+        let working = SessionRow(id: "s3", title: "Add the dark-mode toggle", spaceId: "sp1", spaceName: "Realm", agent: "claude",
+                                 model: "claude-opus-5-5", status: .running, needsYou: false, unread: false,
+                                 updatedAt: 1_790_000_000_000, agentName: "Claude", agentMark: "claude", modelLabel: "Opus 5.5")
+        let words = try Drawing.words(SessionRowView(row: working, space: nil).environment(AppModel()))
+        #expect(words.contains("Opus 5.5") && !words.contains("Working"), "\(words)")
+    }
+
     /// At the largest accessibility size nothing shares a line with the state, and it all still draws.
     @Test func aRowStillReadsAtTheLargestSize() throws {
         let words = try Drawing.words(SessionRowView(row: Self.row, space: nil).environment(AppModel()), size: .accessibility5)
@@ -508,15 +517,6 @@ struct TranscriptLayoutTests {
         #expect(LiveActivity.of([Self.row("k1", .thinking(text: "Hmm"))]) == .thinking)
         #expect(LiveActivity.of([Self.user("u1")]) == .working)
         #expect(LiveActivity.of([]) == .working)
-    }
-
-    /// A reply is headed with who answers: the first item after each thing the person said, and
-    /// nothing else.
-    @Test func aReplyOpensAfterWhatThePersonSaid() {
-        let items = TranscriptLayout.items([Self.user("u1"), Self.said("a1"), Self.tool("t1", "Read"), Self.user("u2"), Self.said("a2")],
-                                           settled: false)
-        #expect(TranscriptLayout.replyStarts(items) == ["a1", "a2"])
-        #expect(TranscriptLayout.replyStarts([]).isEmpty)
     }
 
     /// The current step is the turn's newest: the tool under way and what it acts on, thinking, or the

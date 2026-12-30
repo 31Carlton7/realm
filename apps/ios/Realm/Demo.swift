@@ -30,7 +30,10 @@ enum Demo {
         model.store.beginOpening(plans.id)
         model.store.finishOpening(OpenedSession(session: plans, rows: plansRows, hasMore: false))
         model.work.stageDemo(info: SessionInfo(runsOn: nil, usage: nil, files: plansFiles), for: plans.id)
-        if UserDefaults.standard.string(forKey: "demoSession") == plans.id { model.path = [.session(plans.id)] }
+        // The Lisbon flights chat is long enough that its first turns sit under the bar.
+        model.store.beginOpening(flights.id)
+        model.store.finishOpening(OpenedSession(session: flights, rows: flightsRows, hasMore: false))
+        if let id = UserDefaults.standard.string(forKey: "demoSession"), [plans.id, flights.id].contains(id) { model.path = [.session(id)] }
         if UserDefaults.standard.bool(forKey: "demoComputers") { model.path = [.computers] }
         // `-demoAgentView 1`: a reply with a view the agent wrote; `-demoAgentView full` opens it full screen.
         model.store.beginOpening(budget.id)
@@ -73,6 +76,9 @@ enum Demo {
 
     /// `-demoSearch <words>`: Home opens with search showing those words.
     static var searchWords: String? { on ? UserDefaults.standard.string(forKey: "demoSearch") : nil }
+
+    /// `-demoScrolled 1`: Home's list opens at its foot, so the rows above it sit under the bar.
+    static var scrolled: Bool { on && UserDefaults.standard.bool(forKey: "demoScrolled") }
 
     /// `-demoVoice 1`: the phone plans session opens with voice mode listening, these words heard so far;
     /// `-demoVoice today`: Today's mic, starting a new chat.
@@ -189,6 +195,15 @@ enum Demo {
         TranscriptRow(key: "m:a1", seq: 2, content: .assistant(text: "I found 3 plans under $30 with at least 15 GB. The report compares them side by side, and the PDF is the same thing to print or send.", streaming: false)),
         TranscriptRow(key: "m:7", seq: 3, content: .notice(text: "Made 2 files: report.md, phone-plans.pdf"),
                       madeFiles: [MadeFile(path: "/Users/demo/Money/report.md", size: 4_200), MadeFile(path: "/Users/demo/Money/phone-plans.pdf", size: 182_000)]),
+    ]
+
+    static let flightsRows = [
+        TranscriptRow(key: "u:1", seq: 1, content: .user(text: "Find me flights to Lisbon in April, under €300 return")),
+        TranscriptRow(key: "m:f1", seq: 2, content: .assistant(text: "I looked at direct flights and ones with one stop, leaving any day from the 10th to the 20th of April.\n\n- **TAP Air Portugal**, direct, €284 return, 7h 10m each way\n- **Iberia**, one stop in Madrid, €241 return, 9h 35m\n- **Air France**, one stop in Paris, €266 return, 10h 5m\n\nTAP is the only direct one under €300. Leaving on a Tuesday saves about €40 on each of them.", streaming: false)),
+        TranscriptRow(key: "u:2", seq: 3, content: .user(text: "Let's go direct. Which days are cheapest?")),
+        TranscriptRow(key: "m:f2", seq: 4, content: .assistant(text: "On TAP the cheapest pair is out Tuesday the 14th and back Tuesday the 21st, at €262. Out on the 15th and back on the 22nd is €271. Every weekend departure is over €300.\n\nI'm writing them into lisbon-flights.md with the times, so you can compare them with the hotel dates.", streaming: false)),
+        TranscriptRow(key: "u:3", seq: 5, content: .user(text: "Perfect, put the 14th first and add the baggage price")),
+        TranscriptRow(key: "m:f3", seq: 6, content: .assistant(text: "Done. The 14th is first, and a checked bag is €35 each way on TAP, so €332 return with a bag. The file has both prices.", streaming: false)),
     ]
 
     static let plansFiles = [

@@ -52,7 +52,9 @@ export type PreviewDeps = {
    *  (`DocumentService.viewerReads`). Served under the reserved `_viewer` owner, which has no root. */
   viewerReads?(abs: string): boolean;
   /** `<REALM_HOME>/latex/builds`, where the LaTeX compiles put their PDFs (latex/compile.ts). Served
-   *  under the reserved `_latex` owner, PDFs only and nothing outside it; absent, that owner is a 404. */
+   *  under the reserved `_latex` owner, PDFs only and nothing outside it; absent, that owner is a 404.
+   *  The token here is every page's, so what guards a PDF is its build folder's name: secret, and
+   *  one per space and paper (`LatexCompiler.paper`), handed only to the windows of Realm. */
   latexBuilds?: string | null;
   /** Directory holding `katex.min.js`, `katex.min.css`, `contrib/`, `fonts/`; null disables KaTeX. */
   katexDir?: string | null;

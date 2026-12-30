@@ -46,7 +46,7 @@ struct TeamTests {
         #expect(height([]) == 0 && height(row) > 60, "\(height([])) \(height(row))")
     }
 
-    /// A mark in the row says how its teammate stands as its row does: the dot while it works or needs
+    /// A mark in the row says how its teammate stands as its row does: the dot while it needs
     /// you, the name bold while its chat is unread, and nothing extra while it is idle and read.
     @Test func aMarkShowsItsTeammatesState() throws {
         let model = AppModel()
@@ -67,7 +67,7 @@ struct TeamTests {
         _ = try drawn(Self.teammate("otis"))
         let idle = try drawn(Self.teammate("otis"))
         #expect(changed(try drawn(Self.teammate("otis")), idle) < 10)
-        #expect(changed(try drawn(Self.teammate("otis", state: .working)), idle) > 40)
+        #expect(changed(try drawn(Self.teammate("otis", state: .working)), idle) < 10, "working goes unmarked")
         #expect(changed(try drawn(Self.teammate("otis", state: .needsYou)), idle) > 40)
         #expect(changed(try drawn(Self.teammate("otis", unread: true)), idle) > 40)
         #expect(TeammateWords.spoken(Self.teammate("otis", state: .needsYou, unread: true)) == "Otis, Needs you, Unread")

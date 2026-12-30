@@ -63,7 +63,6 @@ struct DocumentReader: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareLink(item: whole) { Label("Share", hugeicon: "square.and.arrow.up") }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .quickLookPreview($previewing)
