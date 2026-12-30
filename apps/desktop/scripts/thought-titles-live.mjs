@@ -219,7 +219,9 @@ async function measureRows() {
     !!opened3 && opened3.expanded === "true" && opened3.steps === 3 && Math.abs(opened3.stepGlyph - opened3.text) <= 0.5, opened3);
 
   const one = await ev(`(() => { const th = ${THOUGHT("one")}; if (!th) return null; th.querySelector(".thought-title").click();
-    return { sub: th.querySelector(".thought-sub")?.textContent ?? null }; })()`);
+    const face = (sel) => { const el = document.querySelector(sel); return el && getComputedStyle(el).fontFamily; };
+    return { sub: th.querySelector(".thought-sub")?.textContent ?? null, face: face(".thought-sub .tool-summary"), rowFace: face(".tool-row .tool-summary[data-form=code]") }; })()`);
+  row("one call: its command is in the code face, as a tool row's is", !!one?.rowFace && one.face === one.rowFace, one);
   await sleep(500);
   const oneOpen = await ev(`(() => { const th = ${THOUGHT("one")}; return th ? { body: !!th.querySelector(".thought-call .tool-body"), rows: th.querySelectorAll(".tool-row").length } : null; })()`);
   row("one call: its line under the title, and one click opens its details with no second row", !!one && /^Ran/.test(one.sub ?? "") && oneOpen?.body && oneOpen.rows === 0, { one, oneOpen });

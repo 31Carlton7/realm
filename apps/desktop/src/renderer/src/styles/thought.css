@@ -27,10 +27,7 @@
 .thought-sub-run { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .thought-sub-call { display: flex; align-items: baseline; gap: var(--sp-1-5); min-width: 0; overflow: hidden; }
 .thought-sub-verb { flex: none; }
-.thought-sub .tool-summary { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.thought-sub .tool-summary[data-form="code"] { color: var(--ink); }
-.thought-sub :is(.tool-file, .tool-file-path) { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); }
-.thought-sub :is(.tool-file, .tool-file-path) { letter-spacing: normal; }
+.transcript-col .thought-sub .tool-summary[data-form="prose"] { font-size: var(--t-meta); line-height: var(--t-meta-line); }
 .thought-sub :is(.tool-meta, .tool-failed) { flex: none; }
 .thought-sub .tool-failed { height: var(--t-meta-line); }
 

@@ -72,6 +72,8 @@ describe("a thought followed by calls", () => {
     draw([user, think("List the folder."), bash("a", "ls src", 2), say("Here.", 3)]);
     expect(thought().querySelector(".thought-sub")!.textContent).toBe("Ranls src");
     expect(thought().querySelector(".thought-sub-verb")!.textContent).toBe("Ran");
+    // The wrapper a tool row's command stands in: it carries the code face.
+    expect(thought().querySelector(".thought-sub .tool-object")!.textContent).toBe("ls src");
     // No second row to click: the call's own row is the thought.
     expect(document.querySelector(".tool-row")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show the call" }));

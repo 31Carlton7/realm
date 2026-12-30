@@ -115,7 +115,7 @@ function CallLine({ block, working }: { block: ToolBlock; working: boolean }) {
   return (
     <span className="thought-sub-call">
       <span className="thought-sub-verb">{name}</span>
-      <ToolObject block={block} summary={clip(said)} title={clip(said, 400)} />
+      <span className="tool-object"><ToolObject block={block} summary={clip(said)} title={clip(said, 400)} /></span>
     </span>
   );
 }
