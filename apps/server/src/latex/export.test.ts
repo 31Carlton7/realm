@@ -168,6 +168,15 @@ describe("LatexService.exportPaper", () => {
     ]));
   });
 
+  it.skipIf(process.platform === "win32")("keeps a link's own name in the ZIP when it leads to a file inside the paper", async () => {
+    const latex = service();
+    symlinkSync("pic.png", join(paper, "cover.png"));
+    built(latex, ["RUN/cover.png"]);
+    const out = await latex.exportPaper({ spaceId: "s1", project: paper, main: "main.tex" });
+    expect(out.files).toEqual(expect.arrayContaining(["cover.png", "pic.png"]));
+    expect(unzip(out.path).get("cover.png")).toEqual(readFileSync(join(paper, "pic.png")));
+  });
+
   it("refuses a paper outside the space's folders, as a compile does", async () => {
     const latex = service({ s1: [space], s2: [join(root, "elsewhere")] });
     mkdirSync(join(root, "elsewhere"));
