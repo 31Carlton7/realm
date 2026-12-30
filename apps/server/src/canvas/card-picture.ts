@@ -12,15 +12,28 @@ export const pictureScale = (w: number, h: number, asked = PICTURE_SCALE): numbe
 
 export type CardPageServed = { html: string; csp: string };
 
+/** A picture `w` × `h` board units with the card at `x`, `y` inside it, as `main/canvas-snap.ts` takes it. */
+export type PictureBounds = { w: number; h: number; x: number; y: number };
+
+/**
+ * What the hidden window draws differently from before, in every key: a picture made before it may
+ * differ in its pixels, so it is never shown again. 2: the window waits for the card's fonts.
+ */
+const DRAWING = 2;
+
 export type CardPicturesDeps = {
-  /** Realm's cache folder for pictures. Never a board's own folder. */
+  /**
+   * Realm's cache folder for pictures. Never a board's own folder. A picture of a screen holds what the
+   * screen drew, Apple's symbols included (`symbols.ts`), as any screenshot of the Mac does; the masks
+   * the page drew them with are never kept.
+   */
   dir: string;
   /** The card as the views listener serves it (`card-page.ts`). */
   page(spaceId: string, board: string, card: string): Promise<CardPageServed>;
   serve(page: CardPageServed): { url: string };
   release(url: string): void;
   /** Main's hidden window drawing the served page (`main/canvas-snap.ts`), as a PNG. */
-  snap(job: { url: string; w: number; h: number; scale: number; urgent: boolean }): Promise<Buffer>;
+  snap(job: { url: string; w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds }): Promise<Buffer>;
 };
 
 /**
@@ -39,23 +52,27 @@ export class CardPictures {
     return this.pictureOf(await this.d.page(spaceId, board, card), o);
   }
 
-  /** A PNG of a page served as a card is, such as a library's sheet (`libraryPage`), kept the same way. */
-  async pictureOf(page: CardPageServed, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer> {
+  /**
+   * A PNG of a page served as a card is, such as a library's sheet (`libraryPage`) or one component
+   * of a library being imported. With `bounds` the picture is their size, the card inside it where
+   * they say.
+   */
+  async pictureOf(page: CardPageServed, o: { w: number; h: number; scale?: number; urgent?: boolean; bounds?: PictureBounds }): Promise<Buffer> {
     const w = Math.max(1, Math.round(o.w)), h = Math.max(1, Math.round(o.h));
-    const scale = pictureScale(w, h, o.scale);
-    const key = pictureKey(page, w, h, scale);
+    const scale = o.bounds ? pictureScale(o.bounds.w, o.bounds.h, o.scale) : pictureScale(w, h, o.scale);
+    const key = pictureKey(page, w, h, scale, o.bounds);
     const file = join(this.d.dir, `${key}.png`);
     const kept = await readFile(file).catch(() => null);
     if (kept) return kept;
     let made = this.making.get(key);
     if (!made) {
-      made = this.make(page, { w, h, scale, urgent: o.urgent === true }, file).finally(() => this.making.delete(key));
+      made = this.make(page, { w, h, scale, urgent: o.urgent === true, ...(o.bounds ? { bounds: o.bounds } : {}) }, file).finally(() => this.making.delete(key));
       this.making.set(key, made);
     }
     return made;
   }
 
-  private async make(page: CardPageServed, job: { w: number; h: number; scale: number; urgent: boolean }, file: string): Promise<Buffer> {
+  private async make(page: CardPageServed, job: { w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds }, file: string): Promise<Buffer> {
     const { url } = this.d.serve(page);
     let png: Buffer;
     try {
@@ -72,9 +89,10 @@ export class CardPictures {
   }
 }
 
-/** What a picture is kept by: the served page and its policy with their nonce taken out, its size and scale. */
-export function pictureKey(page: CardPageServed, w: number, h: number, scale: number): string {
+/** What a picture is kept by: how it is drawn, the served page and its policy with their nonce taken out, its size, scale and bounds. */
+export function pictureKey(page: CardPageServed, w: number, h: number, scale: number, bounds?: PictureBounds): string {
   const nonce = /'nonce-([^']+)'/.exec(page.csp)?.[1];
   const plain = (s: string) => (nonce ? s.split(nonce).join("") : s);
-  return createHash("sha256").update(JSON.stringify([plain(page.html), plain(page.csp), w, h, scale])).digest("hex");
+  const at = bounds ? [bounds.w, bounds.h, bounds.x, bounds.y] : null;
+  return createHash("sha256").update(JSON.stringify([DRAWING, plain(page.html), plain(page.csp), w, h, scale, at])).digest("hex");
 }

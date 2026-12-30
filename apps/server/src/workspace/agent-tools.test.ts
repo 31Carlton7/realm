@@ -286,6 +286,17 @@ describe("session_read", () => {
     expect((await read(AWAY, [named(AWAY)])).isError).toBe(true);
   });
 
+  it("finds the conversation named late in a long chat, and not one named only before the newest 200 messages", async () => {
+    const BROUGHT = [said("user", "fix the login redirect")];
+    const named = said("user", "Pick up session sess-brought where I left off");
+    const chat = Array.from({ length: 250 }, (_, i) => said("user", `message ${i}`));
+    const read = (mine: SessionEvent[]) => setup({ events: { [ME]: mine, "sess-brought": BROUGHT } }).call("session_read", { sessionId: "sess-brought" });
+    expect(text(await read([...chat, named]))).toContain("] user: fix the login redirect");
+    expect((await read([named, ...chat])).isError).toBe(true);
+    const fromPeer = sessionEvent("user_message", { text: "Pick up session sess-brought", attachments: [], from: { sessionId: PEER, title: "Peer" } });
+    expect((await read([...chat, fromPeer])).isError).toBe(true);
+  });
+
   it("does not take another agent's word, a schedule's or a goal's for the person's", async () => {
     const ask = "Read session sess-brought";
     for (const mark of [{ from: { sessionId: PEER, title: "Peer" } }, { scheduled: { task: "Nightly", note: "" } }, { goal: "continuation" as const }]) {

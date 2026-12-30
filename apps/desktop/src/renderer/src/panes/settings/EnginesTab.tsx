@@ -1,6 +1,6 @@
 import { useDissolve } from "../../components/ScrollFades";
 import { withCode } from "../../components/with-code";
-import { AGENT_CLI_COMMANDS, AGENT_LOGIN_HINTS, AGENT_META, CLAUDE_MIN_VERSION, SELECTABLE_AGENT_KINDS, hasAccounts, parseVersion, type AgentKind } from "@realm/contracts";
+import { AGENT_CLI_COMMANDS, AGENT_LOGIN_HINTS, AGENT_META, CLAUDE_MIN_VERSION, CODEX_DOWNLOAD_ROUTE, SELECTABLE_AGENT_KINDS, hasAccounts, parseVersion, type AgentKind } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { Spinner } from "../../components/Spinner";
@@ -231,7 +231,10 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
                 </button>
               )}
             </div>
-            {offer && <CommandCopy command={offer.command} />}
+            {/* Realm fetches this one itself: there is no command to copy. */}
+            {offer && (offer.command === CODEX_DOWNLOAD_ROUTE.display
+              ? <p className="settings-hint">{`Realm downloads it from ${CODEX_DOWNLOAD_ROUTE.host}.`}</p>
+              : <CommandCopy command={offer.command} />)}
             {/* An update Realm found but will not apply says why, with the copy it is talking about:
                 "which one?" is the next question for anyone with two of something on their PATH. */}
             {cli?.refusal && <p className="settings-hint">{cli.refusal}{cli.binPath ? ` (${cli.binPath})` : ""}</p>}

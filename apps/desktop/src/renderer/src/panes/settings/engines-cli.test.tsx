@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { PAGE_REF_IDS, type AgentKind, type CliStatus } from "@realm/contracts";
+import { CODEX_DOWNLOAD_ROUTE, PAGE_REF_IDS, type AgentKind, type CliStatus } from "@realm/contracts";
 import { SettingsPage } from "./SettingsPage";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
@@ -125,6 +125,17 @@ describe("an engine row with nothing to offer", () => {
     const sheet = await openCodex();
     expect(within(sheet).getByText("npm install -g @openai/codex")).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "Install" })).toBeInTheDocument();
+  });
+
+  it("says where Realm downloads Codex from, with no command to copy", async () => {
+    await mount({
+      agentProbe: [{ kind: "codex", available: false, version: null, loggedIn: null, reason: "spawn codex ENOENT" }],
+      cliStatus: [status({ kind: "codex", installed: false, action: "install", command: CODEX_DOWNLOAD_ROUTE.display })],
+    });
+    const sheet = await openCodex();
+    expect(within(sheet).getByText("Realm downloads it from openai.com.")).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Install" })).toBeInTheDocument();
+    expect(within(sheet).queryByText(CODEX_DOWNLOAD_ROUTE.display)).toBeNull();
   });
 
   it("offers no button for a CLI Realm has no route for, and still explains it", async () => {

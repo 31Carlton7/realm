@@ -30,6 +30,7 @@ export const liveApi = (): Api => ({
   openSpaceWindow: async (spaceId) => { await window.realm.windows?.openSpace(spaceId); },
   focusSpaceWindow: async (spaceId, sessionId, by) => (await window.realm.windows?.focusSpace(spaceId, sessionId, by)) ?? false,
   newWindow: async () => (await window.realm.windows?.newWindow()) ?? false,
+  raiseAfterSignIn: async () => { await window.realm.windows?.raiseAfterSignIn?.(); },
   focusProfileWindow: async (profileId) => (await window.realm.windows?.focusProfile(profileId)) ?? false,
   listSpaces: () => rpc().call("spaces.list", {}),
   listItems: (spaceId) => rpc().call("items.list", { spaceId }),

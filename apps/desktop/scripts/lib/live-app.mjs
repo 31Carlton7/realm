@@ -366,6 +366,13 @@ export function launchEnv({ home, env = {}, base = process.env }) {
 }
 
 /**
+ * The scripted agent stands in for Claude and Codex unless a check points them at stub CLIs of its own
+ * or names its stand-ins. First run's Continue adds and signs in a signed-out agent, so a check walking
+ * setup on the real CLIs would start a real sign-in; with the stand-ins both read as ready.
+ */
+const standInsWanted = (env) => !["REALM_FAKE_STANDS_IN", "REALM_CLAUDE_BIN", "REALM_CODEX_BIN"].some((k) => k in env);
+
+/**
  * Boot the built app on a fresh scratch home with free ports, in quiet mode, and attach to its first
  * window's page over CDP.
  *
@@ -405,6 +412,7 @@ export async function launchLiveApp({ name = "app", env = {}, args = [], inspect
         REALM_SERVER_ENTRY: serverEntry,
         LIVE_USER_DATA: path.join(scratch, "userData"),
         ...(fakeAgent ? { REALM_ENABLE_FAKE_AGENT: "1" } : {}),
+        ...(fakeAgent && standInsWanted(env) ? { REALM_FAKE_STANDS_IN: "claude,codex" } : {}),
         ...(rendererUrl ? { ELECTRON_RENDERER_URL: rendererUrl } : {}),
         ...env,
       },

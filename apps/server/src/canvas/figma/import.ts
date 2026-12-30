@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import { cp, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
-  BoardSlugSchema, FigmaFileKeySchema, FigmaNodeIdSchema, LibraryFileSchema, USER_IMPORT, figmaLink,
+  BoardSlugSchema, FigmaFileKeySchema, FigmaNodeIdSchema, LibraryComponentSchema, LibraryFileSchema, USER_IMPORT, figmaLink,
   type BoardLibrary, type FigmaImportResult, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaReport, type FigmaStatus, type LibraryFile,
 } from "@realm/contracts";
 import type { SecretStore } from "../../computers/secrets";
@@ -208,7 +208,9 @@ export class FigmaImports {
 
   private publish(job: Job): void { this.d.publish(view(job)); }
 
+  /** Says nothing about a job that has ended: a picture still on its way when another failed lands after it. */
   private update(job: Job, change: Partial<FigmaJob>): void {
+    if (!this.jobs.has(job.job)) return;
     Object.assign(job, { state: "running", waitUntil: null }, change);
     this.publish(job);
   }
@@ -278,6 +280,7 @@ export class FigmaImports {
         nodes, svgs, images, fonts: families,
         library: { id, name: meta.name || "Figma", license, fileKey: link.key, version: meta.version ?? undefined },
         previous: before ? previousOf(before.file) : undefined,
+        taken: before ? await ownNames(before) : undefined,
       });
       let scores: ReadonlyMap<string, NonNullable<FigmaReport["score"]>> = new Map();
       if (this.d.score) {
@@ -288,7 +291,7 @@ export class FigmaImports {
       const merged = await merge(converted, before, ids, missing, replace, this.now());
       if (signal.aborted) throw new FigmaError("CANCELLED", "The import was cancelled.");
       job.committing = true;
-      await stageAndSwap(root, id, merged.files, this.d.beforeSwap);
+      await stageAndSwap(root, id, merged.files, before && { dir: before.dir, without: merged.replaced }, this.d.beforeSwap);
       return { id, library: merged.library, reports: merged.reports.map((r) => ({ ...r, ...(scores.get(r.node) ? { score: scores.get(r.node)! } : {}) })), notices: merged.notices, screens: converted.screens, screenReports: converted.reports.filter((r) => r.kind === "screen") };
     });
 
@@ -348,8 +351,10 @@ export function readLink(raw: string): Link {
 /* ── The library on disk ───────────────────────────────────────────────────────────────────────── */
 
 type Before = { dir: string; file: LibraryFile; styles: string | null };
-type Merged = { library: LibraryFile; files: Map<string, Uint8Array | string>; reports: FigmaReport[]; notices: string[] };
-type Ref = { node?: string; key?: string; hash?: string; css?: string; props?: Record<string, string> };
+/** `replaced`: the files an earlier import wrote that this one's take the place of. */
+type Merged = { library: LibraryFile; files: Map<string, Uint8Array | string>; replaced: Set<string>; reports: FigmaReport[]; notices: string[] };
+type LibraryComponent = LibraryFile["components"][number];
+type Ref = { node?: string; key?: string; hash?: string; css?: string; entry?: string; props?: Record<string, string> };
 
 /** The libraries folder, made if need be, links resolved; for a board's, refused when it leads out of the board. */
 async function libraryParent(parent: string, board: string | null): Promise<string> {
@@ -398,51 +403,81 @@ function previousOf(file: LibraryFile): Record<string, PreviousComponent> {
   const out: Record<string, PreviousComponent> = {};
   for (const c of file.components) {
     const ref = refOf(c);
-    if (!ref.key) continue;
+    if (!ref.key || out[ref.key]) continue;
     const files: Record<string, string> = {};
-    for (const v of c.variants) { const k = refOf(v).key; if (k) files[k] = v.file; }
+    for (const v of c.variants) { const k = refOf(v).key; if (k) files[k] ??= v.file; }
     out[ref.key] = { name: c.name, files, props: ref.props && typeof ref.props === "object" ? ref.props : {} };
   }
   return out;
 }
 
+/** What a person or an agent named here themselves, for the converter to keep its new names off. */
+async function ownNames(before: Before): Promise<{ components: string[]; files: string[] }> {
+  const imported = new Set(Object.values(previousOf(before.file)).flatMap((p) => Object.values(p.files)));
+  return {
+    components: [...before.file.components.filter((c) => !refOf(c).key).map((c) => c.name), ...ownSections(before).map(([name]) => name)],
+    files: (await listFiles(before.dir, "c")).filter((f) => !imported.has(f)).map((f) => f.toLowerCase()),
+  };
+}
+
 const sha = (content: Uint8Array | string): string => createHash("sha256").update(content).digest("hex");
 
-/** styles.css by component: each part starts with the converter's `/* Name *\/` line. */
+const CSS_MARK = /^\/\* (.+) \*\/$/gm;
+
+/** styles.css by component: each part starts with the converter's `/* Name *\/` line. A name met twice is one part. */
 function sections(css: string | null): Map<string, string> {
   const out = new Map<string, string>();
   if (!css) return out;
-  const marks = [...css.matchAll(/^\/\* (.+) \*\/$/gm)];
-  marks.forEach((m, i) => out.set(m[1]!, css.slice(m.index!, marks[i + 1]?.index ?? css.length).trimEnd()));
+  const marks = [...css.matchAll(CSS_MARK)];
+  marks.forEach((m, i) => {
+    const part = css.slice(m.index!, marks[i + 1]?.index ?? css.length).trimEnd();
+    const first = out.get(m[1]!);
+    out.set(m[1]!, first === undefined ? part : `${first}\n\n${part}`);
+  });
   return out;
+}
+
+/** The parts of styles.css that are no component's: written here by a person or an agent. */
+function ownSections(before: Before): [string, string][] {
+  const names = new Set(before.file.components.map((c) => c.name));
+  return [...sections(before.styles)].filter(([name]) => !names.has(name));
+}
+
+/** What styles.css says before its first part, without the font faces an import puts there. */
+function ownHead(css: string | null): string {
+  if (!css) return "";
+  const mark = css.search(CSS_MARK);
+  let head = mark < 0 ? css : css.slice(0, mark);
+  for (const f of carriedFonts()) head = head.replace(fontFace(f, `assets/${f.name}`), "");
+  return head.replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /**
  * The new conversion laid over what an earlier import wrote. A component found again by its key is
- * updated in place, unless a person edited it here since (one of its files, or its part of styles.css,
- * no longer has the hash the import wrote): then it is kept as it is, and the report says so. A
- * component the import does not bring again is kept; one whose node was asked for and Figma no longer
- * has is reported as gone. One named in `replace` is written over with Figma's, edited or not.
+ * updated in place, unless a person edited it here since (one of its files, its part of styles.css or
+ * its entry in library.json no longer has the hash the import wrote): then it is kept as it is, and the
+ * report says so. A component the import does not bring again is kept; one whose node was asked for and
+ * Figma no longer has is reported as gone. One named in `replace` is written over with Figma's, edited
+ * or not. Whatever else is in the folder is the owner's and stays: `stageAndSwap` carries over every
+ * file that is neither in `files` nor in `replaced`.
  */
 async function merge(r: ConvertResult, before: Before | null, asked: readonly string[], missing: readonly string[], replace: ReadonlySet<string>, now: number): Promise<Merged> {
   const files = new Map([...r.files].filter(([path]) => !path.startsWith("c/") && path !== "styles.css" && path !== "library.json" && path !== "tokens.json"));
   const fresh = sections(r.files.get("styles.css") as string | undefined ?? null);
   const old = sections(before?.styles ?? null);
-  const oldByKey = new Map((before?.file.components ?? []).filter((c) => refOf(c).key).map((c) => [refOf(c).key!, c]));
+  const oldByKey = new Map<string, LibraryComponent>();
+  for (const c of before?.file.components ?? []) { const { key } = refOf(c); if (key && !oldByKey.has(key)) oldByKey.set(key, c); }
   const reports: FigmaReport[] = [];
   const notices: string[] = [];
-  const components: LibraryFile["components"] = [];
+  const components: LibraryComponent[] = [];
   const css: string[] = [];
   const reportOf = new Map(r.reports.filter((x) => x.kind === "component").map((x) => [x.node, x]));
-  const used = new Set<string>();
+  const used = new Set<LibraryComponent>();
+  const replaced = new Set<string>();
 
   // Written by this import, so stamped with its hashes; a kept one keeps the hashes of the import that wrote it.
   const newlyWritten = new Set<string>();
-  const carry = async (c: LibraryFile["components"][number]) => {
-    for (const v of c.variants) {
-      const abs = before ? await insideFolder(before.dir, v.file) : null;
-      if (abs) files.set(v.file, await readFile(abs));
-    }
+  const carry = (c: LibraryComponent) => {
     components.push(c);
     const part = old.get(c.name);
     if (part) css.push(part);
@@ -453,12 +488,13 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
     const was = ref.key ? oldByKey.get(ref.key) : undefined;
     const report = reportOf.get(ref.node ?? "");
     if (was) {
-      used.add(ref.key!);
+      used.add(was);
       if (!replace.has(ref.node ?? "") && await editedHere(was, before!, old)) {
-        await carry(was);
+        carry(was);
         if (report) reports.push(toReport(report, "kept"));
         continue;
       }
+      for (const v of was.variants) replaced.add(v.file);
     }
     for (const v of c.variants) files.set(v.file, r.files.get(v.file)!);
     components.push(c);
@@ -469,27 +505,23 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
   }
   for (const c of before?.file.components ?? []) {
     const ref = refOf(c);
-    if (ref.key && used.has(ref.key)) continue;
-    if (components.some((x) => x.name === c.name)) continue;
-    await carry(c);
+    if (used.has(c) || components.some((x) => x.name === c.name)) continue;
+    carry(c);
     // Asked for, and not among what Figma gave back as a component: gone from Figma, and kept here.
-    if (ref.node && asked.includes(ref.node)) reports.push({ ...emptyReport(c.name, ref.node), outcome: "gone" });
+    if (ref.node && asked.includes(ref.node) && !(ref.key && used.has(oldByKey.get(ref.key)!))) reports.push({ ...emptyReport(c.name, ref.node), outcome: "gone" });
   }
-  // Pictures the kept components still name.
-  if (before) {
-    for (const rel of await listFiles(before.dir, "assets")) {
-      if (files.has(rel)) continue;
-      const abs = await insideFolder(before.dir, rel);
-      if (abs) files.set(rel, await readFile(abs));
-    }
-  }
+  for (const c of components) if (!newlyWritten.has(c.name)) for (const v of c.variants) replaced.delete(v.file);
+  // A picture is named by its content, so one already there under the same name is the same or was edited here.
+  for (const rel of before ? await listFiles(before.dir, "assets") : []) files.delete(rel);
   for (const id of missing) if (!reports.some((x) => x.node === id)) notices.push(`Figma has no layer ${id} in this file any more.`);
 
   const fontsUsed = new Set(r.reports.flatMap((x) => x.fontsUsed));
   const carried = carriedFonts().filter((f) => fontsUsed.has(f.family));
   for (const font of carried) files.set(`assets/${font.name}`, await readFile(font.file));
   const head = carried.map((f) => fontFace(f, `assets/${f.name}`)).join("\n");
-  files.set("styles.css", `${[head, ...css].filter(Boolean).join("\n\n")}\n`);
+  // The owner's own head goes first, where an @import still counts.
+  const own = before ? ownSections(before).map(([, part]) => part) : [];
+  files.set("styles.css", `${[ownHead(before?.styles ?? null), head, ...css, ...own].filter(Boolean).join("\n\n")}\n`);
 
   const tokens = r.files.get("tokens.json");
   const oldTokens = before ? await insideFolder(before.dir, "tokens.json") : null;
@@ -505,11 +537,12 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
   // The hashes of what this import wrote, so the next one can tell an edit here from its own work.
   const stamped = components.map((c) => !newlyWritten.has(c.name) ? c : ({
     ...c,
-    figma: { ...refOf(c), css: sha(css.find((p) => p.startsWith(`/* ${c.name} */`)) ?? "") },
+    figma: { ...refOf(c), css: sha(css.find((p) => p.startsWith(`/* ${c.name} */`)) ?? ""), entry: entryHash(c) },
     variants: c.variants.map((v) => ({ ...v, figma: { ...refOf(v), hash: sha(files.get(v.file) ?? "") } })),
   }));
   const tokensOut = files.get("tokens.json");
   const library = LibraryFileSchema.parse({
+    ...before?.file,
     ...r.library,
     source: {
       ...r.library.source, importedAt: new Date(now).toISOString(),
@@ -518,13 +551,20 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
     components: stamped,
   });
   files.set("library.json", `${JSON.stringify(library, null, 2)}\n`);
-  return { library, files, reports, notices };
+  return { library, files, replaced, reports, notices };
 }
 
-/** Whether a person changed a component here since the import that wrote it: one of its files, or its part of styles.css. */
-async function editedHere(c: LibraryFile["components"][number], before: Before, old: Map<string, string>): Promise<boolean> {
+/** A component's entry in library.json, without what an import stamps on it. */
+function entryHash(c: LibraryComponent): string {
+  const { figma: _, ...entry } = LibraryComponentSchema.parse(c);
+  return sha(JSON.stringify({ ...entry, variants: entry.variants.map(({ figma: _ref, ...v }) => v) }));
+}
+
+/** Whether a person changed a component here since the import that wrote it: its entry, one of its files, or its part of styles.css. */
+async function editedHere(c: LibraryComponent, before: Before, old: Map<string, string>): Promise<boolean> {
   const ref = refOf(c);
   if (ref.css !== undefined && sha(old.get(c.name) ?? "") !== ref.css) return true;
+  if (ref.entry !== undefined && entryHash(c) !== ref.entry) return true;
   for (const v of c.variants) {
     const hash = refOf(v).hash;
     if (hash === undefined) continue;
@@ -552,9 +592,10 @@ const SAFE_PATH = /^(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*$/i;
 
 /**
  * Writes the library whole beside the old one, then renames it into place, so a reader sees the old
- * library or the new one and never half of either. The old folder goes only once the new one is in.
+ * library or the new one and never half of either. Every file of the old one that is neither written
+ * again nor `without` is copied across, links as links. The old folder goes only once the new one is in.
  */
-async function stageAndSwap(root: string, id: string, files: ReadonlyMap<string, Uint8Array | string>, beforeSwap?: (staged: string) => Promise<void>): Promise<void> {
+async function stageAndSwap(root: string, id: string, files: ReadonlyMap<string, Uint8Array | string>, old: { dir: string; without: ReadonlySet<string> } | null, beforeSwap?: (staged: string) => Promise<void>): Promise<void> {
   BoardSlugSchema.parse(id);
   const target = join(root, id);
   const staged = join(root, `.${id}.importing-${randomBytes(4).toString("hex")}`);
@@ -566,6 +607,12 @@ async function stageAndSwap(root: string, id: string, files: ReadonlyMap<string,
       if (!within(staged, abs)) throw new RpcError("BAD_PATH", `The import named a file outside its library: ${JSON.stringify(rel)}`);
       await mkdir(dirname(abs), { recursive: true });
       await writeFile(abs, content, { flag: "wx" });
+    }
+    if (old) {
+      await cp(old.dir, staged, {
+        recursive: true, verbatimSymlinks: true, force: false,
+        filter: (from) => { const rel = relative(old.dir, from).split(sep).join("/"); return !files.has(rel) && !old.without.has(rel); },
+      });
     }
     await beforeSwap?.(staged);
   } catch (e) {
@@ -618,9 +665,12 @@ function imageRefsIn(nodes: readonly FigmaNode[]): Set<string> {
   return out;
 }
 
+/** `size` at a time. The first to fail fails the whole, and nothing more is started. */
 async function inBatches<T>(items: readonly T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
-  const worker = async () => { while (next < items.length) await fn(items[next++]!); };
+  const worker = async () => {
+    try { while (next < items.length) await fn(items[next++]!); } catch (e) { next = items.length; throw e; }
+  };
   await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
 }
 

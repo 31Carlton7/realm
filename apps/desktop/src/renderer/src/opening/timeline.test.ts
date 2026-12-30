@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DIM_ALPHA, MARK_PLANES, OPENING, SKIP_TO, STILL_FADE_MS, STRIDE, frameAt, layoutGrains, makeFrame, revealInset, stillFrameAt, stillHandoverAt, timelineAt,
+  DIM_ALPHA, MARK_PLANES, OPENING, STILL_FADE_MS, STRIDE, frameAt, layoutGrains, makeFrame, revealInset, stillFrameAt, stillHandoverAt, timelineAt,
   type MarkCells, type Stage, type Tones,
 } from "./timeline";
 
@@ -127,10 +127,6 @@ describe("the opening's clock", () => {
 
   it("never holds when Realm was ready before the hold", () => {
     expect(timelineAt(4300, 1000)).toBe(4300);
-  });
-
-  it("skips to the held mark, which hands over as soon as Realm is ready", () => {
-    expect(SKIP_TO).toBe(OPENING.hold);
   });
 });
 

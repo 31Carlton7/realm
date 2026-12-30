@@ -5,7 +5,7 @@ after the board's own `libraries/` and the person's imports in Realm's home (`ap
 The folder reaches the built app with the rest of the server package.
 
 ```
-<id>/library.json    id (the folder's name), name, source, license, styles, components
+<id>/library.json    id (the folder's name), name, source, license, platform, styles, components
 <id>/styles.css      optional, named by library.json's `styles`
 <id>/tokens.json     optional, the library's own token values
 <id>/c/<file>.html   one body of HTML and CSS per variant
@@ -22,6 +22,11 @@ A body fills its slots as a web component does. An instance's children with `slo
 
 Markup detached from an instance is the card's own. `data-rc-styles="<id>"` on it keeps the library's
 stylesheet and tokens on the page.
+
+A library for Apple's platforms says `"platform": "apple"`, as `iphone` does. A screen that uses one
+draws `<span data-symbol="house.fill"></span>` with the Mac's own SF Symbols, put in the page as it is
+served and never written here or into a board (`apps/server/src/canvas/symbols.ts`). Elsewhere the
+element is a stand-in, so `web` keeps its own icons.
 
 `LibraryFileSchema` in `packages/contracts/src/canvas.ts` has the full format. Only libraries under open
 licenses go here.

@@ -11,7 +11,33 @@ import { appendFileSync, existsSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
 
-/** binary → how to start it, and the exits that mean its own code ran. */
+/** Five of Apple's symbols every supported macOS has, then a name none has. */
+const SYMBOLS = ["house.fill", "gearshape", "star.fill", "chevron.right", "magnifyingglass"];
+const NOT_A_SYMBOL = "realm.not.a.symbol";
+
+/**
+ * symboldraw's answers, read as the server reads them: each of SYMBOLS a PNG mask of 128 pixels to the em
+ * of its box (SymbolDraw.swift's PIXELS_PER_EM), a box and baseline of a sensible size, and null for NOT_A_SYMBOL.
+ * Returns what is wrong, or null.
+ */
+function symbolAnswers(stdout) {
+  const answers = new Map(stdout.trim().split("\n").filter(Boolean).map((line) => { const a = JSON.parse(line); return [a.id, a.symbol]; }));
+  const problems = [];
+  SYMBOLS.forEach((name, id) => {
+    const s = answers.get(id);
+    if (!s) { problems.push(`${name} not drawn`); return; }
+    const png = Buffer.from(s.png, "base64");
+    const wide = png.readUInt32BE(16), tall = png.readUInt32BE(20);
+    const fits = (n, lo, hi) => typeof n === "number" && n >= lo && n <= hi;
+    if (png.toString("latin1", 1, 4) !== "PNG") problems.push(`${name} is not a PNG`);
+    else if (!fits(s.w, 0.3, 2.5) || !fits(s.h, 0.5, 2) || !fits(s.baseline, 0, 0.6)) problems.push(`${name} is ${s.w}×${s.h} em, baseline ${s.baseline}`);
+    else if (Math.abs(wide - s.w * 128) > 2 || Math.abs(tall - s.h * 128) > 2) problems.push(`${name}'s mask is ${wide}×${tall} for ${s.w}×${s.h} em`);
+  });
+  if (answers.get(SYMBOLS.length) !== null) problems.push(`${NOT_A_SYMBOL} was not null`);
+  return problems.length ? problems.join("; ") : null;
+}
+
+/** binary → how to start it, and the exits that mean its own code ran; `check`, what its answer must be. */
 const STARTS = {
   // Quits when stdin closes; 2 when macOS refuses the event tap, which a runner without Input Monitoring may.
   scrollphase: { args: [], input: "", exits: [0, 2] },
@@ -31,6 +57,11 @@ const STARTS = {
   // Measures nothing for an empty list of queries.
   videometadata: { args: [], exits: [64] },
   diskusage: { args: [], input: '{"queries":[]}', exits: [0] },
+  // Draws in memory and asks for no permission; quits when stdin closes.
+  symboldraw: {
+    args: [], exits: [0], check: symbolAnswers,
+    input: [...SYMBOLS, NOT_A_SYMBOL].map((name, id) => JSON.stringify({ id, name, weight: id % 2 ? "bold" : "regular" })).join("\n") + "\n",
+  },
 };
 
 const dir = process.argv[2];
@@ -49,8 +80,14 @@ for (const [binary, start] of Object.entries(STARTS)) {
   }
   const run = spawnSync(path, start.args, { input: start.input ?? "", encoding: "utf8", timeout: 20_000 });
   const exit = run.signal ?? run.status;
-  const message = run.stderr.trim().split("\n").filter(Boolean).slice(0, 3).join(" / ");
-  rows.push({ binary, started: start.exits.includes(run.status) && !/dyld/.test(run.stderr), exit, message });
+  let message = run.stderr.trim().split("\n").filter(Boolean).slice(0, 3).join(" / ");
+  let started = start.exits.includes(run.status) && !/dyld/.test(run.stderr);
+  if (started && start.check) {
+    let wrong;
+    try { wrong = start.check(run.stdout); } catch (e) { wrong = `unreadable answer: ${e.message}`; }
+    if (wrong) { started = false; message = [message, wrong].filter(Boolean).join(" / "); }
+  }
+  rows.push({ binary, started, exit, message });
 }
 
 const lines = [
