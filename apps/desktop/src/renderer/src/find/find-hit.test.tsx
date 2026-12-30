@@ -74,8 +74,8 @@ async function mount(hit: { seq: number; text: string }, face: "chat" | "termina
   return { reads: () => reads, readLog: () => act(() => readLog()) };
 }
 
-/** Run the bar's waits (it finds again 120 ms after the transcript redraws) until nothing is left
- *  for it to do. */
+/** Six seconds of the bar's waits (it finds again 120 ms after each redraw), more than reading back
+ *  to the hit takes. */
 async function settle() {
   for (let i = 0; i < 30; i++) await act(() => vi.advanceTimersByTimeAsync(200));
 }
@@ -112,8 +112,8 @@ describe("a hit picked from All sessions", () => {
     Element.prototype.scrollIntoView = () => {};
     await mount({ seq: 401, text: "alpha the old answer" });
     act(() => finderFor("i1")!.open({ query: "alpha", scope: "all" }));
-    // THE MUTANT: going back to This session without the hit's seq, on the newest match drawn.
     await settle();
+    // THE MUTANT: going back to This session without the hit's seq, on the newest match drawn.
     fireEvent.click(screen.getByRole("option", { name: /Agent/ }));
     await expectOn("alpha the old answer");
   }, 15_000);
