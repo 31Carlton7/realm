@@ -76,6 +76,8 @@ const mount = (name, url, { x = 20, y = 20, w = 390, h = 844 } = {}) => ev(`(() 
   return true;
 })()`);
 const unmount = (name) => ev(`(() => { for (const f of document.querySelectorAll(${js(`iframe[data-card="${name}"]`)})) f.remove(); return true; })()`);
+/** A card opens with the board's Select tool on, where a click picks an element. This is the board's message for using the card instead. */
+const useCard = (name) => ev(`(() => { document.querySelector(${js(`iframe[data-card="${name}"]`)}).contentWindow.postMessage({ type: "realm-card:mode", pointer: false }, "*"); return true; })()`);
 const clickAt = async (x, y) => {
   await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
@@ -234,6 +236,7 @@ try {
 
       if (name === "settings" && mode === "Light") {
         const read = `(() => document.querySelector(".ip-switch input").checked)()`;
+        await useCard(name);
         const before = await inCard(s.origin, read);
         const r = await inCard(s.origin, `(() => { const b = document.querySelector(".ip-switch").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
         await clickAt(20 + r.x, 20 + r.y);
@@ -242,6 +245,7 @@ try {
       }
       if (name === "home" && mode === "Light") {
         const read = `(() => [...document.querySelectorAll(".ip-segment input")].findIndex((i) => i.checked))()`;
+        await useCard(name);
         const before = await inCard(s.origin, read);
         const r = await inCard(s.origin, `(() => { const b = document.querySelectorAll(".ip-segment")[2].getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
         await clickAt(20 + r.x, 20 + r.y);
