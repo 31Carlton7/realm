@@ -25,7 +25,7 @@ const ACCOUNTS = [
 ];
 
 type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[];
-  keyName?: (provider: "gcp" | "aws" | "blaxel") => string; db?: string };
+  keyName?: (provider: "gcp" | "aws" | "blaxel" | "azure") => string; db?: string };
 
 /** Each answer is read when the CLI is asked, so a test can sign a CLI in to another account midway. */
 function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {

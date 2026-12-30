@@ -218,7 +218,7 @@ describe("az", () => {
     ].join("\n"));
     chmodSync(join(bin, "az"), 0o755);
     const run = azIn(async () => ({ PATH: bin }));
-    const failed = await run(["account", "show"]).catch((e: unknown) => e as CtlError);
+    const failed = (await run(["account", "show"]).catch((e: unknown) => e)) as CtlError;
     expect(failed).toBeInstanceOf(CtlError);
     expect(failed.message).toContain("args: account show --output json --only-show-errors");
     expect(failed.message).not.toMatch(/abc123secret|eyJhbGciOi/);
