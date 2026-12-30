@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
 import { DAEMON_PROTOCOL, HOST_FEATURES, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type SessionHeld, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
@@ -1037,7 +1037,7 @@ export function registerMethods(d: Deps): void {
     // A frame's screenshot is attached only if it is one `browsers.designFrame` wrote and it is still
     // there: the path comes from the renderer, and the attachments folder is swept after a day.
     const shot = p.frame?.image;
-    const frame = p.frame && { ...p.frame, image: shot && dirname(shot.path) === tempAttachmentDir(d.home) && existsSync(shot.path) ? shot : null };
+    const frame = p.frame && { ...p.frame, image: shot && dirname(resolve(shot.path)) === tempAttachmentDir(d.home) && existsSync(shot.path) ? shot : null };
     await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element ?? null, p.prompt, senderOf(p.drivenBy, ctx), p.others, frame);
     return { ok: true as const };
   });
@@ -1630,6 +1630,7 @@ export function registerMethods(d: Deps): void {
   reg("latex.syncToPdf", (p) => latex().syncToPdf(p));
   reg("latex.syncToSource", (p) => latex().syncToSource(p));
   reg("latex.paperFiles", (p) => latex().paperFiles(p));
+  reg("latex.exportPaper", (p) => latex().exportPaper(p));
   reg("latex.newDocument", async (p) => {
     const ws = d.documents.get(p.documentsId);
     const root = d.documents.rootOfWorkspace(p.documentsId);

@@ -1,11 +1,13 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, isAbsolute, relative, sep } from "node:path";
-import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexMainFile, type LatexMainFileParams, type LatexPaperFiles, type LatexPaperFilesParams, type LatexPdfPlace, type LatexSourcePlace, type LatexSyncToPdfParams, type LatexSyncToSourceParams } from "@realm/contracts";
+import { isSecretPath, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus, type LatexExportPaper, type LatexExportPaperParams, type LatexMainFile, type LatexMainFileParams, type LatexPaperFiles, type LatexPaperFilesParams, type LatexPdfPlace, type LatexSourcePlace, type LatexSyncToPdfParams, type LatexSyncToSourceParams } from "@realm/contracts";
 import { relInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
 import { LatexCompiler, resolveProject, type LatexCompilerDeps } from "./compile";
 import { TectonicEngine, type TectonicEngineDeps } from "./engine";
+import { CompileRecord, type PaperCompile } from "./compile-record";
+import { exportPaper } from "./export";
 import { MainFileSearch, TexSources } from "./main-file";
 import { paperFiles, TexFactsCache } from "./paper-files";
 import { SyncTexCache, type SyncTex } from "./synctex";
@@ -21,6 +23,7 @@ export class LatexService {
   private readonly sources = new TexSources();
   private readonly synctex = new SyncTexCache();
   private readonly facts = new TexFactsCache();
+  private readonly compiled = new CompileRecord();
 
   constructor(d: {
     home: string;
@@ -76,7 +79,13 @@ export class LatexService {
     const { project, main } = this.paper(p);
     const result = await this.compiler.compile({ spaceId: p.spaceId, project, main: relative(project, main), timeoutMs: p.timeoutMs });
     if (result.state !== "superseded") this.publishCompiled(result);
+    this.compiled.note(p.spaceId, result);
     return result;
+  }
+
+  /** The last compile of each of the space's papers, for an agent in that space. */
+  compilesForSpace(spaceId: string): PaperCompile[] {
+    return this.compiled.forSpace(spaceId);
   }
 
   /**
@@ -146,6 +155,13 @@ export class LatexService {
     const { main } = this.paper(p);
     const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
     return paperFiles(roots, main, this.facts);
+  }
+
+  /** The paper as a ZIP in its own build folder (export.ts), with the same checks as a compile. */
+  async exportPaper(p: LatexExportPaperParams): Promise<LatexExportPaper> {
+    const { project, main } = this.paper(p);
+    const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
+    return exportPaper({ project, main, roots, build: this.compiler.buildOf(p.spaceId, project, relative(project, main)), facts: this.facts });
   }
 
   stop(): void {

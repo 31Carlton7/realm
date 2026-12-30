@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { SYSTEM_BROWSER_FRAME, connectorServerName, type Connector, type McpServer } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { SYSTEM_BROWSER_FRAME, connectorServerName, type Connector, type DesignCompareMode, type McpServer } from "@realm/contracts";
+import { Icon, type IconName } from "@realm/ui";
 import { useApp } from "../../../state/store";
 import { McpSignInSheet } from "../../../components/sidebar/McpSignInSheet";
 import { AddConnectionSheet } from "../../connections/AddConnectionSheet";
 import { ConnectionMark } from "../../connections/ConnectionMark";
 import { connectionStatus } from "../../connections/connection-state";
 import { designSources, type DesignSession, type DesignSource } from "./design-sources";
+import type { Difference } from "./differences";
 import { ColumnScroll } from "./ChangeList";
 import { Menu } from "../../../components/Menu";
 import { chooseFrame, linkFrame, linkOnlyFrame, unlinkFrame, useDesignFrames, type LinkedFrame, type PageFrames } from "./design-frames";
@@ -60,6 +61,85 @@ function FrameRow({ frame, on, onChoose, onRemove }: { frame: LinkedFrame; on: b
   </div>;
 }
 
+const COMPARE: { mode: DesignCompareMode; label: string; icon: IconName; tip?: string }[] = [
+  { mode: "off", label: "Off", icon: "close" },
+  { mode: "overlay", label: "Overlay", icon: "toolLayers", tip: "The frame laid over the page" },
+  { mode: "swipe", label: "Swipe", icon: "panelLeft", tip: "The frame left of a line you drag across the page, or move with the arrow keys" },
+  { mode: "side", label: "Side by side", icon: "splitRight", tip: "The frame in a column beside the page" },
+];
+
+/** What Compare is given: the mode in force, Overlay's opacity, and how to change either. */
+export type ComparePart = { mode: DesignCompareMode; opacity: number; onMode(mode: DesignCompareMode): void; onOpacity(opacity: number): void };
+
+/**
+ * Compare: Realm's one segmented control, each segment as wide as its word with the same room round
+ * every word. Where the column cannot hold the four words, in whatever face and size the text is
+ * set, the segments are glyphs with the words as their tooltips, so no word is ever cut or wrapped.
+ * Escape here goes back to Off, as it does on the page.
+ */
+function CompareControl({ part }: { part: ComparePart }) {
+  const name = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLSpanElement>(null);
+  const [glyphs, setGlyphs] = useState(false);
+  useLayoutEffect(() => {
+    const b = box.current, w = words.current;
+    if (!b || !w) return;
+    const fit = () => setGlyphs(w.getBoundingClientRect().width > b.getBoundingClientRect().width);
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(b);
+    watch.observe(w);
+    return () => watch.disconnect();
+  }, []);
+  const percent = Math.round(part.opacity * 100);
+  return <div className="dm-compare" ref={box} onKeyDown={(e) => { if (e.key === "Escape" && part.mode !== "off") { e.stopPropagation(); part.onMode("off"); } }}>
+    <fieldset className="seg dm-compare-seg" data-glyphs={glyphs || undefined}>
+      <legend className="visually-hidden">Compare</legend>
+      {COMPARE.map((c) => <label key={c.mode} className="seg-opt" data-selected={part.mode === c.mode || undefined} title={glyphs ? c.label : c.tip}>
+        <input type="radio" name={name} value={c.mode} aria-label={c.label} checked={part.mode === c.mode} onChange={() => part.onMode(c.mode)} />
+        {glyphs ? <Icon name={c.icon} size={16} /> : c.label}
+      </label>)}
+    </fieldset>
+    {/* The four words at the chosen segment's weight, laid out at their own width: what the column has to hold. */}
+    <span ref={words} className="seg dm-compare-seg dm-compare-words" aria-hidden>
+      {COMPARE.map((c) => <span key={c.mode} className="seg-opt" data-selected>{c.label}</span>)}
+    </span>
+    {part.mode === "overlay" && <div className="slider-row dm-opacity">
+      <span className="dm-opacity-k">Opacity</span>
+      <input type="range" min={0} max={100} step={5} value={percent} aria-label="Frame opacity" style={{ "--fill": `${percent}%` } as CSSProperties}
+        onChange={(e) => part.onOpacity(Number(e.target.value) / 100)} />
+      <span className="slider-value">{percent}%</span>
+    </div>}
+  </div>;
+}
+
+/** What Differences is given: the selected element's name, what differs (null when the frame's values
+ *  cannot be read), the edits already pending on it by field, and Use. */
+export type DifferencesPart = { element: string; rows: Difference[] | null; picture: boolean; pending: Readonly<Record<string, { to: string } | undefined>>; onUse(row: Difference): void };
+
+/**
+ * Differences: each value the frame and the selected element disagree on, the page's struck through
+ * beside the frame's. Use makes the frame's value one more edit in the Changes tab, which keeps it and
+ * undoes it; a row already used wears the tick.
+ */
+function DifferencesList({ part }: { part: DifferencesPart }) {
+  const rows = part.rows;
+  return <div className="dm-sec">
+    <div className="dm-sec-t">Differences{rows && rows.length > 0 && <span className="dm-sec-n">{rows.length}</span>}</div>
+    {rows === null ? <div className="dm-diff-note">{part.picture ? "This frame came in as a picture, so its values can’t be compared." : "Realm couldn’t read this frame, so its values can’t be compared."}</div>
+      : rows.length === 0 ? <div className="dm-diff-note">Nothing Realm can read differs from the frame.</div>
+        : rows.map((row) => {
+          const used = part.pending[row.key]?.to === row.frame;
+          return <div key={row.key} className="dm-diff" role="group" aria-label={`${part.element} ${row.label}: ${row.page} on the page, ${row.frame} in the frame`}>
+            <span className="dm-diff-v"><b>{part.element}</b><span className="was">{row.field} {row.page}</span><span className="dm-diff-to">{row.frame}</span></span>
+            {used ? <span className="dm-diff-done" role="img" aria-label="Used" title="Used. Undo it in the Changes tab."><Icon name="check" size={14} /></span>
+              : <button type="button" className="btn sm dm-diff-use" title={`Use ${row.frame} on the page`} onClick={() => part.onUse(row)}>Use</button>}
+          </div>;
+        })}
+  </div>;
+}
+
 /** What the Design tab's top half is given: the page's frames, and what a link or the selection does. */
 export type FramesPart = {
   page: PageFrames;
@@ -73,6 +153,10 @@ export type FramesPart = {
   onSelection(): void;
   onChoose(id: string): void;
   onRemove(id: string): void;
+  /** Compare, where the current frame has a picture to compare. */
+  compare?: ComparePart;
+  /** Differences, where an element is selected beside the current frame. */
+  differences?: DifferencesPart;
 };
 
 /** The field a Figma link is pasted into, with Use selection where the Figma app can be asked. */
@@ -122,6 +206,11 @@ export function DesignFiles({ sources, refused = {}, busy = {}, frames, onConnec
         {linked.map((f) => <FrameRow key={f.id} frame={f} on={frames.page.current === f.id} onChoose={() => frames.onChoose(f.id)} onRemove={() => frames.onRemove(f.id)} />)}
       </div>}
     </div>}
+    {frames?.compare && <div className="dm-sec">
+      <div className="dm-sec-t">Compare</div>
+      <CompareControl part={frames.compare} />
+    </div>}
+    {frames?.differences && <DifferencesList part={frames.differences} />}
     {linked.length === 0 && <div className="dm-empty">
       <span className="dm-tile"><Icon name="penTool" size={20} /></span>
       <span className="dm-empty-title">Compare with a design</span>
@@ -140,9 +229,13 @@ export function DesignFiles({ sources, refused = {}, busy = {}, frames, onConnec
  * The Design tab wired to the space's servers. Connect and Try again go through the market's own
  * path (`connectApp`, `retryMcpServer`), and the market opens here as the Add a connection sheet.
  */
-export function DesignConnections({ spaceId, session, framesKey }: { spaceId: string; session: DesignSession;
+export function DesignConnections({ spaceId, session, framesKey, compare, differences }: { spaceId: string; session: DesignSession;
   /** Where this page's linked frames are kept (`framesKey`). */
-  framesKey: string }) {
+  framesKey: string;
+  /** Compare, where the current frame has a picture. */
+  compare?: ComparePart;
+  /** Differences, where an element is selected beside the current frame. */
+  differences?: DifferencesPart }) {
   const servers = useApp((s) => s.connectors[spaceId]);
   const refreshConnectors = useApp((s) => s.refreshConnectors);
   const connectApp = useApp((s) => s.connectApp);
@@ -207,7 +300,7 @@ export function DesignConnections({ spaceId, session, framesKey }: { spaceId: st
   const frames: FramesPart | undefined = readable || figma.via === "claudeAi" || page.frames.length > 0 ? {
     page, reading, error: frameError, readable,
     onLink: (link) => bringIn({ link }), onSelection: () => bringIn({ selection: true }),
-    onChoose: (id) => chooseFrame(framesKey, id), onRemove: (id) => unlinkFrame(framesKey, id),
+    onChoose: (id) => chooseFrame(framesKey, id), onRemove: (id) => unlinkFrame(framesKey, id), compare, differences,
   } : undefined;
   const signInServer = signIn ? list.find((s) => s.id === signIn.serverId) : undefined;
 

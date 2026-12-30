@@ -2223,6 +2223,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return [{ title: i.title, root: documents.rootOfWorkspace(i.refId), openPaths: ws.openPaths, activePath: ws.activePath }];
       } catch { return []; }
     }),
+    latexForSpace: (spaceId) => latex.compilesForSpace(spaceId),
   }));
   // Boards: pictures of screen cards, drawn by main's hidden window and kept in Realm's cache.
   const cardPictures = new CardPictures({

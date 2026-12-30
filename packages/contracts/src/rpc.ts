@@ -60,7 +60,7 @@ import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
-import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
+import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexExportPaperParamsSchema, LatexExportPaperSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
@@ -2484,6 +2484,13 @@ export const Methods = {
    * Each file is cut at 512 KB; at most 200 `.tex` files and 200 pictures and bibliographies are listed.
    */
   "latex.paperFiles": { params: LatexPaperFilesParamsSchema, result: LatexPaperFilesSchema },
+  /**
+   * The paper as a ZIP, written into its own build folder for the person to save (`files.saveCopy`):
+   * the files its last good compile read, as Tectonic listed them, and what its sources name, only
+   * plain files inside the paper's folder and the space's folders, never one that holds secrets.
+   * Same checks as a compile. What the paper names and the ZIP lacks comes back in `left`.
+   */
+  "latex.exportPaper": { params: LatexExportPaperParamsSchema, result: LatexExportPaperSchema },
   /**
    * A new paper from one of Realm's templates, in a new folder at the top of the workspace's folder
    * (the first free name from `name`), then opened in that workspace. Answers with main.tex's path,

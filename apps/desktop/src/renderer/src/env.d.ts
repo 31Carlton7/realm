@@ -414,6 +414,8 @@ interface Window {
       waitDesignAsk(id: string): Promise<import("@realm/contracts").DesignAsk | null>;
       designInspect(id: string, selector: string): Promise<import("@realm/contracts").DesignReread | null>;
       designEdit(id: string, selector: string, edits: import("@realm/contracts").DesignEdit[]): Promise<boolean>;
+      setDesignCompare(id: string, compare: import("@realm/contracts").DesignCompare | null): Promise<void>;
+      waitDesignCompare(id: string): Promise<boolean>;
       /** Plan 26 W7d: annotate — pending until Send in the page's toolbar, or the session ends. */
       annotate(id: string, accent?: string, dir?: string | null): Promise<import("@realm/contracts").BrowserAnnotateResult>;
       cancelAnnotate(id: string): Promise<void>;

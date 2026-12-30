@@ -3809,6 +3809,7 @@ describe("every scroller dissolves", () => {
     ".settings-tabs": "a segmented control lying down in a narrow pane: a mask would fade the track it sits in",
     ".sched-card": "a scheduled task's card, whose own fill and rim a mask would dissolve with its rows",
     ".ql-view": "Quick Look's render on a ground of its own, which a mask would fade with the picture",
+    ".browser-compare-side": "a design frame's picture beside the page in design mode's Side by side, which a mask would fade at the edges being compared",
     ".pdf-view": "a PDF's white pages, which a mask fades into the window's material as a grey band across the paper",
     // Editors keep their engines' scrolling, as they keep its rubber-banding (design.md).
     ".documents-rich-scroll": "the rich-text editor's page, where the caret can be on any line",

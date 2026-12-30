@@ -252,7 +252,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   // ---- jumps from and to a LaTeX source ----------------------------------------------------------
   /* The place asked for, turned with its page and taken to a third of the way down the view, then
      ringed for a moment; and the spot a double-click asked about, marked for a moment. */
-  const [sync, setSync] = useState<{ page: number; ring: (TexBox & { seq: number }) | null; spot: { x: number; y: number; seq: number } | null } | null>(null);
+  const [sync, setSync] = useState<{ page: number; ring: (TexBox & { seq: number; tone?: "added" }) | null; spot: { x: number; y: number; seq: number } | null } | null>(null);
   const jumpsRef = useRef(jumps);
   jumpsRef.current = jumps;
   const ring = jumps?.ring ?? null;
@@ -268,7 +268,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
       if (!live || ringDone.current === ring.seq) return;
       ringDone.current = ring.seq;
       jumpsRef.current?.onRinged(ring.seq);
-      setSync({ page: ring.page, ring: { ...b, seq: ring.seq }, spot: null });
+      setSync({ page: ring.page, ring: { ...b, seq: ring.seq, tone: ring.tone }, spot: null });
       const page = layout.sizes[ring.page]!;
       const top = Math.max(0, layout.tops[ring.page]! + b.y * page.h - el.clientHeight / 3);
       const left = layout.width > el.clientWidth ? Math.max(0, Math.round((Math.max(layout.width, el.clientWidth) - page.w) / 2) + b.x * page.w - el.clientWidth / 3) : el.scrollLeft;
@@ -281,8 +281,12 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new ring moves the view, a new layout does not
   }, [doc, ring?.seq, laidOut]);
+  // An agent's added passage stays ringed until the source takes its marks away.
   useEffect(() => {
-    if (!sync) return;
+    if (!ring && sync?.ring?.tone) setSync(null);
+  }, [ring, sync]);
+  useEffect(() => {
+    if (!sync || sync.ring?.tone) return;
     const t = setTimeout(() => setSync(null), SYNC_SHOWN_MS);
     return () => clearTimeout(t);
   }, [sync]);
@@ -447,12 +451,13 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
      them; narrow, it gives way, as the strip's column does. */
   const mapOn = usePdfMapOn();
   const showMap = mapOn && !narrow && (doc?.pages ?? 0) > 1;
+  const added = sync?.ring?.tone === "added" ? sync : null;
   const marks = useMemo<PdfMapMark[]>(() => {
-    if (!finding) return NO_MARKS;
-    const all: PdfMapMark[] = hits.map((h) => ({ page: h.page, at: h.at, kind: "hit" }));
-    if (current) all.push({ page: current.page, at: current.at, kind: "current" });
-    return all;
-  }, [finding, hits, current]);
+    const all: PdfMapMark[] = finding ? hits.map((h) => ({ page: h.page, at: h.at, kind: "hit" })) : [];
+    if (finding && current) all.push({ page: current.page, at: current.at, kind: "current" });
+    if (added?.ring) all.push({ page: added.page, at: added.ring.y + added.ring.h / 2, kind: "added" });
+    return all.length > 0 ? all : NO_MARKS;
+  }, [finding, hits, current, added]);
   const mapToPage = useCallback((i: number, smooth: boolean) => goTo({ page: i, fraction: 0 }, smooth), [goTo]);
 
   const startFind = useCallback(() => {
@@ -523,7 +528,8 @@ const NO_MARKS: PdfMapMark[] = [];
  *  left, unrotated) asks, and the place to ring, a new `seq` for each jump. */
 export type PdfJumps = {
   onDoubleClick: (at: { page: number; x: number; y: number }) => void;
-  ring: { page: number; box: TexBox; seq: number } | null;
+  /** `tone: "added"` rings what an agent added, and stays, with a tick on the page map, until the ring goes. */
+  ring: { page: number; box: TexBox; seq: number; tone?: "added" } | null;
   /** The ring with this `seq` has moved the view: it is not to be used again, even by a viewer mounted later. */
   onRinged: (seq: number) => void;
 };
@@ -743,7 +749,7 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
   doc: PdfDocument; index: number; top: number; left: number; size: PageSize; scale: number; live: boolean;
   hits: PdfHit[]; current: PdfHit | null;
   /** A jump's ring and a double-click's spot on this page, in fractions of it. */
-  sync: { ring: (TexBox & { seq: number }) | null; spot: { x: number; y: number; seq: number } | null } | null;
+  sync: { ring: (TexBox & { seq: number; tone?: "added" }) | null; spot: { x: number; y: number; seq: number } | null } | null;
   onLink: (l: PdfLink) => void; onRevealed: (span: HTMLElement) => void;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
@@ -842,7 +848,7 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
       {sync && (
         // The same layer and box as an agent's marks (#1613), so the two can share it.
         <div className="pdf-sync-marks" aria-hidden="true">
-          {sync.ring && <span key={`ring-${sync.ring.seq}`} className="pdf-sync-ring" data-sync="ring"
+          {sync.ring && <span key={`ring-${sync.ring.seq}`} className="pdf-sync-ring" data-sync="ring" data-tone={sync.ring.tone}
             style={{ left: pct(sync.ring.x), top: pct(sync.ring.y), width: pct(sync.ring.w), height: pct(sync.ring.h) }} />}
           {sync.spot && <span key={`spot-${sync.spot.seq}`} className="pdf-sync-spot" data-sync="spot" style={{ left: pct(sync.spot.x), top: pct(sync.spot.y) }} />}
         </div>
