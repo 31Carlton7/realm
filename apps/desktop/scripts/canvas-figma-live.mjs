@@ -260,8 +260,9 @@ try {
   at("working");
   gate();
   await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].at(-1).click(); return true; })()`);
+  /* The first import on a Mac waits on system_profiler for the fonts it has, which can take two minutes on a GitHub Mac. */
   const state = () => ev(`({ view: document.querySelector('.figma-sheet')?.dataset.view, step: document.querySelector('.figma-step')?.textContent, status: document.querySelector('.figma-status')?.textContent, foot: document.querySelector('.sheet-foot')?.textContent })`);
-  await until(async () => ev(`document.querySelector('.figma-step')?.textContent === 'Drawing pictures'`), 20_000, "Drawing pictures")
+  await until(async () => ev(`document.querySelector('.figma-step')?.textContent === 'Drawing pictures'`), 150_000, "Drawing pictures")
     .catch(async (e) => { throw new Error(`${e.message}: ${js(await state())}`); });
   const working = await ev(`({ step: document.querySelector('.figma-step')?.textContent, bar: !!document.querySelector('.figma-meter'), count: [...document.querySelectorAll('.figma-working .figma-quiet')].map((p) => p.textContent)[0] })`);
   row("Working says the job's step, its count and a bar where there is a total", working.bar && /^0 of \d+$/.test(working.count ?? ""), working);
