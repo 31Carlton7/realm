@@ -34,7 +34,15 @@ enum Demo {
         if showsFiles { stageFiles(model) }
         // The Lisbon flights chat is long enough that its first turns sit under the bar.
         model.store.beginOpening(flights.id)
-        model.store.finishOpening(OpenedSession(session: flights, rows: flightsRows, hasMore: false))
+        // `-demoToolPicture 1`: the agent took a screenshot of the airline's page, which its tool row shows;
+        // `-demoToolPicture before`: the same row as a Mac before tool pictures sends it, without one.
+        let toolPicture = UserDefaults.standard.string(forKey: "demoToolPicture")
+        let shotRows = toolPicture == "before" ? flightsShotRows.map(\.withoutToolMedia) : flightsShotRows
+        model.store.finishOpening(OpenedSession(session: flights, rows: toolPicture == nil ? flightsRows : flightsRows + shotRows, hasMore: false))
+        if toolPicture != nil {
+            model.stageDemo(picture: flightsShot(), path: flightsShotPath, in: flights.id)
+            model.path = [.session(flights.id)]
+        }
         if let id = UserDefaults.standard.string(forKey: "demoSession"), [plans.id, flights.id].contains(id) { model.path = [.session(id)] }
         if UserDefaults.standard.bool(forKey: "demoComputers") { model.path = [.computers] }
         // `-demoAgentView 1`: a reply with a view the agent wrote; `-demoAgentView full` opens it full screen.
@@ -244,6 +252,41 @@ enum Demo {
         TranscriptRow(key: "m:f3", seq: 6, content: .assistant(text: "Done. The 14th is first, and a checked bag is €35 each way on TAP, so €332 return with a bag. The file has both prices.", streaming: false)),
     ]
 
+    static let flightsShotPath = "/Users/demo/Realm/tool-images/flights/toolu_shot-0.png"
+
+    static let flightsShotRows = [
+        TranscriptRow(key: "u:4", seq: 7, content: .user(text: "Show me the TAP page for the 14th")),
+        TranscriptRow(key: "t:toolu_shot", seq: 8, content: .tool(name: "mcp__realm__realm-browser__browser_screenshot", summary: "mcp__realm__realm-browser__browser_screenshot",
+                                                                     state: .done, detail: "[image]"),
+                      toolMedia: [ToolPicture(path: flightsShotPath, mime: "image/png")]),
+        TranscriptRow(key: "m:f4", seq: 9, content: .assistant(text: "That's the fare page for Tuesday the 14th: €131 each way, so €262 return before the bag.", streaming: false)),
+    ]
+
+    /// The airline's fare page as a browser screenshot would show it.
+    static func flightsShot() -> UIImage {
+        let size = CGSize(width: 1024, height: 640)
+        return UIGraphicsImageRenderer(size: size, format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }()).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor(red: 0.0, green: 0.42, blue: 0.27, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: size.width, height: 84))
+            func text(_ string: String, _ x: CGFloat, _ y: CGFloat, _ font: UIFont, _ color: UIColor) {
+                (string as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: font, .foregroundColor: color])
+            }
+            text("TAP Air Portugal", 40, 24, .systemFont(ofSize: 30, weight: .bold), .white)
+            text("Lisbon (LIS)  ·  Tue 14 April", 40, 120, .systemFont(ofSize: 34, weight: .semibold), .black)
+            let fares = [("07:05 → 10:15", "Direct · 7h 10m", "€131"), ("12:40 → 15:50", "Direct · 7h 10m", "€149"), ("18:20 → 21:30", "Direct · 7h 10m", "€176")]
+            for (i, fare) in fares.enumerated() {
+                let y = 200 + CGFloat(i) * 130
+                UIColor(white: 0.95, alpha: 1).setFill()
+                UIBezierPath(roundedRect: CGRect(x: 40, y: y, width: size.width - 80, height: 110), cornerRadius: 16).fill()
+                text(fare.0, 72, y + 22, .systemFont(ofSize: 30, weight: .semibold), .black)
+                text(fare.1, 72, y + 64, .systemFont(ofSize: 22), .darkGray)
+                text(fare.2, size.width - 190, y + 34, .systemFont(ofSize: 36, weight: .bold), UIColor(red: 0.0, green: 0.42, blue: 0.27, alpha: 1))
+            }
+        }
+    }
+
     static let plansFiles = [
         SessionFile(path: "/Users/demo/Money/report.md", name: "report.md", size: 4_200, sent: false, at: minutesAgo(90)),
         SessionFile(path: "/Users/demo/Money/phone-plans.pdf", name: "phone-plans.pdf", size: 182_000, sent: false, at: minutesAgo(90)),
@@ -398,6 +441,10 @@ enum Demo {
 
     static let home = Home(mac: MacInfo(name: "MacBook Pro"), needsYou: [hotels, price], spaces: spaces,
                            recent: [receipts, flights, hotels, price, letter, plans, notes], computersOn: 2)
+}
+
+private extension TranscriptRow {
+    var withoutToolMedia: TranscriptRow { TranscriptRow(key: key, seq: seq, content: content) }
 }
 
 /// Hears `Demo.voiceWords` and nothing else, granted at once: no microphone, nothing asked of iOS.

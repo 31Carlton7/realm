@@ -74,6 +74,22 @@ struct APIFixtureTests {
     }
 
     @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
+    func aToolRowCarriesThePicturesItShowedAndAnOlderRowNone() throws {
+        let rows = try Self.opened().rows
+        let media = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, $0.toolMedia) })
+        #expect(media["t:t-read"] == [ToolPicture(path: "/Users/me/Desktop/Deck/mockup.png", mime: "image/png")])
+        #expect(media["t:t-shot"] == [ToolPicture(path: "/Users/me/Realm/tool-images/01JSESSION00000000000000000/t-shot-0.png", mime: "image/png")])
+        #expect(media["t:t1"] == .some(nil), "a command shows no picture")
+        // A row from a Mac before tool pictures decodes as it always did, and the cache keeps a row's pictures.
+        let old = try JSONDecoder().decode(TranscriptRow.self, from: Data(#"{"key":"t:x","seq":1,"kind":"tool","name":"Read","summary":"a.png","state":"done","detail":null}"#.utf8))
+        #expect(old.toolMedia == nil)
+        guard case .tool(let name, _, .done, _) = old.content else { Issue.record("not a tool row"); return }
+        #expect(name == "Read")
+        let shot = try #require(rows.first { $0.key == "t:t-shot" })
+        #expect(try JSONDecoder().decode(TranscriptRow.self, from: JSONEncoder().encode(shot)) == shot)
+    }
+
+    @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
     func computersComeMacFirstEachOnOrOffWithWhatWorksOnIt() throws {
         struct Computers: Decodable { let computers: [Computer] }
         let computers = try Self.decode(Computers.self, "calls", "computers.list").computers
