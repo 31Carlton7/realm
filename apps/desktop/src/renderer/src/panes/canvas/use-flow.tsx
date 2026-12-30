@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { cardsInSection, sectionAround, shownArrows, type BoardApplyResult, type BoardCard, type BoardOp, type BoardSection, type BoardState } from "@realm/contracts";
 import type { MenuItem } from "../../components/Menu";
 import { CLICK_SLOP, CORNERS, movedBy, placeOps, resizedBy, spanOf, type Corner } from "./board-arrange";
@@ -16,6 +16,8 @@ type Gesture =
   | { kind: "resize"; pointer: number; id: string; corner: Corner; start: Point; from: Rect; moved: boolean }
   | { kind: "arrow"; pointer: number; from: string; now: Point };
 
+/** The line a label leaves showing either side of it, in pixels, before it stands aside. */
+const LABEL_MARGIN = 24;
 /** Under this many pixels a drawn section is a click, and draws nothing. */
 const LEAST_DRAWN = 16;
 const DIRECTIONS: Record<string, Point> = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, up: { x: 0, y: -1 }, down: { x: 0, y: 1 } };
@@ -75,6 +77,12 @@ export function useFlow(d: FlowDeps) {
   const chosen = picked && (picked.kind === "section" ? sections.some((s) => s.id === picked.id) : routes.has(picked.id)) ? picked : null;
   // A card chosen lets go of the section or arrow.
   useEffect(() => { if (d.selected.length) setChosen(null); }, [d.selected]);
+  // A label longer than the straight run it sits on would hide its whole line: it stands aside until the arrow is chosen.
+  useLayoutEffect(() => {
+    for (const el of d.ground.current?.querySelectorAll<HTMLElement>(".board-arrow-label") ?? []) {
+      el.toggleAttribute("data-cramped", el.offsetWidth + LABEL_MARGIN > Number(el.dataset.room));
+    }
+  });
   // The board read after a write holds the section where it was drawn.
   useEffect(() => { if (!gesture.current && !nudge.current) setHeld(null); }, [state]);
 
@@ -373,7 +381,8 @@ export function useFlow(d: FlowDeps) {
         if (!arrow.label && !isNaming) return null;
         const mid = midpoint(points);
         return (
-          <span key={arrow.id} className="board-arrow-label" data-chosen={chosen?.kind === "arrow" && chosen.id === arrow.id ? "" : undefined} style={{ left: mid.x, top: mid.y }}>
+          <span key={arrow.id} className="board-arrow-label" data-chosen={chosen?.kind === "arrow" && chosen.id === arrow.id ? "" : undefined}
+            data-naming={isNaming ? "" : undefined} data-room={mid.room} style={{ left: mid.x, top: mid.y }}>
             {isNaming ? field("Arrow label") : arrow.label}
           </span>
         );

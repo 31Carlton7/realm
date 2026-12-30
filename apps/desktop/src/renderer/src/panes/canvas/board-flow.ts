@@ -120,18 +120,18 @@ export function headOf(points: readonly Point[], size = 8): string {
   return `M${r1(tip.x)},${r1(tip.y)}L${r1(bx - uy * half)},${r1(by + ux * half)}L${r1(bx + uy * half)},${r1(by - ux * half)}Z`;
 }
 
-/** The point half way along the route, where its label sits. */
-export function midpoint(points: readonly Point[]): Point {
+/** The point half way along the route, where its label sits, and the length of the straight run it is on. */
+export function midpoint(points: readonly Point[]): Point & { room: number } {
   const legs = points.slice(1).map((p, i) => Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y));
   let left = legs.reduce((s, l) => s + l, 0) / 2;
   for (let i = 0; i < legs.length; i++) {
     if (left <= legs[i]! || i === legs.length - 1) {
       const t = legs[i]! ? Math.min(1, left / legs[i]!) : 0, p = points[i]!, q = points[i + 1]!;
-      return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
+      return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, room: legs[i]! };
     }
     left -= legs[i]!;
   }
-  return points[0] ?? { x: 0, y: 0 };
+  return { ...(points[0] ?? { x: 0, y: 0 }), room: 0 };
 }
 
 /** How far a point is from the route's nearest leg. */

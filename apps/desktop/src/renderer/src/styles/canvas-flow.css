@@ -40,6 +40,7 @@
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
 :root[data-mode="light"] .board-arrow-label { background: var(--page); }
 .board-arrow-label[data-chosen] { color: var(--accent-ink); }
+.board-arrow-label[data-cramped]:not([data-chosen], [data-naming]) { visibility: hidden; }
 
 /* The handle an arrow is drawn from, on a chosen card's right edge past its selection line. */
 .board-arrow-from { position: absolute; width: 10px; height: 10px; translate: 6px -50%; pointer-events: auto; cursor: crosshair;
