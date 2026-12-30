@@ -301,5 +301,8 @@
   --picture-dim: 0.4;
   --picture-tone: brightness(calc(1 - var(--picture-dim)));
   --picture-veil: rgb(0 0 0 / var(--picture-dim));
+  /* The hairline round what stands on that veil. Dark's veil is darker than the picture beside it, so
+     `--card-edge` over it lands on the picture's own colour and is not there; it takes twice the ink. */
+  --picture-edge: rgb(var(--ink-rgb) / 0.32);
   --picture-ground: blur(var(--picture-blur)) var(--picture-tone);
 }

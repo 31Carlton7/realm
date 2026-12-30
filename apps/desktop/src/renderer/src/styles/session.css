@@ -2347,9 +2347,12 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .transcript-col .msg-assistant p strong { font-weight: var(--t-weight-semibold); }
 
 .session-pane .transcript-col > .msg-user-row { position: relative; margin: 0 0 0 auto; width: fit-content; max-width: 100%; gap: 6px; }
+/* It wears the hairline the cards beside it wear ("A card on a wall", controls.css), inset so that it
+   changes no size. Over a picture `--msg-edge` is the picture's. */
 .session-pane .transcript-col .msg-user {
   width: fit-content; max-width: 520px; padding: 10px 16px;
   border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k));
+  --msg-edge: var(--shadow-message-edge); box-shadow: var(--msg-edge);
 }
 :root:not([data-theme-bubble]) .session-pane .transcript-wrap[data-delegation-review] .msg-user {
   background: var(--fill-2);
@@ -2357,6 +2360,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 :root[data-squircle] .session-pane .transcript-col .msg-user {
   border-radius: var(--sq-xl); background: var(--sq-fill);
 }
+.session-pane .transcript-col .msg-user-row[data-from] .msg-user,
 :root[data-squircle] .session-pane .transcript-col .msg-user-row[data-from] .msg-user {
   box-shadow: var(--shadow-delivered-message-edge);
 }

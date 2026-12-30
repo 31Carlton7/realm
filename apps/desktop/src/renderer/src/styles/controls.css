@@ -167,8 +167,8 @@
   background: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 :root:not([data-mode="light"])[data-squircle]:not([data-theme-bubble]) .msg-user:not(.quick-chat *) {
   --sq-fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
-:root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { background: var(--picture-veil); }
-:root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { --sq-fill: var(--picture-veil); }
+:root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { background: var(--picture-veil); --msg-edge: var(--shadow-message-edge-picture); }
+:root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { --sq-fill: var(--picture-veil); --msg-edge: var(--shadow-message-edge-picture); }
 /* A message another SESSION delivered keeps its accent ring — traced on the painted curve now,
    rather than as a box-shadow around a rounded rect the fill has already bulged past. */
 :root[data-squircle] .msg-user-row[data-from] .msg-user {

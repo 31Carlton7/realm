@@ -261,6 +261,20 @@ describe("your bubble follows the prompter's ground", () => {
       .toContain("background: var(--picture-veil);");
   });
 
+  it("wears the cards' hairline inside a session, and twice the ink over a picture in dark", () => {
+    // THE mutants: the edge taken off, the picture's edge left on the card's line (which is the
+    // picture's own colour there), or the delivered message's accent ring lost to it.
+    expect(rule(".session-pane .transcript-col .msg-user")).toContain("--msg-edge: var(--shadow-message-edge); box-shadow: var(--msg-edge);");
+    for (const sel of [":root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)",
+                       ":root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)"]) {
+      expect(rule(sel), sel).toContain("--msg-edge: var(--shadow-message-edge-picture);");
+    }
+    expect(tokensCss).toContain("--shadow-message-edge: inset 0 0 0 var(--hairline-w) var(--card-edge);");
+    expect(tokensCss).toContain("--shadow-message-edge-picture: inset 0 0 0 var(--hairline-w) var(--picture-edge);");
+    expect([...tokensCss.matchAll(/--picture-edge: ([^;]+);/g)].map((m) => m[1])).toEqual(["rgb(var(--ink-rgb) / 0.32)", "var(--card-edge)"]);
+    expect(stylesCss).toMatch(/\.session-pane \.transcript-col \.msg-user-row\[data-from\] \.msg-user,\s*:root\[data-squircle\][^{]*\{\s*box-shadow: var\(--shadow-delivered-message-edge\);/);
+  });
+
   it("keeps today's solid theme bubble under Theme colour, and quick chat's own step", () => {
     // THE mutant: a see-through rule that forgets the setting, or reaches quick chat's window.
     const see = [...stylesCss.matchAll(/^([^{}\n]*\.msg-user[^{}\n]*)\{[^}]*(picture-veil|--prompter-alpha)/gm)].map((m) => m[1]!);
