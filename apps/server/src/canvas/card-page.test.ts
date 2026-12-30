@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
 import { tempDir } from "@realm/test-utils";
-import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, CARD_FRAME_MODE, agentViewCsp } from "@realm/contracts";
+import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, CARD_FRAME_MODE, CARD_FRAME_PLACES, CARD_FRAME_WHERE, agentViewCsp } from "@realm/contracts";
 import { AppViewServer } from "../apps/server";
 import { cardDocument, cardPage, inlineAssets } from "./card-page";
 
@@ -119,6 +119,28 @@ describe("a screen card's page", () => {
     expect(presses.filter((type) => reachesPage(type, true))).toEqual(presses);
     heard.get("message")!.forEach((on) => on({ source: parent, data: { type: CARD_FRAME_MODE, pointer: false } }));
     expect(presses.filter((type) => reachesPage(type))).toEqual(presses);
+  });
+
+  it("says where the board's comments are pinned when asked, and again as the page scrolls, once a frame", () => {
+    const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(cardDocument("<p>x</p>", "abcdefghijklmnopqrstuv"))![1]!;
+    const heard = new Map<string, ((e: unknown) => void)[]>();
+    const told: { type: string; places: { selector: string; rect: unknown }[] }[] = [];
+    const frames: (() => void)[] = [];
+    const parent = { postMessage: (m: (typeof told)[number]) => { if (m.type === CARD_FRAME_PLACES) told.push(m); } };
+    runInContext(script, createContext({
+      parent, Element: class {}, Node: class {}, requestAnimationFrame: (on: () => void) => frames.push(on),
+      document: { documentElement: { addEventListener: () => {} }, querySelectorAll: () => [] },
+      addEventListener: (type: string, on: (e: unknown) => void) => { heard.set(type, [...(heard.get(type) ?? []), on]); },
+    }));
+    const scroll = () => { heard.get("scroll")!.forEach((on) => on({ type: "scroll" })); frames.splice(0).forEach((draw) => draw()); };
+    scroll();
+    expect(told).toEqual([]);
+    heard.get("message")!.forEach((on) => on({ source: parent, data: { type: CARD_FRAME_WHERE, selectors: ["#record"] } }));
+    expect(told).toHaveLength(1);
+    heard.get("scroll")!.forEach((on) => on({ type: "scroll" }));
+    scroll();
+    expect(told).toHaveLength(2);
+    expect(told[1]!.places).toEqual([{ selector: "#record", rect: null }]);
   });
 
   it("is served on an agent view's host under the fixed policy", async () => {

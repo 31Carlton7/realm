@@ -1701,7 +1701,8 @@ export function registerMethods(d: Deps): void {
     return d.canvas;
   };
   reg("canvas.read", (p) => canvas().read(p.spaceId, p.board, p.bodies));
-  reg("canvas.apply", (p) => canvas().apply(p.spaceId, p.board, p.op, p.by));
+  // The window is the person, so whatever it sends is signed "you"; an agent writes through its own tools.
+  reg("canvas.apply", (p) => canvas().apply(p.spaceId, p.board, p.op, "you"));
   reg("canvas.select", (p) => canvas().select(p.spaceId, p.board, p.cards));
   reg("canvas.ask", async (p, ctx) => {
     if (d.sessions.get(p.sessionId).spaceId !== p.spaceId) throw new RpcError("INVALID_PARAMS", "The board and the session must be in the same space.");

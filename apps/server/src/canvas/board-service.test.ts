@@ -414,6 +414,83 @@ describe("comments", () => {
     expect(thread).toMatchObject({ card: "9b03de", resolved: true, messages: [{ by: "agent", text: "Shorter?" }, { by: "you", text: "Done" }] });
     expect(await text("settings.board", "board.json")).toBe(before);
   });
+
+  const comments = async () => JSON.parse(await text("settings.board", "comments.json"));
+  /** Apply `op`, then its inverse, then that one's inverse, and answer comments.json after each. */
+  const andBack = async (op: z.input<typeof BoardOpSchema>, by = "you") => {
+    const done = await apply("settings.board", op, by);
+    const after = await comments();
+    const undone = await apply("settings.board", done.inverse!, by);
+    const back = await comments();
+    await apply("settings.board", undone.inverse!, by);
+    return { done, after, back, again: await comments() };
+  };
+
+  it("takes back each change by its inverse, and does it again by that one's", async () => {
+    const start = await comments();
+    const added = await andBack({ op: "comment.add", card: "9b03de", text: "Shorter?" });
+    expect(added.done.inverse).toMatchObject({ op: "comment.remove" });
+    const id = (added.done.inverse as { thread: string }).thread;
+    expect(added.after.threads.map((t: { id: string }) => t.id)).toEqual(["t1", id]);
+    expect(added.back.threads).toEqual(start.threads);
+    expect(added.back.removed.map((t: { id: string }) => t.id)).toEqual([id]);
+    expect(added.again.threads.map((t: { id: string }) => t.id)).toEqual(["t1", id]);
+
+    const replied = await andBack({ op: "comment.reply", thread: "t1", text: "Made it 32px" });
+    expect(replied.after.threads[0].messages.map((m: { text: string }) => m.text)).toEqual(["Bigger title?", "Made it 32px"]);
+    expect(replied.back.threads[0].messages[1].retracted).toBe(true);
+    expect(replied.again.threads[0].messages[1].retracted).toBeUndefined();
+
+    const resolved = await andBack({ op: "comment.resolve", thread: "t1", resolved: true });
+    expect([resolved.after.threads[0].resolved, resolved.back.threads[0].resolved, resolved.again.threads[0].resolved]).toEqual([true, false, true]);
+
+    const removed = await andBack({ op: "comment.remove", thread: "t1" });
+    expect(removed.after.threads.some((t: { id: string }) => t.id === "t1")).toBe(false);
+    expect(removed.back.threads.some((t: { id: string }) => t.id === "t1")).toBe(true);
+    expect(removed.again.removed.some((t: { id: string }) => t.id === "t1")).toBe(true);
+  });
+
+  it("signs each message as whoever sent it, and lets only them take it back", async () => {
+    const opened = await apply("settings.board", { op: "comment.add", card: "c7f2a1", at: { selector: "main > h1", x: 380, y: 40 }, text: "Is this the title?" }, "Claude");
+    const id = (opened.inverse as { thread: string }).thread;
+    const answer = await apply("settings.board", { op: "comment.reply", thread: id, text: "Yes" });
+    const thread = (await comments()).threads.find((t: { id: string }) => t.id === id);
+    expect(thread.messages.map((m: { by: string }) => m.by)).toEqual(["Claude", "you"]);
+    expect(thread.at).toEqual({ selector: "main > h1", x: 380, y: 40 });
+    await expect(apply("settings.board", { op: "comment.remove", thread: id })).rejects.toMatchObject({ code: "NOT_YOURS" });
+    await expect(apply("settings.board", answer.inverse!, "Claude")).rejects.toMatchObject({ code: "NOT_YOURS" });
+    await expect(apply("settings.board", { op: "comment.remove", thread: "t1" }, "Claude")).rejects.toMatchObject({ code: "NOT_YOURS" });
+    const first = thread.messages[0].id;
+    await expect(apply("settings.board", { op: "comment.retract", thread: id, message: first, retracted: true }, "Claude")).rejects.toMatchObject({ code: "BAD_OP" });
+  });
+
+  it("goes to the bin with its card and comes back with it", async () => {
+    await apply("settings.board", { op: "comment.add", card: "9b03de", text: "On the note" });
+    const gone = await apply("settings.board", { op: "card.remove", ids: ["c7f2a1"] });
+    let c = await comments();
+    expect(c.threads.map((t: { card: string }) => t.card)).toEqual(["9b03de"]);
+    expect(c.removed.map((t: { id: string }) => t.id)).toEqual(["t1"]);
+    const entry = JSON.parse(await text("settings.board", "board.json")).removed.at(-1);
+    expect(entry.threads).toEqual(["t1"]);
+    await expect(apply("settings.board", { op: "comment.restore", thread: "t1" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await apply("settings.board", gone.inverse!);
+    c = await comments();
+    expect(c.threads.map((t: { id: string }) => t.id).sort()).toEqual(expect.arrayContaining(["t1"]));
+    expect(c.removed).toEqual([]);
+  });
+
+  it("leaves the board working when comments.json is broken", async () => {
+    await writeFile(file("settings.board", "comments.json"), "{ not json");
+    const s = await read("settings.board");
+    expect(s.notices).toEqual([expect.stringMatching(/comments\.json does not parse/)]);
+    expect(s.broken).toBeNull();
+    await apply("settings.board", { op: "card.set", id: "9b03de", fields: { x: 12 } });
+    const gone = await apply("settings.board", { op: "card.remove", ids: ["c7f2a1"] });
+    await apply("settings.board", gone.inverse!);
+    expect(await text("settings.board", "comments.json")).toBe("{ not json");
+    await expect(apply("settings.board", { op: "comment.add", card: "9b03de", text: "hi" })).rejects.toMatchObject({ code: "BOARD_BROKEN" });
+    expect((await read("settings.board")).doc.cards.map((x) => x.id).sort()).toEqual(["9b03de", "c7f2a1"]);
+  });
 });
 
 describe("component libraries", () => {

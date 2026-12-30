@@ -22,6 +22,7 @@ import { LibraryPanel } from "./LibraryPanel";
 import { instanceAt } from "./library-panel";
 import { useLibraryCarry } from "./use-library-carry";
 import { useFlow, type FlowTool } from "./use-flow";
+import { useComments, type CommentTool } from "./use-comments";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
 const views = new Map<string, View>();
@@ -37,7 +38,7 @@ type Gesture =
 
 const ARROWS = new Map<string, Point>([["left", { x: -1, y: 0 }], ["right", { x: 1, y: 0 }], ["up", { x: 0, y: -1 }], ["down", { x: 0, y: 1 }]]);
 
-type Tool = "select" | "hand" | FlowTool;
+type Tool = "select" | "hand" | FlowTool | CommentTool;
 
 /**
  * A board in a Documents tab: its bar, then the ground, one world layer moved by one transform. Two
@@ -250,6 +251,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     step: (ops) => stack.run(ops, { apply, revs }),
   });
 
+  const comments = useComments({
+    state, board, placed, near, view: shown, box, readOnly, tool, setTool, setView, send, live, tellPage: (card, command) => tellPage(card, command), owner, ground,
+    picked: picked && using === picked.card ? { card: picked.card, selector: picked.element.selector, rect: picked.element.rect } : null,
+    onList: () => setLibraryOpen(false),
+  });
+
   const typing = useTyping({
     bodies, apply, stack, send, run, refresh,
     page: {
@@ -295,7 +302,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const busy = gesture.current !== null && gesture.current.kind !== "pan";
     const edits = !readOnly && !busy;
     const dir = chord ? ARROWS.get(chord.replace("shift+", "")) : undefined;
-    const act = flow.key(chord) ?? (chord === "mod+1" ? fit
+    const act = comments.key(chord) ?? flow.key(chord) ?? (chord === "mod+1" ? fit
       : chord === "+" || chord === "=" || chord === "shift+=" ? () => step(1)
       : chord === "-" ? () => step(-1)
       : chord === "0" ? actual
@@ -342,7 +349,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
 
   const onPointerDown = (e: ReactPointerEvent) => {
     const target = e.target as Element;
-    if (target.closest(".board-tools, .board-minizoom, .board-typing, .board-ask")) return;
+    if (target.closest(".board-tools, .board-minizoom, .board-typing, .board-ask") || comments.down(e)) return;
     const hand = tool === "hand" || space || e.button === 1;
     if ((e.button !== 0 && e.button !== 1) || gesture.current) return;
     if (!hand && e.button === 0 && flow.down(e)) { endNudge(); setUsing(null); return; }
@@ -440,7 +447,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /** A double-click on a live screen goes inside it, where a click picks an element of its page; on a note it opens its Markdown for typing. */
   const onDoubleClick = (e: ReactMouseEvent) => {
     const id = pressed.current;
-    if ((e.target as Element).closest(".board-typing, .board-ask") || flow.doubleClick()) return;
+    if ((e.target as Element).closest(".board-typing, .board-ask, .board-comment-ui") || flow.doubleClick()) return;
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
     else if (id && !readOnly && tool === "select" && !space && cards.some((c) => c.id === id && c.kind === "note")) { setSelected([id]); typing.startNote(id); }
   };
@@ -453,6 +460,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
 
   /** What a screen's page said, already checked to be from its own frame and of a known shape. */
   const heard = (id: string, m: CardFrameMessage) => {
+    if (comments.heard(id, m)) return;
     if (m.type === CARD_FRAME_ESCAPE) { if (using === id) stepOut(); return; }
     if (m.type === CARD_FRAME_HOVER) { if (using === id) setOver({ card: id, rect: m.rect }); return; }
     if (m.type === CARD_FRAME_RECT) { setPicked((p) => (p && p.card === id ? { ...p, element: { ...p.element, rect: m.rect } } : p)); return; }
@@ -618,7 +626,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   })();
   const askNow = askAbout && askKey(askAbout);
   /** Out of the way while a note or a page is typed in, a box is drawn, or a gesture holds the cards or a component. */
-  const askAside = typing.note?.open || typing.retyping || marquee || library.carrying || (placing && gesture.current);
+  const askAside = typing.note?.open || typing.retyping || marquee || library.carrying || (placing && gesture.current) || comments.busy;
   const askOpen = askAside || askShut === askNow ? null : askAbout;
   // A box closed by Escape opens again once the selection has been somewhere else.
   useEffect(() => { if (askShut && askNow !== askShut) setAskShut(null); }, [askNow, askShut]);
@@ -640,6 +648,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
         <span className="board-bar-gap" />
+        {comments.barButton}
         <button type="button" className="icon-btn" aria-pressed={libraryOpen} title="Library: components to put on a screen" aria-label="Library"
           disabled={readOnly} onClick={() => setLibraryOpen((o) => !o)}>
           <Icon name="libraryBook" size={16} />
@@ -728,6 +737,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             )}
             {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
+          {comments.over}
           {empty && (
             <EmptyState className="board-empty" icon="board" title="A new board">
               Lay out screens, notes and tables, then build the one you pick.
@@ -751,6 +761,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
               disabled={readOnly} onClick={() => setTool("arrow")}>
               <Icon name="arrowRight" size={18} />
             </button>
+            {comments.toolButton}
           </div>
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
@@ -758,7 +769,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           <LibraryPanel spaceId={spaceId} served={served} listing={library.libraries} instance={chosenInstance}
             onPut={library.put} onCarry={library.carry} onInstance={changeInstance} onDetach={detach} />
         )}
-        {!libraryOpen && picked && pickedName && using === picked.card && (
+        {!libraryOpen && comments.column}
+        {!libraryOpen && !comments.listOpen && picked && pickedName && using === picked.card && (
           <aside ref={column} className="board-inspector dm-insp" aria-label="Inspector">
             <div className="dm-head">
               <div className="dm-name">{pickedName.name}<span className="dm-tagchip">{pickedName.tag}</span></div>

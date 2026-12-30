@@ -90,7 +90,7 @@ import { fakeApi } from "../../state/store.test-fakes";
 
 function state(bodies: string[]): BoardState {
   return {
-    board: "boards/b.board", rev: 1, comments: { threads: [] }, tokens: null, broken, notices: [], selection: [],
+    board: "boards/b.board", rev: 1, comments: { threads: [], removed: [] }, tokens: null, broken, notices: [], selection: [],
     doc: BoardSchema.parse({ format: "realm-board/1", cards: JSON.parse(JSON.stringify(cards)), sections: JSON.parse(JSON.stringify(sections)), arrows: JSON.parse(JSON.stringify(arrows)) }),
     bodies: bodies.map((id) => ({ id, text: `text of ${id}`, hash: "h" })),
   };
