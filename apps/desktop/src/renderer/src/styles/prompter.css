@@ -1252,9 +1252,25 @@
   transition: translate var(--dur-press) var(--ease-out), width var(--dur-press) var(--ease-out);
 }
 
-.prompter-stack-body { flex: 0 1 auto; min-height: 0; overflow: auto; margin-top: var(--sp-1); }
-/* A tab's list comes in on a fade; the one it replaces is simply gone. */
-.prompter-stack-panel:not([hidden]) { animation: rl-fade-in var(--dur-pop) var(--ease-fade); }
+/* Both lists stand in one cell, so the sheet is as tall as the taller and a switch of tab moves no edge
+   of it. Each list scrolls in its own box under the cap, the shorter one never into empty space. They
+   cross on a fade, the old one going faster than the new one comes, so the sheet is never blank. */
+.prompter-stack-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 0 1 auto; min-height: 0; margin-top: var(--sp-1); }
+/* A list that arrives or goes while the other is shown (sub-agents joining or all done) grows or folds
+   the sheet on the insert's timing rather than jumping it. */
+.prompter-stack-panel {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow: auto;
+  opacity: 0;
+  interpolate-size: allow-keywords;
+  transition: opacity var(--dur-exit) var(--ease-fade);
+  animation: rl-panel-in var(--dur-enter) var(--ease-out-strong);
+}
+.prompter-stack-panel[data-shown] { opacity: 1; transition-duration: var(--dur-swap); }
+.prompter-stack-panel[data-leaving] { animation: rl-panel-out var(--dur-swap) var(--ease-fade) forwards; }
+@keyframes rl-panel-in { from { height: 0; } }
+@keyframes rl-panel-out { to { height: 0; } }
 
 /* Rows stand on the sheet's own fill, with no fill of their own at rest, under the pointer or in a
    drag, and a hairline between one and the next (the owner, 12-21). */
@@ -1388,7 +1404,6 @@
   .composer-dock[data-layout="lifted"] .prompter-stack[data-leaving] { animation: rl-fade-out var(--dur-exit) var(--ease-fade) forwards !important; }
   .prompter-stack[data-open] .prompter-stack-head,
   .prompter-stack[data-open] .prompter-stack-body,
-  .prompter-stack-panel:not([hidden]),
   .stack-agent-mark { animation: rl-fade-in var(--dur-pop) var(--ease-fade) both !important; }
 }
 

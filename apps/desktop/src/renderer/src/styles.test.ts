@@ -6270,7 +6270,20 @@ describe("what stacks over the prompter, and its drop state", () => {
     // The head is the line, outside the list's box, so the list takes the line's height off the cap.
     expect(bodiesFor(".prompter-stack-sheet-in").join(" ")).toContain("max-height: calc(min(300px, 40cqh) - 36px)");
     expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("height: 36px");
-    expect(bodiesFor(".prompter-stack-body").join(" ")).toMatch(/overflow(-y)?: auto/);
+    expect(bodiesFor(".prompter-stack-panel").join(" ")).toMatch(/overflow(-y)?: auto/);
+  });
+
+  it("stands both of the sheet's lists in one cell and crosses them on a fade, the old one faster", () => {
+    // THE MUTANTS: the lists stacked (the sheet changes height on a switch), or the fade in as quick as
+    // the fade out, or keyframes again, which do not reverse on a quick click back.
+    expect(bodiesFor(".prompter-stack-body").join(" ")).toContain("grid-template: minmax(0, 1fr) / minmax(0, 1fr)");
+    const panel = bodiesFor(".prompter-stack-panel").join(" ");
+    expect(panel).toContain("grid-area: 1 / 1");
+    expect(panel).toContain("transition: opacity var(--dur-exit)");
+    expect(bodiesFor(".prompter-stack-panel[data-shown]").join(" ")).toContain("transition-duration: var(--dur-swap)");
+    const ms = (token: string) => Number(new RegExp(`${token}:\\s*(\\d+)ms;`).exec(tokensCss)?.[1]);
+    expect(tokensCss).toContain("--dur-swap: var(--dur-pop);");
+    expect(ms("--dur-pop")).toBeGreaterThan(ms("--dur-exit"));
   });
 
   it("keeps \"needs you\" whole on a narrow folded line by dropping the time and the marks first", () => {
