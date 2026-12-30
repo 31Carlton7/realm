@@ -183,7 +183,7 @@ try {
   const file = path.join(space.folderPath, "trip.md");
   fs.writeFileSync(file, "# Trip to Leeds\n\nThe 7:33 gets in at 9:46, with one change at York.\n\n- Seats booked in coach C\n- Bring the signed form\n");
   const q = (s) => `'${s.replace(/'/g, "''")}'`;
-  execFileSync("sqlite3", [path.join(app.home, "realm.db")], { input:
+  execFileSync("sqlite3", ["-cmd", ".timeout 5000", path.join(app.home, "realm.db")], { input:
     `INSERT INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (${q(`${session.id}:trip`)}, ${q(session.id)}, 1, 'output', ${q(file)}, 'trip.md', 'md', ${Date.now()});` });
   await openSideTool(page, null, "Documents");
   const entry = `[...(${DOCS})?.querySelectorAll('[data-entry]') ?? []].find((r) => r.querySelector('.nm')?.textContent === "trip.md")`;
