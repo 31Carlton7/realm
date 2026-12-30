@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { BoardOpSchema, FigmaJobSchema, LibraryFileSchema, type FigmaJob } from "@realm/contracts";
@@ -411,6 +411,29 @@ describe("an import", () => {
     expect(await readdir(join(home, "libraries")).catch(() => [])).toEqual([]);
   });
 
+  it("stays failed when another picture lands after the one that failed", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let landed = false;
+    fake.before = async (_req, res, url) => {
+      if (url.pathname.endsWith(".svg")) {
+        await held;
+        res.on("finish", () => { landed = true; });
+        return false;
+      }
+      if (url.pathname !== "/pictures/fill.png") return false;
+      res.writeHead(200); res.end("not a picture");
+      return true;
+    };
+    expect((await importInto()).state).toBe("failed");
+    const said = jobs.length;
+    release();
+    await waitFor(() => landed);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(jobs.slice(said)).toEqual([]);
+    expect((await figma.job(SPACE, BOARD))!.state).toBe("failed");
+  });
+
   it("refuses a picture that is not what it claims", async () => {
     fake.before = (_req, res, url) => {
       if (!url.pathname.endsWith(".svg")) return false;
@@ -464,6 +487,66 @@ describe("an import", () => {
     expect((await libraryJson()).components.map((c) => c.name)).toEqual(["PushButton", "Chip"]);
     expect(third.result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "updated"], ["Chip", "gone"]]);
     expect(await readFile(chipFile, "utf8")).toBe(edited);
+  });
+
+  it("again keeps everything in the library that no import wrote", async () => {
+    await importInto(BOARD, ["1:1"]);
+    const dir = libraryDir();
+    const at = (...p: string[]) => join(dir, ...p);
+    const imported = await libraryJson();
+    const pictures = (await readdir(at("assets"))).filter((name) => !name.endsWith(".woff2"));
+    expect(pictures.length).toBeGreaterThan(0);
+    const css = await readFile(at("styles.css"), "utf8");
+    await writeFile(at("styles.css"), `@import url("mine.css");\n:root { --mine: 1px; }\n\n${css}\n/* My overrides */\n.mine { gap: var(--mine); }\n`);
+    await writeFile(at("mine.css"), ".more { gap: 2px; }\n");
+    await writeFile(at("Read me first.md"), "Notes of my own\n");
+    await mkdir(at("notes"));
+    await writeFile(at("notes", ".hidden"), "kept too\n");
+    await symlink("mine.css", at("linked.css"));
+    await writeFile(at("c", "Spare.html"), "<p>spare</p>\n");
+    await writeFile(at("c", "chip.html"), "<div class=\"mine\">My chip</div>\n");
+    for (const name of pictures) await writeFile(at("assets", name), "redrawn here");
+    await writeFile(at("library.json"), JSON.stringify({ ...imported, note: "ours", components: [...imported.components, { name: "Chip", properties: {}, variants: [{ props: {}, file: "c/chip.html" }] }] }));
+
+    fake.kit = kit({ buttonFill: solid(1, 0, 0), chip: true });
+    for (let again = 0; again < 2; again++) {
+      const job = await importInto(BOARD, ["1:1", "2:1"]);
+      expect(job.state).toBe("done");
+      const styles = await readFile(at("styles.css"), "utf8");
+      expect(styles.startsWith(`@import url("mine.css");\n:root { --mine: 1px; }`)).toBe(true);
+      expect(styles.split(":root { --mine: 1px; }")).toHaveLength(2);
+      expect(styles.split("/* My overrides */\n.mine { gap: var(--mine); }")).toHaveLength(2);
+      expect(styles.split("@font-face")).toHaveLength(css.split("@font-face").length);
+      expect(styles).toContain("rgb(255 0 0)");
+      expect(await readFile(at("mine.css"), "utf8")).toBe(".more { gap: 2px; }\n");
+      expect(await readFile(at("Read me first.md"), "utf8")).toBe("Notes of my own\n");
+      expect(await readFile(at("notes", ".hidden"), "utf8")).toBe("kept too\n");
+      expect(await readlink(at("linked.css"))).toBe("mine.css");
+      expect(await readFile(at("c", "Spare.html"), "utf8")).toBe("<p>spare</p>\n");
+      expect(await readFile(at("c", "chip.html"), "utf8")).toBe("<div class=\"mine\">My chip</div>\n");
+      for (const name of pictures) expect(await readFile(at("assets", name), "utf8")).toBe("redrawn here");
+      const now = await libraryJson();
+      expect(now).toMatchObject({ note: "ours" });
+      // Figma's chip takes another name and file beside the one made here.
+      expect(now.components.map((c) => [c.name, c.variants.at(-1)!.file])).toEqual([["PushButton", imported.components[0]!.variants.at(-1)!.file], ["Chip2", "c/chip-2.html"], ["Chip", "c/chip.html"]]);
+    }
+  });
+
+  it("again keeps a component whose entry in library.json was changed here, and drops only the files its update replaces", async () => {
+    await importInto(BOARD, ["1:1", "2:1"]);
+    const first = await libraryJson();
+    const [button, chip] = first.components;
+    await writeFile(join(libraryDir(), "library.json"), JSON.stringify({ ...first, components: [button, { ...chip, use: "For filters" }] }));
+
+    // The pressed variant is gone from Figma.
+    const next = kit({ chip: true });
+    const set = next.nodes["1:1"]!.document as { children: unknown[] };
+    set.children = set.children.slice(0, 1);
+    fake.kit = next;
+    const job = await importInto(BOARD, ["1:1", "2:1"]);
+    expect(job.result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "updated"], ["Chip", "kept"]]);
+    expect((await libraryJson()).components[1]).toMatchObject({ name: "Chip", use: "For filters" });
+    expect((await readdir(join(libraryDir(), "c"))).map((f) => `c/${f}`).sort()).toEqual([button!.variants[0]!.file, chip!.variants[0]!.file].sort());
   });
 
   it("one per board: a second into the same board is refused while the first runs; two boards run at once", async () => {

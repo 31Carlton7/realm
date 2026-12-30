@@ -157,7 +157,7 @@ describe("an import of the same file again", () => {
     expect(classes(again)).toEqual({ "tag-a": "made-up-tag", "tag-b": "made-up-tag-2" });
 
     // A new component never takes the class of one this import does not bring again.
-    const third = convert({ "5:3": tag("5:3", "TAG", "tag-c") }, { taken: ["made-up-tag", "made-up-tag-2"] });
+    const third = convert({ "5:3": tag("5:3", "TAG", "tag-c") }, { taken: { components: [], files: [], classes: ["made-up-tag", "made-up-tag-2"] } });
     expect(classes(third)).toEqual({ "tag-c": "made-up-tag-3" });
   });
 

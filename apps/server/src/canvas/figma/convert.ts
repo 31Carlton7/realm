@@ -48,8 +48,11 @@ export type ConvertInput = {
    * here is kept from new ones.
    */
   previous?: Readonly<Record<string, PreviousComponent>>;
-  /** Classes the library already gives components this import does not bring again: no new one takes them. */
-  taken?: readonly string[];
+  /**
+   * Component names, `c/` files and classes the library holds that no import wrote, or that this import
+   * does not bring again: new ones keep off them.
+   */
+  taken?: { components: readonly string[]; files: readonly string[]; classes?: readonly string[] };
 };
 
 export type PreviousComponent = { name: string; files: Readonly<Record<string, string>>; props: Readonly<Record<string, string>>; cls?: string };
@@ -175,7 +178,9 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     for (const f of Object.values(p.files)) if (FILE_NAME.test(f)) files.take(f.slice(2, -5));
     if (p.cls && CLASS_NAME.test(p.cls)) classes.take(p.cls);
   }
-  for (const cls of input.taken ?? []) if (CLASS_NAME.test(cls)) classes.take(cls);
+  for (const name of input.taken?.components ?? []) componentNames.take(name);
+  for (const f of input.taken?.files ?? []) if (FILE_NAME.test(f)) files.take(f.slice(2, -5));
+  for (const cls of input.taken?.classes ?? []) if (CLASS_NAME.test(cls)) classes.take(cls);
   const components: Component[] = [];
   const registry: Shared["registry"] = new Map();
   for (const g of groups.values()) {
