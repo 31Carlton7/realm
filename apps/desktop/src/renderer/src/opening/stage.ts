@@ -23,6 +23,8 @@ export type OpeningStage = {
   setAccent(accent: [number, number, number]): void;
   /** The window is showing its wall: clear the wall, hole the dim round the window, and fade the dim. */
   release(fadeMs: number): Promise<void>;
+  /** The release at one moment, for the clip: the dim round the window at `alpha` of its depth. */
+  releasedAt(alpha: number): void;
   destroy(): void;
 };
 
@@ -85,18 +87,23 @@ export async function createStage(host: HTMLElement, accent: [number, number, nu
     },
     setAccent(a) { tones.accent = a; },
     async release(fadeMs) {
-      if (rect) {
-        // The dim keeps darkening the desktop round the window and none of the window under it.
-        dim.style.background = "transparent";
-        Object.assign(dim.style, { inset: "auto", left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px`,
-          borderRadius: `${WINDOW_CORNER}px`, boxShadow: `0 0 0 100vmax rgb(0 0 0 / ${DIM_ALPHA})` });
-      }
-      wall.hidden = true;
-      grain.hidden = true;
+      hole();
       dim.style.transition = `opacity ${fadeMs}ms ease-out`;
       dim.style.opacity = "0";
       await new Promise((r) => setTimeout(r, fadeMs));
     },
+    releasedAt(alpha) { hole(); dim.style.opacity = String(alpha); },
     destroy() { renderer.destroy(); dim.remove(); wall.remove(); grain.remove(); },
   };
+
+  /** The dim holed round the window, which keeps darkening the desktop and none of the window. */
+  function hole() {
+    if (rect) {
+      dim.style.background = "transparent";
+      Object.assign(dim.style, { inset: "auto", left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px`,
+        borderRadius: `${WINDOW_CORNER}px`, boxShadow: `0 0 0 100vmax rgb(0 0 0 / ${DIM_ALPHA})` });
+    }
+    wall.hidden = true;
+    grain.hidden = true;
+  }
 }

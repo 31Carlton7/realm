@@ -111,7 +111,7 @@ import { registerAppearance, savedAppearance } from "./appearance";
 import { registerPageAccent } from "./page-accent";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
-import { OPENING_LAYER_OPTIONS, Opening, PLAYED_FILE, openingOn, type HeldWindow } from "./first-launch";
+import { OPENING_LAYER_OPTIONS, Opening, PLAYED_FILE, openingMotionAsked, openingOn, type HeldWindow } from "./first-launch";
 import type { OpeningPalette, OpeningSound } from "../renderer/src/opening/types";
 import { registerWhatsNew, WhatsNewState } from "./whats-new";
 import { DEFAULT_KEYBINDINGS, KeybindingSchema, QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, quickChatHiddenFrom, quickChatShortcutFrom, type AssistantPageAction, type Keybinding, type QuickChatShortcutState } from "@realm/contracts";
@@ -2905,10 +2905,15 @@ const opening = new Opening({
     layer.webContents.on("render-process-gone", () => opening.close("the layer's page went away"));
     layer.webContents.on("did-fail-load", () => opening.close("the layer's page did not load"));
     layer.on("closed", () => { if (openingLayer === layer) openingLayer = null; opening.close("the layer was closed"); });
-    layer.once("ready-to-show", () => { if (!layer.isDestroyed() && !quiet) { layer.show(); layer.focus(); } });
+    // A check's layer is shown as its quiet windows are, all but transparent and never in front.
+    layer.once("ready-to-show", () => {
+      if (layer.isDestroyed()) return;
+      if (quiet) layer.showInactive();
+      else { layer.show(); layer.focus(); }
+    });
     const query: Record<string, string> = sound
       ? { theme: sound.theme, mode: sound.mode, volume: String(sound.volume), reduced: sound.reduced ? "1" : "0" }
-      : { mode: nativeTheme.shouldUseDarkColors ? "dark" : "light" };
+      : { mode: nativeTheme.shouldUseDarkColors ? "dark" : "light", ...openingMotionAsked(process.env) };
     const loaded = process.env.ELECTRON_RENDERER_URL
       ? layer.loadURL(`${process.env.ELECTRON_RENDERER_URL}/opening.html?${new URLSearchParams(query)}`)
       : layer.loadFile(join(__dirname, "../renderer/opening.html"), { query });
@@ -2924,8 +2929,15 @@ const opening = new Opening({
   markPlayed: () => { try { writeFileSync(join(app.getPath("userData"), PLAYED_FILE), `${new Date().toISOString()}\n`); } catch { /* plays again next launch */ } },
   log: launchLog,
 });
-/** Realm's window as the opening needs it: its content's rectangle in the layer's coordinates. */
+/** Realm's window as the opening needs it: its content's rectangle in the layer's coordinates. One
+ *  per window, so the window a replay asked is known again when it says its wall is drawn. */
+const heldWindows = new WeakMap<BrowserWindow, HeldWindow>();
 function heldWindow(win: BrowserWindow): HeldWindow {
+  let held = heldWindows.get(win);
+  if (!held) heldWindows.set(win, held = heldFor(win));
+  return held;
+}
+function heldFor(win: BrowserWindow): HeldWindow {
   return {
     send: (channel, payload) => { if (!win.isDestroyed()) win.webContents.send(channel, payload); },
     show: () => { if (!win.isDestroyed() && !win.isVisible()) { if (quiet) win.showInactive(); else win.show(); } },

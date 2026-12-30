@@ -31,6 +31,17 @@ export function openingOn(d: {
   return !d.played && !d.homeHasDatabase && !d.ranBefore;
 }
 
+/**
+ * A check's say over the layer's motion, which otherwise follows the system: GitHub's Macs have Reduce
+ * Motion on, and the layer reads it before anything can attach to its page. Heard only with
+ * OPENING_ENV, so nothing but a check's own run can set it.
+ */
+export function openingMotionAsked(env: Record<string, string | undefined>): { reduced?: "0" | "1" } {
+  if (env[OPENING_ENV] !== "1") return {};
+  const motion = env.REALM_OPENING_MOTION;
+  return motion === "full" ? { reduced: "0" } : motion === "reduced" ? { reduced: "1" } : {};
+}
+
 /** The layer's window: frameless, see-through, over everything on its display, and allowed to make a
  *  sound with no gesture behind it. */
 export const OPENING_LAYER_OPTIONS = {

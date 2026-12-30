@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { OPENING_DEADLINE_MS, OPENING_ENV, OPENING_LAYER_OPTIONS, Opening, READY_DEADLINE_MS, RELEASE_DEADLINE_MS, SHOWN_WAIT_MS, openingOn, type HeldWindow, type LayerHandle } from "./first-launch";
+import { OPENING_DEADLINE_MS, OPENING_ENV, OPENING_LAYER_OPTIONS, Opening, READY_DEADLINE_MS, RELEASE_DEADLINE_MS, SHOWN_WAIT_MS, openingMotionAsked, openingOn, type HeldWindow, type LayerHandle } from "./first-launch";
 import type { OpeningPalette, OpeningSound } from "../renderer/src/opening/types";
 
 const fresh = { packaged: true, quiet: false, scratch: false, env: {}, played: false, homeHasDatabase: false, ranBefore: false };
@@ -41,6 +41,13 @@ describe("when the opening plays", () => {
     expect(call).toContain('"realm.db"');
     // At load, not in whenReady after the server has started.
     expect(main.indexOf("const openingPlays")).toBeLessThan(main.indexOf("app.whenReady()"));
+  });
+
+  it("lets a check set the layer's motion only when it has asked for the opening", () => {
+    expect(openingMotionAsked({ REALM_OPENING_MOTION: "full" })).toEqual({});
+    expect(openingMotionAsked({ [OPENING_ENV]: "1", REALM_OPENING_MOTION: "full" })).toEqual({ reduced: "0" });
+    expect(openingMotionAsked({ [OPENING_ENV]: "1", REALM_OPENING_MOTION: "reduced" })).toEqual({ reduced: "1" });
+    expect(openingMotionAsked({ [OPENING_ENV]: "1" })).toEqual({});
   });
 
   it("opens a layer that is see-through, frameless and allowed to sound with no gesture behind it", () => {

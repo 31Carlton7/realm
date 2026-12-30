@@ -42,7 +42,7 @@ async function start() {
           for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
           return btoa(text);
         },
-        release: (ms: number) => stage.release(ms),
+        releasedAt: (alpha: number) => stage.releasedAt(alpha),
       },
     });
     document.body.dataset.ready = "";
@@ -62,17 +62,22 @@ async function start() {
     try { audio = new AudioContext(); sound = playOpeningSound(audio, audio.currentTime, volume); } catch { audio = null; }
   }
   const elapsed = () => performance.now() - t0 + offset;
+  /** Where the show is, for a check to read (first-launch-live.mjs). */
+  const seen = { t: 0, grains: 0, readyAt: null as number | null, handedAt: null as number | null, skipped: false, reduced, sound: sound !== null, rect: null as OpeningRect | null };
+  Object.assign(window, { __openingState: seen });
   const tick = () => {
     if (released) return;
     const e = elapsed();
     if (reduced) {
-      stage.renderStill(e, readyAt);
+      seen.t = e;
+      seen.grains = stage.renderStill(e, readyAt).count;
       if (!handed && readyAt !== null && e >= stillHandoverAt(readyAt)) { handed = true; api?.handover(); }
     } else {
       const t = timelineAt(e, readyAt);
       if (sound && audio && t >= OPENING.hold && sound.endsAt() === null && readyAt !== null) sound.burst(audio.currentTime);
-      stage.render(t, e);
-      if (!handed && t >= OPENING.burst) { handed = true; api?.handover(); }
+      seen.t = t;
+      seen.grains = stage.render(t, e).count;
+      if (!handed && t >= OPENING.burst) { handed = true; seen.handedAt = t; api?.handover(); }
     }
     requestAnimationFrame(tick);
   };
@@ -81,7 +86,9 @@ async function start() {
   api?.onReady(({ rect, palette }) => {
     void stage.ready(rect, palette, timelineAt(elapsed(), null)).then(() => {
       readyAt = elapsed();
-      if (skipPending) api?.skip();
+      seen.readyAt = readyAt;
+      seen.rect = rect;
+      if (skipPending) { seen.skipped = true; api?.skip(); }
     });
   });
   api?.onRelease(({ skipped }) => {
@@ -97,7 +104,7 @@ async function start() {
   // hands over the moment it is.
   const skip = () => {
     if (handed || released) return;
-    if (readyAt !== null) { handed = true; api?.skip(); return; }
+    if (readyAt !== null) { handed = true; seen.skipped = true; api?.skip(); return; }
     skipPending = true;
     offset = Math.max(offset, SKIP_TO - (performance.now() - t0));
   };

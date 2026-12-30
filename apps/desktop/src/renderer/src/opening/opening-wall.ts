@@ -38,6 +38,9 @@ export async function drawOpeningWall(canvas: HTMLCanvasElement, w: number, h: n
   canvas.style.width = `${W / dpr}px`;
   canvas.style.height = `${H / dpr}px`;
   const img = await decode(palette.dark ? waveDark : waveLight);
+  // Made here first, keeping its buffer, so the one still frame can be read back and compared; the
+  // renderer is then handed this same context.
+  canvas.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
   const r = new WallRenderer(canvas);
   r.use(img);
   const look = THREAD_LOOK[palette.dark ? "dark" : "light"];
