@@ -27,6 +27,16 @@ enum Demo {
         model.store.beginOpening(receipts.id)
         model.store.finishOpening(OpenedSession(session: receipts, rows: [], hasMore: false, todos: receiptTodos))
         if let tab = UserDefaults.standard.string(forKey: "demoTab").flatMap(MainTab.init(rawValue:)) { model.tab = tab }
+        // `-demoTabCycle 1`: the tabs picked in turn, near and far, for a recording of the lens between them.
+        if UserDefaults.standard.bool(forKey: "demoTabCycle") {
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                for tab: MainTab in [.spaces, .team, .files, .home, .team, .home] {
+                    model.tab = tab
+                    try? await Task.sleep(for: .seconds(1.5))
+                }
+            }
+        }
         // The phone plans session made a report and a PDF, which its turn and its info sheet list.
         model.store.beginOpening(plans.id)
         model.store.finishOpening(OpenedSession(session: plans, rows: plansRows + (showsFiles ? plansLaterRows : []), hasMore: false))
@@ -109,37 +119,7 @@ enum Demo {
                  lead: true, chatId: "flights"),
         Teammate(id: "money", spaceId: "money", name: "Money helper", handle: "money", brief: "Keeps receipts and bills in order",
                  lead: true, chatId: "receipts"),
-        Teammate(id: "writer", spaceId: "writer", name: "Writer", handle: "writer", brief: "Drafts letters and notes",
-                 lead: true, chatId: "letter"),
-        Teammate(id: "chef", spaceId: "trip", name: "Meal planner", handle: "chef", brief: "Plans the week's dinners",
-                 lead: true, chatId: nil),
-        Teammate(id: "fit", spaceId: "trip", name: "Coach", handle: "coach", brief: "Keeps the training plan",
-                 lead: true, chatId: nil),
-        Teammate(id: "garden", spaceId: "writer", name: "Gardener", handle: "garden", brief: "Watches the watering schedule",
-                 lead: true, chatId: nil),
-        Teammate(id: "taxes", spaceId: "money", name: "Tax helper", handle: "taxes", brief: "Collects what the accountant asks for",
-                 lead: true, chatId: nil),
     ]
-
-    /// The Library's newest files on each shelf, three a shelf, so Files has enough to scroll.
-    static let libraryShelves: [LibraryShelf: ShelfHead] = {
-        func file(_ name: String, _ origin: String, _ ago: Double, _ kind: String, _ mime: String) -> LibraryFile {
-            LibraryFile(id: name, path: "/demo/\(name)", name: name, origin: origin, at: minutesAgo(ago), sessionId: nil,
-                        sessionTitle: "3 phone plans under $30", spaceId: "money", kind: kind, mime: mime)
-        }
-        func head(_ files: [LibraryFile]) -> ShelfHead { ShelfHead(LibraryPage(entries: files, next: nil)) }
-        return [
-            .made: head([file("phone-plans.pdf", "output", 90, "pdf", "application/pdf"),
-                                   file("report.md", "output", 95, "text", "text/markdown"),
-                                   file("lisbon-flights.md", "output", 130, "text", "text/markdown")]),
-            .attached: head([file("receipt-32.pdf", "upload", 300, "pdf", "application/pdf"),
-                                       file("receipt-31.pdf", "upload", 310, "pdf", "application/pdf"),
-                                       file("bill-december.pdf", "upload", 400, "pdf", "application/pdf")]),
-            .added: head([file("hotels.csv", "added", 700, "text", "text/csv"),
-                                   file("budget.xlsx", "added", 800, "text", "application/vnd.ms-excel"),
-                                   file("notes.txt", "added", 900, "text", "text/plain")]),
-        ]
-    }()
 
     private static let now = Date().timeIntervalSince1970 * 1000
     private static func minutesAgo(_ minutes: Double) -> Millis { now - minutes * 60_000 }

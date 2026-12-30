@@ -184,6 +184,12 @@ extension View {
         }
     }
 
+    /// A list's pinned section head: Realm's ground behind it from edge to edge and nothing past it,
+    /// so the row passing beneath goes under the head's edge and the row below it is never dimmed.
+    func pinnedOnGround() -> some View {
+        background(Ground.transcript)
+    }
+
     /// The way back from a pushed screen: the system's back button, a chevron in Liquid Glass with no
     /// parent's name beside it (the owner, 12-29), and with it the edge swipe and the long press that
     /// lists the screens under this one. The title stays centred, as the owner approved on 12-28; the

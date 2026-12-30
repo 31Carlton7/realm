@@ -4,7 +4,8 @@
 #
 # It builds for an iOS simulator on the xcode-27 runner, runs the theme's, the Mac theme's, Today's, session files', computers', voice's, agent views' and soft edges' unit tests, boots one
 # iPhone, and for each screen in SCREENS launches the app with that screen's arguments and takes a
-# screenshot in each appearance. The PNGs are the artifact `ios-shots`.
+# screenshot in each appearance. Then it shoots a system app's tab bar beside them, and records
+# the tabs switching, with and without Reduce Motion. The PNGs and the clips are the artifact `ios-shots`.
 name: iOS screenshots
 
 on:
@@ -122,6 +123,40 @@ jobs:
               xcrun simctl io "$UDID" screenshot "$out/$name-$appearance.png"
             done
           done <<< "$SCREENS"
+          ls -l "$out"
+      - name: A system tab bar, and the tabs switching
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -euo pipefail
+          bundle=co.charmtechnologies.realm.ios
+          out="$RUNNER_TEMP/shots"
+          # A system app's tab bar, to hold the tabs' glyphs against: the first of these the simulator has.
+          for system in com.apple.mobileslideshow com.apple.DocumentsApp com.apple.Health; do
+            xcrun simctl launch "$UDID" "$system" || continue
+            for appearance in light dark; do
+              xcrun simctl ui "$UDID" appearance "$appearance"
+              sleep 5
+              xcrun simctl io "$UDID" screenshot "$out/system-tabs-$appearance.png"
+            done
+            xcrun simctl terminate "$UDID" "$system" 2>/dev/null || true
+            break
+          done
+          # `-demoTabCycle` picks the tabs in turn: once as it moves, once under Reduce Motion, where it cuts.
+          for motion in slide reduced; do
+            if [ "$motion" = reduced ]; then
+              xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+              xcrun simctl spawn "$UDID" notifyutil -p com.apple.accessibility.reduce.motion.status
+            fi
+            xcrun simctl terminate "$UDID" "$bundle" 2>/dev/null || true
+            xcrun simctl io "$UDID" recordVideo --codec h264 --force "$out/tab-switch-$motion.mp4" &
+            recorder=$!
+            sleep 2
+            xcrun simctl launch "$UDID" "$bundle" -unattended 1 -demo 1 -demoTabCycle 1
+            sleep 15
+            kill -INT "$recorder"
+            wait "$recorder" || true
+          done
           ls -l "$out"
       - uses: actions/upload-artifact@v4
         if: always()

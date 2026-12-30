@@ -6,7 +6,6 @@ import { useDissolve } from "../../components/ScrollFades";
 import { ListRow } from "../../components/ListRow";
 import { Popover, usePopover } from "../../components/Popover";
 import { CODE_FILE_LANGUAGES, planNewFile, withExtension } from "./home-model";
-import { NewLatexDialog } from "./latex/NewLatexDialog";
 
 /**
  * What New offers. `menu` and `stem` are written out rather than derived from one another, because
@@ -43,7 +42,7 @@ let lastCodeExt = "ts";
  * could write — any name ending in `.ts` or `.py` — and nothing on screen said so, so nobody knew.
  * "Code file…" asks for its language or its name, because that is the one decision it needs made.
  */
-export function NewMenu({ variant, folder, onNewKind, onNewFile, onNewBoard, onOpenExisting, taken, extra = [], latex }: {
+export function NewMenu({ variant, folder, onNewKind, onNewFile, onNewBoard, onOpenExisting, taken, extra = [] }: {
   /** The strip's "+" or the home's More. Two openers for one menu must not share a name:
    *  the strip's is always there, the home's is the page's own. */
   variant: "strip" | "more";
@@ -60,10 +59,7 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onNewBoard, onO
   /** The names already at the top of the folder, lowercased: the prompt numbers its default past
    *  them and refuses a typed one that is taken. Asked for when the prompt opens. */
   taken: () => Promise<ReadonlySet<string>>;
-  /** Where "LaTeX" makes its paper: given, it asks for a template and a name first (NewLatexDialog). */
-  latex?: { spaceId: string; documentsId: string };
 }) {
-  const [latexAsk, setLatexAsk] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState<ReadonlySet<string> | null>(null);
@@ -82,8 +78,7 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onNewBoard, onO
     ...(extra.length > 0 ? [{ kind: "separator" as const }, ...extra] : []),
   ];
   function row({ kind, menu, detail, stem, ext }: (typeof NEW_KINDS)[number]): MenuItem {
-    const onSelect = kind === "latex" && latex ? () => setLatexAsk(true) : () => onNewKind(kind, ext, stem);
-    return { label: menu, icon: <Icon name={iconForKind(kind)} size={16} />, detail, onSelect };
+    return { label: menu, icon: <Icon name={iconForKind(kind)} size={16} />, detail, onSelect: () => onNewKind(kind, ext, stem) };
   }
   return (
     <>
@@ -101,7 +96,6 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onNewBoard, onO
           onCreate={(name) => { lastCodeExt = extOf(name) || lastCodeExt; setPrompt(null); onNewFile(name); }}
           onClose={() => setPrompt(null)} />
       )}
-      {latexAsk && latex && <NewLatexDialog spaceId={latex.spaceId} documentsId={latex.documentsId} onClose={() => setLatexAsk(false)} />}
     </>
   );
 }

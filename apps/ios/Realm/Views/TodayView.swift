@@ -39,7 +39,8 @@ struct TodayView: View {
         .listSectionSpacing(Spacing.twentyFour)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
-        .tabEdges()
+        // The foot only: a blur at the top lay over the large title the bar draws above the list.
+        .tabEdges(.bottom)
         .task(id: sections.needsYou.map(\.id)) {
             await model.peekRequests(sections.needsYou.map(\.id))
         }

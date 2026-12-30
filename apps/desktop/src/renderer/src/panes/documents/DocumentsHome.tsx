@@ -646,7 +646,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
             <Icon name="add" size={16} />
           </button>
           <NewMenu variant="more" folder={root ? folderName(root) : null}
-            onNewKind={onNewKind} onNewFile={onNewFile} onNewBoard={onNewBoard} onOpenExisting={onBrowse} taken={taken} latex={{ spaceId, documentsId }}
+            onNewKind={onNewKind} onNewFile={onNewFile} onNewBoard={onNewBoard} onOpenExisting={onBrowse} taken={taken}
             extra={[
               ...(shownDir && canReveal() ? [{ label: showInLabel(), icon: <FileManagerMark />, onSelect: () => revealPath(shownDir) }] : []),
               { label: "Open the Library", icon: <Icon name="libraryBook" size={16} />, onSelect: () => openDestinationPage("library-page") },

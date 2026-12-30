@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LatexExportPaperParams, LatexLeftOut } from "@realm/contracts";
 import { Menu, type MenuItem } from "../../../components/Menu";
@@ -68,28 +68,13 @@ export function latexExportItems({ spaceId, file, save, say }: { spaceId: string
   ];
 }
 
-/** Export folded into the head's More, where a narrow head has no room for the button: the words its
- *  row says while an export runs, and how More opens the Export menu under itself. One per open file. */
-export type FoldedExport = { busy: string | null; open: (anchor: HTMLElement) => void };
-const folded = new Map<string, FoldedExport>();
-const foldedListeners = new Set<() => void>();
-const foldedChanged = () => { for (const l of foldedListeners) l(); };
-
-/** The folded Export of the `.tex` at `file`, absolute, or null where Export has its own button. */
-export function useFoldedExport(file: string | null): FoldedExport | null {
-  return useSyncExternalStore((l) => { foldedListeners.add(l); return () => foldedListeners.delete(l); }, () => (file === null ? null : folded.get(file) ?? null));
-}
-
 /**
  * Export, in the document's head beside the PDF's own controls: the paper's PDF, the open `.tex`, and
  * the whole paper as a ZIP. Unsaved typing is written first each time, and a PDF older than the text is
  * made again before it is saved, the button saying so meanwhile.
  */
-export function LatexExport({ head, fold, spaceId, file, pdf, makePdf, paper, save }: {
+export function LatexExport({ head, spaceId, file, pdf, makePdf, paper, save }: {
   head: HTMLElement | null;
-  /** A head too narrow for the button: Export is a row of More instead (useFoldedExport), and its
-   *  menu opens under More. */
-  fold: boolean;
   spaceId: string;
   /** The open `.tex`, absolute. */
   file: string;
@@ -105,15 +90,7 @@ export function LatexExport({ head, fold, spaceId, file, pdf, makePdf, paper, sa
   /** A PDF made for this export failed, and this, the last one that worked, is offered instead. */
   const [last, setLast] = useState<string | null>(null);
   const say = useApp((s) => s.toast);
-  const shown = head !== null && canSave();
-  const folds = shown && fold;
-  useEffect(() => {
-    if (!folds) return;
-    folded.set(file, { busy, open: (el) => { anchor.current = el as HTMLButtonElement; setOpen(true); } });
-    foldedChanged();
-    return () => { folded.delete(file); foldedChanged(); };
-  }, [folds, file, busy]);
-  if (!shown) return null;
+  if (!head || !canSave()) return null;
 
   const work = (says: string, job: () => Promise<void>) => {
     setBusy(says);
@@ -142,13 +119,11 @@ export function LatexExport({ head, fold, spaceId, file, pdf, makePdf, paper, sa
       await saveZip(paper ?? await paperOf(spaceId, file), say);
     }) },
   ];
-  const menu = open ? <Menu anchorRef={anchor} align="right" label="Export" items={items} onClose={() => { setOpen(false); setLast(null); }} /> : null;
-  if (fold) return menu;
   return createPortal(
     <>
       <button ref={anchor} type="button" className="btn ghost sm latex-export" aria-haspopup="menu" aria-expanded={open}
         disabled={busy !== null} aria-busy={busy !== null || undefined} onClick={() => setOpen(true)}>{busy ?? "Export"}</button>
-      {menu}
+      {open ? <Menu anchorRef={anchor} align="right" label="Export" items={items} onClose={() => { setOpen(false); setLast(null); }} /> : null}
     </>,
     head,
   );
