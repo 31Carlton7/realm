@@ -4684,7 +4684,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const pendingReads = new Map<string, { seq: number; timer: ReturnType<typeof setTimeout> }>();
     /* Sessions the person marked unread while looking at them: nothing reads these until they leave or speak. */
     const heldUnread = new Set<string>();
-    const sendRead = (sessionId: string, seq: number) => void get().run(() => api.markSessionSeen(sessionId, seq));
+    /* Marks this window sent and has not yet heard back: "read" once a read of ours went out after it, so
+       the echo of the mark, arriving late, does not put the dot back on a session the person returned to. */
+    const ownUnread = new Map<string, "sent" | "read">();
+    const noteRead = (sessionId: string) => { if (ownUnread.has(sessionId)) ownUnread.set(sessionId, "read"); };
+    const sendRead = (sessionId: string, seq: number) => { noteRead(sessionId); void get().run(() => api.markSessionSeen(sessionId, seq)); };
     const queueRead = (sessionId: string, seq: number, now: boolean) => {
       const waiting = pendingReads.get(sessionId);
       if (now) {
@@ -9878,6 +9882,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // list — the focused pane reads on arrival now, which may be long after that.
         const patch = readTo(sessionId, t.lastSeq);
         if (patch) set(patch);
+        noteRead(sessionId);
         await api.markSessionSeen(sessionId, t.lastSeq);
       },
       async markSessionUnread(sessionId) {
@@ -9888,9 +9893,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (waiting) { clearTimeout(waiting.timer); pendingReads.delete(sessionId); }
         if (isFocusedSession(sessionId)) heldUnread.add(sessionId);
         set(countsMoved(sessionId, { last: before.last, seen: before.last - 1 }));
+        ownUnread.set(sessionId, "sent");
         try { await api.markSessionUnread(sessionId); }
         catch (e) {
           heldUnread.delete(sessionId);
+          ownUnread.delete(sessionId);
           set(countsMoved(sessionId, before));
           throw e;
         }
@@ -9900,12 +9907,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         heldUnread.delete(sessionId);
         if (before.last <= before.seen) return;
         set(countsMoved(sessionId, { last: before.last, seen: before.last }));
+        noteRead(sessionId);
         try { await api.markSessionSeen(sessionId, before.last); }
         catch (e) { set(countsMoved(sessionId, before)); throw e; }
       },
       releaseUnreadHold(sessionId) { heldUnread.delete(sessionId); },
       applySessionSeen({ sessionId, seenSeq, unread }) {
         if (unread) {
+          // Our own mark coming back, after we have read again: the person has moved on from it.
+          const own = ownUnread.get(sessionId);
+          ownUnread.delete(sessionId);
+          if (own === "read") return;
           // The person's word, from another window or the phone: the mark as given, down included. A
           // read still waiting here would put it back.
           const now = sessionCounts(get(), sessionId);

@@ -4023,6 +4023,18 @@ describe("what changed while you were away", () => {
       expect(sessionCounts(store.getState(), "sx").seen).toBe(2);
     });
 
+    it("is not marked unread again by the echo of its own mark, arriving after the person came back and read", async () => {
+      // THE MUTANT: apply every unread echo, which puts the dot back on a session already read.
+      const { store } = await open();
+      await store.getState().markSessionUnread("sx");
+      store.getState().releaseUnreadHold("sx");
+      await store.getState().markSessionRead("sx");
+      store.getState().applySessionSeen({ sessionId: "sx", seenSeq: 2, unread: true });
+      expect(sessionCounts(store.getState(), "sx").seen).toBe(3);
+      store.getState().applySessionSeen({ sessionId: "sx", seenSeq: 2, unread: true });
+      expect(sessionCounts(store.getState(), "sx").seen).toBe(2);
+    });
+
     it("marks a row read through the newest event, held transcript or not", async () => {
       const { api, store } = await open(5, 2);
       await store.getState().markSessionRead("sx");
