@@ -133,8 +133,10 @@ describe("cli.status / cli.run routes", () => {
     const res = await c.call("cli.run", { kind: "codex", action: "install" });
     expect(res.ok, JSON.stringify(res.error)).toBe(true);
     expect(res.result.command).toBe("Download Codex from openai.com");
-    await expect.poll(() => c.events.some((e) => e.method === "cli.done" || e.event === "cli.done" || e.type === "cli.done")).toBe(true);
-    const names = c.events.map((e) => e.method ?? e.event ?? e.type);
+    await expect.poll(() => c.events.some((e) => e.event === "cli.done")).toBe(true);
+    const names = c.events.map((e) => e.event);
+    expect(c.events.find((e) => e.event === "cli.output").payload.chunk).toBe("Downloading Codex, 40%\n");
+    expect(c.events.find((e) => e.event === "cli.done").payload).toMatchObject({ kind: "codex", ok: true, error: null });
     expect(names.indexOf("cli.output")).toBeLessThan(names.indexOf("cli.done"));
     expect(ran).toBe(1);
     c.close();

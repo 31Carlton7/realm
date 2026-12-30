@@ -175,6 +175,7 @@ on:
           - waiting-line-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
+          - codex-download-live.mjs
       scripts:
         description: Several live checks to run from one build, comma separated. Used instead of script when it is filled in.
         required: false
