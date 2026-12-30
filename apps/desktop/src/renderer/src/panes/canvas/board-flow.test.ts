@@ -56,7 +56,8 @@ describe("an arrow's route", () => {
     const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }];
     expect(pathOf(pts)).toBe("M0,0L88,0Q100,0 100,12L100,100");
     expect(headOf(pts)).toMatch(/^M100,100L/);
-    expect(midpoint(pts)).toEqual({ x: 100, y: 0, room: 100 });
+    expect(midpoint(pts)).toEqual({ x: 100, y: 0, room: 100, upright: false });
+    expect(midpoint([{ x: 0, y: 0 }, { x: 0, y: 60 }])).toEqual({ x: 0, y: 30, room: 60, upright: true });
     expect(distanceTo(pts, { x: 50, y: 4 })).toBe(4);
     expect(distanceTo(pts, { x: 50, y: 50 })).toBe(50);
   });

@@ -6,7 +6,7 @@
  *
  * flow.board holds six screens in two sections, joined by five arrows, one labelled. Rows, with real
  * pointer and key events:
- *   drawn      both sections and all five arrows drawn, each arrow off both its cards, the label on its line
+ *   drawn      both sections and all five arrows drawn, each arrow off both its cards, the label over its line
  *   zoom       zoomed out, a section's name and an arrow's line keep their size on screen
  *   section    the Section tool draws an area and the name typed in place is written to board.json
  *   arrow      the Arrow tool draws one from a card to another; a click near it chooses it
@@ -245,9 +245,10 @@ try {
   await until(() => ev(`document.querySelectorAll('.board-arrows g[data-arrow]').length === 5`), 10_000, "five arrows");
   const drawn = await ev(`({ sections: [...document.querySelectorAll('.board-section[data-section]')].map((s) => s.querySelector('.board-section-name')?.textContent),
     arrows: document.querySelectorAll('.board-arrows g[data-arrow]').length, label: document.querySelector('.board-arrow-label')?.textContent ?? null,
-    shown: getComputedStyle(document.querySelector('.board-arrow-label')).visibility })`);
-  row("both sections and all five arrows are drawn, the label on its line",
-    js(drawn.sections) === js(["Onboarding", "Daily use"]) && drawn.arrows === 5 && drawn.label === "Send code" && drawn.shown === "visible", drawn);
+    shown: getComputedStyle(document.querySelector('.board-arrow-label')).visibility,
+    over: document.querySelector('[data-arrow="a20001"] .board-arrow-line').getBoundingClientRect().top - document.querySelector('.board-arrow-label').getBoundingClientRect().bottom })`);
+  row("both sections and all five arrows are drawn, the label just over its line",
+    js(drawn.sections) === js(["Onboarding", "Daily use"]) && drawn.arrows === 5 && drawn.label === "Send code" && drawn.shown === "visible" && drawn.over >= 0 && drawn.over < 8, drawn);
   const ends = await arrowEnds();
   const faces = Object.fromEntries(await Promise.all(CARDS.map(async (c) => [c.id, await faceRect(c.id)])));
   const clear = ends.every((e) => { const a = ARROWS.find((x) => x.id === e.id); return !inside(e.from, faces[a.from]) && !inside(e.to, faces[a.to]) && !inside(e.from, faces[a.to]) && !inside(e.to, faces[a.from]); });

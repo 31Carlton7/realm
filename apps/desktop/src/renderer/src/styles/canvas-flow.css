@@ -34,11 +34,10 @@
 .board-arrow-head { fill: var(--ink-3); }
 .board-arrows [data-chosen] .board-arrow-line, .board-arrows [data-drawing] .board-arrow-line { stroke: var(--accent); }
 .board-arrows [data-chosen] .board-arrow-head, .board-arrows [data-drawing] .board-arrow-head { fill: var(--accent); }
-/* The label sits on the line, on the board's own ground, so the line stops at its edges. */
-.board-arrow-label { position: absolute; translate: -50% -50%; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 0 var(--sp-1-5); border-radius: var(--r-xs); background: var(--canvas);
+/* The label runs along its line and never covers it: over a line that goes across, to the right of one that goes up or down. */
+.board-arrow-label { position: absolute; translate: -50% calc(-100% - var(--sp-1)); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
-:root[data-mode="light"] .board-arrow-label { background: var(--page); }
+.board-arrow-label[data-beside] { translate: var(--sp-2) -50%; }
 .board-arrow-label[data-chosen] { color: var(--accent-ink); }
 .board-arrow-label[data-cramped]:not([data-chosen], [data-naming]) { visibility: hidden; }
 
