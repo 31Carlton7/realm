@@ -24,7 +24,7 @@ const SUBSCRIPTIONS = [
   { id: SUBSCRIPTION, name: "Pay-As-You-Go", state: "Enabled", isDefault: true },
   { id: DISABLED, name: "Old trial", state: "Disabled", isDefault: false },
 ];
-const SKU = { name: "Standard_D4ps_v6", family: "standardDPSv6Family", capabilities: [{ name: "vCPUs", value: "4" }], restrictions: [] };
+const SKU = { name: "Standard_D4ps_v6", family: "standardDPSv6Family", locations: ["eastus"], capabilities: [{ name: "vCPUs", value: "4" }], restrictions: [] };
 
 type Answers = {
   signedIn?: boolean; registered?: Record<string, string>; sku?: object | null;
