@@ -14,6 +14,7 @@
  *   kept      a component changed here comes back as "Kept as you changed it"; Take Figma's writes Figma's over it
  *   picture   a component that does not look like Figma's picture of it is under "Came in as a picture", with why
  *   library   the library says Figma beside its name, with the file in its title text
+ *   again     a component kept because it was changed here is offered again; with Figma's taken, nothing has changed
  *   alone     Get the latest for one card keeps its button linked to the library's component
  *   fills     the screen fills its card edge to edge, with nothing to scroll
  *   refused   a prototype link is refused in a status row
@@ -413,7 +414,18 @@ try {
     { before: { id: before.id, w: before.w, h: before.h }, after: after && { id: after.id, w: after.w, h: after.h }, cards });
   await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].find((b) => b.textContent === 'Done').click(); return true; })()`);
 
-  /* same: asked again with nothing new in Figma, it says since when and brings nothing in */
+  /* again: what was kept is offered again until Figma's is taken */
+  at("again");
+  await openMenu();
+  await press("Get the latest from Figma", "body");
+  await until(async () => ev(`document.querySelector('.figma-done-line')?.textContent === '1 kept because you changed it here.' && !!document.querySelector('.figma-note button')`), 40_000, "Done with the kept one again").then(
+    () => row("asked again, what was kept is offered again", true, {}),
+    async () => row("asked again, what was kept is offered again", false, await state()));
+  await ev(`(() => { [...document.querySelectorAll('.figma-note button')].find((b) => b.textContent === 'Take Figma’s').click(); return true; })()`);
+  await until(async () => ev(`document.querySelector('.figma-sheet')?.dataset.view === 'done' && !document.querySelector('.figma-note button')`), 30_000, "Done after Figma's was taken");
+  await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].find((b) => b.textContent === 'Done').click(); return true; })()`);
+
+  /* same: asked with nothing new in Figma, it says since when and brings nothing in */
   at("same");
   const seenBefore = fake.seen.length;
   await openMenu();
