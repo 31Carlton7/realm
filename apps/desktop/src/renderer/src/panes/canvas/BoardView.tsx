@@ -85,8 +85,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const gesture = useRef<Gesture | null>(null);
   /** The card under the last press: a double-click's own target is the ground, which holds the pointer. */
   const pressed = useRef<string | null>(null);
-  /** Whether the pointer rests on a text field inside the board, which keeps ⌘Z and the arrows for itself. */
-  const overField = useRef(false);
+  /** The text field the pointer rests on inside the board, which keeps ⌘Z and the arrows for itself;
+   *  one taken off the page under a still pointer no longer does. */
+  const overField = useRef<Element | null>(null);
   const nudge = useRef<Point | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const stack = useMemo(() => {
@@ -272,7 +273,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
      remove a card do nothing: it is the element that is chosen. */
   const onKeyDown = (e: ReactKeyboardEvent) => {
     // A menu's keys reach here through its portal; they are the menu's.
-    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || overField.current) return;
+    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || overField.current?.isConnected) return;
     const chord = chordFromEvent(e.nativeEvent);
     const busy = gesture.current !== null && gesture.current.kind !== "pan";
     const edits = !readOnly && !busy;
@@ -545,13 +546,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   return (
     <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
       onPointerOver={(e) => {
-        overField.current = isEditableTarget(e.target);
+        overField.current = isEditableTarget(e.target) ? (e.target as Element) : null;
         const card = (e.target as Element).closest<HTMLElement>(".board-card[data-kind='screen']")?.dataset.card ?? null;
         setHovered(card);
         // Back on the board from the page in use: its element is no longer under the pointer.
         if (card !== using) setOver(null);
       }}
-      onPointerLeave={() => { overField.current = false; setHovered(null); }}>
+      onPointerLeave={() => { overField.current = null; setHovered(null); }}>
       <div className="board-bar">
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}

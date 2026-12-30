@@ -211,6 +211,17 @@ describe("typing in a note", () => {
     expect(bar()).toBeNull();
   });
 
+  it("⌘Z right after Escape is the board's, though the pointer still rests where the field was", async () => {
+    await open();
+    await typeIntoNote();
+    fireEvent.pointerOver(field()!);
+    type("# Plan\n\nUnder a still pointer\n");
+    fireEvent.keyDown(field()!, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(field()).toBeNull());
+    fireEvent.keyDown(ground(), { key: "z", code: "KeyZ", metaKey: true });
+    await waitFor(() => expect(files.a00001!.text).toBe("# Plan\n\nShip it.\n"));
+  });
+
   it("leaving without a change writes nothing and leaves nothing to undo", async () => {
     await open();
     await typeIntoNote();
@@ -288,6 +299,42 @@ describe("the agent changes a note being typed in", () => {
     fireEvent.keyDown(ground(), { key: "z", code: "KeyZ", metaKey: true });
     await waitFor(() => expect(files.a00001!.text).toBe("# Plan\n\nMine\n"));
     expect(bodies()).toEqual([{ op: "card.body", id: "a00001", text: "# Plan\n\nMine\n", baseHash: "agent1" }]);
+  });
+
+  it("three visits in a row, as the live check makes them: ⌘Z after Keep mine, then after Take theirs", async () => {
+    const z = () => fireEvent.keyDown(ground(), { key: "z", code: "KeyZ", metaKey: true });
+    const esc = async () => { fireEvent.keyDown(field()!, { key: "Escape", code: "Escape" }); await waitFor(() => expect(field()).toBeNull()); };
+    await open();
+    await typeIntoNote();
+    type("# Plan\n\nShip it.\nTyped");
+    await pause();
+    await esc();
+    z();
+    await waitFor(() => expect(files.a00001!.text).toBe("# Plan\n\nShip it.\n"));
+    await agentWrites("a00001", files.a00001!.text, files.a00001!.hash);
+    await typeIntoNote();
+    type("# Plan\n\nShip it.\nMine.");
+    await agentWrites("a00001", "# Plan\n\nTheirs\n", "agent1");
+    await waitFor(() => expect(bar()).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+    await waitFor(() => expect(bar()).toBeNull());
+    await esc();
+    z();
+    await waitFor(() => expect(files.a00001!.text).toBe("# Plan\n\nTheirs\n"));
+    await agentWrites("a00001", files.a00001!.text, files.a00001!.hash);
+    await typeIntoNote();
+    expect(field()!.value).toBe("# Plan\n\nTheirs\n");
+    type("# Plan\n\nTheirs\nAgain.");
+    // The agent's write is heard only after the pause, so the save meets it first.
+    files.a00001 = { text: "# Plan\n\nSecond\n", hash: "agent2" };
+    await pause();
+    await waitFor(() => expect(bar()).not.toBeNull());
+    await agentWrites("a00001", "# Plan\n\nSecond\n", "agent2");
+    fireEvent.click(screen.getByRole("button", { name: "Take theirs" }));
+    await waitFor(() => expect(bar()).toBeNull());
+    await esc();
+    z();
+    await waitFor(() => expect(files.a00001!.text).toBe("# Plan\n\nTheirs\nAgain."));
   });
 
   it("hearing its own save is not the agent", async () => {
