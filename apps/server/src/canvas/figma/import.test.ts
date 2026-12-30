@@ -466,6 +466,22 @@ describe("an import", () => {
     expect(await readFile(chipFile, "utf8")).toBe(edited);
   });
 
+  it("with Take Figma's writes over a component edited here, and keeps every other as it was", async () => {
+    await importInto(BOARD, ["1:1", "2:1"]);
+    const first = await libraryJson();
+    const chipFile = join(libraryDir(), first.components[1]!.variants[0]!.file);
+    const fromFigma = await readFile(chipFile, "utf8");
+    await writeFile(chipFile, fromFigma.replace("</div>", "<b>mine</b></div>"));
+    const buttonFile = join(libraryDir(), first.components[0]!.variants[0]!.file);
+    await writeFile(buttonFile, (await readFile(buttonFile, "utf8")).replace("</div>", "<b>mine too</b></div>"));
+
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1", "2:1"], keep: "mine", replace: ["2:1"] });
+    const done = await finished(job);
+    expect(done.result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "kept"], ["Chip", "updated"]]);
+    expect(await readFile(chipFile, "utf8")).toBe(fromFigma);
+    expect(await readFile(buttonFile, "utf8")).toContain("<b>mine too</b>");
+  });
+
   it("one per board: a second into the same board is refused while the first runs; two boards run at once", async () => {
     let release!: () => void;
     const held = new Promise<void>((r) => { release = r; });

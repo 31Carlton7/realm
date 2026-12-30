@@ -43,11 +43,12 @@ export class ReadyLineParser {
 /**
  * The environment the server starts from. A packaged app drops REALM_FAKE_CLOUD and
  * REALM_FAKE_CLOUD_TROUBLE, which only live checks set: a stood-in provider says a real machine is
- * already gone, so Remove would forget a machine that keeps billing.
+ * already gone, so Remove would forget a machine that keeps billing. It drops REALM_FAKE_FIGMA too,
+ * so a Figma token is only ever sent to Figma.
  */
 export function inheritedEnv(d: { packaged: boolean; env: NodeJS.ProcessEnv }): NodeJS.ProcessEnv {
   if (!d.packaged) return d.env;
-  const { REALM_FAKE_CLOUD: _providers, REALM_FAKE_CLOUD_TROUBLE: _trouble, ...env } = d.env;
+  const { REALM_FAKE_CLOUD: _providers, REALM_FAKE_CLOUD_TROUBLE: _trouble, REALM_FAKE_FIGMA: _figma, ...env } = d.env;
   return env;
 }
 

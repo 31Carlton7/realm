@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { parseServerLine, ReadyLineParser, resolveServerEntry } from "./server-process";
+import { inheritedEnv, parseServerLine, ReadyLineParser, resolveServerEntry } from "./server-process";
 
 describe("parseServerLine", () => {
   it("parses ready and error lines, ignores everything else", () => {
@@ -45,5 +45,18 @@ describe("resolveServerEntry", () => {
   it("REALM_SERVER_ENTRY override wins in both modes", () => {
     expect(resolveServerEntry({ ...base, override: "/x/main.js", packaged: false })).toBe("/x/main.js");
     expect(resolveServerEntry({ ...base, override: "/x/main.js", packaged: true })).toBe("/x/main.js");
+  });
+});
+
+describe("inheritedEnv", () => {
+  const env = { REALM_ENABLE_FAKE_AGENT: "1", REALM_FAKE_FIGMA: "http://127.0.0.1:4100", REALM_FAKE_CLOUD: "1", HOME: "/Users/x" };
+  it("packaged: never hands the server a fake Figma or a fake cloud, whatever the environment says", () => {
+    const out = inheritedEnv({ packaged: true, env });
+    expect(out.REALM_FAKE_FIGMA).toBeUndefined();
+    expect(out.REALM_FAKE_CLOUD).toBeUndefined();
+    expect(out.HOME).toBe("/Users/x");
+  });
+  it("unpackaged: passes them on for a live check", () => {
+    expect(inheritedEnv({ packaged: false, env }).REALM_FAKE_FIGMA).toBe("http://127.0.0.1:4100");
   });
 });

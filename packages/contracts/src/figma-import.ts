@@ -46,6 +46,8 @@ export const FigmaImportParamsSchema = BoardRefSchema.extend({
   link: z.string().trim().min(1).max(2048),
   nodes: z.array(FigmaNodeIdSchema).min(1).max(1000),
   keep: z.enum(["board", "mine"]),
+  /** Components edited here since the last import that this one writes over with Figma's, by node id ("Take Figma's"). */
+  replace: z.array(FigmaNodeIdSchema).max(1000).optional(),
 });
 
 /** What happened to one component or screen: the converter's report, and what this import did with it. */
