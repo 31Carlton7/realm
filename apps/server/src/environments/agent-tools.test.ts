@@ -55,6 +55,7 @@ function fakeWorktrees(root: string): WorktreeService {
     },
     discard: async () => {},
     hazard: async (input: { path: string; branch: string | null }) => ({ path: input.path, branch: input.branch, present: true, ...hazard }),
+    mainRepo: async () => null,
     remove: async (input: { path: string; branch: string | null; acknowledge: WorktreeAck | null; deleteBranch?: boolean }) => {
       removed.push({ path: input.path, acknowledge: input.acknowledge, deleteBranch: input.deleteBranch });
       return { path: input.path, branch: input.branch, present: true, ...hazard };
