@@ -326,7 +326,7 @@ try {
     page.body.includes(`data:image/svg+xml;base64,${b64(1)}`) && !page.body.includes(b64(2)) && !page.body.includes(b64(3)), { status: page.status, bytes: page.body.length });
   await mount("assets", assets.url);
   const sizes = await until(async () => {
-    const s = await inCard(assets.origin, `Object.fromEntries([...document.images].map((i) => [i.id, i.complete ? i.naturalWidth : "loading"]))`);
+    const s = await inCard(assets.origin, `document.readyState !== "loading" && Object.fromEntries([...document.images].map((i) => [i.id, i.complete ? i.naturalWidth : "loading"]))`);
     return s && typeof s === "object" && !Object.values(s).includes("loading") ? s : null;
   }, 15_000, "the asset card's pictures");
   row("only the picture inside the board is drawn", sizes.inside === 1 && sizes.up === 0 && sizes.absolute === 0 && sizes.link === 0 && sizes.web === 0, sizes);
