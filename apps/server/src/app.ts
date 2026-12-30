@@ -2218,6 +2218,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return [{ title: i.title, root: documents.rootOfWorkspace(i.refId), openPaths: ws.openPaths, activePath: ws.activePath }];
       } catch { return []; }
     }),
+    latexForSpace: (spaceId) => latex.compilesForSpace(spaceId),
   }));
   // Boards: the agent's side of BoardService, which stays the one writer of every board.
   mcpGateway.registerProvider(createCanvasAgentProvider({

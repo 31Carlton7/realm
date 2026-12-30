@@ -6,8 +6,9 @@ import { emptyGuideProgress, recordGuideAttempt, type DocumentEntry } from "@rea
 import { DOCS_PROVIDER_NAME, createDocsAgentProvider, type DocsAgentToolsDeps } from "./agent-tools";
 import { TextExtractor } from "./text-extract";
 import { namedInRoot } from "./paths";
+import { CompileRecord } from "../latex/compile-record";
 
-function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["panesForSpace"]>; cwd?: string } = {}) {
+function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["panesForSpace"]>; cwd?: string; latex?: CompileRecord } = {}) {
   const root = tempDir("realm-docs-tools-");
   mkdirSync(join(root, "lectures"));
   writeFileSync(join(root, "lectures", "2026-09-01-pipelining.md"), "# Pipelining\n\nforwarding fixes data hazards");
@@ -41,6 +42,7 @@ function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["
       return { path: rel, text: await extractor.text(abs) };
     },
     panesForSpace: () => o.panes ?? [],
+    latexForSpace: (spaceId) => o.latex?.forSpace(spaceId) ?? [],
   };
   const provider = createDocsAgentProvider(deps);
   const ctx = { sessionId: "sess", spaceId: "s1" };
@@ -194,5 +196,22 @@ describe("realm-docs provider", () => {
     const r = await h.call("docs_state", {});
     expect(r.text).toContain(`Documents pane "Documents" over /spaces/s1:\n  - notes.md\n  - guides/g.html (showing)`);
     expect((await harness().call("docs_state", {})).text).toContain("no Documents pane yet");
+  });
+
+  it("docs_state tells an agent its own space's papers and errors, never another space's or where a PDF is", async () => {
+    const latex = new CompileRecord();
+    const result = (project: string, state: "ok" | "failed", errors: { file: string; line: number; plainMessage: string }[]) => ({
+      state, project, main: `${project}/main.tex`, pdfPath: `/builds/${project.length}/main.pdf`, synctexPath: null, log: "",
+      durationMs: 5, confined: true, errors: errors.map((e) => ({ ...e, texMessage: "! Undefined control sequence." })),
+    });
+    latex.note("s1", result("/spaces/s1/paper", "failed", [{ file: "sections/fit.tex", line: 3, plainMessage: "\\foo is not a command TeX knows." }]));
+    latex.note("s2", result("/spaces/s2/secret-paper", "failed", [{ file: "secret.tex", line: 9, plainMessage: "Other space's error." }]));
+    const h = harness({ panes: [{ title: "Documents", root: "/spaces/s1", openPaths: ["paper/main.tex"], activePath: "paper/main.tex" }], latex });
+    const r = await h.call("docs_state", {});
+    expect(r.text).toContain("  - /spaces/s1/paper/main.tex: fails\n    sections/fit.tex:3: \\foo is not a command TeX knows.");
+    expect(r.text).not.toContain("secret");
+    expect(r.text).not.toContain("Other space");
+    expect(r.text).not.toContain("/builds/");
+    expect(r.text).not.toContain("main.pdf");
   });
 });

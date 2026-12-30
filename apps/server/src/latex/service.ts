@@ -6,6 +6,7 @@ import { relInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
 import { LatexCompiler, resolveProject, type LatexCompilerDeps } from "./compile";
 import { TectonicEngine, type TectonicEngineDeps } from "./engine";
+import { CompileRecord, type PaperCompile } from "./compile-record";
 import { MainFileSearch, TexSources } from "./main-file";
 import { paperFiles, TexFactsCache } from "./paper-files";
 import { SyncTexCache, type SyncTex } from "./synctex";
@@ -21,6 +22,7 @@ export class LatexService {
   private readonly sources = new TexSources();
   private readonly synctex = new SyncTexCache();
   private readonly facts = new TexFactsCache();
+  private readonly compiled = new CompileRecord();
 
   constructor(d: {
     home: string;
@@ -76,7 +78,13 @@ export class LatexService {
     const { project, main } = this.paper(p);
     const result = await this.compiler.compile({ spaceId: p.spaceId, project, main: relative(project, main), timeoutMs: p.timeoutMs });
     if (result.state !== "superseded") this.publishCompiled(result);
+    this.compiled.note(p.spaceId, result);
     return result;
+  }
+
+  /** The last compile of each of the space's papers, for an agent in that space. */
+  compilesForSpace(spaceId: string): PaperCompile[] {
+    return this.compiled.forSpace(spaceId);
   }
 
   /**
