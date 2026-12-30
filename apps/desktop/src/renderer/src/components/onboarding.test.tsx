@@ -66,24 +66,16 @@ describe("first-run onboarding", () => {
     expect(within(radio("Cursor").closest("label") as HTMLElement).getByText("Signed out")).toBeInTheDocument();
   });
 
-  it("says each card's state in words, with the version, place and command one fold under it", async () => {
-    /* Plain words on top, the engineering one level down and never gone. THE mutants: a fold that is
-       open from the start, or one that drops where the command lives or what Realm would run. */
+  it("says each card's state in words, with no command, path or version anywhere on it", async () => {
+    /* Carlton, on the 4.0 setup screens: no terminal output. THE mutants: the fold of version, place and
+       login command back on the card, or any of them left in a tooltip. */
     const codexFound = { ...codexInstall, installed: true, version: "codex-cli 0.154.0", binPath: "/opt/homebrew/bin/codex", action: "none" as const, command: null };
     await mountFresh({ agentProbe: [claudeReady, codexSignedOut], cliStatus: [codexFound] });
     getStarted();
     const codex = await waitFor(() => { const c = card("Codex"); within(c).getByText("Installed, not signed in"); return c; });
-    expect(codex.querySelector("dl")).toBeNull();
-    const more = within(codex).getByRole("button", { name: "Codex details" });
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(more);
-    expect(more).toHaveAttribute("aria-expanded", "true");
-    const details = codex.querySelector("dl")!;
-    expect(within(details).getByText("codex-cli 0.154.0")).toBeInTheDocument();
-    expect(within(details).getByText("/opt/homebrew/bin/codex")).toBeInTheDocument();
-    expect(within(details).getByText("codex login")).toBeInTheDocument();
-    fireEvent.click(more);
-    expect(codex.querySelector("dl")).toBeNull();
+    expect(within(codex).queryByRole("button", { name: "Codex details" })).toBeNull();
+    expect(codex.querySelector("dl, pre")).toBeNull();
+    for (const said of ["codex-cli 0.154.0", "/opt/homebrew/bin/codex", "codex login"]) expect(codex.outerHTML).not.toContain(said);
   });
 
   it("says a signed-out agent's state under its name, so the name keeps the head's width", async () => {
@@ -98,13 +90,11 @@ describe("first-run onboarding", () => {
     expect(within(codex).getByRole("button", { name: /sign in/i })).toHaveTextContent("Connect");
   });
 
-  it("names the install command under a missing agent's fold", async () => {
+  it("offers a missing agent's install without saying the command it runs", async () => {
     await mountFresh({ cliStatus: [codexInstall] });
     getStarted();
-    fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Codex details" }));
-    const details = card("Codex").querySelector("dl")!;
-    expect(within(details).getByText("npm install -g @openai/codex")).toBeInTheDocument();
-    expect(within(details).getByText("Not on this Mac")).toBeInTheDocument();
+    expect(await within(card("Codex")).findByRole("button", { name: "Install Codex" })).toBeInTheDocument();
+    expect(card("Codex").outerHTML).not.toContain("npm install");
   });
 
   it("opens on Realm's three-plane mark, decorative beside the welcome", async () => {
@@ -197,8 +187,6 @@ describe("first-run onboarding", () => {
     // …and its account is asked who signed in, and the card names them, the plan one fold down.
     await waitFor(() => expect(within(card("Codex")).getByText("Signed in as sam@example.com")).toBeInTheDocument());
     expect(api.calls).toContain("listAccounts:true");
-    fireEvent.click(within(card("Codex")).getByRole("button", { name: "Codex details" }));
-    expect(within(card("Codex")).getByText("plus")).toBeInTheDocument();
     expect(api.calls.filter((c) => c === "probeAgent:codex").length).toBe(asked + 1);
   });
 
@@ -211,6 +199,28 @@ describe("first-run onboarding", () => {
     act(() => store.getState().applyAgentSignIn({ id: "si-codex", kind: "codex", state: "failed", url: null, detail: "Error: network" }));
     expect(within(card("Codex")).getByText(/didn't finish/)).toBeInTheDocument();
     expect(within(card("Codex")).getByRole("button", { name: "Sign in with ChatGPT" })).toBeInTheDocument();
+    // What the CLI said stays off the screen, tooltips included.
+    expect(document.body.outerHTML).not.toContain("Error: network");
+  });
+
+  it("a sign-in or install that cannot start says the card's plain sentence, not the error in a popup", async () => {
+    const { api, store } = await mountFresh({ agentProbe: [claudeReady, codexSignedOut] });
+    setUpMyself();
+    api.agentSignInStart = async () => { throw new Error("spawn codex ENOENT"); };
+    fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Sign in with ChatGPT" }));
+    expect(await within(card("Codex")).findByText("The sign-in didn't finish. Try again.")).toBeInTheDocument();
+    expect(store.getState().toasts).toHaveLength(0);
+    expect(document.body.outerHTML).not.toContain("ENOENT");
+  });
+
+  it("an install that cannot start says so in plain words, with no popup", async () => {
+    const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
+    setUpMyself();
+    api.runCli = async () => { throw new Error("spawn npm ENOENT"); };
+    fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Install Codex" }));
+    expect(await within(card("Codex")).findByText("The install didn't finish. Try again.")).toBeInTheDocument();
+    expect(store.getState().toasts).toHaveLength(0);
+    expect(document.body.outerHTML).not.toContain("ENOENT");
   });
 
   it("Install runs the install the server offers, and the card shows it running", async () => {
@@ -221,20 +231,16 @@ describe("first-run onboarding", () => {
     expect(api.calls.some((c) => c.startsWith("runCli:codex:install") || c === "runCli:codex:install")).toBe(true);
     expect(within(card("Codex")).getByText("Installing Codex…")).toBeInTheDocument();
     expect(radio("Codex")).toBeChecked();
-    // Everything npm prints is one fold down, as it arrives; the card's own words stay on top.
+    // What npm prints never reaches the screen: the progress stays one quiet line.
     const id = store.getState().cliJobs.codex!.id;
     act(() => store.getState().applyCliOutput({ id, kind: "codex", chunk: "added 1 package in 3s\n" }));
-    expect(within(card("Codex")).getByText("added 1 package in 3s")).toBeInTheDocument();
-    fireEvent.click(within(card("Codex")).getByRole("button", { name: "Codex details" }));
-    expect(within(card("Codex")).getByLabelText("Install log")).toHaveTextContent("added 1 package in 3s");
-    // With the log open, its last line is not said twice above it.
-    expect(within(card("Codex")).getAllByText(/added 1 package in 3s/)).toHaveLength(1);
-    expect(within(card("Codex")).getByText("npm install -g @openai/codex")).toBeInTheDocument();
-    // A failed install keeps its log there, under the plain sentence and the way to try again.
+    expect(card("Codex").outerHTML).not.toContain("added 1 package");
+    expect(card("Codex").outerHTML).not.toContain("npm install");
+    // A failed install says the plain sentence and the way to try again, and nothing npm said.
     act(() => store.getState().applyCliDone({ id, kind: "codex", ok: false, code: 1, error: "npm exited with 1" }));
     expect(within(card("Codex")).getByText("The install didn't finish. Try again.")).toBeInTheDocument();
     expect(within(card("Codex")).getByRole("button", { name: "Install Codex" })).toBeInTheDocument();
-    expect(within(card("Codex")).getByLabelText("Install log")).toHaveTextContent("added 1 package in 3s");
+    expect(document.body.outerHTML).not.toContain("npm exited");
   });
 
   it("where the install cannot run here, says why — and points at what provides npm", async () => {
@@ -474,6 +480,18 @@ describe("first-run onboarding", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel import" }));
     expect(rpc.call).toHaveBeenCalledWith("import.sessions.cancel", { jobId: "job" });
     expect(store.getState().onboardingPending).toBe(true);
+  });
+
+  it("says an import that failed in plain words, not the error it hit", async () => {
+    rpc.call.mockImplementation(async () => { throw new Error("SQLITE_CANTOPEN: unable to open database file"); });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await mountFresh();
+      toExtras();
+      fireEvent.click(screen.getByRole("button", { name: "Import…" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Something stopped the import. Close this and try again.");
+      expect(document.body.outerHTML).not.toContain("SQLITE_CANTOPEN");
+    } finally { error.mockRestore(); }
   });
 
   it("carries the space's icon and colour, which the first screen used to decide silently", async () => {
