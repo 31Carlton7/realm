@@ -132,7 +132,7 @@ export async function libraryPage(spaceRoot: string, board: string, library: str
   const { w, h } = LIBRARY_SHEET_CELL;
   const cells = names.map((n) => `<div class="rc-cell"><div class="rc-fit"><div ${INSTANCE_ATTRIBUTE}="${`${lib.id}/${n}`.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"></div></div></div>`).join("");
   const source = `<style>html, body { margin: 0; background: #fff; } .rc-sheet { display: grid; grid-template-columns: repeat(${LIBRARY_SHEET_COLUMNS}, ${w}px); grid-auto-rows: ${h}px; }` +
-    ` .rc-cell { display: flex; align-items: center; justify-content: center; overflow: hidden; } .rc-fit { flex: none; width: max-content; min-width: 120px; max-width: 390px; }</style>` +
+    ` .rc-cell { display: flex; align-items: center; justify-content: center; overflow: hidden; contain: layout paint; } .rc-fit { flex: none; width: max-content; min-width: 120px; max-width: 390px; }</style>` +
     `<div class="rc-sheet">${cells}</div>` +
     `<script>for (const f of document.querySelectorAll(".rc-fit")) { const c = f.parentElement; f.style.zoom = String(Math.min(1, (c.clientWidth - 24) / f.scrollWidth, (c.clientHeight - 24) / f.scrollHeight)); }</script>`;
   const nonce = randomBytes(18).toString("base64url");

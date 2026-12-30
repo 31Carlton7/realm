@@ -83,7 +83,7 @@ function decodePng(buf) {
 /** How much of a box of a picture is ink on its white page. */
 function inkedIn(img, x0, y0, w, h) {
   let n = 0;
-  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const o = (y * img.w + x) * img.bpp; if (Math.min(img.px[o], img.px[o + 1], img.px[o + 2]) < 225) n++; }
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const o = (y * img.w + x) * img.bpp; if (Math.min(img.px[o], img.px[o + 1], img.px[o + 2]) < 245) n++; }
   return n / (w * h);
 }
 /** How much of a picture is ink on its white page: a component drawn is some, a blank cell none. */
@@ -275,7 +275,7 @@ try {
     return r ? { x: r.left, y: r.top, w: r.width, h: r.height, src: f.src } : null; })()`);
   /** What the board says of itself: the chosen cards, its state word, and any notice up. */
   const said = () => ev(`({ chosen: [...document.querySelectorAll('.board-sel')].map((e) => e.dataset.sel), state: document.querySelector('.board-state')?.textContent ?? null,
-    focus: document.activeElement?.className ?? null, notices: [...document.querySelectorAll('[role=status], [role=alert], .toast')].map((e) => e.textContent.slice(0, 160)).filter(Boolean) })`);
+    focus: document.activeElement?.className ?? null, toasts: (${STORE}?.getState().toasts ?? []).map((t) => JSON.stringify(t).slice(0, 200)) })`);
   const fit = async () => { await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`); await key("1", "Digit1", 49, MOD); await sleep(500); };
 
   /* open */
@@ -330,6 +330,13 @@ try {
   const returned = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the Return written").catch(() => read(inbox));
   row("Tab from the search reaches the first tile, and Return puts it at the end of the chosen screen",
     tabbed === "Tag" && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { tabbed, tail: returned.slice(-60), seen: await said() });
+  if (returned === inboxAsWritten) {
+    // The same op straight to the server, so a failure says whether the window or the board refused it.
+    const direct = await api.call("canvas.apply", { spaceId: space.id, board: "boards/lib.board", op: { op: "card.component", id: "f10001", insert: { component: "live/Tag", into: null, at: null } } })
+      .then((r) => ({ refused: r.refused ?? null, cards: r.cards }), (e) => ({ error: String(e) }));
+    row("(why) the op sent straight to the server", false, { direct, file: read(inbox).slice(-60) });
+    fs.writeFileSync(inbox, inboxAsWritten);
+  }
   await undo();
   const keysUndone = await until(() => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false);
   row("one ⌘Z takes it out again, to the byte", keysUndone === true, { tail: read(inbox).slice(-60) });
