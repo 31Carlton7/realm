@@ -5,10 +5,10 @@
  *
  * Boots the built app quietly on a scratch home with the scripted agent, opens a session with a
  * document beside it, and in Atomize dark, One light, Realm dark and Realm light, with a wallpaper and
- * with the background off, samples a flat patch of the sidebar, of the Documents pane and of
- * `--canvas`, the colour the session's wall is laid on. All three must be the same pixels, and the
- * frame between the sheets must still be another colour. With the background off the session itself is
- * flat, so its own patch is measured too.
+ * with the background off, samples a flat patch of the sidebar and of the Documents pane. Both must be
+ * `--canvas`, solid, with the panes at their see-through default, and so must the session: its own
+ * patch with the background off, one of its two commonest colours with a wallpaper on. The frame
+ * between the sheets must still be another colour.
  *
  * Each look is taken twice: as built (`after-*.png`) and with the sidebar's old ground put back
  * (`before-*.png`), which must fail the same comparison. Writes results.json, in LIVE_OUT_DIR / LIVE_OUT.
@@ -107,7 +107,9 @@ const quietPoints = (surface, inset) => ev(`(() => { const s = ${surface}; if (!
   }
   return out.slice(0, 600); })()`);
 
-/** The first flat 8px patch of a capture among the points, as #rrggbb. */
+/** The first flat 8px patch of a capture among the points, as #rrggbb, with its alpha after it when the
+ *  desktop would show through. Flat is within one step: Chromium dithers a gradient by that much, and
+ *  the old dark ground was one. */
 const patch = (png, points) => ev(`(async () => {
   const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
   const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
@@ -116,10 +118,25 @@ const patch = (png, points) => ev(`(async () => {
   for (const p of ${js(points)}) {
     const d = c.getImageData(Math.round(p.x * k) - 4, Math.round(p.y * k) - 4, 8, 8).data;
     let flat = true;
-    for (let i = 4; i < d.length && flat; i += 4) flat = d[i] === d[0] && d[i + 1] === d[1] && d[i + 2] === d[2];
-    if (flat) return "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
+    const seen = new Map();
+    for (let i = 0; i < d.length && flat; i += 4) {
+      flat = [0, 1, 2, 3].every((n) => Math.abs(d[i + n] - d[n]) <= 1);
+      const hex = "#" + [...d.slice(i, i + (d[i + 3] === 255 ? 3 : 4))].map((v) => v.toString(16).padStart(2, "0")).join("");
+      seen.set(hex, (seen.get(hex) ?? 0) + 1);
+    }
+    if (flat) return [...seen].sort((a, b) => b[1] - a[1])[0][0];
   }
   return null; })()`);
+
+/** The two colours a box holds most of. Over a background a pane is its ground and the dots laid on it. */
+const tones = (png, surface) => ev(`(async () => {
+  const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
+  const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+  const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(img, 0, 0);
+  const k = img.width / ${W}, r = ${surface}.getBoundingClientRect(), seen = new Map();
+  const d = c.getImageData(Math.round((r.left + 8) * k), Math.round((r.top + 60) * k), Math.round((r.width - 16) * k), Math.round((r.height - 80) * k)).data;
+  for (let i = 0; i < d.length; i += 4) { const v = d[i] * 16777216 + d[i + 1] * 65536 + d[i + 2] * 256 + d[i + 3]; seen.set(v, (seen.get(v) ?? 0) + 1); }
+  return [...seen].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([v]) => { const h = "#" + v.toString(16).padStart(8, "0"); return h.endsWith("ff") ? h.slice(0, 7) : h; }); })()`);
 
 const token = (name) => ev(`(() => { const p = document.createElement("i"); p.style.background = "var(${name})"; document.body.append(p);
   const c = document.createElement("canvas").getContext("2d"); c.fillStyle = getComputedStyle(p).backgroundColor; p.remove(); c.fillRect(0, 0, 1, 1);
@@ -129,7 +146,7 @@ const grab = async () => (await page.send("Page.captureScreenshot", { format: "p
 
 async function setLook(look, wall) {
   await ev(`(async () => { const s = ${STORE}.getState(); await s.setThemeName(${js(look.mode)}, ${js(look.theme)}); await s.setThemePref(${js(look.mode)});
-    await s.setBackground(${js(wall)}); await s.setPaneAlpha(100); return true; })()`);
+    await s.setBackground(${js(wall)}); await s.setPaneAlpha(0); return true; })()`);
   await until(() => ev(`document.documentElement.dataset.mode === ${js(look.mode)}`), 10_000, look.name);
   await sleep(1500);
 }
@@ -187,8 +204,8 @@ try {
       fs.writeFileSync(path.join(OUT, shot), Buffer.from(png, "base64"));
       const sidebar = await patch(png, await quietPoints(SIDEBAR, 20));
       const docs = await patch(png, await quietPoints(DOCS, 20));
-      const pane = wall === "off" ? await patch(png, await quietPoints(SESSION, 24)) : canvas;
-      const same = sidebar !== null && [docs, pane, canvas].every((v) => v === sidebar);
+      const pane = wall === "off" ? [await patch(png, await quietPoints(SESSION, 24))] : await tones(png, SESSION);
+      const same = sidebar !== null && docs === sidebar && canvas === sidebar && pane.includes(sidebar);
       const seen = { sidebar, documents: docs, session: pane, canvas, frame, shot };
       if (side === "after") row(`${look.name}, ${wall}: the sidebar is the session's and the document's colour`, same && frame !== canvas, seen);
       else row(`${look.name}, ${wall}: the old ground is caught as another colour`, sidebar !== null && !same, seen);
