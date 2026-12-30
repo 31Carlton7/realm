@@ -7,6 +7,7 @@ import { INLINE_COMPACT_MAX, INLINE_EXPANDED_MAX } from "./AppView";
 import { agentViewReceiver, agentViewSaver, agentViewTheme, sendAgentViewTheme, sendAgentViewValue } from "./agent-bridge";
 import { agentViewLiveFeed, liveValue } from "./agent-view-live";
 import { agentViewAction } from "./agent-view-controls";
+import { agentViewFonts, agentViewFontsKey } from "./agent-view-fonts";
 import { onThemeChange } from "./host-context";
 
 const INLINE_MIN = 48;
@@ -321,6 +322,15 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState, o
   const held = useRef(room);
   const settled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const capped = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The faces this page was handed, by what decided them: sent once it first speaks (its first height,
+  // before its load) or loads, and again only when the person picks another family.
+  const fontsSent = useRef<string | null>(null);
+  const tellFonts = () => {
+    const key = agentViewFontsKey();
+    if (fontsSent.current === key) return;
+    fontsSent.current = key;
+    void agentViewFonts().then((fonts) => { if (fontsSent.current === key) sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme(), fonts); });
+  };
 
   useLayoutEffect(() => {
     let latest: number | null = null;
@@ -338,6 +348,7 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState, o
     const receive = agentViewReceiver({
       target: () => frame.current?.contentWindow ?? null,
       onHeight: (h, mark) => {
+        tellFonts();
         latest = h;
         if (mark && !loaded.current && held.current !== null) capped.current = setTimeout(settle, SETTLED_CAP_MS);
         if (mark) loaded.current = true;
@@ -351,7 +362,10 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState, o
       onLive: (m) => live.ask(m),
     });
     window.addEventListener("message", receive);
-    const stop = onThemeChange(() => sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme()));
+    const stop = onThemeChange(() => {
+      sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme());
+      if (fontsSent.current !== null) tellFonts();
+    });
     return () => {
       window.removeEventListener("message", receive);
       live.close();
@@ -372,6 +386,7 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState, o
       onLoad={() => {
         if (++loads.current > 1) { onLeft(); return; }
         sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme());
+        tellFonts();
         wait.current = setTimeout(() => { if (!loaded.current) onLeft(); }, LOADED_WAIT_MS);
       }} />
   );

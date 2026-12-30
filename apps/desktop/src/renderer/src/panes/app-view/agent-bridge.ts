@@ -1,4 +1,4 @@
-import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, AGENT_VIEW_VALUE_MESSAGE, AGENT_VIEW_VARIABLES, AgentViewHeightSchema, AgentViewStateMessageSchema, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
+import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, AGENT_VIEW_VALUE_MESSAGE, AGENT_VIEW_VARIABLES, AgentViewHeightSchema, AgentViewStateMessageSchema, type AgentViewFont, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
 import { hostTheme } from "./host-context";
 
 /**
@@ -90,9 +90,10 @@ export function agentViewTheme(doc: Document = document): AgentViewTheme {
   return { mode: hostTheme(doc), variables };
 }
 
-/** Sent to the frame by name of no origin, because it has none; it carries theme values only. */
-export function sendAgentViewTheme(target: Window | null, theme: AgentViewTheme): void {
-  target?.postMessage({ type: AGENT_VIEW_THEME_MESSAGE, ...theme }, "*");
+/** Sent to the frame by name of no origin, because it has none; it carries theme values and, when the
+ *  faces it is set in are new to it, their bytes (`agent-view-fonts.ts`). */
+export function sendAgentViewTheme(target: Window | null, theme: AgentViewTheme, fonts?: AgentViewFont[]): void {
+  target?.postMessage(fonts ? { type: AGENT_VIEW_THEME_MESSAGE, ...theme, fonts } : { type: AGENT_VIEW_THEME_MESSAGE, ...theme }, "*");
 }
 
 /** A live value, to this frame's own window only: it has no origin to name, and the value is the
