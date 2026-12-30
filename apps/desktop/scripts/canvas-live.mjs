@@ -18,7 +18,10 @@
  *   broken     a board.json that does not parse shows the last good board read-only, naming the file
  *              and line; Restore last good writes it back
  *   pictures   the empty board, the launch board fitted and a zoomed-in view, in One light and Atomize
- * Slice C4b's rows (select, move, resize, duplicate, delete, undo) go after `edit`.
+ *   arrange    slice C4b, with real pointer and key events: a click and a box choose cards (and the
+ *              server hears it), a drag moves them, a corner sizes one, ⌘D copies, Backspace bins, the
+ *              card menu opens, and ⌘Z takes every step back to the exact numbers in board.json;
+ *              pictures of one and three cards chosen, a card mid-drag and the menu, in both themes
  *
  * Ports: LIVE_CDP_PORT (9481) and LIVE_SERVER_PORT (8999). Touches only its scratch dir. Pictures and
  * results.json go to LIVE_OUT.
@@ -252,10 +255,33 @@ const wheel = (c, at, deltaX, deltaY, meta = false) =>
   c.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX, deltaY, modifiers: meta ? 4 : 0 });
 async function key(c, k, code, vk, modifiers = 0) {
   await evalIn(c, `(() => { const g = document.querySelector('.board-ground'); if (document.activeElement !== g) g.focus(); return true; })()`);
-  await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(modifiers ? {} : { text: k }) });
+  await sendKey(c, k, code, vk, modifiers);
+}
+/** A key to whatever has the focus now: a menu's Escape. */
+async function sendKey(c, k, code, vk, modifiers = 0) {
+  await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(modifiers || k.length > 1 ? {} : { text: k }) });
   await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
 }
 const fit = (c) => key(c, "1", "Digit1", 49, 4);
+const mouse = (c, type, at, extra = {}) =>
+  c.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...extra });
+async function clickAt(c, at, modifiers = 0) {
+  await mouse(c, "mouseMoved", at, { button: "none", buttons: 0, modifiers });
+  await mouse(c, "mousePressed", at, { modifiers });
+  await mouse(c, "mouseReleased", at, { modifiers });
+}
+/** A held drag in steps, as a hand makes one; `hold` leaves the button down for a picture or an Escape. */
+async function dragOn(c, from, to, { hold = false } = {}) {
+  await mouse(c, "mouseMoved", from, { button: "none", buttons: 0 });
+  await mouse(c, "mousePressed", from);
+  for (let i = 1; i <= 8; i++) { await mouse(c, "mouseMoved", { x: from.x + (to.x - from.x) * i / 8, y: from.y + (to.y - from.y) * i / 8 }); await sleep(16); }
+  if (!hold) await mouse(c, "mouseReleased", to);
+}
+/** The middle of a card's face on the screen. */
+const cardMiddle = (c, id) => evalIn(c, `(() => { const r = document.querySelector('[data-card="${id}"] :is(.board-face, .board-picture)').getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+/** Where a board point is drawn on the screen. */
+const boardPoint = async (c, x, y) => { const b = await board(c); return { x: b.ground.x + b.view.left + x * b.view.scale, y: b.ground.y + b.view.top + y * b.view.scale }; };
 const zoomIn = (c) => key(c, "=", "Equal", 187);
 const zoomOut = (c) => key(c, "-", "Minus", 189);
 const settle = () => sleep(400);
@@ -430,7 +456,134 @@ async function main() {
     check("a card file changed outside Realm redraws that card", /second email/.test(edited.cards.find((x) => x.id === "a10006")?.text ?? ""), edited.cards.find((x) => x.id === "a10006")?.text);
     check("and leaves the others' faces as they were", kept.a10001 === true && kept.a10002 === true, kept);
 
-    /* C4b: select, move, resize, duplicate, delete, undo go here. */
+    /* select, move, resize, duplicate, remove, undo: real pointer and key events, judged by board.json */
+    const jsonPath = path.join(boards, "launch.board", "board.json");
+    const onDisk = () => JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+    const geometry = (doc) => Object.fromEntries(doc.cards.map((x) => [x.id, [x.x, x.y, x.w, x.h, x.z ?? 0]]));
+    const original = geometry(onDisk());
+    const serverSelection = async () => (await api.call("canvas.read", { spaceId: space.id, board: path.join(boards, "launch.board"), bodies: [] })).selection;
+    await fit(c); await settle();
+    const sel = () => evalIn(c, `[...document.querySelectorAll('.board-sel')].map((el) => el.dataset.sel)`);
+    const labelInk = (id) => evalIn(c, `(() => { const l = document.querySelector('[data-card="${id}"] .board-card-label'); const p = document.body.appendChild(document.createElement('i'));
+      p.style.color = 'var(--accent-ink)'; const accent = getComputedStyle(p).color; p.remove(); return { ink: getComputedStyle(l).color, accent }; })()`);
+    const handleSize = () => evalIn(c, `(() => { const h = document.querySelector('.board-sel-handle'); if (!h) return null; const r = h.getBoundingClientRect(); return [r.width, r.height]; })()`);
+
+    await clickAt(c, await cardMiddle(c, "a10001"));
+    await settle();
+    const ink = await labelInk("a10001");
+    check("a click chooses a card: its outline, four corners, and its label in the accent",
+      js(await sel()) === js(["a10001"]) && (await evalIn(c, `document.querySelectorAll('[data-sel="a10001"] [data-handle]').length`)) === 4 && ink.ink === ink.accent, { sel: await sel(), ink });
+    const sizeAtFit = await handleSize();
+    await zoomIn(c); await zoomIn(c); await settle();
+    const sizeZoomed = await handleSize();
+    check("the corners keep their size on screen at any zoom", !!sizeAtFit && js(sizeAtFit) === js(sizeZoomed), { sizeAtFit, sizeZoomed });
+    await fit(c); await settle();
+    await shot(c, "c4b-one-selected-one-light");
+
+    // A box from the ground left of the plan note down past the picture takes in those two and no more.
+    await key(c, "Escape", "Escape", 27);
+    await dragOn(c, await boardPoint(c, 10, 40), await boardPoint(c, 200, 400));
+    await settle();
+    const boxed = await sel();
+    check("a box drawn on the ground chooses the cards it touches", js([...boxed].sort()) === js(["a10001", "a10003"]), boxed);
+    check("and the server hears the selection, as an agent reads it", js([...(await serverSelection())].sort()) === js(["a10001", "a10003"]), await serverSelection());
+    await clickAt(c, await cardMiddle(c, "a10006"), 8);
+    await settle();
+    await shot(c, "c4b-three-selected-one-light");
+    await clickAt(c, await cardMiddle(c, "a10006"), 8);
+    await settle();
+
+    // Drag the two by 60 × 30 on screen; both move by the same whole board units, and nothing else does.
+    const scale = (await board(c)).view.scale;
+    const from = await cardMiddle(c, "a10001");
+    await dragOn(c, from, { x: from.x + 60, y: from.y + 30 }, { hold: true });
+    await sleep(200);
+    const midDrag = await evalIn(c, `document.querySelector('[data-card="a10001"]').style.left`);
+    check("mid-drag, the card follows the pointer and nothing is written yet", midDrag !== `${original.a10001[0]}px` && js(geometry(onDisk())) === js(original), { midDrag });
+    await shot(c, "c4b-mid-drag-one-light");
+    await mouse(c, "mouseReleased", { x: from.x + 60, y: from.y + 30 });
+    const dragged = await until(() => { const g = geometry(onDisk()); return g.a10001[0] !== original.a10001[0] ? g : null; }, 10000, "the drag written").catch(() => geometry(onDisk()));
+    const moved = { x: dragged.a10001[0] - original.a10001[0], y: dragged.a10001[1] - original.a10001[1] };
+    check("a drag moves every chosen card by the same whole units, one write when it lifts",
+      Math.abs(moved.x - 60 / scale) <= 1 && Math.abs(moved.y - 30 / scale) <= 1 && dragged.a10003[0] - original.a10003[0] === moved.x &&
+      dragged.a10003[1] - original.a10003[1] === moved.y && js(dragged.a10002) === js(original.a10002), { moved, scale, a10003: dragged.a10003 });
+
+    // Escape mid-drag puts it back with nothing written.
+    const again = await cardMiddle(c, "a10001");
+    await dragOn(c, again, { x: again.x + 80, y: again.y }, { hold: true });
+    await key(c, "Escape", "Escape", 27);
+    await mouse(c, "mouseReleased", { x: again.x + 80, y: again.y });
+    await settle();
+    check("Escape during a drag puts the cards back, and writes nothing", js(geometry(onDisk())) === js(dragged), geometry(onDisk()).a10001);
+
+    // Size the questions note from its bottom right corner.
+    await clickAt(c, await cardMiddle(c, "a10006"));
+    await settle();
+    const corner = await evalIn(c, `(() => { const r = document.querySelector('[data-handle="br"][data-card="a10006"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await dragOn(c, corner, { x: corner.x + 50, y: corner.y + 40 });
+    const sized = await until(() => { const g = geometry(onDisk()); return g.a10006[2] !== original.a10006[2] ? g : null; }, 10000, "the size written").catch(() => geometry(onDisk()));
+    check("a corner sizes the card from the opposite corner", sized.a10006[0] === original.a10006[0] && sized.a10006[1] === original.a10006[1] &&
+      Math.abs(sized.a10006[2] - original.a10006[2] - 50 / scale) <= 1 && Math.abs(sized.a10006[3] - original.a10006[3] - 40 / scale) <= 1, sized.a10006);
+
+    // ⌘D copies it beside itself, text and all; Backspace sends the copy to the bin.
+    await key(c, "d", "KeyD", 68, 4);
+    const copied = await until(() => { const d = onDisk(); return d.cards.length === 7 ? d : null; }, 10000, "the copy written").catch(() => onDisk());
+    const copy = copied.cards.find((x) => !(x.id in original));
+    const copyText = copy?.file ? fs.readFileSync(path.join(boards, "launch.board", copy.file), "utf8") : null;
+    check("⌘D copies the card beside it, with its text in a file of its own", !!copy && copy.x === sized.a10006[0] + sized.a10006[2] + 32 && copy.y === sized.a10006[1] &&
+      copy.file !== "cards/questions.md" && /second email/.test(copyText ?? ""), copy);
+    check("and chooses the copy", js(await sel()) === js([copy?.id]), await sel());
+    await key(c, "Backspace", "Backspace", 8);
+    const binned = await until(() => { const d = onDisk(); return d.cards.length === 6 ? d : null; }, 10000, "the removal written").catch(() => onDisk());
+    check("Backspace sends it to the board's bin, and deletes nothing", binned.removed?.some((r) => r.card.id === copy?.id) && fs.readdirSync(path.join(boards, "launch.board", ".bin")).length > 0,
+      { removed: binned.removed?.map((r) => r.card.id) });
+
+    // The menu a right-click opens on a card.
+    const q = await cardMiddle(c, "a10006");
+    await mouse(c, "mouseMoved", q, { button: "none", buttons: 0 });
+    await mouse(c, "mousePressed", q, { button: "right", buttons: 2 });
+    await mouse(c, "mouseReleased", q, { button: "right", buttons: 0 });
+    const menu = await until(() => evalIn(c, `(() => { const m = document.querySelector('[role=menu]'); return m ? [...m.querySelectorAll('[role=menuitem]')].map((x) => x.textContent.trim()) : null; })()`), 5000, "the card menu").catch(() => null);
+    check("a right-click on a card opens Duplicate, Bring to front, Send to back and Remove", !!menu && ["Duplicate", "Bring to front", "Send to back", "Remove"].every((l, i) => menu[i]?.startsWith(l)), menu);
+    await shot(c, "c4b-menu-one-light");
+    await sendKey(c, "Escape", "Escape", 27);
+    await settle();
+
+    // ⌘Z takes each back: the removal, the copy, the size, the drag. board.json is as it was, to the number.
+    for (let i = 0; i < 4; i++) { await key(c, "z", "KeyZ", 90, 4); await sleep(600); }
+    const undone = await until(() => { const g = geometry(onDisk()); return js(g) === js(original) ? g : null; }, 10000, "every step undone").catch(() => geometry(onDisk()));
+    check("⌘Z takes back the removal, the copy, the size and the drag, to the exact numbers in board.json", js(undone) === js(original), { undone, original });
+    await key(c, "z", "KeyZ", 90, 12);
+    const redone = await until(() => { const g = geometry(onDisk()); return g.a10001[0] !== original.a10001[0] ? g : null; }, 10000, "the redo").catch(() => geometry(onDisk()));
+    check("⇧⌘Z does the drag again", js(redone.a10001) === js(dragged.a10001) && js(redone.a10003) === js(dragged.a10003), redone.a10001);
+    await key(c, "z", "KeyZ", 90, 4);
+    await until(() => js(geometry(onDisk())) === js(original), 10000, "back again").catch(() => {});
+
+    // The same pictures in Atomize.
+    await look("dark");
+    await fit(c); await settle();
+    await key(c, "Escape", "Escape", 27);
+    await clickAt(c, await cardMiddle(c, "a10001"));
+    await shot(c, "c4b-one-selected-atomize");
+    await clickAt(c, await cardMiddle(c, "a10003"), 8);
+    await clickAt(c, await cardMiddle(c, "a10006"), 8);
+    await shot(c, "c4b-three-selected-atomize");
+    const held = await cardMiddle(c, "a10001");
+    await dragOn(c, held, { x: held.x + 60, y: held.y + 30 }, { hold: true });
+    await sleep(200);
+    await shot(c, "c4b-mid-drag-atomize");
+    await key(c, "Escape", "Escape", 27);
+    await mouse(c, "mouseReleased", { x: held.x + 60, y: held.y + 30 });
+    const r = await cardMiddle(c, "a10006");
+    await mouse(c, "mousePressed", r, { button: "right", buttons: 2 });
+    await mouse(c, "mouseReleased", r, { button: "right", buttons: 0 });
+    await until(() => evalIn(c, `!!document.querySelector('[role=menu]')`), 5000, "the card menu").catch(() => {});
+    await shot(c, "c4b-menu-atomize");
+    await sendKey(c, "Escape", "Escape", 27);
+    await key(c, "Escape", "Escape", 27);
+    await look("light");
+    await settle();
+    check("the pictures leave board.json as it was", js(geometry(onDisk())) === js(original), geometry(onDisk()));
 
     /* broken */
     const json = path.join(boards, "launch.board", "board.json");
