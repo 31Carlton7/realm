@@ -96,9 +96,13 @@ describe("a picture component", () => {
 });
 
 describe("Figma's own name", () => {
-  it("is kept only where the made name differs", () => {
+  it("is kept only where the made name differs, without angle brackets", () => {
     expect(figmaNameOf(NODES, "1:1", "DesktopRow")).toBe("🖥 Desktop / 1.0 Row");
     expect(figmaNameOf(NODES, "1:1", "🖥 Desktop / 1.0 Row")).toBeUndefined();
     expect(figmaNameOf(NODES, "9:9", "Gone")).toBeUndefined();
+    const hostile: FigmaNodes = { "2:1": { document: frame("2:1", "<script>alert(1)</script> Kit", box(0, 0, 10, 10)) } };
+    expect(figmaNameOf(hostile, "2:1", "ScriptAlert1ScriptKit")).toBe("scriptalert(1)/script Kit");
+    const bare: FigmaNodes = { "2:2": { document: frame("2:2", "<>", box(0, 0, 10, 10)) } };
+    expect(figmaNameOf(bare, "2:2", "Untitled")).toBeUndefined();
   });
 });

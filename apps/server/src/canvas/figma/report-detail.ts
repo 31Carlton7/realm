@@ -107,8 +107,10 @@ export function pictureDetail(c: Component): { failed: number; variants: number;
   return { failed: starts.length, variants: c.variants.length, worst: { name: worst!.name, what: worst!.what } };
 }
 
-/** The name Figma gives a top-level node, where it is not the name the import made from it. */
+/** The name Figma gives a top-level node, where it is not the name the import made from it. Angle brackets are dropped so raw markup is never written into library files. */
 export function figmaNameOf(nodes: FigmaNodes, node: string, made: string): string | undefined {
-  const name = nodes[node]?.document?.name;
-  return typeof name === "string" && name && name !== made ? name : undefined;
+  const raw = nodes[node]?.document?.name;
+  if (typeof raw !== "string") return undefined;
+  const name = raw.replace(/[<>]/g, "").trim();
+  return name && name !== made ? name : undefined;
 }

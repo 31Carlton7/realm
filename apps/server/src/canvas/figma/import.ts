@@ -335,10 +335,11 @@ export class FigmaImports {
     const score = this.d.score?.ready() ? this.d.score : null;
     const variants = score ? docs.flatMap((n) => (n.type === "COMPONENT_SET" ? (n.children ?? []).filter((c) => c.type === "COMPONENT") : n.type === "COMPONENT" ? [n] : [])).map((n) => n.id) : [];
     // Where Figma put each kind of picture: three lists that need nothing of each other, asked for side by side.
+    const none: Readonly<Record<string, string | null>> = {};
     const [svgUrls, fillUrls, pngUrls] = await Promise.all([
-      islands.length ? client.images(link.key, islands, "svg") : {},
-      refs.size ? client.imageFills(link.key) : {},
-      variants.length ? client.images(link.key, variants, "png", 2) : {},
+      islands.length ? client.images(link.key, islands, "svg") : none,
+      refs.size ? client.imageFills(link.key) : none,
+      variants.length ? client.images(link.key, variants, "png", 2) : none,
     ]);
     const wanted: { id: string; url: string; kind: PictureKind; into: "svg" | "fill" | "png" }[] = [
       ...Object.entries(svgUrls).filter(([, u]) => u).map(([id, url]) => ({ id, url: url!, kind: "svg" as const, into: "svg" as const })),

@@ -117,7 +117,6 @@ function FigmaRow({ job, onOpen }: { job: FigmaJob | null; onOpen: () => void })
   );
 }
 
-/** A component's tile: its cell of the library's sheet, asked for only once the tile comes into view. */
 /** What a library's tiles say: Figma's own name, shown as the Done list shows it, for a library from Figma; the name itself otherwise. */
 function tileLabels(library: LibraryListing): (c: LibraryListing["components"][number]) => string {
   if ((library.source as { kind: string }).kind !== "figma") return (c) => c.name;
@@ -125,6 +124,7 @@ function tileLabels(library: LibraryListing): (c: LibraryListing["components"][n
   return (c) => shown.get(c.figmaName ?? c.name) ?? c.name;
 }
 
+/** A component's tile: its cell of the library's sheet, asked for only once the tile comes into view. */
 function Tile({ spaceId, served, library, name, label, onPut, onCarry }: {
   spaceId: string; served: string | null; library: LibraryListing; name: string;
   /** The name the tile shows; `name` is what the library's sheet and an instance know it by. */
