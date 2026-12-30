@@ -157,6 +157,8 @@ async function main() {
       ...process.env,
       REALM_HOME: home, REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"), REALM_ENABLE_FAKE_AGENT: "1",
+      // The chips part shows its session as Claude's, and a signed-out Claude's card would take the prompter's place.
+      REALM_FAKE_STANDS_IN: "claude,codex",
       LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js"),
     },
     stdio: ["ignore", "pipe", "pipe"],
