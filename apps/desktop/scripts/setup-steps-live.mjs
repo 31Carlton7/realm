@@ -129,6 +129,10 @@ let scratch = null;
   scratch = s.app.scratch;
   try {
     await waitForSetup(s.page, "welcome");
+    // Until the look for past sessions answers, Your work stays on the path; on an empty home it goes.
+    const t0 = Date.now();
+    await until(async () => !(await sidebar(s.ev)).includes("Your work"), 60_000, "the look for past sessions");
+    console.log(`the look for past sessions answered in about ${Date.now() - t0} ms`);
     await until(() => s.ev(`document.querySelector('.ob-mark .ob-plane:last-child') && getComputedStyle(document.querySelector('.ob-mark .ob-plane:last-child')).opacity === "1"`), 5_000, "mark drawn");
     row("Welcome draws the three-plane mark, hidden from a screen reader",
       await s.ev(`(() => { const m = document.querySelector('.ob-mark'); return m?.getAttribute('aria-hidden') === 'true' && m.querySelectorAll('.ob-plane').length === 3; })()`), true);
