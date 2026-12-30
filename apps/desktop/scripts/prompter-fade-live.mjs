@@ -170,6 +170,7 @@ async function main() {
       LIVE_USER_DATA: path.join(scratch, "userData"),
       LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js"),
       LIVE_ZOOM_FILE: zoomFile,
+      REALM_ENABLE_FAKE_AGENT: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
