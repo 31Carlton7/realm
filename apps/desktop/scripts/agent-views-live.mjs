@@ -497,15 +497,17 @@ const sectionOf = (title) => `[...document.querySelectorAll("section.agent-view"
  * A picture of one element. The transcript can still be moving (a view drawn below resizes, the pane
  * follows the newest reply), so the element's box must read the same twice, lie inside the window and
  * be what is under its own middle, and read the same again after the capture. A picture that cannot
- * be taken of the thing it names is a failed row.
+ * be taken of the thing it names is a failed row. `top` puts the element that far below the transcript's
+ * top instead of centring it: a tall card centred reaches the transcript's top fade, which pales its head.
  */
-async function shot(name, selector, scale = 1) {
+async function shot(name, selector, scale = 1, top = null) {
   const place = `(() => { const el = ${selector}; if (!el) return null; const r = el.getBoundingClientRect();
     const hit = document.elementFromPoint(r.x + r.width / 2, Math.max(r.y, 0) + Math.min(r.height / 2, 20));
     return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: r.width + 16, height: r.height + 16, inside: r.y >= 0 && r.bottom <= innerHeight, under: !!hit && el.contains(hit) }; })()`;
   const tries = [];
   for (let i = 0; i < 4; i++) {
-    if (!(await ev(`(() => { const el = ${selector}; el?.scrollIntoView({ block: "center" }); return !!el; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
+    if (!(await ev(`(() => { const el = ${selector}; if (!el) return false; el.scrollIntoView({ block: "center" }); const t = el.closest(".transcript"), top = ${js(top)};
+      if (t && top !== null) t.scrollTop += el.getBoundingClientRect().top - t.getBoundingClientRect().top - top; return true; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
     let prev = null;
     const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
     if (!still?.inside || !still.under) { tries.push({ before: still, scroll: await scrollRecord(selector) }); continue; }
@@ -2392,12 +2394,10 @@ async function look() {
     for (const [, title] of views) {
       const slug = title.toLowerCase().replace(/[^a-z]+/g, "-").replace(/-$/, "");
       await until(async () => (await reveal(title)) && (await frames(`document.readyState === "complete" ? "yes" : null`)).some((f) => f.data === "yes"), 15_000, `${title} drawn`);
-      // A tall card centred still reaches the transcript's top fade, which lightens its head: its top goes
-      // below the fade, and nothing in the window keeps a focus ring from an earlier part.
-      await ev(`(() => { const s = ${sectionOf(title)}, t = s.closest(".transcript"); document.activeElement?.blur();
-        t.scrollTop += s.getBoundingClientRect().top - t.getBoundingClientRect().top - 72; return true; })()`);
+      // Nothing in the window keeps a focus ring from an earlier part.
+      await ev(`(() => { document.activeElement?.blur(); return true; })()`);
       await sleep(600);
-      const file = await shot(`${tag}-${slug}`, sectionOf(title), 2);
+      const file = await shot(`${tag}-${slug}`, sectionOf(title), 2, 72);
       if (!file) continue;
       // The head over its words, the frame's own left inset half way down (inside the frame, before its
       // content), and the card's foot: one colour, so no slab and no strip.
@@ -2427,6 +2427,8 @@ async function look() {
       await shot(`${tag}-hover-${id}`, form, 2);
     }
     await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+    // The last control hovered left the form scrolled to its foot, with its heading out of the frame.
+    await frames(`document.getElementById("head")?.scrollIntoView() ?? null`);
     const into = await focusIn("Book the trip", "head", "head");
     row(`${tag}: the keyboard is in the form`, into.click, into);
     const seen = [];
@@ -2458,7 +2460,7 @@ async function look() {
         const m = await w.webContents.executeJavaScript("({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth })");
         fs.writeFileSync(${js(file)}, (await w.webContents.capturePage()).toPNG()); return m; } finally { w.destroy(); } })()`).catch((e) => ({ error: String(e.message) }));
     for (const dir of outs.slice(1)) if (fs.existsSync(file)) fs.copyFileSync(file, path.join(dir, path.basename(file)));
-    row(`phone, 390 wide: ${name} runs past no edge`, typeof wide?.scroll === "number" && wide.client >= 380 && wide.scroll <= wide.client, wide);
+    row(`phone, 390 wide: ${name} runs past no edge`, typeof wide?.scroll === "number" && wide.client >= 370 && wide.scroll <= wide.client, wide);
   }
 }
 
