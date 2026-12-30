@@ -505,10 +505,11 @@ describe("the fidelity check", () => {
     const styled = (chip: boolean) => {
       const styles = { "S:1": { key: "s1", name: "Brand", styleType: "FILL" }, "S:2": { key: "s2", name: "Quiet", styleType: "FILL" } };
       const { file, nodes } = kit();
-      for (const v of nodes["1:1"]!.document.children!) v.styles = { fill: "S:1" };
+      const icon = (id: string) => frame(id, "Icon", box(0, 0, 8, 8), { type: "INSTANCE", componentId: "9:1", fills: [solid(1, 1, 1)], componentPropertyReferences: { mainComponent: "Icon#1:9" } });
+      for (const v of nodes["1:1"]!.document.children!) Object.assign(v, { styles: { fill: "S:1" }, children: [...v.children!, icon(`${v.id}9`)] });
       const doc = nodes["2:1"]!.document;
       doc.styles = { fill: "S:2" };
-      if (chip) doc.children = [frame("2:2", "Push Button", box(0, 100, 80, 24), { type: "INSTANCE", componentId: "1:2", componentProperties: { "Label#1:0": { type: "TEXT", value: "Hi" } } })];
+      if (chip) doc.children = [frame("2:2", "Push Button", box(0, 100, 80, 24), { type: "INSTANCE", componentId: "1:2", componentProperties: { "Label#1:0": { type: "TEXT", value: "Hi" }, "Icon#1:9": { type: "INSTANCE_SWAP", value: "9:1" } }, children: [icon("I2:2;1:29")] })];
       for (const id of ["1:1", "2:1"]) nodes[id]!.styles = styles;
       return { file, nodes };
     };
@@ -523,7 +524,8 @@ describe("the fidelity check", () => {
     const { files, folder, fonts } = handed[1]!;
     const text = (path: string) => Buffer.from(folder.get(path) ?? "").toString("utf8");
     const button = before.components[0]!;
-    expect(text("c/chip.html")).toContain('data-rc="made-up-kit/PushButton"');
+    // The icon is the one the button holds, so the instance need not say it.
+    expect(text("c/chip.html")).toMatch(/data-rc="made-up-kit\/PushButton" data-variant="State=Rest" data-prop-label="Hi"><\/div>/);
     expect(LibraryFileSchema.parse(JSON.parse(text("library.json"))).components.map((c) => c.name)).toEqual(["Chip", "PushButton"]);
     for (const v of button.variants) expect(text(v.file)).toBe(await readFile(join(libraryDir(), v.file), "utf8"));
     expect([...folder.keys()].filter((f) => f.endsWith(".svg"))).toHaveLength(1);

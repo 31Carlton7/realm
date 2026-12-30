@@ -256,7 +256,7 @@ describe("get the latest", () => {
     await latest({ library });
     expect(outcomes(await latest({ library }))).toContainEqual(["screen", "Home", "kept"]);
 
-    fake.kit = kit({ home: false, version: "44" });
+    fake.kit = kit({ home: false, chip: false, version: "44" });
     await latest({ library });
     expect(await figma.refresh({ spaceId: SPACE, board: BOARD, library })).toMatchObject({ job: null });
   });
