@@ -2,7 +2,7 @@ import { USER_IMPORT, type BoardCard, type BoardLibrary } from "@realm/contracts
 import type { Box, Rect, View } from "./board-geometry";
 import { thisComputer } from "../../platform";
 
-/** Each live screen is a page of its own, 85 to 95 MB, so a board runs fewer than twelve at once. */
+/** Each live screen is a page of its own, about 23 MB. Eleven at once still pan at 120 frames a second on an M4 Pro (`scripts/canvas-perf.mjs`). */
 export const MAX_LIVE_SCREENS = 11;
 /** Under this zoom a screen is too small to use, and shows its picture. */
 export const LIVE_SCREEN_SCALE = 0.4;
