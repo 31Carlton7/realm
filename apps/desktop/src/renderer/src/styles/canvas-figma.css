@@ -50,9 +50,11 @@
 
 .figma-done-line { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
 .figma-done-line > svg { flex: none; color: var(--green); }
-.figma-group ul { margin: 0; padding: 0; list-style: none; }
+.figma-group .fold { gap: 0; }
+.figma-group .fold-more { margin-top: var(--sp-1); }
 .figma-note { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1-5) 0; }
-.figma-note + .figma-note { border-top: var(--hairline-w) solid var(--line); }
+/* A rule between one row and the next, the first folded row's included. */
+.figma-note + .figma-note, .figma-group .fold-rest .figma-note:first-child { border-top: var(--hairline-w) solid var(--line); }
 .figma-note-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .figma-note-text b { font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
 .figma-note > .btn { flex: none; }

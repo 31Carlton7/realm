@@ -12,7 +12,10 @@
  *   waiting   when Figma asks Realm to wait, the sheet says until when
  *   done      Done selects the new screen and brings it into view; one ⌘Z takes it back off
  *   kept      a component changed here comes back as "Kept as you changed it"; Take Figma's writes Figma's over it
- *   picture   a component that does not look like Figma's picture of it is under "Came in as a picture", with why
+ *   picture   a component that does not look like Figma's picture of it is under "Came in as Figma's picture", with why
+ *   done list a second made-up file: a missing font used by three components is one row, the one that does not
+ *             match says how many variants and which differed most, a hidden layer is said once, and every part
+ *             is named by Figma's name without emoji or version, in the list and on the Library's tiles
  *   library   the library says Figma beside its name, with the file in its title text
  *   again     a component kept because it was changed here is offered again; with Figma's taken, nothing has changed
  *   alone     Get the latest for one card keeps its button linked to the library's component
@@ -98,6 +101,32 @@ const FILE = { name: "Habit Kit", version: "42", lastModified: "2026-12-30T00:00
   { id: "0:2", name: "Screens", type: "CANVAS", children: [{ id: "3:1", name: "Today", type: "FRAME", absoluteBoundingBox: box(1000, 0, 390, 844) }] },
 ] } };
 
+/*
+ * A second made-up file for the Done list: three components whose icon is set in a font no computer has,
+ * one of them with a layer hidden in Figma that a property turns on, and one Figma has since redrawn.
+ * Their names carry the emoji, paths, dots and version numbers a real kit's do.
+ */
+const KEY2 = "LiveCheckDoneKey01234";
+const LINK2 = `https://www.figma.com/design/${KEY2}/Made-Up-Kit`;
+const glyph = (id, x, y) => ({ id, name: "Icon", type: "TEXT", characters: "!", absoluteBoundingBox: box(x, y, 16, 16), fills: [solid(1, 1, 1)],
+  style: { fontFamily: "Glyph Icons", fontWeight: 400, fontSize: 14, lineHeightPx: 16, textAutoResize: "WIDTH_AND_HEIGHT" } });
+const ALERT_D = frame("11:1", "🖥 Desktop / 1.0 Alert", box(0, 0, 160, 40), { type: "COMPONENT", fills: [solid(0.95, 0.45, 0.2)], children: [glyph("11:2", 12, 12)] });
+const ALERT_M = frame("12:1", "📱 Mobile / 1.0 Alert", box(0, 100, 160, 40), { type: "COMPONENT", fills: [solid(0.2, 0.55, 0.95)], children: [glyph("12:2", 12, 112)] });
+const TAB = frame("13:1", ".Ghost / _tab_item", box(0, 200, 120, 32), {
+  type: "COMPONENT", fills: [solid(0.3, 0.3, 0.35)],
+  componentPropertyDefinitions: { "Show dot#1:1": { type: "BOOLEAN", defaultValue: false } },
+  children: [glyph("13:2", 8, 208), frame("13:3", "Dot", box(96, 208, 16, 16), { visible: false, componentPropertyReferences: { visible: "Show dot#1:1" }, children: [glyph("13:4", 96, 208)] })],
+});
+const BADGE = frame("14:1", "1.2 Badge", box(0, 300, 80, 24), { type: "COMPONENT", fills: [solid(0.1, 0.7, 0.4)] });
+/** Figma draws no picture of a hidden layer. */
+const HIDDEN = new Set(["13:3", "13:4"]);
+const META2 = { components: { "11:1": { key: "k-alert-d", name: ALERT_D.name }, "12:1": { key: "k-alert-m", name: ALERT_M.name }, "13:1": { key: "k-tab", name: TAB.name }, "14:1": { key: "k-badge", name: BADGE.name } }, componentSets: {} };
+const NODES2 = Object.fromEntries([ALERT_D, ALERT_M, TAB, BADGE].map((n) => [n.id, { document: n, ...META2 }]));
+const FILE2 = { name: "Made Up Kit", version: "7", lastModified: "2026-12-30T00:00:00Z", ...META2, document: { children: [
+  { id: "0:9", name: "Components", type: "CANVAS", children: [ALERT_D, ALERT_M, TAB, BADGE].map((n) => ({ id: n.id, name: n.name, type: "COMPONENT", absoluteBoundingBox: n.absoluteBoundingBox })) },
+] } };
+const FILES = { [KEY]: { file: FILE, nodes: NODES }, [KEY2]: { file: FILE2, nodes: NODES2 } };
+
 /** Figma's PNGs of the components at scale 2, by node id, drawn once the app is up. */
 const PNGS = new Map();
 const labelled = (w, h, r, bg, left, top, line, size, weight, ink, words) =>
@@ -111,6 +140,10 @@ const DRAWN = [
   ["2:1", 96, 28, labelled(96, 28, 14, rgb(CHIP.fills[0]), 14, 5, 17, 13, 500, rgb(CHIP.children[0].fills[0]), "12 days")],
   ["redrawn", 120, 40, button("linear-gradient(90deg, #7a2be2, #ff7a00)")],
   ["2:1 later", 96, 28, labelled(96, 28, 14, rgb(CHIP.fills[0]), 14, 5, 17, 13, 500, rgb(CHIP.children[0].fills[0]), "14 days")],
+  ...[[ALERT_D, 12, 12], [ALERT_M, 12, 12], [TAB, 8, 8]].map(([n, left, top]) => [n.id, n.absoluteBoundingBox.width, n.absoluteBoundingBox.height,
+    `<div style="position:relative;width:${n.absoluteBoundingBox.width}px;height:${n.absoluteBoundingBox.height}px;background:${rgb(n.fills[0])}">${SVG.replace("<svg ", `<svg style="position:absolute;left:${left}px;top:${top}px" `)}</div>`]),
+  // The badge as Figma draws it since somebody recoloured it there.
+  ["14:1", 80, 24, `<div style="width:80px;height:24px;background:#c2185b"></div>`],
 ];
 
 const fake = { seen: [], gate: null, waitOnce: false };
@@ -128,8 +161,9 @@ const figma = http.createServer(async (req, res) => {
   const picture = (rel) => `http://127.0.0.1:${figma.address().port}${rel}`;
   if (p === "/v1/me") return json(200, { handle: "habit-maker", email: "maker@example.com" });
   const m = /^\/v1\/(files|images)\/([^/]+)(\/[a-z_]+)?$/.exec(p);
-  if (!m || m[2] !== KEY) return json(404, { status: 404, err: "Not found" });
-  const [, kind, , tail] = m;
+  if (!m || !FILES[m[2]]) return json(404, { status: 404, err: "Not found" });
+  const [, kind, key, tail] = m;
+  const { file: FILE, nodes: NODES } = FILES[key];
   if (kind === "files" && !tail) return json(200, FILE);
   if (tail === "/nodes") {
     if (fake.waitOnce) { fake.waitOnce = false; return json(429, { status: 429, err: "Rate limit exceeded" }, { "retry-after": "6" }); }
@@ -140,7 +174,7 @@ const figma = http.createServer(async (req, res) => {
   if (kind === "images") {
     const ids = url.searchParams.get("ids").split(",");
     const ext = url.searchParams.get("format") === "svg" ? "svg" : "png";
-    return json(200, { err: null, images: Object.fromEntries(ids.map((id) => [id, picture(`/pictures/${encodeURIComponent(id)}.${ext}`)])) });
+    return json(200, { err: null, images: Object.fromEntries(ids.map((id) => [id, HIDDEN.has(id) ? null : picture(`/pictures/${encodeURIComponent(id)}.${ext}`)])) });
   }
   json(404, { status: 404, err: "Not found" });
 });
@@ -162,7 +196,7 @@ const STORE = `(() => { const el = document.querySelector('.app'); const k = Obj
 let step = "launch";
 const at = (name) => { step = name; console.log(`STEP ${name}`); };
 const limit = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error(`no answer in ${ms} ms at "${step}" (${what})`); })]);
-setTimeout(() => { row("the check ran to the end", false, `still at "${step}" after 8 minutes`); process.exit(1); }, 480_000).unref();
+setTimeout(() => { row("the check ran to the end", false, `still at "${step}" after 10 minutes`); process.exit(1); }, 600_000).unref();
 
 let app = null;
 let api = null;
@@ -355,8 +389,9 @@ try {
   await until(async () => (await view()) === "done", 40_000, "Done again");
   const groups = await ev(`[...document.querySelectorAll('.figma-group h4')].map((h) => h.textContent)`);
   row("a component changed here comes back as Kept as you changed it", groups.includes("Kept as you changed it"), groups);
-  const pictured = await ev(`[...document.querySelectorAll('.figma-group')].filter((g) => g.querySelector('h4').textContent === 'Came in as a picture').flatMap((g) => [...g.querySelectorAll('.figma-note-text')].map((n) => n.textContent))`);
-  row("a component that no longer looks like Figma's is under Came in as a picture, with why", pictured.length === 1 && pictured[0].startsWith("PushButtonPressed does not match Figma when Realm draws it"), pictured);
+  const pictured = await ev(`[...document.querySelectorAll('.figma-group')].filter((g) => g.querySelector('h4').textContent === 'Came in as Figma’s picture').flatMap((g) => [...g.querySelectorAll('.figma-note-text')].map((n) => n.textContent))`);
+  row("a component that no longer looks like Figma's is under Came in as Figma's picture, by Figma's name, with how many variants and which differed most",
+    pictured.length === 1 && pictured[0].startsWith("Push Button1 of 2 variants do not match Figma when Realm draws them, so it came in as Figma’s picture. Pressed differs most: "), pictured);
   await both("k4c-done-notes");
   await width(900, 640);
   await both("k4c-done-narrow");
@@ -406,7 +441,7 @@ try {
   const latestLine = await ev(`document.querySelector('.figma-done-line')?.textContent`);
   row("Done says what was updated and what was kept", latestLine === "1 screen updated, 1 kept because you changed it here.", latestLine);
   const keptRow = await ev(`[...document.querySelectorAll('.figma-note')].filter((n) => n.querySelector('button')?.textContent === 'Take Figma’s').map((n) => n.textContent)`);
-  row("the kept component has its own Take Figma's row", keptRow.length === 1 && keptRow[0].startsWith("StreakChipChanged here"), keptRow);
+  row("the kept component has its own Take Figma's row", keptRow.length === 1 && keptRow[0].startsWith("Streak ChipChanged here"), keptRow);
   await both("k4d-done-kept");
   const after = screenCard();
   const cards = cardsOnDisk().length;
@@ -478,6 +513,44 @@ try {
   row("a prototype link is refused in a status row", proto.startsWith("That is a prototype link."), proto);
   await both("k4c-pick-error");
   await key("Escape", "Escape", 27);
+
+  /* done list: a second file, read as a designer reads it */
+  at("done list");
+  await ev(`(() => { document.querySelector('.board-figma-row').click(); return true; })()`);
+  await until(async () => (await view()) === "pick", 10_000, "Pick for the second file");
+  await typeInto(".figma-pick input[type=url]", LINK2);
+  await key("Enter", "Enter", 13);
+  await until(async () => ev(`document.querySelectorAll('.figma-page .figma-row').length === 4`), 15_000, "the second file's picks");
+  await ev(`(() => { const a = document.querySelector('.figma-all input'); if (!a.checked) a.click(); return true; })()`);
+  await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].at(-1).click(); return true; })()`);
+  await until(async () => (await view()) === "done", 60_000, "Done for the second file")
+    .catch(async (e) => { throw new Error(`${e.message}: ${js(await state())}`); });
+  const list = await ev(`[...document.querySelectorAll('.figma-group')].map((g) => ({ title: g.querySelector('h4').textContent,
+    rows: [...g.querySelectorAll('.figma-note-text')].map((n) => [n.querySelector('b')?.textContent ?? '', n.lastElementChild.textContent]) }))`);
+  const group = (title) => list.find((g) => g.title === title)?.rows ?? [];
+  const fontRows = group("Fonts this Mac does not have").concat(group("Fonts this computer does not have"));
+  row("a missing font used by three components is one row, saying how many use it and what happened to its text",
+    fontRows.length === 1 && fontRows[0][0] === "Glyph Icons" && fontRows[0][1].startsWith("Used by 3 components. Its text and icons came in as Figma’s pictures"), fontRows);
+  const badge = group("Came in as Figma’s picture");
+  row("the one component that does not match is the one picture row, named as Figma names it, saying what differed",
+    badge.length === 1 && badge[0][0] === "Badge" && /, so it came in as Figma’s picture\.$/.test(badge[0][1]), badge);
+  const hidden = group("Hidden in Figma");
+  row("a layer hidden in Figma that a property turns on is said once, on its component", js(hidden) === js([["Tab item", "Dot is hidden in Figma, and Figma draws no picture of a hidden layer, so turned on here it is an empty box."]]), hidden);
+  const text = list.flatMap((g) => g.rows.flat()).join(" ");
+  row("parts are named without emoji, paths that do not tell them apart, dots or versions", /Desktop10Alert|GhostTabItem|🖥|1\.0/.test(text) === false, text.slice(0, 400));
+  const rowCount = list.reduce((n, g) => n + g.rows.length, 0);
+  const fits = await ev(`(() => { const b = document.querySelector('[role=dialog] .sheet-body') ?? document.querySelector('.figma-sheet').parentElement; return b.scrollHeight <= b.clientHeight + 1; })()`);
+  row("the list is short enough to read without scrolling", rowCount <= 6 && fits, { rowCount, fits, groups: list.map((g) => g.title) });
+  await both("k4e-done-list");
+  await width(900, 640);
+  await both("k4e-done-list-narrow");
+  await width(1680, 1000);
+  await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].find((b) => b.textContent === 'Done').click(); return true; })()`);
+  const tiles = await until(async () => ev(`(() => { const g = [...document.querySelectorAll('.board-library-group')].find((x) => x.getAttribute('aria-label') === 'Made Up Kit');
+    return g ? [...g.querySelectorAll('.board-library-tile-name')].map((t) => t.textContent) : null; })()`), 15_000, "the second library's tiles");
+  row("the Library's tiles use the same names", js([...tiles].sort()) === js(["Badge", "Desktop / Alert", "Mobile / Alert", "Tab item"]), tiles);
+  await ev(`(() => { [...document.querySelectorAll('.board-library-group')].find((x) => x.getAttribute('aria-label') === 'Made Up Kit')?.scrollIntoView(); return true; })()`);
+  await both("k4e-library");
 
   /* token: only ever in the fake's header */
   at("token");

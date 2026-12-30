@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { USER_IMPORT, type FigmaJob, type LibraryListing } from "@realm/contracts";
+import { USER_IMPORT, figmaShownNames, type FigmaJob, type LibraryListing } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 import { thisComputer } from "../../platform";
 import { SearchField } from "../../components/SearchField";
@@ -56,18 +56,18 @@ export function LibraryPanel({ spaceId, served, listing, instance, figma, onPut,
         {libraries && groups.length === 0 && (
           <p className="board-library-line">{query.trim() ? `No components match “${query.trim()}”.` : "This board has no component libraries yet."}</p>
         )}
-        {groups.map(({ library, components }) => (
+        {groups.map(({ library, components }) => { const label = tileLabels(library); return (
           <section key={library.id} className="board-library-group" aria-label={library.name}>
             <LibraryName library={library} onRefresh={() => figma.refresh(library.id)} />
             {library.license.scope === USER_IMPORT && <p className="board-library-line">Licensed for use on {thisComputer()} only.</p>}
             <div className="board-library-tiles">
               {components.map((c) => (
-                <Tile key={c.name} spaceId={spaceId} served={served} library={library} name={c.name}
+                <Tile key={c.name} spaceId={spaceId} served={served} library={library} name={c.name} label={label(c)}
                   onPut={() => onPut(`${library.id}/${c.name}`)} onCarry={(e) => onCarry(`${library.id}/${c.name}`, e)} />
               ))}
             </div>
           </section>
-        ))}
+        ); })}
       </div>
     </aside>
   );
@@ -117,9 +117,18 @@ function FigmaRow({ job, onOpen }: { job: FigmaJob | null; onOpen: () => void })
   );
 }
 
+/** What a library's tiles say: Figma's own name, shown as the Done list shows it, for a library from Figma; the name itself otherwise. */
+function tileLabels(library: LibraryListing): (c: LibraryListing["components"][number]) => string {
+  if ((library.source as { kind: string }).kind !== "figma") return (c) => c.name;
+  const shown = figmaShownNames(library.components.map((c) => c.figmaName ?? c.name));
+  return (c) => shown.get(c.figmaName ?? c.name) ?? c.name;
+}
+
 /** A component's tile: its cell of the library's sheet, asked for only once the tile comes into view. */
-function Tile({ spaceId, served, library, name, onPut, onCarry }: {
+function Tile({ spaceId, served, library, name, label, onPut, onCarry }: {
   spaceId: string; served: string | null; library: LibraryListing; name: string;
+  /** The name the tile shows; `name` is what the library's sheet and an instance know it by. */
+  label: string;
   onPut: () => void; onCarry: (e: ReactPointerEvent) => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -150,11 +159,11 @@ function Tile({ spaceId, served, library, name, onPut, onCarry }: {
   const index = sheet ? sheet.names.indexOf(name) : -1;
   const cell = sheet && index >= 0 ? cellBackground(index, sheet.columns, sheet.names.length) : null;
   return (
-    <button ref={ref} type="button" className="board-library-tile" title={`${name}: press to put it in, or drag it onto a screen`}
+    <button ref={ref} type="button" className="board-library-tile" title={`${label}: press to put it in, or drag it onto a screen`}
       onPointerDown={onCarry} onClick={(e) => { if (e.detail === 0) onPut(); }}>
       <span className="board-library-picture" data-drawn={cell ? "" : undefined}
         style={cell ? { backgroundImage: `url("${sheet!.url}")`, backgroundSize: cell.size, backgroundPosition: cell.position } : undefined} />
-      <span className="board-library-tile-name">{name}</span>
+      <span className="board-library-tile-name">{label}</span>
     </button>
   );
 }

@@ -15,6 +15,7 @@ import { FigmaClient, FigmaError, fetchPicture, type FigmaFile, type PictureKind
 import { convertFigma, islandsOf, type ConvertReport, type ConvertResult, type PreviousComponent } from "./convert";
 import { Fonts, carriedFonts, fontFace, type CarriedFont } from "./fonts";
 import { slug } from "./names";
+import { figmaNameOf, pictureDetail, withHidden } from "./report-detail";
 import type { FigmaNode, FigmaNodes } from "./types";
 
 /** The secret store's name for the Figma token. */
@@ -70,7 +71,7 @@ type Job = FigmaJob & { abort: AbortController; dir: string; committing: boolean
 type Link = { key: string; node: string | null };
 
 /** How many pictures are fetched at once. */
-const PICTURES_AT_ONCE = 6;
+const PICTURES_AT_ONCE = 16;
 /** How long a look's reading of a file stands in for an import's, so an import right after it calls Figma once less. */
 const LOOK_KEPT_MS = 10 * 60_000;
 /** The gap between what a board already holds and the screens an import places. */
@@ -314,11 +315,13 @@ export class FigmaImports {
     });
     const fonts = this.fonts.families();
     const looked = this.looked.get(link.key);
-    const meta = looked && this.now() - looked.at < LOOK_KEPT_MS ? looked : await client.file(link.key, 1).then((f) => ({
-      name: String(f.name ?? ""), version: typeof f.version === "string" ? f.version : null,
-    }));
-
-    const nodes = await client.nodes(link.key, ids);
+    // The file's name and version and the nodes' trees need nothing of each other, so they are asked for together.
+    const [meta, nodes] = await Promise.all([
+      looked && this.now() - looked.at < LOOK_KEPT_MS ? looked : client.file(link.key, 1).then((f) => ({
+        name: String(f.name ?? ""), version: typeof f.version === "string" ? f.version : null,
+      })),
+      client.nodes(link.key, ids),
+    ]);
     const missing = ids.filter((id) => !nodes[id]?.document);
     const docs = ids.map((id) => nodes[id]?.document).filter((n): n is FigmaNode => !!n);
     const components = docs.filter((n) => n.type === "COMPONENT_SET" || n.type === "COMPONENT").length;
@@ -331,9 +334,13 @@ export class FigmaImports {
     const refs = imageRefsIn(docs);
     const score = this.d.score?.ready() ? this.d.score : null;
     const variants = score ? docs.flatMap((n) => (n.type === "COMPONENT_SET" ? (n.children ?? []).filter((c) => c.type === "COMPONENT") : n.type === "COMPONENT" ? [n] : [])).map((n) => n.id) : [];
-    const svgUrls = islands.length ? await client.images(link.key, islands, "svg") : {};
-    const fillUrls = refs.size ? await client.imageFills(link.key) : {};
-    const pngUrls = variants.length ? await client.images(link.key, variants, "png", 2) : {};
+    // Where Figma put each kind of picture: three lists that need nothing of each other, asked for side by side.
+    const none: Readonly<Record<string, string | null>> = {};
+    const [svgUrls, fillUrls, pngUrls] = await Promise.all([
+      islands.length ? client.images(link.key, islands, "svg") : none,
+      refs.size ? client.imageFills(link.key) : none,
+      variants.length ? client.images(link.key, variants, "png", 2) : none,
+    ]);
     const wanted: { id: string; url: string; kind: PictureKind; into: "svg" | "fill" | "png" }[] = [
       ...Object.entries(svgUrls).filter(([, u]) => u).map(([id, url]) => ({ id, url: url!, kind: "svg" as const, into: "svg" as const })),
       ...[...refs].filter((r) => fillUrls[r]).map((id) => ({ id, url: fillUrls[id]!, kind: "image" as const, into: "fill" as const })),
@@ -369,6 +376,12 @@ export class FigmaImports {
         previous: before ? previousOf(before.file) : undefined,
         taken: before ? await ownNames(before) : undefined,
       });
+      // Figma's own name, emoji and path and all, is what the Library shows; the made name stays the id.
+      for (const c of converted.library.components) {
+        const ref = refOf(c);
+        const name = ref.node ? figmaNameOf(nodes, ref.node, c.name) : undefined;
+        if (name) (ref as { name?: string }).name = name;
+      }
       let scores: ReadonlyMap<string, NonNullable<FigmaReport["score"]>> = new Map();
       const checking = converted.library.components.length;
       let checked = false;
@@ -385,7 +398,13 @@ export class FigmaImports {
         });
         if (scored) {
           converted = { ...converted, library: scored.library, files: scored.files };
-          scores = scored.scores;
+          const detailed = new Map(scored.scores);
+          for (const c of scored.library.components) {
+            const node = refOf(c).node;
+            const detail = pictureDetail(c);
+            if (node && detail && detailed.get(node)?.kind === "picture") detailed.set(node, { ...detailed.get(node)!, ...detail });
+          }
+          scores = detailed;
           checked = true;
         }
         this.update(job, { step: "Writing the library", done: 0, total: 0 });
@@ -408,7 +427,11 @@ export class FigmaImports {
 
     const placed = await this.placeScreens(job, link.key, meta.version, written.screens, written.screenReports, state, missing, replace);
     const notices = written.notices.filter((n) => !placed.gone.some((r) => n === goneLayer(r.node)));
-    const reports = [...written.reports, ...placed.reports];
+    const named = [...written.reports, ...placed.reports].map((r) => {
+      const figmaName = figmaNameOf(nodes, r.node, r.name);
+      return figmaName ? { ...r, figmaName } : r;
+    });
+    const reports = withHidden(named, nodes, svgs);
     return { library: { id: written.id, name: written.library.name, keep }, cards: placed.cards, undo: placed.undo, reports, notices, calls: client.calls };
   }
 

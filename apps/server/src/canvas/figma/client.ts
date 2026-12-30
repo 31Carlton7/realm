@@ -16,6 +16,8 @@ const PICTURE_TIMEOUT_MS = 30_000;
 const MOST_WAIT_MS = 120_000;
 /** Ids are sent in batches whose `ids=` stays under this, so no address grows too long for a server. */
 const IDS_PER_ADDRESS = 3_000;
+/** Calls to Figma in flight at once for one job; the rest wait their turn. */
+const CALLS_AT_ONCE = 4;
 const PICTURE_MOST_BYTES = 32 * 1024 * 1024;
 const MOST_REDIRECTS = 3;
 
@@ -57,13 +59,19 @@ type Scope = keyof typeof SCOPE_OF;
 
 /**
  * Figma's REST API, for one token and one job: every call can be cancelled through `signal` and times
- * out, a 429 waits what `Retry-After` says (up to two minutes in all), and nothing it throws or reports
- * holds the token. `calls` counts the requests sent, waits included.
+ * out, at most `CALLS_AT_ONCE` are in flight, a 429 waits what `Retry-After` says (up to two minutes in
+ * all), and nothing it throws or reports holds the token. While one 429's wait runs, every call waits
+ * on it, so several refused at once wait once and send nothing until it ends. `calls` counts the
+ * requests sent, waits included.
  */
 export class FigmaClient {
   calls = 0;
   private waited = 0;
   private readonly base: string;
+  private running = 0;
+  private readonly queued: (() => void)[] = [];
+  /** The wait Figma asked for, while it runs: every call holds until it ends. */
+  private pause: Promise<void> | null = null;
 
   constructor(private readonly o: FigmaClientOptions) {
     this.base = o.base ?? FIGMA_API;
@@ -101,25 +109,25 @@ export class FigmaClient {
   /** The nodes' trees, as few calls as the address length allows: one for any ordinary pick. */
   async nodes(key: string, ids: readonly string[]): Promise<FigmaNodes> {
     const out: FigmaNodes = {};
-    for (const batch of batches(ids)) {
+    await Promise.all(batches(ids).map(async (batch) => {
       const answer = await this.get<{ nodes?: FigmaNodes; err?: string | null }>(`/v1/files/${key}/nodes`, { ids: batch.join(",") }, "file");
       if (answer.err) throw new FigmaError("BAD_ANSWER", `Figma could not read those layers: ${this.hide(String(answer.err))}`);
       Object.assign(out, answer.nodes ?? {});
-    }
+    }));
     return out;
   }
 
   /** Where Figma put a picture of each node, as SVG or as PNG at `scale`. A node Figma could not draw is null. */
   async images(key: string, ids: readonly string[], format: "svg" | "png", scale = 1): Promise<Record<string, string | null>> {
     const out: Record<string, string | null> = {};
-    for (const batch of batches(ids)) {
+    await Promise.all(batches(ids).map(async (batch) => {
       const query: Query = format === "svg"
         ? { ids: batch.join(","), format, svg_include_id: false, svg_simplify_stroke: true }
         : { ids: batch.join(","), format, scale };
       const answer = await this.get<{ images?: Record<string, string | null>; err?: string | null }>(`/v1/images/${key}`, query, "file");
       if (answer.err) throw new FigmaError("BAD_ANSWER", `Figma could not draw those layers: ${this.hide(String(answer.err))}`);
       Object.assign(out, answer.images ?? {});
-    }
+    }));
     return out;
   }
 
@@ -129,11 +137,32 @@ export class FigmaClient {
     return answer.meta?.images ?? answer.images ?? {};
   }
 
+  /** A place among the calls in flight, taken in the order asked for. */
+  private async slot(): Promise<void> {
+    if (this.running < CALLS_AT_ONCE) { this.running++; return; }
+    await new Promise<void>((r) => this.queued.push(r));
+  }
+
+  private release(): void {
+    const next = this.queued.shift();
+    if (next) next(); else this.running--;
+  }
+
   private async get<T>(path: string, query: Query, scope: Scope): Promise<T> {
+    await this.slot();
+    try {
+      return await this.send<T>(path, query, scope);
+    } finally {
+      this.release();
+    }
+  }
+
+  private async send<T>(path: string, query: Query, scope: Scope): Promise<T> {
     const url = new URL(path, this.base);
     for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
     const now = this.o.now ?? Date.now;
     for (;;) {
+      while (this.pause) await this.pause;
       this.checkCancelled();
       this.calls++;
       let res: Response;
@@ -150,13 +179,15 @@ export class FigmaClient {
       if (res.status === 429) {
         const seconds = retryAfter(res.headers.get("retry-after"));
         await res.body?.cancel();
+        // Refused while another call's wait runs: it waits on that one rather than starting its own.
+        if (this.pause) continue;
         const until = now() + seconds * 1000;
         if (this.waited + seconds * 1000 > (this.o.mostWaitMs ?? MOST_WAIT_MS)) {
           throw new FigmaError("RATE_LIMITED", `Figma is limiting this account's calls. Try again after ${clock(until)}.`, until);
         }
         this.o.onWait?.(until);
-        try { await sleep(seconds * 1000, undefined, { signal: this.o.signal }); } catch { this.checkCancelled(); }
         this.waited += seconds * 1000;
+        this.pause = sleep(seconds * 1000, undefined, { signal: this.o.signal }).catch(() => {}).finally(() => { this.pause = null; });
         continue;
       }
       const text = await res.text().catch((e: unknown) => { throw this.failed(e); });
