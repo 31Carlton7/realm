@@ -46,6 +46,7 @@ on:
           - archive-pane-live.mjs
           - assistant-model-live.mjs
           - aws-gate-off-live.mjs
+          - azure-remove-mutants-live.mjs
           - back-home-live.mjs
           - browser-design-live.mjs
           - browser-menu-live.mjs
