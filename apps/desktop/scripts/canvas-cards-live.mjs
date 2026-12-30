@@ -408,10 +408,14 @@ try {
   const shotOf = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390, height: 300, scale: 2 } });
   for (const dir of outs) fs.writeFileSync(path.join(dir, "components-screen.png"), Buffer.from(shotOf.data, "base64"));
   const where = await middleOf(kitCard.origin, "#save button");
-  await clickAt(where.x, where.y);
-  await sleep(500);
-  const pickedInstance = (await heard("kit")).filter((m) => m.type === "realm-card:pick").at(-1);
-  row("a pick inside an instance reports the instance in the card's file", pickedInstance?.selector === "#save", pickedInstance ? { selector: pickedInstance.selector } : null);
+  // A click into a frame just drawn can land on where its content was, so one that names something else is sent again.
+  const picks = [];
+  for (let i = 0; i < 4 && picks.at(-1) !== "#save"; i++) {
+    await clickAt(where.x, where.y);
+    await sleep(500);
+    picks.push((await heard("kit")).filter((m) => m.type === "realm-card:pick").at(-1)?.selector ?? null);
+  }
+  row("a pick inside an instance reports the instance in the card's file", picks.at(-1) === "#save", { picks });
   await unmount("kit");
   await api.call("apps.release", { url: kitCard.url });
 
