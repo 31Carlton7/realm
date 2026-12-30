@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useApp } from "../state/store";
 import { useResolvedMode, type ThemePref } from "../theme/useTheme";
@@ -15,7 +15,7 @@ export const SETUP_LOOKS = ["wave", "sky-and-cliffs", "monet", "aurora", "synth-
 
 /** How long a repaint may hold the old frame while the new picture is drawn. */
 const DRAW_WAIT_MS = 400;
-const tick = (ms = 16) => new Promise((r) => setTimeout(r, ms));
+const wait = (duration: number) => new Promise((r) => setTimeout(r, duration));
 
 /**
  * Applies a look so the change washes across the window from the choice that made it: the old
@@ -31,15 +31,15 @@ export async function washTo(origin: Element | null, apply: () => Promise<unknow
   const x = box ? box.left + box.width / 2 : window.innerWidth / 2;
   const y = box ? box.top + box.height / 2 : window.innerHeight / 2;
   root.dataset.wash = reduce ? "fade" : "open";
+  let applied: Promise<unknown> = Promise.resolve();
   const transition = doc.startViewTransition(async () => {
-    let applied!: Promise<unknown>;
     flushSync(() => { applied = apply(); });
-    await tick(0);
+    applied.catch(() => {});
+    await wait(0);
     // A new picture is drawn once its file is decoded: hold the old frame until it is, briefly.
     const until = performance.now() + DRAW_WAIT_MS;
-    while (look && performance.now() < until && !document.querySelector(`.ob-backdrop .hero-backdrop:is([data-look="${look}"], [data-look^="${look}~"])`)) await tick();
-    await tick(32);
-    void applied.catch(() => {});
+    while (look && performance.now() < until && !document.querySelector(`.ob-backdrop .hero-backdrop:is([data-look="${look}"], [data-look^="${look}~"])`)) await wait(16);
+    await wait(32);
   });
   if (!reduce) {
     void transition.ready.then(() => {
@@ -54,6 +54,8 @@ export async function washTo(origin: Element | null, apply: () => Promise<unknow
   }
   await transition.finished.catch(() => {});
   delete root.dataset.wash;
+  // The look is on screen either way; a setting that could not be saved is the caller's to report.
+  await applied;
 }
 
 /** The picture behind the panel on Make it yours and after: the background picked, as a new session
@@ -73,7 +75,8 @@ export function MakeItYours() {
   const setBackground = useApp((s) => s.setBackground);
   const run = useApp((s) => s.run);
   const mode = useResolvedMode(theme);
-  const looks = GALLERY.filter((g) => (SETUP_LOOKS as readonly string[]).includes(g.id) || g.id === background);
+  // The row, with the background Realm already had if it is another one. Kept as the step opened it.
+  const [looks] = useState(() => GALLERY.filter((g) => (SETUP_LOOKS as readonly string[]).includes(g.id) || g.id === background));
   const busy = useRef(false);
 
   // Decode the row's pictures now, so a pick repaints without waiting on a file.
