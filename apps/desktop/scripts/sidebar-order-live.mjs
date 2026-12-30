@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9258), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8818);
@@ -230,7 +231,7 @@ async function main() {
   await shot(c, "2-after-select.png");
 
   // ── Prompt it, from its own composer ──
-  await evalIn(c, `(() => { document.querySelector('.composer-input').focus(); return true; })()`);
+  await evalIn(c, `${prompter().focus()}`);
   await c.send("Input.insertText", { text: "One more thing" });
   await press(c, "Enter");
   const moved = await until(async () => { const r = await evalIn(c, ROWS); return r[0]?.title === fifth.title ? r : null; }, 10000, "the prompted row at the top").catch(() => null);

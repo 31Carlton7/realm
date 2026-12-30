@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
 import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9345), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8912);
@@ -353,7 +354,7 @@ async function main() {
   // the session is printed whole, so a run of this branch and one of main can be compared byte for
   // byte: the prompter may be rebuilt under the words, never change them.
   await api.call("teammates.create", { spaceId: session.spaceId, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
-  await evalIn(c, `document.querySelector(".session-pane .composer-input").focus()`);
+  await evalIn(c, prompter(".session-pane").focus());
   await c.send("Input.insertText", { text: "@gro" });
   const picked = await until(() => evalIn(c, `(() => {
     const row = [...document.querySelectorAll("#mention-list [role=option]")].find((r) => r.textContent.includes("ground"));
@@ -362,7 +363,7 @@ async function main() {
     return true; })()`), 15000, "the teammate in the @ list");
   check("the teammate is in the @ list", picked);
   await c.send("Input.insertText", { text: "ship `x` now" });
-  const before = await evalIn(c, `document.querySelector(".session-pane .composer-input").value`);
+  const before = await evalIn(c, prompter(".session-pane").draft());
   await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   const userMessages = async () => (await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 }))
@@ -373,7 +374,7 @@ async function main() {
   console.log(`SENT ${JSON.stringify(sent)}`);
   check("the typed message is sent with the teammate named and the inline code as typed",
     /^@\S*ground\S* ship `x` now$/.test(sent.trim()), sent);
-  check("the box is empty once it has sent", await evalIn(c, `document.querySelector(".session-pane .composer-input").value === ""`));
+  check("the box is empty once it has sent", (await evalIn(c, prompter(".session-pane").draft())) === "");
 
   const errs = c.events.filter((e) => !e.includes("Autofill"));
   check("no renderer console errors", errs.length === 0, errs.slice(0, 5));
