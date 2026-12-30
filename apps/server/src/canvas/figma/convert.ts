@@ -47,6 +47,8 @@ export type ConvertInput = {
    * three, so every instance on every board still finds it. Every name here is kept from new ones.
    */
   previous?: Readonly<Record<string, PreviousComponent>>;
+  /** Component names and `c/` files the library holds that no import wrote: new ones keep off them. */
+  taken?: { components: readonly string[]; files: readonly string[] };
 };
 
 export type PreviousComponent = { name: string; files: Readonly<Record<string, string>>; props: Readonly<Record<string, string>> };
@@ -171,6 +173,8 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     componentNames.take(p.name);
     for (const f of Object.values(p.files)) if (FILE_NAME.test(f)) files.take(f.slice(2, -5));
   }
+  for (const name of input.taken?.components ?? []) componentNames.take(name);
+  for (const f of input.taken?.files ?? []) if (FILE_NAME.test(f)) files.take(f.slice(2, -5));
   const components: Component[] = [];
   const registry: Shared["registry"] = new Map();
   for (const g of groups.values()) {
