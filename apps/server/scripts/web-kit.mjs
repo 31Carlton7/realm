@@ -36,7 +36,7 @@ if (process.argv[2]) {
     const svg = fs.readFileSync(path.join(process.argv[2], `${name}.svg`), "utf8");
     const inner = svg.slice(svg.indexOf(">", svg.indexOf("<svg")) + 1, svg.lastIndexOf("</svg>")).replace(/\s*\n\s*/g, "").trim();
     fs.mkdirSync(path.dirname(iconFile(name)), { recursive: true });
-    fs.writeFileSync(iconFile(name), `<svg class="rw-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>\n`);
+    fs.writeFileSync(iconFile(name), `<svg class="rw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>\n`);
   }
   const chevron = fs.readFileSync(iconFile("chevron-right"), "utf8").replace(' class="rw-icon"', "").replace(' aria-hidden="true"', "").replace("currentColor", "#000");
   fs.writeFileSync(path.join(KIT, "assets", "chevron-right.svg"), chevron);
