@@ -18,8 +18,9 @@ export type PictureBounds = { w: number; h: number; x: number; y: number };
 /**
  * What the hidden window draws differently from before, in every key: a picture made before it may
  * differ in its pixels, so it is never shown again. 2: the window waits for the card's fonts.
+ * 3: a page is no longer taken blank or soft, before the window has painted it whole.
  */
-const DRAWING = 2;
+const DRAWING = 3;
 
 export type CardPicturesDeps = {
   /**
@@ -33,7 +34,7 @@ export type CardPicturesDeps = {
   serve(page: CardPageServed): { url: string };
   release(url: string): void;
   /** Main's hidden window drawing the served page (`main/canvas-snap.ts`), as a PNG. */
-  snap(job: { url: string; w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds }): Promise<Buffer>;
+  snap(job: { url: string } & SnapSize): Promise<Buffer>;
 };
 
 /**

@@ -204,6 +204,7 @@ async function drawFigma(list) {
   for (const [id, b64] of Object.entries(out)) PNGS.set(id, Buffer.from(b64, "base64"));
 }
 
+const CHECKING = "Checking components against Figma";
 /** Imports `nodes` into `board` and watches its job until it ends: every step seen, and when. */
 async function importInto(spaceId, board, nodes) {
   const seen = [];
@@ -212,7 +213,7 @@ async function importInto(spaceId, board, nodes) {
   let last = null;
   await until(async () => {
     last = await api.call("canvas.figmaJob", { spaceId, board });
-    if (last && seen.at(-1)?.step !== last.step) seen.push({ at: Date.now() - start, step: last.step, done: last.done, total: last.total });
+    if (last && (seen.at(-1)?.step !== last.step || seen.at(-1).done !== last.done)) seen.push({ at: Date.now() - start, step: last.step, done: last.done, total: last.total });
     return last && last.job === job && ["done", "failed", "cancelled"].includes(last.state);
   }, 480_000, `the import into ${board}`);
   return { job: last, seen, ms: Date.now() - start };
@@ -254,8 +255,8 @@ try {
   row("the import finishes", four.job.state === "done", { state: four.job.state, error: four.job.error, notices: four.job.result?.notices });
   row("the plain button, the turned badge and the boolean icon say editable; the broken one says picture",
     js(kinds) === js({ Button: "editable", Badge: "editable", Icon: "editable", Broken: "picture" }), reports);
-  const checking = four.seen.filter((s) => s.step.startsWith("Checking"));
-  row("the job's step counts the components it has checked", checking.length > 0 && checking.every((s) => s.step === "Checking components against Figma" && s.total === 4), four.seen);
+  const checking = four.seen.filter((s) => s.step === CHECKING);
+  row("the job's step counts the components it has checked", checking.some((s) => s.done > 0) && checking.every((s) => s.total === 4), four.seen);
   row("the check kept no picture in the cache and left no scratch library", files(cache).length === cachedBefore && files(path.join(app.home, "cache", "figma-check")).length === 0,
     { cachedBefore, cachedAfter: files(cache).length, scratch: files(path.join(app.home, "cache", "figma-check")) });
 
@@ -303,8 +304,8 @@ try {
   at("import forty");
   const forty = await importInto(space.id, "boards/timing.board", SETS.map((s) => s.set.id));
   const fortyKinds = (forty.job.result?.reports ?? []).map((r) => r.score?.kind ?? "none");
-  const began = forty.seen.find((s) => s.step.startsWith("Checking"))?.at ?? null;
-  const ended = forty.seen.find((s, i) => i > 0 && forty.seen[i - 1].step.startsWith("Checking") && !s.step.startsWith("Checking"))?.at ?? null;
+  const began = forty.seen.find((s) => s.step === CHECKING)?.at ?? null;
+  const ended = forty.seen.find((s, i) => i > 0 && forty.seen[i - 1].step === CHECKING && s.step !== CHECKING)?.at ?? null;
   const checkMs = began !== null && ended !== null ? ended - began : null;
   const timing = { importMs: forty.ms, checkMs, msPerVariant: checkMs === null ? null : Math.round(checkMs / 120), boardPictureMs: plain, variants: 120, editable: fortyKinds.filter((k) => k === "editable").length, picture: fortyKinds.filter((k) => k === "picture").length };
   // Timed, not held to a minute: on GitHub's runners a picture from the hidden window costs about half a
