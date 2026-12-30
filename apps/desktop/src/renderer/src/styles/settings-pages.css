@@ -283,6 +283,9 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-pic[data-selected] .im { box-shadow: var(--sp-a-shadow-9); }
 .sp-pic[data-selected] .im::after { display: none; }
 .sp-pic[data-selected] .nm { color: var(--ink); font-weight: var(--t-weight-medium); }
+/* The effect every background is printed through, under the background tiles. */
+.sp-effects { margin-top: 18px; }
+.sp-effects[data-off] .sp-pics { opacity: 0.5; }
 
 /* The Window card's sliders, at the mockup's size: 160 x 20 on a 4 track. */
 .sp-appearance .sp-set .slider-row { gap: 12px; }
