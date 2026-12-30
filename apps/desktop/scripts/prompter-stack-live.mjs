@@ -21,6 +21,13 @@
  * row's button must work too, straight after a click opened the box.
  * On CI, where only LIVE_PARTS reaches the check, three more parts stand for these: "box" runs the box
  * alone, "filmheader" films the head, and "before" tags the run before.
+ * "tabs" runs the tab switch alone, in One light and Atomize dark, over a chat long enough to scroll: 4
+ * sub-agents and 3 queued (as in the owner's recording), then 1 and 6. Every animation frame through a
+ * switch each way and a run of quick clicks, the tray's top, the tab strip, a transcript row and the
+ * transcript's scroll offset must not move, and the two lists' opacities (each times its most opaque
+ * row) must never sum to a blank tray. It also measures opening and folding, and the sub-agents all
+ * finishing while the shorter queue is shown, and keeps the frames of each switch with their times
+ * (frames-tabs-<theme>/) to be joined into a film where ffmpeg is.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -32,7 +39,7 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-prompter-stack-live");
 const PARTS = (process.env.LIVE_PARTS ?? "wide,420").split(",").map((p) => p.trim()).filter(Boolean);
-const FLAGS = new Set(PARTS.filter((p) => ["box", "filmheader", "before"].includes(p)));
+const FLAGS = new Set(PARTS.filter((p) => ["box", "filmheader", "before", "tabs"].includes(p)));
 const TAG = process.env.LIVE_TAG ?? (FLAGS.has("before") ? "before" : "after");
 const BEFORE = TAG === "before";
 const FILM = process.env.LIVE_FILM === "1";
@@ -98,7 +105,10 @@ async function emulate() {
     new MutationObserver(() => r.removeAttribute("data-window-inactive")).observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); return true; })()`);
 }
 
-const THEMES = { light: ["light", "one"], rosepine: ["dark", "rosepine"] };
+const THEMES = { light: ["light", "one"], rosepine: ["dark", "rosepine"], atomize: ["dark", "atomize-color-theme"] };
+/** The owner's dark theme, his own import rather than one Realm ships. */
+const ATOMIZE = { id: "atomize-color-theme", label: "Atomize", mode: "dark", seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+  syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } }, source: { file: "Atomize-color-theme.json", derived: [] } };
 let api;
 async function theme(which) {
   const [mode, name] = THEMES[which];
@@ -129,7 +139,8 @@ const STEPS = [
   { text: "Reading the contrast floor before changing the yellow.", icon: "bot" },
 ];
 const QUEUED = ["Once the tests pass, open the PR against main and wait for CI.", "Then shoot the folded line in One light and Rosé Pine.",
-  "Check the narrow pane at 420px, nothing may clip mid-glyph.", "Write the Not covered section last.", "Ping me when the shots are up."];
+  "Check the narrow pane at 420px, nothing may clip mid-glyph.", "Write the Not covered section last.", "Ping me when the shots are up.",
+  "Then fold the tray and check the chat holds still."];
 
 const THEIRS = [["@cto", "The build is green on main. The icon change can go in whenever you are ready."], ["@design", "The second colour is in the file, violet on graphite."],
   ["@ops", "Nightly backup finished, nothing to do."], ["@cto", "Two reviews are waiting on you, neither is urgent."],
@@ -602,6 +613,145 @@ async function film() {
   execFileSync("ffmpeg", ["-v", "error", "-i", mp4, "-vf", "fps=15,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse", "-y", path.join(OUT, `${TAG}-prompter-stack.gif`)]);
 }
 
+
+/* ── The tab switch: nothing moves, and the tray is never blank ── */
+/* Started in the page: one sample per animation frame of where the tray, its tabs and the chat are, and
+   how much of each list shows. A list counts as much as its panel's opacity times its most opaque row, so
+   rows unfolding from nothing read as the blank they are. A panel taken out of the layout counts 0. */
+const startSampling = () => ev(`(() => { const s = ${STACK}; const t = [...document.querySelectorAll(".transcript")].find((e) => e.getBoundingClientRect().height > 0);
+  const dock = s.closest(".composer-dock").getBoundingClientRect(); const tr = t.getBoundingClientRect();
+  let row = null; for (const el of t.querySelectorAll("*")) { const r = el.getBoundingClientRect(); if (r.height > 8 && r.bottom < dock.top - 60 && r.top > tr.top + 40) row = el; }
+  const shows = (p) => { if (p.hidden || getComputedStyle(p).display === "none") return 0; const rows = [...p.querySelectorAll(".stack-agent, .composer-queue-item")];
+    const most = rows.length ? Math.max(...rows.map((r) => Number(getComputedStyle(r).opacity))) : 0; return Number(getComputedStyle(p).opacity) * most; };
+  const out = []; window.__samples = out; window.__sampling = true; const t0 = performance.now();
+  const tick = () => { if (!window.__sampling) return; const seg = s.querySelector(".prompter-stack-seg");
+    out.push({ t: Math.round(performance.now() - t0), top: s.getBoundingClientRect().top, seg: seg ? seg.getBoundingClientRect().top : null,
+      row: row ? row.getBoundingClientRect().top : null, scroll: t.scrollTop, height: s.getBoundingClientRect().height,
+      shown: [...s.querySelectorAll(".prompter-stack-panel")].reduce((sum, p) => sum + shows(p), 0) });
+    requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return { row: row?.className ?? row?.tagName ?? null, scrollable: t.scrollHeight > t.clientHeight + 100 }; })()`);
+const stopSampling = () => ev(`(() => { window.__sampling = false; return window.__samples; })()`);
+const r1 = (v) => Math.round(v * 10) / 10;
+const spread = (xs) => { const v = xs.filter((x) => x !== null); return v.length ? r1(Math.max(...v) - Math.min(...v)) : null; };
+const biggestStep = (xs) => xs.slice(1).reduce((m, x, i) => Math.max(m, Math.abs(x - xs[i])), 0);
+const tabPoint = (name) => ev(`(() => { const t = [...document.querySelectorAll('.prompter-stack [role="tab"]')].find((e) => e.textContent.startsWith(${js(name)}));
+  const r = t?.getBoundingClientRect(); return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null; })()`);
+async function clickAt(p) {
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", clickCount: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", clickCount: 1 });
+}
+/* Queued, Sub-agents, then four quick clicks 70ms apart: the owner's back and forth. */
+async function switches() {
+  const queued = await tabPoint("Queued"), agents = await tabPoint("Sub-agents");
+  await clickAt(queued); await sleep(700);
+  await clickAt(agents); await sleep(700);
+  for (const p of [queued, agents, queued, agents]) { await clickAt(p); await sleep(70); }
+  await sleep(700);
+}
+
+async function tabsCase(t, name, mix) {
+  const tag = `${THEMES[t][0]}-${THEMES[t][1]}-${name}`;
+  await seed(mix);
+  await fold();
+  await unfold();
+  await pickTab("Sub-agents");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+  await sleep(400);
+  const info = await startSampling();
+  await switches();
+  const s = await stopSampling();
+  const m = { frames: s.length, row: info.row, scrollable: info.scrollable, tray: spread(s.map((x) => x.top)), tabs: spread(s.map((x) => x.seg)), chat: spread(s.map((x) => x.row)),
+    scroll: spread(s.map((x) => x.scroll)), height: spread(s.map((x) => x.height)), leastShown: r1(Math.min(...s.map((x) => x.shown))) };
+  fs.writeFileSync(path.join(OUT, `${TAG}-tabs-${tag}-samples.json`), JSON.stringify(s));
+  row(`${tag}: switching tabs moves the tray ${m.tray}px, the tabs ${m.tabs}px, the chat ${m.chat}px and its scroll ${m.scroll}px over ${m.frames} frames`,
+    m.frames > 30 && m.row !== null && m.scrollable && m.tray <= 0.5 && m.tabs <= 0.5 && m.chat <= 0.5 && m.scroll <= 0.5, m);
+  row(`${tag}: the tray is never blank through a switch (least shown ${m.leastShown})`, m.leastShown >= 0.5, m);
+  return m;
+}
+
+/* Opening and folding: does the chat jump, or move against the tray? */
+async function openFold(t) {
+  const tag = `${THEMES[t][0]}-${THEMES[t][1]}-openfold`;
+  await seed(MIXES.both);
+  await fold();
+  await sleep(400);
+  await startSampling();
+  await clickAt(await lineCentre()); await sleep(900);
+  await clickAt(await lineCentre()); await sleep(900);
+  const s = await stopSampling();
+  const tops = s.map((x) => x.top), rows = s.map((x) => x.row), scrolls = s.map((x) => x.scroll);
+  const m = { frames: s.length, trayTravel: spread(tops), trayStep: r1(biggestStep(tops)), chatTravel: spread(rows), chatStep: r1(biggestStep(rows)), scroll: spread(scrolls),
+    againstTray: s.slice(1).filter((x, i) => Math.sign(x.row - s[i].row) !== 0 && Math.sign(x.top - s[i].top) !== 0 && Math.sign(x.row - s[i].row) !== Math.sign(x.top - s[i].top)).length };
+  fs.writeFileSync(path.join(OUT, `${TAG}-tabs-${tag}-samples.json`), JSON.stringify(s));
+  row(`${tag}: measured, opening and folding moves the chat ${m.chatTravel}px (largest frame ${m.chatStep}px), the tray ${m.trayTravel}px; ${m.againstTray} frames against the tray`, true, m);
+}
+
+/* The sub-agents all finish while the shorter queue is shown: the tray folds down, it does not drop. */
+async function agentsFinish(t) {
+  const tag = `${THEMES[t][0]}-${THEMES[t][1]}-finish`;
+  await seed({ queued: 1, agents: ["running", "running", "running", "running"] });
+  await fold(); await unfold(); await pickTab("Queued");
+  await sleep(500);
+  await startSampling();
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ delegationGroups: { ...s.delegationGroups, [${js(lead)}]: [] } }); return true; })()`);
+  await sleep(800);
+  const s = await stopSampling();
+  const tops = s.map((x) => x.top);
+  const m = { frames: s.length, travel: spread(tops), step: r1(biggestStep(tops)), framesMoving: s.slice(1).filter((x, i) => Math.abs(x.top - tops[i]) > 0.5).length };
+  row(`${tag}: the tray folds ${m.travel}px over ${m.framesMoving} frames, the largest step ${m.step}px`, m.travel > 0 && m.framesMoving >= 4 && m.step <= m.travel / 2, m);
+}
+
+/* The same clicks, filmed with a drawn pointer. The frames keep their times, to be joined at their true pace. */
+async function filmTabs(t) {
+  const frames = [];
+  const on = (f) => { frames.push({ t: f.metadata.timestamp, data: f.data }); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); };
+  page.on("Page.screencastFrame", on);
+  await seed({ queued: 3, agents: ["running", "waiting", "done", "running"] });
+  await fold(); await unfold(); await pickTab("Sub-agents");
+  await paintGround(); await stub();
+  await ev(`(() => { if (document.getElementById("film-pointer")) return true; const c = document.createElement("div"); c.id = "film-pointer";
+    c.innerHTML = '<svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 2 L3 18 L7.5 14 L10.5 20.5 L13 19.4 L10.1 13 L16 13 Z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    Object.assign(c.style, { position: "fixed", left: "0", top: "0", zIndex: 2147483647, pointerEvents: "none", translate: "-3px -2px" });
+    document.body.append(c); addEventListener("mousemove", (e) => { c.style.left = e.clientX + "px"; c.style.top = e.clientY + "px"; }, true); return true; })()`);
+  const queued = await tabPoint("Queued"), agents = await tabPoint("Sub-agents");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: agents.x, y: agents.y });
+  await page.send("Page.startScreencast", { format: "jpeg", quality: 90, everyNthFrame: 1 });
+  await sleep(600);
+  for (const p of [queued, agents, queued, agents]) { await clickAt(p); await sleep(900); }
+  for (const p of [queued, agents, queued, agents]) { await clickAt(p); await sleep(160); }
+  await sleep(900);
+  await page.send("Page.stopScreencast");
+  page.off?.("Page.screencastFrame", on);
+  await ev(`(() => { document.getElementById("film-pointer")?.remove(); document.documentElement.style.background = ""; return true; })()`);
+  const dir = path.join(OUT, `frames-tabs-${THEMES[t][1]}`);
+  fs.mkdirSync(dir, { recursive: true });
+  frames.forEach((f, i) => fs.writeFileSync(path.join(dir, `f${String(i).padStart(4, "0")}.jpg`), Buffer.from(f.data, "base64")));
+  const crop = await ev(`(() => { const d = [...document.querySelectorAll(".composer-dock")].find((e) => e.getBoundingClientRect().width > 0).getBoundingClientRect();
+    const top = Math.max(0, Math.round(d.top - 420)); return { x: Math.max(0, Math.round(d.left - 24)) & ~1, y: top & ~1, w: Math.round(d.width + 48) & ~1, h: Math.round(d.bottom + 16 - top) & ~1 }; })()`);
+  fs.writeFileSync(path.join(dir, "times.json"), JSON.stringify({ crop, times: frames.map((f) => f.t) }));
+  console.log(`FILM tabs ${THEMES[t][1]} ${frames.length} frames`);
+}
+
+async function tabsPart() {
+  // A chat long enough to scroll, so a move of the tray would move its rows.
+  for (let i = 0; i < 6; i++) {
+    await api.call("sessions.send", { id: lead, text: `Step ${i + 2}: ${QUEUED.join(" ")} ${QUEUED.join(" ")}`, attachments: [], mentions: [] });
+    await sleep(1500);
+  }
+  await ev(`(() => { const t = [...document.querySelectorAll(".transcript")].find((e) => e.getBoundingClientRect().height > 0); t.scrollTop = t.scrollHeight; return true; })()`);
+  await sleep(600);
+  for (const t of ["light", "atomize"]) {
+    await theme(t);
+    await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
+    await tabsCase(t, "4and3", { queued: 3, agents: ["running", "waiting", "done", "running"] });
+    await tabsCase(t, "1and6", { queued: 6, agents: ["running"] });
+    await openFold(t);
+    await agentsFinish(t);
+    await filmTabs(t);
+  }
+}
+
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
@@ -611,6 +761,8 @@ try {
   const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
     "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280 };
   for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.app')`), 30_000, "the app after the reload");
   await emulate();
@@ -635,7 +787,8 @@ try {
     await sleep(800);
   }
 
-  for (const t of ["light", "rosepine"]) {
+  if (FLAGS.has("tabs")) await tabsPart();
+  for (const t of FLAGS.has("tabs") ? [] : ["light", "rosepine"]) {
     await theme(t);
     for (const width of WIDTHS) {
       if (width.startsWith("peek")) { await shootPeek(t, Number(width.slice(4))); continue; }
