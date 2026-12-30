@@ -5,7 +5,6 @@ import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ImportSourceSchema, type AgentKind, type ImportSource } from "@realm/contracts";
 import { parseFrontmatter } from "../skills/frontmatter";
-import { encodePayload, type StoredPayload } from "../store/event-payload";
 import { parseClaudeTranscript } from "./claude";
 import { parseCodexRollout } from "./codex";
 import { chainIds, parseCursorChain, parseCursorMeta } from "./cursor";
@@ -108,15 +107,6 @@ export function scanSession(found: FoundSession, now: number): ScannedSession | 
   if (!t) return { found, summary: null };
   const { events, ...summary } = t;
   return { found, summary: { ...summary, firstMessage: firstMessage(events) } };
-}
-
-/** A transcript ready to write: each event's stored payload is made here, beside the parse, so the
- *  compression can happen off the server's thread too. */
-export type LoadedTranscript = { transcript: ParsedTranscript; payloads: StoredPayload[] };
-
-export function loadForImport(found: FoundSession, now: number): LoadedTranscript | null {
-  const transcript = loadTranscript(found, now);
-  return transcript && { transcript, payloads: transcript.events.map((e) => encodePayload(JSON.stringify(e.payload))) };
 }
 
 /** One transcript, whichever source it came from. Null when it cannot be read or holds no

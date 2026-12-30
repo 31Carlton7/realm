@@ -20,14 +20,14 @@ import type { SpacesStore } from "../store/spaces";
 import type { MemoryService } from "../memory/service";
 import { skillsRoot } from "../skills/service";
 import { RpcError } from "../store/rows";
-import { findClaudeMemories, findSessions, findSkills, loadForImport, readText, type FoundSession, type LoadedTranscript } from "./discover";
+import { findClaudeMemories, findSessions, findSkills, loadTranscript, readText, type FoundSession } from "./discover";
 import { matchSpace, type MatchWorld } from "./match";
 import { findMcpServers, type FoundMcpServer } from "./mcp-servers";
 import { resolveProject } from "./project";
 import { pickFolder } from "../workspace/spaces";
-import { builtReader, loadTranscripts, scanTranscripts } from "./reader";
+import { builtReader, scanTranscripts } from "./reader";
 import { defaultRoots, isScratchPath, type ImportRoots } from "./sources";
-import { firstMessage } from "./transcript";
+import { firstMessage, type ParsedTranscript } from "./transcript";
 
 // Older imports recorded a file path because an archive has no provider link on its session row.
 const IMPORTED_KEYS = "import.sources";
@@ -86,7 +86,7 @@ export type ImportDeps = {
   /** The user's home folder, which decides what counts as a container rather than a project. */
   userHome?: string;
   now?: () => number;
-  /** The worker that reads transcripts (`reader.ts`); null reads them on this thread. */
+  /** The worker a scan reads transcripts on (`reader.ts`); null reads them on this thread. */
   reader?: URL | null;
 };
 
@@ -189,34 +189,32 @@ export class ImportService {
       publish();
 
       const legacyKeys = this.importedKeys();
-      const ordered = status.sources.flatMap((source) => pending.filter((s) => s.source === source.source));
-      const found = ordered.map(({ key, source, agentKind, path }): FoundSession => ({ key, source, agentKind, path }));
-      let next = 0;
-      for await (const loaded of loadTranscripts(this.reader, found, this.now(), signal)) {
-        const candidate = ordered[next++]!;
-        await setImmediate(undefined, { signal });
-        const source = sources.get(candidate.source)!;
-        const cwd = projectCwd(candidate.cwd);
-        let createdFolder: string | undefined;
-        const outcome = this.importSession(candidate, () => loaded, legacyKeys, touchedSpaces, () => {
-          const target = this.sessionImportSpace(profileId, cwd, candidate.match.spaceId);
-          if (target.created) createdFolder = target.space.folderPath;
-          return target.space;
-        }, candidate);
-        source.done++;
-        source[outcome.state]++;
-        if (outcome.state === "imported") {
-          createdSpace ||= createdFolder !== undefined;
-          status.imported++;
-          const latest = outcome.refId ? this.newer(status.latest ?? null, outcome.refId) : null;
-          if (latest) status.latest = latest;
-          if (cwd !== null) importedProjects.add(cwd);
-          status.projectsImported = importedProjects.size;
-        } else if (createdFolder !== undefined) {
-          // SQLite rolled back the space row. Remove its folder only if it is still empty.
-          try { rmdirSync(createdFolder); } catch { /* already gone or no longer empty */ }
+      const now = this.now();
+      for (const source of status.sources) {
+        for (const candidate of pending.filter((s) => s.source === source.source)) {
+          await setImmediate(undefined, { signal });
+          const cwd = projectCwd(candidate.cwd);
+          let createdFolder: string | undefined;
+          const outcome = this.importSession(candidate, now, legacyKeys, touchedSpaces, () => {
+            const target = this.sessionImportSpace(profileId, cwd, candidate.match.spaceId);
+            if (target.created) createdFolder = target.space.folderPath;
+            return target.space;
+          }, candidate);
+          source.done++;
+          source[outcome.state]++;
+          if (outcome.state === "imported") {
+            createdSpace ||= createdFolder !== undefined;
+            status.imported++;
+            const latest = outcome.refId ? this.newer(status.latest ?? null, outcome.refId) : null;
+            if (latest) status.latest = latest;
+            if (cwd !== null) importedProjects.add(cwd);
+            status.projectsImported = importedProjects.size;
+          } else if (createdFolder !== undefined) {
+            // SQLite rolled back the space row. Remove its folder only if it is still empty.
+            try { rmdirSync(createdFolder); } catch { /* already gone or no longer empty */ }
+          }
+          publish();
         }
-        publish();
       }
       status.phase = "completed";
     } catch (error) {
@@ -478,7 +476,7 @@ export class ImportService {
     const sessions = selection.sessions.map((sel): ImportOutcome => {
       const found = index.get(sel.key);
       if (!found) return { key: sel.key, state: "skipped", refId: null, detail: "no longer on disk" };
-      return this.importSession(found, () => loadForImport(found, now), legacyKeys, touchedSpaces, () => target(sel.spaceId, sel.profileId, sel.newSpace));
+      return this.importSession(found, now, legacyKeys, touchedSpaces, () => target(sel.spaceId, sel.profileId, sel.newSpace));
     });
     const memories = selection.memories.map((sel) => this.importMemory(sel, target, touchedMemory));
     const skills = selection.skills.map((id) => this.importSkill(id));
@@ -627,7 +625,7 @@ export class ImportService {
    */
   private importSession(
     found: FoundSession,
-    load: () => LoadedTranscript | null,
+    now: number,
     legacyKeys: Set<string>,
     touchedSpaces: Set<string>,
     target: () => Space,
@@ -635,9 +633,8 @@ export class ImportService {
   ): ImportOutcome {
     const out = (state: ImportOutcome["state"], detail: string, refId: string | null = null): ImportOutcome => ({ key: found.key, state, refId, detail });
     if (legacyKeys.has(found.key)) return out("skipped", "already imported");
-    const loaded = load();
-    if (!loaded) return out("skipped", "could not be read");
-    const t = loaded.transcript;
+    const t = loadTranscript(found, now);
+    if (!t) return out("skipped", "could not be read");
     if (candidate && (candidate.providerSessionId !== t.providerSessionId || candidate.cwd !== t.cwd)) {
       return out("skipped", "session changed since discovery");
     }
@@ -646,7 +643,7 @@ export class ImportService {
       return out("skipped", "already imported");
     }
     try {
-      const imported = this.writeSession(found, loaded, importedKey, target);
+      const imported = this.writeSession(found, t, importedKey, target);
       touchedSpaces.add(imported.spaceId);
       return out("imported", imported.detail, imported.id);
     } catch (e) {
@@ -654,7 +651,7 @@ export class ImportService {
     }
   }
 
-  private writeSession(found: FoundSession, { transcript: t, payloads }: LoadedTranscript, importedKey: string, target: () => Space) {
+  private writeSession(found: FoundSession, t: ParsedTranscript, importedKey: string, target: () => Space) {
     const cwd = projectCwd(t.cwd);
     const checkout = directoryExists(cwd) ? cwd : null;
     // A folder that is gone is stood in for by the nearest folder of its project that is not, so the
@@ -678,7 +675,7 @@ export class ImportService {
       let lastSeq = this.d.events.append(session.id, sessionEvent("init", {
         providerSessionId: t.providerSessionId, model: t.model ?? "", tools: [], cwd: t.cwd,
       }, t.startedAt || this.now())).seq;
-      t.events.forEach((ev, i) => { lastSeq = this.d.events.append(session.id, ev, payloads[i]).seq; });
+      for (const ev of t.events) lastSeq = this.d.events.append(session.id, ev).seq;
       this.d.sessions.update({
         id: session.id, lastEventSeq: lastSeq,
         providerSessionId: checkout ? t.providerSessionId : null,
