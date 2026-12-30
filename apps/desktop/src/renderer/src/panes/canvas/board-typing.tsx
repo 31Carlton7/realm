@@ -298,8 +298,8 @@ export function NoteEditor({ text, onType, onLeave, label }: {
 const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 
 /**
- * Said on the card the agent changed while it was being typed in, at the screen's own size over the
- * card's top edge, until one of the two is chosen. The board leaves presses on it alone.
+ * Said under the card the agent changed while it was being typed in, at the screen's own size, until
+ * one of the two is chosen. The board leaves presses on it alone.
  */
 export function ChangedBar({ changed, style, onKeep, onTake }: {
   changed: Changed; style: CSSProperties; onKeep: () => void; onTake: () => void;
@@ -309,9 +309,11 @@ export function ChangedBar({ changed, style, onKeep, onTake }: {
     <div className="board-changed board-typing" role="alert" data-changed={changed.card} style={style}>
       <Icon name="alert" size={12} />
       <span className="board-changed-line">The agent changed this card</span>
-      <button type="button" className="btn sm" disabled={shapeless} onMouseDown={keepFocus} onClick={onKeep}
-        title={shapeless ? "The agent changed what this text is part of, so it can only be kept as the agent left it." : undefined}>Keep mine</button>
-      <button type="button" className="btn sm ghost" onMouseDown={keepFocus} onClick={onTake}>Take theirs</button>
+      <span className="board-changed-choices">
+        <button type="button" className="btn sm ghost" onMouseDown={keepFocus} onClick={onTake}>Take theirs</button>
+        <button type="button" className="btn sm" disabled={shapeless} onMouseDown={keepFocus} onClick={onKeep}
+          title={shapeless ? "The agent changed what this text is part of, so it can only be kept as the agent left it." : undefined}>Keep mine</button>
+      </span>
     </div>
   );
 }

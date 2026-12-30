@@ -509,6 +509,7 @@ const PRELUDE = `(() => {
   const retype = (el, selector) => {
     if (editing !== null || el.children.length > 0) return;
     const was = el.textContent;
+    const outline = [el.style.getPropertyValue("outline"), el.style.getPropertyPriority("outline")];
     editing = el;
     const end = (kept) => {
       if (editing !== el) return;
@@ -517,8 +518,10 @@ const PRELUDE = `(() => {
       el.removeEventListener("keydown", key, true);
       el.removeEventListener("blur", blur, true);
       el.removeEventListener("paste", paste, true);
+      el.removeEventListener("input", place, true);
       el.removeAttribute("contenteditable");
-      if (!kept) el.textContent = was;
+      el.style.setProperty("outline", outline[0], outline[1]);
+      if (!kept) { el.textContent = was; place(); }
       post({ type: ${JSON.stringify(CARD_FRAME_TEXT)}, selector, was, text: kept ? el.textContent : was, kept });
     };
     const key = (e) => {
@@ -545,7 +548,10 @@ const PRELUDE = `(() => {
     el.addEventListener("keydown", key, true);
     el.addEventListener("blur", blur, true);
     el.addEventListener("paste", paste, true);
+    el.addEventListener("input", place, true);
     el.setAttribute("contenteditable", "plaintext-only");
+    // The board's box around the picked element says where the keyboard is, so the browser's own ring goes.
+    el.style.setProperty("outline", "none", "important");
     el.focus();
     const range = document.createRange();
     range.selectNodeContents(el);

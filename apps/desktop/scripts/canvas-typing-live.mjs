@@ -183,6 +183,9 @@ const state = () => ev(`(() => {
   };
 })()`);
 
+/** The height of the box the board draws around the picked element, in the window's own pixels. */
+const pickedBox = () => ev(`document.querySelector('.board-el[data-picked]')?.getBoundingClientRect().height ?? null`);
+
 /* ── The run ───────────────────────────────────────────────────────────────────────────────────── */
 
 try {
@@ -280,6 +283,9 @@ try {
   await sleep(1500);
   row("the agent's write to a note being typed in is not written over, and the card says so",
     /The agent changed this card/.test(told.changed ?? "") && read(noteFile) === theirs && (await state()).field === mine, { told, file: read(noteFile) });
+  const choices = await ev(`(() => { const [a, b] = [...document.querySelectorAll('.board-changed button')].map((x) => x.getBoundingClientRect());
+    const bar = document.querySelector('.board-changed').getBoundingClientRect(); return { oneLine: a.top === b.top, fromEnd: bar.right - b.right }; })()`);
+  row("both choices sit on one line, at the end of the bar", choices.oneLine && choices.fromEnd >= 0 && choices.fromEnd < 8, choices);
   await pictures("c5b-note-changed");
   await ev(`(() => { [...document.querySelectorAll('.board-changed button')].find((b) => b.textContent === 'Keep mine').click(); return true; })()`);
   const kept = await until(async () => (read(noteFile) === mine ? true : null), 5_000, "Keep mine written").catch(() => false);
@@ -332,6 +338,8 @@ try {
   row("a double-click on the picked heading types in the page, the board having handed it the keyboard",
     editing.editable === "plaintext-only" && editing.focused && editing.board !== "INPUT", editing);
   await typeText("Welcome");
+  const ring = await inPage(`getComputedStyle(document.querySelector('#title')).outlineStyle`);
+  row("the board's box is the only ring around the text being typed", ring === "none", { ring });
   await pictures("c5b-screen-typing");
   await enter();
   const withTitle = SCREEN.replace(">Home<", ">Welcome<");
@@ -347,13 +355,17 @@ try {
   await sleep(300);
   await doubleClick(heading2);
   await until(async () => ((await inPage(`document.querySelector('#title').getAttribute('contenteditable')`)) ? true : null), 6_000, "the heading open again");
-  await typeText("Nope");
+  const oneLine = await pickedBox();
+  await typeText("Notes that wait for a signal and then send themselves");
+  const wrapped = await until(async () => { const h = await pickedBox(); return h > oneLine * 1.5 ? h : null; }, 4_000, "the box around the wrapped text").catch(pickedBox);
+  row("the box grows with a text that wraps as it is typed", wrapped > oneLine * 1.5, { oneLine, wrapped });
   await escape();
   await sleep(1000);
   const afterEscape = await inPage(`(() => { const el = document.querySelector('#title'); return { text: el.textContent, editable: el.getAttribute('contenteditable') }; })()`);
   const stillIn = await state();
+  const boxBack = await until(async () => ((await pickedBox()) === oneLine ? true : null), 4_000, "the box back on one line").catch(() => false);
   row("Escape in the page puts the old text back, saves nothing, and leaves the element picked",
-    afterEscape?.text === "Welcome" && afterEscape.editable === null && read(screenFile) === withTitle && stillIn.using && stillIn.column !== null, { afterEscape, stillIn });
+    afterEscape?.text === "Welcome" && afterEscape.editable === null && read(screenFile) === withTitle && stillIn.using && stillIn.column !== null && boxBack, { afterEscape, stillIn, boxBack });
 
   at("paste");
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
