@@ -1,4 +1,5 @@
 import { agentBin } from "./cli/bins";
+import { CodexDownloader, realmCodexRoot } from "./cli/codex-download";
 import { CliService } from "./cli/service";
 import { CliInstaller } from "./cli/install";
 import { openDatabase, type Db } from "./db/database";
@@ -941,7 +942,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** CLI manager knobs, injected for the same reason `titleGenerator` is omitted: a suite must never
    *  reach a package registry, and it must read a PATH the test built rather than the developer's own
    *  machine. Production callers pass neither and get the process environment and real fetch. */
-  cli?: { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; spawnImpl?: typeof import("node:child_process").spawn };
+  cli?: { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; spawnImpl?: typeof import("node:child_process").spawn; download?: CodexDownloader; platform?: string; arch?: string };
   /** The simulator service's CLI seams, for a suite whose simulator tools must reach a device list or
    *  a stream without the developer's own Xcode — and the input socket, so a tap in a suite is
    *  recorded rather than sent to whatever serve-sim this Mac is running. Production callers pass
@@ -2417,7 +2418,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // The CLI manager reads the same probe every other caller does, so an install card and this service
   // never disagree about whether an agent is there. The installer's afterRun is what makes a finished
   // install visible: it bypasses both caches before the `cli.done` event goes out.
-  const cli = new CliService({ probe: (o) => sessions.probe(o), ...opts.cli });
+  const cli = new CliService({ probe: (o) => sessions.probe(o), codexRoot: realmCodexRoot(opts.home), ...opts.cli });
   const cliInstaller = new CliInstaller({
     onOutput: (e) => rpc.broadcast("cli.output", e),
     onDone: (e) => rpc.broadcast("cli.done", e),
@@ -2427,6 +2428,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // the developer's machine either. Production passes neither and gets the real spawn and env.
     env: opts.cli?.env,
     spawnImpl: opts.cli?.spawnImpl,
+    // Production only gets the real download; a suite passes its own or none, like the spawn above.
+    download: opts.cli ? opts.cli.download : new CodexDownloader({ root: realmCodexRoot(opts.home) }),
   });
   /* The first run's sign-in (`agentSignIn.*`): the CLI's own login, in a pty with no space around it.
      A clean exit is confirmed by a fresh probe of that one agent. The CLI manager's env too,

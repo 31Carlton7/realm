@@ -25,9 +25,32 @@
    until it is made, as a decision does (design.md, Controls). It is as wide as its card, and on a
    narrow one both buttons go under the line together, at its end. */
 .board-changed { position: absolute; z-index: var(--z-local-floating); min-width: 15rem; translate: 0 var(--sp-2);
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); pointer-events: auto;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-3); pointer-events: auto;
   background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
   font-size: var(--t-small); color: var(--ink); }
 .board-changed > svg { flex: none; color: var(--orange); }
 .board-changed-line { flex: 1 0 auto; white-space: nowrap; }
 .board-changed-choices { flex: none; display: flex; gap: var(--sp-1); margin-inline-start: auto; }
+
+/* The Ask box under a selected card or element: design mode's box (`designSelectionScript`), drawn by
+   the board. Opaque in the prompter's colour with the prompter's lift, a popover's way in, and under
+   Reduce motion it is simply there (design.md, Surfaces and depth; Motion). */
+.board-ask { position: absolute; z-index: var(--z-local-floating); width: 360px; max-width: calc(100% - 24px); box-sizing: border-box; pointer-events: auto;
+  background: var(--prompter-ground); box-shadow: var(--shadow-raised); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+  font-size: var(--t-body); color: var(--ink); animation: rl-popover-in var(--dur-menu) var(--ease-out) both; transform-origin: top left; }
+.board-ask[data-above] { transform-origin: bottom left; }
+.board-ask-in { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: var(--sp-3) 14px 2px; border: 0; outline: 0; resize: none;
+  background: transparent; font: inherit; color: inherit; field-sizing: content; min-height: 34px; max-height: 120px; caret-color: var(--accent); }
+.board-ask-in::placeholder { color: var(--ink-3); }
+.board-ask-none, .board-ask-said { padding: var(--sp-3) 14px 2px; font-size: var(--t-small); color: var(--ink-2); }
+.board-ask-said { padding-top: var(--sp-1); }
+.board-ask-ctl { display: flex; align-items: center; gap: 2px; padding: var(--sp-1) 6px 6px; }
+.board-ask-gap { flex: 1; }
+.board-ask-target { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 220px; padding: 0 12px 0 10px; margin-left: 2px;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-small); font-weight: var(--t-weight-medium);
+  color: var(--accent-ink); background: var(--accent-tint); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.board-ask-target > svg { flex: none; }
+.board-ask-send { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: var(--r-circle); color: var(--on-accent); background: var(--accent-fill); }
+.board-ask-send:disabled { opacity: .4; }
+.board-ask-send:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }

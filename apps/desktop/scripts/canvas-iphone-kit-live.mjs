@@ -120,7 +120,7 @@ const habit = (name, streak, tone, done) => rc("Card", "Style=Filled", `<div sty
   rc("Checkmark", `State=${done ? "On" : "Off"},Style=Circle`) + `</div>`, `style="margin: 0 16px 12px"`);
 const HOME = (mode) => screen(mode, "Grouped",
   rc("NavigationBar", "Style=Large title", `<span slot="title">Today</span><div slot="trailing">${rc("ToolbarGroup", "Items=2")}</div>`) +
-  `<div style="margin: 4px 0 16px">${rc("Segmented", "Segments=3", `<span slot="s1">Today</span><span slot="s2">Week</span><span slot="s3">Month</span>`)}</div>` +
+  `<div style="margin: 4px 0 16px">${rc("Segmented", "Segments=3", `<span slot="first">Today</span><span slot="second">Week</span><span slot="third">Month</span>`)}</div>` +
   habit("Morning walk", 12, "orange", true) + habit("Read 20 pages", 5, "indigo", false) + habit("Drink water", 30, "teal", true) + habit("Stretch", 2, "pink", false) +
   rc("Tip", "", "", `style="margin-top: 4px"`) +
   rc("TabBar", "Items=4,Search=Yes", "", `slot="bottom"`));
@@ -140,7 +140,7 @@ const SHEET = (mode) => screen(mode, "Grouped",
     rc("ListRow", "Leading=None,Accessory=Chevron,Lines=Two", `<span slot="title">${t}</span><span slot="subtitle">Every day</span>`)).join("")) +
   rc("Sheet", "Detent=Medium", `<span slot="title">New Habit</span>` +
     `<div style="padding: 8px 0 0">${rc("TextField", "Style=Rounded,State=Enabled")}</div>` +
-    `<div style="margin: 16px 0 0">${rc("Segmented", "Segments=3", `<span slot="s1">Daily</span><span slot="s2">Weekly</span><span slot="s3">Custom</span>`)}</div>` +
+    `<div style="margin: 16px 0 0">${rc("Segmented", "Segments=3", `<span slot="first">Daily</span><span slot="second">Weekly</span><span slot="third">Custom</span>`)}</div>` +
     `<div style="margin-top: 16px">${rc("List", "Style=Inset grouped", rc("ListRow", "Leading=None,Accessory=Switch", `<span slot="title">Remind Me</span>`) + rc("DateRow", "Show=Time", `<span slot="title">Time</span>`))}</div>`, `slot="over"`));
 
 /** Every component's first variant, and every value of its first axis, one under the other. */

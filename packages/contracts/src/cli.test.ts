@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  AGENT_INSTALL_ROUTES, canRunUpdate, compareVersions, installCommand, isNewerVersion, updatePlan,
+  AGENT_INSTALL_ROUTES, canRunUpdate, CODEX_DOWNLOAD_ROUTE, codexDownloadTarget, compareVersions, installCommand, isNewerVersion,
+  parseCodexChannel, selfUpdatePlan, updatePlan,
   parseBrewFormula, parseNpmLatest, parsePypiLatest, parseVersion, updateChannel, updateCommand, updateRefusal,
 } from "./cli";
 import { AGENT_CLI_COMMANDS } from "./presets";
@@ -263,5 +264,33 @@ describe("updateRefusal", () => {
 
   it("explains a script installer as a versioning problem, not a provenance one", () => {
     expect(updateRefusal(AGENT_INSTALL_ROUTES["acp:fx"], "unknown")).toContain("script");
+  });
+});
+
+describe("Realm's own Codex download", () => {
+  it("is updated by downloading again, never by `codex update`, and only for Codex", () => {
+    expect(selfUpdatePlan("codex")).toEqual({ method: "self", command: "codex update" });
+    expect(updatePlan(AGENT_INSTALL_ROUTES.codex, "realm", "codex")).toEqual(CODEX_DOWNLOAD_ROUTE);
+    expect(updatePlan(AGENT_INSTALL_ROUTES.claude, "realm", "claude")).toBe(null);
+    expect(updateCommand(CODEX_DOWNLOAD_ROUTE, "0.2.0")).toBe("Download Codex from openai.com");
+    expect(installCommand(CODEX_DOWNLOAD_ROUTE)).toBe("Download Codex from openai.com");
+    expect(updateChannel(CODEX_DOWNLOAD_ROUTE)).toEqual({ url: "https://releases.openai.com/codex/channels/latest", kind: "codex" });
+  });
+
+  it("reads only an x.y.z version off the channel", () => {
+    expect(parseCodexChannel({ tag_name: "rust-v0.180.0" })).toBe("0.180.0");
+    for (const tag_name of ["rust-v0.180", "0.180.0", "rust-v0.180.0-alpha.1", "rust-v0.1.0/../x", "rust-v0.1.0\n", 7]) {
+      expect(parseCodexChannel({ tag_name })).toBe(null);
+    }
+    expect(parseCodexChannel(null)).toBe(null);
+  });
+
+  it("names a build for Mac and Linux on arm64 and x64, and nothing else", () => {
+    expect(codexDownloadTarget("darwin", "arm64")).toBe("aarch64-apple-darwin");
+    expect(codexDownloadTarget("darwin", "x64")).toBe("x86_64-apple-darwin");
+    expect(codexDownloadTarget("linux", "arm64")).toBe("aarch64-unknown-linux-musl");
+    expect(codexDownloadTarget("linux", "x64")).toBe("x86_64-unknown-linux-musl");
+    expect(codexDownloadTarget("win32", "x64")).toBe(null);
+    expect(codexDownloadTarget("darwin", "ia32")).toBe(null);
   });
 });

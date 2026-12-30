@@ -46,7 +46,9 @@ const hasSegmentPair = (path: string, first: string, second: string): boolean =>
  * would not touch it. So Cellar wins over node_modules, and `.pnpm` wins over the plain node_modules
  * that always encloses it.
  */
-export function classifyPath(realPath: string): InstallProvenance {
+export function classifyPath(realPath: string, realmCodex?: string): InstallProvenance {
+  // Realm's own download (`codex-download.ts`), by its real folder rather than by any name in it.
+  if (realmCodex && realPath.startsWith(realmCodex + sep)) return "realm";
   // Both of Homebrew's install roots: formulae land in Cellar, casks in Caskroom. Missing Caskroom
   // would not make Realm run the wrong command — an npm route refuses `unknown` too — but it would
   // tell a Homebrew user their CLI came from something Realm did not recognise, which is a worse
@@ -90,6 +92,7 @@ export function claudeUpdateCommand(realPath: string): string | null {
 export async function resolveInstall(
   bin: string,
   env: NodeJS.ProcessEnv = process.env,
+  realmCodex?: string,
 ): Promise<{ path: string; realPath: string; provenance: InstallProvenance } | null> {
   const explicit = bin.includes(sep) || (process.platform === "win32" && bin.includes("/"));
   // An explicit path (a REALM_*_BIN override pointing at a stub) is used as given, not searched for.
@@ -98,7 +101,8 @@ export async function resolveInstall(
   try {
     await access(path, constants.X_OK);
     const real = await realpath(path);
-    return { path, realPath: real, provenance: classifyPath(real) };
+    const root = realmCodex ? await realpath(realmCodex).catch(() => realmCodex) : undefined;
+    return { path, realPath: real, provenance: classifyPath(real, root) };
   } catch {
     // Not executable, or a dangling link.
     return null;
