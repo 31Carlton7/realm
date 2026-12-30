@@ -8,7 +8,7 @@ import { BoardOpSchema, FigmaJobSchema, LibraryFileSchema, type FigmaJob } from 
 import { memorySecrets } from "../../computers/secrets";
 import { waitFor } from "../../test-utils";
 import { BoardService } from "../board-service";
-import { fetchPicture } from "./client";
+import { FigmaClient, fetchPicture } from "./client";
 import { Fonts } from "./fonts";
 import { FIGMA_TOKEN_SERVICE, FigmaImports, readLink } from "./import";
 import type { FigmaBox, FigmaNode, FigmaNodes } from "./types";
@@ -491,6 +491,18 @@ describe("an import", () => {
     expect(await everything(libraryDir())).toBe(before);
     expect(await readdir(join(home, "libraries"))).toEqual(["made-up-kit"]);
     failing.close();
+  });
+});
+
+describe("the client", () => {
+  it("never puts the token in what it throws, even when Figma's answer holds it", async () => {
+    fake.before = (_req, res) => {
+      res.writeHead(500, { "content-type": "application/json" });
+      res.end(JSON.stringify({ status: 500, err: `could not read for ${TOKEN}` }));
+      return true;
+    };
+    const err = await new FigmaClient({ token: TOKEN, base: fake.url }).nodes(KEY, ["1:1"]).catch((e: Error) => e);
+    expect(err.message).toMatch(/^Figma answered 500: could not read for …\.$/);
   });
 });
 
