@@ -39,6 +39,10 @@ struct RootView: View {
                             case .library: LibraryView()
                             case .libraryFiles(let shelf): LibraryShelfView(shelf: shelf)
                             case .document(let ref): DocumentReader(document: ref)
+                            case .sessionFiles(let id): SessionFilesView(sessionId: id)
+                            case .turnDiff(let ref):
+                                DiffView(file: ref.file, checkpointId: ref.checkpointId, sessionId: ref.sessionId)
+                                    .navigationSubtitle(ChangesWords.folder(ref.file.path) ?? "")
                             case .memory: MemoryView()
                             case .memoryPlace(let place): MemoryPlaceView(place: place)
                             case .memoryFile(let ref): MemoryFileView(memory: ref)
