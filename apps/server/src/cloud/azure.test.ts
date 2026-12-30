@@ -439,7 +439,7 @@ function azureGroup(w: GroupWorld = {}) {
   const deletes: string[][] = [];
   const vm = () => ({
     tags: VM_THING.tags, location: "eastus", hardwareProfile: { vmSize: "Standard_D4ps_v6" },
-    storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id: DISK_ID.toLowerCase() } }, dataDisks: [] },
+    storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id: DISK_ID.toLowerCase() }, deleteOption: "Delete" }, dataDisks: [] },
     networkProfile: { networkInterfaces: [{ id: NIC_ID, deleteOption: "Delete" }] }, ...w.vm,
   });
   const has = (name: string) => things.some((t) => t.name === name);
@@ -486,7 +486,8 @@ function azureGroup(w: GroupWorld = {}) {
       take(gone.id);
       if (kind === "vm delete") {
         const v = vm();
-        const attached = [v.storageProfile.osDisk.managedDisk.id, ...v.networkProfile.networkInterfaces.filter((n) => n.deleteOption === "Delete").map((n) => n.id),
+        const osDisk = v.storageProfile.osDisk as { managedDisk: { id: string }; deleteOption?: string };
+        const attached = [...osDisk.deleteOption === "Detach" ? [] : [osDisk.managedDisk.id], ...v.networkProfile.networkInterfaces.filter((n) => n.deleteOption === "Delete").map((n) => n.id),
           ...(v.storageProfile.dataDisks as { managedDisk: { id: string }; deleteOption?: string }[]).filter((d) => d.deleteOption === "Delete").map((d) => d.managedDisk.id)];
         for (const id of attached) take(id);
       }
@@ -625,6 +626,23 @@ describe("Azure remove", () => {
     const disk = azureGroup({ vm: { storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id: DISK_ID } }, dataDisks: [{ managedDisk: { id: elsewhere }, deleteOption: "Delete" }] } } });
     await expect(disk.p.destroy(REF)).rejects.toThrow(/would also delete .*resourceGroups\/shared/);
     expect(disk.deletes).toEqual([]);
+  });
+
+  it("never counts a disk swapped in as the VM's OS disk as Realm's", async () => {
+    const swappedIn = (id: string, deleteOption: string) => azureGroup({
+      things: [...realmThings(), THEIR_DISK],
+      vm: { storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id }, deleteOption }, dataDisks: [] } },
+    });
+    // The second has the very name Realm gives the OS disk, in someone else's group.
+    for (const id of [THEIR_DISK.id, DISK_ID.replace("/REALM-X/", "/shared/")]) {
+      const g = swappedIn(id, "Delete");
+      await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: expect.stringContaining(`would also delete ${id}`) });
+      expect(g.deletes).toEqual([]);
+    }
+    const g = swappedIn(THEIR_DISK.id, "Detach");
+    await g.p.destroy(REF);
+    expect(deleted(g.deletes)).toContain("disk delete --name realm-x-disk");
+    expect(g.things()).toEqual([THEIR_DISK]);
   });
 
   it("deletes the VM and leaves a foreign data disk on it, which its delete only detaches", async () => {
