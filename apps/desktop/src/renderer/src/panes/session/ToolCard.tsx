@@ -177,6 +177,9 @@ type ToolCardProps = {
    *  Task/Agent one whose child did some work — and empty via `withEnter`'s shared array, which is
    *  what keeps the memo above holding for the other 299 cards. */
   nested?: readonly ToolStep[];
+  /** The call's body alone, open or shut by its owner: a thought that led to this one call is its
+   *  row, so the card draws no row of its own. */
+  shown?: boolean;
 };
 
 /** A tool call the agent made, as one line of the ledger: what kind of act, the verb, what it was done
@@ -214,7 +217,7 @@ const TITLE_CHARS = 400;
  *  a query or a description is prose, a query in quotes. An MCP call names its server first, the
  *  way a question names who is asking. None of it wears a chip: thirty rows each carrying a ringed
  *  field read as a column of outlines rather than as a ledger. */
-function ToolObject({ block, summary, title }: { block: ToolBlock; summary: string; title: string }) {
+export function ToolObject({ block, summary, title }: { block: ToolBlock; summary: string; title: string }) {
   const edit = editTarget(block);
   if (edit) return <ToolFile path={edit.path} more={edit.more} />;
   const read = readTarget(block);
@@ -236,9 +239,10 @@ function ToolObject({ block, summary, title }: { block: ToolBlock; summary: stri
   );
 }
 
-const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = false, nested, waiting }: ToolCardProps & { waiting: boolean }) {
+const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = false, nested, waiting, shown }: ToolCardProps & { waiting: boolean }) {
   const memory = useContext(ToolOpenMemoryContext);
-  const [open, setOpenState] = useState(() => memory?.open.get(block.toolUseId) ?? false);
+  const [openState, setOpenState] = useState(() => memory?.open.get(block.toolUseId) ?? false);
+  const open = shown ?? openState;
   const setOpen = (next: boolean) => { memory?.open.set(block.toolUseId, next); setOpenState(next); };
   const everOpened = useRef(false);
   everOpened.current ||= open;
@@ -285,7 +289,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
     /* The id on the element, so anything that needs to point AT a specific call can find it. */
     <div className="tool-card" data-tool-use-id={block.toolUseId}
       data-state={state} data-gen={making ? (filled ? "held" : "filling") : undefined} data-open={open || undefined} data-enter={enter || undefined}>
-      <button className="tool-row" aria-expanded={open} aria-label={`${block.name} tool call`} title={block.name}
+      {shown === undefined && <button className="tool-row" aria-expanded={open} aria-label={`${block.name} tool call`} title={block.name}
         onClick={(e) => setOpen(expand(e, !open, memory))}>
         {/* The lead slot: what KIND of act this was, in the ink of a quiet line; red once it failed. A
             settled call wears no tick: thirty identical ticks carry nothing. Running is the Orbit at
@@ -330,9 +334,9 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
           {state !== "running" && duration && <span className="tool-time">{duration}</span>}
           {state === "running" ? ((!making || filled) && <Spinner size={12} />) : <Icon name="chevronRight" size={14} className="tool-chevron" />}
         </span>
-      </button>
+      </button>}
       {/* Why it failed, without opening it; open, the body says it in full. */}
-      {reason && !open && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
+      {reason && !open && shown === undefined && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
       {/* The view the server drew for this call, outside the expander: it is what the call was for,
           and a reader should not have to open a card to find it. */}
       {block.view && <AppView viewId={block.view.viewId} viewRef={block.view} mode="inline" />}
@@ -380,7 +384,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
 
 /** What a folded run did, in the ledger's own sentence: "Read 6 files, ran 2 commands". A run of calls
  *  none of those words cover ("Used 3 tools") still says how many. */
-function groupLabel(s: ReturnType<typeof summarizeToolRun>, calls: number): string {
+export function groupLabel(s: ReturnType<typeof summarizeToolRun>, calls: number): string {
   const files = s.edits === 0 && s.files > 0 ? s.files : s.reads;
   const parts = [
     s.reads > 0 && `read ${files} ${files === 1 ? "file" : "files"}`,
@@ -398,6 +402,28 @@ function useWorkedFor(working: boolean, firstTs: number, settledMs: number): str
   return formatDuration(working ? elapsed : settledMs);
 }
 
+/** What a run says about itself, shared by its own line and by a thought that leads it: whether it is
+ *  working, its counts and its clock, and whether it is open. It opens itself while it works and when
+ *  the turn stopped on its failure, unless `follow` is off, and a manual toggle then wins for good. */
+export function useToolRun(steps: readonly ToolStep[], sessionStatus: SessionStatus, endsTurn: boolean, follow = true) {
+  const [manual, setManual] = useState<boolean | null>(null);
+  const live = sessionStatus === "running" || sessionStatus === "waiting_permission";
+  // The whole subtree, not the top level: a run whose only unfinished work is inside a sub-agent is
+  // still working, and a ledger that counted only the parent's own calls would under-report the run
+  // AND end its clock at the moment the Task was CALLED — the row would shrink from 5m to <1s on
+  // settle, having just spent five minutes ticking upward.
+  const blocks = flattenRun(steps);
+  const working = live && blocks.some((b) => !b.result);
+  const last = steps[steps.length - 1]?.block;
+  const stoppedOnFailure = endsTurn && !live && last?.result?.isError === true;
+  const open = manual ?? (follow && (working || stoppedOnFailure));
+  const summary = summarizeToolRun(blocks);
+  // The run's first call really is its earliest: blocks arrive in order, and a sub-agent's calls
+  // postdate the one that spawned them. Only the END of the span needs looking for (summarizeToolRun).
+  const workedFor = useWorkedFor(working, blocks[0]?.ts ?? 0, summary.durationMs);
+  return { blocks, working, open, setManual, summary, workedFor };
+}
+
 /** A run of consecutive tool calls folded behind one line saying what it did, and while it works the
  *  call in flight. It opens itself while live, since collapsing live activity out of sight is the one
  *  thing this must not do, and a manual toggle then wins for good. Memoized on what its steps say, so
@@ -411,21 +437,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, sessionStatus, subagen
    *  failure opens itself, as it does while live: the agent stopped there, and the failure is why. */
   endsTurn?: boolean;
 }) {
-  const [manual, setManual] = useState<boolean | null>(null);
-  const live = sessionStatus === "running" || sessionStatus === "waiting_permission";
-  // The whole subtree, not the top level: a run whose only unfinished work is inside a sub-agent is
-  // still working, and a ledger that counted only the parent's own calls would under-report the run
-  // AND end its clock at the moment the Task was CALLED — the row would shrink from 5m to <1s on
-  // settle, having just spent five minutes ticking upward.
-  const blocks = flattenRun(steps);
-  const working = live && blocks.some((b) => !b.result);
-  const last = steps[steps.length - 1]!.block;
-  const stoppedOnFailure = endsTurn && !live && last.result?.isError === true;
-  const open = manual ?? (working || stoppedOnFailure);
-  const summary = summarizeToolRun(blocks);
-  // The run's first call really is its earliest: blocks arrive in order, and a sub-agent's calls
-  // postdate the one that spawned them. Only the END of the span needs looking for (summarizeToolRun).
-  const workedFor = useWorkedFor(working, blocks[0]!.ts, summary.durationMs);
+  const { blocks, working, open, setManual, summary, workedFor } = useToolRun(steps, sessionStatus, endsTurn);
   const label = working && summary.liveStep ? summary.liveStep : groupLabel(summary, blocks.length);
   return (
     <div className="tool-group" data-subagent={subagent || undefined} data-open={open || undefined} data-working={working || undefined}>
@@ -459,7 +471,7 @@ function StepCard({ step, sessionStatus, drawn, quiet = false }: { step: ToolSte
 /** A run's calls, under its summary line. A long run (STEPS_WINDOW_MIN) draws only the rows near the
  *  view; the rest stand as padding of their measured or estimated height, so the scrollbar, the
  *  follow-the-bottom and the scroll position all see the whole run. */
-function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus }) {
+export function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus }) {
   const listRef = useRef<HTMLDivElement>(null);
   const stepsRef = useRef(steps);
   stepsRef.current = steps;
