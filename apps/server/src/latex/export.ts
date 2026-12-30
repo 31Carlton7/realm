@@ -135,7 +135,7 @@ export async function exportPaper(p: ExportedPaper): Promise<LatexExportPaper> {
 }
 
 /** Every file the paper needs, opened, and what it names that is not taken, each once. */
-export function collect(p: ExportedPaper): { taken: Taken[]; left: LatexLeftOut[] } {
+function collect(p: ExportedPaper): { taken: Taken[]; left: LatexLeftOut[] } {
   const search = new MainFileSearch(p.roots);
   const taken: Taken[] = [];
   const left: LatexLeftOut[] = [];
