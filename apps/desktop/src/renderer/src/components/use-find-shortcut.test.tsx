@@ -30,12 +30,14 @@ describe("useFindShortcut", () => {
     expect(screen.getByLabelText("Terminal")).toHaveFocus();
   });
 
-  it("lets only the focused page take the chord whichever mounted last", () => {
+  it.each([["first", true], ["last", false]])("lets only the focused page take the chord when it mounted %s", (_, focusedFirst) => {
     drawn();
-    render(<><Page name="Focused" focused /><Page name="Later" focused={false} /></>);
+    const focusedPage = <Page key="f" name="Focused" focused />;
+    const otherPage = <Page key="o" name="Other" focused={false} />;
+    render(<>{focusedFirst ? [focusedPage, otherPage] : [otherPage, focusedPage]}</>);
     cmdF();
     expect(screen.getByLabelText("Focused")).toHaveFocus();
-    expect(screen.getByLabelText("Later")).not.toHaveFocus();
+    expect(screen.getByLabelText("Other")).not.toHaveFocus();
   });
 
   it("follows focus when it moves to another page", () => {
