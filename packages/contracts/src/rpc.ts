@@ -39,7 +39,7 @@ import {
 } from "./code-review";
 import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, DelegationReportSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
-import { ImportNewSpaceSchema, ImportRefileCandidateSchema, ImportRefileResultSchema, ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
+import { ImportNewSpaceSchema, ImportRefileCandidateSchema, ImportRefileResultSchema, ImportResultSchema, ImportScanSchema, ImportSourceSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
 import { CLOUD_CREDIT_PROVIDERS, CloudSpendProviderIdSchema, CloudSpendSnapshotSchema } from "./cloud-spend";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
@@ -59,7 +59,7 @@ import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
-import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
+import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasLibraryPictureResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
 import { CanvasAskParamsSchema } from "./board-ask";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexExportPaperParamsSchema, LatexExportPaperSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
@@ -678,7 +678,7 @@ export const Methods = {
   },
 
   /** Starts discovery and import in the daemon. Returns the active job if one already exists. */
-  "import.sessions.start": { params: z.object({ profileId: IdSchema.optional() }), result: SessionImportProgressSchema },
+  "import.sessions.start": { params: z.object({ profileId: IdSchema.optional(), sources: z.array(ImportSourceSchema).optional() }), result: SessionImportProgressSchema },
   /** The latest job, including project counts, for a modal that has opened again or reconnected. */
   "import.sessions.status": { params: z.object({}), result: SessionImportStatusSchema.nullable() },
   /** Stops between transcripts and keeps committed sessions. The terminal phase arrives in progress. */
@@ -2895,6 +2895,15 @@ export const Methods = {
    * are not on this Mac.
    */
   "canvas.libraries": { params: BoardRefSchema, result: CanvasLibrariesResultSchema },
+  /**
+   * A picture of every component of one library, each in its first variant on a cell of one sheet
+   * (`LIBRARY_SHEET_CELL`), drawn from one page as a screen is: the Library panel's tiles are its cells.
+   * `board` is as `canvas.cardPage` takes it. UNAVAILABLE while no Realm window is open.
+   */
+  "canvas.libraryPicture": {
+    params: z.object({ spaceId: IdSchema, board: z.string().min(1), library: z.string().min(1) }),
+    result: CanvasLibraryPictureResultSchema,
+  },
   /**
    * A board's screen card, served as an agent view is (`canvas/card-page.ts`): a host of its own, the
    * fixed policy, the board's own pictures and fonts written in, and the board's first script. `board`

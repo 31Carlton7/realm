@@ -59,8 +59,9 @@ export const boardAsk = (ref: { spaceId: string; board: string }, owner: { id: s
 /**
  * The Ask box under a selected card or element, in design mode's grammar: one field, the target as a
  * chip, and send. Enter sends; a send while the last one is still going waits in the field with a line
- * saying so. Escape closes the box and leaves the selection. The board's keys never see what is typed.
- * It never takes the keyboard by itself, so typing in a note or a page is left alone.
+ * saying so. Escape closes the box and leaves the selection, and so does typing in the element itself.
+ * The board's keys never see what is typed. It never takes the keyboard by itself, so typing in a note
+ * or a page is left alone.
  */
 export function BoardAsk({ target, anchor, ground, owner, onSend, onNewSession, onClose }: {
   target: AskTarget; anchor: Rect; ground: Box; owner: { id: string; title: string } | null;

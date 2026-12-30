@@ -38,7 +38,7 @@ const stylesheetOrder = {
     "sheets", "session", "prompter", "home", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "latex", "notebook", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter", "computers", "voice", "canvas", "canvas-edit", "canvas-flow",
+    "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter", "computers", "voice", "canvas", "canvas-edit", "canvas-flow", "canvas-library",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",

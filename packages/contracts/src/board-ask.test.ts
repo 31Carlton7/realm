@@ -13,6 +13,8 @@ describe("boardAskContext", () => {
 
   it("attaches the element the way design mode does", () => {
     const element = { selector: "#go", tag: "button", url: "", text: "Save" } as unknown as DesignElement;
-    expect(boardAskContext("boards/b.board", card, element).endsWith(designContext(element))).toBe(true);
+    // Each note fences the page's words with a token of its own.
+    const bare = (note: string) => note.replace(/untrusted[-_:]\w+/g, "untrusted");
+    expect(bare(boardAskContext("boards/b.board", card, element)).endsWith(bare(designContext(element)))).toBe(true);
   });
 });

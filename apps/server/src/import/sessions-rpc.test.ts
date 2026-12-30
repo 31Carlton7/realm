@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { SessionImportProgressSchema, type SessionImportProgress, type SessionImportStatus } from "@realm/contracts";
+import { SessionImportProgressSchema, type ImportScan, type ImportSource, type SessionImportProgress, type SessionImportStatus } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 import { createApp, type App } from "../app";
@@ -19,9 +19,9 @@ function write(path: string, transcript: string): string {
   return path;
 }
 
-function claude(id: string, cwd: string) {
+function claude(id: string, cwd: string, reply = "Checkout is clean") {
   return `{"type":"user","sessionId":${JSON.stringify(id)},"cwd":${JSON.stringify(cwd)},"message":{"role":"user","content":"Check the checkout"}}
-{"type":"assistant","sessionId":${JSON.stringify(id)},"cwd":${JSON.stringify(cwd)},"message":{"id":"reply","content":[{"type":"text","text":"Checkout is clean"}]}}`;
+{"type":"assistant","sessionId":${JSON.stringify(id)},"cwd":${JSON.stringify(cwd)},"message":{"id":"reply","content":[{"type":"text","text":${JSON.stringify(reply)}}]}}`;
 }
 
 function codex(id: string, cwd: string) {
@@ -42,13 +42,16 @@ async function fixtureApp() {
   });
   const { db, rpc } = app;
   const status = async () => await rpc.call("import.sessions.status", {}) as SessionImportStatus | null;
-  const start = async () => await rpc.call("import.sessions.start", {}) as SessionImportProgress;
+  const start = async (sources?: ImportSource[]) => await rpc.call("import.sessions.start", sources ? { sources } : {}) as SessionImportProgress;
+  const scan = async () => await rpc.call("import.scan", {}) as ImportScan;
+  const pending = async () => Object.fromEntries((await scan()).sources.map((s) => [s.source, s.pending]));
+  const engines = () => (db.prepare("SELECT agent_kind FROM sessions ORDER BY agent_kind").all() as { agent_kind: string }[]).map((r) => r.agent_kind);
   const finish = async () => {
     await waitFor(async () => ["completed", "failed", "cancelled"].includes((await status())?.phase ?? ""), { timeout: 10_000 });
     return (await status())!;
   };
   return {
-    rpc, db, home, start, status, finish,
+    rpc, db, home, start, status, finish, pending, engines,
     claudePath: (name: string) => join(claudeDir, "projects", "fixture", `${name}.jsonl`),
     codexPath: (name: string) => join(codexHome, "sessions", "2026", "12", "01", `rollout-${name}.jsonl`),
   };
@@ -184,3 +187,91 @@ it("rolls back a failed transcript write and can retry the same engine id", asyn
   expect(db.prepare("SELECT seq FROM session_events").all()).toHaveLength(3);
   expect(existsSync(spaceFolder)).toBe(true);
 }, 15_000);
+
+it("brings only the sources asked for, still naming all three, and every source when none are named", async () => {
+  const { home, start, finish, engines, claudePath, codexPath } = await fixtureApp();
+  write(claudePath("one"), claude("one", join(home, "work")));
+  write(codexPath("two"), codex("two", join(home, "work")));
+
+  await start(["codex"]);
+  const codexOnly = await finish();
+  expect(codexOnly.sources).toMatchObject([
+    { source: "claude", total: 0, done: 0, imported: 0 },
+    { source: "codex", total: 1, done: 1, imported: 1 },
+    { source: "cursor", total: 0, done: 0, imported: 0 },
+  ]);
+  expect(engines()).toEqual(["codex"]);
+
+  await start();
+  expect(await finish()).toMatchObject({ phase: "completed", imported: 1 });
+  expect(engines()).toEqual(["claude", "codex"]);
+}, 15_000);
+
+it("counts in the scan exactly what the import then brings: not the imported, not a shorter copy of a thread", async () => {
+  const { home, start, finish, pending, engines, claudePath, codexPath } = await fixtureApp();
+  const work = join(home, "work");
+  write(claudePath("a"), claude("a", work));
+  write(claudePath("b"), claude("b", work));
+  write(codexPath("thread"), codex("thread", work));
+  // The same thread written again shorter, as Codex does on a resume: one conversation, not two.
+  write(codexPath("thread-older"), codex("thread", work).split("\n").slice(0, 2).join("\n"));
+  write(codexPath("other"), codex("other", work));
+  write(claudePath("broken"), "{truncated");
+
+  await start(["claude"]);
+  await finish();
+  // Claude's two are in now; Codex holds two conversations in three files.
+  write(claudePath("c"), claude("c", work));
+  const counted = await pending();
+  expect(counted).toEqual({ claude: 1, codex: 2, cursor: 0 });
+
+  await start();
+  const brought = await finish();
+  expect(Object.fromEntries(brought.sources.map((s) => [s.source, s.total]))).toEqual(counted);
+  expect(Object.fromEntries(brought.sources.map((s) => [s.source, s.imported]))).toEqual(counted);
+  expect(engines()).toEqual(["claude", "claude", "claude", "codex", "codex"]);
+  expect(await pending()).toEqual({ claude: 0, codex: 0, cursor: 0 });
+}, 15_000);
+
+it("started again after a failure, brings only the sessions still missing", async () => {
+  const { db, home, start, finish, engines, claudePath } = await fixtureApp();
+  // A folder that is still there, so each session keeps its engine id.
+  const work = join(home, "work");
+  mkdirSync(work, { recursive: true });
+  write(claudePath("kept"), claude("kept", work, "Kept"));
+  write(claudePath("refused"), claude("refused", work, "Refused"));
+  db.exec(`CREATE TRIGGER test_reject_one BEFORE INSERT ON session_events
+    WHEN NEW.payload_json LIKE '%Refused%' BEGIN SELECT RAISE(ABORT, 'test write failure'); END`);
+  await start();
+  expect((await finish()).sources[0]).toMatchObject({ total: 2, imported: 1, failed: 1 });
+  expect(engines()).toEqual(["claude"]);
+
+  db.exec("DROP TRIGGER test_reject_one");
+  await start();
+  const retried = await finish();
+  expect(retried.sources[0]).toMatchObject({ total: 1, imported: 1, failed: 0 });
+  expect(db.prepare("SELECT provider_session_id AS id FROM sessions ORDER BY id").all()).toEqual([{ id: "kept" }, { id: "refused" }]);
+}, 15_000);
+
+it("names the newest conversation brought over in its progress, as soon as it lands", async () => {
+  /* THE mutants: `latest` follows the import's order rather than when each conversation happened, or
+     arrives only with the last report, after the first session had nothing to offer. */
+  const { rpc, home, start, finish, codexPath } = await fixtureApp();
+  const folder = join(home, "real", "app");
+  mkdirSync(folder, { recursive: true });
+  write(codexPath("newer"), codex("newer", folder).replaceAll("2026-12-01", "2026-12-20"));
+  write(codexPath("older"), codex("older", folder));
+  const progress: SessionImportProgress[] = [];
+  const off = rpc.onBroadcast((event, payload) => {
+    if (event === "import.sessions.progress") progress.push(SessionImportProgressSchema.parse(payload));
+  });
+  await start();
+  await finish();
+  off();
+  const first = progress.find((p) => p.imported === 1)!;
+  expect(first.latest).toMatchObject({ title: expect.any(String) });
+  const last = progress.at(-1)!.latest!;
+  const events = await rpc.call("sessions.events", { id: last.sessionId }) as { event: { type: string; payload: { providerSessionId?: string } } }[];
+  expect(events[0]!.event.payload.providerSessionId).toBe("newer");
+  expect(last.at).toBe(Date.parse("2026-12-20T00:00:02Z"));
+}, 20_000);

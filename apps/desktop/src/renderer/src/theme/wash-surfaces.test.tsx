@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { PAGE_REF_IDS } from "@realm/contracts";
 import { Sheet } from "../components/Sheet";
@@ -6,6 +6,12 @@ import { Onboarding } from "../components/Onboarding";
 import { SettingsPage } from "../panes/settings/SettingsPage";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item } from "../state/store.test-fakes";
+
+// Setup asks the daemon where an import of past sessions stands; here there is none.
+vi.mock("../rpc/client", async (original) => ({
+  ...await original<typeof import("../rpc/client")>(),
+  rpc: () => ({ call: async () => null, on: () => () => {} }),
+}));
 
 async function mount(ui: React.ReactElement) {
   const store = createAppStore(fakeApi({ spaces: [], items: {} }));

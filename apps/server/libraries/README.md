@@ -20,5 +20,8 @@ A body fills its slots as a web component does. An instance's children with `slo
 <div data-rc="kit/Sheet"><h2 slot="title">Wi-Fi</h2><div data-rc="kit/List"><button>Join</button></div></div>
 ```
 
+Markup detached from an instance is the card's own. `data-rc-styles="<id>"` on it keeps the library's
+stylesheet and tokens on the page.
+
 `LibraryFileSchema` in `packages/contracts/src/canvas.ts` has the full format. Only libraries under open
 licenses go here.

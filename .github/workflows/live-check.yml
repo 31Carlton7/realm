@@ -61,6 +61,7 @@ on:
           - canvas-cards-live.mjs
           - canvas-flow-live.mjs
           - canvas-iphone-kit-live.mjs
+          - canvas-library-live.mjs
           - canvas-web-kit-live.mjs
           - canvas-live.mjs
           - canvas-typing-live.mjs
@@ -90,6 +91,7 @@ on:
           - file-cards-live.mjs
           - first-launch-clip.mjs
           - first-launch-live.mjs
+          - first-session-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
           - floating-pane-live.mjs
@@ -149,6 +151,7 @@ on:
           - session-open-motion-live.mjs
           - settings-border-live.mjs
           - settings-set-live.mjs
+          - setup-import-live.mjs
           - setup-steps-live.mjs
           - show-all-refresh-live.mjs
           - sidebar-scheduled-switch-live.mjs
@@ -216,6 +219,7 @@ env:
     browser-design-live.mjs
     canvas-ask-live.mjs
     canvas-flow-live.mjs
+    canvas-library-live.mjs
     canvas-typing-live.mjs
     chip-computer-live.mjs
     clone-signin-live.mjs
@@ -224,6 +228,7 @@ env:
     computers-section-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
+    first-session-live.mjs
     host-key-live.mjs
     idle-stop-live.mjs
     incognito-live.mjs

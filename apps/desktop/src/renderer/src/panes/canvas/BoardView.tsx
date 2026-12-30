@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, CARD_FRAME_TEXT, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
+import { CARD_FRAME_DROP, CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_SPOT, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, CARD_FRAME_TEXT, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -18,6 +18,9 @@ import { CARD_CHANGED_SINCE, ChangedBar, NoteEditor, useTyping } from "./board-t
 import { InspectorFields } from "../browser/design/InspectorFields";
 import { elementName } from "../browser/design/read-styles";
 import { BoardAsk, askKey, boardAsk, useBoardOwner, type AskTarget } from "./board-ask";
+import { LibraryPanel } from "./LibraryPanel";
+import { instanceAt } from "./library-panel";
+import { useLibraryCarry } from "./use-library-carry";
 import { useFlow, type FlowTool } from "./use-flow";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
@@ -98,6 +101,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const overField = useRef<Element | null>(null);
   const nudge = useRef<Point | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const stack = useMemo(() => {
     let s = stacks.get(board);
     if (!s) stacks.set(board, (s = new UndoStack()));
@@ -454,6 +458,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (m.type === CARD_FRAME_RECT) { setPicked((p) => (p && p.card === id ? { ...p, element: { ...p.element, rect: m.rect } } : p)); return; }
     if (m.type === CARD_FRAME_HEIGHT) { if (picked?.card === id) tellPage(id, { type: CARD_FRAME_FIND, selector: picked.element.selector }); return; }
     if (m.type === CARD_FRAME_FOUND) { found(id, m.element); return; }
+    if (m.type === CARD_FRAME_SPOT) { library.spotted(id, m.spot); return; }
     if (m.type === CARD_FRAME_TEXT) { typing.endScreen(id, m); return; }
     if (m.type !== CARD_FRAME_PICK) return;
     setSelected([id]);
@@ -509,6 +514,38 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     });
   };
 
+  /** Components from the Library column: pressed into the chosen screen, carried onto a screen or the ground. */
+  const library = useLibraryCarry({
+    open: libraryOpen, spaceId, board, ground, view: shown, cards: placed, live, selected, readOnly,
+    tellPage: (card, x, y) => tellPage(card, { type: CARD_FRAME_DROP, x, y }),
+    send: (ops, then) => send(ops, (results) => {
+      const refusal = results.find((r) => r.refused)?.refused;
+      if (refusal) throw new Error(refusal);
+      then?.(results);
+    }),
+    select: setSelected,
+  });
+
+  /** The picked element as an instance of a component, read from the screen's file, with what its library says of it. */
+  const pickedText = picked ? bodies[picked.card]?.text : undefined;
+  const chosenInstance = useMemo(() => {
+    if (!picked || pickedText === undefined) return null;
+    const found = instanceAt(pickedText, picked.element.selector);
+    return found && { ...found, listing: library.component(found.component) };
+  }, [picked, pickedText, library]);
+  const changeInstance = (variant: Record<string, string>, props: Record<string, string>) => {
+    if (!picked) return;
+    send([{ op: "card.component", id: picked.card, instance: { selector: picked.element.selector, variant, props } }], ([r]) => { if (r?.refused) throw new Error(r.refused); });
+  };
+  const detach = () => {
+    if (!picked) return;
+    const { card, element } = picked;
+    send([{ op: "card.component", id: card, detach: { selector: element.selector } }], ([r]) => {
+      if (r?.refused) throw new Error(r.refused);
+      setPicked(null);
+    });
+  };
+
   const onContextMenu = (e: ReactMouseEvent) => {
     // A note being typed in keeps the text field's own menu.
     if ((e.target as Element).closest(".board-note-edit")) return;
@@ -552,6 +589,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const empty = state !== null && cards.length === 0;
   const chosen = near.filter((c) => selected.includes(c.id));
   const pickedName = picked && elementName(picked.element.selector, picked.element.tag);
+  /** An instance goes by its component's name, wherever the board names what is picked. */
+  const chosenName = chosenInstance ? chosenInstance.component.split("/").slice(1).join("/") : pickedName?.name;
   const pickedFile = picked && cards.find((c) => c.id === picked.card)?.file;
   /** A screen's frame address: the file's hash and its look's, held as it was while a text is typed in its page. */
   const screenHash = (id: string) => bodies[id] && `${bodies[id]!.hash}${bodies[id]!.look ?? ""}`;
@@ -565,23 +604,27 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const c = placed.find((k) => k.id === card), at = toScreen(shown, { x: (c?.x ?? 0) + rect.x, y: (c?.y ?? 0) + rect.y });
     return { left: at.x, top: at.y, width: rect.w * shown.scale, height: rect.h * shown.scale };
   };
-  /** What the Ask box is about: the picked element in the screen in use, else the one card chosen. Never
-   *  while a note or a page is typed in, a box is drawn or a gesture holds the cards. */
+  /** What the Ask box is about: the picked element in the screen in use, else the one card chosen. */
   const askAbout: (AskTarget & { at: Rect }) | null = (() => {
-    if (typing.note?.open || typing.retyping || marquee || !box) return null;
-    if (picked && pickedName && using === picked.card) {
+    if (!box) return null;
+    if (picked && chosenName && using === picked.card) {
       const b = elementBox({ card: picked.card, rect: picked.element.rect });
-      return { card: picked.card, name: pickedName.name, element: picked.element, at: { x: Number(b.left), y: Number(b.top), w: Number(b.width), h: Number(b.height) } };
+      return { card: picked.card, name: chosenName, element: picked.element, at: { x: Number(b.left), y: Number(b.top), w: Number(b.width), h: Number(b.height) } };
     }
     const c = chosen.length === 1 && selected.length === 1 ? chosen[0]! : null;
     if (!c) return null;
     const at = toScreen(shown, c);
     return { card: c.id, name: c.title || c.kind[0]!.toUpperCase() + c.kind.slice(1), at: { x: at.x, y: at.y, w: c.w * shown.scale, h: c.h * shown.scale } };
   })();
-  const askOpen = askAbout && askShut !== askKey(askAbout) ? askAbout : null;
-  // A box closed by Escape opens again once the selection has been somewhere else.
   const askNow = askAbout && askKey(askAbout);
+  /** Out of the way while a note or a page is typed in, a box is drawn, or a gesture holds the cards or a component. */
+  const askAside = typing.note?.open || typing.retyping || marquee || library.carrying || (placing && gesture.current);
+  const askOpen = askAside || askShut === askNow ? null : askAbout;
+  // A box closed by Escape opens again once the selection has been somewhere else.
   useEffect(() => { if (askShut && askNow !== askShut) setAskShut(null); }, [askNow, askShut]);
+  // Typing in the element itself closes it too: it would come back over the next line of the page, often the next one to fix.
+  const askTyped = typing.retyping && askNow;
+  useEffect(() => { if (askTyped) setAskShut(askTyped); }, [askTyped]);
 
   return (
     <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
@@ -597,6 +640,10 @@ export function BoardView({ spaceId, documentsId, board, path }: {
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
         <span className="board-bar-gap" />
+        <button type="button" className="icon-btn" aria-pressed={libraryOpen} title="Library: components to put on a screen" aria-label="Library"
+          disabled={readOnly} onClick={() => setLibraryOpen((o) => !o)}>
+          <Icon name="libraryBook" size={16} />
+        </button>
         <button ref={zoomButton} type="button" className="board-zoom" aria-haspopup="menu" aria-expanded={zoomMenu}
           aria-label={`Zoom, ${zoomLabel(shown.scale)}`} title="Zoom" onClick={() => setZoomMenu((o) => !o)}>
           {zoomLabel(shown.scale)}<Icon name="chevronDown" size={12} />
@@ -618,7 +665,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       <div className="board-body">
         <div ref={ground} className="board-ground" tabIndex={0} role="application" aria-label={`Board ${name}`}
           data-tool={space ? "hand" : tool} data-panning={panning || undefined}
-          data-moving={panning || wheeling || placing !== null || marquee !== null || undefined} data-alt={alt || undefined}
+          data-moving={panning || wheeling || placing !== null || marquee !== null || library.carrying || undefined} data-alt={alt || undefined}
           style={{ backgroundSize: `${dots.size}px ${dots.size}px`, backgroundPosition: `${dots.x}px ${dots.y}px` }}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
           onLostPointerCapture={onPointerCancel} onDoubleClick={onDoubleClick}
@@ -658,9 +705,10 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             {using && over && <div className="board-el" style={elementBox(over)} />}
             {picked && pickedName && using === picked.card && (
               <div className="board-el" data-picked="" style={elementBox({ card: picked.card, rect: picked.element.rect })}>
-                <span className="board-el-name">{pickedName.name}</span>
+                <span className="board-el-name">{chosenName}</span>
               </div>
             )}
+            {library.marks}
             {Object.values(typing.changed).map((c) => {
               const k = placed.find((x) => x.id === c.card);
               if (!k) return null;
@@ -706,7 +754,11 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           </div>
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
-        {picked && pickedName && using === picked.card && (
+        {libraryOpen && state && (
+          <LibraryPanel spaceId={spaceId} served={served} listing={library.libraries} instance={chosenInstance}
+            onPut={library.put} onCarry={library.carry} onInstance={changeInstance} onDetach={detach} />
+        )}
+        {!libraryOpen && picked && pickedName && using === picked.card && (
           <aside ref={column} className="board-inspector dm-insp" aria-label="Inspector">
             <div className="dm-head">
               <div className="dm-name">{pickedName.name}<span className="dm-tagchip">{pickedName.tag}</span></div>
@@ -717,6 +769,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           </aside>
         )}
       </div>
+      {library.ghost}
       {cardMenu && <Menu items={cardItems} at={cardMenu} label={selected.length > 1 ? `${selected.length} cards` : "Card"} onClose={() => setCardMenu(null)} />}
     </div>
   );

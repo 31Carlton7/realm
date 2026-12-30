@@ -381,6 +381,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const setDraft = useApp((s) => s.setDraft);
   const onboardingSession = useApp((s) => s.onboardingSessionId === id);
   const [firstRunSession] = useState(onboardingSession);
+  const onboardingFolded = useApp((s) => s.onboardingFolded);
   /* `session` is not proven until the early return below, and a hook cannot move past it — hence the
      optional chain. The store refreshes this list when a session opens; the pane only reads it. */
   const sessionCommands = useApp((s) => s.sessionCommands[id] ?? EMPTY_COMMANDS);
@@ -870,7 +871,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     if (kind !== session.agentKind) await setSessionAgent(id, kind);
     if (modelId !== null || kind === session.agentKind) await setSessionOptions(id, { model: modelId });
   });
-  const ready = onboardingSession && hero && !peek;
+  // Once setup's sidebar has folded away, the first session is an ordinary one in an ordinary window.
+  const ready = onboardingSession && hero && !peek && !onboardingFolded;
   const terminalHead = { agent: AGENT_META[session.agentKind].label, branch: gitInfo?.branch ?? null };
   /* Terminal view draws its own prompter, docked under the transcript even in an empty session. */
   const terminal = view === "terminal" && !peek;
