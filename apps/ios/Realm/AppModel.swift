@@ -35,6 +35,10 @@ enum Route: Hashable {
     case libraryFiles(LibraryShelf)
     /// One file, open to read.
     case document(DocumentRef)
+    /// What a session's agent made and changed.
+    case sessionFiles(String)
+    /// One file as a turn changed it.
+    case turnDiff(TurnDiffRef)
     /// What agents have learned: the profile Home shows, place by place.
     case memory
     /// Every memory of one place.
@@ -893,6 +897,25 @@ final class AppModel {
 
     #if DEBUG
     func stageDemo(request: TranscriptRow.Request, in sessionId: String) { waitingRequests[sessionId] = request }
+    func stageDemo(changes: TurnChanges) { turnChanges[changes.checkpointId] = changes }
+    /// A file's preview as `session.file` would send it, and for a PDF its whole bytes where the viewer keeps them.
+    func stageDemo(preview: FilePreview, whole: Data? = nil, in sessionId: String) {
+        let key = Self.previewKey(preview.path, sessionId)
+        previews[key] = preview
+        previewOrder.append(key)
+        guard let whole else { return }
+        let url = Self.wholeFile(preview.path, name: preview.name, in: .session(sessionId))
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? whole.write(to: url)
+    }
+
+    /// A picture the demo's tool row shows, already drawn, and already on this phone for the gallery.
+    func stageDemo(picture: UIImage, path: String, in sessionId: String) {
+        thumbnails[Self.previewKey(path, sessionId)] = picture
+        let whole = Self.wholeFile(path, name: (path as NSString).lastPathComponent, in: .session(sessionId))
+        try? FileManager.default.createDirectory(at: whole.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? picture.pngData()?.write(to: whole)
+    }
     #endif
 
     /// The session again with as many of its rows as the Mac sends, for a find that has reached the
@@ -1716,6 +1739,18 @@ final class AppModel {
 
     /// A picture a turn made, small enough for its tile.
     func loadThumbnail(_ path: String, in sessionId: String, side: CGFloat) async {
+        await loadPicture(path, in: sessionId) { _ in CGSize(width: side, height: side) }
+    }
+
+    /// A picture a tool call showed, as wide as the column and its own shape.
+    func loadToolPicture(_ path: String, in sessionId: String, width: CGFloat) async {
+        await loadPicture(path, in: sessionId) { image in
+            let scale = min(1, width / max(image.size.width, 1))
+            return CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        }
+    }
+
+    private func loadPicture(_ path: String, in sessionId: String, size: (UIImage) -> CGSize) async {
         let key = Self.previewKey(path, sessionId)
         guard thumbnails[key] == nil, !askedThumbnails.contains(key), isConnected else { return }
         askedThumbnails.insert(key)
@@ -1724,7 +1759,7 @@ final class AppModel {
             askedThumbnails.remove(key)
             return
         }
-        thumbnails[key] = await image.byPreparingThumbnail(ofSize: CGSize(width: side, height: side)) ?? image
+        thumbnails[key] = await image.byPreparingThumbnail(ofSize: size(image)) ?? image
     }
 
     /// A photo sent with a message, small enough for its tile; once the Mac has swept it, the tile kept

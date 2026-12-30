@@ -8,8 +8,13 @@ import type { McpService } from "../mcp/service";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
 import { RpcError } from "../store/rows";
 import type { BoardService } from "./board-service";
+import { PICTURE_MAX_SIDE, pictureScale } from "./card-picture";
 
 export const CANVAS_PROVIDER_NAME = "realm-canvas";
+
+/** How a screen uses a component, said once to every tool that writes one. */
+const CHILDREN = "What an instance holds goes into its component's slots as a web component's children do, `slot=\"name\"` into that slot and the rest into the unnamed one, and stays yours to edit: `<div data-rc=\"kit/Sheet\"><h2 slot=\"title\">Wi-Fi</h2><div data-rc=\"kit/List\"><button>Join</button></div></div>`.";
+const INSTANCES = "A screen uses a library's component as an element: `<div data-rc=\"<library>/<Component>\" data-variant=\"Axis=Value,Axis=Value\" data-prop-<slot>=\"text\"></div>`, which Realm fills in when it draws the card (an axis left out takes its first value; board_read lists the libraries); colours and sizes come from the board's tokens as `var(--<group>-<name>)`, e.g. `var(--color-ink)`. `data-glass` on any element draws it as a pane of glass over what is behind it, dark under `data-mode=\"dark\"`. " + CHILDREN;
 
 /** How much of a card's body `board_read` shows when the card's full body was not asked for. */
 const EXCERPT = 400;
@@ -29,13 +34,18 @@ const SKIP = new Set(["node_modules", "Pods", "DerivedData", "build", "dist"]);
  */
 export type CanvasAgentToolsDeps = {
   mcp: Pick<McpService, "providerEnabled">;
-  boards: Pick<BoardService, "read" | "apply">;
+  boards: Pick<BoardService, "read" | "apply" | "libraries">;
   /** The space's own folder and every folder of it a board may be in, as the service is given them. */
   folders(spaceId: string): { primary: string; all: string[] };
   /** The boards open in the space's Documents panes, as absolute paths, and whether each is showing. */
   openBoards(spaceId: string): { path: string; showing: boolean }[];
   /** How the calling session signs what it writes: its agent's name. */
   authorOf(sessionId: string): string;
+  /** Pictures of screen cards (`card-picture.ts`), drawn in Realm's window. */
+  pictures?: {
+    windowOpen(): boolean;
+    picture(spaceId: string, board: string, card: string, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer>;
+  };
 };
 
 export function createCanvasAgentProvider(d: CanvasAgentToolsDeps): RealmToolProvider {
@@ -59,6 +69,8 @@ export function createCanvasAgentProvider(d: CanvasAgentToolsDeps): RealmToolPro
   };
 }
 
+const PLACES = { board: "in the board", imported: "imported on this Mac", realm: "Realm's" } as const;
+
 const BOARD_ARG = { type: "string", description: `the board folder, ending in ${BOARD_SUFFIX}: relative to the space's folder (e.g. "boards/settings${BOARD_SUFFIX}") or absolute inside one of its folders` };
 const CARD_FIELDS = {
   title: { type: "string" },
@@ -73,7 +85,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "board_read",
-    description: `One board: every card's id, kind, title, place, size, rev and author, an excerpt of each card's body, and the open comment threads. \`cards\` returns those cards' whole bodies. A card's file may also be edited directly with your own file tools. Read-only.`,
+    description: `One board: every card's id, kind, title, place, size, rev and author, an excerpt of each card's body, the open comment threads, and the component libraries its screens can use with each component's axes and values. ${CHILDREN} \`cards\` returns those cards' whole bodies. A card's file may also be edited directly with your own file tools. Read-only.`,
     inputSchema: {
       type: "object",
       properties: { board: BOARD_ARG, cards: { type: "array", items: { type: "string" }, description: "card ids whose whole body to return" } },
@@ -81,8 +93,18 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "card_picture",
+    description: "A PNG of one screen card as it draws at its size, its page run in the same sandbox as on the board, for checking a screen you made. Twice the card's size unless `width` asks for another width in pixels, and never over " +
+      `${PICTURE_MAX_SIDE} pixels on its longest side. Read-only.`,
+    inputSchema: {
+      type: "object",
+      properties: { board: BOARD_ARG, id: { type: "string" }, width: { type: "number", description: "the picture's width in pixels" } },
+      required: ["board", "id"], additionalProperties: false,
+    },
+  },
+  {
     name: "card_add",
-    description: `Add one card or many to a board in one change, making the board if it is not there yet. A screen's body is a whole HTML page (no network: pictures and fonts are files in the board); a note's is Markdown; an image names a picture already inside the board folder (\`file\`, e.g. "assets/logo.png"). Place them \`beside\` a card id or "selection" (\`side\` right or below), as a \`row\` or \`grid\`, or at exact \`x\`/\`y\`; with none of these they go right of everything on the board. Returns the new ids.`,
+    description: `Add one card or many to a board in one change, making the board if it is not there yet. A screen's body is a whole HTML page (no network: pictures and fonts are files in the board); a note's is Markdown; an image names a picture already inside the board folder (\`file\`, e.g. "assets/logo.png"). Place them \`beside\` a card id or "selection" (\`side\` right or below), as a \`row\` or \`grid\`, or at exact \`x\`/\`y\`; with none of these they go right of everything on the board. Returns the new ids. ${INSTANCES}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -104,7 +126,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "card_update",
-    description: "Change one card: its body (whole, or `find`/`replace` as an Edit tool does), title, `x`, `y`, `w`, `h` or `z`. With `rev` (from board_read) it refuses if the card changed since.",
+    description: `Change one card: its body (whole, or \`find\`/\`replace\` as an Edit tool does), title, \`x\`, \`y\`, \`w\`, \`h\` or \`z\`. With \`rev\` (from board_read) it refuses if the card changed since. ${INSTANCES}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -156,6 +178,7 @@ const UpdateArgs = z.object({
   body: z.string().optional(), find: z.string().min(1).optional(), replace: z.string().optional(), replace_all: z.boolean().default(false),
   ...Fields, rev: z.number().int().optional(),
 }).strict();
+const PictureArgs = z.object({ board: Board, id: CardIdSchema, width: z.number().int().min(16).max(PICTURE_MAX_SIDE).optional() }).strict();
 const RemoveArgs = z.object({ board: Board, ids: z.array(CardIdSchema).min(1) }).strict();
 const CommentArgs = z.object({
   board: Board, text: z.string().min(1),
@@ -211,6 +234,17 @@ const HANDLERS: Record<string, Handler> = {
       const body = bodies.get(c.id);
       if (body !== undefined) out.push(p.value.cards.includes(c.id) ? body : clip(body, EXCERPT));
     }
+    const { libraries, notices } = await d.boards.libraries(ctx.spaceId, p.value.board);
+    if (libraries.length || notices.length) {
+      out.push("", "## Libraries", ...notices);
+      for (const lib of libraries) {
+        out.push(`- ${lib.id} "${lib.name}" (${PLACES[lib.place]}, license ${lib.license.id}${lib.license.scope === "user-import" ? ", for this Mac only" : ""}):`);
+        for (const c of lib.components) {
+          const axes = Object.entries(c.properties).map(([axis, values]) => `${axis}=${values.join("|")}`).join(" ");
+          out.push(`  ${lib.id}/${c.name}${axes ? ` ${axes}` : ""}`);
+        }
+      }
+    }
     const open = s.comments.threads.filter((t) => !t.resolved);
     if (open.length) {
       out.push("", "## Open comment threads");
@@ -220,6 +254,27 @@ const HANDLERS: Record<string, Handler> = {
       }
     }
     return ok(out.join("\n"));
+  },
+
+  async card_picture(d, ctx, raw) {
+    const p = parseArgs(PictureArgs, raw);
+    if ("error" in p) return p.error;
+    const a = p.value;
+    if (!d.pictures?.windowOpen()) return err("Realm's window is not open, so there is nothing to draw the picture in. Ask the user to open Realm, then try again.");
+    const s = await d.boards.read(ctx.spaceId, a.board);
+    const card = s.doc.cards.find((c) => c.id === a.id);
+    if (!card) return err(`no card ${a.id} on this board`);
+    if (card.kind !== "screen" || !card.file) return err(`card ${a.id} is a ${card.kind}; card_picture draws screens. board_read has a note's text, and an image card is its file.`);
+    if (s.board.startsWith("/")) return err(`${s.board} is outside the space's own folder, so its screens are not served and cannot be drawn.`);
+    const scale = pictureScale(card.w, card.h, a.width ? a.width / card.w : undefined);
+    const png = await d.pictures.picture(ctx.spaceId, s.board, card.file, { w: card.w, h: card.h, scale, urgent: true });
+    const size = `${Math.round(card.w * scale)}×${Math.round(card.h * scale)}`;
+    return {
+      content: [
+        { type: "image", data: png.toString("base64"), mimeType: "image/png" },
+        { type: "text", text: `Card ${card.id}${card.title ? ` "${card.title}"` : ""}, ${card.w}×${card.h} drawn at ${size} pixels.` },
+      ],
+    };
   },
 
   async card_add(d, ctx, raw) {

@@ -558,6 +558,10 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
     public let noticeDetail: String?
     /// A tool row that is a message to a teammate (`team_message`): who it went to and what it said.
     public let teammateCall: TeammateCall?
+    /// The pictures a tool row shows: the one its call named by path (a `Read` of a screenshot) and the
+    /// ones its result returned (a screenshot tool's), each a path `session.file` previews. Nil from a
+    /// Mac before tool pictures, and on every other kind of row.
+    public let toolMedia: [ToolPicture]?
     /// A user row another teammate wrote: that teammate's id. Its words stand under it, not in the
     /// person's bubble.
     public let fromTeammate: String?
@@ -572,7 +576,8 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
 
     public init(key: String, seq: Int, content: Content, checkpointId: String? = nil, madeFiles: [MadeFile]? = nil,
                 sentFiles: [SentFile]? = nil, sentTabs: [TabCard]? = nil, move: MoveMark? = nil, noticeDetail: String? = nil,
-                teammateCall: TeammateCall? = nil, fromTeammate: String? = nil, goalTurn: GoalTurn? = nil, spoken: Bool = false) {
+                teammateCall: TeammateCall? = nil, toolMedia: [ToolPicture]? = nil, fromTeammate: String? = nil, goalTurn: GoalTurn? = nil,
+                spoken: Bool = false) {
         self.key = key
         self.seq = seq
         self.content = content
@@ -583,6 +588,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         self.move = move
         self.noticeDetail = noticeDetail
         self.teammateCall = teammateCall
+        self.toolMedia = toolMedia
         self.fromTeammate = fromTeammate
         self.goalTurn = goalTurn
         self.spoken = spoken
@@ -593,6 +599,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         case text, streaming, name, summary, state, detail
         case requestId, tool, title, command, questions, steps, hint
         case asker, message, answers, plan, checkpointId, files, move
+        case toolMedia = "media"
         case sentFiles = "attachments"
         case sentTabs = "tabs"
         case teammateCall = "teammate"
@@ -619,6 +626,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         // A tool's `detail` is its content's own.
         noticeDetail = kind == "notice" ? try? c.decodeIfPresent(String.self, forKey: .detail) : nil
         teammateCall = try? c.decodeIfPresent(TeammateCall.self, forKey: .teammateCall)
+        toolMedia = kind == "tool" ? try? c.decodeIfPresent([ToolPicture].self, forKey: .toolMedia) : nil
         fromTeammate = try? c.decodeIfPresent(String.self, forKey: .fromTeammate)
         goalTurn = kind == "notice" ? try? c.decodeIfPresent(GoalTurn.self, forKey: .goal) : nil
         spoken = kind == "user" && (try? c.decodeIfPresent(Bool.self, forKey: .spoken)) == true
@@ -721,6 +729,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(move, forKey: .move)
         try c.encodeIfPresent(noticeDetail, forKey: .detail)
         try c.encodeIfPresent(teammateCall, forKey: .teammateCall)
+        try c.encodeIfPresent(toolMedia, forKey: .toolMedia)
         try c.encodeIfPresent(fromTeammate, forKey: .fromTeammate)
         try c.encodeIfPresent(goalTurn, forKey: .goal)
         if spoken { try c.encode(true, forKey: .spoken) }
@@ -738,6 +747,17 @@ public struct TeammateCall: Codable, Sendable, Hashable {
         self.id = id
         self.handle = handle
         self.message = message
+    }
+}
+
+/// A picture a tool row shows, by its path on the Mac.
+public struct ToolPicture: Codable, Sendable, Hashable {
+    public let path: String
+    public let mime: String
+
+    public init(path: String, mime: String) {
+        self.path = path
+        self.mime = mime
     }
 }
 

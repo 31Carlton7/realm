@@ -16,6 +16,8 @@ let svc: BoardService;
 let open: ReturnType<CanvasAgentToolsDeps["openBoards"]>;
 let enabled: boolean;
 let name: string;
+let windowOpen: boolean;
+let drawn: { spaceId: string; board: string; card: string; o: { w: number; h: number; scale?: number; urgent?: boolean } }[];
 
 const provider = () => createCanvasAgentProvider({
   mcp: { providerEnabled: () => enabled },
@@ -23,6 +25,10 @@ const provider = () => createCanvasAgentProvider({
   folders: () => ({ primary: root, all: [root] }),
   openBoards: () => open,
   authorOf: () => name,
+  pictures: {
+    windowOpen: () => windowOpen,
+    picture: async (spaceId, board, card, o) => { drawn.push({ spaceId, board, card, o }); return Buffer.from("png"); },
+  },
 });
 const call = (tool: string, args: Record<string, unknown> = {}) => provider().call({ sessionId: "s1", spaceId: SPACE }, tool, args);
 const text = (r: CallToolResult) => (r.content as { text: string }[]).map((c) => c.text).join("\n");
@@ -37,13 +43,15 @@ beforeEach(async () => {
   open = [];
   enabled = true;
   name = "Claude";
+  windowOpen = true;
+  drawn = [];
 });
 afterEach(() => svc.close());
 
 describe("the provider", () => {
   it("lists its tools only where the space has them on, and refuses a call where it has them off", async () => {
     expect((await provider().tools({ sessionId: "s1", spaceId: SPACE })).map((t) => t.name))
-      .toEqual(["board_state", "board_read", "card_add", "card_update", "card_remove", "comment_reply"]);
+      .toEqual(["board_state", "board_read", "card_picture", "card_add", "card_update", "card_remove", "comment_reply"]);
     enabled = false;
     expect(await provider().tools({ sessionId: "s1", spaceId: SPACE })).toEqual([]);
     const r = await call("board_read", { board: "boards/settings.board" });
@@ -80,6 +88,43 @@ describe("board_read", () => {
     expect(short).not.toContain("word ".repeat(100));
     const full = text(await call("board_read", { board: "boards/settings.board", cards: ["9b03de"] }));
     expect(full).toContain("word ".repeat(199));
+  });
+});
+
+describe("card_picture", () => {
+  it("answers a screen's picture at twice its size as an image the agent can see, ahead of the board's own", async () => {
+    const r = await call("card_picture", { board: "boards/settings.board", id: "c7f2a1" });
+    expect(r.isError).toBeFalsy();
+    expect(r.content[0]).toEqual({ type: "image", data: Buffer.from("png").toString("base64"), mimeType: "image/png" });
+    expect(text({ content: r.content.slice(1) } as CallToolResult)).toBe(`Card c7f2a1 "A: one column", 390×844 drawn at 780×1688 pixels.`);
+    expect(drawn).toEqual([{ spaceId: SPACE, board: "boards/settings.board", card: "cards/c7f2a1.html", o: { w: 390, h: 844, scale: 2, urgent: true } }]);
+  });
+
+  it("draws at the width asked for", async () => {
+    const r = await call("card_picture", { board: "boards/settings.board", id: "c7f2a1", width: 195 });
+    expect(drawn[0]!.o.scale).toBe(0.5);
+    expect(text({ content: r.content.slice(1) } as CallToolResult)).toContain("drawn at 195×422 pixels");
+  });
+
+  it("draws a very tall screen smaller, and says the size it came out at", async () => {
+    const tall = await doc();
+    tall.cards.find((c: { id: string }) => c.id === "c7f2a1").h = 16_384;
+    await writeFile(join(root, "boards", "settings.board", "board.json"), JSON.stringify(tall));
+    const r = await call("card_picture", { board: "boards/settings.board", id: "c7f2a1" });
+    expect(drawn[0]!.o.scale).toBe(0.5);
+    expect(text({ content: r.content.slice(1) } as CallToolResult)).toContain("390×16384 drawn at 195×8192 pixels");
+  });
+
+  it("says so plainly when Realm's window is not there to draw it, and draws only screens", async () => {
+    windowOpen = false;
+    const closed = await call("card_picture", { board: "boards/settings.board", id: "c7f2a1" });
+    expect(closed.isError).toBe(true);
+    expect(text(closed)).toContain("Realm's window is not open");
+    windowOpen = true;
+    const note = await call("card_picture", { board: "boards/settings.board", id: "9b03de" });
+    expect(note.isError).toBe(true);
+    expect(text(note)).toContain("card_picture draws screens");
+    expect(drawn).toEqual([]);
   });
 });
 

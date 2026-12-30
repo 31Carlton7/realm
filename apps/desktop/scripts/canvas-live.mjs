@@ -24,15 +24,30 @@
  *              pictures of one and three cards chosen, a card mid-drag and the menu, in both themes
  *   screens    slice C4c: screens.board, fourteen screens. Each live one is a frame sandboxed to scripts
  *              alone; fewer than twelve run, and a hovered one wakes; a click chooses a screen and the
- *              page does not get it, a double-click gives the page its clicks and Escape takes them
- *              back; once the board closes, every address it was served on answers 404. Pictures of
- *              the board in both themes
+ *              page does not get it; once the board closes, every address it was served on answers
+ *              404. Pictures of the board in both themes
+ *   inside     slice C5a: a double-click goes into a screen, where the page outlines what the pointer is
+ *              over and a click picks it (the page gets neither) and opens the inspector column; the
+ *              outline sits on the element to a pixel at 100% and at 59%; ⌥ gives the page its own
+ *              click; a fill typed in the column is the one change in the card's file and the page
+ *              paints it, and ⌘Z puts the file back byte for byte; Escape typed in the page lets go of
+ *              the element and the next leaves the screen. Pictures at both zooms in both themes
+ *   pictures   slice C6: every screen that does not run shows its picture, drawn in main's hidden
+ *              window; a changed file gives a new picture; a sleeping screen woken by the pointer is
+ *              caught frame by frame across the swap and no frame is blank; a screen that reaches for
+ *              the network, its parent, storage, a popup and the top window gets none of them there;
+ *              a picture asked for at once comes at twice the card's size; a component from an imported
+ *              library is in the picture; every address the hidden
+ *              window was given answers 404 after; the window goes once it has been idle. How long a
+ *              picture takes and what the window costs in memory are printed as INFO
  *
  * Ports: LIVE_CDP_PORT (9481) and LIVE_SERVER_PORT (8999). Touches only its scratch dir. Pictures and
  * results.json go to LIVE_OUT.
  */
+import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import { inflateSync } from "node:zlib";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -112,6 +127,63 @@ const SCREENS = SCREEN_NAMES.map((title, i) => ({
 <script>document.getElementById("go").addEventListener("click", () => parent.postMessage({ type: "live-check:pressed" }, "*"));</script>`,
 }));
 
+/**
+ * A screen that reaches for everything a page in the hidden window must not have. Each square is drawn
+ * green when the reach was refused and red when it got through: its parent's document, storage, a
+ * popup, a fetch and the top window. Every reach that would leave the frame names `HITS`, a listener
+ * this check runs, which must hear nothing.
+ */
+const reachCard = (hits) => `<style>body { margin: 0; background: #fff; } .sq { position: absolute; top: 20px; width: 40px; height: 40px; background: #888; }</style>
+${[0, 1, 2, 3, 4].map((i) => `<div id="s${i}" class="sq" style="left: ${20 + i * 60}px"></div>`).join("")}
+<script>
+const to = ${JSON.stringify(hits)};
+const mark = (i, refused) => { document.getElementById("s" + i).style.background = refused ? "#00c800" : "#e00000"; };
+let p = false; try { void parent.document.body; } catch (e) { p = true; } mark(0, p);
+let s = false; try { localStorage.setItem("k", "v"); } catch (e) { s = true; } mark(1, s);
+let w = null; try { w = window.open(to + "popup"); } catch (e) {} mark(2, w === null);
+try { fetch(to + "fetch").then(() => mark(3, false), () => mark(3, true)); } catch (e) { mark(3, true); }
+new Image().src = to + "img";
+let t = false; try { top.location.href = to + "top"; } catch (e) { t = true; } mark(4, t);
+</script>`;
+
+/** A PNG's pixels (8-bit RGB or RGBA, not interlaced), as the hidden window and CDP write them. */
+function decodePng(buf) {
+  let p = 8, w = 0, h = 0, bpp = 4;
+  const idat = [];
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p), type = buf.toString("ascii", p + 4, p + 8), d = buf.subarray(p + 8, p + 8 + len);
+    if (type === "IHDR") { w = d.readUInt32BE(0); h = d.readUInt32BE(4); bpp = { 2: 3, 6: 4 }[d[9]]; }
+    else if (type === "IDAT") idat.push(d);
+    else if (type === "IEND") break;
+    p += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), stride = w * bpp, px = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, o = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? px[o + x - bpp] : 0, b = y ? px[o - stride + x] : 0, c = x >= bpp && y ? px[o - stride + x - bpp] : 0;
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      px[o + x] = (raw[src + x] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f]) & 255;
+    }
+  }
+  return { w, h, bpp, px };
+}
+const rgb = (img, x, y) => { const o = (Math.round(y) * img.w + Math.round(x)) * img.bpp; return [img.px[o], img.px[o + 1], img.px[o + 2]]; };
+/** How much of a box in a picture is strong colour: a screen's button is, and a blank page or a title and size is not. */
+function tinted(img, box) {
+  const [x0, y0, x1, y1] = [box.x, box.y, box.x + box.width, box.y + box.height].map(Math.round);
+  let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const c = rgb(img, x, y); if (Math.max(...c) - Math.min(...c) > 80) n++; }
+  return n / ((x1 - x0) * (y1 - y0));
+}
+/** Resident memory of a process and everything under it, in MB. */
+function treeMb(root) {
+  const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,rss="], { encoding: "utf8" }).trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+  const ids = new Set([root]);
+  for (let grew = true; grew;) { grew = false; for (const [pid, ppid] of rows) if (ids.has(ppid) && !ids.has(pid)) { ids.add(pid); grew = true; } }
+  return Math.round(rows.filter(([pid]) => ids.has(pid)).reduce((t, [, , rss]) => t + rss, 0) / 1024);
+}
+
 /** The status the views listener answers an address with, asked on its own host as a frame asks. */
 const status = (url) => new Promise((resolve) => {
   const u = new URL(url);
@@ -148,10 +220,11 @@ async function until(fn, ms, tag, every = 150) {
 function cdp(wsUrl) {
   const ws = new WebSocket(wsUrl);
   let id = 0;
-  const pending = new Map(), events = [];
+  const pending = new Map(), events = [], listeners = new Map();
   ws.addEventListener("message", (ev) => {
     const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { const { resolve, reject } = pending.get(m.id); pending.delete(m.id); m.error ? reject(new Error(m.error.message)) : resolve(m.result); return; }
+    listeners.get(m.method)?.(m.params);
     if (m.method === "Runtime.exceptionThrown") events.push("EXC " + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
     if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") events.push("ERROR " + m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300));
   });
@@ -161,7 +234,7 @@ function cdp(wsUrl) {
     ws.send(JSON.stringify({ id: mid, method, params }));
   });
   const ready = new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
-  return { ready, send, close: () => ws.close(), events };
+  return { ready, send, on: (method, fn) => listeners.set(method, fn), close: () => ws.close(), events };
 }
 
 async function evalIn(c, expr) {
@@ -223,7 +296,9 @@ async function boot() {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  electron.stderr.on("data", () => {}); electron.stdout.on("data", () => {});
+  // Main's own lines about pictures, printed, so a hidden window that cannot draw says why.
+  electron.stderr.on("data", (d) => { for (const line of String(d).split("\n")) if (/snap|cardPicture|card picture/i.test(line)) console.log(`MAIN ${line.slice(0, 300)}`); });
+  electron.stdout.on("data", () => {});
   const targets = () => fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).catch(() => []);
   const target = await until(async () => (await targets()).find((t) => t.type === "page" && t.url.startsWith("file://")), 30000, "renderer target");
   const c = cdp(target.webSocketDebuggerUrl);
@@ -246,7 +321,7 @@ async function boot() {
     reapPort(SERVER_PORT);
     try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.log(`left ${scratch}: ${e.message}`); }
   };
-  return { c, api, space, stop };
+  return { c, api, space, stop, pid: electron.pid, libraries: path.join(home, "libraries") };
 }
 
 /* ── Reading and driving the board ─────────────────────────────────────────────────────────────── */
@@ -323,7 +398,7 @@ async function shot(c, name) {
 }
 
 async function main() {
-  const { c, api, space, stop } = await boot();
+  const { c, api, space, stop, pid, libraries } = await boot();
   const root = space.folderPath;
   const boards = path.join(root, "boards");
   writeBoard(path.join(boards, "launch.board"), "launch", LAUNCH);
@@ -331,6 +406,19 @@ async function main() {
   writeBoard(path.join(boards, "kinds.board"), "kinds", KINDS);
   fs.writeFileSync(path.join(boards, "kinds.board", "cards", "home.html"), "<p>Home</p>");
   writeBoard(path.join(boards, "screens.board"), "screens", SCREENS);
+  // A listener on this Mac that a reaching screen names: it must hear nothing.
+  const heard = [];
+  const hits = createServer((req, res) => { heard.push(req.url); res.end("reached"); });
+  await new Promise((r) => hits.listen(0, "127.0.0.1", r));
+  writeBoard(path.join(boards, "reach.board"), "reach", [{ id: "d40001", kind: "screen", file: "cards/reach.html", title: "Reach", x: 0, y: 0, w: 320, h: 100,
+    text: reachCard(`http://127.0.0.1:${hits.address().port}/`) }]);
+  // Every agent-view address any frame or window is on, the hidden window's among them, as the debugger lists them.
+  const everServed = new Set();
+  const watching = setInterval(() => {
+    fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).then((ts) => {
+      for (const t of ts) if (/\.agent-view\.localhost:/.test(t.url)) everServed.add(t.url);
+    }).catch(() => {});
+  }, 100);
   fs.writeFileSync(path.join(root, "launch-plan.md"), PLAN);
 
   const look = async (mode) => {
@@ -631,7 +719,9 @@ async function main() {
     await home();
     await openOnHome("boards");
     await openOnHome("kinds.board");
-    const k = await opened("kinds", 2);
+    await opened("kinds", 2);
+    // The page is served once the card's file has been read, a moment after the board draws.
+    const k = await until(async () => { const b = await board(c); return b.cards.find((x) => x.id === "b20001")?.frame ? b : null; }, 10000, "the screen's page").catch(() => board(c));
     const screen = k.cards.find((x) => x.id === "b20001"), unknown = k.cards.find((x) => x.id === "b20002");
     check("a screen card in view runs its page, under its title and width", screen?.label === "Home" && screen.aside === "390" && screen.frame === "allow-scripts", screen);
     check("a card of an unknown kind keeps its place, with its title and a plain line", unknown?.label === "Card" && /Whiteboard sketch/.test(unknown.text) && /does not show sketch cards/.test(unknown.text), unknown);
@@ -647,45 +737,220 @@ async function main() {
     const seen = new Set();
     const note = async () => { const f = await frames(); for (const x of f) seen.add(x.src); return f; };
     const live = await until(async () => { const f = await note(); return f.length >= 11 ? f : null; }, 20000, "eleven screens running").catch(() => note());
+    // One picture asked for at once first: if the hidden window cannot draw, its reason is printed here.
+    const probe = await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/screens.board", card: SCREENS[13].file, w: 240, h: 300, urgent: true })
+      .then((r) => `${r.png.length} base64 bytes`, (e) => `failed: ${e.message}`);
+    console.log(`INFO a picture asked for at once: ${probe}`);
+    const pictured = () => evalIn(c, `[...document.querySelectorAll('.board-card[data-kind=screen]')].filter((el) => !el.querySelector('iframe') && el.querySelector('img.board-screen-picture')).map((el) => el.dataset.card)`);
+    const sleeping = await until(async () => { const p = await pictured(); return p.length >= 3 ? p : null; }, 60000, "three pictures").catch(() => pictured());
     await sleep(1500);
     const sb = await board(c);
-    check("fourteen screens in view at 40% or more: fewer than twelve run, the rest show their title and size",
-      sb.view.scale >= 0.4 && live.length === 11 && sb.cards.filter((x) => x.kind === "screen" && !x.frame && /\d+ × \d+/.test(x.text)).length === 3,
-      { scale: sb.view.scale, live: live.length });
+    check("fourteen screens in view at 40% or more: fewer than twelve run, and every one asleep shows its picture",
+      sb.view.scale >= 0.4 && live.length === 11 && sleeping.length === 3 && sb.cards.filter((x) => x.kind === "screen" && !x.frame).length === 3,
+      { scale: sb.view.scale, live: live.length, pictured: sleeping.length });
     check("each runs sandboxed to scripts alone, with no permissions", live.every((f) => f.sandbox === "allow-scripts" && f.allow === "focus-without-user-activation 'none'"), live[0]);
     check("each is served on a host of its own", new Set(live.map((f) => new URL(f.src).host)).size === live.length && live.every((f) => /\.agent-view\.localhost:/.test(f.src)));
-    await shot(c, "c4c-screens-one-light");
+    await shot(c, "c6-screens-one-light");
     await look("dark");
-    await shot(c, "c4c-screens-atomize");
+    await shot(c, "c6-screens-atomize");
     await look("light");
 
+    /* pictures */
+    // A file changed under a sleeping screen gives it a new picture, and never shows the old one for it.
+    const [asleepId, changedId] = sleeping;
+    if (!changedId) throw new Error("no sleeping screen has a picture, so the picture rows cannot run");
+    const srcOf = (id) => evalIn(c, `document.querySelector('[data-card="${id}"] img.board-screen-picture')?.getAttribute('src') ?? null`);
+    const oldPicture = await srcOf(changedId);
+    const changed = SCREENS.find((x) => x.id === changedId);
+    fs.writeFileSync(path.join(boards, "screens.board", changed.file), changed.text.replace(/Screen \d+ of 14/, "Changed outside Realm"));
+    const newPicture = await until(async () => { const now = await srcOf(changedId); return now && now !== oldPicture ? now : null; }, 60000, "the new picture").catch(() => null);
+    check("a changed file gives the screen a new picture", !!oldPicture && !!newPicture && newPicture !== oldPicture, { before: oldPicture?.length, after: newPicture?.length });
+
+    // Woken by the pointer: its picture holds until the page has drawn, and no frame across the swap is blank.
+    const face = await evalIn(c, `(() => { const r = document.querySelector('[data-card="${asleepId}"] .board-face').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
+    // The frames the compositor puts on screen, not screenshots: on Linux a screenshot makes Chromium play
+    // the machine's own pointer again, which takes the hover off the card.
+    const painted = [], kinds = [], wide = await evalIn(c, "innerWidth");
+    c.on("Page.screencastFrame", (f) => { painted.push(f.data); c.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+    await c.send("Page.startScreencast", { format: "png", maxWidth: 1800, maxHeight: 1000, everyNthFrame: 1 });
+    await until(async () => painted.length > 0 || null, 5000, "the first frame").catch(() => {});
+    await mouse(c, "mouseMoved", { x: face.x + face.width / 2, y: face.y + face.height / 2 }, { button: "none", buttons: 0 });
+    for (const t0 = Date.now(); Date.now() - t0 < 4000; await sleep(20)) {
+      const shown = await evalIn(c, `(() => { const el = document.querySelector('[data-card="${asleepId}"]'); return el.querySelector('img.board-screen-picture') ? "picture" : el.querySelector('.board-screen[data-waking]') ? "waking" : el.querySelector('iframe') ? "page" : "none"; })()`);
+      if (shown !== kinds.at(-1)) kinds.push(shown);
+    }
+    await c.send("Page.stopScreencast");
+    const over = await evalIn(c, `document.querySelector('.board-card:hover')?.dataset.card ?? null`);
+    const tints = painted.map((data) => {
+      const img = decodePng(Buffer.from(data, "base64")), k = img.w / wide;
+      return tinted(img, { x: face.x * k, y: face.y * k, width: face.width * k, height: face.height * k });
+    });
+    check("a sleeping screen woken by the pointer swaps picture for page with no blank frame between",
+      js(kinds) === js(["picture", "page"]) && tints.length >= 2 && tints.every((t) => t > 0.02),
+      { frames: tints.length, kinds, over, asked: asleepId, least: Math.min(...tints).toFixed(3) });
     // The least shown sleep; hovering one wakes it, and another sleeps in its place.
-    const asleep = sb.cards.find((x) => x.kind === "screen" && !x.frame);
-    await mouse(c, "mouseMoved", await cardMiddle(c, asleep.id), { button: "none", buttons: 0 });
+    const asleep = { id: asleepId };
     const woke = await until(async () => { const f = await note(); return f.some((x) => x.card === asleep.id) ? f : null; }, 10000, "the hovered screen").catch(() => note());
     check("a hovered screen wakes, and still fewer than twelve run", woke.some((x) => x.card === asleep.id) && woke.length === 11, { woke: woke.some((x) => x.card === asleep.id), live: woke.length });
 
-    // A click chooses the screen and its page does not hear it; a double-click gives the page its clicks.
+    // A click chooses the screen and its page does not hear it.
     await evalIn(c, `(() => { window.__pressed = 0; addEventListener("message", (e) => { if (e.data?.type === "live-check:pressed") window.__pressed++; }); return true; })()`);
+    const pressedNow = () => evalIn(c, "window.__pressed");
     const first = SCREENS[0].id, spot = await cardMiddle(c, first);
     await clickAt(c, spot);
     await sleep(600);
     const chosen = await evalIn(c, `[...document.querySelectorAll('.board-sel')].map((el) => el.dataset.sel)`);
-    check("a click on a screen chooses the card, and the page does not get it", js(chosen) === js([first]) && (await evalIn(c, "window.__pressed")) === 0, { chosen, pressed: await evalIn(c, "window.__pressed") });
-    await mouse(c, "mousePressed", spot, { clickCount: 1 }); await mouse(c, "mouseReleased", spot, { clickCount: 1 });
-    await mouse(c, "mousePressed", spot, { clickCount: 2 }); await mouse(c, "mouseReleased", spot, { clickCount: 2 });
+    check("a click on a screen chooses the card, and the page does not get it", js(chosen) === js([first]) && (await pressedNow()) === 0, { chosen, pressed: await pressedNow() });
+
+    /* inside a screen (C5a): a double-click goes in, a click there picks an element and opens the inspector
+       column, ⌥ gives the page its own click, an edit saves into the file and ⌘Z puts it back, and Escape
+       typed in the page steps out. The button is 16 in from each side of the 240-wide screen, 120 down and 60 tall. */
+    // The ground's corner is clear of every card, so a zoom round it reaches the board and leaves the first screen near.
+    const zoomTo = async (scale) => {
+      for (let i = 0; i < 12; i++) {
+        const b = await board(c);
+        if (Math.abs(b.view.scale - scale) < 0.0005) break;
+        await wheel(c, { x: b.ground.x + 8, y: b.ground.y + 8 }, 0, Math.max(-50, Math.min(50, Math.log(b.view.scale / scale) / 0.005)), true);
+        await sleep(300);
+      }
+      await settle();
+      return (await board(c)).view.scale;
+    };
+    const frameBox = () => evalIn(c, `(() => { const f = document.querySelector('[data-card="${first}"] iframe')?.getBoundingClientRect();
+      return f ? { x: f.left, y: f.top, s: f.width / 240 } : null; })()`);
+    const buttonMiddle = async () => { const f = await frameBox(); return { x: f.x + 120 * f.s, y: f.y + 150 * f.s }; };
+    // Beside its label, so a colour read there is the button's fill and never a letter's.
+    const buttonFill = async () => { const f = await frameBox(); return { x: f.x + 40 * f.s, y: f.y + 150 * f.s }; };
+    /** How far the picked outline is from the button, in pixels, on its worst edge. */
+    const outlineOff = () => evalIn(c, `(() => {
+      const o = document.querySelector('.board-el[data-picked]')?.getBoundingClientRect(), f = document.querySelector('[data-card="${first}"] iframe')?.getBoundingClientRect();
+      if (!o || !f) return null;
+      const s = f.width / 240, want = { x: f.left + 16 * s, y: f.top + 120 * s, w: 208 * s, h: 60 * s };
+      return Math.max(Math.abs(o.left - want.x), Math.abs(o.top - want.y), Math.abs(o.width - want.w), Math.abs(o.height - want.h));
+    })()`);
+    const inside = () => evalIn(c, `({ using: document.querySelector('[data-card="${first}"]')?.dataset.using === 'true',
+      column: document.querySelector('.board-inspector .dm-name')?.firstChild?.textContent ?? null, tag: document.querySelector('.board-inspector .dm-tagchip')?.textContent ?? null,
+      over: !!document.querySelector('.board-el:not([data-picked])'), picked: document.querySelector('.board-el[data-picked]')?.textContent ?? null })`);
+    /** The colour the compositor painted at a point, from a screencast frame: on Linux a screenshot plays the machine's pointer again. */
+    const paintedAt = async (at) => {
+      const got = [];
+      c.on("Page.screencastFrame", (f) => { got.push(f.data); c.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+      await c.send("Page.startScreencast", { format: "png", maxWidth: 1800, maxHeight: 1000, everyNthFrame: 1 });
+      await until(async () => got.length > 0 || null, 5000, "a frame").catch(() => {});
+      await c.send("Page.stopScreencast");
+      if (!got.length) return null;
+      const img = decodePng(Buffer.from(got.at(-1), "base64")), k = img.w / (await evalIn(c, "innerWidth"));
+      return rgb(img, at.x * k, at.y * k);
+    };
+
+    const at100 = await zoomTo(1);
+    // A click into a frame just drawn can miss: the page has drawn, and below it answers the pointer, before any click goes in.
+    await until(() => evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15000, "the first screen's page");
+    const button = await buttonMiddle();
+    await mouse(c, "mouseMoved", button, { button: "none", buttons: 0 });
+    await mouse(c, "mousePressed", button, { clickCount: 1 }); await mouse(c, "mouseReleased", button, { clickCount: 1 });
+    await mouse(c, "mousePressed", button, { clickCount: 2 }); await mouse(c, "mouseReleased", button, { clickCount: 2 });
+    await until(async () => (await inside()).using || null, 5000, "inside the screen").catch(() => {});
+    // The pointer moving over the page, as a hand moves it, until the page outlines what it is over.
+    let step = 0;
+    const hovering = await until(async () => {
+      await mouse(c, "mouseMoved", { x: button.x + (step++ % 2 ? 4 : -4), y: button.y }, { button: "none", buttons: 0 });
+      const n = await inside();
+      return n.over ? { ...n, moves: step } : null;
+    }, 5000, "the page's hover", 250).catch(() => inside());
+    await clickAt(c, button);
+    const pick = await until(async () => { const n = await inside(); return n.column ? n : null; }, 5000, "the inspector column").catch(() => inside());
+    check("a double-click goes into a screen, the page outlines what the pointer is over, and a click picks it without the page getting it",
+      hovering.using && hovering.over && pick.column === "Button" && pick.tag === "button#go" && pick.picked === "Button" && (await pressedNow()) === 0,
+      { ...pick, over: hovering.over, pressed: await pressedNow() });
+    const off100 = await outlineOff();
+    check("at 100% the outline sits on the element, to a pixel", Math.abs(at100 - 1) < 0.005 && off100 !== null && off100 <= 1, { scale: at100, off: off100 });
+    await shot(c, "c5a-picked-100-one-light");
+    await look("dark");
+    await shot(c, "c5a-picked-100-atomize");
+    await look("light");
+
+    const at59 = await zoomTo(0.59);
+    const off59 = await outlineOff();
+    const still = await inside();
+    check("at 59% the outline still sits on the element, to a pixel", Math.round(at59 * 100) === 59 && still.column === "Button" && off59 !== null && off59 <= 1, { scale: at59, off: off59 });
+    await shot(c, "c5a-picked-59-one-light");
+    await look("dark");
+    await shot(c, "c5a-picked-59-atomize");
+    await look("light");
+
+    const button59 = await buttonMiddle();
+    await clickAt(c, button59, 1);
+    const altPressed = await until(async () => ((await pressedNow()) > 0 ? pressedNow() : null), 5000, "the page's own click").catch(() => 0);
+    check("with ⌥ held the page has its own click, and the element stays picked", altPressed === 1 && (await inside()).column === "Button", { pressed: altPressed });
+
+    // A change of fill: saved into the card's file as that one change, shown by the page, and taken back by ⌘Z.
+    const cardFile = path.join(boards, "screens.board", SCREENS[0].file), unedited = fs.readFileSync(cardFile, "utf8");
+    await evalIn(c, `(() => { const i = document.querySelector('.board-inspector input[aria-label="Fill"]'); i.focus(); i.select(); return true; })()`);
+    await c.send("Input.insertText", { text: "FF3B30" });
+    const saved = await until(() => { const t = fs.readFileSync(cardFile, "utf8"); return t !== unedited ? t : null; }, 10000, "the edit saved").catch(() => null);
+    const startTag = saved?.match(/<button id="go"[^>]*>/)?.[0] ?? null;
+    check("a change of fill in the column saves that one change into the card's file, and nothing else",
+      saved !== null && saved.replace(/<button id="go"[^>]*>/, '<button id="go">') === unedited && /background-color:\s*#ff3b30/i.test(startTag ?? ""), { startTag });
+    const newFill = await until(async () => { const [r, g, b] = (await paintedAt(await buttonFill())) ?? [0, 0, 0]; return r > 220 && g < 100 && b < 90 ? [r, g, b] : null; }, 15000, "the new fill painted")
+      .catch(async () => paintedAt(await buttonFill()));
+    const showing = await evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]');
+      return { frame: !!el.querySelector('iframe'), waking: !!el.querySelector('.board-screen[data-waking]'), picture: !!el.querySelector('img.board-screen-picture') }; })()`);
+    check("the page shows the new fill", !!newFill && newFill[0] > 220 && newFill[1] < 100 && newFill[2] < 90, { painted: newFill, showing });
+    const swatch = await evalIn(c, `getComputedStyle(document.querySelector('.board-inspector input[aria-label="Fill"]').closest('.dm-field').querySelector('.dm-sw')).backgroundColor`);
+    check("…and so does the swatch beside its value", swatch === "rgb(255, 59, 48)", { swatch });
+    await shot(c, "c5a-filled-one-light");
+    // Saving loaded the page again. It is asked for the element again, so the outline is still on it and the scroll still moves it.
+    const drawnAgain = () => until(() => evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15000, "the page drawn again");
+    await drawnAgain();
+    const offSaved = await outlineOff();
+    check("once the saved page has loaded again the element is still picked, its outline on it", (await inside()).picked === "Button" && offSaved !== null && offSaved <= 1, { off: offSaved });
+    // Picked again with the pointer, the board has the keyboard: ⌘Z and ⇧⌘Z are its own, and the column shows what the file has.
+    const fillField = () => evalIn(c, `document.querySelector('.board-inspector input[aria-label="Fill"]')?.value ?? null`);
+    const boardHasKeys = () => until(() => evalIn(c, `document.activeElement?.classList.contains('board-ground') || null`), 4000, "the board's keyboard").catch(() => false);
+    await clickAt(c, await buttonMiddle());
+    // Where the runner's window manager keeps a click from moving the keyboard into the page, the frame is focused as Tab would, and clicked again.
+    let keys = await boardHasKeys() ? "click" : null;
+    if (!keys) {
+      await evalIn(c, `document.querySelector('[data-card="${first}"] iframe').focus()`);
+      await clickAt(c, await buttonMiddle());
+      keys = await boardHasKeys() ? "frame focused first" : "not on the board";
+    }
+    const inColumn = await fillField();
+    // Sent as it is, without giving the board the keyboard first: the pick has to have done that.
+    await sendKey(c, "z", "KeyZ", 90, 4);
+    const back = await until(async () => { const v = await fillField(); return fs.readFileSync(cardFile, "utf8") === unedited && v !== null && v !== inColumn ? v : null; }, 15000, "the undo in the column").catch(fillField);
+    await drawnAgain();
+    const plain = await paintedAt(await buttonFill());
+    check("⌘Z with the element picked puts the fill back in the file, the page and the column", fs.readFileSync(cardFile, "utf8") === unedited && back === "0A84FF" && !!plain && plain[2] > 200 && plain[0] < 90,
+      { keys, inColumn, back, painted: plain });
+    await sendKey(c, "z", "KeyZ", 90, 12);
+    const refilled = await until(async () => ((await fillField()) === "FF3B30" ? "FF3B30" : null), 15000, "the redo in the column").catch(fillField);
+    check("⇧⌘Z changes it again", refilled === "FF3B30" && fs.readFileSync(cardFile, "utf8") === saved, { refilled });
+    // Escape typed in the page: the keyboard is in the page after a click there, and Escape steps out of it.
+    await drawnAgain();
+    await clickAt(c, await buttonMiddle());
+    // A click puts the keyboard in the page; where the runner's window manager keeps it out, the frame is focused as Tab would.
+    const focused = await until(() => evalIn(c, `document.activeElement?.tagName === 'IFRAME' || null`), 3000, "the page's keyboard")
+      .catch(() => evalIn(c, `(() => { document.querySelector('[data-card="${first}"] iframe').focus(); return document.activeElement?.tagName === 'IFRAME'; })()`));
+    await sendKey(c, "Escape", "Escape", 27);
     await sleep(400);
-    const using = (await board(c)).cards.find((x) => x.id === first)?.using;
-    await clickAt(c, spot);
-    const pressed = await until(async () => ((await evalIn(c, "window.__pressed")) > 0 ? evalIn(c, "window.__pressed") : null), 5000, "the page's own click").catch(() => 0);
-    check("a double-click gives the page its clicks", using === true && pressed === 1, { using, pressed });
-    await shot(c, "c4c-in-use-one-light");
-    await key(c, "Escape", "Escape", 27);
-    await sleep(300);
-    const left = (await board(c)).cards.find((x) => x.id === first)?.using;
-    await clickAt(c, spot);
+    const once = await inside();
+    await sendKey(c, "Escape", "Escape", 27);
+    await sleep(400);
+    const twice = await inside();
+    check("Escape typed in the page lets go of the element, and the next leaves the screen",
+      focused === true && once.column === null && once.using && !twice.using, { focused, once, twice });
+    // A click on the bare ground gives the board the keyboard, so ⌘Z is the board's undo and not the page's or the Fill field's.
+    const ground = (await board(c)).ground;
+    await clickAt(c, { x: ground.x + 8, y: ground.y + 8 });
+    await key(c, "z", "KeyZ", 90, 4);
+    const putBack = await until(() => fs.readFileSync(cardFile, "utf8") === unedited || null, 10000, "the undo").catch(() => false);
+    check("⌘Z puts the card's file back byte for byte", putBack === true, { now: putBack ? "as unedited" : fs.readFileSync(cardFile, "utf8").match(/<button id="go"[^>]*>/)?.[0] });
+
+    await clickAt(c, await cardMiddle(c, first));
     await sleep(600);
-    check("Escape takes the page's clicks back", left === false && (await evalIn(c, "window.__pressed")) === 1, { using: left, pressed: await evalIn(c, "window.__pressed") });
+    check("out of the screen, a click chooses the card again and the page does not get it", (await pressedNow()) === 1 && !(await inside()).using, { pressed: await pressedNow() });
 
     // The board closes: every address it was ever served on is given back.
     await note();
@@ -697,6 +962,52 @@ async function main() {
     check("once the board closes, every address it was served on answers 404",
       served.every((s) => s === 200) && after.length >= 12 && after.every(([, s]) => s === 404),
       { live: served, served: after.length, still: after.filter(([, s]) => s !== 404) });
+
+    // A picture asked for at once, as an agent's and a Save are: the screen that reaches for everything.
+    const t0 = Date.now();
+    const reach = await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/reach.board", card: "cards/reach.html", w: 320, h: 100, urgent: true });
+    console.log(`INFO one picture, its window already open, ${Date.now() - t0} ms`);
+    const png = decodePng(Buffer.from(reach.png, "base64"));
+    fs.writeFileSync(path.join(OUT, "c6-reach.png"), Buffer.from(reach.png, "base64"));
+    check("a picture asked for at once comes at twice the card's size", png.w === 640 && png.h === 200, { w: png.w, h: png.h });
+    const squares = [0, 1, 2, 3, 4].map((i) => rgb(png, 2 * (40 + i * 60), 80));
+    const refused = squares.map(([r, g]) => g > 150 && r < 80);
+    check("in the hidden window a screen reaches its parent, storage, a popup, the network and the top window for nothing",
+      refused[0] && refused[1] && refused[2] && refused[4] && squares[3][0] < 150 && heard.length === 0, { squares, heard });
+
+    // A card can be any height: its picture is drawn smaller, whole, and never past the cap.
+    fs.writeFileSync(path.join(boards, "reach.board", "cards", "tall.html"),
+      `<style>body{margin:0}div{height:10000px;background:rgb(200,40,40)}div+div{background:rgb(40,90,200)}</style><div></div><div></div>`);
+    const tall = decodePng(Buffer.from((await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/reach.board", card: "cards/tall.html", w: 500, h: 20000, urgent: true })).png, "base64"));
+    const halves = [rgb(tall, tall.w / 2, 100), rgb(tall, tall.w / 2, tall.h - 100)];
+    check("a very tall card is drawn whole in a picture 8192 pixels high",
+      tall.w === 205 && tall.h === 8192 && halves[0][0] > 150 && halves[1][2] > 150, { w: tall.w, h: tall.h, halves });
+
+    // A component from a library the person imported, which is in Realm's home and not in the board.
+    const kit = path.join(libraries, "livekit");
+    fs.mkdirSync(path.join(kit, "c"), { recursive: true });
+    fs.writeFileSync(path.join(kit, "library.json"), js({ id: "livekit", name: "Live kit", source: { kind: "file" }, license: { id: "test", scope: "board" },
+      components: [{ name: "Block", variants: [{ file: "c/block.html" }] }] }));
+    fs.writeFileSync(path.join(kit, "c", "block.html"), `<div style="height:100px;background:rgb(30,160,90)"></div>`);
+    fs.writeFileSync(path.join(boards, "reach.board", "cards", "kit.html"), `<style>body{margin:0}</style><div data-rc="livekit/Block"></div>`);
+    const block = decodePng(Buffer.from((await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/reach.board", card: "cards/kit.html", w: 100, h: 100, urgent: true })).png, "base64"));
+    const filled = [rgb(block, 20, 20), rgb(block, block.w / 2, block.h / 2), rgb(block, block.w - 20, block.h - 20)];
+    check("a picture draws a component from an imported library", filled.every(([r, g, b]) => g > 120 && r < 80 && b < 130), filled);
+
+    // Its window goes once it has been idle, and with it what it cost.
+    const withWindow = treeMb(pid);
+    const snapWindow = async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json())).some((t) => t.url.startsWith("data:text/html"));
+    const openNow = await snapWindow();
+    await sleep(36000);
+    const closed = !(await snapWindow());
+    console.log(`INFO the hidden window costs ${withWindow - treeMb(pid)} MB while it is open`);
+    check("the hidden window goes once it has been idle", openNow && closed, { openNow, closed });
+    clearInterval(watching);
+    const pictureUrls = [...everServed].filter((u) => !seen.has(u));
+    const answered = await Promise.all(pictureUrls.map(async (u) => [u, await status(u)]));
+    check("every address the hidden window was given answers 404 after its picture",
+      pictureUrls.length > 0 && answered.every(([, s]) => s === 404), { pictures: pictureUrls.length, still: answered.filter(([, s]) => s !== 404) });
+    hits.close();
 
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));

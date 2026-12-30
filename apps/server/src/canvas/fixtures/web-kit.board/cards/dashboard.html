@@ -1,0 +1,63 @@
+<!doctype html>
+<style>
+  body { margin: 0; background: var(--color-page); }
+  .app { display: flex; min-height: 100vh; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .content { display: flex; flex-direction: column; gap: 24px; padding: 32px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .top h1 { margin: 0; font: 600 24px/32px var(--font-sans); letter-spacing: -0.02em; color: var(--color-ink); }
+  .actions { display: flex; gap: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+  .people { display: flex; flex-direction: column; gap: 16px; }
+  .person { display: flex; align-items: center; gap: 12px; }
+  .person .who { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 14px/20px var(--font-sans); color: var(--color-ink); }
+  .person .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink-2); }
+  .amount { font: 500 14px/20px var(--font-sans); color: var(--color-ink); font-variant-numeric: tabular-nums; }
+  .wide { display: block; }
+  .narrow { display: none; }
+  @media (max-width: 700px) {
+    .side { display: none; }
+    .wide { display: none; }
+    .narrow { display: block; }
+    .content { padding: 20px 16px; gap: 16px; }
+    .stats { grid-template-columns: 1fr; gap: 12px; }
+    .split { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+<div class="app">
+  <div class="side" data-rc="web/Sidebar"></div>
+  <div class="main">
+    <div class="wide" data-rc="web/NavBar"><span slot="brand">Overview</span><a href="#" aria-current="page">Summary</a><a href="#">Invoices</a><a href="#">Payouts</a></div>
+    <div class="narrow" data-rc="web/NavBar" data-variant="Size=Mobile"></div>
+    <div class="content">
+      <div class="top">
+        <h1>Dashboard</h1>
+        <div class="actions">
+          <div data-rc="web/Button" data-variant="Style=Outline"><span slot="label">Export</span></div>
+          <div data-rc="web/Button"><span slot="label">New invoice</span></div>
+        </div>
+      </div>
+      <div data-rc="web/Tabs" data-variant="Style=Pill"></div>
+      <div class="stats">
+        <div data-rc="web/StatCard"></div>
+        <div data-rc="web/StatCard" data-variant="Trend=Up"><span slot="icon" data-rc="web/Icon" data-variant="Name=users"></span><span slot="label">Subscriptions</span><span slot="value">+2,350</span><span slot="change">+180.1%</span></div>
+        <div data-rc="web/StatCard" data-variant="Trend=Down"><span slot="icon" data-rc="web/Icon" data-variant="Name=credit-card"></span><span slot="label">Churn</span><span slot="value">3.2%</span><span slot="change">−0.4%</span></div>
+        <div data-rc="web/StatCard" data-variant="Trend=Flat"><span slot="icon" data-rc="web/Icon" data-variant="Name=activity"></span><span slot="label">Active now</span><span slot="value">573</span><span slot="change">+0</span><span slot="period">since last hour</span></div>
+      </div>
+      <div class="split">
+        <div data-rc="web/Card"><span slot="title">Recent invoices</span><span slot="description">You sent 265 invoices this month.</span>
+          <div data-rc="web/Table" data-variant="Columns=4"></div>
+        </div>
+        <div data-rc="web/Card"><span slot="title">Top customers</span><span slot="description">By revenue, last 30 days.</span>
+          <div class="people">
+            <div class="person"><div data-rc="web/Avatar" data-variant="Kind=Picture"></div><div class="who">Olivia Marsh<span>olivia@northwind.test</span></div><div class="amount">$1,999.00</div></div>
+            <div class="person"><div data-rc="web/Avatar">JL</div><div class="who">Jackson Lee<span>jackson@lumen.test</span></div><div class="amount">$39.00</div></div>
+            <div class="person"><div data-rc="web/Avatar">IN</div><div class="who">Isabella Nguyen<span>bella@orbit.test</span></div><div class="amount">$299.00</div></div>
+            <div class="person"><div data-rc="web/Avatar">WK</div><div class="who">William Kim<span>will@fieldstone.test</span></div><div class="amount">$99.00</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

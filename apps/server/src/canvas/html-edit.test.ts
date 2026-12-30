@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ELEMENT_BY_SCRIPT, MADE_BY_SCRIPT, MORE_THAN_TEXT, NOT_A_STYLE, findOne, parseSelector, setStyles, setText } from "./html-edit";
+import { ELEMENT_BY_SCRIPT, MADE_BY_SCRIPT, MORE_THAN_TEXT, NOT_A_STYLE, findOne, parseSelector, partOf, setStyles, setText } from "./html-edit";
 
 const CARD = `<!doctype html>
 <html>
@@ -125,5 +125,15 @@ describe("the picker's selectors, read", () => {
 
   it("against the source and never the live page", () => {
     expect(findOne(CARD, "html > body > p:nth-of-type(2)")?.attrs).toEqual([{ name: "id", value: "filled" }]);
+  });
+});
+
+describe("partOf", () => {
+  it("finds an element's start tag and its content in the source", () => {
+    const html = `<div><b id="x" class="y">Hi</b></div>`;
+    const tag = partOf(html, "#x", "tag")!, inner = partOf(html, "#x", "inner")!;
+    expect(html.slice(tag.from, tag.to)).toBe(`<b id="x" class="y">`);
+    expect(html.slice(inner.from, inner.to)).toBe("Hi");
+    expect(partOf(html, "#nope", "tag")).toBeNull();
   });
 });

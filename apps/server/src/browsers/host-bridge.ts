@@ -117,7 +117,10 @@ export const RESOURCE_HOST_OPS = [
   "windowSweep",
 ] as const;
 
-export const HOST_OPS = [...BROWSER_HOST_OPS, ...COMPUTER_HOST_OPS, ...APP_HOST_OPS, ...RESOURCE_HOST_OPS] as const;
+/** Boards: a picture of a screen card, drawn in main's hidden window (`main/canvas-snap.ts`). */
+export const CANVAS_HOST_OPS = ["cardPicture"] as const;
+
+export const HOST_OPS = [...BROWSER_HOST_OPS, ...COMPUTER_HOST_OPS, ...APP_HOST_OPS, ...RESOURCE_HOST_OPS, ...CANVAS_HOST_OPS] as const;
 /** Every op the bridge will relay, of either family. */
 export type HostOp = (typeof HOST_OPS)[number];
 

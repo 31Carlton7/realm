@@ -1,0 +1,16 @@
+/* Editing a screen on a board: the element outlines BoardView draws over the frame, the inspector
+   column on the board's right, and the hairline that gives a screen's page an edge. */
+
+/* Drawn at the screen's own size over the layer, so the outline reads the same at any zoom. */
+.board-el { position: absolute; border: 1px solid var(--accent); pointer-events: none; }
+.board-el:not([data-picked]) { border-style: dashed; }
+.board-el[data-picked] { border-width: 1.5px; }
+.board-el-name { position: absolute; left: -1.5px; bottom: 100%; margin-bottom: var(--sp-1); padding: 0 var(--sp-1); height: var(--h-xs);
+  display: inline-flex; align-items: center; border-radius: var(--r-xs); background: var(--accent-fill); color: var(--on-accent);
+  font-size: var(--t-micro); font-weight: var(--t-weight-medium); white-space: nowrap; }
+
+.board-refused { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-3); font-size: var(--t-small); color: var(--ink-2); }
+.board-refused > svg { flex: none; color: var(--orange); }
+
+/* A white page on the light ground needs an edge; the face's own fill gives none. One stroke on the face's own curve. */
+.board-screen::after { content: ""; position: absolute; inset: 0; border: var(--hairline-w) solid var(--line); border-radius: inherit; corner-shape: inherit; pointer-events: none; }

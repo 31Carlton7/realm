@@ -321,6 +321,9 @@ export const RowSchema = z.discriminatedUnion("kind", [
     /** A message to a teammate (`team_message`): the teammate it went to, by its id where the space has
      *  it, and the words, without the "From @handle: " put in front of them for the agent. */
     teammate: z.object({ id: Id.nullable(), handle: z.string(), message: z.string() }).optional(),
+    /** The pictures the call showed: the one it names by path (a `Read` of a screenshot) and the ones
+     *  its result returned (a screenshot tool's), each a path `session.file` previews. */
+    media: z.array(z.object({ path: z.string(), mime: z.string() })).optional(),
   }),
   z.object({
     ...rowBase, kind: z.literal("request"), requestId: z.string(), tool: z.string(), title: z.string(), summary: z.string(),

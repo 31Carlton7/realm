@@ -2219,7 +2219,7 @@ describe("read-only gateway allowedTools (Plan 11 W4)", () => {
       "mcp__realm__realm-memory__memory_read",
       "mcp__realm__realm-memory__memory_search",
       "mcp__realm__realm-goal__goal_status",
-      "mcp__realm__realm-canvas__board_state", "mcp__realm__realm-canvas__board_read",
+      "mcp__realm__realm-canvas__board_state", "mcp__realm__realm-canvas__board_read", "mcp__realm__realm-canvas__card_picture",
     ]);
   });
 

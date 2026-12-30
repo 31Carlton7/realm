@@ -122,6 +122,10 @@ export function parseBoard(text: string): { doc: Board } | { broken: Broken } {
   return { broken: { file: BOARD_JSON, line: null, message: `${issue.path.join(".") || "board"}: ${issue.message}` } };
 }
 
+export function safeJson(text: string): unknown {
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
 /** Pretty-printed with two spaces, as the format says, so git shows a change to one card as a few lines. */
 export const boardText = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 

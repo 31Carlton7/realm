@@ -192,6 +192,11 @@ async function generate(): Promise<Record<string, unknown>> {
     sessionEvent("assistant_text", { messageId: "m1", text: "Filing it in **Linear**." }),
     sessionEvent("tool_call", { toolUseId: "t1", name: "Bash", input: { command: "pnpm test --silent" }, parentToolUseId: null }),
     sessionEvent("tool_result", { toolUseId: "t1", content: "Tests  12 passed", isError: false }),
+    // A picture the agent read by its path, and a screenshot a tool returned, saved under the Realm home.
+    sessionEvent("tool_call", { toolUseId: "t-read", name: "Read", input: { file_path: `${DECK}/mockup.png` }, parentToolUseId: null }),
+    sessionEvent("tool_result", { toolUseId: "t-read", content: "[image]", isError: false }),
+    sessionEvent("tool_call", { toolUseId: "t-shot", name: "mcp__realm__realm-simulator__simulator_screenshot", input: {}, parentToolUseId: null }),
+    sessionEvent("tool_result", { toolUseId: "t-shot", content: "[image]", isError: false, images: [{ path: `${HOME}/tool-images/${S}/t-shot-0.png`, mime: "image/png" }] }),
     // The session's goal sent its next turn itself, and the agent wrote its to-do list.
     sessionEvent("user_message", { text: goalContinuationPrompt(goal, "mcp__realm__realm-goal__update_goal"), attachments: [], goal: "continuation" }),
     sessionEvent("tool_call", { toolUseId: "t-todo", name: "TodoWrite", parentToolUseId: null, input: { todos: [

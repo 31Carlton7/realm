@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import {
-  appendDelta, bareToolName, goalTurnLabel, hostMark, moveFailedSentence, normalizeHandle, permissionCommand, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords, writeAccessLine,
+  appendDelta, bareToolName, isImageMime, mimeForPath, toolMediaPath, goalTurnLabel, hostMark, moveFailedSentence, normalizeHandle, permissionCommand, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords, writeAccessLine,
   type AskCard, type AskQuestion, type Host, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
 } from "@realm/contracts";
 import { givenAttachmentName } from "@realm/contracts/src/temp-attachments";
@@ -170,6 +170,15 @@ function madeRow(settledAt: number, seq: number, files: { path: string; size: nu
   return { key: `m:${settledAt}`, seq, kind: "notice", text: `Made ${totalFiles} ${totalFiles === 1 ? "file" : "files"}: ${names}${more}`, files: files.map((f) => ({ path: f.path, size: f.size })) };
 }
 
+/** The picture a tool call names by path (a `Read` of a screenshot, a generated image), as the
+ *  tool row's media. Pictures only: a phone draws these inline, and `session.file` serves a tool's
+ *  file only when this names it. */
+export function toolCallPicture(name: string, input: Record<string, unknown>): { path: string; mime: string } | null {
+  const path = toolMediaPath(name, input);
+  const mime = path === null ? "" : mimeForPath(path);
+  return path !== null && isImageMime(mime) ? { path, mime } : null;
+}
+
 export class SessionProjector {
   /** Insertion order is transcript order; replacing a key keeps its place, which is how a streamed
    *  message or an answered request updates where it stands. */
@@ -256,8 +265,10 @@ export class SessionProjector {
         if (ev.payload.name === "TodoWrite" && !ev.payload.parentToolUseId) this.plan = parseTodos(input) ?? [];
         const to = bareToolName(ev.payload.name) === TEAM_MESSAGE_TOOL && typeof input.to === "string" ? input.to : null;
         const teammate = to === null ? null : teammateByHandle(this.team, to);
+        const picture = toolCallPicture(ev.payload.name, input);
         return put({
           key: `t:${ev.payload.toolUseId}`, seq, kind: "tool", name: ev.payload.name, summary: summarize(ev.payload.name, input), state: "running", detail: null,
+          ...(picture ? { media: [picture] } : {}),
           ...(to !== null ? { teammate: {
             id: teammate?.id ?? null, handle: teammate?.handle ?? normalizeHandle(to),
             message: teammateWords(typeof input.message === "string" ? input.message : ""),
@@ -269,7 +280,9 @@ export class SessionProjector {
         if (prev?.kind !== "tool") return [];
         // A message to a teammate that was refused is drawn as the tool call it was, with its error.
         const { teammate: _sent, ...plain } = prev;
-        return put({ ...(ev.payload.isError ? plain : prev), seq, state: ev.payload.isError ? "error" : "done", detail: clip(ev.payload.content, DETAIL_LIMIT) });
+        const images = ev.payload.images ?? [];
+        return put({ ...(ev.payload.isError ? plain : prev), seq, state: ev.payload.isError ? "error" : "done", detail: clip(ev.payload.content, DETAIL_LIMIT),
+          ...(images.length ? { media: [...prev.media ?? [], ...images] } : {}) });
       }
       case "background_task": return put({ key: `e:${seq}:${ev.payload.toolUseId}`, seq, kind: "notice", text: ev.payload.status === "running" ? "A background task started" : "A background task stopped" });
       case "permission_request": {

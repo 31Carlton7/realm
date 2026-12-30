@@ -15,6 +15,7 @@ import {
   channel, fakeRpc, item, jpegHeader, machine, machineState, pngHeader, profile, session, simulator, simulatorState, space, type Lists,
 } from "./api.test-fakes";
 import { DIFF_PAGE_BYTES } from "./changes";
+import { SECRET_REFUSAL } from "./documents";
 import { PREVIEW_MAX_BYTES, TEXT_HEAD_BYTES, type Downscale } from "./preview";
 import { RpcCallError, type RpcPort } from "./rpc-port";
 import { CAPTURE_LEFTOVER, clearCaptureLeftovers, FRAME_MAX_BYTES, SCREEN_DEADLINE_MS } from "./screens";
@@ -461,6 +462,61 @@ describe("session.file", () => {
     const { rpc, a } = rig([{ path: join(dir, "gone.png"), size: 1 }, { path: join(dir, "sub"), size: 1 }]);
     expect(await attempt(a, rpc, "session.file", { id: "s1", path: join(dir, "gone.png") })).toMatchObject({ ok: false, code: "NOT_FOUND" });
     expect(await attempt(a, rpc, "session.file", { id: "s1", path: join(dir, "sub") })).toMatchObject({ ok: false, code: "FORBIDDEN" });
+  });
+});
+
+describe("session.file, for the pictures a session's tool rows show", () => {
+  const png = (path: string) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, "png bytes"); return path; };
+  const small: Downscale = async () => Buffer.from("jpeg");
+
+  /** A home whose session s1 Read one picture and ran a screenshot tool, s2 Read another, and s1 also
+   *  Read a source file and a picture under `.ssh`. */
+  function rig() {
+    const home = tempDir("realm-home-"), dir = tempDir("realm-shots-");
+    const read = png(join(dir, "read.png")), theirs = png(join(dir, "theirs.png")), secret = png(join(dir, ".ssh", "key.png"));
+    const shot = png(join(home, "tool-images", "s1", "toolu_2-0.png")), theirShot = png(join(home, "tool-images", "s2", "toolu_9-0.png"));
+    writeFileSync(join(dir, "app.ts"), "export {}\n");
+    const call = (id: string, name: string, input: Record<string, unknown>) => sessionEvent("tool_call", { toolUseId: id, name, input, parentToolUseId: null });
+    const log = [
+      stored("s1", call("toolu_1", "Read", { file_path: read })),
+      stored("s1", call("toolu_2", "mcp__realm__realm-browser__browser_screenshot", {})),
+      stored("s1", sessionEvent("tool_result", { toolUseId: "toolu_2", content: "[image]", isError: false, images: [{ path: shot, mime: "image/png" }] })),
+      stored("s1", call("toolu_3", "Read", { file_path: join(dir, "app.ts") })),
+      stored("s1", call("toolu_4", "Read", { file_path: secret })),
+      stored("s2", call("toolu_8", "Read", { file_path: theirs })),
+      stored("s2", sessionEvent("tool_result", { toolUseId: "toolu_9", content: "[image]", isError: false, images: [{ path: theirShot, mime: "image/png" }] })),
+    ];
+    const rpc = fakeRpc({ sessions: [], items: [] }, { "sessions.events": eventsOf(log) as never });
+    return { rpc, a: api(small, home), read, shot, theirs, theirShot, secret, source: join(dir, "app.ts") };
+  }
+
+  it("previews a picture this session's tool call named, and one its screenshot tool returned", async () => {
+    const { rpc, a, read, shot } = rig();
+    // THE MUTANT: leave `toolPicture` out of `mayRead`, and both are refused as files nobody listed.
+    for (const path of [read, shot]) {
+      expect(await attempt(a, rpc, "session.file", { id: "s1", path }), path).toMatchObject({ ok: true, result: { preview: { kind: "image" } } });
+      expect(await attempt(a, rpc, "session.fileData", { id: "s1", path }), path).toMatchObject({ ok: true });
+    }
+  });
+
+  it("refuses another session's pictures, both named and returned", async () => {
+    const { rpc, a, theirs, theirShot } = rig();
+    // THE MUTANT: search every session's tool calls, or trust any path under tool-images.
+    for (const path of [theirs, theirShot]) {
+      expect(await attempt(a, rpc, "session.file", { id: "s1", path }), path).toMatchObject({ ok: false, code: "FORBIDDEN" });
+      expect(await attempt(a, rpc, "session.fileData", { id: "s1", path, from: 0 }), path).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    }
+  });
+
+  it("refuses a file a tool named that is not a picture", async () => {
+    const { rpc, a, source } = rig();
+    // THE MUTANT: allow any path a tool call named, and a Read of source code is a file a phone can fetch.
+    expect(await attempt(a, rpc, "session.file", { id: "s1", path: source })).toMatchObject({ ok: false, code: "FORBIDDEN", message: "That file is not one this session made or was sent." });
+  });
+
+  it("still refuses a picture a tool named under a secret folder", async () => {
+    const { rpc, a, secret } = rig();
+    expect(await attempt(a, rpc, "session.file", { id: "s1", path: secret })).toEqual({ ok: false, code: "FORBIDDEN", message: SECRET_REFUSAL });
   });
 });
 

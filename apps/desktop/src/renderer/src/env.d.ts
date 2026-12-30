@@ -16,6 +16,8 @@ interface Window {
     landSpaceId?: string;
     /** "quick-chat" in the quick chat panel's page; undefined in a Realm window. */
     surface?: string;
+    /** The opening's layer and the window it hands over to (opening/types.ts). */
+    opening?: import("./opening/types").OpeningBridge;
     /** The quick chat panel's meeting assistant: the menu bar's red mark while it listens, and the
      *  mark's Stop. Answered for the panel's own page only. */
     meetingAssistant?: {
@@ -258,8 +260,9 @@ interface Window {
       fileManagerIcon?(): Promise<string | null>;
       /** Copy it where the user points; the saved path, or null when they cancelled. */
       saveCopy(path: string): Promise<string | null>;
-      /** A PNG drawn here (the viewer's marked copy), saved where the user points. Optional. */
-      saveImage?(bytes: Uint8Array, name: string): Promise<string | null>;
+      /** A PNG drawn here (the viewer's marked copy, a board screen's picture), saved where the user
+       *  points, with `note` as the panel's message. Optional. */
+      saveImage?(bytes: Uint8Array, name: string, note?: string): Promise<string | null>;
       /** Typeset it as a PDF and save that where the user points (main/print-pdf.ts). Optional. */
       savePdf?(path: string): Promise<string | null>;
       /** Quick Look, Share and drag-out (main/file-actions.ts). Optional, like every bridge. */

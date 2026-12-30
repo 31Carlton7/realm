@@ -11,7 +11,9 @@
  *      in between shows an empty PDF side
  *   4. a broken edit keeps the last good PDF and the head says so; mending it goes back to up to date
  *   5. the head's words: Saved · Updating the PDF…, Saved · PDF up to date, Showing the last good PDF
- *   6. pictures: wide Both in each state in Realm light and dark, One light and Atomize; narrow PDF
+ *   6. pictures: wide Both in each state in Realm light and dark, One light and Atomize; narrow PDF.
+ *      The head in every view at three widths (1280, the narrowest with Both, 2400): its state whole,
+ *      More inside the pane, and Export a button where there is room for it and a row of More where not
  *   7. typing on 2,000 lines in Both while compiles run, against Source alone; edit to new PDF; frames
  *
  * Ports: LIVE_CDP_PORT (9481) and LIVE_SERVER_PORT (8999). Touches only its scratch dir. Pictures and
@@ -601,6 +603,51 @@ async function main() {
       return { pane: right('.documents-pane'), more: right('.documents-head .documents-more'), state: state?.textContent, cut: state ? state.scrollWidth - state.clientWidth : null }; })()`);
     const short = await bar();
     check("a narrow pane keeps More inside its bar and the state whole", short.more <= short.pane && short.cut === 0, short);
+    // The head in every view it offers, at the 1280 window, the narrowest with Both and a wide one.
+    const headParts = () => evalIn(c, `(() => { const w = (el) => el ? Math.round(el.getBoundingClientRect().width * 10) / 10 : null;
+      const h = document.querySelector('.documents-head'); const state = h.querySelector('.documents-state');
+      return { pane: Math.round(document.querySelector('.documents-pane').getBoundingClientRect().right), more: Math.round(h.querySelector('.documents-more').getBoundingClientRect().right),
+        head: w(h), crumb: w(h.querySelector('.documents-crumb')), name: w(h.querySelector('.documents-name')), state: state?.textContent, stateW: w(state),
+        cut: state ? state.scrollWidth - state.clientWidth : null, end: w(h.querySelector('.documents-end')), tools: w(h.querySelector('.documents-head-tools')),
+        exportButton: !!h.querySelector('.latex-export'), views: h.querySelectorAll('.documents-modes[aria-label="View"] button').length }; })()`);
+    const moreRows = async () => {
+      await evalIn(c, `(document.querySelector('.documents-head .documents-more').click(), true)`);
+      const rows = await until(() => evalIn(c, `(() => { const r = [...document.querySelectorAll('[role=menuitem]')].map((x) => x.textContent.trim()); return r.length ? r : null; })()`), 5000, "More's rows").catch(() => []);
+      await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await sleep(300);
+      return rows;
+    };
+    results.head = {};
+    // The narrowest window whose pane offers Both, found by widening 10 px at a time.
+    let bothFrom = 1290;
+    for (; bothFrom < 2400; bothFrom += 10) {
+      await size(bothFrom, 900);
+      await sleep(120);
+      if ((await headParts()).views === 3) break;
+    }
+    results.bothFromWindow = bothFrom;
+    for (const [w, label] of [[1280, "narrow"], [bothFrom, "narrowest-both"], [2400, "wide"]]) {
+      await size(w, 900);
+      const views = await until(async () => { const n = (await headParts()).views; return n === (w === 1280 ? 2 : 3) ? n : null; }, 10000, `the ${label} switch`).catch(stalled);
+      for (const view of views === 3 ? ["Source", "Both", "PDF"] : ["Source", "PDF"]) {
+        await pick(c, view);
+        if (view === "Source") await until(async () => ((await headParts()).state === "Saved" ? true : null), 10000, "Saved in Source").catch(stalled);
+        else await upToDate();
+        await sleep(400);
+        const at = await headParts();
+        const rows = await moreRows();
+        results.head[`${label}-${view}`] = { ...at, folded: rows.includes("Export…") };
+        check(`the ${label} head in ${view} keeps the state whole and More inside the pane`, at.cut === 0 && at.more <= at.pane, at);
+        check(`the ${label} head in ${view} has Export ${views === 3 ? "as a button" : "in More"}`, views === 3 ? at.exportButton && !rows.includes("Export…") : !at.exportButton && rows.includes("Export…"), { exportButton: at.exportButton, rows });
+        if (view === "PDF") await paneShot(c, `head-${label}-pdf-realm-dark`);
+      }
+    }
+    // The loop ends in PDF, and the wide pane's later parts type into the source.
+    await pick(c, "Both");
+    await size(1280, 900);
+    await pick(c, "PDF");
+    await upToDate();
     const longName = path.join(path.dirname(main), "the cooling of coffee in a paper cup.tex");
     fs.writeFileSync(longName, good);
     await open(longName);

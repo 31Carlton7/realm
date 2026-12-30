@@ -258,7 +258,7 @@ describe("the blocks Realm draws, as the preamble teaches them", () => {
     expect(text).toContain("```realm-view title=");
     expect(text).toContain("in replies only");
     expect(text).toContain("No network, no libraries");
-    for (const name of ["--bg", "--text", "--accent"]) {
+    for (const name of ["--surface", "--text", "--accent"]) {
       expect(AGENT_VIEW_VARIABLES).toHaveProperty(name);
       expect(text).toContain(name);
     }

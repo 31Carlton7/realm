@@ -3,14 +3,17 @@ import { readdir, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
   BOARD_FORMAT, BoardCardSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT,
-  type Board, type BoardApplyResult, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CanvasChangedSchema,
+  type Board, type BoardApplyResult, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CanvasChangedSchema, type LibraryListing,
 } from "@realm/contracts";
 import type { z } from "zod";
 import { hashText, readDocument, readIfExists, writeDocument } from "../documents/files";
 import { DocumentWatcher } from "../documents/watcher";
 import { RpcError } from "../store/rows";
+import { servedCard, type OutsideLibraries } from "./card-page";
+import { partOf, setStyles, setText, type HtmlEditResult } from "./html-edit";
+import { listLibraries, userImportOf, usesOf } from "./library";
 import {
-  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, readOwn, userImportIds, writeOwn,
+  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, readOwn, safeJson, userImportIds, writeOwn,
   type Broken,
 } from "./board-files";
 
@@ -18,6 +21,8 @@ export type BoardServiceDeps = {
   /** The space's own folder, and every folder of it a board may be in. */
   folders(spaceId: string): { primary: string; all: string[] };
   publish(event: z.infer<typeof CanvasChangedSchema>): void;
+  /** The libraries outside a board: the person's imports in Realm's home, and the kits Realm ships. */
+  libraries?: OutsideLibraries;
   now?: () => number;
   watchDebounceMs?: number;
 };
@@ -34,14 +39,22 @@ type Open = {
   commentsBroken: string | null;
   rev: number;
   selection: string[];
+  /** For each screen read so far, the files besides its own that its page is drawn from. */
+  drawn: Map<string, Set<string>>;
   queue: Promise<unknown>;
 };
 
-type Applied = { cards: string[]; inverse: BoardOp | null; conflict?: BoardApplyResult["conflict"]; board?: Board; comments?: BoardComments };
+type Applied = {
+  cards: string[]; inverse: BoardOp | null; conflict?: BoardApplyResult["conflict"]; refused?: string; hash?: string; board?: Board; comments?: BoardComments;
+};
+type CardEdit = Extract<BoardOp, { op: "card.edit" }>;
+
+export const CHANGED_SINCE = "This element has changed since that edit, so Realm left it as it is.";
+export const CHANGED_WHILE_SAVING = "The card changed while this edit was being saved; try it again.";
 
 const emptyBoard = (): Board => BoardSchema.parse({ format: BOARD_FORMAT });
 /** Fields `card.set` and `board.set` never take: the service's own, and machine-specific paths. */
-const OWN_FIELDS = ["id", "kind", "file", "rev"];
+const OWN_FIELDS = ["id", "kind", "file", "rev", "uses"];
 const PATH_FIELDS = ["path", "worktree", "cwd"];
 const DEFAULT_EXT: Record<string, string> = { screen: "html", note: "md" };
 
@@ -75,9 +88,10 @@ export class BoardService {
       const doc = structuredClone(b.good ?? emptyBoard());
       const done = await this.applyOp(b, doc, op, by);
       if (done.conflict) return { rev: b.rev, cards: [], inverse: null, conflict: done.conflict };
+      if (done.refused) return { rev: b.rev, cards: [], inverse: null, conflict: null, refused: done.refused };
       if (done.board) await this.writeBoard(b, done.board);
       if (done.comments) await this.writeComments(b, done.comments);
-      return { rev: this.changed(b, done.cards), cards: done.cards, inverse: done.inverse, conflict: null };
+      return { rev: this.changed(b, done.cards), cards: done.cards, inverse: done.inverse, conflict: null, ...(done.hash ? { hash: done.hash } : {}) };
     });
   }
 
@@ -114,7 +128,7 @@ export class BoardService {
     const { dir, name } = await boardFolder(primary, all, board);
     let b = this.boards.get(dir);
     if (!b) {
-      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [] }, commentsHash: null, commentsBroken: null, rev: 0, selection: [], queue: Promise.resolve() };
+      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [] }, commentsHash: null, commentsBroken: null, rev: 0, selection: [], drawn: new Map(), queue: Promise.resolve() };
       this.boards.set(dir, b);
       await this.locked(b, () => this.refresh(b!));
       for (const f of [BOARD_JSON, COMMENTS_JSON]) await this.watcher.watch(join(dir, f));
@@ -199,6 +213,11 @@ export class BoardService {
 
   /** The watcher heard a file of an open board change: board.json, comments.json or a card's file. */
   private async outsideChange(abs: string): Promise<void> {
+    // A component, a library's stylesheet or the tokens: only the screens drawn from it load again.
+    for (const o of this.boards.values()) {
+      const users = [...o.drawn].filter(([, files]) => files.has(abs)).map(([id]) => id);
+      if (users.length) await this.locked(o, async () => { this.changed(o, users); });
+    }
     const b = [...this.boards.values()].find((o) => abs.startsWith(o.dir + sep));
     if (!b) return;
     await this.locked(b, async () => {
@@ -206,17 +225,46 @@ export class BoardService {
       const wasBroken = b.broken;
       await this.refresh(b);
       const rel = inBoard(b.dir, abs);
+      // The read above can take in more than the file heard: a git checkout writes board.json and a card's file together.
+      const cards = b.broken ? [] : changedCards(before, b.good);
+      if (rel === BOARD_JSON || cards.length) await this.watchCards(b);
       if (rel === BOARD_JSON) {
         if (b.broken && wasBroken) return;
-        const cards = b.broken ? [] : changedCards(before, b.good);
-        await this.watchCards(b);
         this.changed(b, cards);
       } else if (rel === COMMENTS_JSON) {
-        this.changed(b, []);
+        this.changed(b, cards);
       } else {
         const card = b.good?.cards.find((c) => c.file === rel);
-        if (card) this.changed(b, [card.id]);
+        if (card) await this.followUses(b, card.id, abs);
+        const named = new Set(card ? [card.id, ...cards] : cards);
+        if (named.size) this.changed(b, [...named]);
       }
+    });
+  }
+
+  /**
+   * Keep a screen's `uses` in step with its file after someone else wrote it, writing board.json only
+   * when the list changed and the board is not broken.
+   */
+  private async followUses(b: Open, id: string, abs: string): Promise<void> {
+    if (!b.good || b.broken) return;
+    const card = b.good.cards.find((c) => c.id === id);
+    if (card?.kind !== "screen") return;
+    const file = await readIfExists(abs).catch(() => null);
+    const doc = structuredClone(b.good);
+    const next = doc.cards.find((c) => c.id === id)!;
+    if (!setUses(next, file?.text ?? "")) return;
+    await this.writeBoard(b, doc);
+  }
+
+  /** The libraries this board can use, from the place that wins for each id (`library.ts`). */
+  async libraries(spaceId: string, board: string): Promise<{ libraries: LibraryListing[]; notices: string[] }> {
+    const b = await this.open(spaceId, board);
+    return this.locked(b, async () => {
+      await this.refresh(b);
+      const doc = b.broken ? null : b.good ?? emptyBoard();
+      const roots = { board: b.dir, userImport: userImportOf(doc), imported: this.d.libraries?.imported ?? null, shipped: this.d.libraries?.shipped ?? null };
+      return listLibraries(roots, (doc ?? b.good ?? emptyBoard()).libraries.map((l) => l.id));
     });
   }
 
@@ -235,7 +283,7 @@ export class BoardService {
       if (!card?.file || card.kind === "image") continue;
       try {
         const { text, hash } = await readDocument(await cardPath(b.dir, card.file, ui), { refuseBinary: true });
-        bodies.push({ id, text, hash });
+        bodies.push(card.kind === "screen" ? { id, text, hash, look: await this.look(b, id, text) } : { id, text, hash });
       } catch (e) {
         notices.push(`Card ${id}: ${(e as Error).message}`);
       }
@@ -244,6 +292,14 @@ export class BoardService {
     const tokens = tokensFile ? BoardTokensSchema.safeParse(safeJson(tokensFile.text)) : null;
     if (tokens && !tokens.success) notices.push(`${TOKENS_JSON} does not parse, so the board has no tokens.`);
     return { board: b.name, rev: b.rev, doc, comments: b.comments, tokens: tokens?.success ? tokens.data : null, broken: b.broken, notices, selection: b.selection, bodies };
+  }
+
+  /** A hash of the files a screen is drawn from besides its own, each of them watched from now on. */
+  private async look(b: Open, id: string, text: string): Promise<string> {
+    const { files } = await servedCard(text, "", b.dir, b.broken ? null : b.good, this.d.libraries);
+    b.drawn.set(id, new Set(files.keys()));
+    for (const abs of files.keys()) await this.watcher.watch(abs);
+    return hashText([...files].sort(([x], [y]) => x.localeCompare(y)).map(([abs, hash]) => `${abs}\0${hash}`).join("\n"));
   }
 
   // ------------------------------------------------------------------ ops
@@ -269,8 +325,11 @@ export class BoardService {
           const parsed = KnownCardSchema.safeParse({ ...given, id, file, by, rev: 1 });
           if (!parsed.success) throw new RpcError("BAD_CARD", `card ${id}: ${parsed.error.issues[0]!.path.join(".")} ${parsed.error.issues[0]!.message}`);
           const card = BoardCardSchema.parse(parsed.data);
+          delete card.uses;
+          if (card.kind === "screen" && body !== undefined) setUses(card, body);
           let abs: string | null = null;
           if (card.file) abs = await cardPath(b.dir, card.file, ui, { create: body !== undefined });
+          if (card.kind === "screen" && body === undefined && abs) setUses(card, (await readIfExists(abs).catch(() => null))?.text ?? "");
           if (body !== undefined) {
             if (card.kind !== "screen" && card.kind !== "note") throw new RpcError("BAD_CARD", `a ${card.kind} card has no text body`);
             if (await readIfExists(abs!).catch(() => true)) throw new RpcError("EXISTS", `${card.file} is already there; name another file or leave out the body`);
@@ -306,7 +365,28 @@ export class BoardService {
         if (!out.ok) return { cards: [], inverse: null, conflict: { id: op.id, currentText: out.currentText, currentHash: out.currentHash } };
         this.watcher.noteWrite(abs, out.hash);
         card.rev++;
+        if (card.kind === "screen") setUses(card, op.text);
         return { board: doc, cards: [op.id], inverse: { op: "card.body", id: op.id, text: old?.text ?? "", baseHash: out.hash } };
+      }
+      case "card.edit": {
+        const card = cardOf(op.id);
+        if (card.kind !== "screen" || !card.file) throw new RpcError("BAD_CARD", `card ${op.id} is not a screen`);
+        if ([op.styles, op.text, op.undo].filter((x) => x !== undefined).length !== 1) throw new RpcError("BAD_OP", "card.edit takes one of styles, text or undo");
+        const abs = await cardPath(b.dir, card.file, ui);
+        // Read here, under the lock, never taken from the window: the agent may have written the file since.
+        const file = await readIfExists(abs);
+        if (!file) throw new RpcError("NOT_FOUND", `${card.file} is not there`);
+        const done = editHtml(file.text, op);
+        if (!done.ok) return { cards: [], inverse: null, refused: done.reason };
+        const part = op.styles ? "tag" : op.text ? "inner" : op.undo!.part;
+        const before = partOf(file.text, op.selector, part), after = partOf(done.html, op.selector, part);
+        const out = await writeDocument(abs, done.html, file.hash);
+        if (!out.ok) return { cards: [], inverse: null, refused: CHANGED_WHILE_SAVING };
+        this.watcher.noteWrite(abs, out.hash);
+        card.rev++;
+        setUses(card, done.html);
+        const undo = before && after ? { part, was: done.html.slice(after.from, after.to), put: file.text.slice(before.from, before.to) } : null;
+        return { board: doc, cards: [op.id], hash: out.hash, inverse: undo && { op: "card.edit", id: op.id, selector: op.selector, undo } };
       }
       case "card.remove": {
         const cards = [...new Set(op.ids)].map(cardOf);
@@ -376,6 +456,26 @@ export class BoardService {
   }
 }
 
+/** One inspector edit applied to a screen's source, or the sentence saying why it was not. An undo puts
+ *  the element's earlier bytes back only while it still reads as the edit left it. */
+function editHtml(html: string, op: CardEdit): HtmlEditResult {
+  if (op.styles) return setStyles(html, op.selector, op.styles);
+  if (op.text) return setText(html, op.selector, op.text.was, op.text.to);
+  const { part, was, put } = op.undo!;
+  const at = partOf(html, op.selector, part);
+  if (!at || html.slice(at.from, at.to) !== was) return { ok: false, reason: CHANGED_SINCE };
+  return { ok: true, html: html.slice(0, at.from) + put + html.slice(at.to) };
+}
+
+/** Set a screen's `uses` from its HTML, leaving the field out when it uses none. True when it changed. */
+function setUses(card: BoardCard, html: string): boolean {
+  const uses = usesOf(html);
+  const before = JSON.stringify(card.uses ?? []);
+  if (uses.length) card.uses = uses;
+  else delete card.uses;
+  return JSON.stringify(uses) !== before;
+}
+
 /** A six-hex id no card on the board, or in its bin, has. */
 function freshId(taken: ReadonlySet<string>): string {
   for (;;) {
@@ -388,10 +488,6 @@ function withoutKeys<T extends object>(fields: T, refused: readonly string[], wh
   const bad = Object.keys(fields).filter((k) => refused.includes(k));
   if (bad.length) throw new RpcError("BAD_FIELD", `${what} cannot set ${bad.join(", ")}`);
   return fields;
-}
-
-function safeJson(text: string): unknown {
-  try { return JSON.parse(text); } catch { return undefined; }
 }
 
 /** The cards whose entry differs between two reads, including ones added or gone. */

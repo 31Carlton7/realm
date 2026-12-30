@@ -15,19 +15,28 @@ import { BrowserInspectionSchema, type DesignEdit } from "./browser-design";
 export const CARD_FRAME_MODE = "realm-card:mode";
 export const CARD_FRAME_STYLE = "realm-card:style";
 export const CARD_FRAME_RETYPE = "realm-card:retype";
+/** The picked element, asked for by its selector: a page that loaded again has forgotten the click. */
+export const CARD_FRAME_FIND = "realm-card:find";
 
 /** From the screen to the board. */
 export const CARD_FRAME_HOVER = "realm-card:hover";
 export const CARD_FRAME_PICK = "realm-card:pick";
 export const CARD_FRAME_TEXT = "realm-card:text";
 export const CARD_FRAME_HEIGHT = "realm-card:height";
+/** Escape typed in the page, which steps out as Escape on the board does. */
+export const CARD_FRAME_ESCAPE = "realm-card:escape";
+/** The picked element's rect again, after the page scrolled or the element was changed. */
+export const CARD_FRAME_RECT = "realm-card:rect";
+/** The answer to `CARD_FRAME_FIND`: the element as the page has it now, or null when it has gone. */
+export const CARD_FRAME_FOUND = "realm-card:found";
 
 const RectSchema = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
 const SelectorSchema = z.string().min(1).max(PICK_SELECTOR_MAX);
 
-/** An element the pointer is over or clicked: its selector, rect, text and the design inspection. */
+/** An element the pointer is over or clicked: its selector, tag, rect, text and the design inspection. */
 const CardElementSchema = z.object({
   selector: SelectorSchema,
+  tag: z.string().max(40).optional(),
   rect: RectSchema,
   text: z.string().max(PICK_TEXT_MAX),
   inspection: BrowserInspectionSchema.optional(),
@@ -40,6 +49,9 @@ export const CardFrameMessageSchema = z.discriminatedUnion("type", [
   /** An in-place text edit, ended: the element's text as it was and as it is now. */
   z.object({ type: z.literal(CARD_FRAME_TEXT), selector: SelectorSchema, was: z.string(), text: z.string() }),
   z.object({ type: z.literal(CARD_FRAME_HEIGHT), height: z.number().nonnegative() }),
+  z.object({ type: z.literal(CARD_FRAME_ESCAPE) }),
+  z.object({ type: z.literal(CARD_FRAME_RECT), rect: RectSchema }),
+  z.object({ type: z.literal(CARD_FRAME_FOUND), element: CardElementSchema.nullable() }),
 ]);
 export type CardFrameMessage = z.infer<typeof CardFrameMessageSchema>;
 
@@ -47,4 +59,5 @@ export type CardFrameMessage = z.infer<typeof CardFrameMessageSchema>;
 export type CardFrameCommand =
   | { type: typeof CARD_FRAME_MODE; pointer: boolean }
   | { type: typeof CARD_FRAME_STYLE; selector: string; edits: DesignEdit[] }
-  | { type: typeof CARD_FRAME_RETYPE; selector: string };
+  | { type: typeof CARD_FRAME_RETYPE; selector: string }
+  | { type: typeof CARD_FRAME_FIND; selector: string };

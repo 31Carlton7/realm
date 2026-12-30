@@ -1560,7 +1560,7 @@ button.edit-file:hover { background: var(--fill-2); }
 .app-view-where { color: var(--ink-3); white-space: nowrap; }
 .app-view-actions { margin-left: auto; display: flex; gap: 2px; }
 /* No colour of its own: a view that paints nothing shows the ground it was laid on. */
-.app-view-frame { display: block; width: 100%; border: 0; background: transparent; }
+.app-view-frame { display: block; width: 100%; border: 0; background: transparent; --fade-h: 28px; --fade-top-h: 24px; }
 .app-view-loading { display: grid; place-items: center; color: var(--ink-3); font-size: var(--t-meta); }
 .agent-view-left { display: flex; align-items: center; gap: 10px; padding: 4px 0 0 6px; color: var(--ink-2); font-size: var(--t-meta); }
 .agent-view-refused { padding: 4px 0 0 6px; color: var(--ink-2); font-size: var(--t-meta); }

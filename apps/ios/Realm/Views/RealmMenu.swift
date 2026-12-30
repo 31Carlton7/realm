@@ -556,8 +556,9 @@ struct MenuMark: View {
 }
 
 /// A menu's glyph in a bar. A bar draws a plain button with a bare `Label` as its own item, which never
-/// reaches a window, so the menu would have nowhere to open: the glyph is drawn here instead, a touch
-/// wide, and its button takes the plain style.
+/// reaches a window, so the menu would have nowhere to open: the glyph is drawn here instead, with no
+/// frame of its own so the bar's glass sizes it to the same circle as the back button, and its button
+/// takes the plain style.
 struct BarMenuLabel: View {
     let title: String
     let icon: String
@@ -572,7 +573,5 @@ struct BarMenuLabel: View {
             .labelStyle(.iconOnly)
             .font(.body.weight(.medium))
             .foregroundStyle(Theme.label)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
     }
 }

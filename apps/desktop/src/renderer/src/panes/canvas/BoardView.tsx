@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { CARD_FRAME_PICK, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameMessage } from "@realm/contracts";
+import { CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
 import { useApp } from "../../state/store";
+import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { EmptyState } from "../../components/EmptyState";
 import { wheelFactor, zoomLabel } from "../../components/viewer/zoom";
@@ -9,10 +10,12 @@ import { isEditableTarget } from "../../keys/commands";
 import { BoardCardView } from "./BoardCard";
 import { fitView, groundDots, nearCards, panView, stepView, toBoard, toScreen, zoomAround, type Box, type Point, type Rect, type View } from "./board-geometry";
 import { CLICK_SLOP, CORNERS, cardsInBox, duplicateOp, movedBy, orderOps, placeOps, resizedBy, spanOf, toggled, type Corner } from "./board-arrange";
-import { liveScreens } from "./board-screens";
-import { ScreenFrame } from "./ScreenFrame";
+import { LICENSED_HERE_ONLY, licensedHereOnly, liveScreens, pictureName } from "./board-screens";
+import { ScreenFace } from "./ScreenFrame";
 import { useBoard } from "./use-board";
 import { UndoStack } from "./undo";
+import { InspectorFields } from "../browser/design/InspectorFields";
+import { elementName } from "../browser/design/read-styles";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
 const views = new Map<string, View>();
@@ -49,6 +52,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const { state, error, bodies, versions, want, restore, apply, refresh, revs, select } = useBoard(spaceId, board);
   const run = useApp((s) => s.run);
   const ground = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLElement>(null);
   const [box, setBox] = useState<Box | null>(null);
   const [view, setView] = useState<View | null>(() => views.get(board) ?? null);
   const [tool, setTool] = useState<Tool>("select");
@@ -58,6 +62,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const zoomButton = useRef<HTMLButtonElement>(null);
   const pictures = usePictureBase(documentsId);
   const [selected, setSelected] = useState<string[]>([]);
+  /** Inside a screen: the element under the pointer, and the one picked, whose fields the column shows. */
+  const [over, setOver] = useState<{ card: string; rect: Rect } | null>(null);
+  const [picked, setPicked] = useState<{ card: string; element: DesignElement } | null>(null);
+  /** Why the last edit was not saved, in the service's own words; `reread` counts the times the column has to read the element again. */
+  const [refused, setRefused] = useState<string | null>(null);
+  const [reread, setReread] = useState(0);
   /** Where the cards a gesture or the arrows are moving are drawn until the board holds them there. */
   const [placing, setPlacing] = useState<Map<string, Rect> | null>(null);
   /** The box being drawn on the ground, in the ground's pixels. */
@@ -85,6 +95,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   }, [board]);
 
   const cards = useMemo(() => [...(state?.doc.cards ?? [])].sort((a, b) => a.z - b.z), [state]);
+  /** Each card's size as the board holds it, which a screen's picture is drawn at while a resize is under way. */
+  const kept = useMemo(() => new Map(cards.map((c) => [c.id, { w: c.w, h: c.h }])), [cards]);
   const placed = useMemo(() => (placing ? cards.map((c) => { const r = placing.get(c.id); return r ? { ...c, ...r } : c; }) : cards), [cards, placing]);
   const readOnly = !!state?.broken;
 
@@ -134,6 +146,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     return liveScreens(near.filter((c) => c.kind === "screen" && c.file), view, box, [using, hovered, ...selected].filter((id): id is string => !!id));
   }, [near, view, box, served, using, hovered, selected]);
   useEffect(() => { if (using && !live.has(using)) setUsing(null); }, [using, live]);
+  // Leaving a screen lets go of its element.
+  useEffect(() => { setOver(null); setPicked((p) => (p && p.card === using ? p : null)); setRefused(null); }, [using]);
   // A screen's file is read for its hash, so the page loads again when the file changes and only then.
   const wanted = [...near.filter((c) => c.kind === "note").map((c) => c.id), ...live].join(" ");
   useEffect(() => { if (wanted) want(wanted.split(" ")); }, [wanted, want]);
@@ -195,8 +209,10 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     });
   };
 
-  const undo = () => serial(() => stack.undo({ apply, revs }));
-  const redo = () => serial(() => stack.redo({ apply, revs }));
+  /** An undone edit the agent has changed since is refused in a sentence, which the toast says. */
+  const applyOrRefuse = async (op: BoardOp) => { const r = await apply(op); if (r.refused) throw new Error(r.refused); return r; };
+  const undo = () => serial(() => stack.undo({ apply: applyOrRefuse, revs }));
+  const redo = () => serial(() => stack.redo({ apply: applyOrRefuse, revs }));
   const remove = () => { if (selected.length) send([{ op: "card.remove", ids: selected }], () => setSelected([])); };
   const order = (to: "front" | "back") => send(orderOps(cards, selected, to));
   const duplicate = () => {
@@ -233,7 +249,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /* ⌘0, ⌘+ and ⌘− are the window's own zoom (View ▸ Actual Size, Zoom In, Zoom Out) and stay so. The
      board answers ⌘1 for fit, and the viewer's bare keys while the ground has the keyboard. ⌘D is no
      command of Realm's, so a copy takes it here. While the pointer or the keyboard is in a text
-     field, ⌘Z and the rest are the field's. */
+     field, ⌘Z and the rest are the field's. With an element picked, the keys that move, copy or
+     remove a card do nothing: it is the element that is chosen. */
   const onKeyDown = (e: ReactKeyboardEvent) => {
     // A menu's keys reach here through its portal; they are the menu's.
     if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || overField.current) return;
@@ -250,8 +267,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       : chord === "v" ? () => setTool("select")
       : chord === "mod+a" ? () => setSelected(cards.map((c) => c.id))
       : chord === "escape" && busy ? cancelGesture
-      : chord === "escape" && using ? () => setUsing(null)
+      : chord === "escape" && (using || picked) ? stepOut
       : chord === "escape" && selected.length > 0 ? () => setSelected([])
+      : picked && (dir || chord === "backspace" || chord === "delete" || chord === "mod+d") ? null
       : dir && edits && selected.length > 0 ? () => arrow(dir, chord!.startsWith("shift+") ? 10 : 1)
       : (chord === "backspace" || chord === "delete") && edits ? remove
       : chord === "mod+d" && edits ? duplicate
@@ -373,17 +391,72 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (gesture.current?.pointer === e.pointerId) dropGesture();
   };
 
-  /** A double-click on a live screen gives its page the pointer. */
+  /** A double-click on a live screen goes inside it, where a click picks an element of its page. */
   const onDoubleClick = () => {
     const id = pressed.current;
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
   };
 
+  /** Escape, on the board or typed in the page: the element first, then the screen. */
+  const stepOut = () => {
+    if (picked) { setPicked(null); setRefused(null); } else setUsing(null);
+    ground.current?.focus({ preventScroll: true });
+  };
+
   /** What a screen's page said, already checked to be from its own frame and of a known shape. */
   const heard = (id: string, m: CardFrameMessage) => {
+    if (m.type === CARD_FRAME_ESCAPE) { if (using === id) stepOut(); return; }
+    if (m.type === CARD_FRAME_HOVER) { if (using === id) setOver({ card: id, rect: m.rect }); return; }
+    if (m.type === CARD_FRAME_RECT) { setPicked((p) => (p && p.card === id ? { ...p, element: { ...p.element, rect: m.rect } } : p)); return; }
+    if (m.type === CARD_FRAME_HEIGHT) { if (picked?.card === id) tellPage(id, { type: CARD_FRAME_FIND, selector: picked.element.selector }); return; }
+    if (m.type === CARD_FRAME_FOUND) { found(id, m.element); return; }
     if (m.type !== CARD_FRAME_PICK) return;
     setSelected([id]);
-    if (m.clicks >= 2) setUsing(id);
+    // The click put the keyboard in the page; the board takes it back, so ⌘Z is its undo.
+    if (document.activeElement === frameOf(id)) ground.current?.focus({ preventScroll: true });
+    if (using !== id) { setUsing(m.clicks >= 2 ? id : null); return; }
+    if (!m.inspection) return;
+    setPicked({ card: id, element: { ...m.inspection, selector: m.selector, tag: m.tag, url: "", text: m.text, rect: m.rect } });
+    setRefused(null);
+  };
+
+  const frameOf = (card: string) => ground.current?.querySelector<HTMLIFrameElement>(`.board-card[data-card="${CSS.escape(card)}"] .board-screen-frame`);
+  /** The picked element's page, told what the column changes so it shows at once. */
+  const tellPage = (card: string, command: CardFrameCommand) => frameOf(card)?.contentWindow?.postMessage(command, "*");
+
+  /** The picked element as its page has it after loading again: an edit saved, an undo, the agent's
+   *  change. The column reads it afresh, except under the keyboard, where what is typed stays. */
+  const found = (id: string, m: Extract<CardFrameMessage, { type: typeof CARD_FRAME_FOUND }>["element"]) => {
+    if (picked?.card !== id) return;
+    if (!m?.inspection) { setPicked(null); return; }
+    const typing = column.current?.contains(document.activeElement) ?? false;
+    setPicked({ card: id, element: { ...picked.element, ...m.inspection, rect: m.rect, text: typing ? picked.element.text : m.text } });
+    if (!typing) setReread((n) => n + 1);
+  };
+
+  /** The picked element's text as the file will hold it, so the next keystroke's edit says what it was. */
+  const retext = (card: string, selector: string, text: string) =>
+    setPicked((p) => (p && p.card === card && p.element.selector === selector ? { ...p, element: { ...p.element, text } } : p));
+
+  /** An edit from the column: shown in the page now, saved into the card's file, and put back in the
+   *  page and the column when refused. */
+  const edit = (edits: DesignEdit[]) => {
+    if (!picked) return;
+    const { card, element } = picked;
+    const styles = edits.filter((e): e is DesignEdit & { prop: Exclude<DesignEdit["prop"], "text"> } => e.prop !== "text");
+    const text = edits.find((e) => e.prop === "text");
+    tellPage(card, { type: CARD_FRAME_STYLE, selector: element.selector, edits });
+    if (text) retext(card, element.selector, text.value);
+    const op: BoardOp = text
+      ? { op: "card.edit", id: card, selector: element.selector, text: { was: element.text, to: text.value } }
+      : { op: "card.edit", id: card, selector: element.selector, styles };
+    send([op], ([r]) => {
+      if (!r?.refused) { setRefused(null); return; }
+      setRefused(r.refused);
+      setReread((n) => n + 1);
+      if (text) retext(card, element.selector, element.text);
+      tellPage(card, { type: CARD_FRAME_STYLE, selector: element.selector, edits: edits.map((e) => (e.prop === "text" ? { prop: "text", value: element.text } : { prop: e.prop, value: "" })) });
+    });
   };
 
   const onContextMenu = (e: ReactMouseEvent) => {
@@ -400,7 +473,17 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     { label: "Zoom to 100%", kbd: "0", onSelect: actual },
     { label: "Zoom to fit", kbd: "⌘1", onSelect: fit },
   ];
+  /** Save picture: the screen drawn at twice its size, through the Mac's save panel, named after the card. */
+  const pictured = selected.length === 1 && served && window.realm?.files?.saveImage ? cards.find((c) => c.id === selected[0] && c.kind === "screen" && c.file) : undefined;
+  const savePicture = async () => {
+    if (!pictured?.file || !served || !state) return;
+    const r = await rpc().call("canvas.cardPicture", { spaceId, board: served, card: pictured.file, w: pictured.w, h: pictured.h, urgent: true });
+    const bytes = Uint8Array.from(atob(r.png), (c) => c.charCodeAt(0));
+    const note = licensedHereOnly(pictured, state.doc.libraries) ? LICENSED_HERE_ONLY : undefined;
+    await window.realm?.files?.saveImage?.(bytes, pictureName(pictured.title), note);
+  };
   const cardItems: MenuItem[] = [
+    ...(pictured ? [{ label: "Save picture…", onSelect: () => run(savePicture) }, { kind: "separator" as const }] : []),
     { label: "Duplicate", kbd: "⌘D", onSelect: duplicate },
     { kind: "separator" },
     { label: "Bring to front", onSelect: () => order("front") },
@@ -415,12 +498,22 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const dots = groundDots(shown);
   const empty = state !== null && cards.length === 0;
   const chosen = near.filter((c) => selected.includes(c.id));
+  const pickedName = picked && elementName(picked.element.selector, picked.element.tag);
+  const pickedFile = picked && cards.find((c) => c.id === picked.card)?.file;
+  /** Where an element of a screen's page is drawn over the ground: its rect is in the page's own pixels, from the card's corner. */
+  const elementBox = ({ card, rect }: { card: string; rect: Rect }): CSSProperties => {
+    const c = placed.find((k) => k.id === card), at = toScreen(shown, { x: (c?.x ?? 0) + rect.x, y: (c?.y ?? 0) + rect.y });
+    return { left: at.x, top: at.y, width: rect.w * shown.scale, height: rect.h * shown.scale };
+  };
 
   return (
     <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
       onPointerOver={(e) => {
         overField.current = isEditableTarget(e.target);
-        setHovered((e.target as Element).closest<HTMLElement>(".board-card[data-kind='screen']")?.dataset.card ?? null);
+        const card = (e.target as Element).closest<HTMLElement>(".board-card[data-kind='screen']")?.dataset.card ?? null;
+        setHovered(card);
+        // Back on the board from the page in use: its element is no longer under the pointer.
+        if (card !== using) setOver(null);
       }}
       onPointerLeave={() => { overField.current = false; setHovered(null); }}>
       <div className="board-bar">
@@ -458,8 +551,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             {near.map((card: BoardCard) => (
               <BoardCardView key={card.id} card={card} text={card.kind === "note" ? bodies[card.id]?.text : undefined} selected={selected.includes(card.id)}
                 using={using === card.id}
-                frame={served && card.file && live.has(card.id)
-                  ? <ScreenFrame spaceId={spaceId} board={served} file={card.file} title={card.title || "Screen"} version={bodies[card.id]?.hash}
+                frame={served && card.kind === "screen" && card.file
+                  ? <ScreenFace spaceId={spaceId} board={served} file={card.file} title={card.title} size={kept.get(card.id) ?? card}
+                      version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={bodies[card.id] && `${bodies[card.id]!.hash}${bodies[card.id]!.look ?? ""}`}
                       using={using === card.id} onMessage={(m) => heard(card.id, m)} />
                   : null}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />
@@ -478,6 +572,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                 </div>
               );
             })}
+            {using && over && <div className="board-el" style={elementBox(over)} />}
+            {picked && pickedName && using === picked.card && (
+              <div className="board-el" data-picked="" style={elementBox({ card: picked.card, rect: picked.element.rect })}>
+                <span className="board-el-name">{pickedName.name}</span>
+              </div>
+            )}
             {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
           {empty && (
@@ -498,6 +598,16 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           </div>
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
+        {picked && pickedName && using === picked.card && (
+          <aside ref={column} className="board-inspector dm-insp" aria-label="Inspector">
+            <div className="dm-head">
+              <div className="dm-name">{pickedName.name}<span className="dm-tagchip">{pickedName.tag}</span></div>
+              {pickedFile && <div className="dm-src"><Icon name="transcriptFileCode" size={12} />{pickedFile}</div>}
+            </div>
+            {refused && <div className="board-refused" role="status"><Icon name="alert" size={12} /><span>{refused}</span></div>}
+            <InspectorFields key={`${picked.card}\n${picked.element.selector}\n${reread}`} element={picked.element} onEdit={(_, change) => edit(change.edits)} />
+          </aside>
+        )}
       </div>
       {cardMenu && <Menu items={cardItems} at={cardMenu} label={selected.length > 1 ? `${selected.length} cards` : "Card"} onClose={() => setCardMenu(null)} />}
     </div>
