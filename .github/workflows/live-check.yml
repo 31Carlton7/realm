@@ -59,6 +59,7 @@ on:
           - blaxel-options-live.mjs
           - canvas-cards-live.mjs
           - canvas-iphone-kit-live.mjs
+          - canvas-web-kit-live.mjs
           - canvas-live.mjs
           - chip-computer-live.mjs
           - clone-signin-live.mjs
