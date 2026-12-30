@@ -77,6 +77,8 @@ import {
   Brain02Icon, GoogleGeminiIcon,
   // Design mode's Type section: letter spacing, and the four text alignments.
   LetterSpacingIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, TextAlignJustifyLeftIcon,
+  // Boards (panes/canvas/): every glyph a board draws now or in a later piece, added here once.
+  FitToScreenIcon, ZoomInAreaIcon, ZoomOutAreaIcon, Layers02Icon, LiveStreaming02Icon, SleepingIcon, LibraryIcon,
 } from "#hugeicons";
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
@@ -308,6 +310,14 @@ export const icons = {
   settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
   arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
   brain02: Brain02Icon, geminiStroke: GoogleGeminiIcon,
+  /* Boards. The board is the mockup's grid; its tools are the select pointer and the hand that pans,
+     then the kinds of card. A variant is a copy laid over another, a live frame streams, a frame put
+     to sleep has stopped, and a library is the shelf of components a board draws on. */
+  board: GridViewIcon, boardSelect: Cursor01Icon, boardHand: DragDropVerticalIcon,
+  boardScreen: BrowserIcon, boardNote: Note01Icon, boardImage: Image01Icon, boardComment: Comment01Icon,
+  boardFit: FitToScreenIcon, boardZoomIn: ZoomInAreaIcon, boardZoomOut: ZoomOutAreaIcon,
+  boardVariants: Layers02Icon, boardLive: LiveStreaming02Icon, boardSleeping: SleepingIcon,
+  boardSimulator: SmartPhone01Icon, boardLibrary: LibraryIcon,
 } as const;
 /* The Solid Standard glyph a space's tile holds (design.md, Icons): one entry per SPACE_ICONS name and
    the defaults, under the same names as `icons`. The names `icons` takes from 4.4.0 take their solid

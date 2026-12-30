@@ -12,11 +12,12 @@ export type Conflict = { theirs: string; theirHash: string };
 /** Files the pane opens WITHOUT reading their bytes: a PDF, everything Quick Look renders for us,
  *  and a video. The first two are fetched from the preview server — the PDF's bytes by pdf.js, the
  *  rest as Quick Look's picture — and a video is streamed to the player by main, so pulling a `.docx`
- *  or an `.mp4` through `readDocument` would only produce mojibake and a failed open. Their buffer's
+ *  or an `.mp4` through `readDocument` would only produce mojibake and a failed open. A board is a
+ *  folder, read through `canvas.read` by its own view (panes/canvas/). Their buffer's
  *  text is the empty string, always, which is why one is never written (`mayWrite`). */
 export const isBinaryKind = (path: string): boolean => {
   const k = documentKindFor(path);
-  return k === "pdf" || k === "preview" || k === "video";
+  return k === "pdf" || k === "preview" || k === "video" || k === "board";
 };
 
 export type Buffer = {

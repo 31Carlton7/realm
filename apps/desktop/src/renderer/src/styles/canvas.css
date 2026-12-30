@@ -1,0 +1,87 @@
+/* Boards (panes/canvas/): a board in a Documents tab, look A, the open canvas. Ported from the approved
+   mockup's canvas.css (asks 2026-12-29-canvas), with the board's own class names. */
+
+/* ── The board's bar, under the Documents strip, then the ground ── */
+.board-pane { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.board-bar { flex: none; display: flex; align-items: center; gap: var(--sp-1); height: 44px; padding: 0 var(--sp-2) 0 var(--sp-4); }
+.board-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--t-weight-semibold); font-size: var(--t-body); color: var(--ink); }
+.board-state { flex: none; margin-left: var(--sp-1-5); font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap; }
+.board-bar-gap { flex: 1; }
+.board-zoom { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-sm); padding: 0 var(--sp-2); border: 0; background: none;
+  font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+.board-zoom:hover, .board-zoom[aria-expanded="true"] { background-color: var(--fill-2); color: var(--ink); }
+
+.board-body { flex: 1; min-height: 0; display: flex; position: relative; }
+
+/* The open ground: the theme's canvas with a quiet dot grid of the ink, as the viewer's stage. The
+   grid's spacing and origin follow the board's zoom and pan (BoardView sets them). */
+.board-ground { position: relative; flex: 1; min-width: 0; overflow: hidden; outline: none; touch-action: none;
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1.2px); }
+:root[data-mode="light"] .board-ground { background-color: var(--page);
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.2px); }
+.board-ground[data-tool="hand"] { cursor: grab; }
+.board-ground[data-panning] { cursor: grabbing; }
+.board-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.board-empty { position: absolute; inset: 0; margin: auto; height: max-content; pointer-events: none; }
+
+/* The tool pill floats at the ground's foot: it floats, so it keeps the lift (design.md, Elevation). */
+.board-tools { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; z-index: var(--z-local-floating);
+  display: flex; align-items: center; gap: var(--sp-0-5); padding: var(--sp-1);
+  background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.board-tools .icon-btn { width: 32px; height: 32px; }
+.board-tools .icon-btn[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); }
+.board-minizoom { position: absolute; right: var(--sp-3); bottom: 14px; z-index: var(--z-local-floating); display: inline-flex; align-items: center; padding: var(--sp-1);
+  background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+  font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums; pointer-events: none; }
+.board-minizoom span { display: inline-flex; align-items: center; height: 28px; padding: 0 var(--sp-2); }
+
+/* ── Cards ── A card is its fill and nothing else; its name sits over it, as a frame's label does. */
+.board-card { position: absolute; }
+.board-card-label { position: absolute; left: 0; bottom: calc(100% + 6px); display: flex; align-items: baseline; gap: var(--sp-1-5); white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
+.board-card-aside { font-family: var(--font-mono); font-weight: var(--t-weight-regular); color: var(--ink-2); }
+.board-card-aside { letter-spacing: normal; }
+
+.board-face { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--fill-1-solid);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="light"] .board-face { background: var(--canvas); box-shadow: var(--shadow-hairline); }
+
+/* A note: words, read on the ground, through the documents' and the chat's Markdown. */
+.board-note { padding: 14px var(--sp-4) var(--sp-4); font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.board-note .md { font-family: var(--font-ui); line-height: var(--t-small-line); }
+.board-note .md h1, .board-note .md h2, .board-note .md h3, .board-note .md h4 { margin: 0 0 6px; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); letter-spacing: 0; }
+.board-note .md ul, .board-note .md ol { padding-left: var(--sp-4); }
+.board-note .md li + li { margin-top: var(--sp-1); }
+/* A block's own lists, a chart's legend among them, are not the note's. */
+.board-note .ui-block ul { padding-left: 0; }
+.board-note .ui-block li + li { margin-top: 0; }
+/* A note that is one table, diagram or chart is that drawing, edge to edge: the card is the one
+   surface, so the drawing's own panel, on another curve, never shows inside it. */
+.board-face.board-note[data-drawn] { padding: 0; background: var(--fill-1-solid); box-shadow: none; }
+.board-note[data-drawn] :is(.md, .md > div, .md-block, .md-table-frame, .md-table, .ui-block) { margin: 0; height: 100%; }
+.board-note[data-drawn] .md-table { box-shadow: none; }
+.board-note .md-table td { height: 36px; padding-block: var(--sp-2); font-size: var(--t-small); line-height: var(--t-small-line); }
+.board-note[data-drawn] .md-scroll { max-height: none; }
+.board-note[data-drawn] .ui-block { background: none; display: flex; flex-direction: column; }
+/* Nothing in a card scrolls, so a diagram is drawn as small as its card needs, and a chart is drawn to it. */
+.board-note[data-drawn] :is(.ui-diagram, .ui-chart) { flex: 1; min-height: 0; }
+.board-note[data-drawn] .ui-diagram { overflow: hidden; }
+.board-note[data-drawn] .ui-diagram svg { min-width: 0; height: 100%; }
+.board-note[data-drawn] .chart-wrap { flex: 1; min-height: 0; }
+.board-note[data-drawn] .ui-chart .chart { height: 100%; }
+.board-note[data-drawn] .chart-legend { order: -1; }
+/* A table on the board is the card itself: its toolbar row would stand inside the card, over nothing. */
+.board-note[data-drawn] .md-table-tools { display: none; }
+
+/* A picture is the card, with the picture edge. */
+.board-picture { position: absolute; inset: 0; overflow: hidden; background: var(--fill-1-solid); box-shadow: var(--shadow-picture-edge);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.board-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* A screen until screens are framed, and a kind this version does not draw: the title and one line. */
+.board-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); padding: var(--sp-4); text-align: center; }
+.board-placeholder-title { font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink); }
+.board-placeholder-line { font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }

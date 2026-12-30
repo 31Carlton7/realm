@@ -57,6 +57,7 @@ const NOT_A_CONTROL: Record<string, string> = {
   "mp-about": "the picker's setup strip, whose press only keeps the keyboard in the search; its Copy points",
   "voice-controls": "voice mode's foot, whose press only keeps the keyboard on the view, where Space is Talk; its keys point",
   "sim-screen": "a device's own screen, where the pointer stands in for a finger",
+  "board-ground": "a board's ground, which takes the hand or grab cursor of its own for panning",
   "viewer-screen": "a hidden app's picture, where the pointer is the app's own and its page sets its cursor",
   "browser-runner-canvas": "the runner game's field on the can't-be-reached page, where a press is a jump, not a click on a control; its Play button points",
   "media-el": "a video's picture, which its play control sits over",
