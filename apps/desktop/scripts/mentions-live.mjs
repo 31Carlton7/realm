@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -196,17 +197,14 @@ const FIND_STORE = `(() => {
 
 /** The "Launch prep" session's pane — every selector below is scoped to it. */
 const PANE = `(() => { window.__pane = () => { const panes = [...document.querySelectorAll('.session-pane')];
-  return panes.find((p) => (p.closest('.panel')?.textContent ?? "").includes("Launch prep")) ?? panes[panes.length - 1]; }; return true; })()`;
+  return panes.find((p) => (p.closest('.panel')?.textContent ?? "").includes("Launch prep")) ?? panes[panes.length - 1]; }; window.__pane().setAttribute('data-live-pane', ''); return true; })()`;
 
-/** Type into the prompter the way a keystroke does: the native setter, then `input`, caret at the end. */
-const typeInto = (value) => `(() => {
-  const el = window.__pane().querySelector('.composer-input');
-  el.focus();
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-  el.setSelectionRange(el.value.length, el.value.length);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  return el.value; })()`;
-const draftValue = `window.__pane().querySelector('.composer-input').value`;
+/** The prompter of the pane PANE marked. */
+const PANE_PROMPTER = prompter("[data-live-pane]");
+/** Type into the prompter the way a keystroke does, caret at the end. */
+const typeInto = (value) => `${PANE_PROMPTER.focus()};
+${PANE_PROMPTER.setDraft(value)}`;
+const draftValue = PANE_PROMPTER.draft();
 const rowNames = `[...document.querySelectorAll('#mention-list [role=option] .mention-row-name')].map((e) => e.textContent)`;
 const pickRow = (name) => `(() => { const r = [...document.querySelectorAll('#mention-list [role=option]')].find((e) => e.querySelector('.mention-row-name')?.textContent === ${JSON.stringify(name)});
   if (!r) return false; r.click(); return true; })()`;
@@ -375,7 +373,7 @@ async function main() {
   const access = await evalIn(c, `(() => { const n = [...document.querySelectorAll('.composer-mention-note')].map((e) => e.textContent).join(" "); const chip = document.querySelector('.composer-highlight [data-ref=app]'); return { note: n, warn: chip?.hasAttribute('data-warn') ?? false }; })()`);
   note("accessibility", access);
   check("the prompter says honestly whether macOS lets Realm drive the app", access.warn === access.note.includes("cannot drive Messages"), access);
-  await evalIn(c, `window.__pane().querySelector('.composer-input').blur()`);
+  await evalIn(c, PANE_PROMPTER.blur());
   for (const mode of ["dark", "light"]) { await setMode(c, mode); await sleep(250); await shot(c, `3-chips-${mode}`, await composerClip(c)); }
   // The same draft as it reads once Accessibility is granted — a state this harness cannot reach for
   // real, set in the renderer's store for this one capture and put back straight after.

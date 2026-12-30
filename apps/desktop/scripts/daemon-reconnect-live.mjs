@@ -212,7 +212,7 @@ async function main() {
   await until(() => evalIn(c, `${prompter().present()}`), 10_000, "its composer");
   await sleep(600);
   await evalIn(c, `${prompter().focus()}`);
-  await setInput(c, ".composer-input", DRAFT);
+  await evalIn(c, prompter().setDraft(DRAFT));
   // A reload would lose this; reconnecting must not.
   await evalIn(c, `(() => { window.__beforeTheCrash = ${Date.now()}; window.__banners = []; window.__errors = new Set(); let last = null;
     setInterval(() => {
@@ -259,7 +259,7 @@ async function main() {
   check("R2 the window reconnected by itself", true, { secondsAfterTheKill: Math.round(backAfterMs / 100) / 10 });
   const page = await evalIn(c, `(async () => ({
     marker: window.__beforeTheCrash ?? null,
-    draft: document.querySelector('.composer-input')?.value ?? null,
+    draft: ${prompter().draft()},
     open: [...document.querySelectorAll('.panel')].some((p) => p.textContent.includes("Reconnect check")),
     endpoint: await window.realm.serverEndpoint(),
     banners: window.__banners.map((b) => ({ s: Math.round((b.at - ${killedAt}) / 100) / 10, text: b.text })),
@@ -280,7 +280,7 @@ async function main() {
   /* ── R3: the window sends on the new server ──────────────────────────────────────────────── */
   const api2 = rpc(second.port, second.token);
   await api2.ready;
-  await setInput(c, ".composer-input", "hello after the crash");
+  await evalIn(c, prompter().setDraft("hello after the crash"));
   await evalIn(c, `(() => { document.querySelector('.composer-send').click(); return true; })()`);
   const replied = await until(async () => {
     const events = await api2.call("sessions.events", { id: session.id });
