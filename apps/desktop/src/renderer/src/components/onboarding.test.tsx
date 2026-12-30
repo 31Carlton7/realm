@@ -67,7 +67,7 @@ describe("first-run onboarding", () => {
   });
 
   it("says each card's state in words, with no command, path or version anywhere on it", async () => {
-    /* Carlton, on the 4.0 setup screens: no terminal output. THE mutants: the fold of version, place and
+    /* The owner, on the 4.0 setup screens: no terminal output. THE mutants: the fold of version, place and
        login command back on the card, or any of them left in a tooltip. */
     const codexFound = { ...codexInstall, installed: true, version: "codex-cli 0.154.0", binPath: "/opt/homebrew/bin/codex", action: "none" as const, command: null };
     await mountFresh({ agentProbe: [claudeReady, codexSignedOut], cliStatus: [codexFound] });
