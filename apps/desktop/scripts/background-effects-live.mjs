@@ -260,6 +260,7 @@ try {
     api.close();
     api = rpc(app.ports.server, await daemonToken(app.home));
     await api.ready;
+    await until(() => ev(`${STORE}.getState().booted === true`), 30_000, "the settings to be read");
     const after = await ev(`${STORE}.getState().backgroundEffect`);
     row("the last pick is there after a restart", after === "ribbed", after);
     await choose("ridges", "ribbed");

@@ -73,7 +73,7 @@ const mount = async (look: string, hero: boolean) => {
   const tree = (shown: boolean) => <StoreContext.Provider value={store}><div className="session-pane"><SessionBackdrop sessionId="s1" hero={hero} shown={shown} /></div></StoreContext.Provider>;
   const r = render(tree(true));
   await act(async () => {});
-  return { ...r, show: (shown: boolean) => r.rerender(tree(shown)) };
+  return { ...r, store, show: (shown: boolean) => r.rerender(tree(shown)) };
 };
 
 describe("a backdrop in a pane kept hidden", () => {
@@ -143,6 +143,25 @@ describe("a backdrop in a pane kept hidden", () => {
     expect(loops).toHaveLength(0);
     await act(() => new Promise((r) => setTimeout(r, 0)));
     expect(loops).toHaveLength(1);
+  });
+
+  it("draws a background or an effect picked while it shows on a canvas of its own", async () => {
+    const { store } = await mount("haze", true);
+    await act(() => store.getState().setBackgroundEffect("halftone"));
+    await act(() => store.getState().setBackground("dunes"));
+    expect(shaders).toHaveLength(3);
+    expect(new Set(shaders.map((r) => r.canvas)).size).toBe(3);
+    expect(shaders.map((r) => r.destroyed)).toEqual([true, true, false]);
+    expect(shaders[2]!.canvas.isConnected).toBe(true);
+  });
+
+  it("plays a loop picked while another shows on a canvas of its own", async () => {
+    const { store } = await mount("snow-cabin", true);
+    await painted();
+    await act(() => store.getState().setBackground("synth-coast"));
+    await painted();
+    expect(loops).toHaveLength(2);
+    expect(loops[1]!.canvas).not.toBe(loops[0]!.canvas);
   });
 
   it("builds no loop renderer for a pane closed before it painted", async () => {
