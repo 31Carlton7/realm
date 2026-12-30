@@ -130,6 +130,7 @@ export async function componentBody(roots: LibraryRoots, ref: string, asked: Rec
  */
 const FIT_CELLS = `for (const f of document.querySelectorAll(".rc-fit")) {
   const c = f.parentElement;
+  if (f.scrollWidth > f.clientWidth) { f.style.maxWidth = "none"; f.style.width = f.scrollWidth + "px"; }
   const zoom = Math.min(2, (c.clientWidth - 24) / f.scrollWidth, (c.clientHeight - 24) / f.scrollHeight);
   f.style.zoom = String(zoom);
   const drawn = [...f.querySelectorAll("*")].filter((e) => !e.firstElementChild).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);

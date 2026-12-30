@@ -135,6 +135,8 @@ type Linked = {
   component: Pick<Component, "name" | "base" | "props" | "propNames">;
   props: Readonly<Record<string, string>>;
   swaps: Readonly<Record<string, string>>;
+  /** The variant itself, when this import brings it. */
+  node?: FigmaNode;
 };
 
 type Shared = {
@@ -218,7 +220,9 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     const values = new Map(axes.map((a) => [a, new Map<string, string>()]));
     const valueNames = new Map(axes.map((a) => [a, new Names(" ")]));
     for (const a of axes) component.properties[safeAxis.get(a)!] = [];
-    for (const node of g.nodes) {
+    // The first variant is the one Figma shows when nothing is chosen; its list starts with the last one drawn.
+    const isDefault = (n: FigmaNode) => axes.length > 0 && axes.every((a) => parseVariantName(n, axes)[a] === g.defs[a]?.defaultValue);
+    for (const node of [...g.nodes.filter(isDefault), ...g.nodes.filter((n) => !isDefault(n))]) {
       const raw = axes.length ? parseVariantName(node, axes) : {};
       const props: Record<string, string> = {};
       for (const a of axes) {
@@ -238,7 +242,7 @@ export function convertFigma(input: ConvertInput): ConvertResult {
       const cls = classes.take(`${base}--${tail || "default"}`);
       const variant: Variant = { node, key, raw, props, file, cls };
       component.variants.push(variant);
-      registry.set(node.id, { component, props, swaps: swapsAtRest(node) });
+      registry.set(node.id, { component, props, swaps: swapsAtRest(node), node });
     }
     components.push(component);
   }
@@ -502,7 +506,7 @@ function element(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boole
   const { registry, earlier, meta } = ctx.shared;
   const found = node.type === "INSTANCE" && node.componentId ? registry.get(node.componentId) ?? earlier.get(meta[node.componentId]?.key ?? "") : undefined;
   const target = found && found.component !== ctx.component ? found : undefined;
-  const unlinked = target ? uncarried(node) : null;
+  const unlinked = target ? uncarried(node, target.node) : null;
   if (unlinked) ctx.report.unlinked.set(node.id, { node: node.id, name: node.name ?? target!.component.name, reason: unlinked });
   const html = reason ? island(node, parent, ctx, cls, attrs, reason, box)
     : target && !unlinked ? host(node, parent, ctx, cls, attrs, target, box)
@@ -705,7 +709,7 @@ function linked(link: { type?: string; url?: string } | undefined, html: string,
   return `<a class="${ctx.link}" href="${escapeAttribute(href)}">${html}</a>`;
 }
 
-/** A node drawn as Figma's own SVG, at the SVG's own size: Figma grows it by outside strokes, not by the render bounds. */
+/** A node drawn as Figma's own SVG, at the SVG's own size: Figma grows it by outside strokes, not by the render bounds. A text is the exception. */
 function island(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, attrs: string, reason: string, box: FigmaBox): string {
   ctx.report.islands.push({ node: node.id, name: node.name ?? "", reason });
   ctx.rules.set(cls, placementCss(node, parent, box));
@@ -721,7 +725,12 @@ function island(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string
   const near = (a: number, b: number) => Math.abs(a - b) < 0.6;
   let left = (box.width - size.width) / 2;
   let top = (box.height - size.height) / 2;
-  if (near(size.width, box.width) && near(size.height, box.height)) { left = 0; top = 0; }
+  // Figma scales the SVG of a text up until one side is a whole pixel; it is drawn back at the text's own size.
+  const grown = node.type === "TEXT" && node.absoluteRenderBounds ? Math.min(size.width / rb.width, size.height / rb.height) : 0;
+  if (grown > 0.99 && size.width - rb.width * grown < 1 && size.height - rb.height * grown < 1) {
+    size.width /= grown; size.height /= grown;
+    left = rb.x - box.x; top = rb.y - box.y;
+  } else if (near(size.width, box.width) && near(size.height, box.height)) { left = 0; top = 0; }
   else if (near(size.width, rb.width) && near(size.height, rb.height)) { left = rb.x - box.x; top = rb.y - box.y; }
   const picture = ctx.classes.take(part(ctx, cls, "picture"));
   ctx.rules.set(picture, { position: "absolute", left: px(left), top: px(top), width: px(size.width), height: px(size.height), "max-width": "none" });
@@ -768,15 +777,57 @@ const OWN_PLACE = new Set([
   "layoutSizingHorizontal", "layoutSizingVertical", "minWidth", "maxWidth", "minHeight", "maxHeight",
 ]);
 
+/** What is drawn of a node beside its size and place. */
+const LOOK = [
+  "fills", "strokes", "strokeWeight", "individualStrokeWeights", "strokeAlign", "strokeDashes", "effects", "cornerRadius", "rectangleCornerRadii",
+  "opacity", "blendMode", "style", "characterStyleOverrides", "styleOverrideTable", "layoutMode", "itemSpacing", "paddingTop", "paddingRight",
+  "paddingBottom", "paddingLeft", "primaryAxisAlignItems", "counterAxisAlignItems",
+] as const satisfies readonly (keyof FigmaNode)[];
+const COMPARED = new Set<string>(LOOK);
+
+/** A value as it is drawn: without the variable it came from, and with a float's noise rounded off. */
+const drawnValue = (value: unknown) =>
+  JSON.stringify(value, (key, v) => (key === "boundVariables" ? undefined : typeof v === "number" ? +v.toFixed(4) : v));
+
+/**
+ * What an instance draws differently from its variant, other than through its own properties. The
+ * instance's `overrides` cannot say: a change made by the component around it is not listed, and a new
+ * fill style is listed as `inheritFillStyleId` alone.
+ */
+function changesIn(root: FigmaNode, node: FigmaNode, main: FigmaNode, out = new Set<string>()): Set<string> {
+  const refs = main.componentPropertyReferences ?? {};
+  const carried = (field: string) => (refs[field] ?? "") in (root.componentProperties ?? {});
+  if (node !== root) {
+    if (isVisible(node) !== isVisible(main) && !carried("visible")) out.add("visible");
+    if (node.componentId !== main.componentId) {
+      if (!carried("mainComponent")) out.add("mainComponent");
+      return out;
+    }
+  }
+  if (!isVisible(node)) return out;
+  if (node.characters !== main.characters && !carried("characters")) out.add("characters");
+  for (const field of LOOK) if (drawnValue(node[field]) !== drawnValue(main[field])) out.add(field);
+  // A node inside an instance is named after it: `5:6` in the component is `I<instance>;5:6` here.
+  const inside = root.id.replace(/^I?/, "I").length + 1;
+  const mains = new Map((main.children ?? []).map((c) => [c.id.replace(/^I/, ""), c]));
+  for (const child of node.children ?? []) {
+    const twin = mains.get(child.id.slice(inside));
+    if (twin) changesIn(root, child, twin, out);
+    else if (isVisible(child)) out.add("children");
+  }
+  return out;
+}
+
 /**
  * Why a `data-rc` could not draw this instance as Figma does, or null when it can: a child recoloured,
  * resized or otherwise changed beyond the component's properties, or the instance's own paint changed.
  */
-function uncarried(node: FigmaNode): string | null {
-  const changes = new Set<string>();
+function uncarried(node: FigmaNode, main: FigmaNode | undefined): string | null {
+  const changes = main ? changesIn(node, node, main) : new Set<string>();
   for (const o of node.overrides ?? []) {
     for (const f of o.overriddenFields ?? []) {
-      if (CARRIED.has(f) || f.startsWith("inherit") || (o.id === node.id && OWN_PLACE.has(f))) continue;
+      if (CARRIED.has(f) || (o.id === node.id && OWN_PLACE.has(f))) continue;
+      if (main && (COMPARED.has(f) || f.startsWith("inherit"))) continue;
       changes.add(f);
     }
   }

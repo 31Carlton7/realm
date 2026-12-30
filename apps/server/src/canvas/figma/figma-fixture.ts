@@ -19,6 +19,21 @@ export const solid = (r: number, g: number, b: number) => ({ type: "SOLID", colo
 export const frame = (id: string, name: string, b: FigmaBox, extra: Partial<FigmaNode> = {}): FigmaNode =>
   ({ id, name, type: "FRAME", absoluteBoundingBox: b, fills: [], strokes: [], effects: [], ...extra });
 
+/** An instance as Figma gives one: all its component draws, each child's id behind the instance's own. */
+export function instanceOf(main: FigmaNode, id: string, b: FigmaBox, extra: Partial<FigmaNode> = {}): FigmaNode {
+  const from = main.absoluteBoundingBox!;
+  const inside = (node: FigmaNode): FigmaNode => {
+    const own = node.absoluteBoundingBox;
+    return {
+      ...node, id: `${id.replace(/^I?/, "I")};${node.id.replace(/^I/, "")}`,
+      ...(own ? { absoluteBoundingBox: { ...own, x: own.x - from.x + b.x, y: own.y - from.y + b.y } } : {}),
+      ...(node.children ? { children: node.children.map(inside) } : {}),
+    };
+  };
+  const { componentPropertyDefinitions: _, ...look } = main;
+  return { ...look, id, type: "INSTANCE", componentId: main.id, absoluteBoundingBox: b, ...(main.children ? { children: main.children.map(inside) } : {}), ...extra };
+}
+
 const variant = (id: string, name: string, x: number, fill: ReturnType<typeof solid>): FigmaNode => frame(id, name, box(x, 0, 120, 40), {
   type: "COMPONENT", fills: [fill], cornerRadius: 8,
   children: [
@@ -39,13 +54,15 @@ export function kit(k: Partial<Kit> = {}): { file: unknown; nodes: FigmaNodes } 
     componentPropertyDefinitions: { State: { type: "VARIANT", variantOptions: ["Rest", "Pressed"] }, "Label#1:0": { type: "TEXT", defaultValue: "Go" } },
     children: [variant("1:2", "State=Rest", 0, buttonFill), variant("1:3", "State=Pressed", 200, solid(0, 0.2, 0.6))],
   };
+  const send = instanceOf(set.children![1]!, "3:2", box(1020, 100, 120, 40), {
+    name: "Push Button",
+    componentProperties: { State: { type: "VARIANT", value: "Pressed" }, "Label#1:0": { type: "TEXT", value: "Send" } },
+  });
+  send.children![0]!.characters = "Send";
   const chipNode = frame("2:1", "Chip", box(0, 100, 80, 24), { type: "COMPONENT", fills: [solid(0.9, 0.9, 0.9)] });
   const screen = frame("3:1", homeName, box(1000, 0, homeWidth, 844), {
     fills: [{ type: "IMAGE", imageRef: "abcdef0123456789", scaleMode: "FILL" }],
-    children: [frame("3:2", "Push Button", box(1020, 100, 120, 40), {
-      type: "INSTANCE", componentId: "1:3",
-      componentProperties: { State: { type: "VARIANT", value: "Pressed" }, "Label#1:0": { type: "TEXT", value: "Send" } },
-    })],
+    children: [send],
   });
   const meta = {
     components: { "1:2": { key: "k-rest", name: "State=Rest", componentSetId: "1:1" }, "1:3": { key: "k-pressed", name: "State=Pressed", componentSetId: "1:1" }, "2:1": { key: "k-chip", name: "Chip" } },
