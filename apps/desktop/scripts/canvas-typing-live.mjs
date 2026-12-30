@@ -137,16 +137,21 @@ async function inPage(expr) {
   }
   return limit(pageTarget.conn.eval(expr), 10_000, `in the page: ${expr.slice(0, 60)}`);
 }
-/** Where an element of the screen's page is on the window, at whatever zoom the board is at. */
-async function inScreen(selector) {
+/** Where an element of the screen's page is on the window, at whatever zoom the board is at. A page reloading after a save has no answer yet. */
+const inScreen = (selector) => until(async () => {
+  const el = await inPage(`(() => { const r = document.querySelector(${js(selector)})?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);
   const frame = await rectOf('[data-card="f10002"] iframe');
-  const width = await ev(`document.querySelector('[data-card="f10002"] iframe').offsetWidth`);
-  const el = await inPage(`(() => { const r = document.querySelector(${js(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  const k = frame.w / width;
+  if (!el || !frame) return null;
+  const k = frame.w / await ev(`document.querySelector('[data-card="f10002"] iframe').offsetWidth`);
   return { x: frame.x + el.x * k, y: frame.y + el.y * k };
-}
+}, 15_000, `${selector} in the screen's page`);
 /** The page has drawn, and answers the pointer: a click into a frame just drawn can miss. */
 const screenDrawn = () => until(() => ev(`(() => { const el = document.querySelector('[data-card="f10002"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15_000, "the screen's page");
+/** A save loads the screen's page again at a new address; pressed before that, the old page takes the press with it. */
+const reloaded = async (before) => {
+  await until(async () => { const now = await frameSrc(); return now && now !== before ? now : null; }, 15_000, "the page loaded again after the save");
+  await screenDrawn();
+};
 
 /** The board's pane alone, or the whole window when there is none yet. */
 const shot = async (name) => {
@@ -341,6 +346,7 @@ try {
   const ring = await inPage(`getComputedStyle(document.querySelector('#title')).outlineStyle`);
   row("the board's box is the only ring around the text being typed", ring === "none", { ring });
   await pictures("c5b-screen-typing");
+  const homeSrc = await frameSrc();
   await enter();
   const withTitle = SCREEN.replace(">Home<", ">Welcome<");
   const saved = await until(async () => (read(screenFile) === withTitle ? true : null), 6_000, "the heading saved").catch(() => false);
@@ -348,7 +354,7 @@ try {
   row("Return saves that one change into the card's file, and the board has the keyboard back", saved && afterReturn.focused === "board", { file: read(screenFile).match(/<h1[^>]*>[^<]*<\/h1>/)?.[0], afterReturn });
 
   at("Escape in the page");
-  await screenDrawn();
+  await reloaded(homeSrc);
   const heading2 = await inScreen("#title");
   await inPage(`(() => { window.__presses = []; for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) document.body.addEventListener(t, () => __presses.push(t)); return true; })()`);
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
@@ -391,12 +397,13 @@ try {
     pasted = await pastedIn(4_000).catch(heldNow);
   }
   row("a paste of rich text comes in as plain words on one line", pasted?.html === "Bold words" && pasted.text === "Bold words", { ...pasted, how });
+  const welcomeSrc = await frameSrc();
   await enter();
   const pastedSaved = await until(async () => (read(screenFile) === SCREEN.replace(">Home<", ">Bold words<") ? true : null), 6_000, "the paste saved").catch(() => false);
   row("…and is saved as that plain text", pastedSaved, { file: read(screenFile).match(/<h1[^>]*>[^<]*<\/h1>/)?.[0] });
 
   at("refused");
-  await screenDrawn();
+  await reloaded(welcomeSrc);
   const mixed = await inScreen("#mixed");
   const next = await inScreen("#lede");
   const covered = await ev(`${js([next, mixed])}.map((p) => !!document.elementFromPoint(p.x, p.y)?.closest('.board-ask'))`);

@@ -238,7 +238,7 @@ const PIXEL_GROUPS = new Set(["spacing", "radius"]);
 const PIXEL_TYPE_KEYS = new Set(["size", "line-height", "letter-spacing"]);
 
 /** `lineHeight` as `line-height`, `Ink 2` as `ink-2`: a name a custom property can carry. */
-const tokenName = (name: string): string =>
+export const tokenName = (name: string): string =>
   name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
 
 /**

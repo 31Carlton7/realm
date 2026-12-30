@@ -8,6 +8,7 @@ import "./plain-fs";
 import { billedGenerators, liveAnswerModel } from "./billed-calls";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { delimiter } from "node:path";
 import { createApp } from "./app";
 import { toolchainAvailable } from "./simulators/service";
 import { PhysicalDevices } from "./simulators/physical";
@@ -19,6 +20,7 @@ import { realMachineProbe } from "./resources/machine";
 import { APP_TOKEN_STDIN_ENV, DAEMON_PROTOCOL } from "@realm/contracts";
 import { relayBase } from "@realm/remote";
 import { realmHome } from "./paths";
+import { realmCodexBin } from "./cli/codex-download";
 import { defaultRelay } from "./remote/relays";
 import { BOOT_ID, acquireLock, clearState, currentBundleId, newToken, readHandedToken, readState, releaseLock, tokenSha256, writeState } from "./daemon/state";
 import { listenFromEnv } from "./access/listen";
@@ -63,6 +65,10 @@ try {
   // no one: there is no app to drive it, and the CLI has its own token.
   const appToken = tokenOnStdin ? await readHandedToken(process.stdin) : newToken();
   const home = realmHome();
+  /* Realm's own Codex (`codex-download.ts`), LAST on PATH and whether or not it is there yet, so an install
+     is found with no restart and every copy the person put on PATH comes first. `newestExecutable` still
+     picks the newest of them, so this copy runs only while it is newer than theirs. */
+  process.env.PATH = [process.env.PATH, realmCodexBin(home)].filter(Boolean).join(delimiter);
   // Mutual exclusion is on the HOME, not the port. What two servers would corrupt is one `realm.db`:
   // two live-session maps, two schedulers claiming the same rows, two processes racing the migration
   // runner. Taking the lock BEFORE createApp means the loser has not yet opened the database.

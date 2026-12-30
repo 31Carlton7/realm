@@ -46,7 +46,36 @@ export type InstallRoute =
    * a native install under ~/.local/bin, a Homebrew keg and an npm global all take the same
    * `claude update`, and Realm classifies the first of those as `unknown` and refuses.
    */
-  | { method: "self"; command: string };
+  | { method: "self"; command: string }
+  /**
+   * OpenAI's own Codex package, fetched by Realm itself into a folder Realm owns (`codex-download.ts`).
+   * Not a command line at all, so `display` is the words shown in place of one. Never in
+   * AGENT_INSTALL_ROUTES: it is what Codex gets on a computer with no npm (`codexInstallRoute`).
+   */
+  | { method: "download"; host: string; display: string };
+
+/** The channel OpenAI's own installer reads for the newest Codex. Public JSON, nothing about the user. */
+export const CODEX_CHANNEL_URL = "https://releases.openai.com/codex/channels/latest";
+
+export const CODEX_DOWNLOAD_ROUTE = { method: "download", host: "openai.com", display: "Download Codex from openai.com" } as const satisfies InstallRoute;
+
+/** The build of OpenAI's Codex package for this computer, or null where OpenAI publishes none Realm can
+ *  run (Windows, and any other system or chip). */
+export function codexDownloadTarget(platform: string, arch: string): string | null {
+  const cpu = arch === "arm64" ? "aarch64" : arch === "x64" ? "x86_64" : null;
+  if (!cpu) return null;
+  if (platform === "darwin") return `${cpu}-apple-darwin`;
+  if (platform === "linux") return `${cpu}-unknown-linux-musl`;
+  return null;
+}
+
+/** The version off the channel document's `tag_name` ("rust-v0.180.0"). Strictly x.y.z: the answer
+ *  goes into a URL and a folder name, so anything else is no answer. */
+export function parseCodexChannel(body: unknown): string | null {
+  const tag = (body as { tag_name?: unknown } | null)?.tag_name;
+  if (typeof tag !== "string") return null;
+  return /^rust-v(\d{1,6}\.\d{1,6}\.\d{1,6})$/.exec(tag)?.[1] ?? null;
+}
 
 /**
  * Every kind's route. Each entry's identifier comes from the same source as its
@@ -89,6 +118,7 @@ export function installCommand(route: InstallRoute | null): string | null {
   // that a caller which passed an update plan by mistake gets nothing rather than `claude update`
   // offered as the way to install claude.
   if (route.method === "self") return null;
+  if (route.method === "download") return route.display;
   return route.command;
 }
 
@@ -109,6 +139,8 @@ export function updateCommand(route: InstallRoute | null, version: string): stri
   // is no flag on any of the five that pins one. That is also why it does not need `version` to be
   // non-empty — the pinning argument above is an argument about npm, not about updating.
   if (route.method === "self") return route.command;
+  // Realm fetches whatever the channel names when it runs, so there is no version to put in words.
+  if (route.method === "download") return route.display;
   if (!version) return null;
   if (route.method === "npm") return `npm install -g ${route.pkg}@${version}`;
   if (route.method === "brew") return `brew upgrade ${route.formula}`;
@@ -125,8 +157,9 @@ export function updateCommand(route: InstallRoute | null, version: string): stri
  * Both endpoints are public, unauthenticated, single-GET JSON, and neither carries anything about the
  * user — same standing as MODEL_CATALOG_URL.
  */
-export function updateChannel(route: InstallRoute | null): { url: string; kind: "npm" | "brew" | "pypi" } | null {
+export function updateChannel(route: InstallRoute | null): { url: string; kind: "npm" | "brew" | "pypi" | "codex" } | null {
   if (!route) return null;
+  if (route.method === "download") return { url: CODEX_CHANNEL_URL, kind: "codex" };
   // `@openai%2Fcodex` — the form npm's own registry API documents for a scoped name. Measured
   // 2026-09-05, the registry also answers 200 to the raw slash and to a fully percent-encoded name,
   // so this is a matter of sending the documented URL rather than of the other forms being broken.
@@ -228,7 +261,7 @@ export const CLAUDE_MIN_VERSION = "2.1.326";
  * package manager Realm does not classify all land there — and it is not a failure state. It only
  * means Realm will not run an update command for that binary.
  */
-export type InstallProvenance = "npm" | "pnpm" | "brew" | "uv" | "unknown";
+export type InstallProvenance = "npm" | "pnpm" | "brew" | "uv" | "realm" | "unknown";
 
 /**
  * The Homebrew formula a kind is published under, where one exists.
@@ -293,6 +326,9 @@ export function selfUpdatePlan(kind: AgentKind): InstallRoute | null {
  * manager is one where every upgrade command is a guess, and guessing wrong installs a second copy.
  */
 export function updatePlan(route: InstallRoute | null, provenance: InstallProvenance, kind: AgentKind): InstallRoute | null {
+  // A copy Realm downloaded is updated by downloading again, never by `codex update`: that would ask
+  // npm or brew to replace a copy neither of them put there.
+  if (provenance === "realm") return kind === "codex" ? CODEX_DOWNLOAD_ROUTE : null;
   // The vendor's own updater first, whatever the provenance says. It is the only method that is
   // right for every way its CLI can have been installed, and the provenance rule below exists
   // precisely because Realm's other methods are not.

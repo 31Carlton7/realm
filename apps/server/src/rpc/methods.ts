@@ -1407,7 +1407,7 @@ export function registerMethods(d: Deps): void {
     // with an updater of their own, a different command (see `updateSpecFor`).
     const spec = p.action === "update"
       ? updateSpecFor(p.kind, row.provenance, row.latest)
-      : specFor(p.kind, p.action, row.latest);
+      : specFor(p.kind, p.action, row.latest, await d.cli.installRouteFor(p.kind));
     if (!spec) throw new RpcError("CLI_ACTION_UNAVAILABLE", `no ${p.action} command for ${p.kind}`);
     // The row is what the user read. If the spec disagrees with it, the two derivations have drifted
     // and the honest answer is to run nothing — a button that says one thing and runs another is the
