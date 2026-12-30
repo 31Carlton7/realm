@@ -566,6 +566,13 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const column = el.closest(".view-panel");
     // Main keeps the last radius across mounts, so the first sync always sends one.
     let radius = NaN;
+    /* The corner is a constant of where the pane sits (sidebar.css): the main column, the floating
+       panel or its full view, which `data-panel` and `data-full` say. So it is read at mount and when
+       one of those changes, not per sync: read on every frame of a divider drag, it made the browser
+       work out styles again each time. */
+    let cornerStale = true;
+    const cornerWatch = new MutationObserver(() => { cornerStale = true; schedule(); });
+    cornerWatch.observe(document.documentElement, { subtree: true, attributeFilter: ["data-panel", "data-full"] });
     const sync = () => {
       if (!created || disposed) return;
       const box = el.getBoundingClientRect();
@@ -593,8 +600,11 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         // The pane itself, whatever covers it for the moment: what main's idle discard counts from.
         visibleRef.current && !otherSpaceRef.current);
       // The floating side panel's corner (sidebar.css), which the native view draws over otherwise.
-      const corner = parseFloat(getComputedStyle(el).getPropertyValue("--pane-view-radius")) || 0;
-      if (corner !== radius) { radius = corner; host.setRadius?.(browserId, corner); }
+      if (cornerStale) {
+        cornerStale = false;
+        const corner = parseFloat(getComputedStyle(el).getPropertyValue("--pane-view-radius")) || 0;
+        if (corner !== radius) { radius = corner; host.setRadius?.(browserId, corner); }
+      }
       /* W2's no-overlay registration: the rect the native view paints (or will paint). A drag KEEPS
          the rect, because the view returns to exactly this rect and a surface placed "over" it
          during the blink would be covered the moment it comes back. A page overlay does NOT:
@@ -698,6 +708,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       disposed = true;
       offState();
       ro.disconnect();
+      cornerWatch.disconnect();
       column?.removeEventListener("transitionrun", onColumnRun);
       cancelAnimationFrame(follow);
       syncRef.current = null;
