@@ -168,7 +168,7 @@ struct LibraryView: View {
         .listStyle(.plain)
         .listSectionSpacing(HomeView.sectionSpacing)
         .scrollContentBackground(.hidden)
-        .background { HomeDither() }
+        .background(Ground.transcript)
         .tabEdges()
         .overlay {
             if let problem, saved == nil, shelves.isEmpty {
@@ -245,6 +245,13 @@ struct LibraryView: View {
     }
 
     private func load() async {
+        #if DEBUG
+        if Demo.on {
+            shelves = Demo.libraryShelves
+            saved = SavedTurns(entries: [], total: 0)
+            return
+        }
+        #endif
         guard let api = model.api, model.isConnected else { return }
         do {
             let profileId = model.profileChoice.profileId

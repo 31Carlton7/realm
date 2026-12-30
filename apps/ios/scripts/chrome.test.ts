@@ -96,6 +96,7 @@ describe("the iPhone's chrome", () => {
     for (const root of roots) {
       expect(root).toContain(".tabEdges(");
       expect(root).not.toContain(".softEdges(");
+      expect(root).not.toMatch(/\.tabEdges\(\.bottom\)/);
     }
   });
 
@@ -162,11 +163,15 @@ describe("the iPhone's chrome", () => {
     expect(sources.filter(({ text }) => /\b(SpeakerLabel|TeammateSpeaker)\b/.test(text)).map(({ path }) => path)).toEqual([]);
   });
 
-  it("keeps what is pinned over the list on the ground, so no row reads through it", () => {
+  it("paints no fill behind a pinned head, so the bar's blur is all that sits behind the bar", () => {
     const text = (name: string) => sources.find(({ path }) => path.endsWith(name))!.text;
     expect(text("HomeChips.swift")).toMatch(/\.background\(Ground\.transcript\)/);
     const head = text("HomeView.swift").match(/struct SectionHead<[\s\S]*?\n}\n/)![0];
-    expect(head).toContain(".pinnedOnGround()");
+    expect(head).not.toMatch(/\.background|pinnedOnGround/);
+    expect(sources.filter(({ text }) => text.includes("pinnedOnGround")).map(({ path }) => path)).toEqual([]);
+    expect(text("LibraryView.swift")).not.toContain("HomeDither");
+    const label = text("RealmMenu.swift").match(/struct BarMenuLabel: View \{[\s\S]*?\n}\n/)![0];
+    expect(label).not.toContain(".frame(");
     // Beside another view in a stack, a head takes the list's header insets and its ground stops short.
     const stacked = sources.filter(({ text }) => /HStack[^{]*\{\s*SectionHead\(/.test(text)).map(({ path }) => path);
     expect(stacked).toEqual([]);
