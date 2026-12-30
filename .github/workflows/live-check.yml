@@ -120,6 +120,11 @@ on:
           - pr-tab-live.mjs
           - prompter-fade-live.mjs
           - prompter-pin-live.mjs
+          - composer-followups-live.mjs
+          - mentions-live.mjs
+          - dictation-live.mjs
+          - caret-live.mjs
+          - quick-chat-live.mjs
           - prompter-one-row-live.mjs
           - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
@@ -317,6 +322,10 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
+
+      # The checks that read pixels back (caret-live.mjs, pane-material-live.mjs) ask Python's Pillow for them.
+      - name: Install Pillow
+        run: python3 -m pip install --quiet --break-system-packages pillow
 
       - name: Run ${{ matrix.label }}
         env:

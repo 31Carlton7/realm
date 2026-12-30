@@ -28,6 +28,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -283,12 +284,7 @@ async function main() {
   await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await holdAwake(c);
 
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Atlas");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Atlas");
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30_000, "composer");
   await holdAwake(c);
 
@@ -296,6 +292,8 @@ async function main() {
   await api.ready;
   const [space] = await api.call("spaces.list", {});
   seedWorkspace(space.folderPath);
+  // study-guide is a course space's starter skill; this space is not a course, so it is switched on here.
+  await api.call("skills.setEnabled", { spaceId: space.id, id: "study-guide", enabled: true });
 
   // The Library: two files a session was given, indexed by the server the way any attachment is.
   const library = path.join(scratch, "library");
@@ -307,9 +305,11 @@ async function main() {
   const { session: weekly } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Weekly report", permissionMode: "default" });
   await api.call("sessions.send", { id: weekly.id, text: "Here are this week's files", attachments: [{ path: pdf, mime: "application/pdf" }, { path: png, mime: "image/png" }], mentions: [] });
 
-  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Launch prep", permissionMode: "default" });
-  await until(() => evalIn(c, `[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("Launch prep"))`), 20_000, "session row");
-  await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("Launch prep")).click(); return true; })()`);
+  const { session, itemId } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Launch prep", permissionMode: "default" });
+  const store = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+  await until(() => evalIn(c, `!!${store}`), 15_000, "the store");
+  await evalIn(c, `(async () => { await ${store}.getState().openItem(${JSON.stringify(itemId)}); return true; })()`);
   await sleep(800);
   await evalIn(c, `(() => { for (const b of document.querySelectorAll('.panel-bar button[aria-label^="Close"]')) if (!b.closest('.panel').textContent.includes("Launch prep")) b.click(); return true; })()`);
   await sleep(600);
@@ -391,7 +391,7 @@ async function main() {
 
   // ── 4. Send ───────────────────────────────────────────────────────────────────────────────
   await evalIn(c, `window.__pane().querySelector('.composer-send').click()`);
-  await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-user .msg-chip')].length >= 5`), 15_000, "sent chips");
+  await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-user .msg-token')].length >= 5`), 15_000, "sent chips");
   await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-assistant')].some((e) => e.textContent.includes("echo:"))`), 15_000, "echo");
   await sleep(800);
   const events = await api.call("sessions.events", { id: session.id });
