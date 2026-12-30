@@ -685,6 +685,19 @@ describe("first-run onboarding", () => {
       const row = within(screen.getByRole("group", { name: "Background" })).getAllByRole("radio");
       expect(row.map((r) => r.getAttribute("aria-label"))).toEqual(["Wave", "Sky and Cliffs", "Cypresses", "Stacks of Wheat", "Aurora", "Synth Coast"]);
       expect(screen.getByRole("radio", { name: "Cypresses" })).toBeChecked();
+      fireEvent.click(screen.getByRole("radio", { name: "Aurora" }));
+      await waitFor(() => expect(screen.getByRole("radio", { name: "Aurora" })).toBeChecked());
+      expect(screen.getByRole("radio", { name: "Cypresses" })).toBeInTheDocument();
+    });
+
+    it("says when a pick could not be saved, washed or not", async () => {
+      const { api, store } = await toLooks();
+      api.setSetting = async () => { throw new Error("disk full"); };
+      Object.assign(document, { startViewTransition: (update: () => Promise<void>) => ({ ready: new Promise(() => {}), finished: update() }) });
+      try {
+        fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+        await waitFor(() => expect(store.getState().toasts.map((t) => t.text)).toContain("disk full"));
+      } finally { Reflect.deleteProperty(document, "startViewTransition"); }
     });
   });
 
