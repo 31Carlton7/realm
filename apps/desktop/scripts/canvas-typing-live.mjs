@@ -97,6 +97,8 @@ const input = (method, params) => limit(app.page.send(method, params), 10_000, m
 /** ⌘ on a Mac, Ctrl elsewhere: the key the system's own paste is held with. The board reads ⌘ on every platform. */
 const mod = process.platform === "darwin" ? 4 : 2;
 const META = 4;
+/** A window behind the person's own holds back timers, and the note saves on one. */
+const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const mouse = (type, p, extra = {}) => input("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...extra });
 const move = (p) => mouse("mouseMoved", p, { button: "none", buttons: 0 });
 const click = async (p, clickCount = 1) => { await mouse("mousePressed", p, { clickCount }); await mouse("mouseReleased", p, { clickCount }); };
@@ -173,7 +175,7 @@ const state = () => ev(`(() => {
 
 try {
   at("boot");
-  app = await launchLiveApp({ name: "canvas-typing", inspect: true });
+  app = await launchLiveApp({ name: "canvas-typing", inspect: true, args: UNTHROTTLED });
   fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
   fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
   app.page.on("Runtime.exceptionThrown", (p) => thrown.push((p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).slice(0, 300)));
@@ -231,8 +233,8 @@ try {
   row("…in the note's own face, size and type, with nothing moving", js(faceBefore) === js(faceOpen) && js(typeBefore) === js(typeOpen), { faceBefore, faceOpen, typeBefore, typeOpen });
   await pictures("c5b-note-typing");
 
-  await typeText(" Pitch the App Store feature by 27 Oct.");
-  const typed = NOTE.replace(/\n$/, "") + " Pitch the App Store feature by 27 Oct.\n";
+  await typeText("Pitch the App Store feature by 27 Oct.");
+  const typed = NOTE + "Pitch the App Store feature by 27 Oct.";
   const savedTyping = await until(() => (read(noteFile) === typed ? true : null), 5_000, "the note saved as typed").catch(() => false);
   row("what is typed is in the note's file a pause after the last key, with the field still open", savedTyping && (await state()).field === typed, { file: read(noteFile) });
   await escape();
@@ -246,8 +248,8 @@ try {
   at("agent changes a note being typed in");
   await doubleClick(await centre('[data-card="f10001"] .board-face'));
   await until(async () => ((await state()).field !== null ? true : null), 5_000, "the note's field again");
-  await typeText(" Mine.");
-  const mine = NOTE.replace(/\n$/, "") + " Mine.\n";
+  await typeText("Mine.");
+  const mine = NOTE + "Mine.";
   const theirs = "#### Launch plan\n\nThe agent moved the launch to 11 November.\n";
   fs.writeFileSync(noteFile, theirs);
   const told = await until(async () => { const s = await state(); return s.changed ? s : null; }, 6_000, "the choice on the note").catch(state);
@@ -266,8 +268,8 @@ try {
 
   await doubleClick(await centre('[data-card="f10001"] .board-face'));
   await until(async () => ((await state()).field !== null ? true : null), 5_000, "the note's field a third time");
-  await typeText(" Again.");
-  const mine2 = theirs.replace(/\n$/, "") + " Again.\n";
+  await typeText("Again.");
+  const mine2 = theirs + "Again.";
   const theirs2 = "#### Launch plan\n\nThe agent's second version.\n";
   fs.writeFileSync(noteFile, theirs2);
   await until(async () => ((await state()).changed ? true : null), 6_000, "the choice again");
