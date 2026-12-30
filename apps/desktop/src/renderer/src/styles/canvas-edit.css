@@ -23,9 +23,11 @@
 
 /* The agent changed a card being typed in: the choice floats over the card's top edge at the screen's
    own size until it is made, as a decision does (design.md, Controls). */
-.board-changed { position: absolute; z-index: var(--z-local-floating); min-width: max-content; translate: 0 var(--sp-2);
-  display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); pointer-events: auto;
+/* As wide as its card, and no wider; on a narrow card the buttons go under the line, at its end. */
+.board-changed { position: absolute; z-index: var(--z-local-floating); min-width: 15rem; translate: 0 var(--sp-2);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); pointer-events: auto;
   background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
   font-size: var(--t-small); color: var(--ink); }
 .board-changed > svg { flex: none; color: var(--orange); }
-.board-changed-line { flex: 1; white-space: nowrap; }
+.board-changed-line { flex: 1 0 auto; white-space: nowrap; }
+.board-changed-line + .btn { margin-inline-start: auto; }

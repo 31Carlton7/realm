@@ -622,7 +622,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             {Object.values(typing.changed).map((c) => {
               const k = placed.find((x) => x.id === c.card);
               if (!k) return null;
-              const at = toScreen(shown, k);
+              // Under the card, never over the text the choice is about.
+              const at = toScreen(shown, { x: k.x, y: k.y + k.h });
               return <ChangedBar key={c.card} changed={c} style={{ left: at.x, top: at.y, width: k.w * shown.scale }}
                 onKeep={() => typing.keepMine(c.card)} onTake={() => typing.takeTheirs(c.card)} />;
             })}
