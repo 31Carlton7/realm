@@ -226,10 +226,14 @@ const engines = (s) => {
   const s = await open("setup-import-three", h);
   try {
     await waitForSetup(s.page, "welcome");
+    const pressed = Date.now();
     await click(s.page, button("Continue"), "Continue");
     await reach(s.ev, "import");
-    const looking = await s.ev(`!!document.querySelector('.import-found[aria-busy="true"]')`);
-    row("Until the look ends the card says so, and Continue is not held up", looking, looking);
+    const waited = Date.now() - pressed;
+    const looking = await s.ev(`document.querySelector('.import-found[aria-busy="true"]')?.textContent ?? null`);
+    // A fast machine can finish the look before the step opens; then only the wait is judged.
+    row("Continue is not held up by the look, and until it ends the card says so",
+      waited < 3000 && (looking === null || looking === "Looking for past sessions"), { waited, looking });
     if (looking) await picture(s, "1-looking");
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 120_000, "what was found");
     await provesRoots(s);

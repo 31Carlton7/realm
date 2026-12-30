@@ -235,7 +235,9 @@ it("counts in the scan exactly what the import then brings: not the imported, no
 
 it("started again after a failure, brings only the sessions still missing", async () => {
   const { db, home, start, finish, engines, claudePath } = await fixtureApp();
+  // A folder that is still there, so each session keeps its engine id.
   const work = join(home, "work");
+  mkdirSync(work, { recursive: true });
   write(claudePath("kept"), claude("kept", work, "Kept"));
   write(claudePath("refused"), claude("refused", work, "Refused"));
   db.exec(`CREATE TRIGGER test_reject_one BEFORE INSERT ON session_events
