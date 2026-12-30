@@ -565,7 +565,7 @@ try {
     results: {
       get_metadata: { content: [{ type: "text", text: '<frame id="12:408" name="Hero / Desktop" x="0" y="0" width="1120" height="800" />' }] },
       get_screenshot: { content: [{ type: "image", data: frameShot, mimeType: "image/png" }] },
-      get_design_context: { content: [{ type: "text", text: 'export function Hero() { return <button id="trial" className="rounded-full px-5">Start trial</button>; }' }] },
+      get_design_context: { content: [{ type: "text", text: 'export function Hero() { return <button data-node-id="12:408" className="rounded-full bg-[#3b5bdb] px-[24px] py-[12px] text-[15px]">Start trial</button>; }' }] },
     } });
   const figmaRow = await call("mcp.add", { spaceId: space.id, name: "realm-figma-desktop", transport: "http", url: `http://127.0.0.1:${figmaStub.port}/mcp` });
   await call("mcp.tools.list", { id: figmaRow.id });
@@ -707,6 +707,30 @@ try {
     for (const type of ["rawKeyDown", "keyUp"]) await browser.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await until(async () => (await inPage()) === null && await page.eval(`document.querySelector('.dm-insp fieldset.dm-compare-seg input[aria-label="Off"]').checked`), 5_000, "Escape took Compare away");
     assert.equal(await page.eval(`document.querySelector('button[aria-label="Design mode"]').getAttribute("aria-pressed")`), "true", "the first Escape is Compare's alone");
+
+    // Differences: what the frame's code states for its own node against the trial button. Use puts the
+    // frame's radius on the page as an edit in Changes, with the tick; its × there takes it back.
+    step(`differences, ${mode}`);
+    const diffs = () => page.eval(`[...document.querySelectorAll('.dm-insp .dm-diff')].map((r) => ({ name: r.getAttribute('aria-label'), used: !!r.querySelector('[aria-label=Used]'),
+      clipped: [...r.querySelectorAll('b, span')].some((t) => t.scrollWidth > t.clientWidth + 0.5) }))`);
+    const listed = await until(async () => { const d = await diffs(); return d.length ? d : null; }, 10_000, "the differences")
+      .catch(async (error) => { console.log("DIFF", await page.eval(`document.querySelector('.dm-insp')?.innerText`)); throw error; });
+    console.log(`DIFFERENCES ${mode} ${JSON.stringify(listed)}`);
+    const radiusRow = listed.find((d) => /^Button Radius: \S+ on the page, Full in the frame$/.test(d.name));
+    assert.ok(radiusRow, "the frame's rounded-full differs from the page's radius");
+    assert.ok(listed.some((d) => d.name === "Button Fill: 2F6BDF on the page, 3B5BDB in the frame"), "the frame's fill differs");
+    for (const d of listed) assert.equal(d.clipped, false, `${d.name} shows whole`);
+    await composite(`28-differences-${mode}`);
+    await page.eval(`[...document.querySelectorAll('.dm-insp .dm-diff')].find((r) => r.getAttribute('aria-label').startsWith("Button Radius")).querySelector('button').click()`);
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px"'), 5_000, "Use put the frame's radius on the page");
+    await until(async () => (await diffs()).find((d) => d.name.startsWith("Button Radius"))?.used, 5_000, "the used row's tick");
+    await composite(`29-differences-used-${mode}`);
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=changes]').click()`);
+    await until(() => page.eval(`!!document.querySelector('.dm-insp button[aria-label="Drop the radius edit"]')`), 5_000, "Use's edit in Changes");
+    await page.eval(`document.querySelector('.dm-insp button[aria-label="Drop the radius edit"]').click()`);
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius !== "9999px"'), 5_000, "× took the frame's radius back");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=design]').click()`);
+    await until(async () => (await diffs()).find((d) => d.name.startsWith("Button Radius"))?.used === false, 5_000, "Use is back on the row");
     if (mode === "dark") {
       step("match this frame");
       const before = (await asked()).length;
@@ -758,7 +782,7 @@ try {
     await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded remote page");
   }
   writeFileSync(join(out, "rects.json"), JSON.stringify(rects, null, 2) + "\n");
-  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, shift-click and Comment, × reading the page again, Apply with one ask, the in-page Ask, apply and undo, the Design tab's cards, a Figma frame's row, Compare (its words, the hint and the foot measured, the four states, the line's keys, Escape) and Match this frame, and the can't-save notice off localhost. Proof: ${out}`);
+  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, shift-click and Comment, × reading the page again, Apply with one ask, the in-page Ask, apply and undo, the Design tab's cards, a Figma frame's row, Compare (its words, the hint and the foot measured, the four states, the line's keys, Escape), Differences with Use and its undo, and Match this frame, and the can't-save notice off localhost. Proof: ${out}`);
 } finally {
   browser?.close();
   ws?.close();

@@ -13,6 +13,7 @@ import { BrowserPane, SUGGEST_DEBOUNCE_MS } from "./BrowserPane";
 import { Toasts } from "../../components/Toasts";
 import { setBrowserBridgesForTests, type BrowserBridges, type BrowserHostBridge, type BrowserServerBridge } from "./browser-client";
 import { persistBrowserPages } from "./persist-pages";
+import { framesKey, linkFrame, resetFrames } from "./design/design-frames";
 import { forgetIncognitoForTests, openedIncognito } from "./incognito";
 
 /** Savers started by the tests that check what a page saves; stopped after each test. */
@@ -1261,6 +1262,30 @@ describe("BrowserPane — design mode", () => {
     expect(screen.getByRole("radio", { name: "Changes 1" })).toBeTruthy();
     act(() => f.emit(state({ url: "http://localhost:3000/", loading: true })));
     expect(screen.queryByRole("radio", { name: "Changes 1" })).toBeNull();
+  });
+
+  it("lists where the Figma frame differs from the selection; Use is an edit in Changes, and its × undoes it", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    // The frame's own node, as Figma's code marks it: a pill in another blue with more room each side.
+    const context = '<a data-node-id="12:408" className="rounded-full bg-[var(--brand\\/600,#3b5bdb)] text-[15px] px-[24px] py-[12px] rounded-2xl">Start free trial</a>';
+    act(() => { linkFrame(framesKey("se1", "http://localhost:3000/"), { link: null, name: "Hero / Desktop", file: "Fieldnote", nodeId: "12:408", image: null, thumbnail: null, context }); });
+    await act(async () => { fireEvent.click(screen.getByRole("radio", { name: "Design" })); });
+    const rows = () => [...document.querySelectorAll(".dm-diff")].map((r) => r.textContent);
+    expect(rows()).toEqual(["LinkFill2F6BDF3B5BDBUse", "LinkRadius10FullUse", "LinkPadding, left and right2024Use"]);
+    f.calls.length = 0;
+    fireEvent.click(within(screen.getByRole("group", { name: /Link Radius/ })).getByRole("button", { name: "Use" }));
+    expect(f.calls).toContain('design-edit:b1:main > div > a:[{"prop":"border-radius","value":"9999px"}]');
+    expect(within(screen.getByRole("group", { name: /Link Radius/ })).getByRole("img", { name: "Used" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 1" }));
+    expect(document.querySelector(".dm-change")!.textContent).toBe("Radius10Full");
+    f.calls.length = 0;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Drop the radius edit" })); });
+    expect(f.calls).toContain('design-edit:b1:main > div > a:[{"prop":"border-radius","value":""}]');
+    fireEvent.click(screen.getByRole("radio", { name: "Design" }));
+    expect(within(screen.getByRole("group", { name: /Link Radius/ })).getByRole("button", { name: "Use" })).toBeTruthy();
+    act(() => resetFrames());
   });
 
   it("drops one edit with its × and puts the page's own value back", async () => {

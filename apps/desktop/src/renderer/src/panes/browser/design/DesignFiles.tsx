@@ -7,6 +7,7 @@ import { AddConnectionSheet } from "../../connections/AddConnectionSheet";
 import { ConnectionMark } from "../../connections/ConnectionMark";
 import { connectionStatus } from "../../connections/connection-state";
 import { designSources, type DesignSession, type DesignSource } from "./design-sources";
+import type { Difference } from "./differences";
 import { ColumnScroll } from "./ChangeList";
 import { Menu } from "../../../components/Menu";
 import { chooseFrame, linkFrame, linkOnlyFrame, unlinkFrame, useDesignFrames, type LinkedFrame, type PageFrames } from "./design-frames";
@@ -113,6 +114,32 @@ function CompareControl({ part }: { part: ComparePart }) {
   </div>;
 }
 
+/** What Differences is given: the selected element's name, what differs (null when the frame's values
+ *  cannot be read), the edits already pending on it by field, and Use. */
+export type DifferencesPart = { element: string; rows: Difference[] | null; picture: boolean; pending: Readonly<Record<string, { to: string } | undefined>>; onUse(row: Difference): void };
+
+/**
+ * Differences: each value the frame and the selected element disagree on, the page's struck through
+ * beside the frame's. Use makes the frame's value one more edit in the Changes tab, which keeps it and
+ * undoes it; a row already used wears the tick.
+ */
+function DifferencesList({ part }: { part: DifferencesPart }) {
+  const rows = part.rows;
+  return <div className="dm-sec">
+    <div className="dm-sec-t">Differences{rows && rows.length > 0 && <span className="dm-sec-n">{rows.length}</span>}</div>
+    {rows === null ? <div className="dm-diff-note">{part.picture ? "This frame came in as a picture, so its values can’t be compared." : "Realm couldn’t read this frame, so its values can’t be compared."}</div>
+      : rows.length === 0 ? <div className="dm-diff-note">Nothing Realm can read differs from the frame.</div>
+        : rows.map((row) => {
+          const used = part.pending[row.key]?.to === row.frame;
+          return <div key={row.key} className="dm-diff" role="group" aria-label={`${part.element} ${row.label}: ${row.page} on the page, ${row.frame} in the frame`}>
+            <b>{part.element}</b><span className="dm-diff-k">{row.label}</span><span className="was">{row.page}</span><span className="dm-diff-to">{row.frame}</span>
+            {used ? <span className="dm-diff-done" role="img" aria-label="Used" title="Used. Undo it in the Changes tab."><Icon name="check" size={14} /></span>
+              : <button type="button" className="btn sm ghost dm-diff-use" title={`Use ${row.frame} on the page`} onClick={() => part.onUse(row)}>Use</button>}
+          </div>;
+        })}
+  </div>;
+}
+
 /** What the Design tab's top half is given: the page's frames, and what a link or the selection does. */
 export type FramesPart = {
   page: PageFrames;
@@ -128,6 +155,8 @@ export type FramesPart = {
   onRemove(id: string): void;
   /** Compare, where the current frame has a picture to compare. */
   compare?: ComparePart;
+  /** Differences, where an element is selected beside the current frame. */
+  differences?: DifferencesPart;
 };
 
 /** The field a Figma link is pasted into, with Use selection where the Figma app can be asked. */
@@ -181,6 +210,7 @@ export function DesignFiles({ sources, refused = {}, busy = {}, frames, onConnec
       <div className="dm-sec-t">Compare</div>
       <CompareControl part={frames.compare} />
     </div>}
+    {frames?.differences && <DifferencesList part={frames.differences} />}
     {linked.length === 0 && <div className="dm-empty">
       <span className="dm-tile"><Icon name="penTool" size={20} /></span>
       <span className="dm-empty-title">Compare with a design</span>
@@ -199,11 +229,13 @@ export function DesignFiles({ sources, refused = {}, busy = {}, frames, onConnec
  * The Design tab wired to the space's servers. Connect and Try again go through the market's own
  * path (`connectApp`, `retryMcpServer`), and the market opens here as the Add a connection sheet.
  */
-export function DesignConnections({ spaceId, session, framesKey, compare }: { spaceId: string; session: DesignSession;
+export function DesignConnections({ spaceId, session, framesKey, compare, differences }: { spaceId: string; session: DesignSession;
   /** Where this page's linked frames are kept (`framesKey`). */
   framesKey: string;
   /** Compare, where the current frame has a picture. */
-  compare?: ComparePart }) {
+  compare?: ComparePart;
+  /** Differences, where an element is selected beside the current frame. */
+  differences?: DifferencesPart }) {
   const servers = useApp((s) => s.connectors[spaceId]);
   const refreshConnectors = useApp((s) => s.refreshConnectors);
   const connectApp = useApp((s) => s.connectApp);
@@ -268,7 +300,7 @@ export function DesignConnections({ spaceId, session, framesKey, compare }: { sp
   const frames: FramesPart | undefined = readable || figma.via === "claudeAi" || page.frames.length > 0 ? {
     page, reading, error: frameError, readable,
     onLink: (link) => bringIn({ link }), onSelection: () => bringIn({ selection: true }),
-    onChoose: (id) => chooseFrame(framesKey, id), onRemove: (id) => unlinkFrame(framesKey, id), compare,
+    onChoose: (id) => chooseFrame(framesKey, id), onRemove: (id) => unlinkFrame(framesKey, id), compare, differences,
   } : undefined;
   const signInServer = signIn ? list.find((s) => s.id === signIn.serverId) : undefined;
 

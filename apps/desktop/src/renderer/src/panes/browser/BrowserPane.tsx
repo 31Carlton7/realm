@@ -21,6 +21,7 @@ import { elementName } from "./design/read-styles";
 import { useDesignMode, type DesignSelection } from "./design/use-design-mode";
 import { useDesignRuns } from "./design/use-design-runs";
 import { useDesignCompare } from "./design/use-design-compare";
+import { differences } from "./design/differences";
 import { modelLabel } from "@realm/view";
 import { rpc } from "../../rpc/client";
 import { formatDuration } from "../session/tool-group";
@@ -632,7 +633,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const compare = useDesignCompare(browserId, { on: designMode.on, frame: designFrame, selector: designOnPage?.element.selector ?? null });
   const designFiles = store && designTab === "design"
     ? <DesignConnections spaceId={item.spaceId} session={{ agentKind: designAgentKind, agentTools: designAgentTools }} framesKey={designFramesKey}
-      compare={compare.comparable ? { mode: compare.mode, opacity: compare.opacity, onMode: compare.setMode, onOpacity: compare.setOpacity } : undefined} /> : undefined;
+      compare={compare.comparable ? { mode: compare.mode, opacity: compare.opacity, onMode: compare.setMode, onOpacity: compare.setOpacity } : undefined}
+      differences={designOnPage && designFrame ? { element: elementName(designOnPage.element.selector, designOnPage.element.tag).name, rows: differences(designOnPage.element, designFrame),
+        picture: designFrame.thumbnail !== null, pending: designMode.current, onUse: (row) => designMode.edit(row.key, row.change) } : undefined} /> : undefined;
   const copyDesignChanges = () => {
     const css = designMode.groups.map((g) => changesCss(g.element.selector, Object.values(g.changes))).join("\n\n");
     void navigator.clipboard.writeText(css)
