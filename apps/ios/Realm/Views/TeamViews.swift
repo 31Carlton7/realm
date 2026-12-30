@@ -146,7 +146,7 @@ struct TeamView: View {
         .listSectionSpacing(HomeView.sectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
-        .softEdges(ground: Ground.transcript)
+        .tabEdges()
         .navigationTitle("Team")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

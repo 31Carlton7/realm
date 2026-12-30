@@ -19,7 +19,8 @@ struct TodayView: View {
         List {
             Section {
                 AskField(type: { model.newChatShown = true }, talk: { model.voiceAsk = .newChat })
-                    .listRowInsets(EdgeInsets(top: 0, leading: Spacing.sixteen, bottom: 0, trailing: Spacing.sixteen))
+                    // Edge to edge of the section, as wide as the cards under it.
+                    .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
             if let home {
@@ -38,9 +39,8 @@ struct TodayView: View {
         .listSectionSpacing(Spacing.twentyFour)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
-        // The foot only: a fade at the top lay over the large title the bar draws above the list. It
-        // rises over new chat too, so the row passing under the button fades, as v4 draws it.
-        .softEdges(.bottom, ground: Ground.transcript, floating: MainTabs.bottomInset)
+        // The foot only: a blur at the top lay over the large title the bar draws above the list.
+        .tabEdges(.bottom)
         .task(id: sections.needsYou.map(\.id)) {
             await model.peekRequests(sections.needsYou.map(\.id))
         }

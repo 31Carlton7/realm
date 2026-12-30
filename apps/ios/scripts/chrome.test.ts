@@ -51,7 +51,7 @@ describe("the iPhone's chrome", () => {
 
   it("softens the edges of every list a bar sits over", () => {
     const lists = sources.filter(({ text }) => /\.scrollContentBackground\(\.hidden\)/.test(text));
-    expect(lists.filter(({ text }) => !text.includes(".softEdges(") && !text.includes(".scrollEdgeEffectStyle(.soft,"))
+    expect(lists.filter(({ text }) => !text.includes(".softEdges(") && !text.includes(".tabEdges(") && !text.includes(".scrollEdgeEffectStyle(.soft,"))
       .map(({ path }) => path)).toEqual([]);
   });
 
@@ -63,6 +63,41 @@ describe("the iPhone's chrome", () => {
     expect(soft).not.toContain("edge: .top");
     expect(sources.filter(({ text }) => /EdgeFade\(edge: \.top/.test(text)).map(({ path }) => path)).toEqual([]);
     expect(sources.filter(({ text }) => /\.toolbarBackground\(/.test(text)).map(({ path }) => path)).toEqual([]);
+  });
+
+  it("draws the tab bar as its glass and the selected tab, with no ground under it", () => {
+    // The owner, 12-29: "I see there's a background on it. We should remove that."
+    const tabs = sources.find(({ path }) => path === "Views/MainTabs.swift")!.text;
+    expect(tabs).toContain("configureWithTransparentBackground()");
+    expect(tabs).not.toMatch(/configureWith(Default|Opaque)Background\(\)/);
+    const text = (name: string) => sources.find(({ path }) => path === name)!.text;
+    const roots = [
+      text("Views/TodayView.swift").match(/struct TodayView: View \{[\s\S]*?\n}\n/)![0],
+      tabs.match(/struct SpacesView: View \{[\s\S]*?\n}\n/)![0],
+      text("Views/TeamViews.swift").match(/struct TeamView: View \{[\s\S]*?\n}\n/)![0],
+      text("Views/LibraryView.swift").match(/struct LibraryView: View \{[\s\S]*?\n}\n/)![0],
+    ];
+    for (const root of roots) {
+      expect(root).toContain(".tabEdges(");
+      expect(root).not.toContain(".softEdges(");
+    }
+  });
+
+  it("draws new chat's glyph as the tab bar draws its tabs'", () => {
+    // The tabs draw each Hugeicons drawing at its own size; new chat is the same size beside them.
+    const tabs = sources.find(({ path }) => path === "Views/MainTabs.swift")!.text;
+    const button = tabs.match(/struct NewChatButton: View \{[\s\S]*?\n}\n/)![0];
+    expect(button).toMatch(/Image\("Icons\/edit"\)\s*\.foregroundStyle/);
+    expect(button).not.toContain("Hugeicon(");
+    expect(tabs).toMatch(/label: \{\s*Image\("Icons\/home"\)\s*\}/);
+  });
+
+  it("sets the search field and the ask field on the cards' edges", () => {
+    const bar = sources.find(({ path }) => path === "Views/GlassSearchBar.swift")!.text;
+    expect(bar).toContain(".padding(.horizontal, ListMargin.side)");
+    expect(bar).toContain("systemMinimumLayoutMargins.leading");
+    const today = sources.find(({ path }) => path === "Views/TodayView.swift")!.text;
+    expect(today).toMatch(/AskField\([^\n]*\)\n(\s*\/\/[^\n]*\n)*\s*\.listRowInsets\(EdgeInsets\(\)\)/);
   });
 
   it("leads a pushed screen with the system's glass back button, never a breadcrumb beside it", () => {
