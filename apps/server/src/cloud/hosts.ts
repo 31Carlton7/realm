@@ -218,8 +218,11 @@ export class CloudHostService {
       }
       // Only the provider saying the machine is gone removes the row. Until then it stays in
       // `destroying`, which `list` reports as a Remove that may not have finished.
+      // A provider can also say the machine is gone but something of it is not (an AWS spot request
+      // still open), which keeps the row too.
       const now = await within(p.state(ref), this.removeWaitMs).catch(() => undefined);
-      if (now !== null) {
+      const partLeft = failed instanceof CtlError && failed.code === "CLOUD_REMOVE_UNFINISHED";
+      if (now !== null || partLeft) {
         const why = failed instanceof Error ? ` (${failed.message})` : "";
         throw new CtlError("CLOUD_REMOVE_UNFINISHED", `Removing may not have finished. ${host.name} may still be billing.${why}`);
       }

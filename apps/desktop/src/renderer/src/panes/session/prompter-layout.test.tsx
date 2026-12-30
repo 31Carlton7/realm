@@ -7,9 +7,9 @@ import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
 
 /**
- * Settings ▸ General ▸ Prompter layout. Classic is the default; One row keeps the settings in a second
- * row inside the card; One row, under puts that row under the card, with no Working pill and the
- * checkout only until the first message.
+ * Settings ▸ General ▸ Prompter layout. One row, under is the default: the settings row stands under
+ * the card, with no Working pill and the checkout only until the first message. Classic keeps the
+ * strip; One row keeps the settings in a second row inside the card. A layout picked by hand stays.
  */
 async function mount(layout: unknown) {
   const api = fakeApi({
@@ -38,8 +38,15 @@ const checkout = () => document.querySelector('[title^="Workspace:"]');
 const working = () => document.querySelector(".composer-status");
 
 describe("the prompter layout setting", () => {
-  it.each([[undefined], ["sideways"]])("is Classic when the setting is %s", async (stored) => {
+  it.each([[undefined], ["sideways"]])("is One row, under when the setting is %s", async (stored) => {
     const { store } = await mount(stored);
+    expect(store.getState().prompterLayout).toBe<PrompterLayout>("one-row-below");
+    expect(dock()).toHaveAttribute("data-prompter", "one-row-below");
+    expect(settingsRow()).toHaveAttribute("data-place", "ground");
+  });
+
+  it("keeps a saved Classic", async () => {
+    const { store } = await mount("classic");
     expect(store.getState().prompterLayout).toBe<PrompterLayout>("classic");
     expect(dock()).not.toHaveAttribute("data-prompter");
     expect(settingsRow()).toBeNull();

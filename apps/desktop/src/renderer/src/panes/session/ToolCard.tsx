@@ -13,7 +13,8 @@ import { ChildSessions, delegatedChildIds } from "./DelegatedRuns";
 import { AgentLaunchLine, DelegationLine, DelegationWait, isDelegationLine, isDelegationWait } from "./DelegationLine";
 import { TeammateCallLine } from "./TeammateCallLine";
 import { useElapsed } from "./use-elapsed";
-import { STEP_ESTIMATE, STEP_GAP, STEP_OVERSCAN, STEPS_WINDOW_MIN, offsetIn, scrollParent, useFinding } from "./tool-steps-window";
+import { STEP_ESTIMATE, STEP_GAP, STEP_OVERSCAN, STEPS_WINDOW_MIN, offsetIn, scrollParent } from "./tool-steps-window";
+import { Finding, Fold, useFold } from "../../find/fold";
 import { AppView } from "../app-view/AppView";
 import { prefersReducedMotion } from "../../reduced-motion";
 
@@ -139,12 +140,10 @@ function RawWells({ block }: { block: ToolBlock }) {
       <button type="button" className="tool-raw-toggle" aria-expanded={shown} onClick={() => setShown(!shown)}>
         {shown ? "Hide raw" : "Show raw"}
       </button>
-      {shown && (
-        <>
-          <Well label="Input" text={prettyJson(block.input)} />
-          {block.result && <Well label={block.result.isError ? "Error" : "Result"} text={block.result.content || "(empty)"} error={block.result.isError} />}
-        </>
-      )}
+      <Fold open={shown} onOpen={() => setShown(true)}>
+        <Well label="Input" text={prettyJson(block.input)} />
+        {block.result && <Well label={block.result.isError ? "Error" : "Result"} text={block.result.content || "(empty)"} error={block.result.isError} />}
+      </Fold>
     </div>
   );
 }
@@ -243,6 +242,9 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   const setOpen = (next: boolean) => { memory?.open.set(block.toolUseId, next); setOpenState(next); };
   const everOpened = useRef(false);
   everOpened.current ||= open;
+  const fold = useFold(open, () => setOpen(true));
+  /* Find draws a shut card's body too, hidden, to search it. */
+  const built = everOpened.current || fold.drawn;
   const live = sessionStatus === "running" || sessionStatus === "waiting_permission";
   const state: ToolState = block.result ? (block.result.isError ? "error" : "ok") : !live ? "none" : waiting ? "waiting" : "running";
   const said = toolSummary(block.name, block.input);
@@ -262,9 +264,9 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   /* The panel for this call's kind (rich/tool-view.ts), or — where Realm has none — the drawn forms of
      its two payloads for the wells. Computed only once the body has been built: a transcript of 300
      collapsed cards must not diff 300 payloads to render a row nobody opened. */
-  const panel = everOpened.current ? toolPanel(block) : null;
-  const inputView = everOpened.current && !panel ? toolInputView(block.name, block.input) : null;
-  const resultView = everOpened.current && !panel && block.result ? toolResultView(block.name, block.input, block.result.content, block.result.isError) : null;
+  const panel = built ? toolPanel(block) : null;
+  const inputView = built && !panel ? toolInputView(block.name, block.input) : null;
+  const resultView = built && !panel && block.result ? toolResultView(block.name, block.input, block.result.content, block.result.isError) : null;
   const cwd = useContext(ToolCwd);
   /* A generator tool says what it is making in its own row: a frame the shape of the picture or video
      for its lead glyph, "Generating image" for its name and the prompt as its object. The frame
@@ -347,8 +349,8 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
           stays built: collapsing animates too, and re-opening is instant. `inert` keeps the hidden
           copy buttons and expanders out of the tab order and the accessibility tree. */}
       <div className="tool-body-wrap">
-        <div className="tool-body-clip" inert={!open || undefined}>
-          {everOpened.current && (
+        <div className="tool-body-clip" ref={fold.ref} inert={!open || undefined}>
+          {built && (
             <div className="tool-body">
               {panel ? (
                 <>
@@ -438,7 +440,7 @@ export const ToolGroup = memo(function ToolGroup({ steps, sessionStatus, subagen
           <Icon name="chevronRight" size={14} className="tool-chevron" />
         </span>
       </button>
-      {open && <ToolSteps steps={steps} sessionStatus={sessionStatus} />}
+      <Fold open={open} onOpen={() => setManual(true)}><ToolSteps steps={steps} sessionStatus={sessionStatus} /></Fold>
     </div>
   );
 }, (a, b) => a.sessionStatus === b.sessionStatus && a.subagent === b.subagent && a.endsTurn === b.endsTurn && sameSteps(a.steps, b.steps));
@@ -468,7 +470,7 @@ function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessi
   const drawn = useRef<Set<string> | null>(null);
   drawn.current = shared ?? (own.current ??= new Set());
   const long = steps.length >= STEPS_WINDOW_MIN;
-  const finding = useFinding(listRef, long);
+  const finding = useContext(Finding) && long;
   return (
     <ToolOpenMemoryContext.Provider value={memory.current}>
       {long && !finding

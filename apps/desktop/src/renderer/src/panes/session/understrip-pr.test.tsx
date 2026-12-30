@@ -36,8 +36,10 @@ const CWD = "/w/repo";
 const check = (state: string, phase: string) => ({ name: `c-${Math.random()}`, state, phase, url: null, startedAt: null, completedAt: null, required: false });
 const pane = () => item("i1", "s1", { kind: "session", refId: "se1", title: "T" });
 
+/** Classic's strip, where the request is named; One row, under (the default) leaves it out of its row. */
 async function mount(view?: "terminal", git = true) {
   const api = fakeApi({
+    settings: { "ui.prompterLayout": "classic" },
     sessions: [session("se1", "s1", { status: "idle", cwd: CWD })],
     items: { s1: [pane()] },
     gitInfo: git ? { [CWD]: { branch: "realm/fix", additions: 0, deletions: 0, dirty: 0 } as any } : {},

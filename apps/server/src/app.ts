@@ -95,7 +95,7 @@ import { RpcError } from "./store/rows";
 import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
 import { TunnelManager, type TunnelOptions } from "./computers/tunnels";
 import type { Shell } from "./computers/driver";
-import { SERVER_INSTALL } from "./computers/install-file";
+import { SERVER_INSTALL, serverCacheDir, thisMacApp, zipMacApp } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
 import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox, turnsRunning, type DaemonInfo } from "./computers/setup";
@@ -225,6 +225,8 @@ import { GitWriteService } from "./workspace/git-write";
 import { PortAllocator } from "./workspace/ports";
 import { WorktreeService, listBranches } from "./workspace/worktrees";
 import { EnvironmentService } from "./environments/service";
+import { createEnvironmentTools } from "./environments/agent-tools";
+import { createNotifyTools } from "./notifications/agent-tools";
 import { CheckpointsStore } from "./store/checkpoints";
 import { CheckpointGit } from "./workspace/checkpoints";
 import { CheckpointService } from "./checkpoints/service";
@@ -1210,6 +1212,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const busyThere = async (hostId: string) => (isSandbox(hostId)
     ? turnsRunning(await callComputer<DaemonInfo>(hostId, "daemon.info"))
     : busyThrough(tunnels, hostId, await hostToken(hostId)));
+  const macApp = thisMacApp();
   const setupRunner = new SetupRunner({
     store: computerSetup,
     sandbox: isSandbox,
@@ -1252,7 +1255,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       },
     },
     // A live check points computers at a stand-in for the GitHub release, serving the CI artifact.
-    install: { version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined },
+    install: {
+      version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined,
+      macApp: macApp ? (signal) => zipMacApp(macApp, serverCacheDir(), SERVER_VERSION, signal) : undefined,
+    },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
@@ -2279,6 +2285,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       skills: (spaceId) => skills.list(spaceId),
       items, laya: () => laya.currentMode(),
     }),
+    createEnvironmentTools({
+      environments: envService, sessions, broker: browserBroker, rpc,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    }),
+    createNotifyTools({ notifications, sessions: sessionsStore, settings }),
   ]));
   /* Any goal that was running when Realm last closed is parked rather than resumed. A desktop app is
      relaunched by someone opening it, sometimes days later and usually to do something else — see
@@ -2323,6 +2334,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   mcpGateway.registerProvider(createScheduleAgentProvider({
     schedules, mcp, sessions, broker: browserBroker,
     turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    runs,
   }));
   /* Teammates (teammates/service.ts): permanent agents in a space, each with its own chat, kept in the
      table the first Teams' roles were. `realm-team` is listed in every session of a space that has one. */

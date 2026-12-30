@@ -70,9 +70,12 @@ describe.each(["obeys", "ignores"] as const)("a server quit mid-turn, with an ag
       expect(log).toMatch(/shutdown begun: 1 agents/);
       expect(log).toMatch(/exit 0/);
       expect(ended?.slice(1, 3)).toEqual(mode === "obeys" ? ["1", "0"] : ["0", "1"]);
-      // Well inside the app's 10 s grace, and by the registry's own SIGKILL at 2 s: without it, the
-      // agent lasts the registry's whole 2.5 s and is ended later by the ACP adapter's dispose.
-      expect(tookMs).toBeLessThan(mode === "obeys" ? 1_500 : 2_400);
+      // By the registry's own SIGKILL at 2 s: without it, the agent lasts the registry's whole 2.5 s and
+      // is ended later by the ACP adapter's dispose. That is measured by the registry's own clock
+      // ("agents ended"), which runs 2002-2006 ms on a runner; the rest of the quit (database close,
+      // other teardown) takes 10-480 ms on top and is only held well inside the app's 10 s grace.
+      if (mode === "ignores") expect(Number(ended?.[3])).toBeLessThan(2_400);
+      expect(tookMs).toBeLessThan(mode === "obeys" ? 1_500 : 5_000);
       // Gone, not left running under init.
       await until(() => (running(agentPid!) ? undefined : true), 2_000, "the agent to be gone");
 

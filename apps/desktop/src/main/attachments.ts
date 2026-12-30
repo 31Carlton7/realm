@@ -214,12 +214,12 @@ export async function fileThumbnail(home: string | null, path: unknown, sizePx: 
  * fail one after another. `describeFiles` cannot answer it: that one drops what it cannot stat,
  * which is the right shape for a picker and the wrong one for a single named file.
  */
-export async function statFile(path: unknown): Promise<{ path: string; size: number; mtimeMs: number } | null> {
+export async function statFile(path: unknown): Promise<{ path: string; size: number; mtimeMs: number; birthtimeMs: number } | null> {
   if (typeof path !== "string" || !isAbsolute(path)) return null;
   const resolved = resolve(path);
   try {
     const s = await stat(resolved);
-    return s.isFile() ? { path: resolved, size: s.size, mtimeMs: s.mtimeMs } : null;
+    return s.isFile() ? { path: resolved, size: s.size, mtimeMs: s.mtimeMs, birthtimeMs: s.birthtimeMs } : null;
   } catch { return null; }
 }
 

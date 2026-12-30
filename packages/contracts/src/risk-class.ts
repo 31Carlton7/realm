@@ -224,6 +224,20 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-memory__memory_save": internal,
   "realm-memory__memory_remove": internal,
   "realm-memory__memory_write_file": internal,
+
+  // `run_list` reads this space's runs: each one's state, attempts and why it failed.
+  "realm-schedule__run_list": read,
+  "realm-schedule__run_cancel": internal,
+  "realm-schedule__run_retry": internal,
+
+  // `environment_list` and `worktree_status` read this space's checkouts and what removing one would lose.
+  "realm-workspace__environment_list": read,
+  "realm-workspace__worktree_status": read,
+  "realm-workspace__worktree_create": internal,
+  "realm-workspace__worktree_remove": internal,
+
+  // `notify_user` raises a notification on the user's screen, so it is never a promptless read.
+  "realm-workspace__notify_user": internal,
 };
 
 /* ─────────────────────────────── names and verbs ─────────────────────────────── */
