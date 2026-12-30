@@ -1,4 +1,4 @@
-# Temporary (tmp/speed-right-pane-report): the right pane's speed, two builds timed in turn on one Mac.
+# Temporary (tmp/speed-drag-fixes-harness, from tmp/speed-right-pane-report; drag-small/drag-big time the divider drag alone): the right pane's speed, two builds timed in turn on one Mac.
 #   gh workflow run live-check.yml --ref tmp/speed-right-pane-report -f ref=<new sha> -f base=<old sha> -f jobs='["pane-small","pane-big","pdf","wheel","profile"]'
 name: Live check
 on:
@@ -82,6 +82,8 @@ jobs:
           case "$WHAT" in
             pane-small) export LIVE_SIZE=small LIVE_ORDER="${ORDER:-b,a,b,b,a,a,b}"; f=right-pane-live.mjs ;;
             pane-big) export LIVE_SIZE=big LIVE_ORDER="${ORDER:-b,a,b,b,a,a,b}"; f=right-pane-live.mjs ;;
+            drag-small) export LIVE_SIZE=small LIVE_DO=drag LIVE_ORDER="${ORDER:-b,a,b,a,b,b,a,a,b,a,b}"; f=right-pane-live.mjs ;;
+            drag-big) export LIVE_SIZE=big LIVE_DO=drag LIVE_ORDER="${ORDER:-b,a,b,a,b,b,a,a,b,a,b}"; f=right-pane-live.mjs ;;
             profile) export LIVE_SIZE=small LIVE_PROFILE=1 LIVE_N=8 LIVE_ORDER="${ORDER:-b,b}"; f=right-pane-live.mjs ;;
             pdf) export LIVE_PDF_MIN=6 LIVE_ORDER="${ORDER:-b,b,a,b,a,b,a}"; f=pdf-drift-live.mjs ;;
             wheel)
