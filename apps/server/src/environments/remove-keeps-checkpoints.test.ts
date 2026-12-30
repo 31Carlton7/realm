@@ -19,25 +19,31 @@ import { EnvironmentService } from "./service";
  * A refused worktree removal keeps the worktree, so it must keep the worktree's checkpoints too.
  *
  * No real git here: removal is a fake that refuses or succeeds on demand, and checkpoint refs live in
- * a Set that only the primary checkout can reach, the way a shared ref store does.
+ * one Set per repository, reachable only from that repository's checkout, the way a shared ref store is.
  */
 
 let envs: EnvironmentsStore; let sessions: SessionsStore; let checkpoints: CheckpointsStore;
 let svc: EnvironmentService; let spaceId: string; let primaryPath: string;
 let refs: Set<string>; let removeError: Error | null; let hazards: string[];
+/** Ref store per repository, and the repository each worktree directory on "disk" belongs to. */
+let stores: Map<string, Set<string>>; let owners: Map<string, string>;
 
 const standInGit = {
   async listRefs(cwd: string, environmentId: string) {
-    return cwd === primaryPath ? [...refs].filter((r) => r.includes(`/${environmentId}/`)) : [];
+    return [...stores.get(cwd) ?? []].filter((r) => r.includes(`/${environmentId}/`));
   },
   async deleteRefs(cwd: string, doomed: string[]) {
-    if (cwd === primaryPath) for (const r of doomed) refs.delete(r);
+    for (const r of doomed) stores.get(cwd)?.delete(r);
   },
 } as unknown as CheckpointGit;
 
 const fakeWorktrees = {
-  async remove() {
+  async mainRepo(path: string, fallbackRepo: string) {
+    return owners.get(path) ?? fallbackRepo;
+  },
+  async remove(input: { path: string }) {
     if (removeError) throw removeError;
+    owners.delete(input.path);
     return { present: false, dirtyFiles: 0, unpushedCommits: 0 };
   },
 } as unknown as WorktreeService;
@@ -53,6 +59,7 @@ beforeEach(() => {
   const space = spaces.create({ profileId: p.id, name: "Work", icon: "folder" });
   spaceId = space.id; primaryPath = envs.ensurePrimary(spaceId).path;
   refs = new Set(); removeError = null; hazards = [];
+  stores = new Map([[primaryPath, refs]]); owners = new Map();
   svc = new EnvironmentService({
     environments: envs, spaces, worktrees: fakeWorktrees,
     ports: new PortAllocator(db, { probe: async () => true }),
@@ -61,13 +68,15 @@ beforeEach(() => {
   });
 });
 
-/** A worktree row with two checkpoints, each with its ref in the shared store. Its directory is never
- *  made: the stand-in git answers only for the primary checkout either way. */
-function worktreeWithCheckpoints(name = "wt"): { env: Environment; taken: string[] } {
+/** A worktree row with two checkpoints, each with its ref in the store of the repository that owns
+ *  the worktree (the space's primary unless `repo` says otherwise). Its directory is never made. */
+function worktreeWithCheckpoints(name = "wt", repo = primaryPath): { env: Environment; taken: string[] } {
   const env = envs.create({ spaceId, path: join(primaryPath, "..", name), kind: "worktree", branch: `realm/${name}` });
+  owners.set(env.path, repo);
+  if (!stores.has(repo)) stores.set(repo, new Set());
   const taken = [0, 1].map(() => {
     const id = newId(); const ref = checkpointRef(env.id, id);
-    refs.add(ref);
+    stores.get(repo)!.add(ref);
     checkpoints.create({ id, environmentId: env.id, sessionId: null, kind: "turn", label: "t", ref,
       state: { commitSha: "c", worktreeTree: "w", indexTree: "i", headSha: null, headRef: null } });
     return ref;
@@ -121,6 +130,16 @@ describe("removeWorktree forgets checkpoints once the worktree is gone", () => {
     const other = worktreeWithCheckpoints("other");
     await svc.removeWorktree(env.id, null);
     expect([...refs].sort()).toEqual([...other.taken].sort());
+    expect(checkpoints.refs(env.id)).toEqual([]);
+    expect(envs.get(env.id)).toBeNull();
+  });
+
+  it("deletes the refs from the repository that owns the worktree when it is not the space's primary", async () => {
+    // Made with createWorktree `from` another checkout: its refs live in that checkout's store.
+    const otherRepo = tempDir("realm-rmckpt-other-");
+    const { env } = worktreeWithCheckpoints("from-other", otherRepo);
+    await svc.removeWorktree(env.id, null);
+    expect([...stores.get(otherRepo)!]).toEqual([]);
     expect(checkpoints.refs(env.id)).toEqual([]);
     expect(envs.get(env.id)).toBeNull();
   });
