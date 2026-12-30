@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type ImportScan, type ImportSource, type SessionImportProgress } from "@realm/contracts";
 import { AppShell, Main } from "../App";
@@ -564,6 +564,8 @@ describe("first-run onboarding", () => {
   });
 
   describe("Bring your work with you", () => {
+    /* A test that ends with the import still under way must not hand it to the next. */
+    afterEach(() => { daemon(); });
     it("is on the way when past sessions are found, and Continue brings them over in the background", async () => {
       const d = daemon();
       const { store } = await mountFresh({ importScan: claudeHistory });
