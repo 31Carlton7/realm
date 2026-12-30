@@ -35,6 +35,8 @@ const TITLE = "Ship the streaming tokenizer";
 const ROWS = ["Pin", "Rename", "Share", "Copy", "Mark as unread", "Move to project", "Move to section", "Fork", "Open in new window", "Archive", "Delete"];
 const LATER = new Set(["Mark as unread", "Move to section", "Open in new window"]);
 const SUBMENUS = ["Copy", "Move to project", "Move to section"];
+/** `LIVE_PARTS=share` runs Share alone. */
+const PARTS = new Set((process.env.LIVE_PARTS || "title,looks,letters,copy,share,archive").split(",").map((p) => p.trim()));
 
 const rows = [];
 const row = (name, pass, observed) => {
@@ -215,6 +217,7 @@ try {
   await until(() => ev(`!!document.querySelector(${JSON.stringify(TITLE_BTN)})`), 15_000, "the title's button").catch(() => null);
 
   /* ── The title itself ─────────────────────────────────────────────────────────────────────── */
+  if (PARTS.has("title")) {
   const geo = await ev(`(() => { const b = document.querySelector(${JSON.stringify(TITLE_BTN)}); if (!b) return null;
     const t = b.querySelector(".panel-title-text"), sep = b.closest(".panel-bar").querySelector(".panel-crumb-sep"), crumb = b.closest(".panel-bar").querySelector(".panel-crumb-name");
     const px = (v) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(v));
@@ -232,8 +235,9 @@ try {
     const hit = document.elementFromPoint(x, y); return { bar: region(bar), button: region(b), gap: Math.round(actions.left - br.right),
       hitDrags: !!hit && !hit.closest("button, input, [role='button']") && region(hit.closest(".panel-bar") ?? hit) === "drag" }; })()`);
   row("the bar still drags the window round the title", drag.bar === "drag" && drag.button === "no-drag" && drag.gap > 40 && drag.hitDrags, drag);
+  }
 
-  for (const [look, settings] of LOOKS) {
+  for (const [look, settings] of PARTS.has("looks") ? LOOKS : []) {
     for (const [k, value] of Object.entries(settings)) await api.call("settings.set", { key: k, value });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(settings["ui.theme"])}`), 10_000, `${look} mode`);
     await sleep(800);
@@ -289,6 +293,7 @@ try {
 
   /* ── Letters ─────────────────────────────────────────────────────────────────────────────── */
   const itemOf = async () => (await api.call("items.list", { spaceId: atlas.id })).find((i) => i.refId === session.id);
+  if (PARTS.has("letters")) {
   await openTitleMenu();
   await key("p");
   row("P pins the session by its letter", await until(async () => (await itemOf())?.pinned === true, 5_000, "pinned").then(() => true, () => false), await itemOf());
@@ -301,8 +306,10 @@ try {
   row("R starts the inline rename by its letter", renaming, null);
   await key("Escape");
   await sleep(300);
+  }
 
   /* ── Copy ────────────────────────────────────────────────────────────────────────────────── */
+  if (PARTS.has("copy")) {
   const copied = {};
   for (const name of ["Conversation as Markdown", "Last reply", "Session link", "Folder path"]) {
     await main.eval(`require("electron").clipboard.writeText("")`);
@@ -317,25 +324,27 @@ try {
   row("Copy ▸ Last reply is the newest answer", copied["Last reply"]?.startsWith("## Done") && copied["Last reply"].endsWith("The last reply ends here."), copied["Last reply"]?.slice(0, 80));
   row("Copy ▸ Session link is Realm's own link to it", copied["Session link"] === `realm://session/${session.id}`, copied["Session link"]);
   row("Copy ▸ Folder path is where it works", copied["Folder path"] === cwd, { copied: copied["Folder path"], cwd });
+  }
 
   /* ── Share ───────────────────────────────────────────────────────────────────────────────── */
   const folder = await shareFolder();
   const pdf = path.join(folder, `${TITLE}.pdf`);
-  for (const [look, settings] of LOOKS) {
+  for (const [look, settings] of PARTS.has("share") ? LOOKS : []) {
     for (const [k, value] of Object.entries(settings)) await api.call("settings.set", { key: k, value });
     await sleep(600);
     fs.rmSync(pdf, { force: true });
     await openTitleMenu();
     await pickRow("Share");
+    const pressed = Date.now();
     const made = await until(() => fs.existsSync(pdf) && fs.statSync(pdf).size > 0, 60_000, `${look} PDF`).then(() => true, () => false);
+    const ms = Date.now() - pressed;
     const head = made ? fs.readFileSync(pdf).subarray(0, 5).toString("latin1") : "";
     const why = made ? null : {
       toasts: await ev(`[...document.querySelectorAll(".toast")].map((t) => t.textContent)`),
       row: await ev(`[...document.querySelectorAll('[role="menuitem"]')].map((r) => r.textContent).filter((t) => /PDF|Share/.test(t))`),
       folder: fs.existsSync(folder) ? fs.readdirSync(folder) : "missing",
-      probe: await ev(`window.realm.shareSessionPdf("Probe", "<!doctype html><html><head></head><body><p>probe</p></body></html>").then((r) => r, (e) => ({ threw: String(e) }))`),
     };
-    row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, why });
+    row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, ms, why });
     if (!made) { await closeMenus(); continue; }
     const pages = JSON.parse(execFileSync("swift", [path.join(import.meta.dirname, "lib/pdf-pages.swift"), pdf, path.join(OUT, look === "dark" ? "share-pdf" : "share-pdf-light")], { encoding: "utf8", maxBuffer: 64 << 20 }));
     row(`${look}: the PDF is on Letter, several pages long, with the chat's words in it`,
@@ -350,9 +359,11 @@ try {
   }
 
   /* ── Archive, last: it takes the pane ───────────────────────────────────────────────────── */
+  if (PARTS.has("archive")) {
   await openTitleMenu();
   await key("a");
   row("A archives the session by its letter", await until(async () => (await itemOf())?.archived === true, 5_000, "archived").then(() => true, () => false), await itemOf());
+  }
   api.close();
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));

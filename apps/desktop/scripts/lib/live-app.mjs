@@ -317,7 +317,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function until(fn, ms, what) {
   const t0 = Date.now();
   for (;;) {
-    const v = await fn().catch(() => null);
+    const v = await (async () => fn())().catch(() => null);
     if (v) return v;
     if (Date.now() - t0 > ms) throw new Error(`timed out after ${ms}ms waiting for ${what}`);
     await sleep(150);
