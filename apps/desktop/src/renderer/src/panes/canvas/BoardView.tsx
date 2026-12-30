@@ -208,9 +208,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
 
   /** An undone edit the agent has changed since is refused in a sentence, which the toast says. */
-  const said = async (op: BoardOp) => { const r = await apply(op); if (r.refused) throw new Error(r.refused); return r; };
-  const undo = () => serial(() => stack.undo({ apply: said, revs }));
-  const redo = () => serial(() => stack.redo({ apply: said, revs }));
+  const applyOrRefuse = async (op: BoardOp) => { const r = await apply(op); if (r.refused) throw new Error(r.refused); return r; };
+  const undo = () => serial(() => stack.undo({ apply: applyOrRefuse, revs }));
+  const redo = () => serial(() => stack.redo({ apply: applyOrRefuse, revs }));
   const remove = () => { if (selected.length) send([{ op: "card.remove", ids: selected }], () => setSelected([])); };
   const order = (to: "front" | "back") => send(orderOps(cards, selected, to));
   const duplicate = () => {
