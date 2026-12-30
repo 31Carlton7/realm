@@ -164,7 +164,7 @@ export type PageSymbols = { html: string; css: string; notice: string | null };
  * asked once, for every name the page has.
  */
 export async function drawSymbols(html: string, apple: boolean, drawer: SymbolDrawer | null): Promise<PageSymbols> {
-  const elements = symbolElements(html);
+  const elements = html.includes(SYMBOL_ATTRIBUTE) ? symbolElements(html) : [];
   if (!elements.length) return { html, css: "", notice: null };
   const asks = elements.map(askOf);
   const askable = asks.filter((a) => looksLikeName(a.name));
