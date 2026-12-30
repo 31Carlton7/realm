@@ -701,6 +701,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 :is(.onboarding-shell, .onboarding-ready-shell) .import-progress { height: auto; align-items: flex-start; padding-block: var(--sp-1-5); }
 :is(.onboarding-shell, .onboarding-ready-shell) .import-progress .t { white-space: normal; font-variant-numeric: tabular-nums; }
 :is(.onboarding-shell, .onboarding-ready-shell) .import-progress > :first-child { margin-top: 2px; }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress > .spinner { margin-inline: 0.5px; color: var(--accent); }
 :is(.onboarding-shell, .onboarding-ready-shell) .import-progress .failed { color: var(--red); }
 .import-ring { flex: none; rotate: -90deg; }
 .import-ring circle { fill: none; stroke: var(--fill-3); stroke-width: 2; }

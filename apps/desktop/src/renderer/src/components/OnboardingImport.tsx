@@ -11,7 +11,7 @@ export const SOURCE_NAMES: Record<ImportSource, string> = { claude: "Claude Code
 const IMPORT_PAGE = "Settings ▸ Import";
 export const IMPORT_FAILED = `Some past sessions could not be brought over. Try again from ${IMPORT_PAGE}.`;
 
-const sessions = (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`;
+const sessions = (n: number, past = "") => `${n.toLocaleString("en-US")} ${past}${n === 1 ? "session" : "sessions"}`;
 
 /** A source with past sessions to bring, and how many an import would bring now. */
 type FoundSource = { source: ImportSource; sessions: number };
@@ -152,7 +152,7 @@ export function ImportStep({ work, run, asked, left, onToggle }: {
   return <fieldset className="import-found" aria-label="Past sessions to bring" disabled={underway || undefined}>
     {work.sources.map(({ source, sessions: n }) => {
       const bring = underway ? !asked || asked.includes(source) : !left.includes(source);
-      const words = !underway ? `${n} past ${n === 1 ? "session" : "sessions"}`
+      const words = !underway ? sessions(n, "past ")
         : !bring ? `Left here. ${IMPORT_PAGE} can bring them later.`
         : run.phase === "done" ? "Brought over" : "Coming over in the background";
       return <label key={source} className="import-row import-card sq-lg">

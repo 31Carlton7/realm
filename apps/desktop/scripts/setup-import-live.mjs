@@ -239,7 +239,7 @@ const engines = (s) => {
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 120_000, "what was found");
     await provesRoots(s);
     const found = await cards(s.ev);
-    const words = (n) => `${n} past ${n === 1 ? "session" : "sessions"}`;
+    const words = (n) => `${n.toLocaleString("en-US")} past ${n === 1 ? "session" : "sessions"}`;
     row("Each card counts what is on disk, in plain words, every one ticked", js(found) === js([
       { name: "Claude Code", words: words(disk.claude), ticked: true },
       { name: "Codex", words: words(disk.codex), ticked: true },
@@ -271,7 +271,7 @@ const engines = (s) => {
     await reach(s.ev, "agent");
 
     const done = await until(async () => { const t = await importRow(s.ev); return t?.endsWith("brought over") ? t : null; }, 240_000, "the tick");
-    const brought = disk.claude + disk.cursor;
+    const brought = (disk.claude + disk.cursor).toLocaleString("en-US");
     row("The row ticks when it is done", done === `${brought} sessions brought over`, done);
     row("The database holds only the ticked sources' sessions", js(engines(s)) === js({ "acp:cursor": disk.cursor, claude: disk.claude }), engines(s));
     await picture(s, "5-done");

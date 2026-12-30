@@ -43,7 +43,7 @@ const claudeHistory: ImportScan = { sessions: [], memories: [], skills: [], sour
 
 /** Claude Code, Codex and Cursor all found: many, one, and a few. */
 const threeSources: ImportScan = { sessions: [], memories: [], skills: [], sources: [
-  { source: "claude", root: "/home/.claude", available: true, sessions: 230, pending: 214, unreadable: 4, note: null },
+  { source: "claude", root: "/home/.claude", available: true, sessions: 2300, pending: 2140, unreadable: 4, note: null },
   { source: "codex", root: "/home/.codex", available: true, sessions: 1, pending: 1, unreadable: 0, note: null },
   { source: "cursor", root: "/home/.cursor", available: true, sessions: 12, pending: 12, unreadable: 0, note: null },
 ] };
@@ -715,7 +715,7 @@ describe("first-run onboarding", () => {
       await mountFresh({ importScan: threeSources });
       getStarted();
       expect(cards()).toEqual([
-        ["Claude Code", "214 past sessions", true], ["Codex", "1 past session", true], ["Cursor", "12 past sessions", true],
+        ["Claude Code", "2,140 past sessions", true], ["Codex", "1 past session", true], ["Cursor", "12 past sessions", true],
       ]);
       // Nothing of the other apps' own data is shown: no titles, no paths.
       expect(found().textContent).not.toContain("/home/");
