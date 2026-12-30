@@ -186,6 +186,26 @@ describe("typing in a note", () => {
     expect(bodies().at(-1)).toEqual({ op: "card.body", id: "a00001", text: "# Plan\n\nStill saving, then more\n", baseHash: "h1" });
   });
 
+  it("after ⌘Z, the note opens again from its file as it is now", async () => {
+    await open();
+    await typeIntoNote();
+    type("# Plan\n\nTyped\n");
+    fireEvent.keyDown(field()!, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(field()).toBeNull());
+    fireEvent.keyDown(ground(), { key: "z", code: "KeyZ", metaKey: true });
+    await waitFor(() => expect(files.a00001!.text).toBe("# Plan\n\nShip it.\n"));
+    // The service tells the board its file changed, as it does after any write.
+    await agentWrites("a00001", files.a00001!.text, files.a00001!.hash);
+    await waitFor(() => expect(noteCard().querySelector(".md")!.textContent).not.toContain("Typed"));
+    await typeIntoNote();
+    expect(field()!.value).toBe("# Plan\n\nShip it.\n");
+    const undone = files.a00001!.hash;
+    type("# Plan\n\nShip it again.\n");
+    await pause();
+    expect(bodies().at(-1)).toEqual({ op: "card.body", id: "a00001", text: "# Plan\n\nShip it again.\n", baseHash: undone });
+    expect(bar()).toBeNull();
+  });
+
   it("leaving without a change writes nothing and leaves nothing to undo", async () => {
     await open();
     await typeIntoNote();
@@ -240,6 +260,15 @@ describe("the agent changes a note being typed in", () => {
     await waitFor(() => expect(field()).toBeNull());
     fireEvent.keyDown(ground(), { key: "z", code: "KeyZ", metaKey: true });
     await waitFor(() => expect(files.a00001!.text).toBe("# Plan\n\nTheirs\n"));
+  });
+
+  it("the agent writing again while the choice is up: Keep mine names the newest, and one press writes", async () => {
+    await agentChangedIt();
+    await agentWrites("a00001", "# Plan\n\nTheirs again\n", "agent2");
+    fireEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+    await waitFor(() => expect(bar()).toBeNull());
+    expect(bodies()).toEqual([{ op: "card.body", id: "a00001", text: "# Plan\n\nMine\n", baseHash: "agent2" }]);
+    expect(files.a00001!.text).toBe("# Plan\n\nMine\n");
   });
 
   it("Take theirs puts the agent's text in the field, writes nothing, and ⌘Z writes the person's back", async () => {

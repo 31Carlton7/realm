@@ -77,6 +77,8 @@ export function useTyping({ bodies, apply, stack, refresh, send, run, page }: De
   const left = useRef<{ card: string; text: string; hash: string } | null>(null);
   const latest = useRef(bodies);
   latest.current = bodies;
+  // Read back since: the board's own copy of the note is the newest again.
+  if (left.current && bodies[left.current.card]?.hash === left.current.hash) left.current = null;
   const [changed, setChanged] = useState<Record<string, Changed>>({});
   const owed = useRef(changed);
   owed.current = changed;
@@ -163,7 +165,11 @@ export function useTyping({ bodies, apply, stack, refresh, send, run, page }: De
   const heard = note ? bodies[note.card] : undefined;
   useEffect(() => {
     const n = live.current;
-    if (!n || !heard || owed.current[n.card] || ours.current.has(heard.hash) || heard.text === n.sent) return;
+    if (!n || !heard || ours.current.has(heard.hash)) return;
+    // A choice already on the card names the agent's newest text, so Keep mine needs one press.
+    const was = owed.current[n.card];
+    if (was) { if (was.kind === "note" && was.hash !== heard.hash) owe({ ...was, theirs: heard.text, hash: heard.hash }); return; }
+    if (heard.text === n.sent) return;
     if (heard.text === n.text) { ours.current.add(heard.hash); patch({ base: heard.hash, sent: heard.text }); return; }
     clearTimeout(pause.current);
     owe({ kind: "note", card: n.card, theirs: heard.text, hash: heard.hash });
