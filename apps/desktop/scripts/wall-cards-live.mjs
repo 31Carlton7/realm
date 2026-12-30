@@ -308,6 +308,8 @@ try {
 
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.app') && !document.querySelector(".onboarding")`), 30_000, "app after reload");
+  /* A setting changed before the app has read its settings is read once and not heard, so wait for that. */
+  await until(() => ev(`${STORE}?.getState().booted === true`), 30_000, "app to boot");
 
   for (const [look, settings] of LOOKS) {
     for (const [key, value] of Object.entries(settings)) await api.call("settings.set", { key, value });
