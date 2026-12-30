@@ -3,8 +3,9 @@ import WebSocket from "ws";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { tempDir } from "@realm/test-utils";
-import { FakeAdapter, type AgentHandle, type StartOptions, type FakeScript } from "@realm/adapters";
+import { AcpAdapter, FakeAdapter, type AgentHandle, type StartOptions, type FakeScript } from "@realm/adapters";
 import type { McpServerConfig } from "@realm/adapters";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -97,7 +98,7 @@ async function boot(opts: {
   // The same fake serves BOTH registry keys — "claude" is the stand-in kind with skills injection,
   // exactly the arrangement browser-agent.test.ts uses.
   app = await createApp({
-    home, port: 0, adapters: { fake, claude: fake, codex: fake, "acp:gemini": fake },
+    home, port: 0, adapters: { fake, claude: fake, codex: fake, "acp:gemini": fake, "acp:antigravity": fake },
     browserAgent: { fallbackKind: "fake", timeouts: { baseMs: 5000, perActMs: 0, pollMs: 20 } },
     agentRun: { timeouts: opts.timeouts ?? { baseMs: 5000, perTurnMs: 0, pollMs: 20 }, maxDepth: opts.maxDepth, atOnce: opts.atOnce },
     titleGenerator: opts.titleGenerator,
@@ -1812,8 +1813,8 @@ describe("the lead's mode reaches every sub-agent under it", () => {
 
   /** A lead in Full access whose child has finished its turn after starting a grandchild of its own,
    *  and handed it to `agent_wait` deferred: the child is settled, the grandchild still running. */
-  async function settledChildWithGrandchild(opts: { child?: "acp:gemini"; grandchild?: "acp:gemini" } = {}) {
-    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
+  async function settledChildWithGrandchild(opts: { parentMode?: string; child?: "acp:gemini" | "acp:antigravity"; grandchild?: "acp:gemini" | "acp:antigravity" } = {}) {
+    const { spaceId, parentId } = await boot({ parentMode: opts.parentMode ?? "bypassPermissions", script, delayMs: 50 });
     const ctx = { sessionId: parentId, spaceId };
     await app.agentRuns.start(ctx, { goal: "quick job", ...(opts.child ? { constraints: { agentKind: opts.child } } : {}) });
     const child = childOf(spaceId, parentId);
@@ -1850,31 +1851,120 @@ describe("the lead's mode reaches every sub-agent under it", () => {
     // THE MUTANT: walk only running runs — the grandchild keeps editing under a lead the person made read-only.
     const { parentId, childId, grandchildId } = await settledChildWithGrandchild({ grandchild: "acp:gemini" });
     expect(app.sessions.get(grandchildId).agentKind).toBe("acp:gemini");
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("bypassPermissions");
     await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("default");
     expect(app.agentRuns.record(grandchildId)?.stopNote).toBe("Stopped when the session that started it went to Plan: Realm cannot hold Gemini to a read-only mode.");
     await waitFor(() => app.agentRuns.record(grandchildId)?.outcome === "stopped");
     expect(app.sessions.get(childId).permissionMode).toBe("plan");
   }, 20_000);
 
-  it("the grandchild under a settled child Realm cannot hold still comes down", async () => {
-    // THE MUTANT: recurse only through `setOptions` — a child left at its mode hides everything under it.
-    const { parentId, grandchildId } = await settledChildWithGrandchild({ child: "acp:gemini" });
+  it("the grandchild under a settled child Realm cannot hold still comes down to plan", async () => {
+    // THE MUTANTS:
+    // 1. skipping explicit cascadeMode after lowering the ACP child to default: grandchild stops at default instead of plan;
+    // 2. leaving a Full-access ACP child at bypassPermissions when the lead drops to plan.
+    const { parentId, childId, grandchildId } = await settledChildWithGrandchild({ child: "acp:gemini" });
+    expect(app.sessions.get(childId).permissionMode).toBe("bypassPermissions");
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("bypassPermissions");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(childId).permissionMode).toBe("default");
+    expect(app.sessions.get(grandchildId).permissionMode).toBe("plan");
+    await app.sessions.interrupt(grandchildId);
+  }, 20_000);
+
+  it("the grandchild under a settled default ACP child still comes down to plan", async () => {
+    // THE MUTANT: recurse only through `setOptions`: a child already at default hides everything under it.
+    const { parentId, grandchildId } = await settledChildWithGrandchild({ parentMode: "default", child: "acp:gemini" });
     expect(app.sessions.get(grandchildId).permissionMode).toBe("default");
     await app.sessions.setOptions(parentId, { permissionMode: "plan" });
     expect(app.sessions.get(grandchildId).permissionMode).toBe("plan");
     await app.sessions.interrupt(grandchildId);
   }, 20_000);
 
-  it("a finished child Realm cannot hold is not marked stopped: there was nothing to stop", async () => {
+  it("lowering a Full-access lead to acceptEdits or default lowers an ACP child to default without stopping it", async () => {
+    // THE MUTANT: gating cascadeMode on AGENT_SUPPORTS_PERMISSION_MODES: the ACP child keeps
+    // bypassPermissions and keeps auto-approving after its lead left Full access.
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    await app.agentRuns.start(ctx, { goal: "long work", constraints: { agentKind: "acp:antigravity" } });
+    const runningChild = childOf(spaceId, parentId);
+    expect(runningChild.permissionMode).toBe("bypassPermissions");
+    await waitFor(() => app.sessions.get(runningChild.id).status === "running");
+
+    await app.sessions.setOptions(parentId, { permissionMode: "acceptEdits" });
+    expect(app.sessions.get(runningChild.id).permissionMode).toBe("default");
+    expect(text(app.agentRuns.status(ctx))).toContain(`${runningChild.id}: running`);
+
+    // Raising the lead back never raises the child back.
+    await app.sessions.setOptions(parentId, { permissionMode: "bypassPermissions" });
+    expect(app.sessions.get(runningChild.id).permissionMode).toBe("default");
+    await app.sessions.interrupt(parentId);
+  }, 20_000);
+
+  it("a finished child Realm cannot hold is lowered to default on plan but not marked stopped", async () => {
     // THE MUTANT: stop every unheld child — a finished one's card would read "Stopped when …".
     const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions", script, delayMs: 50 });
     const ctx = { sessionId: parentId, spaceId };
     await app.agentRuns.start(ctx, { goal: "quick job", constraints: { agentKind: "acp:gemini" } });
     const child = childOf(spaceId, parentId);
+    expect(child.permissionMode).toBe("bypassPermissions");
     await waitFor(() => text(app.agentRuns.status(ctx)).includes("finished (done)"));
     await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(child.id).permissionMode).toBe("default");
     expect(app.agentRuns.record(child.id)?.stopNote).toBeUndefined();
   }, 20_000);
+
+  it("real AcpAdapter: a Full-access lead's ACP sub-agent auto-approves permissions, and asks again once the lead drops to default", async () => {
+    // End-to-end proof through createApp + real AcpAdapter + fake-acp-agent.mjs over stdio JSON-RPC.
+    // THE MUTANTS:
+    // 1. childPermissionMode downgrades acp:antigravity to default: child blocks on waiting_permission;
+    // 2. cascadeMode skips ACP: lowering lead to default leaves fullAccess=true in the live AcpAdapter.
+    const fakeAcp = fileURLToPath(new URL("../../../../packages/adapters/src/acp/fixtures/fake-acp-agent.mjs", import.meta.url));
+    const home = tempDir("realm-ar-acp-");
+    const fake = new CaptureFake({ script: CHILD_SCRIPT, delayMs: 5 });
+    const antigravity = new AcpAdapter({
+      kind: "acp:antigravity", bin: process.execPath, args: [fakeAcp],
+      label: "Antigravity", loginHint: "Run `agy`.",
+    });
+    app = await createApp({
+      home, port: 0,
+      adapters: { fake, claude: fake, "acp:antigravity": antigravity },
+      agentRun: { timeouts: { baseMs: 10_000, perTurnMs: 0, pollMs: 25 } },
+    });
+    const profile = new ProfilesStore(app.db).create({ name: "P", icon: "x", color: "#000" });
+    const space = new SpacesStore(app.db, home).create({ profileId: profile.id, name: "S", icon: "folder" });
+    const lead = app.sessions.create({
+      spaceId: space.id, agentKind: "claude", projectId: null, model: null, effort: null,
+      permissionMode: "bypassPermissions",
+    }).session;
+    const ctx = { sessionId: lead.id, spaceId: space.id };
+
+    const started = await app.agentRuns.start(ctx, { goal: "PERMITREPORT", constraints: { agentKind: "acp:antigravity" } });
+    expect(started.isError).toBe(false);
+    const child = childOf(space.id, lead.id);
+    expect(child.permissionMode).toBe("bypassPermissions");
+
+    const waited = await app.agentRuns.wait(ctx, { handles: [child.id], timeoutMs: 10_000 });
+    expect(waited.isError).toBe(false);
+    expect(text(waited)).toContain("FINAL: permitted");
+    const firstEvents = app.sessions.events(child.id, 0, 500).map((e) => e.event);
+    expect(firstEvents.filter((e) => e.type === "permission_request")).toEqual([]);
+    expect(firstEvents.filter((e) => e.type === "status").map((e) => e.payload.status)).not.toContain("waiting_permission");
+    expect(firstEvents.find((e) => e.type === "tool_result")?.payload).toMatchObject({ content: "outcome:allow-once", isError: false });
+
+    // Lower the lead to default: cascadeMode updates the live AcpAdapter so the next permission asks.
+    await app.sessions.setOptions(lead.id, { permissionMode: "default" });
+    expect(app.sessions.get(child.id).permissionMode).toBe("default");
+    const sent = await app.agentRuns.send(ctx, { handle: child.id, message: "PERMITREPORT" });
+    expect(sent.isError).toBe(false);
+    await waitFor(() => app.sessions.get(child.id).status === "waiting_permission", { timeout: 10_000 });
+    const req = app.sessions.events(child.id, 0, 500).map((e) => e.event).find((e) => e.type === "permission_request");
+    expect(req?.type).toBe("permission_request");
+    await app.sessions.respondPermission(child.id, req!.type === "permission_request" ? req!.payload.requestId : "", "allow");
+    const secondWait = await app.agentRuns.wait(ctx, { handles: [child.id], timeoutMs: 10_000 });
+    expect(secondWait.isError).toBe(false);
+    expect(text(secondWait)).toContain("FINAL: permitted");
+  }, 30_000);
 });
 
 describe("the budget is working time", () => {
