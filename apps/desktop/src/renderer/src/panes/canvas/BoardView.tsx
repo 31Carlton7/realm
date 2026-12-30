@@ -334,7 +334,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if ((e.button !== 0 && e.button !== 1) || gesture.current) return;
     e.preventDefault();
     endNudge();
-    // A press that reaches the board is outside the page in use.
+    // The page in use has no frame for a moment while it loads again, so a press on it lands here: it stays in use.
+    if (!hand && using && target.closest(".board-screen") && target.closest<HTMLElement>(".board-card")?.dataset.card === using) return;
+    // Any other press that reaches the board is outside that page.
     setUsing(null);
     ground.current?.focus({ preventScroll: true });
     if (hand) {
