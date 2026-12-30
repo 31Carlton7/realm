@@ -63,6 +63,7 @@ const ATOMIZE = {
   source: { file: "Atomize-color-theme.json", derived: [] },
 };
 const SIZES = [[1400, 900], [900, 600]];
+const LONGEST_STATUS = "Claude could not be added. Check the internet connection and try again.";
 const ARGS = ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"];
 const ENV = { REALM_FAKE_STANDS_IN: "claude,codex", REALM_NO_LAYA_AUTO_INSTALL: "1" };
 
@@ -150,6 +151,25 @@ let scratch = null;
     await until(() => s.ev(`!document.querySelector('.agent-card[aria-busy], .onboarding-step[aria-busy]')`), 20_000, "agents probed");
     const statuses = await s.ev(`[...document.querySelectorAll('.agent-card .row-copy small')].map((e) => e.textContent.trim())`);
     row("Each agent card says one plain status, no path, command or error", statuses.length === 2 && statuses.every((t) => t && !/[\\/]|ENOENT|npm|spawn|Error|\bexit\b/.test(t)), statuses);
+    const cards = [];
+    for (const [w, h] of [...SIZES, [520, 600]]) {
+      await size(s.page, w, h);
+      cards.push({ w, boxes: await s.ev(`(() => {
+        const form = document.querySelector('.onboarding').getBoundingClientRect();
+        return [...document.querySelectorAll('.agent-card')].map((card) => {
+          const status = card.querySelector('.row-copy small'), was = status.textContent;
+          status.textContent = ${js(LONGEST_STATUS)};
+          const box = (el) => el?.getBoundingClientRect();
+          const c = box(card), text = box(card.querySelector('.row-copy')), end = box(card.querySelector('.agent-card-end'));
+          const inside = c.left >= form.left && c.right <= form.right && status.scrollWidth <= status.clientWidth + 1 && box(status).bottom <= c.bottom;
+          const clear = !end || (text.right <= end.left + 0.5 && end.right <= c.right);
+          status.textContent = was;
+          return { inside, clear };
+        });
+      })()`) });
+    }
+    await size(s.page, 1400, 900);
+    row("With its longest status an agent card stays inside the panel, clear of its action", cards.every(({ boxes }) => boxes.length === 2 && boxes.every((c) => c.inside && c.clear)), cards);
 
     await key(s.page);
     await reach(s.ev, "space");
