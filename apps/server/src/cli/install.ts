@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { killTree, spawnTarget } from "@realm/adapters";
+import { CodexDownloadError, type CodexDownloader } from "./codex-download";
 import {
   AGENT_INSTALL_ROUTES, installCommand, newId, updateCommand, updatePlan,
   type AgentKind, type CliJobEnd, type CliJobOutput, type CliJobStart, type InstallProvenance, type InstallRoute,
@@ -10,7 +11,10 @@ export type InstallAction = "install" | "update";
 /** A command in both the forms this feature needs at once: the string the user reads before clicking,
  *  and the argv Realm spawns. They are produced together so the second can never be something other
  *  than the first — the whole promise of showing a command is that it is the one that runs. */
-export type CommandSpec = { display: string; file: string; args: string[] };
+export type CommandSpec =
+  | { display: string; file: string; args: string[] }
+  /** Codex fetched by Realm itself (`codex-download.ts`): no process, so `display` is words, not a command. */
+  | { display: string; download: "codex" };
 
 /**
  * The shell used for install routes that are a pipeline (`curl … | bash`), and nothing else.
@@ -33,6 +37,7 @@ const PIPELINE_SHELL = "/bin/bash";
 export function commandSpec(route: InstallRoute | null, action: InstallAction, latest: string | null, platform: string = process.platform): CommandSpec | null {
   const display = action === "install" ? installCommand(route) : updateCommand(route, latest ?? "");
   if (!route || !display) return null;
+  if (route.method === "download") return { display, download: "codex" };
   if (route.method === "npm") {
     const pkg = action === "install" ? route.pkg : `${route.pkg}@${latest}`;
     return { display, file: "npm", args: ["install", "-g", pkg] };
@@ -62,8 +67,8 @@ export function commandSpec(route: InstallRoute | null, action: InstallAction, l
 }
 
 /** The spec for INSTALLING `kind`, resolved through the route table. Null when it has no route. */
-export function specFor(kind: AgentKind, action: InstallAction, latest: string | null): CommandSpec | null {
-  return commandSpec(AGENT_INSTALL_ROUTES[kind], action, latest);
+export function specFor(kind: AgentKind, action: InstallAction, latest: string | null, route: InstallRoute | null = AGENT_INSTALL_ROUTES[kind]): CommandSpec | null {
+  return commandSpec(route, action, latest);
 }
 
 /**
@@ -110,7 +115,7 @@ const MAX_OUTPUT_BYTES = 256 * 1024;
  *    for.
  */
 export class CliInstaller {
-  private jobs = new Map<AgentKind, { id: string; child: ChildProcess }>();
+  private jobs = new Map<AgentKind, { id: string; child?: ChildProcess; abort?: AbortController }>();
 
   constructor(private readonly d: {
     onOutput: (e: CliJobOutput) => void;
@@ -118,6 +123,8 @@ export class CliInstaller {
     /** Re-runs the probe and version check with their caches bypassed. */
     afterRun: () => Promise<unknown>;
     spawnImpl?: typeof spawn;
+    /** Runs the `download` spec. Absent, such a spec fails as a job rather than spawning anything. */
+    download?: CodexDownloader;
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
   }) {}
@@ -137,6 +144,7 @@ export class CliInstaller {
   start(kind: AgentKind, action: InstallAction, spec: CommandSpec): CliJobStart {
     if (this.jobs.has(kind)) throw new Error(`${kind} is already installing`);
     const id = newId();
+    if ("download" in spec) return this.startDownload(kind, action, spec, id);
     const spawnImpl = this.d.spawnImpl ?? spawn;
     const env = { ...(this.d.env ?? process.env), NO_COLOR: "1", FORCE_COLOR: "0", npm_config_update_notifier: "false", npm_config_fund: "false" };
     // `npm` and `uv` are `.cmd` files on Windows, which only cmd.exe can start (spawn-target.ts).
@@ -184,10 +192,37 @@ export class CliInstaller {
     return { id, kind, action, command: spec.display };
   }
 
+  /** The in-process download: the same job, output, timeout and re-probe as a spawned command. */
+  private startDownload(kind: AgentKind, action: InstallAction, spec: CommandSpec, id: string): CliJobStart {
+    const abort = new AbortController();
+    this.jobs.set(kind, { id, abort });
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; abort.abort(); }, this.d.timeoutMs ?? RUN_TIMEOUT_MS);
+    const say = (chunk: string): void => { if (!abort.signal.aborted) this.d.onOutput({ id, kind, chunk }); };
+    const job = this.d.download ? this.d.download.install(abort.signal, say) : Promise.reject(new Error("no downloader"));
+    void job.then(
+      () => ({ ok: true, code: 0, error: null }),
+      (e: unknown) => ({
+        ok: false, code: null,
+        error: timedOut ? "Downloading Codex took too long, so Realm stopped it. Try again."
+          : abort.signal.aborted ? "Stopped before Codex finished downloading."
+          : e instanceof CodexDownloadError ? e.message : "Codex didn't install. Try again.",
+      }),
+    ).then((end) => {
+      clearTimeout(timer);
+      if (this.jobs.get(kind)?.id === id) this.jobs.delete(kind);
+      return this.d.afterRun().catch(() => {}).then(() => this.d.onDone({ id, kind, ...end }));
+    });
+    return { id, kind, action, command: spec.display };
+  }
+
   /** Stop everything on shutdown; a package manager outliving the app would keep writing to a global
    *  prefix with nobody watching. */
   disposeAll(): void {
-    for (const { child } of this.jobs.values()) killTree(child, "SIGTERM");
+    for (const { child, abort } of this.jobs.values()) {
+      if (child) killTree(child, "SIGTERM");
+      abort?.abort();
+    }
     this.jobs.clear();
   }
 }
