@@ -22,7 +22,7 @@ import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { writeImportFixture } from "./lib/import-fixture.mjs";
-import { waitForSetup } from "./lib/onboarding.mjs";
+import { advanceSetup, waitForSetup } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-first-session-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -143,6 +143,7 @@ async function picture(s, name) {
 
 /** Setup from Welcome to the first session, passing Bring your work with you with Start fresh. */
 async function setUp(s, name, folder = null) {
+  await advanceSetup(s.page, "welcome");
   await waitForSetup(s.page, "agent");
   await click(s.page, button("Continue"), "Continue");
   await reach(s.ev, "space");

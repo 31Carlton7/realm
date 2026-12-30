@@ -585,8 +585,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .session-pane[data-onboarding-ready] .onboarding-asks .ob-btn:not([data-ask="pick-up"]) .ask-label { flex: 0 1 auto; }
 .session-pane[data-onboarding-ready] .onboarding-asks .ask-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 
-/* The setup sidebar leaving, over the space's own, which is already in its place under it: one short
-   move on the motion tokens. Under Reduce motion it is never drawn (OnboardingFold). */
+/* Under Reduce motion OnboardingFold draws nothing, so this never runs there. */
 @keyframes ob-fold-out { to { opacity: 0; translate: calc(-16px * var(--travel)) 0; } }
 .ob-fold {
   position: absolute;

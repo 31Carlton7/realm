@@ -84,7 +84,7 @@ const IMPORT_DETAIL: Record<PastWork["state"], string> = {
  */
 export function setupPath(every: boolean, work: PastWork["state"], at?: StepId): StepId[] {
   return ORDER.filter((id) => id === at
-    || (id === "extras" ? false : id === "import" ? every || work !== "none" : true));
+    || (id !== "extras" && (id !== "import" || every || work !== "none")));
 }
 
 type SpaceIdentity = { name: string; icon: string; color: string };

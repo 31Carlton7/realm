@@ -25,7 +25,6 @@ const COMMAND = /^(\$|>|#!|\/[a-z]|(sudo|cd|ls|git|npm|npx|pnpm|yarn|bun|brew|pi
 /** A session's title as plain words on one line, clipped, or null where it reads as a path or a command. */
 export function askTitle(raw: string): string | null {
   const line = raw.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
-  // Control characters and markdown's emphasis and code marks are not words a person typed for a title.
   const plain = line.replace(/[\u0000-\u001f\u007f`*_]+/g, " ").replace(/\s+/g, " ").trim();
   if (!plain || PATH.test(plain) || COMMAND.test(plain)) return null;
   return plain.length > TITLE_MAX ? `${plain.slice(0, TITLE_MAX - 1).trimEnd()}…` : plain;
