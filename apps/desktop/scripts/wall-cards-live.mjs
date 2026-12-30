@@ -83,7 +83,9 @@ const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-wallcards-home-"))
 const W = 1440, H = 900;
 const app = await launchLiveApp({
   name: "wallcards", inspect: true, timeoutMs: 60_000,
-  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+    // The wallpaper is drawn with WebGL, and the Linux runners have no graphics card.
+    ...(process.platform === "linux" ? ["--enable-unsafe-swiftshader"] : [])],
   env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, REALM_HTML_MENUS: "1" },
 });
 const { page, main } = app;
@@ -183,7 +185,11 @@ async function checkMessages(look, wall) {
   await pickSession("Trip notes");
   await until(() => ev(`(${LOG})?.querySelectorAll(".msg-user-row .msg-user").length === ${NOTES.length}`), 20_000, `${at} messages`);
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: H - 5 });
+  const ground = await until(() => ev(`(() => { const c = [...document.querySelectorAll(".session-pane > .hero-backdrop")].filter((x) => x.checkVisibility());
+    if (${JSON.stringify(wall)} === "off") return c.length ? null : "none";
+    return c.length === 1 && c[0].hasAttribute("data-drawn") ? c[0].dataset.look : null; })()`), 15_000, `${at} wallpaper`).catch(() => null);
   await sleep(1200);
+  row(`${at}: the session stands on that ground`, ground !== null, { ground });
   const read = () => ev(`[...(${LOG}).querySelectorAll(".msg-user-row .msg-user")].map((el) => { const r = el.getBoundingClientRect();
     return { shadow: getComputedStyle(el).boxShadow, w: r.width, h: r.height }; })`);
   const edged = await read();
@@ -292,8 +298,7 @@ try {
     }
     if (PARTS.includes("messages")) {
       for (const wall of ["ridges", "sky-canyon", "off"]) {
-        await api.call("settings.set", { key: "ui.background", value: wall });
-        await sleep(600);
+        await ev(`(async () => { await ${STORE}.getState().setBackground(${JSON.stringify(wall)}); return true; })()`);
         await checkMessages(look, wall);
       }
     }
