@@ -161,7 +161,10 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
   const send = (ops: BoardOp[], then?: (results: BoardApplyResult[]) => void) => {
     if (ops.length === 0) { setPlacing(null); return; }
-    serial(async () => then?.(await stack.run(ops, apply)));
+    serial(async () => {
+      const results = await stack.run(ops, apply);
+      then?.(results);
+    });
   };
 
   const undo = () => serial(() => stack.undo(apply));
