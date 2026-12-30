@@ -700,10 +700,12 @@ async function agentsFinish(t) {
   const tops = s.map((x) => x.top);
   const moving = s.slice(1).filter((x, i) => Math.abs(x.top - tops[i]) > 0.5);
   const m = { frames: s.length, travel: spread(tops), step: r1(biggestStep(tops)), framesMoving: moving.length,
-    ms: moving.length ? moving.at(-1).t - moving[0].t + Math.round((s.at(-1).t - s[0].t) / s.length) : 0 };
+    ms: moving.length ? moving.at(-1).t - moving[0].t + Math.round((s.at(-1).t - s[0].t) / s.length) : 0,
+    fastest: r1(s.slice(1).reduce((most, x, i) => Math.max(most, Math.abs(x.top - tops[i]) / Math.max(x.t - s[i].t, 16)), 0)) };
   fs.writeFileSync(path.join(OUT, `${TAG}-tabs-${tag}-samples.json`), JSON.stringify(s));
-  // Nothing to fold where the queue already set the height (before the fix); else never most of it in one frame.
-  row(`${tag}: the tray folds ${m.travel}px over ${m.ms}ms in ${m.framesMoving} frames, the largest step ${m.step}px`, m.travel === 0 || (m.step < m.travel / 2 && m.ms >= 100), m);
+  // Nothing to fold where the queue already set the height (before the fix); else it takes its time and never
+  // jumps. Judged by pace, because a slow runner skips frames and covers most of the way between two.
+  row(`${tag}: the tray folds ${m.travel}px over ${m.ms}ms in ${m.framesMoving} frames, at most ${m.fastest}px a ms`, m.travel === 0 || (m.ms >= 100 && m.fastest < 4 * m.travel / m.ms), m);
 }
 
 /* The same clicks, filmed with a drawn pointer. The frames keep their times, to be joined at their true pace. */
