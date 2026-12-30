@@ -194,13 +194,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
 
   /** Escape during a gesture puts everything back as it was when the pointer went down. */
-  const cancelGesture = (): boolean => {
+  const cancelGesture = () => {
     const g = gesture.current;
-    if (!g || g.kind === "pan") return false;
+    if (!g || g.kind === "pan") return;
     gesture.current = null;
     if (ground.current?.hasPointerCapture(g.pointer)) ground.current.releasePointerCapture(g.pointer);
     if (g.kind === "box") { setSelected(g.before); setMarquee(null); } else setPlacing(null);
-    return true;
   };
 
   /* ⌘0, ⌘+ and ⌘− are the window's own zoom (View ▸ Actual Size, Zoom In, Zoom Out) and stay so. The
@@ -258,7 +257,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const target = e.target as Element;
     if (target.closest(".board-tools, .board-minizoom")) return;
     const hand = tool === "hand" || space || e.button === 1;
-    if ((e.button !== 0 && e.button !== 1) || (!hand && e.button !== 0) || gesture.current) return;
+    if ((e.button !== 0 && e.button !== 1) || gesture.current) return;
     e.preventDefault();
     endNudge();
     ground.current?.focus({ preventScroll: true });
