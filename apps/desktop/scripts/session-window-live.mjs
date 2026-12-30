@@ -86,7 +86,9 @@ fs.mkdirSync(fakeHome);
 const W = 1440, H = 900;
 const app = await launchLiveApp({
   name: "session-window", inspect: true, timeoutMs: 60_000,
-  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+    // The wallpaper is drawn with WebGL, and the Linux runners have no graphics card.
+    ...(process.platform === "linux" ? ["--enable-unsafe-swiftshader"] : [])],
   env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile },
 });
 const { page, main } = app;
