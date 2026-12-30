@@ -183,8 +183,14 @@ let app = null, api = null, space = null, root = null, display = null;
 const ev = (expr) => app.page.eval(expr);
 const input = (method, params) => app.page.send(method, params);
 
+/** Setup's import scan reads every past Claude and Codex session on the Mac, with the server's thread
+ *  held for as long as that takes (20 s here). The app is pointed at empty folders instead, so a run
+ *  measures the board and never reads the person's own sessions. */
+let noSessions = null;
 async function boot(name) {
-  app = await launchLiveApp({ name: `canvas-perf-${name}`, inspect: true, args: UNTHROTTLED, timeoutMs: 60_000 });
+  noSessions = fs.mkdtempSync(path.join(os.tmpdir(), "canvas-perf-no-sessions-"));
+  app = await launchLiveApp({ name: `canvas-perf-${name}`, inspect: true, args: UNTHROTTLED, timeoutMs: 60_000,
+    env: { CLAUDE_CONFIG_DIR: path.join(noSessions, "claude"), CODEX_HOME: path.join(noSessions, "codex") } });
   // The window opens behind whoever is at the Mac: it claims focus, or Realm goes quiet and draws less.
   await input("Emulation.setFocusEmulationEnabled", { enabled: true });
   await ev(`(() => { const r = document.documentElement; r.removeAttribute('data-window-inactive');
@@ -217,7 +223,8 @@ async function boot(name) {
 async function stop() {
   try { api?.close(); } catch { /* gone */ }
   await app?.stop();
-  app = null; api = null;
+  if (noSessions) fs.rmSync(noSessions, { recursive: true, force: true });
+  app = null; api = null; noSessions = null;
 }
 
 /** The Documents home, then the boards folder on it. */
@@ -420,9 +427,10 @@ async function pageCounts() {
 
 /** The glass filters each live glass screen's page holds (`glass.ts` keeps every one it made). */
 const glassFilters = () => app.main.eval(`(async () => { const { webContents } = require("electron");
-  const out = [];
+  const out = [], seen = new Set();
   for (const wc of webContents.getAllWebContents()) { let frames = []; try { frames = wc.mainFrame.framesInSubtree; } catch {}
-    for (const f of frames) { let url = ""; try { url = f.url; } catch { continue; } if (!/agent-view\\.localhost/.test(url) || f === wc.mainFrame) continue;
+    for (const f of frames) { let url = ""; try { url = f.url; } catch { continue; } if (!/agent-view\\.localhost/.test(url) || f === wc.mainFrame || seen.has(url)) continue;
+      seen.add(url);
       const n = await Promise.race([f.executeJavaScript('document.documentElement.hasAttribute("data-glass-on") ? document.querySelectorAll("filter[id^=realm-glass-]").length : -1'), new Promise((r) => setTimeout(() => r(-2), 3000))]).catch(() => -2);
       if (n >= 0) out.push(n); } }
   return out; })()`);
@@ -437,6 +445,16 @@ async function partOpen() {
   const cold = [], warm = [];
   for (let i = 0; i < RUNS; i++) writeBoard(path.join(boardsDir(), `cold-${i}.board`), `cold ${i}`, CARDS, `cold ${i} ${Date.now()}`);
   writeBoard(path.join(boardsDir(), "perf.board"), "perf", CARDS, `warm ${Date.now()}`);
+  // The server's own read of a board it has not opened, apart from the window: the board, its cards' files watched.
+  writeBoard(path.join(boardsDir(), "read.board"), "read", CARDS, `read ${Date.now()}`);
+  const reads = [];
+  const timed = async (fn) => { const t = Date.now(); await fn(); return Date.now() - t; };
+  const ping = await timed(() => api.call("spaces.list", {}));
+  for (let i = 0; i < 2; i++) reads.push(await timed(() => api.call("canvas.read", { spaceId: space, board: "boards/read.board", bodies: [] })));
+  writeBoard(path.join(boardsDir(), "read-later.board"), "read later", CARDS, `read later ${Date.now()}`);
+  await sleep(20_000);
+  const later = await timed(() => api.call("canvas.read", { spaceId: space, board: "boards/read-later.board", bodies: [] }));
+  log("server: ping, read first and second, a fresh board 20 s later", js({ ping, reads, later }));
   for (let i = 0; i < RUNS; i++) {
     const r = await timedOpen(`cold-${i}.board`);
     log("open cold", js(r));
@@ -452,7 +470,7 @@ async function partOpen() {
     warm.push(r);
     await closeBoard();
   }
-  return { cold: { runs: cold, ...summary(cold) }, warm: { runs: warm, ...summary(warm) } };
+  return { serverReadMs: { first: reads[0], again: reads[1] }, cold: { runs: cold, ...summary(cold) }, warm: { runs: warm, ...summary(warm) } };
 }
 
 /** The controls: an empty board panned must hold the display's rate, and must read slow with 25 ms of work in each frame. */
@@ -574,11 +592,11 @@ async function partMemory() {
     const live = await until(async () => {
       const v = await look();
       const frames = await ev(`document.querySelectorAll('.board-layer iframe').length + document.querySelectorAll('iframe.perf-extra').length`);
-      return frames === n && v.live === Math.min(n, 11) ? frames : null;
+      return frames === n && v.live === Math.min(n, 11) ? { frames } : null;
     }, 30_000, `${n} live`).catch(() => null);
     await sleep(4000);
     const p = await processes();
-    out.live[n] = { framed: live, ...p };
+    out.live[n] = { framed: live?.frames ?? null, ...p };
     log(`memory ${n} live`, js(out.live[n]));
   }
   await ev(`document.querySelectorAll('iframe.perf-extra').forEach((f) => f.remove()); true`);
@@ -660,10 +678,20 @@ async function partAfter() {
   const glassEnd = await glassFilters();
   const liveEnd = { page: await pageCounts(), processes: await processes() };
   log("after: swapped twenty times", js({ liveStart, liveEnd, glassStart, glassEnd }));
+  await sleep(30_000);
+  const liveLater = await processes();
+  log("after: the board still open, 30 s later", js(liveLater));
   await closeBoard();
-  await sleep(3000);
-  const end = await reading("after: board closed again");
-  return { start, opened, swaps: { before: liveStart, after: liveEnd, glassFiltersBefore: glassStart, glassFiltersAfter: glassEnd }, end };
+  // How the processes come down once the board is closed, read every few seconds for a minute.
+  const drain = [];
+  for (const at of [3, 10, 20, 40, 60]) {
+    await sleep((at - (drain.at(-1)?.seconds ?? 0)) * 1000);
+    const p = await processes();
+    drain.push({ seconds: at, processes: p.processes, totalMb: p.totalMb, renderers: p.byKind.renderer ?? null });
+    log("after: closed for", at, "s", js(drain.at(-1)));
+  }
+  const end = await reading("after: board closed a minute");
+  return { start, opened, swaps: { before: liveStart, after: liveEnd, thirtySecondsLater: liveLater, glassFiltersBefore: glassStart, glassFiltersAfter: glassEnd }, drain, end };
 }
 
 const RUN = { open: partOpen, pan: partPan, memory: partMemory, pictures: partPictures, after: partAfter };
