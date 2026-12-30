@@ -1,6 +1,6 @@
 import { logUncaught } from "./uncaught";
 import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
-import { BrowserCredentialInputSchema, DesignThemeSchema, type DesignEdit, MAX_ELEMENT_CHIPS, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
+import { BrowserCredentialInputSchema, DesignCompareSchema, DesignThemeSchema, type DesignEdit, MAX_ELEMENT_CHIPS, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { spawn, execFileSync } from "node:child_process";
@@ -1560,6 +1560,8 @@ ipcMain.handle("browser:design-inspect", (_e, id: string, selector: unknown) =>
   typeof selector === "string" ? agentHost.designInspect(String(id), selector.slice(0, 4096)) : null);
 ipcMain.handle("browser:design-edit", (_e, id: string, selector: unknown, edits: unknown) =>
   typeof selector === "string" && Array.isArray(edits) ? agentHost.designEdit(String(id), selector.slice(0, 4096), edits as DesignEdit[]) : false);
+ipcMain.handle("browser:design-compare", (_e, id: string, compare: unknown) => agentHost.setDesignCompare(String(id), compare === null ? null : DesignCompareSchema.parse(compare)));
+ipcMain.handle("browser:design-wait-compare", (_e, id: string) => agentHost.waitDesignCompare(String(id)));
 ipcMain.handle("browser:cancel-pick", (_e, id: string) => { agentHost.cancelPick(String(id)); });
 
 /**
