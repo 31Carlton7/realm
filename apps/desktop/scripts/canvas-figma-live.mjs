@@ -460,8 +460,9 @@ try {
     if (!target) return null;
     const page = await cdp(target.webSocketDebuggerUrl);
     try {
-      const seen = await page.eval(`(() => { const r = document.querySelector('[data-figma="3:1"]')?.getBoundingClientRect(), d = document.documentElement;
-        return r && { x: r.x, y: r.y, w: r.width, h: r.height, page: [d.clientWidth, d.clientHeight], scrolls: d.scrollWidth > d.clientWidth || d.scrollHeight > d.clientHeight }; })()`);
+      // The card's page is replaced as its new body lands, and a page that has gone answers nothing.
+      const seen = await Promise.race([sleep(3000), page.eval(`(() => { const r = document.querySelector('[data-figma="3:1"]')?.getBoundingClientRect(), d = document.documentElement;
+        return r && { x: r.x, y: r.y, w: r.width, h: r.height, page: [d.clientWidth, d.clientHeight], scrolls: d.scrollWidth > d.clientWidth || d.scrollHeight > d.clientHeight }; })()`)]);
       return seen?.w === 402 ? seen : null;
     } finally { page.close(); }
   }, 20_000, "the screen's page");
