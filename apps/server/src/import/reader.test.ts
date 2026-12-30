@@ -140,6 +140,16 @@ describe("the import scan's thread", () => {
     expect(threads).toEqual([{ exited: true }]);
   });
 
+  it("stops a thread that is still on one long file when the server closes", async () => {
+    threads.length = 0;
+    const imports = service(workerFile("stuck.js", `setInterval(() => {}, 1000);`));
+    const scan = imports.scan();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await imports.close();
+    await expect(scan).rejects.toThrow();
+    expect(threads).toEqual([{ exited: true }]);
+  });
+
   it("fails the scan, rather than waiting, when the thread throws or quits", async () => {
     await expect(service(workerFile("throws.js", `throw new Error("no disk");`)).scan()).rejects.toThrow("the import scan failed: no disk");
     await expect(service(workerFile("quits.js", `process.exit(3);`)).scan()).rejects.toThrow("the import scan stopped (3)");
