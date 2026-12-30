@@ -719,7 +719,9 @@ async function main() {
     await home();
     await openOnHome("boards");
     await openOnHome("kinds.board");
-    const k = await opened("kinds", 2);
+    await opened("kinds", 2);
+    // The page is served once the card's file has been read, a moment after the board draws.
+    const k = await until(async () => { const b = await board(c); return b.cards.find((x) => x.id === "b20001")?.frame ? b : null; }, 10000, "the screen's page").catch(() => board(c));
     const screen = k.cards.find((x) => x.id === "b20001"), unknown = k.cards.find((x) => x.id === "b20002");
     check("a screen card in view runs its page, under its title and width", screen?.label === "Home" && screen.aside === "390" && screen.frame === "allow-scripts", screen);
     check("a card of an unknown kind keeps its place, with its title and a plain line", unknown?.label === "Card" && /Whiteboard sketch/.test(unknown.text) && /does not show sketch cards/.test(unknown.text), unknown);
@@ -808,7 +810,7 @@ async function main() {
     const zoomTo = async (scale) => {
       for (let i = 0; i < 12; i++) {
         const b = await board(c);
-        if (Math.round(b.view.scale * 100) === Math.round(scale * 100)) break;
+        if (Math.abs(b.view.scale - scale) < 0.0005) break;
         await wheel(c, { x: b.ground.x + 8, y: b.ground.y + 8 }, 0, Math.max(-50, Math.min(50, Math.log(b.view.scale / scale) / 0.005)), true);
         await sleep(300);
       }
@@ -887,14 +889,12 @@ async function main() {
     const newFill = await until(async () => { const [r, g, b] = (await paintedAt(await buttonMiddle())) ?? [0, 0, 0]; return r > 220 && g < 100 && b < 90 ? [r, g, b] : null; }, 15000, "the new fill painted")
       .catch(async () => paintedAt(await buttonMiddle()));
     check("the page shows the new fill", !!newFill && newFill[0] > 220 && newFill[1] < 100 && newFill[2] < 90, { painted: newFill });
-    await key(c, "z", "KeyZ", 90, MOD);
-    const putBack = await until(() => fs.readFileSync(cardFile, "utf8") === unedited || null, 10000, "the undo").catch(() => false);
-    check("⌘Z puts the card's file back byte for byte", putBack === true, { now: putBack ? "as unedited" : fs.readFileSync(cardFile, "utf8").match(/<button id="go"[^>]*>/)?.[0] });
-
     // Escape typed in the page: the keyboard is in the page after a click there, and Escape steps out of it.
     await until(() => evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15000, "the page drawn again");
     await clickAt(c, await buttonMiddle());
-    const focused = await until(() => evalIn(c, `document.activeElement?.tagName === 'IFRAME' || null`), 5000, "the page's keyboard").catch(() => false);
+    // A click puts the keyboard in the page; where the runner's window manager keeps it out, the frame is focused as Tab would.
+    const focused = await until(() => evalIn(c, `document.activeElement?.tagName === 'IFRAME' || null`), 3000, "the page's keyboard")
+      .catch(() => evalIn(c, `(() => { document.querySelector('[data-card="${first}"] iframe').focus(); return document.activeElement?.tagName === 'IFRAME'; })()`));
     await sendKey(c, "Escape", "Escape", 27);
     await sleep(400);
     const once = await inside();
@@ -903,6 +903,11 @@ async function main() {
     const twice = await inside();
     check("Escape typed in the page lets go of the element, and the next leaves the screen",
       focused === true && once.column === null && once.using && !twice.using, { focused, once, twice });
+    // Out of the screen the keyboard is the board's, so ⌘Z is the board's undo rather than the Fill field's own.
+    await key(c, "z", "KeyZ", 90, MOD);
+    const putBack = await until(() => fs.readFileSync(cardFile, "utf8") === unedited || null, 10000, "the undo").catch(() => false);
+    check("⌘Z puts the card's file back byte for byte", putBack === true, { now: putBack ? "as unedited" : fs.readFileSync(cardFile, "utf8").match(/<button id="go"[^>]*>/)?.[0] });
+
     await clickAt(c, await cardMiddle(c, first));
     await sleep(600);
     check("out of the screen, a click chooses the card again and the page does not get it", (await pressedNow()) === 1 && !(await inside()).using, { pressed: await pressedNow() });

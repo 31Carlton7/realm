@@ -372,6 +372,8 @@ const PRELUDE = `(() => {
     const r = picked.getBoundingClientRect();
     post({ type: ${JSON.stringify(CARD_FRAME_RECT)}, rect: { x: r.x, y: r.y, w: r.width, h: r.height } });
   }, true);
+  // The pointer back in from the board reports the element under it again, the same one included.
+  document.documentElement.addEventListener("mouseleave", () => { over = null; });
   addEventListener("mousemove", (e) => {
     if (theirs(e) || !(e.target instanceof Element) || own(e.target) === over) return;
     over = own(e.target);

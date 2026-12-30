@@ -120,6 +120,17 @@ describe("picking an element inside a screen", () => {
     expect(box(outline()!)).toEqual(at(scrolled));
   });
 
+  it("outlines what the pointer is over inside the screen, and lets go of it when the pointer is back on the board", async () => {
+    await picked();
+    const hover = () => document.querySelector<HTMLElement>(".board-el:not([data-picked])");
+    fromPage(0, { type: "realm-card:hover", selector: "header", tag: "header", rect: { x: 0, y: 0, w: 160, h: 48 }, text: "Home" });
+    expect(box(hover()!).width).toBe(160 * view().scale);
+    fireEvent.pointerOver(ground());
+    expect(hover()).toBeNull();
+    fromPage(1, { type: "realm-card:hover", selector: "header", tag: "header", rect: { x: 0, y: 0, w: 160, h: 48 }, text: "Home" });
+    expect(hover()).toBeNull();
+  });
+
   it("Escape typed in the page lets go of the element, then leaves the screen", async () => {
     await picked();
     fromPage(0, { type: "realm-card:escape" });

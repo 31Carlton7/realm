@@ -484,6 +484,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const empty = state !== null && cards.length === 0;
   const chosen = near.filter((c) => selected.includes(c.id));
   const pickedName = picked && elementName(picked.element.selector, picked.element.tag);
+  const pickedFile = picked && cards.find((c) => c.id === picked.card)?.file;
   /** Where an element of a screen's page is drawn over the ground: its rect is in the page's own pixels, from the card's corner. */
   const elementBox = ({ card, rect }: { card: string; rect: Rect }): CSSProperties => {
     const c = placed.find((k) => k.id === card), at = toScreen(shown, { x: (c?.x ?? 0) + rect.x, y: (c?.y ?? 0) + rect.y });
@@ -494,7 +495,10 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
       onPointerOver={(e) => {
         overField.current = isEditableTarget(e.target);
-        setHovered((e.target as Element).closest<HTMLElement>(".board-card[data-kind='screen']")?.dataset.card ?? null);
+        const card = (e.target as Element).closest<HTMLElement>(".board-card[data-kind='screen']")?.dataset.card ?? null;
+        setHovered(card);
+        // Back on the board from the page in use: its element is no longer under the pointer.
+        if (card !== using) setOver(null);
       }}
       onPointerLeave={() => { overField.current = false; setHovered(null); }}>
       <div className="board-bar">
@@ -553,7 +557,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                 </div>
               );
             })}
-            {using && over && hovered === using && <div className="board-el" style={elementBox(over)} />}
+            {using && over && <div className="board-el" style={elementBox(over)} />}
             {picked && pickedName && using === picked.card && (
               <div className="board-el" data-picked="" style={elementBox({ card: picked.card, rect: picked.element.rect })}>
                 <span className="board-el-name">{pickedName.name}</span>
@@ -583,6 +587,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           <aside className="board-inspector dm-insp" aria-label="Inspector">
             <div className="dm-head">
               <div className="dm-name">{pickedName.name}<span className="dm-tagchip">{pickedName.tag}</span></div>
+              {pickedFile && <div className="dm-src"><Icon name="transcriptFileCode" size={12} />{pickedFile}</div>}
             </div>
             {refused && <div className="board-refused" role="status"><Icon name="alert" size={12} /><span>{refused}</span></div>}
             <InspectorFields key={`${picked.card}\n${picked.element.selector}\n${reread}`} element={picked.element} onEdit={(_, change) => edit(change.edits)} />
