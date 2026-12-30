@@ -94,7 +94,8 @@ const marksField = StateField.define<Marks>({
     }
     if (m.hunks.length === 0 && m.pending === null) return m;
     const hunks = m.hunks.map((h) => mapped(h, tr.changes));
-    return { hunks, pending: null, lines: m.lines.map(tr.changes), gutter: m.gutter.map(tr.changes) };
+    // Drawn again from the hunks: a mapped line mark would move onto a line typed just above it.
+    return { hunks, pending: null, ...drawn(tr.state.doc, hunks) };
   },
   provide: (f) => [
     EditorView.decorations.from(f, (m) => m.lines),

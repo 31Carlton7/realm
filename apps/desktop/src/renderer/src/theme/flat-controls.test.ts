@@ -87,6 +87,7 @@ const KEPT = new Map<string, string>([
   ['.slider-row input[type="range"]::-webkit-slider-thumb', "a slider's knob, white on its track like a switch's, for the same reason"],
   ['.sp-appearance .sp-set .slider-row input[type="range"]::-webkit-slider-thumb', "the same slider knob on the Appearance page"],
   [".sess-pill", "the session's status pill reports and takes no click; it shares the prompter's lift (design.md, Elevation)"],
+  [".latex-agent-pill", "the agent's edit's pill floats over the scrolling source as the PDF's page bar beside it does, with its lift; only its Undo is a control"],
   ['.composer-dock[data-layout="lifted"] .prompter-stack', "what stacks over the prompter, a surface in the card's ground with the card's lift, not a control"],
   [".subagent-brief-chip", "a file a person picks up stands on the object lift, as files do everywhere (design.md, Surfaces)"],
   ["button.subagent-brief-chip:focus-visible", "the same file chip, with the focus ring added to its lift"],
