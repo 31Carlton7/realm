@@ -96,6 +96,7 @@ describe("the iPhone's chrome", () => {
     for (const root of roots) {
       expect(root).toContain(".tabEdges(");
       expect(root).not.toContain(".softEdges(");
+      expect(root).not.toMatch(/\.tabEdges\(\.bottom\)/);
     }
   });
 
