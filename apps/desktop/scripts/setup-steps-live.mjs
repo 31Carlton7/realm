@@ -78,7 +78,8 @@ async function open(name, env = {}, scratch = null) {
   return { app, page, api, ev: (expr) => page.eval(expr) };
 }
 /** Full motion on a Mac set to Reduce motion. A page still loading can lose it, so it is asked for again where motion is judged. */
-const moving = (page) => page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+const motion = (page, value) => page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+const moving = (page) => motion(page, "no-preference");
 const size = (page, width, height) => page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
 const step = (ev) => ev(`document.querySelector('.onboarding')?.dataset.step ?? null`);
 const sidebar = (ev) => ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent.trim())`);
@@ -260,11 +261,12 @@ let scratch = null;
     await s.api.call("settings.set", { key: "ui.theme", value: "system" });
     await picture(s, "5-make-it-yours");
 
-    // The clip: every frame of a theme change and a background change.
+    // The clip: every frame of a theme change and a background change, washed and then faded.
     await s.api.call("settings.set", { key: "ui.theme", value: "light" });
     await until(() => s.ev(`document.documentElement.dataset.mode === 'light'`), 10_000, "light");
     await settled();
-    const frames = path.join(OUT, "repaint");
+    await moving(s.page);
+    let frames = path.join(OUT, "repaint");
     fs.mkdirSync(frames, { recursive: true });
     let n = 0;
     s.page.on?.("Page.screencastFrame", async ({ data, sessionId }) => {
@@ -282,6 +284,26 @@ let scratch = null;
     await s.page.send("Page.stopScreencast");
     row("The repaint is recorded", n > 0 || !s.page.on, { frames: n });
 
+    await motion(s.page, "reduce");
+    frames = path.join(OUT, "repaint-fade");
+    fs.mkdirSync(frames, { recursive: true });
+    await s.ev(`window.__fade = []; (function read() {
+      const root = document.documentElement;
+      const [old, now] = ["old", "new"].map((side) => getComputedStyle(root, "::view-transition-" + side + "(root)").opacity);
+      if (root.dataset.wash === "fade" && now !== "") window.__fade.push([old, now]);
+      if (window.__fade) requestAnimationFrame(read);
+    })(); true`);
+    await s.page.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
+    await click(s.page, `[...document.querySelectorAll('.theme-choice')].find((l) => l.textContent.includes('Dark'))`, "Dark");
+    await sleep(1200);
+    await s.page.send("Page.stopScreencast");
+    const fade = await s.ev(`(() => { const f = window.__fade; window.__fade = null; return f; })()`);
+    row("Under Reduce motion a pick fades in over the old look, which stays whole under it",
+      fade.some(([, now]) => now > 0 && now < 1) && fade.every(([old]) => old === "1"), fade.slice(0, 12));
+    await moving(s.page);
+    await click(s.page, `[...document.querySelectorAll('.theme-choice')].find((l) => l.textContent.includes('Light'))`, "Light");
+    await sleep(900);
+
     await click(s.page, button("Continue"), "Continue");
     await reach(s.ev, "extras");
     await picture(s, "6-iphone");
@@ -289,6 +311,10 @@ let scratch = null;
     await until(() => s.ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer");
     await sleep(1500);
     await picture(s, "7-first-session");
+    const strip = await s.ev(`(() => { const e = document.querySelector('.composer-understrip'); const at = e.getBoundingClientRect();
+      const words = document.createRange(); words.selectNodeContents(e); const inner = words.getBoundingClientRect();
+      return [inner.left - at.left, at.right - inner.right].map(Math.round); })()`);
+    row("The strip under the prompter keeps its words clear of its round ends", strip.every((gap) => gap >= 10), strip);
     row("Choose each step ends in the first session", true, "ready");
   } finally {
     await s.app.stop().catch(() => {});

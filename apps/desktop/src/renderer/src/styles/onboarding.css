@@ -594,6 +594,8 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   border-radius: var(--r-pill);
   background: var(--canvas);
 }
+/* Over a picture the strip leaves its ends to its chips. Here it holds plain words. */
+.session-pane[data-composer="hero"][data-onboarding-ready] .composer-understrip { padding: 0 var(--sp-3); }
 @media (max-width: 900px) {
   .onboarding-shell .ob-sidebar { width: 196px; }
   .app.onboarding-ready-shell { --ob-sidebar-w: 196px; }
@@ -680,12 +682,10 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .onboarding-shell .ob-backdrop { position: absolute; inset: 0; z-index: var(--z-effect); pointer-events: none; }
 
 /* A look picked on Make it yours washes across the window from the choice (OnboardingLook.tsx): the
-   new window opens out over the old as a circle, drawn in script. Under Reduce motion they cross-fade. */
+   new window opens out over the old as a circle, drawn in script. Under Reduce motion it fades in over
+   the old, which stays whole beneath it: fading both let the window dip to dark between them. */
 /* The wash is a picture over the window: a click while it runs goes through to the window under it. */
 :root[data-wash]::view-transition { pointer-events: none; }
 :root[data-wash]::view-transition-old(root),
-:root[data-wash]::view-transition-new(root) { mix-blend-mode: normal; }
-:root[data-wash="open"]::view-transition-old(root),
-:root[data-wash="open"]::view-transition-new(root) { animation: none; }
-:root[data-wash="fade"]::view-transition-old(root),
-:root[data-wash="fade"]::view-transition-new(root) { animation-duration: var(--dur-enter); animation-timing-function: var(--ease-fade); }
+:root[data-wash]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+:root[data-wash="fade"]::view-transition-new(root) { animation: rl-fade-in var(--dur-enter) var(--ease-fade) both; }
