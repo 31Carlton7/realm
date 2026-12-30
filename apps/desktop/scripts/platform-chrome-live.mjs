@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
@@ -134,10 +135,7 @@ async function boot() {
   });
   electron.stderr.pipe(mainLog); electron.stdout.pipe(mainLog);
   const c = await attach();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 60_000, "onboarding");
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Live");
-    input.dispatchEvent(new Event("input", { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
+  await setupLiveSpace({ eval: (js) => evalIn(c, js) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 60_000, "composer");
   return c;
 }

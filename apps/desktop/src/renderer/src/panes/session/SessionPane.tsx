@@ -18,7 +18,6 @@ import { HeldSends, StoppedComputer } from "./HeldSends";
 import type { QueueActions } from "./ComposerQueue";
 import { useFileDrop } from "../../components/use-file-drop";
 import { InstallCard } from "./InstallCard";
-import { OnboardingArt } from "../../components/OnboardingArt";
 import { Transcript } from "./Transcript";
 import { TerminalDock } from "./TerminalDock";
 import { blockKey, emptyTranscript, reduceTranscript, type UserBlock } from "./transcript-model";
@@ -29,7 +28,6 @@ import { SessionSummaryHost, useSummaryLive } from "./SessionSummary";
 import { SessionFilesHost } from "./SessionFiles";
 import { GoalStrip } from "./GoalStrip";
 import { SessionBackdrop } from "./HeroBackdrop";
-import readyArt from "../../assets/onboarding/ready.jpg";
 import { useEarlierAgents, useSessionSubagents } from "./session-subagents";
 import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
@@ -886,8 +884,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero && !terminal ? "hero" : "docked"} data-view={terminal ? "terminal" : undefined}
       data-peek={peek || undefined} data-agents-beside={agentsBeside || undefined} data-onboarding-ready={ready || undefined} data-first-run-session={firstRunSession || undefined}
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
-      {ready ? <OnboardingArt src={readyArt} ready />
-        : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
+      {/* The first session shows the background Make it yours left, as every new session does. */}
+      {!peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
       <FindBar itemId={item.id} sessionId={id} spaceId={session.spaceId} paneRef={paneRef} />
       <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
