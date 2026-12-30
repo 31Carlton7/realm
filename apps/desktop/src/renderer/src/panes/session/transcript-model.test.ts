@@ -109,8 +109,9 @@ describe("transcript model", () => {
     t = reduceTranscript(t, sessionEvent("assistant_delta", { messageId: "m1", delta: "He" }));
     t = reduceTranscript(t, sessionEvent("assistant_delta", { messageId: "m1", delta: "llo" }));
     expect(t.blocks.at(-1)).toMatchObject({ kind: "assistant", text: "Hello", streaming: true });
-    t = reduceTranscript(t, sessionEvent("assistant_text", { messageId: "m1", text: "Hello" }));
-    expect(t.blocks.at(-1)).toMatchObject({ kind: "assistant", text: "Hello", streaming: false });
+    // A message keeps its stored seq: a hit picked from All sessions is drawn back to it by that.
+    t = reduceTranscript(t, sessionEvent("assistant_text", { messageId: "m1", text: "Hello" }), false, 7);
+    expect(t.blocks.at(-1)).toMatchObject({ kind: "assistant", text: "Hello", streaming: false, seq: 7 });
     expect(t.blocks).toHaveLength(2);
     t = reduceTranscript(t, sessionEvent("tool_call", { toolUseId: "t1", name: "Bash", input: { command: "ls" }, parentToolUseId: null }));
     t = reduceTranscript(t, sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: "ls" }, title: "Run ls?", suggestions: [] }));
