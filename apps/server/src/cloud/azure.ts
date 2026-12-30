@@ -125,12 +125,14 @@ type Resource = { id?: string; name?: string; type?: string; tags?: Record<strin
 type Attached = { id?: string; deleteOption?: string };
 type Vm = {
   location?: string; tags?: Record<string, string> | null; hardwareProfile?: { vmSize?: string };
-  storageProfile?: { osDisk?: { diskSizeGb?: number; managedDisk?: { id?: string } }; dataDisks?: { managedDisk?: { id?: string }; deleteOption?: string }[] };
+  storageProfile?: { osDisk?: { diskSizeGb?: number; managedDisk?: { id?: string }; deleteOption?: string }; dataDisks?: { managedDisk?: { id?: string }; deleteOption?: string }[] };
   networkProfile?: { networkInterfaces?: Attached[] };
 };
 
 const VM_TYPE = "Microsoft.Compute/virtualMachines";
 const DISK_TYPE = "Microsoft.Compute/disks";
+/** What Realm names the OS disk of the machine `name`. */
+const osDiskOf = (name: string) => `${name}-disk`;
 
 /** Realm's own pieces, deleted one by one in this order when the group holds something Realm did not
  *  make. Each piece's children, such as a VM's extensions, go with it. */
@@ -145,12 +147,16 @@ const DELETE_ORDER: [type: string, args: (name: string) => string[]][] = [
 
 /**
  * Which of a group's things are Realm's: those tagged made-by=realm, their children (a VM extension is
- * listed as a thing of its own, with no tags), and the OS disk of a VM of Realm's, which the VM's
- * create does not tag until Realm's own `disk update` after it.
+ * listed as a thing of its own, with no tags), and the OS disk of a VM of Realm's under the name Realm
+ * gave it, which the VM's create does not tag until Realm's own `disk update` after it. A disk swapped
+ * in as the OS disk since then has another name, and is not Realm's.
  */
-function realmsIn(things: Resource[], vms: (Vm | null)[]): (thing: Resource) => boolean {
+function realmsIn(things: Resource[], vms: { name: string; vm: Vm }[]): (thing: Resource) => boolean {
   const tagged = things.filter((t) => t.id && madeByRealm(t.tags)).map((t) => t.id!.toLowerCase());
-  const osDisks = vms.flatMap((vm) => (vm && madeByRealm(vm.tags) ? vm.storageProfile?.osDisk?.managedDisk?.id ?? [] : []));
+  const osDisks = vms.filter(({ vm }) => madeByRealm(vm.tags)).flatMap(({ name, vm }) => {
+    const id = vm.storageProfile?.osDisk?.managedDisk?.id;
+    return id && same(id.split("/").at(-1), osDiskOf(name)) ? [id] : [];
+  });
   return (t) => {
     const id = t.id?.toLowerCase();
     if (id === undefined) return false;
@@ -299,7 +305,7 @@ export class AzureProvider implements CloudProvider {
     const subscription = await this.check(spec);
     const tags = ["--tags", MADE_BY_REALM];
     const inGroup = ["--resource-group", name, "--location", spec.region, "--subscription", subscription];
-    const vnet = `${name}-vnet`, nsg = `${name}-nsg`, ip = `${name}-ip`, nic = `${name}-nic`, disk = `${name}-disk`;
+    const vnet = `${name}-vnet`, nsg = `${name}-nsg`, ip = `${name}-ip`, nic = `${name}-nic`, disk = osDiskOf(name);
     await this.run(["group", "create", "--name", name, "--location", spec.region, "--subscription", subscription, "--tags", MADE_BY_REALM, `realm-host=${name}`]);
     await this.run(["network", "vnet", "create", ...inGroup, "--name", vnet, "--address-prefixes", "10.0.0.0/16", "--subnet-name", "default", "--subnet-prefixes", "10.0.0.0/24", ...tags]);
     await this.run(["network", "nsg", "create", ...inGroup, "--name", nsg, ...tags]);
@@ -380,9 +386,11 @@ export class AzureProvider implements CloudProvider {
       throw new CtlError("CLOUD_PROVIDER_FAILED", `The virtual machine ${name} does not carry Realm's made-by tag, so Realm leaves it alone`);
     }
     const things = await this.things(subscription, group);
-    const realms = realmsIn(things, [vm]);
+    const realms = realmsIn(things, vm ? [{ name, vm }] : []);
     if (vm) {
-      const attached = [...vm.storageProfile?.dataDisks?.map((d) => ({ id: d.managedDisk?.id, deleteOption: d.deleteOption })) ?? [], ...vm.networkProfile?.networkInterfaces ?? []];
+      const { osDisk, dataDisks } = vm.storageProfile ?? {};
+      const disks = [...osDisk ? [osDisk] : [], ...dataDisks ?? []].map((d) => ({ id: d.managedDisk?.id, deleteOption: d.deleteOption }));
+      const attached = [...disks, ...vm.networkProfile?.networkInterfaces ?? []];
       const takes = attached.filter((a) => same(a.deleteOption, "Delete") && !things.some((t) => t.id && a.id && same(t.id, a.id) && realms(t)));
       if (takes.length > 0) {
         throw new CtlError("CLOUD_PROVIDER_FAILED", `Deleting ${name} would also delete ${takes.map((a) => a.id ?? "an attached piece").join(", ")}, which Realm did not make, so Realm leaves it alone`);
@@ -467,7 +475,7 @@ export class AzureProvider implements CloudProvider {
     if (await this.group(subscription, group) === null) return null;
     const things = await this.things(subscription, group);
     const realms = realmsIn(things, []);
-    const osDisk = (t: Resource) => same(t.type, DISK_TYPE) && same(t.name, `${name}-disk`);
+    const osDisk = (t: Resource) => same(t.type, DISK_TYPE) && same(t.name, osDiskOf(name));
     return things.length > 0 && !things.some((t) => realms(t) || osDisk(t)) ? null : "failed";
   }
 
@@ -544,7 +552,7 @@ export class AzureProvider implements CloudProvider {
       const vm = await this.vm(vmRef(subscription, group, t.name));
       if (vm) machines.push({ name: t.name, vm });
     }
-    const realms = realmsIn(things, machines.map((m) => m.vm));
+    const realms = realmsIn(things, machines);
     const made: MadeThing[] = machines.map(({ name, vm }) => {
       const price = priced(vm);
       return { kind: "machine", name, ref: vmRef(subscription, group, name), of: null, perHour: price?.runningPerHour ?? null, perMonth: price?.pausedPerMonth ?? null, consoleUrl: null };

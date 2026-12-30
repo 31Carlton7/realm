@@ -12,6 +12,8 @@ const mutants = [
   ["tag check dropped", AZ, "if (!madeByRealm(found.tags) || tagOf(found.tags, \"realm-host\") !== name) {", "if (tagOf(found.tags, \"realm-host\") !== name) {"],
   ["realm-host check dropped", AZ, "if (!madeByRealm(found.tags) || tagOf(found.tags, \"realm-host\") !== name) {", "if (!madeByRealm(found.tags)) {"],
   ["untagged VM not refused", AZ, "if (vm && !madeByRealm(vm.tags)) {", "if (false) {"],
+  ["swapped-in OS disk counted as Realm's", AZ, "return id && same(id.split(\"/\").at(-1), osDiskOf(name)) ? [id] : [];", "return id ? [id] : [];"],
+  ["OS disk left out of what the VM's delete takes", AZ, "...osDisk ? [osDisk] : [], ", ""],
   ["group name check dropped", AZ, "if (!same(group, name) || !/^realm-/i.test(group)) {", "if (false) {"],
   ["lock error read as gone", AZ, "if (e instanceof CtlError && LOCKED.test(e.message)) {", "if (e instanceof CtlError && LOCKED.test(e.message)) { return;"],
   ["signed-out read as gone", AZ, "as { tags?: Record<string, string> } | null;\n    } catch (e) {\n      if (notFound(e)) return null;",
