@@ -189,7 +189,9 @@ async function main() {
   const lead = await api.call("teammates.create", { spaceId: session.spaceId, agentKind: "fake", name: "Harbor", handle: "harbor", brief: "" });
   await api.call("teammates.setLead", { spaceId: session.spaceId, id: lead.id });
   fs.writeFileSync(path.join(session.cwd, "release-notes.md"), "# Release notes\n");
-  const madeSkill = (await api.call("skills.list", { spaceId: session.spaceId })).skills.find((x) => x.id.endsWith("release-check"));
+  const skillList = (await api.call("skills.list", { spaceId: session.spaceId })).skills;
+  console.log(`SKILLS ${JSON.stringify(skillList.map((x) => [x.id, x.enabled]))}`);
+  const madeSkill = skillList.find((x) => x.id.endsWith("release-check"));
   if (madeSkill) await api.call("skills.setEnabled", { spaceId: session.spaceId, id: madeSkill.id, enabled: true });
   for (const [key, value] of Object.entries({ "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.theme": "light" })) {
     await api.call("settings.set", { key, value });

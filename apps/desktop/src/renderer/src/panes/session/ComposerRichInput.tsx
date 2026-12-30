@@ -184,7 +184,9 @@ export const ComposerRichInput = forwardRef<ComposerRichHandle, Props>(function 
     if (overlap > 0) { a += overlap; b += overlap; }
     let tr = v.state.tr.replace(start, a, next.slice(start, b));
     if (!tr.doc.eq(next)) tr = v.state.tr.replaceWith(0, doc.content.size, next.content);
-    v.dispatch(tr.setMeta("addToHistory", false).setMeta(FROM_OUTSIDE, true));
+    /* Not a step of its own, and never merged into the typing either side of it: ⌘Z after an edit to
+       a restored draft takes that edit alone. */
+    v.dispatch(closeHistory(tr).setMeta("addToHistory", false).setMeta(FROM_OUTSIDE, true));
   };
   const flushPending = (v: EditorView) => {
     if (pending.current === null || v.composing) return;

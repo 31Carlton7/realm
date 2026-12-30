@@ -408,6 +408,23 @@ describe("chips in the rich box", () => {
     expect(chips(pm)).toEqual(["@review", "@[notes.md]"]);
   });
 
+  it("keeps a value from outside out of the typing before it: ⌫ then ⌘Z gives back the chip alone", () => {
+    const { pm, rerender, md } = box("", { chipsIn: named });
+    rerender("a @[notes.md] b", null, { chipsIn: named });
+    pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 3)));
+    type(pm, "X");
+    pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 1, pm.state.doc.content.size - 1)));
+    key(pm, "Backspace");
+    expect(md()).toBe("");
+    rerender("b @[notes.md] c", null, { chipsIn: named });
+    pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 4)));
+    key(pm, "Backspace");
+    expect(md()).toBe("b  c");
+    key(pm, "z", MOD);
+    expect(md()).toBe("b @[notes.md] c");
+    expect(chips(pm)).toEqual(["@[notes.md]"]);
+  });
+
   it("never forms one in inline code or a code block", () => {
     const { pm } = box("`@review` and\n```\nhttps://example.com/x\n```\n@mac", { chipsIn: named });
     expect(chips(pm)).toEqual(["@mac"]);
