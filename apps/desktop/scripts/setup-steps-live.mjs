@@ -176,7 +176,7 @@ let scratch = null;
     await click(s.page, `[...document.querySelectorAll('.theme-choice')].find((l) => l.textContent.includes('Dark'))`, "Dark");
     await until(() => s.ev(`document.documentElement.dataset.mode === 'dark'`), 5_000, "dark");
     await click(s.page, `document.querySelector('.look-choice input[aria-label="Aurora"]')?.parentElement`, "Aurora");
-    await until(() => s.ev(`!!document.querySelector('.ob-backdrop .hero-backdrop[data-look="aurora"]')`), 5_000, "aurora behind");
+    await until(() => s.ev(`!!document.querySelector('.ob-backdrop .hero-backdrop:is([data-look="aurora"], [data-look^="aurora~"])')`), 5_000, "aurora behind");
     await sleep(900);
     const settings = await Promise.all(["ui.theme", "ui.background"].map((k) => s.api.call("settings.get", { key: k }).then((r) => r.value, (e) => e.message)));
     row("Picks write the theme and background settings", js(settings) === js(["dark", "aurora"]), settings);
@@ -189,7 +189,7 @@ let scratch = null;
     await until(() => s.ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer");
     const ready = await s.ev(`({ card: [...document.querySelectorAll('h1')].some((h) => h.textContent.includes('Your space is ready')),
       asks: !!document.querySelector('[aria-label="First asks"]'), look: document.querySelector('.hero-backdrop')?.dataset.look ?? null })`);
-    row("First session: no ready card, the first asks stay, the chosen look behind", !ready.card && ready.asks && ready.look === "aurora", ready);
+    row("First session: no ready card, the first asks stay, the chosen look behind", !ready.card && ready.asks && /^aurora(~|$)/.test(ready.look ?? ""), ready);
   } finally {
     await s.app.stop().catch(() => {});
     if (scratch) fs.rmSync(scratch, { recursive: true, force: true });

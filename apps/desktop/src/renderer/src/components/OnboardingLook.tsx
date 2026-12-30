@@ -36,7 +36,7 @@ export async function washTo(origin: Element | null, apply: () => Promise<unknow
     await tick(0);
     // A new picture is drawn once its file is decoded: hold the old frame until it is, briefly.
     const until = performance.now() + DRAW_WAIT_MS;
-    while (look && performance.now() < until && !document.querySelector(`.ob-backdrop .hero-backdrop[data-look="${look}"]`)) await tick();
+    while (look && performance.now() < until && !document.querySelector(`.ob-backdrop .hero-backdrop:is([data-look="${look}"], [data-look^="${look}~"])`)) await tick();
     await tick(32);
     void applied.catch(() => {});
   });

@@ -671,7 +671,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .onboarding-shell .look-thumb {
   display: block; aspect-ratio: 1.6; overflow: hidden;
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
-  box-shadow: inset 0 0 0 1px var(--picture-outline);
+  outline: var(--hairline-w) solid var(--picture-outline); outline-offset: calc(-1 * var(--hairline-w));
 }
 .onboarding-shell .look-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .onboarding-shell .look-choice input:checked + .look-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
