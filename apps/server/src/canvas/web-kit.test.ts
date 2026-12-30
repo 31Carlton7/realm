@@ -53,7 +53,7 @@ describe("the Realm Web kit", () => {
       "NavBar", "Sidebar", "SidebarItem", "Dialog", "Sheet", "Menu", "MenuItem", "Tooltip", "Toast", "Alert", "Progress",
       "Skeleton", "EmptyState", "SearchInput", "DateField", "Separator", "Icon",
     ]));
-    expect(library.components.find((c) => c.name === "Icon")!.properties.Name.length).toBeGreaterThanOrEqual(80);
+    expect(library.components.find((c) => c.name === "Icon")!.properties.Name?.length ?? 0).toBeGreaterThanOrEqual(80);
   });
 
   it("takes every colour from a token, and reads only custom properties that exist", () => {
@@ -104,7 +104,7 @@ describe("the Realm Web kit", () => {
     const table = page.find((el) => attribute(el, "class")?.split(" ").includes("rw-table"))!;
     const inside = elements(table);
     const rows = inside.filter((el) => attribute(el, "role") === "row");
-    expect(rows.map((r) => attribute(r, "class"))).toEqual(["rw-tr rw-tr-body", "rw-tr rw-tr-body rw-tr-selected"]);
+    expect(rows.map((r) => attribute(r, "class"))).toEqual(["rw-tr rw-tr-head", "rw-tr rw-tr-body", "rw-tr rw-tr-body rw-tr-selected"]);
     expect(inside.some((el) => el.childNodes.some((n) => n.nodeName === "#text" && (n as DefaultTreeAdapterTypes.TextNode).value === "Lin"))).toBe(true);
     // The default rows give way to the card's.
     expect(html).not.toContain("Northwind");
