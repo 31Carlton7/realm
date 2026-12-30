@@ -304,6 +304,19 @@ const press = async (c, key, code, keyCode, modifiers = 0) => {
  *  such an engine the comparison is made with the 2px line, which only the app draws. */
 let drawnLine = "line-thin";
 
+/** The box once it has held one place for 300ms: a prompter that has just grown is still moving, and
+ *  the two carets are only comparable on a field that stands still between their pictures. */
+async function stillBox(c, clipExpr) {
+  let box = await evalIn(c, clipExpr);
+  for (let same = 0, tries = 0; same < 3 && tries < 40; tries++) {
+    await sleep(100);
+    const next = await evalIn(c, clipExpr);
+    same = JSON.stringify(next) === JSON.stringify(box) ? same + 1 : 0;
+    box = next;
+  }
+  return box;
+}
+
 /**
  * The platform's caret and the drawn one at the same offset of one field, both magenta: off (thin
  * blinking line — the platform's own), then on (a SOLID line — the app's). `select` puts the
@@ -313,7 +326,7 @@ async function compareAt(c, label, select, clipExpr, results) {
   await setCaret(c, { shape: "line-thin", animation: "blink", glide: false });
   await evalIn(c, select);
   await sleep(60);
-  const clip = await evalIn(c, clipExpr);
+  const clip = await stillBox(c, clipExpr);
   const native = await findCaret(c, `native-${label}`, clip);
   const offState = await evalIn(c, `({ marked: !!document.querySelector('[data-rl-caret]'), drawn: __live.drawn() })`);
   await setCaret(c, { shape: drawnLine, animation: "solid", glide: false });
@@ -353,6 +366,8 @@ async function main() {
 
   // Onboarding, and its session onto the fake agent before anything could reach a real one.
   await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
+  // A runner's Mac can have Reduce motion on, which holds every caret still. Section 11 turns it on for its own rows.
+  await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await until(() => evalIn(c, `!!document.querySelector('.composer-input')`), 30_000, "composer");
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
@@ -483,7 +498,8 @@ async function main() {
     console.log(`SCREENSHOT ${tag} ${path.join(SHOTS, `${tag}.png`)}`);
   };
   await section("settings-cursor-dark");
-  const preview = await evalIn(c, `({ drawn: __live.drawn(), field: __live.rect(document.querySelector('.caret-preview')), active: document.activeElement?.tagName })`);
+  const preview = await evalIn(c, `({ drawn: __live.drawn(), field: __live.rect(document.querySelector('.caret-preview')), active: document.activeElement?.tagName, window: innerHeight,
+    scroller: (() => { const s = document.querySelector('.settings-page-pane .page-content'); return s && { top: s.scrollTop, height: s.clientHeight, content: s.scrollHeight }; })() })`);
   check("the preview shows the caret while nothing is being typed in", preview.drawn?.shown && preview.drawn.rect.x > preview.field.x && preview.drawn.rect.x < preview.field.x + preview.field.width, preview);
 
   /* ── 5. Shapes, drawn, in the prompter — a specimen sheet ──────────────────────────────────────── */

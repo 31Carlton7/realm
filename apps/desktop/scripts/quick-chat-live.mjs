@@ -141,6 +141,12 @@ const check = (name, cond, detail) => {
   if (!cond) process.exitCode = 1;
   console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail !== undefined ? " " + JSON.stringify(detail) : ""}`);
 };
+/** The app's own light or dark: its theme follows the system here, so the system is what is emulated.
+ *  `data-mode` set by hand turns only the few rules keyed on it, and leaves the theme's colours. */
+const face = async (c, mode) => {
+  await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: mode }] });
+  await until(() => evalIn(c, `document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 8000, `${mode} face`);
+};
 const shotOf = async (c) => (await c.send("Page.captureScreenshot", { format: "png" })).data;
 
 /* The window's left edge, beside the prompter and beside the transcript above it.
@@ -212,7 +218,7 @@ async function main() {
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 820, deviceScaleFactor: 1, mobile: false });
   // The rows below are measured on the dark face, as they were written; a runner opens on the light one.
-  await evalIn(c, `(() => { document.documentElement.setAttribute("data-mode", "dark"); return true; })()`);
+  await face(c, "dark");
   await sleep(400);
 
   await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ${MOD_KEY}: true, altKey: true, bubbles: true })); return true; })()`);
@@ -288,7 +294,7 @@ async function main() {
      ground loses more of itself than white on a near-black one, so the pair takes heavier rungs
      there and only a reading can say whether they landed. Compared by distance from the ground,
      because in light the edge is darker than what is behind it rather than brighter. */
-  await evalIn(c, `(() => { document.documentElement.setAttribute("data-mode", "light"); return true; })()`);
+  await face(c, "light");
   await sleep(400);
   const lightRest = await evalIn(c, windowRing(await shotOf(c)));
   check("light face: the border is there too",
@@ -298,7 +304,7 @@ async function main() {
   check("light face: and it still moves under the pointer",
     Math.abs(lightHover.ring - lightRest.ring) > RING, { rest: +lightRest.ring.toFixed(2), hover: +lightHover.ring.toFixed(2) });
   await park(20, 400);
-  await evalIn(c, `(() => { document.documentElement.setAttribute("data-mode", "dark"); return true; })()`);
+  await face(c, "dark");
   await sleep(400);
 
   // ── the dissolve, once there is something to scroll under the prompter ───
