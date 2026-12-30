@@ -112,6 +112,8 @@ import { registerAppearance, savedAppearance } from "./appearance";
 import { registerPageAccent } from "./page-accent";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
+import { OPENING_LAYER_OPTIONS, Opening, PLAYED_FILE, firstWindowPlace, openingMotionAsked, openingOn, type HeldWindow } from "./first-launch";
+import type { OpeningPalette, OpeningSound } from "../renderer/src/opening/types";
 import { registerWhatsNew, WhatsNewState } from "./whats-new";
 import { DEFAULT_KEYBINDINGS, KeybindingSchema, QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, quickChatHiddenFrom, quickChatShortcutFrom, type AssistantPageAction, type Keybinding, type QuickChatShortcutState } from "@realm/contracts";
 import { browseFolder, type BrowseResult } from "./browse";
@@ -438,6 +440,8 @@ let realmHome: string | null = null;
  * a second launch, Realm driving its own interface — asks the registry for the one used last.
  */
 const windows = new WindowRegistry<BrowserWindow>();
+/** A window's size where nothing was saved, and the least it may be. */
+const WINDOW_SIZE = { width: 1400, height: 900, minWidth: 900, minHeight: 600 };
 /** Each window's browser-pane views (Plan 11 W1), by window id. A view composites into ONE window, so
  *  an IPC acts on its sender's views, and an agent's op finds the window holding the view it names. */
 const windowPanes = new Map<number, { win: BrowserWindow; pane: BrowserPane }>();
@@ -736,6 +740,7 @@ function installMenu() {
     rules: menuRules,
     send: (command) => (BrowserWindow.getFocusedWindow() ?? windows.primary())?.webContents.send("app:command", command),
     openExternal: (url) => void shell.openExternal(url),
+    playIntro,
     showAbout: () => app.showAboutPanel(),
     developer: !app.isPackaged,
     darwin: process.platform === "darwin",
@@ -780,9 +785,14 @@ async function createWindow(info: { port: number; home: string; token: string },
   const windowStateFile = join(app.getPath("userData"), windowStateFileName(spaceId ?? profileId));
   const savedWindow = readWindowState(windowStateFile) ?? (profileId !== null ? cascadeFrom(windows.primary()?.getNormalBounds() ?? null) : null);
   const primary = screen.getPrimaryDisplay();
-  const place = restoredBounds(savedWindow,
-    [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
-    { width: 1400, height: 900, minWidth: 900, minHeight: 600 });
+  // The first window of a first launch: made behind the opening's layer and shown when it hands over
+  // (first-launch.ts), or, where the layer cannot be see-through, playing the opening inside itself.
+  const openingMode = openingPlays && windows.size === 0 && profileId === null && spaceId === null
+    ? (process.platform === "linux" ? "inside" : opening.active ? "first" : null) : null;
+  const place = openingMode === "first" ? { ...firstWindowPlace(primary.workArea, WINDOW_SIZE), center: false }
+    : restoredBounds(savedWindow,
+      [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
+      WINDOW_SIZE);
   const scratch = liveScratch({ packaged: app.isPackaged, env: process.env });
   const win = new BrowserWindow({
     ...scratch?.windowOptions,
@@ -795,14 +805,16 @@ async function createWindow(info: { port: number; home: string; token: string },
     ...(quiet ? QUIET_WINDOW_OPTIONS : {}),
     // Opened for an agent's pane (`paneSpace`): never over what the person is doing. It renders
     // unshown (`paintWhenInitiallyHidden`), and shows the first time its space is asked for.
-    ...(o.behind ? { show: false } : {}),
+    ...(o.behind || openingMode === "first" ? { show: false } : {}),
     // Sandboxed, with the preload built as one CommonJS file (electron.vite.config.ts): it runs in every
     // frame (nodeIntegrationInSubFrames, so it can take WebRTC out of a view's children before their
     // first script), and a sandboxed preload is loaded at once and gives no frame a Node environment.
     webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true, enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES,
       ...(quiet ? { backgroundThrottling: false } : {}),
-      additionalArguments: windowArguments({ ...info, profileId, spaceId, land }) },
+      additionalArguments: [...windowArguments({ ...info, profileId, spaceId, land }), ...(openingMode ? [`--realm-opening=${openingMode}`] : [])] },
   });
+  // Held for the opening, it still comes up on its own if nothing ever hands over to it.
+  if (openingMode === "first") setTimeout(() => { if (!win.isDestroyed() && !win.isVisible()) { opening.close("the window waited too long"); win.show(); } }, HELD_WINDOW_MS);
   windows.add(win, profileId, spaceId, { ...o, land: land ?? spaceId });
   // Known by its space from the start, not once its page says so: an ask for that space meanwhile
   // finds this window rather than opening a second one on it.
@@ -814,7 +826,7 @@ async function createWindow(info: { port: number; home: string; token: string },
   // A page that fails to load, even long after a wake gave up waiting for it, loads again next focus.
   win.webContents.on("did-fail-load", (...args) => { if (pageFailed(args)) windowIdle.loadFailed(win); });
   // Shown now, as a window constructed visible would be — only never in front, and all but transparent.
-  if (quiet && !o.behind) win.show();
+  if (quiet && !o.behind && openingMode !== "first") win.show();
   // The title is the space's name — what the Window menu, Mission Control and the Dock list the
   // window by — and main sets it, so the page's own <title> does not put "Realm" back over it.
   win.on("page-title-updated", (e) => e.preventDefault());
@@ -856,7 +868,7 @@ async function createWindow(info: { port: number; home: string; token: string },
     win.setIgnoreMouseEvents(true);
     win.webContents.on("did-finish-load", () => void win.webContents.executeJavaScript(scratch.bannerScript).catch(() => {}));
     void win.webContents.executeJavaScript(scratch.bannerScript).catch(() => {});
-    if (!o.behind) win.showInactive();
+    if (!o.behind && openingMode !== "first") win.showInactive();
   }
   // Either would show a window opened behind: it takes its saved size once it is shown.
   const restoreSize = () => {
@@ -2867,6 +2879,111 @@ registerWhatsNew({
   }),
 });
 /**
+ * The opening (first-launch.ts). Decided here, with What's new, before the server can make a new home's
+ * database. It never plays for a Realm run unpackaged, quiet or on a scratch home unless that run's own
+ * script asks, since every live check starts on a fresh home that looks exactly like a first launch.
+ */
+const openingPlays = openingOn({
+  packaged: app.isPackaged, quiet, scratch: liveScratch({ packaged: app.isPackaged, env: process.env }) !== null, env: process.env,
+  played: existsSync(join(app.getPath("userData"), PLAYED_FILE)),
+  homeHasDatabase: existsSync(join(realmHomePath(), "realm.db")),
+  ranBefore: existsSync(join(app.getPath("userData"), windowStateFileName(null))),
+});
+/** How long a window held for the opening waits before it shows itself whatever the layer did. */
+const HELD_WINDOW_MS = 20_000;
+/** The layer's window, while one is up. */
+let openingLayer: BrowserWindow | null = null;
+/** Where a first launch's window will open, in the coordinates of a layer over `area`. */
+function firstWindowIn(area: Electron.Rectangle): string {
+  const at = firstWindowPlace(screen.getPrimaryDisplay().workArea, WINDOW_SIZE);
+  return [at.x - area.x, at.y - area.y, at.width, at.height].join(",");
+}
+const opening = new Opening({
+  openLayer: (sound) => {
+    // Over the display Realm's window opens on: the front window's when played again, else the primary.
+    const front = windowInFront();
+    const display = sound && front ? screen.getDisplayMatching(front.getBounds()) : screen.getPrimaryDisplay();
+    // On a Mac the whole display: the layer's level is under the menu bar and the Dock, so the dim runs
+    // on behind them. Elsewhere it would cover the taskbar.
+    const area = process.platform === "darwin" ? display.bounds : display.workArea;
+    const layer = new BrowserWindow({
+      ...OPENING_LAYER_OPTIONS, ...area,
+      ...(quiet ? QUIET_WINDOW_OPTIONS : {}),
+      webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true,
+        autoplayPolicy: "no-user-gesture-required", backgroundThrottling: false, additionalArguments: ["--realm-surface=opening"] },
+    });
+    openingLayer = layer;
+    layer.setAlwaysOnTop(true, "floating");
+    layer.webContents.on("render-process-gone", () => opening.close("the layer's page went away"));
+    layer.webContents.on("did-fail-load", () => opening.close("the layer's page did not load"));
+    layer.on("closed", () => { if (openingLayer === layer) openingLayer = null; opening.close("the layer was closed"); });
+    // A check's layer is shown as its quiet windows are, all but transparent and never in front.
+    layer.once("ready-to-show", () => {
+      if (layer.isDestroyed()) return;
+      if (quiet) layer.showInactive();
+      else { layer.show(); layer.focus(); }
+    });
+    const query: Record<string, string> = sound
+      ? { theme: sound.theme, mode: sound.mode, volume: String(sound.volume), reduced: sound.reduced ? "1" : "0" }
+      : { mode: nativeTheme.shouldUseDarkColors ? "dark" : "light", window: firstWindowIn(area), ...openingMotionAsked(process.env) };
+    const loaded = process.env.ELECTRON_RENDERER_URL
+      ? layer.loadURL(`${process.env.ELECTRON_RENDERER_URL}/opening.html?${new URLSearchParams(query)}`)
+      : layer.loadFile(join(__dirname, "../renderer/opening.html"), { query });
+    return {
+      send: (channel, payload) => { if (!layer.isDestroyed()) layer.webContents.send(channel, payload); },
+      loaded: loaded.catch(() => {}),
+      passThrough: () => { if (!layer.isDestroyed()) layer.setIgnoreMouseEvents(true); },
+      destroy: () => { if (openingLayer === layer) openingLayer = null; if (!layer.isDestroyed()) layer.destroy(); },
+    };
+  },
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (t) => clearTimeout(t as NodeJS.Timeout),
+  markPlayed: () => { try { writeFileSync(join(app.getPath("userData"), PLAYED_FILE), `${new Date().toISOString()}\n`); } catch { /* plays again next launch */ } },
+  log: launchLog,
+});
+/** Realm's window as the opening needs it: its content's rectangle in the layer's coordinates. One
+ *  per window, so the window a replay asked is known again when it says its wall is drawn. */
+const heldWindows = new WeakMap<BrowserWindow, HeldWindow>();
+function heldWindow(win: BrowserWindow): HeldWindow {
+  let held = heldWindows.get(win);
+  if (!held) heldWindows.set(win, held = heldFor(win));
+  return held;
+}
+function heldFor(win: BrowserWindow): HeldWindow {
+  return {
+    send: (channel, payload) => { if (!win.isDestroyed()) win.webContents.send(channel, payload); },
+    show: () => { if (!win.isDestroyed() && !win.isVisible()) { if (quiet) win.showInactive(); else win.show(); } },
+    rect: () => {
+      const c = win.getContentBounds();
+      const at = openingLayer && !openingLayer.isDestroyed() ? openingLayer.getBounds() : { x: 0, y: 0 };
+      return { x: c.x - at.x, y: c.y - at.y, w: c.width, h: c.height };
+    },
+  };
+}
+const openingSender = (e: IpcMainEvent) => openingLayer && !openingLayer.isDestroyed() && e.sender === openingLayer.webContents;
+ipcMain.on("opening:drawn", (e, palette: OpeningPalette, sound: OpeningSound) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!win || openingSender(e)) return;
+  // Where the window plays it inside itself there is no layer to wait for.
+  if (process.platform === "linux") { win.webContents.send("opening:handed", { skipped: false }); return; }
+  opening.drawn(heldWindow(win), palette, sound);
+});
+ipcMain.on("opening:shown", (e) => { if (!openingSender(e)) opening.shown(); });
+ipcMain.on("opening:done", () => opening.done());
+ipcMain.on("opening:handover", (e) => { if (openingSender(e)) opening.handover(); });
+ipcMain.on("opening:skip", (e) => { if (openingSender(e)) opening.skip(); });
+ipcMain.on("opening:finished", (e) => { if (openingSender(e)) opening.finished(); });
+/** Realm's window in front, or its first: the quick chat panel can have the keyboard and is neither. */
+function windowInFront(): BrowserWindow | null {
+  const focused = BrowserWindow.getFocusedWindow();
+  return focused && windows.all().includes(focused) ? focused : windows.primary();
+}
+/** Help ▸ Play the Intro: over the window in front, which it hands back as it was. */
+function playIntro() {
+  const win = windowInFront();
+  if (win) opening.replay(heldWindow(win));
+}
+/**
  * Save a copy of a file somewhere the user names.
  *
  * The destination is the dialog's answer and nothing else — the same rule `save-text` documents, and
@@ -3047,7 +3164,8 @@ async function startRealmServer(): Promise<{ port: number; home: string; token: 
       replace: replaceServer,
       bundleOnDisk: (entry) => { try { return bundleIdOf(statSync(entry)); } catch { return "missing"; } },
       readMaintenance,
-      onWait: (marker) => { closeLaunchWait ??= showLaunchWait(marker.what, quiet ? QUIET_WINDOW_OPTIONS : {}); },
+      // The notice wins over the opening: it is what the wait is for.
+      onWait: (marker) => { opening.close("a maintenance notice"); closeLaunchWait ??= showLaunchWait(marker.what, quiet ? QUIET_WINDOW_OPTIONS : {}); },
       clearStrays: () => clearStrayServers(home),
       log: launchLog,
     });
@@ -3115,6 +3233,16 @@ app.whenReady().then(async () => {
     sameOriginSimulatorInput(session.defaultSession, isRealmPage);
     guardAgentViewRequests(session.defaultSession);
     installMenu();
+    // The opening plays while Realm starts, so start-up time hides inside it (first-launch.ts). A layer
+    // that cannot be see-through (Linux) leaves it to the window.
+    if (openingPlays && process.platform !== "linux") {
+      opening.start();
+      const displaysChanged = () => opening.close("the displays changed");
+      screen.on("display-added", displaysChanged);
+      screen.on("display-removed", displaysChanged);
+      // Not for the work area alone: Realm's own tile can make a full Dock a point shorter.
+      screen.on("display-metrics-changed", (_e, _display, changed) => { if (changed.some((m) => m !== "workArea")) displaysChanged(); });
+    }
     startBackdropState();
     // Before the first window, so the chosen icon is the one the Dock bounces.
     const savedIcon = appIcons.saved();
@@ -3275,6 +3403,8 @@ app.whenReady().then(async () => {
     });
   } catch (e) {
     launchLog("[launch] Realm failed to start:", e);
+    // A failure is seen, never held under the layer.
+    opening.close("start-up failed");
     dialog.showErrorBox("Realm failed to start", e instanceof Error ? e.message : String(e));
     // Out, rather than into the menu bar: with no server behind it a resident Realm could open nothing,
     // and only the tray's quit would ever end it.
