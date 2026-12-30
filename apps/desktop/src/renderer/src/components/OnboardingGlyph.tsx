@@ -8,7 +8,7 @@ const ICON_NAMES = {
   ArrowRight01: "chevronRight", ArrowUpRight01: "external", ArrowUp02: "arrowUp", Add01: "add", Book02: "book-02",
   Plug01: "plug-01", Clock01: "clock", GitCompare: "diff", Gift: "gift", User: "user", LayoutLeft: "panelLeft",
   Search01: "search", PencilEdit02: "edit", Download01: "settingsImport", Laptop: "laptop", Copy01: "copy",
-  SecurityCheck: "shieldCheck", Claude: "claudeStroke", ChatGpt: "chatGpt", GoogleGemini: "geminiStroke",
+  SecurityCheck: "shieldCheck", Alert02: "alert", Claude: "claudeStroke", ChatGpt: "chatGpt", GoogleGemini: "geminiStroke",
 } satisfies Record<string, IconName>;
 
 export function OnboardingGlyph({ name, size = 16, className = "" }: { name: keyof typeof ICON_NAMES; size?: number; className?: string }) {

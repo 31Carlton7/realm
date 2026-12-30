@@ -5,7 +5,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   IMPORTED_SPACE_NAME, ImportSourceSchema, SkillIdSchema, newId, sessionEvent, withImportedMemory,
   type ImportMatch, type ImportNewSpace, type ImportRefileCandidate, type ImportRefileResult, type Session, type SessionEvent, type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
-  type ImportSessionCandidate, type ImportSkillCandidate, type ImportSourceReport,
+  type ImportSessionCandidate, type ImportSource, type ImportSkillCandidate, type ImportSourceReport,
   type SessionImportProgress, type SessionImportStatus, type Space,
 } from "@realm/contracts";
 import type { Db } from "../db/database";
@@ -120,7 +120,9 @@ export class ImportService {
     this.userHome = d.userHome ?? homedir();
   }
 
-  startSessionImport(profileId?: string): SessionImportProgress {
+  /** Brings over every source's sessions, or only the `sources` asked for. The progress names all three
+   *  either way; a source left out is never read and stays at nothing to do. */
+  startSessionImport(profileId?: string, sources?: readonly ImportSource[]): SessionImportProgress {
     if (this.closing) throw new RpcError("DAEMON_DRAINING", "Realm is shutting down");
     if (this.sessionImport && isActive(this.sessionImport.status)) return importProgress(this.sessionImport.status);
 
@@ -136,7 +138,8 @@ export class ImportService {
       projects: [], imported: 0, projectsImported: 0, error: null, latest: null,
     };
     const abort = new AbortController();
-    const work = setImmediate().then(() => this.runSessionImport(profile.id, status, abort.signal));
+    const asked = new Set(sources ?? ImportSourceSchema.options);
+    const work = setImmediate().then(() => this.runSessionImport(profile.id, asked, status, abort.signal));
     this.sessionImport = { status, abort, work };
     const progress = importProgress(status);
     this.d.rpc.broadcast("import.sessions.progress", progress);
@@ -166,15 +169,15 @@ export class ImportService {
     await this.sessionImport?.work;
   }
 
-  private async runSessionImport(profileId: string, status: SessionImportStatus, signal: AbortSignal): Promise<void> {
+  private async runSessionImport(profileId: string, asked: ReadonlySet<ImportSource>, status: SessionImportStatus, signal: AbortSignal): Promise<void> {
     const publish = () => this.d.rpc.broadcast("import.sessions.progress", importProgress(status));
     const touchedSpaces = new Set<string>();
     const importedProjects = new Set<string>();
     let createdSpace = false;
     try {
       signal.throwIfAborted();
-      const { sessions, unreadable } = await this.scanSessions(this.world(), { signal, matchByName: false });
-      const pending = sessions.filter((s) => !s.imported && !s.duplicate);
+      const { sessions, unreadable } = await this.scanSessions(this.world(), { signal, matchByName: false, sources: asked });
+      const pending = sessions.filter(bringable);
       const projects = new Map<string | null, number>();
       const sources = new Map(status.sources.map((s) => [s.source, s]));
       for (const session of pending) {
@@ -182,7 +185,7 @@ export class ImportService {
         projects.set(cwd, (projects.get(cwd) ?? 0) + 1);
         sources.get(session.source)!.total++;
       }
-      for (const source of status.sources) source.unreadable = unreadable[source.source];
+      for (const source of status.sources) source.unreadable = asked.has(source.source) ? unreadable[source.source] : 0;
       status.projects = [...projects].map(([cwd, sessions]) => ({ cwd, sessions }));
       status.phase = "importing";
       publish();
@@ -301,6 +304,7 @@ export class ImportService {
         // The count that matters is CONVERSATIONS, not files — a source whose 241 files are 71
         // threads should say 71, with the difference named rather than left to be discovered.
         sessions: mine.length - dupes,
+        pending: mine.filter(bringable).length,
         unreadable: unreadable[source],
         note: dupes === 0 ? note
           : [note, `${mine.length} files hold ${mine.length - dupes} conversations: this CLI rewrites a whole thread each time it is resumed, so only the fullest copy of each is offered.`]
@@ -318,8 +322,8 @@ export class ImportService {
     };
   }
 
-  private async scanSessions(world: MatchWorld, { signal, matchByName = true }: {
-    signal?: AbortSignal; matchByName?: boolean;
+  private async scanSessions(world: MatchWorld, { signal, matchByName = true, sources }: {
+    signal?: AbortSignal; matchByName?: boolean; sources?: ReadonlySet<ImportSource>;
   } = {}) {
     const now = this.now();
     // Every provider session id already in the database, read ONCE: the dedup question is asked of
@@ -332,7 +336,7 @@ export class ImportService {
     const matches = new Map<string, ImportMatch>();
     const projects = new Map<string, ReturnType<typeof resolveProject>>();
     const unreadable = { claude: 0, codex: 0, cursor: 0 };
-    for (const f of this.allFound()) {
+    for (const f of this.allFound(sources)) {
       // A turn of the event loop between transcripts: ~/.claude alone can be gigabytes, and read in one
       // go it held every other request to the server for as long as the scan took.
       await setImmediate(undefined, { signal });
@@ -824,9 +828,16 @@ export class ImportService {
 
   /** Every transcript on disk, from all three sources — the one listing both `scan` and `apply`
    *  build their view from, so a key offered by one is resolvable by the other. */
-  private allFound(): FoundSession[] {
-    return [...findClaudeSessions(this.roots), ...findCodexSessions(this.roots), ...findCursorSessions(this.roots)];
+  private allFound(only?: ReadonlySet<ImportSource>): FoundSession[] {
+    const find = { claude: findClaudeSessions, codex: findCodexSessions, cursor: findCursorSessions };
+    return ImportSourceSchema.options.filter((source) => !only || only.has(source)).flatMap((source) => find[source](this.roots));
   }
+}
+
+/** What an import brings over: a session not imported yet, and not a shorter copy of a thread. The
+ *  scan's count and the background job both ask this, so the number setup shows is what Continue brings. */
+function bringable(session: ImportSessionCandidate): boolean {
+  return !session.imported && !session.duplicate;
 }
 
 function isActive(status: SessionImportStatus): boolean {

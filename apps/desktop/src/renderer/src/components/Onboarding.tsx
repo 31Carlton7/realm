@@ -1,4 +1,4 @@
-import { SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState } from "@realm/contracts";
+import { SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState, type ImportSource } from "@realm/contracts";
 import { Icon, tileGlyph } from "@realm/ui";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FALLBACK_AGENT, folderName, useApp } from "../state/store";
@@ -15,7 +15,7 @@ import { OnboardingAgentMark, OnboardingGlyph as Glyph } from "./OnboardingGlyph
 import { SpaceIcon } from "./SpaceIcon";
 import { OnboardingArt } from "./OnboardingArt";
 import { OnboardingPhone } from "./OnboardingExtras";
-import { ImportStep, usePastWork, useImportStart, type PastWork } from "./OnboardingImport";
+import { ImportProgressRow, ImportStep, usePastWork, useSessionImport, type ImportRun, type PastWork } from "./OnboardingImport";
 import { MakeItYours, SetupBackdrop } from "./OnboardingLook";
 import { RadioMark } from "./Radio";
 import welcomeArt from "../assets/onboarding/welcome.jpg";
@@ -75,6 +75,7 @@ const IMPORT_DETAIL: Record<PastWork["state"], string> = {
   found: "Realm found past sessions on this Mac. Bring them over, or start fresh.",
   none: "Realm found no past sessions from Claude Code, Codex or Cursor on this Mac.",
 };
+const IMPORT_UNDERWAY = "They come over in the background while you finish setting up.";
 
 /**
  * The steps a run walks. Get started leaves out Bring your work with you once nothing is found. The
@@ -95,12 +96,13 @@ function SpaceTile({ space, size, glyph }: { space: SpaceIdentity; size: number;
   </span>;
 }
 
-function OnboardingProgress({ step, path }: { step: StepId; path: readonly StepId[] }) {
+function OnboardingProgress({ step, path, importing }: { step: StepId; path: readonly StepId[]; importing: ImportRun }) {
   const at = path.indexOf(step);
   return <div className="sidebar-setup">
     <div className="ob-sidebar-label">Setup</div>
     <ol className="onboarding-progress" aria-label="Setup progress">
       {path.map((id, i) => {
+        if (id === "import" && importing.phase !== "idle") return <ImportProgressRow key={id} run={importing} current={id === step} />;
         const { label, icon } = STEPS[id];
         return <li key={id} className={id === step ? "sb-row on" : "sb-row quiet"} aria-current={id === step ? "step" : undefined}>
           <Glyph name={i < at ? "Tick02" : icon} size={15} className={i < at ? "complete" : ""} /><span className="t">{label}</span>
@@ -159,11 +161,14 @@ export function OnboardingChrome({ space, ready, back, animate }: {
   </>;
 }
 
-/** Setup's sidebar. Beside the first session it lists the steps setup walked, which the store kept. */
-export function OnboardingSidebar({ step = "ready", path, guided = false, space, agent, folder }: {
+/** Setup's sidebar. Beside the first session it lists the steps setup walked, which the store kept, and
+ *  follows the import on its own while the steps' sidebar is up. */
+export function OnboardingSidebar({ step = "ready", path, guided = false, space, agent, folder, importing }: {
   step?: StepId; path?: readonly StepId[]; guided?: boolean; space: SpaceIdentity | null; agent?: AgentKind; folder?: string | null;
+  importing?: ImportRun;
 }) {
   const walked = useApp((s) => s.onboardingSteps);
+  const followed = useSessionImport("", importing === undefined).run;
   const steps = path ?? walked?.filter(isStep) ?? setupPath(!guided, "none");
   const ready = step === "ready";
   const sidebar = useRef<HTMLElement>(null);
@@ -179,7 +184,7 @@ export function OnboardingSidebar({ step = "ready", path, guided = false, space,
       <div className="ob-sidebar-label">Default agent</div>
       <div className="sb-row"><OnboardingAgentMark kind={agent} /><span className="t">{isLead(agent) ? LEAD_COPY[agent].name : AGENT_META[agent].label}</span></div>
     </>}
-    <OnboardingProgress step={step} path={steps} />
+    <OnboardingProgress step={step} path={steps} importing={importing ?? followed} />
     {space && !ready && <div className="sidebar-folder" title={folder ?? undefined}>
       <Glyph name="Folder01" size={15} /><span>{folder ? tildePath(folder) : "Realm folder"}</span>
     </div>}
@@ -218,8 +223,12 @@ export function Onboarding() {
   /* Where a first run quit halfway was left. Read once: from here on the steps are this screen's. */
   const saved = useApp((s) => s.onboardingStep);
   const [left] = useState(saved);
-  const work = usePastWork();
-  const importer = useImportStart(profileId);
+  const importer = useSessionImport(profileId);
+  const underway = importer.run.phase === "running" || importer.run.phase === "done";
+  /* A failed import looks again, so the cards count only what is still missing. */
+  const work = usePastWork(importer.run.phase === "failed" ? importer.jobId ?? "refused" : "");
+  /* The sources unticked, kept while the person goes back and forth. */
+  const [leftOut, setLeftOut] = useState<ImportSource[]>([]);
   const [every, setEvery] = useState(left?.every ?? false);
   const [step, setStep] = useState<StepId>(left && isStep(left.step) && left.step !== "ready" ? left.step : "welcome");
   const path = setupPath(every, work.state, step);
@@ -297,7 +306,11 @@ export function Onboarding() {
   const advance = ({ bring = true, all = every } = {}) => {
     if (busy || signingIn) return;
     if (step === "agent") setPicked(agent);
-    if (step === "import" && bring && work.state !== "none") importer.start();
+    if (step === "import" && bring && work.state === "found" && !underway) {
+      const sources = work.sources.map((s) => s.source).filter((s) => !leftOut.includes(s));
+      // None ticked is Start fresh.
+      if (sources.length) importer.start(sources);
+    }
     const route = setupPath(all, work.state, step);
     const following = route[route.indexOf(step) + 1] ?? "ready";
     if (following !== "ready") { go(following); return; }
@@ -307,7 +320,7 @@ export function Onboarding() {
       finally { setBusy(false); }
     });
   };
-  const detail = step === "import" ? IMPORT_DETAIL[work.state] : page.detail;
+  const detail = step !== "import" ? page.detail : underway ? IMPORT_UNDERWAY : IMPORT_DETAIL[work.state];
   const art = page.art;
 
   return (
@@ -315,7 +328,7 @@ export function Onboarding() {
       <OnboardingChrome space={named ? space : null} back={step !== "welcome" && !busy && !signingIn ? back : undefined}
         animate={named && path[path.indexOf(step) - 1] === "space" && !backwards} />
       <div className="ob-frame">
-        <OnboardingSidebar step={step} path={path} space={named ? space : null} agent={pastAgent ? agent : undefined} folder={folder} />
+        <OnboardingSidebar step={step} path={path} space={named ? space : null} agent={pastAgent ? agent : undefined} folder={folder} importing={importer.run} />
         <section className="ob-main" aria-labelledby="onboarding-title">
           <div ref={stage} className="ob-stage">
             {art ? <OnboardingArt src={art} /> : <SetupBackdrop />}
@@ -340,7 +353,8 @@ export function Onboarding() {
                     <span><Glyph name="Folder01" />Files</span>
                     <span><Glyph name="Brain02" />Memory</span>
                   </div>}
-                  {step === "import" && <ImportStep work={work} started={importer.started} />}
+                  {step === "import" && <ImportStep work={work} run={importer.run} asked={importer.asked} left={leftOut}
+                    onToggle={(source, bring) => setLeftOut((was) => bring ? was.filter((s) => s !== source) : [...was, source])} />}
                   {signingIn && isLead(agent) && <AgentSignIn kind={agent} signIn={signIn} />}
                   {step === "agent" && !signingIn && (
                     <fieldset className="onboarding-step" aria-label="Default agent" aria-busy={!probed || undefined}>
@@ -374,7 +388,7 @@ export function Onboarding() {
                   ? <button type="button" className="ob-btn lg ghost ob-link" onClick={() => { setEvery(true); advance({ all: true }); }}>Choose each step</button>
                   : <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={back}><Glyph name="ArrowLeft01" size={15} />Back</button>}
                 <StepDots step={step} path={path} />
-                {step === "import" && work.state !== "none" && <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={() => advance({ bring: false })}>Start fresh</button>}
+                {step === "import" && work.state !== "none" && !underway && <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={() => advance({ bring: false })}>Start fresh</button>}
                 <button type="submit" className="ob-btn lg primary" disabled={busy}>
                   {busy ? "Opening space…" : "Continue"}
                   <kbd className="ob-kbd return" aria-hidden="true">↵</kbd>

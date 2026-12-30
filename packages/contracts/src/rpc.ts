@@ -39,7 +39,7 @@ import {
 } from "./code-review";
 import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, DelegationReportSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
-import { ImportNewSpaceSchema, ImportRefileCandidateSchema, ImportRefileResultSchema, ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
+import { ImportNewSpaceSchema, ImportRefileCandidateSchema, ImportRefileResultSchema, ImportResultSchema, ImportScanSchema, ImportSourceSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
 import { CLOUD_CREDIT_PROVIDERS, CloudSpendProviderIdSchema, CloudSpendSnapshotSchema } from "./cloud-spend";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
@@ -677,7 +677,7 @@ export const Methods = {
   },
 
   /** Starts discovery and import in the daemon. Returns the active job if one already exists. */
-  "import.sessions.start": { params: z.object({ profileId: IdSchema.optional() }), result: SessionImportProgressSchema },
+  "import.sessions.start": { params: z.object({ profileId: IdSchema.optional(), sources: z.array(ImportSourceSchema).optional() }), result: SessionImportProgressSchema },
   /** The latest job, including project counts, for a modal that has opened again or reconnected. */
   "import.sessions.status": { params: z.object({}), result: SessionImportStatusSchema.nullable() },
   /** Stops between transcripts and keeps committed sessions. The terminal phase arrives in progress. */

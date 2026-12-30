@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type ImportScan } from "@realm/contracts";
+import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type ImportScan, type ImportSource, type SessionImportProgress } from "@realm/contracts";
 import { AppShell, Main } from "../App";
-import { DEFAULT_SPACE_COLOR, Onboarding } from "./Onboarding";
+import { DEFAULT_SPACE_COLOR, Onboarding, OnboardingSidebar } from "./Onboarding";
+import { IMPORT_FAILED } from "./OnboardingImport";
 import { PLAIN_ASKS, READ_PROJECT } from "./first-asks";
 import { PageNavProvider } from "./page-nav";
 import { StoreContext, SETTING_LAST_AGENT, createAppStore } from "../state/store";
@@ -36,11 +37,53 @@ async function mountShell(overrides: FakeData = {}) {
 
 /** A Mac with Claude Code's past sessions on it, and no Codex or Cursor. */
 const claudeHistory: ImportScan = { sessions: [], memories: [], skills: [], sources: [
-  { source: "claude", root: "/home/.claude", available: true, sessions: 3, unreadable: 0, note: null },
-  { source: "codex", root: "/home/.codex", available: false, sessions: 0, unreadable: 0, note: null },
+  { source: "claude", root: "/home/.claude", available: true, sessions: 3, pending: 3, unreadable: 0, note: null },
+  { source: "codex", root: "/home/.codex", available: false, sessions: 0, pending: 0, unreadable: 0, note: null },
 ] };
 
-const rpc = vi.hoisted(() => ({ call: vi.fn(), on: vi.fn(() => () => {}) }));
+/** Claude Code, Codex and Cursor all found: many, one, and a few. */
+const threeSources: ImportScan = { sessions: [], memories: [], skills: [], sources: [
+  { source: "claude", root: "/home/.claude", available: true, sessions: 2300, pending: 2140, unreadable: 4, note: null },
+  { source: "codex", root: "/home/.codex", available: true, sessions: 1, pending: 1, unreadable: 0, note: null },
+  { source: "cursor", root: "/home/.cursor", available: true, sessions: 12, pending: 12, unreadable: 0, note: null },
+] };
+
+const rpc = vi.hoisted(() => ({ call: vi.fn(async (_method: string, _params?: unknown): Promise<unknown> => null), on: vi.fn((_event: string, _fn: (payload: never) => void) => () => {}) }));
+
+/** The daemon's import job as its broadcasts carry it: per source, what it brings and has done. */
+function importJob(phase: SessionImportProgress["phase"], counts: Partial<Record<ImportSource, { total: number; done?: number; failed?: number }>> = {}): SessionImportProgress {
+  const sources = (["claude", "codex", "cursor"] as const).map((source) => {
+    const c = counts[source] ?? { total: 0 };
+    const done = c.done ?? (phase === "completed" ? c.total : 0);
+    return { source, available: true, total: c.total, done, imported: done - (c.failed ?? 0), unreadable: 0, skipped: 0, failed: c.failed ?? 0 };
+  });
+  return { jobId: "job-1", phase, sources, imported: sources.reduce((n, s) => n + s.imported, 0), projectsImported: 1, error: null };
+}
+
+/** A daemon with `status` as its import's last state. Returns what was started and a way to broadcast. */
+function daemon(status: SessionImportProgress | null = null) {
+  const started: unknown[] = [];
+  let listener: ((p: SessionImportProgress) => void) | undefined;
+  rpc.call.mockReset().mockImplementation(async (method: string, params: unknown) => {
+    if (method === "import.sessions.status") return status;
+    if (method === "import.sessions.start") { started.push(params); return importJob("scanning"); }
+    return undefined;
+  });
+  rpc.on.mockReset().mockImplementation((event: string, fn: (payload: never) => void) => {
+    if (event === "import.sessions.progress") listener = fn as (p: SessionImportProgress) => void;
+    return () => {};
+  });
+  return {
+    started,
+    emit: async (p: SessionImportProgress) => {
+      // The daemon broadcasts only once it has answered the start.
+      await waitFor(() => expect(started.length + (status ? 1 : 0)).toBeGreaterThan(0));
+      await scanned();
+      act(() => { listener?.(p); });
+    },
+    reboot: (next: SessionImportProgress | null) => { status = next; },
+  };
+}
 vi.mock("../rpc/client", async (original) => ({
   ...await original<typeof import("../rpc/client")>(),
   rpc: () => rpc,
@@ -66,6 +109,16 @@ const tickedSteps = () => {
 };
 const setupStep = () => within(screen.getByRole("list", { name: "Setup progress" }))
   .getAllByRole("listitem").find((row) => row.getAttribute("aria-current") === "step");
+
+const found = () => screen.getByRole("group", { name: "Past sessions to bring" });
+const box = (name: string) => within(found()).getByRole("checkbox", { name: new RegExp(`^${name}`) });
+/* Each found card as its name, its line and whether it is ticked. */
+const cards = () => within(found()).getAllByRole("checkbox").map((input) => {
+  const label = input.closest("label")!;
+  return [label.querySelector("strong")!.textContent, label.querySelector("small")!.textContent, (input as HTMLInputElement).checked];
+});
+/* The sidebar's row for Bring your work with you: the second step on every path that has it. */
+const importRow = () => within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem")[1]!;
 
 describe("first-run onboarding", () => {
   const radio = (label: string) => screen.getByRole("radio", { name: new RegExp(label) });
@@ -594,25 +647,27 @@ describe("first-run onboarding", () => {
   });
 
   describe("Bring your work with you", () => {
+    /* A test that ends with the import still under way must not hand it to the next. */
+    afterEach(() => { daemon(); });
     it("is on the way when past sessions are found, and Continue brings them over in the background", async () => {
-      rpc.call.mockReset().mockResolvedValue({ jobId: "job", phase: "importing", sources: [], imported: 0, projectsImported: 0, error: null });
+      const d = daemon();
       const { store } = await mountFresh({ importScan: claudeHistory });
       expect(listed()).toEqual(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]);
       getStarted();
       expect(setupStep()).toHaveTextContent("Your work");
       expect(screen.getByText("Realm found past sessions on this Mac. Bring them over, or start fresh.")).toBeInTheDocument();
       // Only a source with sessions in it is listed: Codex is not on this Mac.
-      expect(within(screen.getByRole("list", { name: "Past sessions found" })).getAllByRole("listitem").map((r) => r.textContent))
+      expect(within(found()).getAllByRole("checkbox").map((r) => r.closest("label")!.textContent))
         .toEqual([expect.stringContaining("Claude Code")]);
       next();
       expect(setupStep()).toHaveTextContent("Agent");
-      await waitFor(() => expect(rpc.call).toHaveBeenCalledWith("import.sessions.start", { profileId: "p1" }));
+      await waitFor(() => expect(d.started).toEqual([{ profileId: "p1", sources: ["claude"] }]));
       // Setup goes on while the sessions come over; finishing is still setup's own to do.
       expect(store.getState().onboardingPending).toBe(true);
     });
 
     it("Start fresh passes it and brings nothing", async () => {
-      rpc.call.mockReset();
+      daemon();
       await mountFresh({ importScan: claudeHistory });
       getStarted();
       fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
@@ -632,7 +687,8 @@ describe("first-run onboarding", () => {
         await scanned();
         expect(setupStep()).toHaveTextContent("Agent");
         expect(document.body.outerHTML).not.toContain("SQLITE_CANTOPEN");
-      } finally { error.mockRestore(); }
+        expect(importRow()).toHaveTextContent(IMPORT_FAILED);
+      } finally { error.mockRestore(); daemon(); }
     });
 
     it("is skipped on Continue's path when nothing is found, and says so plainly on Choose each step's", async () => {
@@ -651,7 +707,129 @@ describe("first-run onboarding", () => {
       getStarted();
       expect(setupStep()).toHaveTextContent("Your work");
       expect(screen.getByText("Looking for past sessions")).toBeInTheDocument();
-      expect(await screen.findByRole("list", { name: "Past sessions found" })).toBeInTheDocument();
+      expect(await screen.findByRole("group", { name: "Past sessions to bring" })).toBeInTheDocument();
+    });
+
+    it("says what each source holds in plain words, every one ticked", async () => {
+      daemon();
+      await mountFresh({ importScan: threeSources });
+      getStarted();
+      expect(cards()).toEqual([
+        ["Claude Code", "2,140 past sessions", true], ["Codex", "1 past session", true], ["Cursor", "12 past sessions", true],
+      ]);
+      // Nothing of the other apps' own data is shown: no titles, no paths.
+      expect(found().textContent).not.toContain("/home/");
+    });
+
+    it("a click on a card unticks it, and Continue brings only the ticked sources", async () => {
+      /* THE mutants: the ticks ignored (every source sent), or the list left out (all of them). */
+      const d = daemon();
+      await mountFresh({ importScan: threeSources });
+      getStarted();
+      fireEvent.click(screen.getByText("Codex").closest("label")!);
+      expect(box("Codex")).not.toBeChecked();
+      next();
+      await waitFor(() => expect(d.started).toEqual([{ profileId: "p1", sources: ["claude", "cursor"] }]));
+    });
+
+    it("with none ticked, Continue is Start fresh", async () => {
+      const d = daemon();
+      await mountFresh({ importScan: claudeHistory });
+      getStarted();
+      fireEvent.click(box("Claude Code"));
+      next();
+      expect(setupStep()).toHaveTextContent("Agent");
+      await scanned();
+      expect(d.started).toEqual([]);
+      expect(importRow()).toHaveTextContent("Your work");
+    });
+
+    it("keeps the ticks going back and forth", async () => {
+      daemon();
+      await mountFresh({ importScan: threeSources });
+      getStarted();
+      fireEvent.click(box("Cursor"));
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(setupStep()).toHaveTextContent("Welcome");
+      next();
+      expect(cards().map(([name, , ticked]) => [name, ticked])).toEqual([["Claude Code", true], ["Codex", true], ["Cursor", false]]);
+    });
+
+    it("the sidebar row counts what comes over, ticks when it is done, and the cards hold still", async () => {
+      const d = daemon();
+      await mountFresh({ importScan: threeSources });
+      getStarted();
+      fireEvent.click(box("Codex"));
+      next();
+      expect(setupStep()).toHaveTextContent("Agent");
+      await waitFor(() => expect(importRow()).toHaveTextContent("Bringing over past sessions"));
+      await d.emit(importJob("importing", { claude: { total: 214, done: 20 }, cursor: { total: 12 } }));
+      expect(importRow()).toHaveTextContent("Bringing over 226 sessions");
+      // It never takes the keyboard or the step.
+      expect(setupStep()).toHaveTextContent("Agent");
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(cards()).toEqual([
+        ["Claude Code", "Coming over in the background", true],
+        ["Codex", "Left here. Settings ▸ Import can bring them later.", false],
+        ["Cursor", "Coming over in the background", true],
+      ]);
+      expect(found()).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
+      await d.emit(importJob("completed", { claude: { total: 214 }, cursor: { total: 12 } }));
+      expect(importRow()).toHaveTextContent("226 sessions brought over");
+    });
+
+    it("says one session as one", async () => {
+      const d = daemon();
+      await mountFresh({ importScan: claudeHistory });
+      getStarted();
+      next();
+      await d.emit(importJob("importing", { claude: { total: 1 } }));
+      expect(importRow()).toHaveTextContent("Bringing over 1 session");
+      await d.emit(importJob("completed", { claude: { total: 1 } }));
+      expect(importRow()).toHaveTextContent("1 session brought over");
+    });
+
+    it("says plainly when some sessions did not come over, whether the job failed or finished with failures", async () => {
+      const d = daemon();
+      await mountFresh({ importScan: threeSources });
+      getStarted();
+      next();
+      await d.emit(importJob("completed", { claude: { total: 214, failed: 3 } }));
+      expect(importRow()).toHaveTextContent(IMPORT_FAILED);
+      await d.emit({ ...importJob("failed", { claude: { total: 214, done: 9 } }), error: "Could not finish importing sessions" });
+      expect(importRow()).toHaveTextContent(IMPORT_FAILED);
+      expect(document.body.textContent).not.toContain("Could not finish importing sessions");
+    });
+
+    it("after a reload shows the import where the daemon has it", async () => {
+      daemon(importJob("importing", { claude: { total: 214, done: 100 } }));
+      await mountFresh({ importScan: threeSources });
+      await waitFor(() => expect(importRow()).toHaveTextContent("Bringing over 214 sessions"));
+      getStarted();
+      expect(found()).toBeDisabled();
+    });
+
+    it("when the daemon went away mid-import, says so and lets Continue start again", async () => {
+      const d = daemon(importJob("importing", { claude: { total: 214, done: 100 } }));
+      const { store } = await mountFresh({ importScan: threeSources });
+      await waitFor(() => expect(importRow()).toHaveTextContent("Bringing over 214 sessions"));
+      d.reboot(null);
+      act(() => store.getState().applyConnectionState("reconnecting"));
+      act(() => store.getState().applyConnectionState("connected"));
+      await waitFor(() => expect(importRow()).toHaveTextContent(IMPORT_FAILED));
+      getStarted();
+      expect(found()).not.toBeDisabled();
+      next();
+      await waitFor(() => expect(d.started).toHaveLength(1));
+    });
+
+    it("follows the import beside the first session while the steps' sidebar is up", async () => {
+      daemon(importJob("importing", { claude: { total: 214, done: 3 } }));
+      const store = createAppStore(fakeApi({ spaces: [], items: {} })); await store.getState().boot();
+      store.setState({ onboardingSteps: ["welcome", "import", "agent", "space", "appearance", "ready"] });
+      render(<StoreContext.Provider value={store}><OnboardingSidebar space={{ name: "Home", icon: "package", color: DEFAULT_SPACE_COLOR }} guided /></StoreContext.Provider>);
+      await waitFor(() => expect(importRow()).toHaveTextContent("Bringing over 214 sessions"));
     });
 
     it("stays on screen when the look ends with nothing found", async () => {
