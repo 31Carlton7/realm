@@ -73,8 +73,8 @@ const SCREEN = `<!doctype html>
 <p id="mixed">Hello <b>there</b></p>
 `;
 const CARDS = [
-  { id: "f10001", kind: "note", file: "cards/plan.md", title: "Plan", x: 40, y: 60, w: 320, h: 200 },
-  { id: "f10002", kind: "screen", file: "cards/home.html", title: "Home", x: 420, y: 60, w: 360, h: 420 },
+  { id: "f10001", kind: "note", file: "cards/plan.md", title: "Plan", x: 40, y: 60, w: 280, h: 200 },
+  { id: "f10002", kind: "screen", file: "cards/home.html", title: "Home", x: 360, y: 60, w: 320, h: 420 },
 ];
 
 const ATOMIZE = {
@@ -103,6 +103,16 @@ const mouse = (type, p, extra = {}) => input("Input.dispatchMouseEvent", { type,
 const move = (p) => mouse("mouseMoved", p, { button: "none", buttons: 0 });
 const click = async (p, clickCount = 1) => { await mouse("mousePressed", p, { clickCount }); await mouse("mouseReleased", p, { clickCount }); };
 const doubleClick = async (p) => { await move(p); await click(p, 1); await click(p, 2); };
+/** A click that picks inside a screen: the pointer moves over the page, as a hand does, until the page outlines what it is over. */
+const pick = async (p) => {
+  let step = 0;
+  await until(async () => {
+    await move({ x: p.x + (step++ % 2 ? 4 : -4), y: p.y });
+    return (await ev(`!!document.querySelector('.board-el:not([data-picked])')`)) || null;
+  }, 5_000, "the page's hover").catch(() => {});
+  await move(p);
+  await click(p);
+};
 async function key(k, code, vk, modifiers = 0, extra = {}) {
   await input("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(modifiers || k.length > 1 ? {} : { text: k }), ...extra });
   await input("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -223,10 +233,15 @@ try {
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
   await key("0", "Digit0", 48);
   await sleep(500);
-  // Both cards inside the pane, with room around them for the choice under a card.
+  // Both cards inside the pane, the note 40 in from its left and 80 down, with room below for the choice.
   const middle = await centre(".board-ground");
-  await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: middle.x, y: middle.y, deltaX: -220, deltaY: 120 });
-  await sleep(500);
+  for (let i = 0; i < 6; i++) {
+    const g = await rectOf(".board-ground"), n = await rectOf('[data-card="f10001"] .board-face');
+    const dx = n.x - (g.x + 40), dy = n.y - (g.y + 80);
+    if (Math.abs(dx) < 2 && Math.abs(dy) < 2) break;
+    await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: middle.x, y: middle.y, deltaX: dx, deltaY: dy });
+    await sleep(400);
+  }
 
   /* ── note ── */
   at("note");
@@ -282,6 +297,7 @@ try {
   const theirs2 = "#### Launch plan\n\nThe agent's second version.\n";
   fs.writeFileSync(noteFile, theirs2);
   await until(async () => ((await state()).changed ? true : null), 6_000, "the choice again");
+  const beforeTaking = (await state()).field;
   await ev(`(() => { [...document.querySelectorAll('.board-changed button')].find((b) => b.textContent === 'Take theirs').click(); return true; })()`);
   const took = await until(async () => { const s = await state(); return !s.changed ? s : null; }, 5_000, "Take theirs").catch(state);
   row("Take theirs leaves the agent's text in the file and puts it in the field", took.field === theirs2 && read(noteFile) === theirs2, { took, file: read(noteFile) });
@@ -289,7 +305,8 @@ try {
   await until(async () => ((await state()).field === null ? true : null), 5_000, "the note left");
   await undo();
   const mineBack = await until(async () => (read(noteFile) === mine2 ? true : null), 5_000, "the person's text back").catch(() => false);
-  row("⌘Z after Take theirs gives the person's text back", mineBack, { file: read(noteFile) });
+  row("⌘Z after Take theirs gives the person's text back", mineBack,
+    { file: read(noteFile), beforeTaking, toasts: await ev(`[...document.querySelectorAll('.toast-text')].map((t) => t.textContent)`) });
 
   /* ── screen ── */
   at("screen");
@@ -297,7 +314,7 @@ try {
   const heading = await inScreen("#title");
   await doubleClick(heading);
   await until(async () => ((await state()).using ? true : null), 5_000, "inside the screen");
-  await click(heading);
+  await pick(heading);
   await until(async () => ((await state()).column ? true : null), 5_000, "the heading picked");
   // The board has the keyboard before the double-click, as it does after any pick.
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
@@ -320,7 +337,7 @@ try {
   await screenDrawn();
   const heading2 = await inScreen("#title");
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
-  await click(heading2);
+  await pick(heading2);
   await sleep(300);
   await doubleClick(heading2);
   await until(async () => ((await inPage(`document.querySelector('#title').getAttribute('contenteditable')`)) ? true : null), 6_000, "the heading open again");
@@ -351,7 +368,7 @@ try {
   await screenDrawn();
   const mixed = await inScreen("#mixed");
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
-  await click(mixed);
+  await pick(mixed);
   await until(async () => ((await state()).column ? true : null), 5_000, "the paragraph picked");
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
   await doubleClick(mixed);
@@ -364,7 +381,7 @@ try {
   at("agent changes a screen being typed in");
   const lede = await inScreen("#lede");
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
-  await click(lede);
+  await pick(lede);
   await until(async () => ((await state()).column ? true : null), 5_000, "the lede picked");
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
   await doubleClick(lede);
