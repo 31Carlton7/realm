@@ -89,6 +89,7 @@ import { checkExisting, fingerprint, remoteSuggestions, scannedKeys, sshConfigHo
 import { waitForMachine, waitForSandbox } from "./computers/machine-wait";
 import { KnownHosts } from "./computers/known-hosts";
 import { fileSecrets, type SecretStore } from "./computers/secrets";
+import { figmaCheck } from "./canvas/figma/check";
 import { FigmaImports } from "./canvas/figma/import";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
 import { signInCommand } from "./computers/clone";
@@ -1532,11 +1533,20 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     publish: (event) => rpc.broadcast("canvas.changed", event),
     libraries,
   });
+  // A live check's made-up Figma on this Mac, honoured only with the fake agent every live check boots with.
+  const fakeFigma = process.env.REALM_ENABLE_FAKE_AGENT === "1" ? process.env.REALM_FAKE_FIGMA : undefined;
   const figma = new FigmaImports({
     home: opts.home,
-    secrets: opts.computerSecrets ?? fileSecrets(join(opts.home, "figma-token.json")),
+    secrets: fakeFigma ? fileSecrets(join(opts.home, "figma-token.json")) : opts.computerSecrets ?? fileSecrets(join(opts.home, "figma-token.json")),
     boards: canvas,
     publish: (job) => rpc.broadcast("canvas.figma.progress", job),
+    // Each component is drawn by main's hidden window and scored against Figma's picture of it.
+    score: figmaCheck({
+      scratch: join(opts.home, "cache", "figma-check"),
+      ready: () => browserBridge.level === "window",
+      picture: (page, o) => cardPictures.pictureOf(page, o),
+    }),
+    ...(fakeFigma ? { api: fakeFigma, pictures: { protocols: ["http:"], allowAddress: (_address: string, host: string) => host === "127.0.0.1" || host === "localhost" } } : {}),
   });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.
