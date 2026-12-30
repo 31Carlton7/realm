@@ -14,7 +14,7 @@ export const CANVAS_PROVIDER_NAME = "realm-canvas";
 
 /** How a screen uses a component, said once to every tool that writes one. */
 const CHILDREN = "What an instance holds goes into its component's slots as a web component's children do, `slot=\"name\"` into that slot and the rest into the unnamed one, and stays yours to edit: `<div data-rc=\"kit/Sheet\"><h2 slot=\"title\">Wi-Fi</h2><div data-rc=\"kit/List\"><button>Join</button></div></div>`.";
-const INSTANCES = "A screen uses a library's component as an element: `<div data-rc=\"<library>/<Component>\" data-variant=\"Axis=Value,Axis=Value\" data-prop-<slot>=\"text\"></div>`, which Realm fills in when it draws the card (an axis left out takes its first value; board_read lists the libraries); colours and sizes come from the board's tokens as `var(--<group>-<name>)`, e.g. `var(--color-ink)`. " + CHILDREN;
+const INSTANCES = "A screen uses a library's component as an element: `<div data-rc=\"<library>/<Component>\" data-variant=\"Axis=Value,Axis=Value\" data-prop-<slot>=\"text\"></div>`, which Realm fills in when it draws the card (an axis left out takes its first value; board_read lists the libraries); colours and sizes come from the board's tokens as `var(--<group>-<name>)`, e.g. `var(--color-ink)`. `data-glass` on any element draws it as a pane of glass over what is behind it, dark under `data-mode=\"dark\"`. " + CHILDREN;
 
 /** How much of a card's body `board_read` shows when the card's full body was not asked for. */
 const EXCERPT = 400;

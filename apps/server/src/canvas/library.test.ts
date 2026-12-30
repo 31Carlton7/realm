@@ -3,6 +3,7 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { fillInstances, servedCard } from "./card-page";
+import { GLASS_CSS } from "./glass";
 import { IN_COMPONENT, setStyles, setText } from "./html-edit";
 import { findLibrary, listLibraries, tokensCss, usesOf, type LibraryRoots } from "./library";
 
@@ -273,6 +274,12 @@ describe("glass", () => {
       expect(page.html).toContain("[data-glass]::before");
       expect(page.html).toContain("--glass-tint, 0.36");
     }
+  });
+
+  it("gives way to the element's own rules, so a component's bar stays where it was placed", () => {
+    const outside = GLASS_CSS.replace(/@media[\s\S]*$/, "").replace(/:where\([^{]*\) \{[^}]*\}/g, "");
+    expect(GLASS_CSS).toMatch(/:where\(\[data-glass\]\) \{ position: relative/);
+    for (const [rule] of outside.matchAll(/[^}]+\{/g)) expect(rule).toContain("::before");
   });
 
   it("is left off a page without one", async () => {
