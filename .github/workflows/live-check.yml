@@ -164,6 +164,7 @@ on:
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
           - waiting-line-live.mjs
+          - wallpaper-without-webgl-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
       scripts:
@@ -221,6 +222,7 @@ env:
     space-first-visit-live.mjs
     stopped-send-live.mjs
     subagent-loading-live.mjs
+    wallpaper-without-webgl-live.mjs
 
 jobs:
   plan:
