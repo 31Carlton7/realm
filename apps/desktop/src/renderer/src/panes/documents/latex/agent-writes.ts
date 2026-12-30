@@ -6,11 +6,11 @@ const WRITING_TOOLS: ReadonlySet<string> = new Set(["Edit", "MultiEdit", "Write"
 
 /** How long after an agent's write call a change to the file on disk is still taken as that write:
  *  a call can wait for the person to allow it. */
-export const AGENT_WRITE_MS = 120_000;
+const AGENT_WRITE_MS = 120_000;
 
 /** `named` as a whole path: as it is when it starts with "/", else under `cwd`. Null when it is
  *  relative and the session's folder is not known, since then it could be any file of that name. */
-export function wholePath(named: string, cwd: string | undefined): string | null {
+function wholePath(named: string, cwd: string | undefined): string | null {
   if (named.startsWith("/")) return normalized(named);
   return cwd?.startsWith("/") ? normalized(`${cwd}/${named}`) : null;
 }
