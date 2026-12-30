@@ -42,6 +42,7 @@ on:
         type: choice
         options:
           - add-computer-live.mjs
+          - agent-step-live.mjs
           - agent-views-live.mjs
           - agent-views-dns-live.mjs
           - agent-views-rtc-live.mjs
@@ -57,8 +58,10 @@ on:
           - browser-design-live.mjs
           - browser-menu-live.mjs
           - blaxel-options-live.mjs
+          - canvas-ask-live.mjs
           - canvas-cards-live.mjs
           - canvas-iphone-kit-live.mjs
+          - canvas-library-live.mjs
           - canvas-web-kit-live.mjs
           - canvas-live.mjs
           - canvas-typing-live.mjs
@@ -215,6 +218,8 @@ env:
     aws-gate-off-live.mjs
     back-home-live.mjs
     browser-design-live.mjs
+    canvas-ask-live.mjs
+    canvas-library-live.mjs
     canvas-typing-live.mjs
     chip-computer-live.mjs
     clone-signin-live.mjs

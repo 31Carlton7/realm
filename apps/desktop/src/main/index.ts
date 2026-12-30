@@ -77,7 +77,7 @@ import { livePresenceStandIn } from "./live-presence";
 import { liveScratch, SCRATCH_TITLE } from "./live-scratch";
 import { isIdentityProvider } from "./identity-providers";
 import { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, QUIET_WINDOW_OPTIONS, QUIET_WINDOWS_ENV, quietKeyable, quietTray, quietWindowsOn } from "./quiet-windows";
-import { bringForward, panelIsKey, raiseBy, type RaiseBy } from "./bring-forward";
+import { bringForward, panelIsKey, raiseAfterSignIn, raiseBy, type RaiseBy } from "./bring-forward";
 import { ListeningMark, MeetingListening, listeningDot } from "./listening-mark";
 import { materialShapes, panelMaterial, type PageShape } from "./panel-material";
 import { ASSISTANT_MATERIAL, ASSISTANT_PANEL_SIZE, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, assistantPanelFit, assistantPanelPlace, blurDismisses, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
@@ -3681,6 +3681,18 @@ ipcMain.handle("window:new", async (e): Promise<boolean> => {
   if (!pick) return false;
   if (!(await openHeld(pick.id))) await createWindow(serverInfo, pick.profileId, pick.id);
   return true;
+});
+/** First run's sign-in finished in the browser: the asking window comes forward when Realm is not in
+ *  front (`raiseAfterSignIn`). */
+ipcMain.handle("window:raise-after-sign-in", (e): boolean => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!win || win.isDestroyed()) return false;
+  const focused = BrowserWindow.getFocusedWindow();
+  return raiseAfterSignIn(win, {
+    appActive: focused !== null,
+    panelKey: panelIsKey(focused, quickChatPanel.window()),
+    activateApp: () => { if (process.platform === "darwin") app.focus({ steal: true }); },
+  });
 });
 /** A window's question before it switches space: is this space open in ANOTHER window? If so that
  *  window comes forward, and the answer is yes — the asking window stays as it is. */

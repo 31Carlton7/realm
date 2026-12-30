@@ -395,6 +395,20 @@ describe("typing a text in a screen", () => {
     expect((screen.getByLabelText("Text") as HTMLInputElement).value).toBe("Welcome");
   });
 
+  it("leaves the Ask box closed over the page's next line, until something else has been picked", async () => {
+    const told = await retyping();
+    expect(document.querySelector(".board-ask")).not.toBeNull();
+    await waitFor(() => expect(told).toHaveBeenCalled());
+    fromPage(ended("Welcome"));
+    await waitFor(() => expect(edits()).toHaveLength(2));
+    expect(document.querySelector(".board-inspector")).not.toBeNull();
+    expect(document.querySelector(".board-ask")).toBeNull();
+    fromPage({ ...pick(1), selector: "body > p", tag: "p", text: "Notes" });
+    await waitFor(() => expect(document.querySelector(".board-ask")).not.toBeNull());
+    fromPage(pick(1));
+    await waitFor(() => expect(document.querySelector(".board-ask-target")!.getAttribute("title")).toBe("body > h1"));
+  });
+
   it("Escape saves nothing, whatever the page says it holds", async () => {
     const told = await retyping();
     await waitFor(() => expect(told).toHaveBeenCalled());

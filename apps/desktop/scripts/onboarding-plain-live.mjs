@@ -5,7 +5,7 @@
  *   pnpm build && node apps/desktop/scripts/onboarding-plain-live.mjs
  *
  * Boots the built app quietly on a scratch home with a stub `claude` (signed in) reached through
- * REALM_CLAUDE_BIN, and no `codex` until Install runs a stub `npm` that writes one (signed out) where
+ * REALM_CLAUDE_BIN, and no `codex` until Set up Codex runs a stub `npm` that writes one (signed out) where
  * REALM_CODEX_BIN points. The stub npm is first on PATH through a stub login shell, and holds the
  * install open until the check has its pictures. No real CLI, sign-in, package or home is touched.
  * It runs without the scripted agent, because under it Realm never asks the CLI's own account who is
@@ -125,33 +125,27 @@ try {
     const claude = await cardText("Claude Code"), codex = await cardText("Codex");
     return claude && codex && !claude.includes("Checking") && !codex.includes("Checking") ? { claude, codex } : null;
   }, 40_000, "both cards answered");
-  const install = await ev(`!!(${card("Codex")}).querySelector('button[aria-label="Install Codex"]')`);
-  row("Claude reads Ready and Codex Realm will add it for you, with Install", missing.claude.includes("Ready") && missing.codex.includes("Realm will add it for you") && install, missing);
+  const pressed = () => ev(`document.querySelector('.ob-controls button[type=submit]')?.textContent.replace("↵", "").trim() ?? null`);
+  row("Claude reads Ready and Codex Realm will add it for you, with no button on either card",
+    missing.claude.includes("Ready") && missing.codex.includes("Realm will add it for you") && !(await ev(`!!document.querySelector('.agent-card button')`)), missing);
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-missing-${look.name}`); }
 
-  await ev(`(${card("Codex")}).querySelector('button[aria-label="Install Codex"]').click()`);
+  await ev(`(${card("Codex")}).querySelector('input[type=radio]').click()`);
+  const label = await until(async () => { const t = await pressed(); return t?.startsWith("Set up") ? t : null; }, 5_000, "Set up Codex").catch(() => null);
+  row("picking Codex makes Continue say what it will do", label === "Set up Codex", label);
+  await ev(`document.querySelector('.ob-controls button[type=submit]').click()`);
   const adding = await until(async () => { const t = await cardText("Codex"); return fs.existsSync(path.join(stubs, "npm-ran")) && t?.includes("Adding Codex") ? t : null; }, 30_000, "the install running").catch(() => null);
-  row("Install runs and the card says only that Codex is being added", !!adding && !adding.includes("deprecated") && !adding.includes("npm"), adding ?? await cardText("Codex"));
+  row("one press runs the install and the card says only that Codex is being added", !!adding && !adding.includes("deprecated") && !adding.includes("npm"), adding ?? await cardText("Codex"));
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-installing-${look.name}`); }
   fs.writeFileSync(go, "");
 
-  const installed = await until(async () => { const t = await cardText("Codex"); return t?.includes("On this Mac, sign in to use it") ? t : null; }, 40_000, "Codex installed").catch(() => null);
-  row("after the install, Codex reads On this Mac, sign in to use it", !!installed, installed ?? await cardText("Codex"));
-  const words = await ev(`(${card("Codex")}).innerText`);
-  row("no version, command, path or log on the card", !/codex-cli|codex login|added 1 package|\/|npm/.test(words), words);
-  for (const look of LOOKS) { await setLook(look); await shoot(`agent-installed-${look.name}`); }
-
-  await ev(`(${card("Codex")}).querySelector('button[aria-label="Sign in with ChatGPT"]').click()`);
-  const waiting = await until(() => ev(`document.querySelector('.onboarding[data-step="sign-in"]')?.innerText ?? null`), 20_000, "the sign-in step").catch(() => null);
-  row("Sign in with ChatGPT runs Codex's login from inside Realm and waits on the browser", !!waiting && waiting.includes("Connect Codex"), waiting);
+  const waiting = await until(() => ev(`document.querySelector('.onboarding[data-step="sign-in"]')?.innerText ?? null`), 40_000, "the sign-in step").catch(() => null);
+  row("once Codex is added, the same press runs Codex's login from inside Realm and waits on the browser", !!waiting && waiting.includes("Connect Codex"), waiting);
+  row("no version, command, path or log on the way", !/codex-cli|codex login|added 1 package|npm/.test(waiting ?? ""), waiting);
   for (const look of LOOKS) { await setLook(look); await shoot(`signin-waiting-${look.name}`); }
   fs.writeFileSync(path.join(stubs, "login-go"), "");
-  const signedIn = await until(async () => { const t = await cardText("Codex"); return t?.includes("Ready") ? t : null; }, 30_000, "Codex signed in").catch(() => null);
-  row("when the login finishes, Codex's card says Ready", !!signedIn, signedIn ?? await cardText("Codex"));
-  for (const look of LOOKS) { await setLook(look); await shoot(`agent-signed-in-${look.name}`); }
-
-  await advanceSetup(page, "agent");
-  await waitForSetup(page, "space");
+  const onSpace = await waitForSetup(page, "space").then(() => true, () => false);
+  row("when the login finishes, setup goes on to Space by itself", onSpace, await ev(`document.querySelector('.onboarding')?.dataset.step ?? null`));
   const plain = await ev(`({ swatches: !!document.querySelector('.ob-swatches'), fold: document.querySelector('.more-looks')?.getAttribute('aria-expanded') ?? null, hint: document.querySelector('.space-fields .ob-hint')?.textContent ?? null })`);
   row("Continue's space is a name and a folder, icon and colour one fold down", !plain.swatches && plain.fold === "false" && !!plain.hint, plain);
   for (const look of LOOKS) { await setLook(look); await shoot(`space-${look.name}`); }

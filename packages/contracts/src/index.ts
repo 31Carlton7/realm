@@ -55,6 +55,7 @@ export * from "./laya";
 export * from "./latex";
 export * from "./latex-outline";
 export * from "./canvas";
+export * from "./board-ask";
 export * from "./notebooks";
 export * from "./resources";
 /* Colour maths, the shape of a palette, and reading a VS Code theme into one. Down here rather than

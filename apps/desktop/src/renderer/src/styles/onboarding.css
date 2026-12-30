@@ -221,7 +221,7 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card .ob-choice:has(input:checked) { background: transparent; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice input, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-swatches input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-agent-choice { min-height: 66px; flex: 1; padding: 0 0 0 var(--sp-3); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-agent-choice { min-height: 66px; flex: 1; padding: var(--sp-3) 0 var(--sp-3) var(--sp-3); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-agent-choice .radio { order: -1; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-mark, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-glyph { width: 34px; display: grid; place-items: center; flex: none; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .claude { color: var(--claude); }
@@ -231,7 +231,6 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-copy { display: grid; gap: var(--sp-0-5); flex: 1 1 auto; min-width: 0; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--t-weight-semibold); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-copy small { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .row-copy small[data-tone="danger"] { color: var(--red); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-status {
   flex: none;
   display: inline-flex;
@@ -674,10 +673,10 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .ob-dots i[data-at] { width: 18px; background: var(--ink-2); }
 .onboarding-shell .ob-controls .ob-link { color: var(--ink-2); font-weight: var(--t-weight-regular); }
 
-/* An agent card's end: its one action, the spinner of a check, or Ready's tick. */
+/* An agent card's end: its one action, the spinner of a check, Ready's tick, or the mark of a setup that failed. */
 .agent-card-end { flex: none; display: inline-flex; align-items: center; padding-inline-end: var(--sp-1); color: var(--ink-2); }
 .agent-card-end .ob-ready { display: inline-flex; color: var(--green); }
-.onboarding-shell .agent-card .row-copy small[data-tone="danger"] { color: var(--red); }
+.agent-card-end .failed { color: var(--red); }
 .agent-card-note { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 
 /* Bring your work with you: a row for each agent whose past sessions were found. */
