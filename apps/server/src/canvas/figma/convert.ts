@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { BoardSlugSchema, LibraryFileSchema, USER_IMPORT, type LibraryFile } from "@realm/contracts";
 import { tokenName } from "../library";
-import { hasAutoLayout, isRotated, placementCss, unturnedSize, autoLayoutCss } from "./layout";
+import { autoLayoutCss, hasAutoLayout, placementCss, turnOf, unturnedSize } from "./layout";
 import { Names, escapeAttribute, escapeText, pascal, propertyName, safeLink, slug, variantText } from "./names";
 import {
   CSS_BLEND, effectsCss, imageLayer, isVisible, layersCss, linearGradient, px, radialGradient, radiusCss, rgba, solidLayer,
@@ -347,6 +347,8 @@ type Ctx = {
   /** Boolean properties met, by their name, with whether the layer shows by default. */
   booleans: Map<string, boolean>;
   link: string | null;
+  /** The turn of the turned frames drawn flat around the node being converted. */
+  turned: number;
 };
 
 type ReportDraft = Omit<ConvertReport, "fontsUsed" | "fontsMissing" | "leftOut" | "drawnOut"> & {
@@ -361,7 +363,7 @@ const finishReport = (r: ReportDraft): ConvertReport => ({
 });
 
 const newCtx = (shared: Shared, component: Component | null, base: string, assetDir: string, report: ReportDraft): Ctx => ({
-  shared, component, base, classes: new Names(), rules: new Map(), extra: [], assetDir, assets: new Map(), report, booleans: new Map(), link: null,
+  shared, component, base, classes: new Names(), rules: new Map(), extra: [], assetDir, assets: new Map(), report, booleans: new Map(), link: null, turned: 0,
 });
 
 /** A class for a part of an element: `__stroke` on the root, `-stroke` on any other. */
@@ -376,7 +378,7 @@ const hasOwnPaint = (node: FigmaNode): boolean =>
   node.type !== "TEXT" && ((node.fills ?? []).some(isVisible) || (node.strokes ?? []).some(isVisible));
 
 /** Why a node must come in as Figma's SVG, or null when CSS draws it. */
-function islandReason(node: FigmaNode, fonts: ReadonlySet<string>): string | null {
+function islandReason(node: FigmaNode, fonts: ReadonlySet<string>, turned: number): string | null {
   if (VECTOR_TYPES.has(node.type)) return node.type.toLowerCase().replace(/_/g, " ");
   if (node.type === "TEXT") {
     const missing = textFamilies(node).find((f) => !fonts.has(f));
@@ -384,11 +386,10 @@ function islandReason(node: FigmaNode, fonts: ReadonlySet<string>): string | nul
   }
   if ((node.children ?? []).some((c) => c.isMask && isVisible(c))) return "mask";
   if (node.blendMode && !CSS_BLEND[node.blendMode]) return `blend ${node.blendMode.toLowerCase()}`;
-  if (isRotated(node)) {
-    const box = node.absoluteBoundingBox;
-    if ((node.children ?? []).some(isVisible)) {
-      if (hasAutoLayout(node) || hasOwnPaint(node) || (node.effects ?? []).some(isVisible)) return "turned frame";
-    } else if (!box || !unturnedSize(box, node.rotation!)) return "turned 45 degrees";
+  const turn = turnOf((node.rotation ?? 0) + turned);
+  if (turn) {
+    if ((node.children ?? []).some(isVisible) && hasAutoLayout(node)) return "turned auto layout";
+    if (!unturnedSize(node.absoluteBoundingBox!, turn)) return "turned 45 degrees";
   }
   return null;
 }
@@ -414,7 +415,7 @@ function element(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boole
   }
   if (node.type === "TEXT") for (const f of textFamilies(node)) (ctx.shared.input.fonts.has(f) ? ctx.report.fontsUsed : ctx.report.fontsMissing).add(f);
 
-  const reason = islandReason(node, ctx.shared.input.fonts);
+  const reason = islandReason(node, ctx.shared.input.fonts, ctx.turned);
   const target = node.type === "INSTANCE" && node.componentId ? ctx.shared.registry.get(node.componentId) : undefined;
   const html = reason ? island(node, parent, ctx, cls, attrs, reason, box)
     : target && target.component !== ctx.component ? host(node, parent, ctx, cls, attrs, target, box)
@@ -426,31 +427,46 @@ function element(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boole
 function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean, cls: string, attrs: string, box: FigmaBox): string {
   const notes = ctx.report.leftOut;
   const styles = node.styles ?? {};
-  let place = box;
-  let turn: Css = {};
-  if (isRotated(node) && !(node.children ?? []).some(isVisible)) {
-    const size = unturnedSize(box, node.rotation!)!;
-    const dx = (box.width - size.width) / 2;
-    const dy = (box.height - size.height) / 2;
-    place = { x: box.x + dx, y: box.y + dy, ...size };
-    // Figma turns counter-clockwise for a positive angle; CSS turns clockwise.
-    turn = { transform: `rotate(${+(-node.rotation!).toFixed(5)}rad)` };
-    if (parent && hasAutoLayout(parent) && node.layoutPositioning !== "ABSOLUTE") turn.margin = `${px(dy)} ${px(dx)}`;
+  // Figma gives each node's turn relative to its parent; a turned frame is drawn flat (below), so its
+  // turn is carried down to what it holds.
+  const angle = turnOf((node.rotation ?? 0) + ctx.turned);
+  const holds = (node.children ?? []).some(isVisible);
+  const size = angle ? unturnedSize(box, angle)! : box;
+  const dx = (box.width - size.width) / 2;
+  const dy = (box.height - size.height) / 2;
+  // Figma turns counter-clockwise for a positive angle; CSS turns clockwise.
+  const turn: Css = angle ? { transform: `rotate(${+(-angle).toFixed(5)}rad)` } : {};
+  let css: Css;
+  let paint: Css;
+  if (angle && !holds) {
+    css = { ...placementCss(node, parent, { x: box.x + dx, y: box.y + dy, width: size.width, height: size.height }), "box-sizing": "border-box", ...turn };
+    if (parent && hasAutoLayout(parent) && node.layoutPositioning !== "ABSOLUTE") css.margin = `${px(dy)} ${px(dx)}`;
+    paint = css;
+  } else if (angle) {
+    // A turned frame: its children sit at their own boxes, which already show the turn, and its own
+    // paint is a turned layer under them. Its clip is the turned rectangle.
+    css = { ...placementCss(node, parent, box), "box-sizing": "border-box" };
+    paint = { position: "absolute", left: px(dx), top: px(dy), width: px(size.width), height: px(size.height), "box-sizing": "border-box", ...turn };
+  } else {
+    css = { ...placementCss(node, parent, box), "box-sizing": "border-box", ...autoLayoutCss(node) };
+    paint = css;
   }
-  const css: Css = { ...placementCss(node, parent, place), "box-sizing": "border-box", ...autoLayoutCss(node), ...turn };
   ctx.rules.set(cls, css);
 
-  if (node.type !== "TEXT") Object.assign(css, background(node, ctx, box));
-  Object.assign(css, radiusCss(node));
+  if (node.type !== "TEXT") Object.assign(paint, background(node, ctx, size === box ? box : { ...box, ...size }));
+  Object.assign(paint, radiusCss(node));
   const fx = effectsCss(node.effects ?? [], hasOwnPaint(node), notes);
   const strokeColor = solidStroke(node, ctx);
   const shadows = [...strokeShadows(node, strokeColor), ...ctx.shared.tokens.shadow(styles.effect ?? styles.effects, fx.shadows)];
-  if (shadows.length) css["box-shadow"] = shadows.join(", ");
+  if (shadows.length) paint["box-shadow"] = shadows.join(", ");
   if (fx.filter.length) css.filter = fx.filter.join(" ");
-  if (fx.backdrop) css["backdrop-filter"] = fx.backdrop;
+  if (fx.backdrop) paint["backdrop-filter"] = fx.backdrop;
   if (node.strokeDashes?.length) notes.add("A dashed stroke is drawn solid.");
   if (node.opacity !== undefined && node.opacity < 1) css.opacity = String(+node.opacity.toFixed(4));
-  if (node.clipsContent) css.overflow = "hidden";
+  if (node.clipsContent) {
+    if (paint === css) css.overflow = "hidden";
+    else css["clip-path"] = turnedClip(box, size, angle);
+  }
   const blend = node.blendMode ? CSS_BLEND[node.blendMode] : undefined;
   if (blend && blend !== "normal") css["mix-blend-mode"] = blend;
   if (node.type === "INSTANCE") {
@@ -465,14 +481,36 @@ function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean
     return `<div ${attrs}>${textContent(node, ctx, own, cls)}</div>`;
   }
   const inner = own && node.type !== "INSTANCE";
+  let under = "";
+  if (paint !== css) {
+    const layer = ctx.classes.take(part(ctx, cls, "paint"));
+    ctx.rules.set(layer, paint);
+    under = `<div class="${layer}"></div>`;
+  }
+  const turned = ctx.turned;
+  if (paint !== css) ctx.turned = angle;
   let kids = (node.children ?? []).map((c) => element(c, node, ctx, inner)).join("");
-  const overlay = strokeOverlayCss(node, strokeColor, box.width, box.height, notes);
+  ctx.turned = turned;
+  const overlay = strokeOverlayCss(node, strokeColor, size.width, size.height, notes);
   if (overlay) {
     const stroke = ctx.classes.take(part(ctx, cls, "stroke"));
     ctx.rules.set(stroke, overlay);
-    kids += `<div class="${stroke}"></div>`;
+    if (paint !== css) {
+      notes.add("A turned frame's stroke is drawn under what it holds.");
+      under = under.replace("></div>", `><div class="${stroke}"></div></div>`);
+    } else kids += `<div class="${stroke}"></div>`;
   }
-  return `<div ${attrs}>${kids}</div>`;
+  return `<div ${attrs}>${under}${kids}</div>`;
+}
+
+/** The turned rectangle a turned frame clips to, as a polygon in its unturned box. */
+function turnedClip(box: FigmaBox, size: { width: number; height: number }, angle: number): string {
+  const [c, s] = [Math.cos(-angle), Math.sin(-angle)];
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
+    const [ox, oy] = [(x! * size.width) / 2, (y! * size.height) / 2];
+    return `${px(box.width / 2 + ox * c - oy * s)} ${px(box.height / 2 + ox * s + oy * c)}`;
+  });
+  return `polygon(${corners.join(", ")})`;
 }
 
 type Fill = { paint: FigmaPaint; i: number };

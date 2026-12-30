@@ -115,7 +115,11 @@ export function placementCss(node: FigmaNode, parent: FigmaNode | null, box: Fig
 
 /** Rotation smaller than this is Figma's rounding, not a turn. */
 const TURN = 1e-4;
-export const isRotated = (node: FigmaNode): boolean => Math.abs(node.rotation ?? 0) > TURN && Math.abs(Math.abs(node.rotation ?? 0) - 2 * Math.PI) > TURN;
+/** An angle in (-pi, pi], or 0 when it is no turn at all. */
+export function turnOf(angle: number): number {
+  const a = Math.atan2(Math.sin(angle), Math.cos(angle));
+  return Math.abs(a) > TURN ? a : 0;
+}
 
 /**
  * A turned node's own size, from its bounding box: W = w|cos| + h|sin| and H = w|sin| + h|cos|.

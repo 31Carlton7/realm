@@ -366,8 +366,32 @@ describe("what X5's ten did not have", () => {
     expect(tilt).toContain("width: 40px;");
     expect(tilt).toContain("height: 10px;");
     expect(tilt).toContain(`transform: rotate(${+(-angle).toFixed(5)}rad);`);
-    const painted = frame("20:3", "Card", box(0, 0, 60, 60), { rotation: angle, fills: [INK], children: [frame("20:4", "In", box(0, 0, 5, 5))] });
-    expect(islandsOf(component([painted]), FONTS)).toEqual(["20:3"]);
+  });
+
+  it("a turned frame is drawn flat: its paint a turned layer under its children, its clip the turned rectangle", () => {
+    const angle = Math.PI / 6;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    const tilted = frame("20:3", "Card", box(0, 0, 40 * c + 20 * s, 40 * s + 20 * c), {
+      rotation: angle, fills: [INK], clipsContent: true,
+      children: [frame("20:4", "Chip", box(10, 10, 12 * c + 6 * s, 12 * s + 6 * c), { rotation: 0, fills: [solid(1, 0, 0)] })],
+    });
+    const r = convert(component([tilted]));
+    const sheet = css(r);
+    expect(body(r)).toContain('<div class="made-up-thing__card"><div class="made-up-thing__card-paint"></div><div class="made-up-thing__chip">');
+    const paint = rule(sheet, ".made-up-thing__card-paint");
+    expect(paint).toContain("width: 40px; height: 20px;");
+    expect(paint).toContain("background-color: rgb(26 26 26);");
+    expect(rule(sheet, ".made-up-thing__card")).toContain("clip-path: polygon(");
+    expect(rule(sheet, ".made-up-thing__card")).not.toContain("background");
+    // What it holds turns with it: the chip's own turn is relative to the card.
+    expect(rule(sheet, ".made-up-thing__chip")).toMatch(/width: 12px; .*height: 6px;/);
+    expect(rule(sheet, ".made-up-thing__chip")).toContain(`rotate(${+(-angle).toFixed(5)}rad)`);
+  });
+
+  it("a turned auto-layout frame, or one turned 45 degrees, is a picture", () => {
+    const row = frame("20:3", "Row", box(0, 0, 60, 60), { rotation: 0.3, layoutMode: "HORIZONTAL", children: [frame("20:4", "In", box(0, 0, 5, 5))] });
+    const diamond = frame("20:5", "Diamond", box(0, 0, 14, 14), { rotation: Math.PI / 4, fills: [INK] });
+    expect(islandsOf(component([row, diamond]), FONTS)).toEqual(["20:3", "20:5"]);
   });
 
   it("per-corner radii keep each corner", () => {
