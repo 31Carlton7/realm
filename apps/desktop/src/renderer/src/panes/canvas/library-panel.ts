@@ -4,14 +4,18 @@ export type LibraryGroup = { library: LibraryListing; components: LibraryListing
 
 export const PLACE_NAMES: Record<LibraryListing["place"], string> = { board: "This board", imported: "Your libraries", realm: "Realm" };
 
+const PLACE_ORDER: LibraryListing["place"][] = ["board", "imported", "realm"];
+
 /**
  * The libraries whose components match every word typed, each library with only the components that
- * do. A word matches a component's name, its library's name, or one of its axes' values.
+ * do, the board's own first, then the person's, then Realm's. A word matches a component's name, its
+ * library's name, or one of its axes' values.
  */
 export function searchLibraries(libraries: readonly LibraryListing[], query: string): LibraryGroup[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const out: LibraryGroup[] = [];
-  for (const library of libraries) {
+  const ordered = [...libraries].sort((a, b) => PLACE_ORDER.indexOf(a.place) - PLACE_ORDER.indexOf(b.place));
+  for (const library of ordered) {
     const components = library.components.filter((c) => {
       const said = [c.name, library.name, ...Object.values(c.properties).flat()].join(" ").toLowerCase();
       return words.every((w) => said.includes(w));

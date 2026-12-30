@@ -17,6 +17,11 @@ describe("search", () => {
     expect(searchLibraries(LIBS, "plain")[0]!.components.map((c) => c.name)).toEqual(["Button"]);
     expect(searchLibraries(LIBS, "slider")).toEqual([]);
   });
+
+  it("lists the board's own libraries first, then the person's, then Realm's", () => {
+    const mine = { ...lib("mine", "Mine", [["Row"]]), place: "imported" as const }, board = { ...lib("zzz", "Board kit", [["Row"]]), place: "board" as const };
+    expect(searchLibraries([...LIBS, mine, board], "").map((g) => g.library.id)).toEqual(["zzz", "mine", "iphone", "web"]);
+  });
 });
 
 describe("tiles", () => {
