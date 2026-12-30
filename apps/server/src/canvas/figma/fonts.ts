@@ -28,6 +28,8 @@ export const fontFace = (font: CarriedFont, url: string): string =>
  */
 export class Fonts {
   private known: Promise<ReadonlySet<string>> | null = null;
+  /** Whether the answer is in, so an import can say it is waiting for it. */
+  ready = false;
 
   constructor(private readonly installed: () => Promise<string[]> = installedFamilies, private readonly carried = carriedFonts) {}
 
@@ -35,7 +37,10 @@ export class Fonts {
   families(): Promise<ReadonlySet<string>> {
     this.known ??= this.installed()
       .catch(() => [] as string[])
-      .then((names) => new Set([...this.carried().map((f) => f.family), ...names]));
+      .then((names) => {
+        this.ready = true;
+        return new Set([...this.carried().map((f) => f.family), ...names]);
+      });
     return this.known;
   }
 }

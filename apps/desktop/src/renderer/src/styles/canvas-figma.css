@@ -1,0 +1,78 @@
+/* Boards: bringing a Figma file in (panes/canvas/FigmaSheet.tsx), and its row in the Library column.
+   The sheet is Realm's own, solid; no step is shorter than Connect with a refusal in it, so
+   the short ones share one height, and a long list scrolls in the sheet's body. */
+
+.figma-sheet { min-height: min(264px, calc(100vh - 220px)); display: flex; flex-direction: column; gap: var(--sp-3); }
+.figma-sheet-wait { flex: 1; }
+.figma-connect, .figma-pick, .figma-working, .figma-done { display: flex; flex-direction: column; gap: var(--sp-3); }
+.figma-connect > .btn { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+
+.figma-lede, .figma-step { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }
+.figma-step { display: flex; align-items: center; gap: var(--sp-2); }
+.figma-step > .spinner { flex: none; }
+.figma-quiet { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.figma-steps { margin: 0; padding-left: var(--sp-5); list-style: decimal; display: flex; flex-direction: column; gap: var(--sp-1);
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
+.figma-steps b { font-weight: var(--t-weight-medium); color: var(--ink); }
+
+/* A refusal or a failure: the glyph carries the tone, the sentence stays in ink. */
+.figma-status { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }
+.figma-status > svg { flex: none; margin-top: 3px; color: var(--orange); }
+.figma-status[data-tone="info"] > svg { color: var(--ink-2); }
+
+.figma-file { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.figma-file > svg { flex: none; }
+.figma-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.figma-file > .figma-quiet { flex: none; }
+.figma-pick .search-field { width: 100%; }
+
+.figma-picks { display: flex; flex-direction: column; gap: var(--sp-3); }
+.figma-page h4, .figma-group h4 { margin: 0 0 var(--sp-1); font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); color: var(--ink-2); }
+
+/* A thing to pick: the tick box, its kind's glyph, its name taking the slack, then its size. */
+.figma-row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-md); padding: 0 var(--sp-2); margin: 0 calc(-1 * var(--sp-2));
+  font-size: var(--t-body); color: var(--ink);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  transition: background-color var(--dur-hover) var(--ease-out); }
+.figma-row:hover { background-color: var(--hover); }
+.figma-row > svg { flex: none; color: var(--ink-2); }
+.figma-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.figma-row-size { flex: none; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.figma-all .figma-row-name { font-weight: var(--t-weight-medium); }
+
+.figma-keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; border: 0; }
+.figma-keep legend { float: left; margin-right: var(--sp-2); padding: 0; font-size: var(--t-body); color: var(--ink-2); }
+.figma-keep label { display: inline-flex; align-items: center; gap: var(--sp-1-5); font-size: var(--t-body); color: var(--ink); }
+
+.figma-meter { height: 6px; border-radius: var(--r-pill); background: var(--fill-3); overflow: hidden; }
+.figma-meter > span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
+
+.figma-done-line { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.figma-done-line > svg { flex: none; color: var(--green); }
+.figma-group ul { margin: 0; padding: 0; list-style: none; }
+.figma-note { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1-5) 0; }
+.figma-note + .figma-note { border-top: var(--hairline-w) solid var(--line); }
+.figma-note-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.figma-note-text b { font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.figma-note > .btn { flex: none; }
+
+/* The sheet's foot: the account at its start, the decision at its end. */
+.sheet-foot > .figma-account { margin-right: auto; }
+.figma-account { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--t-small); color: var(--ink-2); }
+.figma-account > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.figma-account[data-asking] > span { color: var(--ink); white-space: normal; }
+.figma-disconnect { padding: 0; border: 0; background: none; font: inherit; }
+
+/* The Library column's way in: a quiet row under the search, Figma's mark and its words. */
+.board-figma-row { display: flex; align-items: center; gap: var(--sp-2); width: calc(100% + 2 * var(--sp-1-5)); height: var(--h-md); margin: var(--sp-1-5) calc(-1 * var(--sp-1-5)) 0;
+  padding: 0 var(--sp-1-5); border: 0; background: none; text-align: left; color: var(--ink); font-size: var(--t-body);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  transition: background-color var(--dur-hover) var(--ease-out); }
+.board-figma-row:hover { background-color: var(--hover); }
+.board-figma-row:is([data-pressed], :active:focus-visible) { background-color: var(--fill-3); }
+.board-figma-row:focus-visible { outline: var(--outline-focus); }
+.board-figma-row > svg { flex: none; }
+.board-figma-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-figma-row-meta { flex: none; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.board-library-place { display: inline-flex; align-items: center; gap: var(--sp-1); }

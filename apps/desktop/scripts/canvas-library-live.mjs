@@ -7,7 +7,7 @@
  * and a label, Stack, Banner). kit.board holds one screen made from Realm's iPhone kit. Rows:
  *   open      Library in the board's bar opens the column, with a group per library and where it is from
  *   search    a word narrows the tiles, and a word that matches nothing says so in one line
- *   keys      Tab from the search reaches a tile, and Return on it puts the component in the chosen screen
+ *   keys      Tab from the search reaches the Figma row, then a tile, and Return on it puts the component in the chosen screen
  *   press     a tile pressed with a screen chosen goes at the end of that screen's file
  *   drag      a tile carried over a live screen shows the line where it would land, and lands in the
  *             element under the pointer, before the child there
@@ -85,6 +85,22 @@ function inkedIn(img, x0, y0, w, h) {
   let n = 0;
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const o = (y * img.w + x) * img.bpp; if (Math.min(img.px[o], img.px[o + 1], img.px[o + 2]) < 245) n++; }
   return n / (w * h);
+}
+/**
+ * The steepest step between two neighbouring pixels of a box, as a share of the box's whole range: 0.7
+ * and up where it was drawn at the picture's own scale, about a half where it was drawn at one pixel
+ * to a unit and stretched. Null for a box with nothing in it to judge by.
+ */
+function sharpnessIn(img, x0, y0, w, h) {
+  const at = (x, y) => { const o = (y * img.w + x) * img.bpp; return (img.px[o] * 299 + img.px[o + 1] * 587 + img.px[o + 2] * 114) / 1000; };
+  let lo = 255, hi = 0, step = 0;
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    const v = at(x, y);
+    lo = Math.min(lo, v); hi = Math.max(hi, v);
+    if (x > x0) step = Math.max(step, Math.abs(v - at(x - 1, y)));
+    if (y > y0) step = Math.max(step, Math.abs(v - at(x, y - 1)));
+  }
+  return hi - lo < 8 ? null : step / (hi - lo);
 }
 /** How much of a picture is ink on its white page: a component drawn is some, a blank cell none. */
 function inked(img) {
@@ -316,6 +332,9 @@ try {
     const cells = sheet.names.map((name, i) => [name, Number(inkedIn(img, (i % sheet.columns) * cw, Math.floor(i / sheet.columns) * ch, cw, ch).toFixed(3))]);
     const blank = cells.filter(([, ink]) => ink < 0.002).map(([name]) => name);
     row(`${library}'s sheet draws its components, one to a cell`, blank.length <= Math.floor(cells.length / 10), { ms: took, size: [img.w, img.h], columns: sheet.columns, blank, cells: cells.slice(0, 8) });
+    if (library !== "iphone") continue; // the made-up kit has no contrast to judge its tiles by
+    const soft = sheet.names.map((name, i) => [name, sharpnessIn(img, (i % sheet.columns) * cw, Math.floor(i / sheet.columns) * ch, cw, ch)]).filter(([, s]) => s !== null && s < 0.65).map(([name, s]) => [name, Number(s.toFixed(2))]);
+    row("every tile of the iPhone kit's sheet is sharp", blank.length < cells.length && soft.length === 0, { soft });
   }
   await fit();
   const ids = LIB_CARDS.map((x) => x.id);
@@ -344,11 +363,13 @@ try {
   const inboxAsWritten = read(inbox);
   await ev(`(() => { document.querySelector('.board-library input[aria-label="Search components"]').focus(); return true; })()`);
   await key("Tab", "Tab", 9);
+  const figmaRow = await ev(`document.activeElement?.classList.contains('board-figma-row') ?? false`);
+  await key("Tab", "Tab", 9);
   const tabbed = await ev(`document.activeElement?.closest('.board-library-tile')?.querySelector('.board-library-tile-name').textContent ?? null`);
   await key("Enter", "Enter", 13);
   const returned = await until(async () => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the Return written").catch(() => read(inbox));
-  row("Tab from the search reaches the first tile, and Return puts it at the end of the chosen screen",
-    tabbed === "Tag" && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { tabbed, tail: returned.slice(-60), seen: await said() });
+  row("Tab from the search reaches the Figma row, then the first tile, and Return puts that one at the end of the chosen screen",
+    figmaRow && tabbed === "Tag" && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { figmaRow, tabbed, tail: returned.slice(-60), seen: await said() });
   await undo();
   const keysUndone = await until(async () => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false);
   row("one ⌘Z takes it out again, to the byte", keysUndone === true, { tail: read(inbox).slice(-60) });

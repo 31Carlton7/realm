@@ -333,6 +333,20 @@ describe("an import", () => {
     expect(steps).toContain("Placing 1 screen");
   });
 
+  it("says it is checking the fonts only while the answer is still on its way", async () => {
+    let answer!: (names: string[]) => void;
+    figma = service({ fonts: new Fonts(() => new Promise((r) => { answer = r; })) });
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1"], keep: "mine" });
+    await waitFor(() => jobs.at(-1)?.step === "Checking which fonts are installed");
+    answer(["Plain Sans"]);
+    expect((await finished(job)).state).toBe("done");
+    expect(jobs.map((j) => j.step)).toContain("Reading 1 component");
+
+    jobs = [];
+    await importInto(BOARD, ["2:1"], "mine", figma);
+    expect(jobs.map((j) => j.step)).not.toContain("Checking which fonts are installed");
+  });
+
   it("kept in the board writes the library into the board's own libraries folder", async () => {
     const job = await importInto(BOARD, ["1:1"], "board");
     expect(job.state).toBe("done");
@@ -489,6 +503,22 @@ describe("an import", () => {
     expect(await readFile(chipFile, "utf8")).toBe(edited);
   });
 
+  it("with Take Figma's writes over a component edited here, and keeps every other as it was", async () => {
+    await importInto(BOARD, ["1:1", "2:1"]);
+    const first = await libraryJson();
+    const chipFile = join(libraryDir(), first.components[1]!.variants[0]!.file);
+    const fromFigma = await readFile(chipFile, "utf8");
+    await writeFile(chipFile, fromFigma.replace("</div>", "<b>mine</b></div>"));
+    const buttonFile = join(libraryDir(), first.components[0]!.variants[0]!.file);
+    await writeFile(buttonFile, (await readFile(buttonFile, "utf8")).replace("</div>", "<b>mine too</b></div>"));
+
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1", "2:1"], keep: "mine", replace: ["2:1"] });
+    const done = await finished(job);
+    expect(done.result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "kept"], ["Chip", "updated"]]);
+    expect(await readFile(chipFile, "utf8")).toBe(fromFigma);
+    expect(await readFile(buttonFile, "utf8")).toContain("<b>mine too</b>");
+  });
+
   it("again keeps everything in the library that no import wrote", async () => {
     await importInto(BOARD, ["1:1"]);
     const dir = libraryDir();
@@ -607,7 +637,7 @@ describe("the fidelity check", () => {
     expect(pngCalls()[0]!.query.get("ids")!.split(",").sort()).toEqual(["1:2", "1:3", "2:1"]);
     expect([...handed[0]!.pngs.keys()].sort()).toEqual(["1:2", "1:3", "2:1"]);
     expect(jobs.filter((j) => j.step.startsWith("Checking")).map((j) => [j.step, j.done, j.total])).toEqual([
-      ["Checking 0 of 2 components", 0, 2], ["Checking 1 of 2 components", 1, 2], ["Checking 2 of 2 components", 2, 2],
+      ["Checking components against Figma", 0, 2], ["Checking components against Figma", 1, 2], ["Checking components against Figma", 2, 2],
     ]);
     expect(job.result!.reports.map((r) => [r.name, r.score?.kind])).toEqual([["PushButton", "editable"], ["Chip", "picture"]]);
     expect(job.result!.notices).not.toContain(NOT_CHECKED);

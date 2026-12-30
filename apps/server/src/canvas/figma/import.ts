@@ -182,7 +182,7 @@ export class FigmaImports {
   /* ── Import ────────────────────────────────────────────────────────────────────────────────────── */
 
   /** Starts an import into a board and answers at once with its job. One import per board at a time. */
-  async start(p: { spaceId: string; board: string; link: string; nodes: string[]; keep: "board" | "mine" }): Promise<{ job: string }> {
+  async start(p: { spaceId: string; board: string; link: string; nodes: string[]; keep: "board" | "mine"; replace?: string[] }): Promise<{ job: string }> {
     const link = readLink(p.link);
     const token = await this.token();
     const dir = await this.d.boards.folder(p.spaceId, p.board);
@@ -194,7 +194,7 @@ export class FigmaImports {
     this.jobs.set(job.job, job);
     this.latest.set(dir, job);
     this.publish(job);
-    void this.run(job, link, [...new Set(p.nodes)], p.keep).then(
+    void this.run(job, link, [...new Set(p.nodes)], p.keep, new Set(p.replace)).then(
       (result) => this.finish(job, { state: "done", step: "Done", result }),
       (e: unknown) => this.finish(job, job.abort.signal.aborted && !job.committing
         ? { state: "cancelled", step: "Cancelled", error: null }
@@ -236,7 +236,7 @@ export class FigmaImports {
     this.publish(job);
   }
 
-  private async run(job: Job, link: Link, ids: string[], keep: "board" | "mine"): Promise<FigmaImportResult> {
+  private async run(job: Job, link: Link, ids: string[], keep: "board" | "mine", replace: ReadonlySet<string>): Promise<FigmaImportResult> {
     const signal = job.abort.signal;
     const client = this.client(job.token, {
       signal,
@@ -252,9 +252,11 @@ export class FigmaImports {
     const missing = ids.filter((id) => !nodes[id]?.document);
     const docs = ids.map((id) => nodes[id]?.document).filter((n): n is FigmaNode => !!n);
     const components = docs.filter((n) => n.type === "COMPONENT_SET" || n.type === "COMPONENT").length;
-    this.update(job, { step: `Reading ${count(components, "component")} and ${count(docs.length - components, "frame")}` });
-
+    if (!this.fonts.ready) this.update(job, { step: "Checking which fonts are installed" });
     const families = await fonts;
+    const frames = docs.length - components;
+    const reading = [components && count(components, "component"), frames && count(frames, "frame")].filter(Boolean).join(" and ");
+    this.update(job, { step: `Reading ${reading || "the file"}` });
     const islands = islandsOf(nodes, families);
     const refs = imageRefsIn(docs);
     const score = this.d.score?.ready() ? this.d.score : null;
@@ -301,7 +303,7 @@ export class FigmaImports {
       const checking = converted.library.components.length;
       let checked = false;
       if (score && checking) {
-        const step = (done: number) => this.update(job, { step: `Checking ${done} of ${count(checking, "component")}`, done, total: checking });
+        const step = (done: number) => this.update(job, { step: "Checking components against Figma", done, total: checking });
         step(0);
         const fontsUsed = new Set(converted.reports.filter((r) => r.kind === "component").flatMap((r) => r.fontsUsed));
         const scored = await score.run({
@@ -318,7 +320,7 @@ export class FigmaImports {
         }
         this.update(job, { step: "Writing the library", done: 0, total: 0 });
       }
-      const merged = await merge(converted, before, ids, missing, this.now());
+      const merged = await merge(converted, before, ids, missing, replace, this.now());
       if (this.d.score && checking && !checked) merged.notices.push(NOT_CHECKED);
       if (signal.aborted) throw new FigmaError("CANCELLED", "The import was cancelled.");
       job.committing = true;
@@ -490,10 +492,11 @@ function ownHead(css: string | null): string {
  * updated in place, unless a person edited it here since (one of its files, its part of styles.css or
  * its entry in library.json no longer has the hash the import wrote): then it is kept as it is, and the
  * report says so. A component the import does not bring again is kept; one whose node was asked for and
- * Figma no longer has is reported as gone. Whatever else is in the folder is the owner's and stays:
- * `stageAndSwap` carries over every file that is neither in `files` nor in `replaced`.
+ * Figma no longer has is reported as gone. One named in `replace` is written over with Figma's, edited
+ * or not. Whatever else is in the folder is the owner's and stays: `stageAndSwap` carries over every
+ * file that is neither in `files` nor in `replaced`.
  */
-async function merge(r: ConvertResult, before: Before | null, asked: readonly string[], missing: readonly string[], now: number): Promise<Merged> {
+async function merge(r: ConvertResult, before: Before | null, asked: readonly string[], missing: readonly string[], replace: ReadonlySet<string>, now: number): Promise<Merged> {
   const files = new Map([...r.files].filter(([path]) => !path.startsWith("c/") && path !== "styles.css" && path !== "library.json" && path !== "tokens.json"));
   const fresh = sections(r.files.get("styles.css") as string | undefined ?? null);
   const old = sections(before?.styles ?? null);
@@ -521,7 +524,7 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
     const report = reportOf.get(ref.node ?? "");
     if (was) {
       used.add(was);
-      if (await editedHere(was, before!, old)) {
+      if (!replace.has(ref.node ?? "") && await editedHere(was, before!, old)) {
         carry(was);
         if (report) reports.push(toReport(report, "kept"));
         continue;

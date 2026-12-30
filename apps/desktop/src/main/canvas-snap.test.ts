@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, session: {} }));
-const { CardSnapper, isFlat, SNAP_PARTITION, SNAP_WINDOW, snapHostPage, snapRequestAllowed } = await import("./canvas-snap");
+const { CardSnapper, isFlat, SNAP_PARTITION, SNAP_SCALE, SNAP_WINDOW, snapHostPage, snapRequestAllowed } = await import("./canvas-snap");
 type SnapJob = import("./canvas-snap").SnapJob;
 type SnapPage = import("./canvas-snap").SnapPage;
 
@@ -85,26 +85,32 @@ describe("the hidden window", () => {
     expect(html).toContain("width: 390px; height: 844px");
   });
 
-  it("scales the card to fill a page the size times the scale", () => {
+  it("draws the card at its own size, for the window to draw at the picture's scale", () => {
     const html = snapHostPage(CARD, 390, 844, 2);
-    expect(html).toContain("html, body { margin: 0; width: 780px; height: 1688px;");
-    expect(html).toContain("width: 390px; height: 844px");
-    expect(html).toContain("transform: scale(2); transform-origin: 0 0;");
+    expect(html).toContain("html, body { margin: 0; width: 390px; height: 844px;");
+    expect(html).toContain("width: 390px; height: 844px; color-scheme: light; }");
+    // A stretched card is painted soft before it is painted sharp, and the soft paint was kept.
+    expect(html).not.toContain("transform");
+    expect(SNAP_WINDOW.webPreferences!.offscreen).toEqual({ deviceScaleFactor: SNAP_SCALE });
+  });
+
+  it("shrinks the card for a picture at a smaller scale", () => {
+    const html = snapHostPage(CARD, 400, 800, 1);
+    expect(html).toContain("html, body { margin: 0; width: 200px; height: 400px;");
+    expect(html).toContain("width: 400px; height: 800px; color-scheme: light; transform: scale(0.5); transform-origin: 0 0; }");
   });
 
   it("places the card inside bounds bigger than it, and the page takes their size", () => {
     const html = snapHostPage(CARD, 40, 20, 2, { w: 44, h: 24, x: 2, y: 1 });
-    expect(html).toContain("html, body { margin: 0; width: 88px; height: 48px;");
-    expect(html).toContain("width: 40px; height: 20px; color-scheme: light; position: absolute; left: 4px; top: 2px; transform: scale(2);");
-    // Without bounds, the page every card picture was drawn on until now, to the byte.
-    expect(snapHostPage(CARD, 40, 20, 2)).toBe(snapHostPage(CARD, 40, 20, 2, undefined));
-    expect(snapHostPage(CARD, 40, 20, 2)).toContain("width: 40px; height: 20px; color-scheme: light; transform: scale(2);");
+    expect(html).toContain("html, body { margin: 0; width: 44px; height: 24px;");
+    expect(html).toContain("width: 40px; height: 20px; color-scheme: light; position: absolute; left: 2px; top: 1px; }");
   });
 
   it("draws offscreen, where Electron paints sRGB whatever the display's profile", () => {
     // A shown window, or an offscreen one painting to a shared texture, would follow the display or
     // another colour space, and a picture's colours would differ from Mac to Mac.
-    expect(SNAP_WINDOW.webPreferences!.offscreen).toBe(true);
+    expect(SNAP_WINDOW.webPreferences!.offscreen).toBeTruthy();
+    expect(SNAP_WINDOW.webPreferences!.offscreen).not.toHaveProperty("useSharedTexture");
   });
 
   it("tells a page that has drawn nothing from one that has, by a single pixel", () => {

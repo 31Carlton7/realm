@@ -107,7 +107,8 @@ async function carry(name: string, to: { x: number; y: number }, over: Element |
 describe("the Library column", () => {
   it("groups the board's libraries with where each is from, says which is licensed for this Mac, and searches", async () => {
     await open();
-    expect([...document.querySelectorAll(".board-library-name")].map((n) => n.textContent)).toEqual(["Test kitThis board", "Apple kitYour libraries"]);
+    expect([...document.querySelectorAll(".board-library-name")].map((n) => n.textContent)).toEqual(["Test kitThis board", "Apple kitFigma"]);
+    expect(document.querySelectorAll(".board-library-place")[1]!.getAttribute("title")).toBe("From the Figma file Apple kit, licensed for use on this Mac only.");
     expect(screen.getByText("Licensed for use on this Mac only.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Search components"), { target: { value: "list" } });
     expect([...document.querySelectorAll(".board-library-tile")].map((t) => t.textContent)).toEqual(["List"]);

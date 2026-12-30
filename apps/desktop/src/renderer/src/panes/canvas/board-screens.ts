@@ -1,5 +1,6 @@
 import { USER_IMPORT, type BoardCard, type BoardLibrary } from "@realm/contracts";
 import type { Box, Rect, View } from "./board-geometry";
+import { thisComputer } from "../../platform";
 
 /** Each live screen is a page of its own, about 23 MB. Eleven at once still pan at 120 frames a second on an M4 Pro (`scripts/canvas-perf.mjs`). */
 export const MAX_LIVE_SCREENS = 11;
@@ -27,8 +28,8 @@ export function liveScreens(screens: readonly Screen[], v: View, box: Box, wante
   return new Set([...new Set(first), ...rest].slice(0, MAX_LIVE_SCREENS));
 }
 
-/** What the save panel says over a picture of a screen that uses a library brought in for this Mac only. */
-export const LICENSED_HERE_ONLY = "This picture holds parts licensed for use on this Mac only.";
+/** What the save panel says over a picture of a screen that uses a library brought in for this computer only. */
+export const licensedHereNote = (): string => `This picture holds parts licensed for use on ${thisComputer()} only.`;
 
 /** Whether the screen uses a component of a library marked `user-import`. */
 export function licensedHereOnly(card: Pick<BoardCard, "uses">, libraries: readonly BoardLibrary[]): boolean {

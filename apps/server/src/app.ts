@@ -91,6 +91,7 @@ import { KnownHosts } from "./computers/known-hosts";
 import { fileSecrets, type SecretStore } from "./computers/secrets";
 import { figmaCheck } from "./canvas/figma/check";
 import { FigmaImports } from "./canvas/figma/import";
+import type { FakeFigma } from "./canvas/figma/fake-figma";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
 import { signInCommand } from "./computers/clone";
 import { shellQuote } from "./ctl/commands";
@@ -908,6 +909,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  names. Unset, tokens stay in the home's 0600 file and no SSH key can be used, so a test never
    *  reaches the real Keychain. */
   computerSecrets?: SecretStore;
+  /** A live check's fake Figma (`canvas/figma/fake-figma.ts`), which only `main.ts` names. */
+  fakeFigma?: FakeFigma | null;
   /** Memory on by default: every profile that has never had a memory repo gets one, at boot and when
    *  it is made. Only `main.ts` turns it on; a test or a script starts every profile with none. */
   memoryRepoByDefault?: boolean;
@@ -1533,12 +1536,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     publish: (event) => rpc.broadcast("canvas.changed", event),
     libraries,
   });
-  // A live check's made-up Figma on this Mac, honoured only with the fake agent every live check boots with.
-  const fakeFigma = process.env.REALM_ENABLE_FAKE_AGENT === "1" ? process.env.REALM_FAKE_FIGMA : undefined;
   const figma = new FigmaImports({
     home: opts.home,
-    secrets: fakeFigma ? fileSecrets(join(opts.home, "figma-token.json")) : opts.computerSecrets ?? fileSecrets(join(opts.home, "figma-token.json")),
+    secrets: opts.fakeFigma?.secrets ?? opts.computerSecrets ?? fileSecrets(join(opts.home, "figma-token.json")),
     boards: canvas,
+    ...(opts.fakeFigma ? { api: opts.fakeFigma.api, pictures: opts.fakeFigma.pictures } : {}),
     publish: (job) => rpc.broadcast("canvas.figma.progress", job),
     // Each component is drawn by main's hidden window and scored against Figma's picture of it.
     score: figmaCheck({
@@ -1546,7 +1548,6 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       ready: () => browserBridge.level === "window",
       picture: (page, o) => cardPictures.pictureOf(page, o),
     }),
-    ...(fakeFigma ? { api: fakeFigma, pictures: { protocols: ["http:"], allowAddress: (_address: string, host: string) => host === "127.0.0.1" || host === "localhost" } } : {}),
   });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.
