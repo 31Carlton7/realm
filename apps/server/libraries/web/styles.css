@@ -233,7 +233,7 @@
   display: grid; grid-template-columns: var(--table-columns, repeat(var(--rw-columns), minmax(max-content, auto)));
   width: 100%; border: 1px solid var(--color-border); border-radius: calc(var(--radius-base) * 1.5);
   background: var(--color-surface); overflow-x: auto; scrollbar-width: none; font-variant-numeric: tabular-nums;
-  mask: linear-gradient(to left, transparent, #000 var(--rw-more));
+  mask: linear-gradient(to left, transparent, var(--color-ink) var(--rw-more));
   animation: rw-more linear both; animation-timeline: scroll(self inline);
 }
 /* A table wider than its place fades at the end it scrolls towards. One that fits has nothing to scroll, so no fade. */
