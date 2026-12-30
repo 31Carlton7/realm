@@ -139,6 +139,25 @@ describe("scoreImport", () => {
     expect(r.files.get(file)).toBe(converted.files.get(file));
   });
 
+  it("neither draws nor uses a picture whose header claims more than Realm reads", async () => {
+    const huge = Buffer.from(PNGS["2:1"]!);
+    huge.writeUInt32BE(100_000, 16);
+    huge.writeUInt32BE(100_000, 20);
+    const { converted, input, drawn } = setup({ pngs: { ...PNGS, "2:1": huge } });
+    const r = await scoreImport(input);
+    expect(drawn.map((d) => d.component)).not.toContain("Badge");
+    expect(r.components[1]).toMatchObject({ kind: "unscored", why: "Badge: Figma's picture of it is too big to check (100000 × 100000)." });
+    const file = r.library.components[1]!.variants[0]!.file;
+    expect(r.files.get(file)).toBe(converted.files.get(file));
+  });
+
+  it("checks nothing whose box is not made of numbers", async () => {
+    const odd = { ...badge, absoluteBoundingBox: { ...badge.absoluteBoundingBox!, width: `20px"><b>` as unknown as number } };
+    const r = await scoreImport(setup({ nodes: { ...NODES, "2:1": { document: odd } } }).input);
+    expect(r.components[1]!.kind).toBe("unscored");
+    expect([...r.files.values()].map(text).join("")).not.toContain("><b>");
+  });
+
   it("says how far it has got, and stops when told", async () => {
     const seen: string[] = [];
     await scoreImport(setup({ progress: (done, total) => seen.push(`${done}/${total}`) }).input);
