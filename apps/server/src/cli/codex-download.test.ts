@@ -2,10 +2,20 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Writable } from "node:stream";
 import { gzipSync } from "node:zlib";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CodexDownloader, CodexDownloadError } from "./codex-download";
+
+const disk = vi.hoisted(() => ({ full: false }));
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  const createWriteStream = (...args: Parameters<typeof fs.createWriteStream>) => disk.full
+    ? new Writable({ write: (_chunk, _enc, done) => done(Object.assign(new Error("no space left on device"), { code: "ENOSPC" })) })
+    : fs.createWriteStream(...args);
+  return { ...fs, createWriteStream };
+});
 
 const TARGET = "aarch64-apple-darwin";
 const ASSET = `codex-package-${TARGET}.tar.gz`;
@@ -181,6 +191,28 @@ describe("CodexDownloader", () => {
     const t = setup({ body: "drop" });
     await expect(t.go()).rejects.toThrow("connection dropped");
     expect(readdirSync(t.root)).toEqual([]);
+  });
+
+  it("ends the job when the disk fills mid-download, and says so", async () => {
+    const t = setup({ body: pack() });
+    disk.full = true;
+    try {
+      await expect(t.go()).rejects.toThrow("ran out of space while downloading");
+    } finally {
+      disk.full = false;
+    }
+    expect(readdirSync(t.root)).toEqual([]);
+  });
+
+  it("replaces a damaged folder of the same version", async () => {
+    const t = setup({ body: pack() });
+    const folder = join(t.root, `0.2.0-${TARGET}`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "half"), "x");
+    await t.go();
+    expect(existsSync(join(t.root, "current", "bin", "codex"))).toBe(true);
+    expect(existsSync(join(folder, "half"))).toBe(false);
+    expect(readdirSync(t.root).sort()).toEqual([`0.2.0-${TARGET}`, "current"]);
   });
 
   it("says when there is no internet", async () => {

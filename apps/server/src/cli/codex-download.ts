@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { lstat, mkdir, readdir, readlink, rename, rm, statfs, symlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { codexDownloadTarget, CODEX_CHANNEL_URL, parseCodexChannel, parseVersion } from "@realm/contracts";
 
 /**
@@ -44,6 +45,7 @@ export const realmCodexRoot = (home: string): string => join(home, "tools", "cod
 export const realmCodexBin = (home: string): string => join(realmCodexRoot(home), "current", "bin");
 
 const NOT_REACHED = "Realm couldn't reach openai.com. Check the internet connection and try again.";
+const DISK_FULL = "This computer ran out of space while downloading Codex. Free some up and try again.";
 const DROPPED = "The connection dropped while downloading Codex. Try again.";
 
 export class CodexDownloader {
@@ -124,24 +126,28 @@ export class CodexDownloader {
     const total = Number(res.headers.get("content-length")) || 0;
     const hash = createHash("sha256");
     const out = createWriteStream(file, { flags: "wx" });
-    const closed = new Promise<void>((done, fail) => { out.on("close", done); out.on("error", fail); });
+    const closed = new Promise<void>((done) => out.once("close", () => done()));
     let got = 0;
     let shown = 0;
     say("Downloading Codex\n");
-    try {
-      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    const body = res.body as unknown as AsyncIterable<Uint8Array>;
+    const counted = async function* () {
+      for await (const chunk of body) {
         hash.update(chunk);
         got += chunk.byteLength;
-        if (!out.write(chunk)) await new Promise<void>((r) => out.once("drain", () => r()));
         const pct = total ? Math.floor((got / total) * 10) * 10 : 0;
         if (pct > shown && pct < 100) { shown = pct; say(`Downloading Codex, ${pct}%\n`); }
+        yield chunk;
       }
+    };
+    try {
+      await pipeline(counted, out, { signal });
     } catch (e) {
-      out.destroy();
-      throw signal.aborted ? e : new CodexDownloadError(DROPPED);
+      if (signal.aborted) throw e;
+      throw new CodexDownloadError((e as NodeJS.ErrnoException).code === "ENOSPC" ? DISK_FULL : DROPPED);
     } finally {
-      out.end();
-      await closed.catch(() => {});
+      // The caller deletes the file next, so it has to be closed first.
+      await closed;
     }
     if (total && got !== total) throw new CodexDownloadError(DROPPED);
     if (hash.digest("hex") !== digest) throw new CodexDownloadError("The Codex download didn't match OpenAI's checksum, so Realm threw it away.");
@@ -185,11 +191,15 @@ export class CodexDownloader {
     const { root } = this.d;
     const current = join(root, "current");
     const previous = await readlink(current).catch(() => null);
-    // The same version already unpacked (a reinstall) is kept as it is; the checked staging copy goes.
-    if (!(await realDir(join(root, name)))) await rename(staging, join(root, name));
+    // An install only runs when no Codex was found, so a folder already here for this version is damaged:
+    // it goes out under a staging name and the checked copy takes its place.
+    const damaged = (await realDir(join(root, name))) ? join(root, `.staging-${randomUUID()}`) : null;
+    if (damaged) await rename(join(root, name), damaged);
+    await rename(staging, join(root, name));
     const link = join(root, `.current-${randomUUID()}`);
     await symlink(name, link);
     await rename(link, current);
+    if (damaged) await rm(damaged, { recursive: true, force: true });
     const ours = new RegExp(`^\\d+\\.\\d+\\.\\d+-${target.replace(/[.-]/g, "\\$&")}$`);
     for (const entry of await readdir(root)) {
       if (entry === name || entry === previous || !ours.test(entry)) continue;
