@@ -164,7 +164,7 @@ describe("the opening's course", () => {
     expect(w.shows).toBe(1);
   });
 
-  it("caps a layer with no window at 15 s, which a slow first start on a GitHub Mac (12.1 s) fits in", () => {
+  it("caps a layer with no window at 15 s, which a slow first start on a GitHub Mac (12.9 s) fits in", () => {
     expect(OPENING_DEADLINE_MS).toBe(15_000);
   });
 

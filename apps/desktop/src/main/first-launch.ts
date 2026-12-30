@@ -69,7 +69,7 @@ export function firstWindowPlace(area: Bounds, size: { width: number; height: nu
 /**
  * The longest the layer may stand, from opening, if the window never becomes ready; it then clears and
  * the window shows its last frame when it is. GitHub's Macs, the slowest first starts measured, had the
- * window ready 5.6 to 12.1 s after the layer's page was up.
+ * window ready 5.6 to 12.9 s after the layer's page was up.
  */
 export const OPENING_DEADLINE_MS = 15_000;
 /** The longest it may stand once the window is ready and its page is up: the rest of the show and a margin. */
