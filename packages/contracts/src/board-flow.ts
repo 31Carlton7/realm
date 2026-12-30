@@ -1,4 +1,4 @@
-import type { BoardArrow, BoardCard, BoardSection } from "./canvas";
+import { BoardSectionSchema, type BoardArrow, type BoardCard, type BoardSection, type KeptSection } from "./canvas";
 
 /**
  * The rules a board's sections and arrows follow, shared by the board on screen and the agent's tools
@@ -34,6 +34,10 @@ export function shownArrows(arrows: readonly BoardArrow[], cards: readonly Pick<
   const ids = new Set(cards.map((c) => c.id));
   return arrows.filter((a) => a.from !== a.to && ids.has(a.from) && ids.has(a.to));
 }
+
+/** The sections that are drawn: those with a whole place. The rest stay in the file as they are. */
+export const shownSections = (sections: readonly KeptSection[]): BoardSection[] =>
+  sections.flatMap((s) => { const r = BoardSectionSchema.safeParse(s); return r.success ? [r.data] : []; });
 
 /** The next letter for a variant of `title` among the titles already on the board: "Sign in B", then C. */
 export function variantTitle(title: string, taken: readonly string[]): string {

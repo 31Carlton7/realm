@@ -2,7 +2,7 @@ import { mkdir, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { BOARD_SUFFIX, BoardOpSchema, CardIdSchema, fenceUntrusted, sectionAround, sectionsWithCards, shownArrows, type BoardCard, type BoardOp, type BoardState, type CommentThread } from "@realm/contracts";
+import { BOARD_SUFFIX, BoardOpSchema, CardIdSchema, fenceUntrusted, sectionAround, sectionsWithCards, shownArrows, shownSections, type BoardCard, type BoardOp, type BoardState, type CommentThread } from "@realm/contracts";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import type { McpService } from "../mcp/service";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
@@ -296,8 +296,12 @@ const HANDLERS: Record<string, Handler> = {
     }
     if (s.doc.sections.length) {
       out.push("", "## Sections");
-      for (const sec of sectionsWithCards(s.doc.sections, s.doc.cards)) {
+      const shown = shownSections(s.doc.sections);
+      for (const sec of sectionsWithCards(shown, s.doc.cards)) {
         out.push(`- section ${sec.id}${sec.name ? ` "${sec.name}"` : ""} at ${sec.x},${sec.y} ${sec.w}×${sec.h}: ${sec.cards.length ? `cards ${sec.cards.join(", ")}` : "no cards"}`);
+      }
+      for (const sec of s.doc.sections.filter((x) => !shown.some((y) => y.id === x.id))) {
+        out.push(`- section ${sec.id}${sec.name ? ` "${sec.name}"` : ""} has no whole place (x, y, w and h) in board.json, so it is not drawn`);
       }
     }
     const arrows = shownArrows(s.doc.arrows, s.doc.cards);

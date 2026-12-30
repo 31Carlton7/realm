@@ -89,6 +89,13 @@ export const BoardSectionSchema = z.object({
   x: geometry.x, y: geometry.y, w: geometry.w, h: geometry.h,
 }).passthrough();
 export type BoardSection = z.infer<typeof BoardSectionSchema>;
+/**
+ * A section as board.json is read: one without a whole place (`x`, `y`, `w` and `h`) is kept in the file
+ * and not drawn, as an arrow to a card that is not there is, so it costs only itself. `shownSections`
+ * gives the ones that are drawn.
+ */
+export const KeptSectionSchema = z.object({ id: z.string().min(1), name: z.string().default("") }).passthrough();
+export type KeptSection = z.infer<typeof KeptSectionSchema>;
 
 /**
  * An arrow from one card to another, with a short label. `from` and `to` are any string: an arrow
@@ -156,7 +163,7 @@ export const BoardSchema = z.object({
   format: z.literal(BOARD_FORMAT),
   title: z.string().default(""),
   cards: z.array(BoardCardSchema).default([]),
-  sections: z.array(BoardSectionSchema).default([]),
+  sections: z.array(KeptSectionSchema).default([]),
   arrows: z.array(BoardArrowSchema).default([]),
   removed: z.array(RemovedCardSchema).default([]),
   variants: z.array(BoardVariantSchema).default([]),
