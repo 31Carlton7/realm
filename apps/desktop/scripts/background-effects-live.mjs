@@ -115,6 +115,9 @@ async function emulate() {
     new MutationObserver(() => r.removeAttribute("data-window-inactive")).observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); return true; })()`);
 }
 
+/** Haze drifts, so its frames never settle: read and timed under Reduce motion, where it holds still. */
+const holdStill = () => app.page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+
 const keyOf = (pic, fx) => (fx === "dither" ? pic : `${pic}~${fx}`);
 async function choose(pic, fx, mode) {
   await ev(`(async () => { const s = ${STORE}.getState(); await s.setBackground(${js(pic)}); await s.setBackgroundEffect(${js(fx)}); return true; })()`);
@@ -129,7 +132,7 @@ async function drawn(pane, sel, key) {
   let last = "", same = 0;
   await until(async () => {
     const now = await ev(`(() => { const c = ${pane}?.querySelector(${js(sel)}); const h = window.__heroBackdrop;
-      return c && !c.hidden && c.dataset.look === ${js(key)} && (!c.matches('[data-wall]') || c.hasAttribute('data-drawn')) ? JSON.stringify([c.dataset.look, c.width, h?.renders?.length ?? h?.frames ?? 0, window.__wall?.stats?.frames ?? 0, document.documentElement.dataset.mode]) : ""; })()`);
+      return c && !c.hidden && c.dataset.look === ${js(key)} && (c.matches('[data-wall]') ? c.hasAttribute('data-drawn') : (h?.renders?.length ?? h?.frames ?? 0) > 0) ? JSON.stringify([c.dataset.look, c.width, h?.renders?.length ?? h?.frames ?? 0, window.__wall?.stats?.frames ?? 0, document.documentElement.dataset.mode]) : ""; })()`);
     same = now && now === last ? same + 1 : 0;
     last = now;
     return same >= 3;
@@ -292,6 +295,7 @@ try {
   for (const mode of ["light", "dark"]) {
     if (!PARTS.has(`contrast-${mode}`)) continue;
     const lows = {};
+    await holdStill();
     await choose("ridges", "dither", mode);
     const hero = await fresh(atlas.id, "Contrast");
     for (const g of GALLERY) {
@@ -357,6 +361,7 @@ try {
 
   if (PARTS.has("timing")) {
     const ms = {};
+    await holdStill();
     await choose("ridges", "dither", "dark");
     const hero = await fresh(atlas.id, "Timing");
     const talk = await chat(atlas.id);
