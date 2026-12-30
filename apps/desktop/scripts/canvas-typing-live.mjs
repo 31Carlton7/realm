@@ -73,8 +73,8 @@ const SCREEN = `<!doctype html>
 <p id="mixed">Hello <b>there</b></p>
 `;
 const CARDS = [
-  { id: "f10001", kind: "note", file: "cards/plan.md", title: "Plan", x: 40, y: 60, w: 280, h: 200 },
-  { id: "f10002", kind: "screen", file: "cards/home.html", title: "Home", x: 360, y: 60, w: 320, h: 420 },
+  { id: "f10001", kind: "note", file: "cards/plan.md", title: "Plan", x: 40, y: 40, w: 320, h: 180 },
+  { id: "f10002", kind: "screen", file: "cards/home.html", title: "Home", x: 40, y: 300, w: 320, h: 300 },
 ];
 
 const ATOMIZE = {
@@ -233,7 +233,7 @@ try {
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
   await key("0", "Digit0", 48);
   await sleep(500);
-  // Both cards inside the pane, the note 40 in from its left and 80 down, with room below for the choice.
+  // Both cards down the pane's left, clear of the inspector column on its right, with room under each for the choice.
   const middle = await centre(".board-ground");
   for (let i = 0; i < 6; i++) {
     const g = await rectOf(".board-ground"), n = await rectOf('[data-card="f10001"] .board-face');
@@ -304,9 +304,14 @@ try {
   await escape();
   await until(async () => ((await state()).field === null ? true : null), 5_000, "the note left");
   await undo();
-  const mineBack = await until(async () => (read(noteFile) === mine2 ? true : null), 5_000, "the person's text back").catch(() => false);
+  const keyboardAt = (await state()).focused;
+  const toasts = new Set();
+  const mineBack = await until(async () => {
+    for (const t of await ev(`[...document.querySelectorAll('.toast-text')].map((t) => t.textContent)`)) toasts.add(t);
+    return read(noteFile) === mine2 ? true : null;
+  }, 5_000, "the person's text back").catch(() => false);
   row("⌘Z after Take theirs gives the person's text back", mineBack,
-    { file: read(noteFile), beforeTaking, toasts: await ev(`[...document.querySelectorAll('.toast-text')].map((t) => t.textContent)`) });
+    { file: read(noteFile), beforeTaking, keyboardAt, toasts: [...toasts] });
 
   /* ── screen ── */
   at("screen");
