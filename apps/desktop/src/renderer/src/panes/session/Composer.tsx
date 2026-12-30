@@ -1397,8 +1397,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const format = input.current?.run ? formatCommandFor(e) : null;
     if (format) { e.preventDefault(); input.current!.run!(format); return; }
     /* In a code block Enter is a new line whatever sends, and the list keys stay out: a `- ` there is
-       code. The box makes the line itself. */
+       code. After a fence that opens a block, Enter opens it. The box makes the line itself. */
     const inCode = input.current?.inCodeBlock?.() ?? false;
+    const entersLine = input.current?.entersLine?.() ?? false;
     // ⌫ behind and ⌦ in front of an element chip take the whole token (see `deleteChipAt` for why
     // only that kind). A collapsed selection and no modifiers: ⌥⌫ and a live selection are the user
     // already being specific, and guessing wider destroys text they can no longer see.
@@ -1463,7 +1464,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // A newline landing in a list carries the list on. This is exactly the Enter that would INSERT
     // one — Shift+Enter in either mode, plus plain Enter under "cmdEnter" — so list continuation can
     // never eat a send. A non-empty selection falls through: Enter there means "replace this".
-    if (e.key === "Enter" && inCode) return;
+    if (e.key === "Enter" && entersLine) return;
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && (e.shiftKey || submitKey === "cmdEnter")) {
       const edit = sel.start === sel.end ? continueList(draft, sel.start) : null;
       if (edit) { e.preventDefault(); applyEdit(edit); return; }

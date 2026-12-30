@@ -6,7 +6,7 @@ import { useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
 import { fenceLanguageName } from "../documents/code-languages";
 import { type ComposerInput, type ComposerTextarea, type DraftRange } from "./ComposerInput";
 import { DraftMap, draftSchema, fenceLanguage, parseDraft } from "./draft-doc";
-import { draftCommands, draftPlugins, inCodeBlock, type DraftCommand } from "./draft-editing";
+import { draftCommands, draftPlugins, entersLine, inCodeBlock, type DraftCommand } from "./draft-editing";
 import { paintDecorations, type DraftPaint } from "./draft-paint";
 import { codeMark } from "./Markdown";
 import { usePlaceholderFit } from "./placeholder-fit";
@@ -16,8 +16,11 @@ import { usePlaceholderFit } from "./placeholder-fit";
 type Props = ComponentPropsWithoutRef<typeof ComposerTextarea> & { paint?: readonly DraftPaint[] };
 
 export interface ComposerRichHandle extends ComposerInput {
-  /** Whether the caret is in a code block, where Enter makes a new line even when Enter sends. */
+  /** Whether the caret is in a code block, where the list keys stay out. */
   inCodeBlock(): boolean;
+  /** Whether Enter makes a line here even when Enter sends: in a code block, or after a fence that
+   *  opens one. */
+  entersLine(): boolean;
   /** Runs one of the formatting commands on the selection. */
   run(command: DraftCommand): boolean;
 }
@@ -211,6 +214,7 @@ export const ComposerRichInput = forwardRef<ComposerRichHandle, Props>(function 
       latest.current.onEdit({ text: md.slice(0, at.start) + text + md.slice(at.end), start: caret, end: caret });
     },
     inCodeBlock: () => !!view.current && inCodeBlock(view.current.state),
+    entersLine: () => !!view.current && entersLine(view.current.state),
     run: (command) => {
       const v = view.current;
       return !!v && draftCommands[command](v.state, (tr) => v.dispatch(tr), v);

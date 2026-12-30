@@ -346,3 +346,9 @@ export function draftPlugins(): Plugin[] {
 export function inCodeBlock(state: EditorState): boolean {
   return state.selection.$head.parent.type === CODE_BLOCK;
 }
+
+/** Whether Enter here makes a line rather than leaving the box: in a code block, or at the end of a
+ *  line that opens one, which Enter turns into the block. */
+export function entersLine(state: EditorState): boolean {
+  return inCodeBlock(state) || enterFence(state);
+}

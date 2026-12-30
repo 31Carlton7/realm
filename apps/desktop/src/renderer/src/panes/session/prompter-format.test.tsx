@@ -109,6 +109,15 @@ describe("Enter in the rich box", () => {
     expect(api.sent[0]!.text).toBe(fence);
   });
 
+  it("opens the block on Enter after a fence, rather than sending the fence", async () => {
+    const { api, store } = await mount();
+    typeAt("```ts");
+    expect(fireEvent.keyDown(box(), { key: "Enter" })).toBe(false);
+    expect(document.querySelector(".composer-rich .cr-code")).not.toBeNull();
+    expect(api.sent).toEqual([]);
+    expect(store.getState().drafts.se1).toMatch(/^```ts\n/);
+  });
+
   it("sends on plain Enter outside a code block", async () => {
     const { api } = await mount();
     typeAt(`${fence}\nafter`);
