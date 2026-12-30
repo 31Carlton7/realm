@@ -347,10 +347,13 @@ try {
     row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, ms, why });
     if (!made) { await closeMenus(); continue; }
     const pages = JSON.parse(execFileSync("swift", [path.join(import.meta.dirname, "lib/pdf-pages.swift"), pdf, path.join(OUT, look === "dark" ? "share-pdf" : "share-pdf-light")], { encoding: "utf8", maxBuffer: 64 << 20 }));
+    // PDFKit breaks a line at a kerned pair, in the middle of a word, so the words are compared without spaces.
+    const text = pages.text.replace(/\s+/g, "");
+    const missing = ["TokenizerWordsMarker", TITLE].filter((w) => !text.includes(w.replace(/\s+/g, "")));
     row(`${look}: the PDF is on Letter, several pages long, with the chat's words in it`,
-      pages.pages > 1 && pages.sizes.every(([w, h]) => Math.round(w) === 612 && Math.round(h) === 792) && pages.text.includes("TokenizerWordsMarker") && pages.text.includes(TITLE),
-      { pages: pages.pages, sizes: pages.sizes.slice(0, 2), words: pages.text.includes("TokenizerWordsMarker") });
-    row(`${look}: no script or control drew into it`, !/Appearance: auto|Copy\s*$/m.test(pages.text), null);
+      pages.pages > 1 && pages.sizes.every(([w, h]) => Math.round(w) === 612 && Math.round(h) === 792) && missing.length === 0,
+      { pages: pages.pages, sizes: pages.sizes.slice(0, 2), missing });
+    row(`${look}: no script or control drew into it`, !/Appearance:auto|Copy/.test(text), null);
     const corner = await main.eval(`(() => { const img = require("electron").nativeImage.createFromPath(${JSON.stringify(path.join(OUT, `${look === "dark" ? "share-pdf" : "share-pdf-light"}-1.png`))});
       const { width } = img.getSize(); const px = img.crop({ x: width - 40, y: 20, width: 20, height: 20 }).toBitmap(); let sum = 0; for (let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2];
       return Math.round(sum / (px.length / 4) / 3); })()`);
