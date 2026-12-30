@@ -2,7 +2,7 @@ import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGl
 import realmMark from "../../assets/realm-mark.svg";
 import { LINK_SERVICE_META, LOCAL_HOST, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup, type Host, type HostProject, type CloneSource } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
-import { Icon, type IconName } from "@realm/ui";
+import { brandMarks, Icon, iconSvg, type BrandName, type IconName } from "@realm/ui";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
@@ -47,8 +47,10 @@ import { nextMicLevel, useDictation, type DictationPort } from "../../voice/use-
 import { heardPieces, paintRange, placeDictation, spliceRun } from "../../voice/dictation-draft";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { MachineChip } from "./MachineChip";
-import { ComposerTextarea, type ComposerInput } from "./ComposerInput";
+import { ComposerTextarea, type ComposerInput, type DraftRange } from "./ComposerInput";
 import { ComposerRichInput, type ComposerRichHandle } from "./ComposerRichInput";
+import type { DraftPaint } from "./draft-paint";
+import { brandMarkSvg } from "./Markdown";
 import { formatCommandFor } from "./draft-keys";
 
 /** Stable default for the `usage` prop — a fresh object per render would make the under-strip's ring
@@ -926,6 +928,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
      caret-from-point API, which would have to guess which layer the point belongs to. Nothing else
      changes: the runs are measured, never hit-tested, so the mirror keeps taking no pointer events.
      The pill reaches a couple of pixels past its glyphs (`--chip-spread`), so the hit does too. */
+  /** A chip's mark: inside its run in the mirror, hung beside it (`data-chip-mark`) in the rich box. */
+  const markOf = (run: HTMLElement) => (run.querySelector(".chip-mark")
+    ?? editorRef.current?.querySelector(`[data-chip-mark="${run.dataset.chip}"] > .chip-mark`))?.getBoundingClientRect();
   const onHoverChip = (e: ReactMouseEvent<HTMLElement>) => {
     const m = editorRef.current;
     let hit: HTMLElement | null = null;
@@ -933,7 +938,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       for (const el of m.querySelectorAll<HTMLElement>("[data-chip]")) {
         // A run that wraps has one box per line; the pointer is in the chip if it is in any of them,
         // or on its mark, which a command hangs outside its run.
-        const mark = el.querySelector(".chip-mark")?.getBoundingClientRect();
+        const mark = markOf(el);
         for (const r of [...el.getClientRects(), ...(mark ? [mark] : [])]) {
           if (e.clientX >= r.left - 2 && e.clientX < r.right + 2 && e.clientY >= r.top && e.clientY < r.bottom) { hit = el; break; }
         }
@@ -943,10 +948,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const start = hit ? Number(hit.dataset.chip) : null;
     if (start === (hotChip?.start ?? null)) return;
     if (!hit || start === null) { setHotChip(null); return; }
-    const mark = hit.querySelector(".chip-mark")?.getBoundingClientRect();
+    const mark = markOf(hit);
     const box = editorRef.current?.getBoundingClientRect();
     setHotChip({
-      start, kind: hit.className.replace(/^ch-/, ""), name: hit.dataset.name ?? hit.textContent ?? "",
+      start, kind: hit.className.split(" ")[0]!.replace(/^ch-/, ""), name: hit.dataset.name ?? hit.textContent ?? "",
       // 16px button, centred on the 12px mark it replaces.
       remove: mark && box ? { left: mark.left - box.left - 2, top: mark.top - box.top - 2 } : null,
     });
@@ -1624,32 +1629,105 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     };
   }, [lifted]);
 
-  /* The two boxes take the same props; the rich one draws the draft itself and ignores the mirror. */
-  const DraftBox = (formatAsYouType ? ComposerRichInput : ComposerTextarea) as typeof ComposerTextarea;
+  /** How a painted run looks: its class and attributes, and a chip's mark. One answer for the mirror
+   *  under the textarea and for the rich box's paint. */
+  const lookOf = (s: Painted, at: number) => {
+    const link = s.kind === "element" ? linkOf(s.text) : null;
+    /* Every chip wears an icon over the sigil that opens its token — a skill mention's
+       `@`, a picked element's `@[`, a link's `@[` with the app's own mark — and the
+       delimiters go transparent. The token keeps every character, so the mirror stays the
+       width of the textarea's text under it (the rule draft-format.ts states), and the
+       eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
+       widths of their own, and the mark hangs in the first of them. A command's `/` is too
+       narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
+       an indent both layers give the first line: a command only ever opens the draft. */
+    /* A named file wears its type, an app its own icon (the pointer of computer use until the
+       icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
+    const ref = s.kind === "element" && !link ? refOf(s.text) : null;
+    const appIcon = ref?.kind === "app" ? mentions?.appIcons[ref.path] : null;
+    const icon = link ? LINK_SERVICE_META[link.service].icon
+      : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
+      : s.kind === "element" ? "target"
+      : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles")
+      : s.kind === "slash" ? slashCommands.find((c) => c.id === s.text.slice(1).toLowerCase())?.icon ?? null : null;
+    const bracketed = s.kind === "element"; // `@[…]`, where a mention is a bare `@`
+    const open = bracketed ? 2 : 1;
+    const chip = isChipKind(s.kind);
+    const attrs: Record<string, string | undefined> = {
+      class: `ch-${s.kind}`, "data-service": link?.service, "data-ref": ref?.kind,
+      "data-warn": ref?.kind === "app" && appBlocked ? "" : undefined,
+      "data-chip": chip ? String(at) : undefined,
+      "data-name": chip && icon ? (bracketed ? s.text.slice(open, -1) : s.text.slice(open)) : undefined,
+      "data-hot": chip && at === hotChip?.start ? "" : undefined,
+      "data-selected": chip && at === selectedChip?.start ? "" : undefined,
+      title: link ? `${LINK_SERVICE_META[link.service].label} · ${link.url}` : undefined,
+    };
+    return { ref, appIcon, icon, bracketed, open, attrs };
+  };
+  /* The rich box draws the draft itself, so the mirror's runs reach it as paint over the same
+     offsets: the ink and attributes of each run, a chip's mark, and the words being dictated. */
+  const paint = useMemo((): readonly DraftPaint[] | undefined => {
+    if (!formatAsYouType) return undefined;
+    const out: DraftPaint[] = [];
+    painted.forEach((s, i) => {
+      const at = paintedStarts[i]!;
+      const end = at + s.text.length;
+      if (s.heard) {
+        out.push({ from: at, to: end, attrs: { class: "ch-dictating" } });
+        let k = at;
+        for (const p of heardPieces(s.text, s.heard.settled)) {
+          if (p.word) out.push({ from: k, to: k + p.text.length, attrs: p.settled ? { class: "ch-heard", "data-settled": "" } : { class: "ch-heard" } });
+          k += p.text.length;
+        }
+        return;
+      }
+      if (s.settling) { out.push({ from: at, to: end, attrs: { class: "ch-settling" } }); return; }
+      /* Markers, backticks and asterisks are the box's own formatting; it paints only what names
+         something. */
+      if (!s.kind || s.kind === "code" || s.kind === "punct" || s.kind === "marker") return;
+      const { appIcon, icon, bracketed, open, attrs } = lookOf(s, at);
+      const set = Object.fromEntries(Object.entries(attrs).filter((e): e is [string, string] => e[1] !== undefined));
+      out.push({ from: at, to: end, attrs: set });
+      if (!icon) return;
+      out.push({ from: at, to: at + open, attrs: { class: "chip-sigil" } });
+      if (bracketed) out.push({ from: end - 1, to: end, attrs: { class: "chip-sigil" } });
+      // The anchor takes the chip's tone for its mark, not its selection: it has no width to light.
+      const { "data-chip": chipAt, "data-selected": _selected, ...looks } = set;
+      out.push({ at, attrs: { ...looks, "data-chip-mark": chipAt ?? String(at) }, mark: appIcon ? { src: appIcon } : { svg: icon in brandMarks ? brandMarkSvg(icon as BrandName) : iconSvg(icon, 12) } });
+    });
+    return out;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- lookOf reads the same values listed here
+  }, [formatAsYouType, painted, paintedStarts, hotChip, selectedChip, links, refs, mentions?.appIcons, appBlocked, slashCommands]);
+  /* The two boxes take the same props; the textarea draws the draft through its mirror, and the
+     rich one draws it itself, with `paint` over it. */
+  const boxProps = {
+    value: draft, heard: dictating?.text ?? null, onEdit: applyEdit,
+    placeholder: hint ? [""] : goalMode === "armed" ? ["Describe the goal to work toward"] : hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder],
+    onChange: (value: string, sel: DraftRange) => { onDraftChange(value); setCaret(sel.start); setSelEnd(sel.end); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); },
+    onSelect: (sel: DraftRange) => { setCaret(sel.start); setSelEnd(sel.end); },
+    onClick: onClickChip, onMouseMove: onHoverChip, onMouseLeave: leaveChip,
+    onKeyDown, onPaste, onScroll: () => setHotChip(null),
+    chipSelected: selectedChip !== null,
+    "aria-describedby": hint ? hintId : undefined,
+    "aria-controls": slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined,
+    "aria-activedescendant": slashOpen ? slashMenu.rows[slashCur]?.dom
+      : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined,
+    hint: hint && (
+      /* The suggested prompt, in the placeholder's own place. Not the native `placeholder`: that
+         cannot carry the ⇥ cap, and a textarea placeholder wraps to a second line the one-row
+         empty box has no room for — this one ellipsizes instead. The real placeholder steps
+         aside while it shows, or the two would stack in the same box. */
+      <div id={hintId} className="composer-hint">
+        <span className="composer-hint-text">{hint}</span>
+        <kbd>Tab</kbd>
+        <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
+      </div>
+    ),
+  };
   const editor = (
     <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
-      <DraftBox ref={input} value={draft} heard={dictating?.text ?? null} onEdit={applyEdit}
-        placeholder={hint ? [""] : goalMode === "armed" ? ["Describe the goal to work toward"] : hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder]}
-        onChange={(value, sel) => { onDraftChange(value); setCaret(sel.start); setSelEnd(sel.end); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
-        onSelect={(sel) => { setCaret(sel.start); setSelEnd(sel.end); }}
-        onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
-        onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => setHotChip(null)}
-        chipSelected={selectedChip !== null}
-        aria-describedby={hint ? hintId : undefined}
-        aria-controls={slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined}
-        aria-activedescendant={slashOpen ? slashMenu.rows[slashCur]?.dom
-          : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined}
-        hint={hint && (
-          /* The suggested prompt, in the placeholder's own place. Not the native `placeholder`: that
-             cannot carry the ⇥ cap, and a textarea placeholder wraps to a second line the one-row
-             empty box has no room for — this one ellipsizes instead. The real placeholder steps
-             aside while it shows, or the two would stack in the same box. */
-          <div id={hintId} className="composer-hint">
-            <span className="composer-hint-text">{hint}</span>
-            <kbd>Tab</kbd>
-            <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
-          </div>
-        )}>
+      {formatAsYouType ? <ComposerRichInput ref={input as RefObject<ComposerRichHandle>} paint={paint} {...boxProps}>{null}</ComposerRichInput> : (
+      <ComposerTextarea ref={input} {...boxProps}>
         {painted.map((s, i) => {
           if (s.heard) {
             return (
@@ -1662,36 +1740,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           }
           if (s.settling) return <span key={i} className="ch-settling">{s.text}</span>;
           if (!s.kind) return s.text;
-          const link = s.kind === "element" ? linkOf(s.text) : null;
-          /* Every chip wears an icon over the sigil that opens its token — a skill mention's
-             `@`, a picked element's `@[`, a link's `@[` with the app's own mark — and the
-             delimiters go transparent. The token keeps every character, so the mirror stays the
-             width of the textarea's text under it (the rule draft-format.ts states), and the
-             eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
-             widths of their own, and the mark hangs in the first of them. A command's `/` is too
-             narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
-             an indent both layers give the first line: a command only ever opens the draft. */
-          /* A named file wears its type, an app its own icon (the pointer of computer use until the
-             icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
-          const ref = s.kind === "element" && !link ? refOf(s.text) : null;
-          const appIcon = ref?.kind === "app" ? mentions?.appIcons[ref.path] : null;
-          const icon = link ? LINK_SERVICE_META[link.service].icon
-            : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
-            : s.kind === "element" ? "target"
-            : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles")
-            : s.kind === "slash" ? slashCommands.find((c) => c.id === s.text.slice(1).toLowerCase())?.icon ?? null : null;
-          const bracketed = s.kind === "element"; // `@[…]`, where a mention is a bare `@`
-          const open = bracketed ? 2 : 1;
-          const at = paintedStarts[i]!;
-          const chip = isChipKind(s.kind);
+          const { ref, appIcon, icon, bracketed, open, attrs } = lookOf(s, paintedStarts[i]!);
           return (
-            <span key={i} className={`ch-${s.kind}`} data-service={link?.service} data-ref={ref?.kind}
-              data-warn={(ref?.kind === "app" && appBlocked) || undefined}
-              data-chip={chip ? at : undefined}
-              data-name={chip && icon ? (bracketed ? s.text.slice(open, -1) : s.text.slice(open)) : undefined}
-              data-hot={(chip && at === hotChip?.start) || undefined}
-              data-selected={(chip && at === selectedChip?.start) || undefined}
-              title={link ? `${LINK_SERVICE_META[link.service].label} · ${link.url}` : undefined}>
+            <span key={i} className={attrs.class} data-service={attrs["data-service"]} data-ref={ref?.kind}
+              data-warn={attrs["data-warn"]} data-chip={attrs["data-chip"]} data-name={attrs["data-name"]}
+              data-hot={attrs["data-hot"]} data-selected={attrs["data-selected"]} title={attrs.title}>
               {icon
                 /* The sigil and the name's first glyph are held on one line (`.chip-lead`): the
                    mark is an out-of-flow box, and the line breaker may break after one where the
@@ -1706,7 +1759,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {/* A draft ending in a newline: the block would drop that last empty line, and the mirror
             would sit one line short of the textarea from there down. */}
         {draft.endsWith("\n") && "\n"}
-      </DraftBox>
+      </ComposerTextarea>
+      )}
       {/* The hovered chip's × — its mark, turned into a button for as long as the pointer is on
           the chip. Out of the tab order: it exists only under a pointer, and the keyboard already
           has the chip whole (a click or an arrow selects it, ⌫ takes an element chip in one). */}

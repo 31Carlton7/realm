@@ -2,15 +2,18 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type Componen
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutationRecord } from "@tiptap/pm/view";
+import { useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
 import { fenceLanguageName } from "../documents/code-languages";
 import { type ComposerInput, type ComposerTextarea, type DraftRange } from "./ComposerInput";
 import { DraftMap, draftSchema, fenceLanguage, parseDraft } from "./draft-doc";
 import { draftCommands, draftPlugins, inCodeBlock, type DraftCommand } from "./draft-editing";
+import { paintDecorations, type DraftPaint } from "./draft-paint";
 import { codeMark } from "./Markdown";
 import { usePlaceholderFit } from "./placeholder-fit";
 
-/** The rich box takes exactly the textarea's props, so the prompter can swap one for the other. */
-type Props = ComponentPropsWithoutRef<typeof ComposerTextarea>;
+/** The rich box takes the textarea's props, so the prompter can swap one for the other, and the
+ *  paint the textarea's mirror would have drawn (`children`, which this box ignores). */
+type Props = ComponentPropsWithoutRef<typeof ComposerTextarea> & { paint?: readonly DraftPaint[] };
 
 export interface ComposerRichHandle extends ComposerInput {
   /** Whether the caret is in a code block, where Enter makes a new line even when Enter sends. */
@@ -136,9 +139,13 @@ export const ComposerRichInput = forwardRef<ComposerRichHandle, Props>(function 
       attributes: () => attributesOf(latest.current, fittedRef.current),
       editable: () => latest.current.heard === null,
       decorations: (state) => {
+        const paint = latest.current.paint;
+        const decos = paint?.length ? paintDecorations(state.doc, mapOf(state.doc), paint) : [];
         const only = state.doc.childCount === 1 ? state.doc.firstChild! : null;
-        if (!fittedRef.current || !only || only.type !== draftSchema.nodes.line || only.content.size) return DecorationSet.empty;
-        return DecorationSet.create(state.doc, [Decoration.node(0, only.nodeSize, { class: "cr-placeholder", "data-placeholder": fittedRef.current })]);
+        if (fittedRef.current && only?.type === draftSchema.nodes.line && !only.content.size) {
+          decos.push(Decoration.node(0, only.nodeSize, { class: "cr-placeholder", "data-placeholder": fittedRef.current }));
+        }
+        return decos.length ? DecorationSet.create(state.doc, decos) : DecorationSet.empty;
       },
       handleDOMEvents: {
         // Present so the view skips a key or a paste the prompter already took (defaultPrevented).
@@ -180,7 +187,10 @@ export const ComposerRichInput = forwardRef<ComposerRichHandle, Props>(function 
   useLayoutEffect(() => {
     fittedRef.current = fitted;
     view.current?.setProps({});
-  }, [fitted, heard, chipSelected, props["aria-describedby"], props["aria-controls"], props["aria-activedescendant"]]);
+  }, [fitted, heard, chipSelected, props.paint, props["aria-describedby"], props["aria-controls"], props["aria-activedescendant"]]);
+
+  /* A draft past the cap blurs where it leaves the box, as the textarea's mirror does. */
+  useEdgeBlur(box, useScrollEdges(box));
 
   useImperativeHandle(ref, (): ComposerRichHandle => ({
     get element() { return view.current?.dom ?? null; },
