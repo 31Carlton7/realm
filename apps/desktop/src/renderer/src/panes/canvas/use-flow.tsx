@@ -323,11 +323,11 @@ export function useFlow(d: FlowDeps) {
 
   const titleOf = (id: string) => byId.get(id)?.title || "a card";
   const near = (r: Rect) => !!box && isNear(r, view, box);
-  const shownSections = sections.filter((s) => near(placeOf(s)));
+  const nearSections = sections.filter((s) => near(placeOf(s)));
 
   const under: ReactNode = (
     <div className="board-flow-under">
-      {shownSections.map((s) => {
+      {nearSections.map((s) => {
         const r = placeOf(s), at = toScreen(view, r);
         const isChosen = chosen?.kind === "section" && chosen.id === s.id;
         const count = cardsInSection(r, d.placed).length;
