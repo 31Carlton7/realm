@@ -332,9 +332,10 @@ export class BoardService {
       const ref = attribute(el, INSTANCE_ATTRIBUTE);
       if (ref === undefined) return { ok: false, reason: NOT_AN_INSTANCE };
       const roots = { board: b.dir, userImport: userImportOf(doc), imported: this.d.libraries?.imported ?? null, shipped: this.d.libraries?.shipped ?? null };
-      const body = await componentBody(roots, ref.trim(), parseVariant(attribute(el, VARIANT_ATTRIBUTE) ?? ""));
+      const name = ref.trim();
+      const body = await componentBody(roots, name, parseVariant(attribute(el, VARIANT_ATTRIBUTE) ?? ""));
       if (body === null) return { ok: false, reason: MISSING_COMPONENT };
-      return detachInstance(html, op.detach.selector, body);
+      return detachInstance(html, op.detach.selector, name.slice(0, name.indexOf("/")), body);
     }
     // An undo puts the earlier file back only while it still reads as the change left it.
     return html === op.undo!.was ? { ok: true, html: op.undo!.put } : { ok: false, reason: CHANGED_SINCE };
@@ -436,7 +437,7 @@ export class BoardService {
         if (!done.ok) return { cards: [], inverse: null, refused: done.reason };
         const out = await writeDocument(abs, done.html, file.hash);
         if (!out.ok) return { cards: [], inverse: null, refused: CHANGED_WHILE_SAVING };
-        this.watcher.noteWrite(abs, out.hash);
+        this.noteWrite(abs, out.hash);
         card.rev++;
         setUses(card, done.html);
         return { board: doc, cards: [op.id], hash: out.hash, inverse: { op: "card.component", id: op.id, undo: { was: done.html, put: file.text } } };

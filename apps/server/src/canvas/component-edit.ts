@@ -1,6 +1,6 @@
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import { ELEMENT_BY_SCRIPT, findOne, type HtmlEditResult } from "./html-edit";
-import { INSTANCE_ATTRIBUTE, PROP_PREFIX, VARIANT_ATTRIBUTE, attribute } from "./library";
+import { INSTANCE_ATTRIBUTE, PROP_PREFIX, STYLES_ATTRIBUTE, VARIANT_ATTRIBUTE, attribute } from "./library";
 
 /**
  * Components put into a screen's own HTML from the Library panel, and an instance changed there. Each
@@ -83,8 +83,9 @@ const DROPPED = new Set(["script", "link", "meta", "base", "iframe", "frame", "f
  * The instance replaced by `body`, the component's own markup for its variant, with the instance's
  * slots filled as a page fills them: its children by `slot` name, its `data-prop-*` texts, and the rest
  * into the unnamed slot. What could run is left out, since the card's own markup is the card's to run.
+ * Its outer elements name `library`, so the page goes on loading the stylesheet they are drawn with.
  */
-export function detachInstance(html: string, selector: string, body: string): HtmlEditResult {
+export function detachInstance(html: string, selector: string, library: string, body: string): HtmlEditResult {
   const el = findOne(html, selector);
   if (!el) return { ok: false, reason: ELEMENT_BY_SCRIPT };
   if (attribute(el, INSTANCE_ATTRIBUTE) === undefined) return { ok: false, reason: NOT_AN_INSTANCE };
@@ -102,6 +103,7 @@ export function detachInstance(html: string, selector: string, body: string): Ht
   }
   if ((given.get("") ?? []).every((t) => !t.trim())) given.delete("");
   const fragment = parseFragment(body);
+  for (const node of fragment.childNodes) if ("tagName" in node) node.attrs.push({ name: STYLES_ATTRIBUTE, value: library });
   fill(fragment, props, given);
   return { ok: true, html: html.slice(0, loc.startOffset) + serialize(fragment) + html.slice(end) };
 }

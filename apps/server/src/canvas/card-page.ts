@@ -13,7 +13,7 @@ import { RpcError } from "../store/rows";
 import { BOARD_JSON, TOKENS_JSON, parseBoard, readOwn, safeJson } from "./board-files";
 import { GLASS_CSS, GLASS_JS, hasGlass } from "./glass";
 import {
-  INSTANCE_ATTRIBUTE, PROP_PREFIX, VARIANT_ATTRIBUTE, attribute, findLibrary, insideFolder, instancesIn, parseVariant, tokensCss, userImportOf, within,
+  INSTANCE_ATTRIBUTE, PROP_PREFIX, VARIANT_ATTRIBUTE, attribute, findLibrary, insideFolder, instancesIn, parseVariant, stylesIn, tokensCss, userImportOf, within,
   type FoundLibrary, type LibraryRoots,
 } from "./library";
 
@@ -184,7 +184,7 @@ type Fragment = DefaultTreeAdapterTypes.DocumentFragment;
  */
 export async function fillInstances(html: string, roots: LibraryRoots): Promise<{ html: string; css: string; files: Map<string, string> }> {
   const libraries = new Map<string, Promise<FoundLibrary | null>>();
-  /** The libraries something was drawn from, in the order first used: their stylesheets go in once each. */
+  /** The libraries something was drawn from, in the order first used, detached markup's last: their stylesheets go in once each. */
   const used = new Set<FoundLibrary>();
   const files = new Map<string, string>();
   let count = 0;
@@ -293,7 +293,9 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
   };
 
   const splices: { start: number; end: number; text: string }[] = [];
-  for (const host of instancesIn(parse(html, { sourceCodeLocationInfo: true }))) {
+  const doc = parse(html, { sourceCodeLocationInfo: true });
+  const detachedFrom = stylesIn(doc);
+  for (const host of instancesIn(doc)) {
     const at = host.sourceCodeLocation;
     if (!at?.startTag) continue;
     const inner = await fromCard(host);
@@ -304,6 +306,10 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
   let out = html;
   for (const s of splices.sort((a, b) => b.start - a.start)) out = out.slice(0, s.start) + s.text + out.slice(s.end);
 
+  for (const id of detachedFrom) {
+    const lib = await library(id);
+    if (lib) used.add(lib);
+  }
   let css = "";
   for (const lib of used) {
     const tokens = await read(lib, "tokens.json");

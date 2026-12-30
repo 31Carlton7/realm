@@ -451,8 +451,8 @@ try {
   if (!(await ev(`!!document.querySelector('.board-library-instance')`))) await pick();
   await ev(`(() => { [...document.querySelectorAll('.board-library-instance button')].find((b) => b.textContent === 'Detach').click(); return true; })()`);
   const detached = await until(async () => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the detach written").catch(() => read(tagged));
-  row("Detach writes the component's own markup in its place, its text filled in",
-    !detached.includes("data-rc") && /<span class="tag"[^>]*background: #0a84ff[^>]*>New<\/span>/.test(detached), { main: detached.match(/<main>[^]*<\/main>/)?.[0] });
+  row("Detach writes the component's own markup in its place, its text filled in and its library's styles kept",
+    !detached.includes('data-rc="') && detached.includes('data-rc-styles="live"') && /<span class="tag"[^>]*background: #0a84ff[^>]*>New<\/span>/.test(detached), { main: detached.match(/<main>[^]*<\/main>/)?.[0] });
   await undo();
   row("one ⌘Z puts the instance back, to the byte", await until(async () => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
   await key("Escape", "Escape", 27);

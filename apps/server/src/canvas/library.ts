@@ -137,6 +137,8 @@ async function slotNames(dir: string, files: readonly string[]): Promise<string[
 export const INSTANCE_ATTRIBUTE = "data-rc";
 export const VARIANT_ATTRIBUTE = "data-variant";
 export const PROP_PREFIX = "data-prop-";
+/** On markup detached from a component: the library it was drawn with, whose stylesheet the page still needs. */
+export const STYLES_ATTRIBUTE = "data-rc-styles";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ParentNode = DefaultTreeAdapterTypes.ParentNode;
@@ -173,6 +175,21 @@ export function instancesIn(root: ParentNode, nested = false): Element[] {
   };
   visit(root);
   return out;
+}
+
+/** The libraries detached markup under `root` was drawn with (`STYLES_ATTRIBUTE`), once each. */
+export function stylesIn(root: ParentNode): string[] {
+  const out = new Set<string>();
+  const visit = (node: ParentNode) => {
+    for (const child of node.childNodes) {
+      if (!("tagName" in child)) continue;
+      const id = attribute(child, STYLES_ATTRIBUTE);
+      if (id) out.add(id);
+      visit(child.tagName === "template" ? (child as DefaultTreeAdapterTypes.Template).content : child);
+    }
+  };
+  visit(root);
+  return [...out];
 }
 
 /** The components a card's HTML uses, each component and variant once, in the order they appear, those an instance holds too. */

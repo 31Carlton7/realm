@@ -554,7 +554,7 @@ describe("components from the Library panel", () => {
   it("detaches an instance into its variant's markup, its slots filled and nothing that runs", async () => {
     const path = await screen(`<div><div data-rc="kit/Button" data-prop-label="Save"></div></div>`);
     const r = await apply("settings.board", { op: "card.component", id: "e2e2e2", detach: { selector: "div > div" } });
-    expect(await readFile(path, "utf8")).toBe(`<div><button class="f">Save</button></div>`);
+    expect(await readFile(path, "utf8")).toBe(`<div><button class="f" data-rc-styles="kit">Save</button></div>`);
     await apply("settings.board", r.inverse!);
     expect(await readFile(path, "utf8")).toBe(`<div><div data-rc="kit/Button" data-prop-label="Save"></div></div>`);
   });
@@ -562,7 +562,7 @@ describe("components from the Library panel", () => {
   it("detach keeps what the instance held in its slots", async () => {
     const path = await screen(`<div data-rc="kit/Button" id="b" data-variant="Style=Plain"><b>Bold</b><i slot="label">Go</i></div>`);
     await apply("settings.board", { op: "card.component", id: "e2e2e2", detach: { selector: "#b" } });
-    expect(await readFile(path, "utf8")).toBe(`<a class="p"><i slot="label">Go</i><b>Bold</b></a>`);
+    expect(await readFile(path, "utf8")).toBe(`<a class="p" data-rc-styles="kit"><i slot="label">Go</i><b>Bold</b></a>`);
   });
 
   it("takes exactly one change, and only on a screen", async () => {

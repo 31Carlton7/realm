@@ -186,6 +186,14 @@ describe("filling in an instance", () => {
     expect((await fillInstances(`<p>no instances</p>`, roots())).css).toBe("");
   });
 
+  it("keeps the stylesheet for markup detached from an instance, and its file as one the page is drawn from", async () => {
+    const instance = await fillInstances(`<div data-rc="kit/Button"></div>`, roots());
+    const detached = await fillInstances(`<main><button class="kit-button" data-rc-styles="kit">Save</button></main>`, roots());
+    expect(detached.css).toBe(instance.css);
+    expect([...detached.files.keys()].some((f) => f.endsWith("library.json"))).toBe(true);
+    expect((await fillInstances(`<p data-rc-styles="gone">x</p>`, roots())).css).toBe("");
+  });
+
   it("leaves a small plain placeholder naming what is missing", async () => {
     const { html } = await fillInstances([
       `<div data-rc="kit/Nothing"></div>`, `<div data-rc="nolib/Button"></div>`, `<div data-rc="kit/Button" data-variant="Style=Weird"></div>`,
