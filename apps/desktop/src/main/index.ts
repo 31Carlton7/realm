@@ -2963,13 +2963,17 @@ function heldFor(win: BrowserWindow): HeldWindow {
 const openingSender = (e: IpcMainEvent) => openingLayer && !openingLayer.isDestroyed() && e.sender === openingLayer.webContents;
 ipcMain.on("opening:drawn", (e, palette: OpeningPalette, sound: OpeningSound) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  if (!win || openingSender(e)) return;
+  if (!win || !fromWindow(e.sender)) return;
   // Where the window plays it inside itself there is no layer to wait for.
   if (process.platform === "linux") { win.webContents.send("opening:handed", { skipped: false }); return; }
   opening.drawn(heldWindow(win), palette, sound);
 });
-ipcMain.on("opening:shown", (e) => { if (!openingSender(e)) opening.shown(); });
-ipcMain.on("opening:done", () => opening.done());
+// The window's channels only from Realm's windows, and `shown` only from the one held; the layer's only from the layer.
+ipcMain.on("opening:shown", (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (win && fromWindow(e.sender)) opening.shown(heldWindow(win));
+});
+ipcMain.on("opening:done", (e) => { if (fromWindow(e.sender)) opening.done(); });
 ipcMain.on("opening:handover", (e) => { if (openingSender(e)) opening.handover(); });
 ipcMain.on("opening:skip", (e) => { if (openingSender(e)) opening.skip(); });
 ipcMain.on("opening:finished", (e) => { if (openingSender(e)) opening.finished(); });

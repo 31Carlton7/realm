@@ -11,6 +11,7 @@
  *      on Get started, which opens setup.
  *   2. The second launch of that home does not play it.
  *   3. A key in the layer jumps to the button; 4. so does a click.
+ *   4b. A click before Realm is ready clears the layer at once, and the window still arrives at the button.
  *   5. Reduce Motion: no grain and no sound, and the window shows its last frame.
  *   6. Help ▸ Play the Intro plays it over the window, and leaves the window as it was.
  *
@@ -263,6 +264,38 @@ async function skipped(by) {
   }
 }
 
+/* 4b. A click before Realm's window is ready: the layer clears at once and the window still comes. */
+async function skippedEarly() {
+  const app = await launch("first-launch-skip-early", { REALM_OPENING_MOTION: "full" });
+  try {
+    const layer = await attach(await until(() => layerTarget(app), 20_000, "the layer"));
+    await until(() => layer.eval(`(window.__openingState?.t ?? 0) > 300`), 10_000, "the rise");
+    const before = await layer.eval(`({ ...window.__openingState })`);
+    await shot(layer, "4b-before-click");
+    await layer.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 40, y: 40, button: "left", clickCount: 1 });
+    await layer.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 40, y: 40, button: "left", clickCount: 1 });
+    const at = Date.now();
+    row("the click lands before Realm's window is ready", before.readyAt === null, { t: Math.round(before.t), readyAt: before.readyAt });
+    // Best effort: the layer may already be gone by the time this frame is asked for.
+    await sleep(100);
+    await shot(layer, "4b-100ms-after-click").catch(() => {});
+    const gone = await until(async () => !(await app.main.eval(`require("electron").BrowserWindow.getAllWindows().some((w) => w.webContents.getURL().includes("/opening.html"))`)), 5000, "the layer to go")
+      .then(() => Date.now() - at, () => null);
+    row("…and the layer window itself has gone", gone !== null && gone < 1500, { msFromClick: gone });
+    const win = await windowPage(app);
+    await until(async () => (await sheet(win))?.button, 45_000, "the button").catch(() => {});
+    const s = await sheet(win);
+    const shownAfter = Date.now() - at;
+    const visible = await app.main.eval(`${win.inMain}.isVisible()`);
+    row("…Realm's window still arrives, at the button", visible && s?.button && !s.held && s.mask === "none", { msFromClick: shownAfter, sheet: s });
+    row("…and the layer never came back over it", !(await layerTarget(app)));
+    await shot(win, "4b-window-after-early-click");
+    win.close();
+  } finally {
+    await app.stop().catch(() => {});
+  }
+}
+
 /* 5. Reduce Motion: a plain fade, no grain, no sound. */
 async function stillOpening() {
   const app = await launch("first-launch-still", { REALM_OPENING_MOTION: "reduced" });
@@ -287,6 +320,7 @@ try {
   await playedThrough();
   await skipped("key");
   await skipped("click");
+  await skippedEarly();
   await stillOpening();
 } catch (e) {
   row("the check ran to its end", false, String(e?.stack ?? e));

@@ -5,7 +5,7 @@ import "./opening.css";
 import { readPalette } from "../panes/session/hero-backdrop";
 import { playOpeningSound, renderOpeningSound, wavBytes, type SoundHandle } from "./sound";
 import { createStage, type OpeningStage } from "./stage";
-import { OPENING, SKIP_TO, stillHandoverAt, timelineAt } from "./timeline";
+import { OPENING, stillHandoverAt, timelineAt } from "./timeline";
 import type { OpeningPalette, OpeningRect } from "./types";
 
 /**
@@ -59,10 +59,7 @@ async function start() {
   const stage = await createStage(host, readPalette(root).accent, expected);
 
   const t0 = performance.now();
-  // A skip before Realm is ready lands the clock on the held mark.
-  let offset = 0;
   let readyAt: number | null = null;
-  let skipPending = false;
   let handed = false;
   let released = false;
   let audio: AudioContext | null = null;
@@ -70,7 +67,7 @@ async function start() {
   if (!reduced && volume > 0) {
     try { audio = new AudioContext(); sound = playOpeningSound(audio, audio.currentTime, volume); } catch { audio = null; }
   }
-  const elapsed = () => performance.now() - t0 + offset;
+  const elapsed = () => performance.now() - t0;
   /** Where the show is, for a check to read (first-launch-live.mjs). */
   const seen = { t: 0, grains: 0, readyAt: null as number | null, handedAt: null as number | null, skipped: false, reduced, sound: sound !== null, rect: null as OpeningRect | null };
   Object.assign(window, { __openingState: seen });
@@ -97,7 +94,6 @@ async function start() {
       readyAt = elapsed();
       seen.readyAt = readyAt;
       seen.rect = rect;
-      if (skipPending) { seen.skipped = true; api?.skip(); }
     });
   });
   api?.onRelease(({ skipped }) => {
@@ -109,13 +105,13 @@ async function start() {
       api?.finished();
     });
   });
-  // Any key or click jumps to the button: at once when Realm is ready, else to the held mark, which
-  // hands over the moment it is.
+  // Any key or click ends the show: main jumps the window to the button when Realm is ready, and
+  // before then releases this layer at once, which the window follows when it is ready.
   const skip = () => {
     if (handed || released) return;
-    if (readyAt !== null) { handed = true; seen.skipped = true; api?.skip(); return; }
-    skipPending = true;
-    offset = Math.max(offset, SKIP_TO - (performance.now() - t0));
+    handed = true;
+    seen.skipped = true;
+    api?.skip();
   };
   addEventListener("keydown", (e) => { e.preventDefault(); skip(); });
   addEventListener("pointerdown", skip);

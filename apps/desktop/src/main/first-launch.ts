@@ -7,9 +7,10 @@ type Bounds = { x: number; y: number; width: number; height: number };
  * the grain, the mark and the burst while Realm starts, then hands over to Realm's own window, held
  * behind it and shown only then.
  *
- * It can never trap anyone: the layer goes on a hard deadline whatever its page does, when its page
- * dies or fails to load, when the displays change, and when a notice or a failure has to be seen. Each
- * of those shows the window as it would have shown without the layer.
+ * It can never trap anyone: a click or a key clears the layer at once, and it clears on a hard deadline
+ * whatever its page does. It goes at once when its page dies or fails to load, when the displays
+ * change, and when a notice or a failure has to be seen. Each of those shows the window as it would
+ * have shown without the layer.
  */
 
 /** The one switch that plays the opening where it is otherwise off: unpackaged, quiet or a scratch home.
@@ -65,8 +66,12 @@ export function firstWindowPlace(area: Bounds, size: { width: number; height: nu
   return { x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height };
 }
 
-/** The longest the layer may stand, from opening, if the window never becomes ready. */
-export const OPENING_DEADLINE_MS = 30_000;
+/**
+ * The longest the layer may stand, from opening, if the window never becomes ready; it then clears and
+ * the window shows its last frame when it is. GitHub's Macs, the slowest first starts measured, had the
+ * window ready 5.6 to 12.1 s after the layer's page was up.
+ */
+export const OPENING_DEADLINE_MS = 15_000;
 /** The longest it may stand once the window is ready and its page is up: the rest of the show and a margin. */
 export const READY_DEADLINE_MS = 8_000;
 /** How long main waits for the window to say its wall is on screen before letting the layer go anyway. */
@@ -112,7 +117,7 @@ export class Opening {
   private win: HeldWindow | null = null;
   private timer: unknown = null;
   private skipped = false;
-  /** Whether the layer has gone without handing over. */
+  /** Whether the layer has gone, or is clearing, without handing over. */
   private gone = false;
 
   constructor(private deps: OpeningDeps) {}
@@ -153,15 +158,18 @@ export class Opening {
   /** The layer's burst has ended in the window's rectangle. */
   handover(): void { if (this.state === "playing" && this.win) this.handTo(false); }
 
-  /** A key or a click in the layer, once the window is ready; or the layer's page giving up. */
+  /** A key or a click in the layer, or the layer's page giving up. Before the window is ready the layer
+   *  clears at once and the window shows its last frame when it is. */
   skip(): void {
-    if (this.state !== "playing") return;
+    if (this.state !== "playing" || this.gone) return;
     if (this.win) this.handTo(true);
-    else this.close("the layer gave up before the window was ready");
+    else this.clear("skipped before the window was ready");
   }
 
-  /** The window has painted its wall: the layer clears, gives the desktop back and finishes its sound. */
-  shown(): void {
+  /** `win` has painted its wall: the layer clears, gives the desktop back and finishes its sound. */
+  shown(win: HeldWindow): void { if (this.win === win) this.release(); }
+
+  private release() {
     if (this.state !== "handing" || !this.layer) return;
     this.state = "releasing";
     this.layer.passThrough();
@@ -169,7 +177,10 @@ export class Opening {
     this.arm(RELEASE_DEADLINE_MS, "the layer did not finish clearing");
   }
 
-  finished(): void { if (this.state === "releasing") this.end(); }
+  finished(): void {
+    if (this.state === "releasing") this.end();
+    else if (this.gone) this.destroyLayer();
+  }
 
   /** Get started. The mark is down already; written again in case it could not be then. */
   done(): void { this.deps.markPlayed(); }
@@ -194,7 +205,22 @@ export class Opening {
     this.state = "playing";
     this.skipped = false;
     this.layer = this.deps.openLayer(sound);
-    this.arm(OPENING_DEADLINE_MS, "the window was not ready in time");
+    this.arm(OPENING_DEADLINE_MS, "", () => this.clear("the window was not ready in time"));
+  }
+
+  /**
+   * Clear the layer the way it clears for a skip, before the window is ready: the dim and the mark go
+   * and the sound stops within its usual exit time, and clicks reach what is under it at once. The
+   * window, when it is ready, shows its last frame. Not counted as played until Get started.
+   */
+  private clear(why: string) {
+    const layer = this.layer;
+    if (!layer) return;
+    this.deps.log(`[opening] cleared: ${why}`);
+    this.gone = true;
+    layer.passThrough();
+    layer.send("opening:release", { skipped: true });
+    this.arm(RELEASE_DEADLINE_MS, "the layer did not finish clearing");
   }
 
   /** Show the window and tell it to play its part. Counted as played only when the show got there,
@@ -207,8 +233,10 @@ export class Opening {
     win.send("opening:handed", { skipped });
     win.show();
     if (!this.layer) { this.end(); return; }
+    // Already clearing: it finishes as it was, and is not released twice.
+    if (this.gone) { this.state = "releasing"; return; }
     this.state = "handing";
-    this.arm(SHOWN_WAIT_MS, "", () => this.shown());
+    this.arm(SHOWN_WAIT_MS, "", () => this.release());
   }
 
   private arm(ms: number, why: string, then: () => void = () => this.close(why)) {

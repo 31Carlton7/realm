@@ -113,7 +113,7 @@ describe("the opening's course", () => {
     expect(w.sent).toContainEqual(["opening:handed", { skipped: false }]);
     expect(w.shows).toBe(1);
     expect(markPlayed).toHaveBeenCalled();
-    opening.shown();
+    opening.shown(w);
     expect(layers[0]!.through).toBe(true);
     expect(layers[0]!.sent).toContainEqual(["opening:release", { skipped: false }]);
     expect(layers[0]!.destroyed).toBe(false);
@@ -139,7 +139,7 @@ describe("the opening's course", () => {
     expect(w.sent).toContainEqual(["opening:handed", { skipped: true }]);
     expect(w.shows).toBe(1);
     expect(markPlayed).toHaveBeenCalled();
-    opening.shown();
+    opening.shown(w);
     expect(layers[0]!.sent).toContainEqual(["opening:release", { skipped: true }]);
   });
 
@@ -150,11 +150,22 @@ describe("the opening's course", () => {
     expect(markPlayed).not.toHaveBeenCalled();
   });
 
-  it("closes on its deadline if the window never becomes ready", () => {
-    const { opening, layers, fire } = fakes();
+  it("clears on its deadline if the window never becomes ready, as it does for a click", () => {
+    const { opening, layers, win, fire } = fakes();
     opening.start();
     expect(fire()).toBe(OPENING_DEADLINE_MS);
+    expect(layers[0]!.through).toBe(true);
+    expect(layers[0]!.sent).toEqual([["opening:release", { skipped: true }]]);
+    expect(fire()).toBe(RELEASE_DEADLINE_MS);
     expect(layers[0]!.destroyed).toBe(true);
+    const w = win();
+    opening.drawn(w, palette, sound);
+    expect(w.sent).toContainEqual(["opening:handed", { skipped: true }]);
+    expect(w.shows).toBe(1);
+  });
+
+  it("caps a layer with no window at 15 s, which a slow first start on a GitHub Mac (12.1 s) fits in", () => {
+    expect(OPENING_DEADLINE_MS).toBe(15_000);
   });
 
   it("closes on its deadline after the window is ready, whatever the page does, and shows the window", async () => {
@@ -232,11 +243,60 @@ describe("the opening's course", () => {
     expect(w.sent).toContainEqual(["opening:handed", { skipped: true }]);
   });
 
-  it("closes when the layer gives up before the window is ready", () => {
-    const { opening, layers } = fakes();
+  it("clears at once on a click before the window is ready, lets clicks through, and keeps waiting for the window", () => {
+    const { opening, layers, win, armed, markPlayed } = fakes();
     opening.start();
     opening.skip();
+    const layer = layers[0]!;
+    expect(layer.through).toBe(true);
+    expect(layer.sent).toEqual([["opening:release", { skipped: true }]]);
+    expect(armed()).toEqual([RELEASE_DEADLINE_MS]);
+    expect(opening.active).toBe(true);
+    // A second key does nothing more.
+    opening.skip();
+    expect(layer.sent).toHaveLength(1);
+    // The page has cleared and its sound stopped.
+    opening.finished();
+    expect(layer.destroyed).toBe(true);
+    expect(opening.active).toBe(true);
+    // The window, when it is ready, simply appears at its last frame.
+    const w = win();
+    opening.drawn(w, palette, sound);
+    expect(w.sent).toEqual([["opening:handed", { skipped: true }]]);
+    expect(w.shows).toBe(1);
+    expect(layers).toHaveLength(1);
+    expect(layer.sent).toHaveLength(1);
+    expect(opening.active).toBe(false);
+    expect(markPlayed).not.toHaveBeenCalled();
+  });
+
+  it("shows a window that is ready while the layer is still clearing, without releasing the layer twice", async () => {
+    const { opening, layers, win, armed } = fakes();
+    opening.start();
+    opening.skip();
+    const w = win();
+    opening.drawn(w, palette, sound);
+    await flush();
+    expect(w.shows).toBe(1);
+    expect(layers[0]!.destroyed).toBe(false);
+    opening.shown(w);
+    expect(layers[0]!.sent).toEqual([["opening:release", { skipped: true }]]);
+    expect(armed()).toEqual([RELEASE_DEADLINE_MS]);
+    opening.finished();
     expect(layers[0]!.destroyed).toBe(true);
+    expect(opening.active).toBe(false);
+  });
+
+  it("takes `shown` only from the window it handed over to", () => {
+    const { opening, layers, win } = fakes();
+    opening.start();
+    const w = win();
+    opening.drawn(w, palette, sound);
+    opening.handover();
+    opening.shown(win());
+    expect(layers[0]!.sent.map(([c]) => c)).not.toContain("opening:release");
+    opening.shown(w);
+    expect(layers[0]!.sent.map(([c]) => c)).toContain("opening:release");
   });
 
   it("plays again from Help over the window in front: drawn unseen first, then the layer with that window's sound", async () => {
@@ -260,5 +320,20 @@ describe("the opening's course", () => {
     opening.start();
     opening.replay(win());
     expect(layers).toHaveLength(1);
+  });
+});
+
+describe("who may move the opening on", () => {
+  const main = readFileSync(join(__dirname, "index.ts"), "utf8");
+  const handlers = [...main.matchAll(/ipcMain\.on\("(opening:[a-z]+)", \(([\s\S]*?)\n?\}\);?\n/g)].map((m) => [m[1]!, m[2]!] as const);
+  const of = (channel: string) => handlers.find(([c]) => c === channel)?.[1] ?? "";
+
+  it("takes the layer's channels only from the layer's own page", () => {
+    for (const c of ["opening:handover", "opening:skip", "opening:finished"]) expect(of(c), c).toMatch(/if \(openingSender\(e\)\)/);
+  });
+
+  it("takes the window's channels only from Realm's own windows", () => {
+    for (const c of ["opening:drawn", "opening:shown", "opening:done"]) expect(of(c), c).toContain("fromWindow(e.sender)");
+    expect(handlers.map(([c]) => c).sort()).toEqual(["opening:done", "opening:drawn", "opening:finished", "opening:handover", "opening:shown", "opening:skip"]);
   });
 });
