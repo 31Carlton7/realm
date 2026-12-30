@@ -3,11 +3,22 @@ import { SEARCH_GROUP_LIMIT_MAX, type SessionSearchHit } from "@realm/contracts"
 import { Icon } from "@realm/ui";
 import { SearchField } from "../components/SearchField";
 import { useAppStore } from "../state/store";
-import { openFinderWhenReady, registerFinder, type FindScope } from "./finders";
+import { openFinderWhenReady, registerFinder, type FindOpen, type FindScope } from "./finders";
 import { SessionHits, useSessionHits } from "./SessionHits";
 import { clearMatches, findRanges, matchTop, paintMatches, revealIn, unfold } from "./text-find";
 
 type Found = { count: number; current: number };
+
+/** The drawn message with the highest seq at or before `seq`: the hit's own, or where it would be.
+ *  Null while every message drawn comes after it. */
+function messageAtOrBefore(col: Element, seq: number): Element | null {
+  let found: Element | null = null, foundSeq = -1;
+  for (const el of col.querySelectorAll("[data-seq]")) {
+    const at = Number(el.getAttribute("data-seq"));
+    if (at <= seq && at > foundSeq) { found = el; foundSeq = at; }
+  }
+  return found;
+}
 const NONE: Found = { count: 0, current: -1 };
 
 /**
@@ -18,7 +29,8 @@ const NONE: Found = { count: 0, current: -1 };
  * to draw, and stepping back past the first match draws them and goes on from there.
  *
  * All sessions widens it to every session in the space, from the server's index: a row a session
- * under the bar, and picking one opens that session with its own bar finding the same words.
+ * under the bar, and picking one opens that session drawn back to the message that matched, with its
+ * own bar on the match.
  */
 export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
   itemId: string; sessionId: string; spaceId: string; paneRef: RefObject<HTMLElement | null>;
@@ -40,6 +52,9 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
   /** Set while a step back is waiting on earlier messages: the match it should land before, or "last"
    *  when nothing drawn matched. */
   const backFrom = useRef<Range | "last" | null>(null);
+  /** Set while the transcript is drawn back to a hit picked from All sessions: the hit's seq. */
+  const landOn = useRef<number | null>(null);
+  const [landing, setLanding] = useState(0);
   const highlightOwner = useRef({}).current;
 
   const column = () => paneRef.current?.querySelector(".transcript-col") ?? null;
@@ -68,8 +83,28 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
     const col = column();
     const was = ranges.current[current.current];
     ranges.current = col ? findRanges(col, q) : [];
-    setMore(paneRef.current?.querySelector(".transcript-earlier") != null);
+    const earlier = paneRef.current?.querySelector<HTMLButtonElement>(".transcript-earlier");
+    setMore(earlier != null);
     const list = ranges.current;
+    if (landOn.current !== null && col) {
+      const from = messageAtOrBefore(col, landOn.current);
+      if (from) {
+        landOn.current = null;
+        if (list.length > 0) {
+          const at = list.findIndex((r) => from.contains(r.startContainer) || (from.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+          show(at === -1 ? list.length - 1 : at, true);
+          return;
+        }
+      } else if (earlier) {
+        show(-1, false);
+        earlier.click();
+        return;
+      } else if (col.querySelector("[data-seq]")) {
+        // The whole log is drawn and every message in it comes after the hit.
+        landOn.current = null;
+      }
+      // Nothing drawn yet: a session opened for the first time is still reading its log.
+    }
     if (list.length === 0) { show(-1, false); return; }
     const back = backFrom.current;
     if (back) {
@@ -124,13 +159,15 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
   const openRef = useRef(open);
   openRef.current = open;
   useEffect(() => registerFinder(itemId, {
-    open: (opts?: { query?: string; scope?: FindScope }) => {
+    open: (opts?: FindOpen) => {
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && !focused.closest(".find-bar")) returnTo.current = focused;
       // A bar that was closed opens on this session; one already up keeps the scope it is on.
       setScope(opts?.scope ?? (openRef.current ? scopeRef.current : "session"));
       setOpen(true);
       if (opts?.query !== undefined) setQuery(opts.query);
+      landOn.current = opts?.seq ?? null;
+      if (opts?.seq !== undefined) setLanding((n) => n + 1);
       setFocusTick((n) => n + 1);
     },
     step,
@@ -142,13 +179,19 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
   if (activeHits !== hits) { setActiveHits(hits); setActive(0); }
 
   const pickHit = (hit: SessionSearchHit) => {
-    if (hit.sessionId === sessionId) { setScope("session"); setFocusTick((n) => n + 1); return; }
+    if (hit.sessionId === sessionId) {
+      landOn.current = hit.seq;
+      setScope("session");
+      setLanding((n) => n + 1);
+      setFocusTick((n) => n + 1);
+      return;
+    }
     const words = query;
     const s = store.getState();
     s.run(async () => {
       if (!await s.revealSession(hit.sessionId, hit.spaceId)) return;
       const target = store.getState().items.find((it) => it.kind === "session" && it.refId === hit.sessionId);
-      if (target) openFinderWhenReady(target.id, { query: words, scope: "session" });
+      if (target) openFinderWhenReady(target.id, { query: words, scope: "session", seq: hit.seq });
     });
   };
 
@@ -176,7 +219,7 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
     });
     observer.observe(wrap, { childList: true, subtree: true, characterData: true });
     return () => { observer.disconnect(); clearTimeout(timer); wrap.removeAttribute("data-finding"); };
-  }, [open, query, scope, paneRef, search, highlightOwner]);
+  }, [open, query, scope, landing, paneRef, search, highlightOwner]);
 
   useEffect(() => () => clearMatches(highlightOwner), [highlightOwner]);
 
@@ -203,7 +246,7 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
       <div className="find-field">
         <Icon name="search" size={14} />
         <SearchField ref={input} value={query} placeholder={label} aria-label={label}
-          onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} />
+          onChange={(e) => { landOn.current = null; setQuery(e.target.value); }} onKeyDown={onKeyDown} />
         <span className="find-count" aria-live="polite">{count}</span>
       </div>
       <fieldset className="seg find-scope">

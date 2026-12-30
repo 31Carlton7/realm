@@ -77,6 +77,7 @@ const ELSEWHERE = [
   "Memory page: the space's and profile's memory documents, which reach you as instructions, and the memory repo.",
   "A space's projects: `project_link` and `project_unlink` attach and detach one in a turn the user started; renaming a project or choosing its default branch is the user's.",
   "Workspace selector ▸ Remove worktree: `worktree_remove` takes a worktree Realm made in this space off disk only in a turn the user started, with their card unless this session is on Full access. The primary checkout, a linked folder and a worktree a session still works in are the user's to deal with; another space's worktrees are out of reach.",
+  "Connections you add: `connection_add` adds an MCP server to this space and `connection_set_enabled` switches one, only in a turn the user started, with their card unless this session is on Full access. A key is never yours to pass: name it in `keys` and the user types it on Realm's masked card. OAuth sign-in, editing, removing and sharing a connection to the profile stay on the Connections page.",
   "Code Review, Library, search, checkpoints and history: the user's pages. Your own git and shell tools reach the same repository.",
   "Files: `browser_download` saves into downloads/ of the space's project (or its folder); anything you write into the space folder opens in the Documents pane.",
   "The system's folder panel: only the user works it. `ui_choose_folder` opens it for them and tells you only the folder they chose.",
