@@ -1698,6 +1698,6 @@ export function registerMethods(d: Deps): void {
   reg("canvas.select", (p) => canvas().select(p.spaceId, p.board, p.cards));
   reg("canvas.restore", (p) => canvas().restore(p.spaceId, p.board));
   reg("canvas.libraries", (p) => canvas().libraries(p.spaceId, p.board));
-  const outsideLibraries = { imported: importedLibrariesDir(d.home), shipped: shippedLibrariesDir() };
-  reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card, outsideLibraries)));
+  reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card,
+    { imported: importedLibrariesDir(d.home), shipped: shippedLibrariesDir() })));
 }
