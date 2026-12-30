@@ -10,6 +10,7 @@ import { DEFAULT_PERMISSION_MODE_KEY, SessionListRowSchema, adaptIdleMinutes, se
 import { AGENT_PROBE_TTL_MS, ENGINE_IDLE_MINUTES_KEY, PROBE_CRASH_BACKOFF_MS, titleFromMessage, TITLE_MAX } from "./service";
 import { waitFor } from "../test-utils";
 import { SessionEventsStore } from "../store/sessions";
+import { ToolImages } from "./tool-images";
 
 let app: App;
 afterEach(async () => { await app?.close(); });
@@ -183,6 +184,24 @@ describe("SessionService over rpc", () => {
     expect((await c.call("items.list", { spaceId: sp.id })).result).toEqual([]);
     expect((await c.call("sessions.get", { id: session.id })).error.code).toBe("NOT_FOUND");
     c.close();
+  });
+
+  it("gives the session's agent a picture saver, and forgets the session's pictures when the session is deleted", async () => {
+    // A fake in place of the folder's removal: deleting on disk is tested on a GitHub runner only.
+    const forget = vi.spyOn(ToolImages.prototype, "forget").mockImplementation(() => {});
+    const saver = vi.spyOn(ToolImages.prototype, "saver");
+    try {
+      const { c, sp } = await boot();
+      const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+      await c.call("sessions.send", { id: session.id, text: "go" });
+      await waitFor(() => c.eventTypes(session.id).includes("permission_request"));
+      expect(saver).toHaveBeenCalledWith(session.id);
+      expect(forget).not.toHaveBeenCalled();
+      await c.call("sessions.delete", { id: session.id });
+      // THE MUTANT: drop `toolImages.forget` from `delete`, and every screenshot outlives its session.
+      expect(forget).toHaveBeenCalledWith(session.id);
+      c.close();
+    } finally { forget.mockRestore(); saver.mockRestore(); }
   });
 
   /* #266: a reply's text lives only in its deltas until its `assistant_text` lands, so a window that

@@ -53,6 +53,26 @@ describe("the phone's rows", () => {
     expect(row.kind === "tool" && row.detail!.length).toBe(2_000);
   });
 
+  it("carries the pictures a tool call showed: the one it named, then the ones its result returned", () => {
+    const p = new SessionProjector();
+    const call = (id: string, name: string, input: Record<string, unknown>) => p.apply(persisted(sessionEvent("tool_call", { toolUseId: id, name, input, parentToolUseId: null })));
+    call("t1", "Read", { file_path: "/tmp/mockup/s1.png" });
+    call("t2", "mcp__realm__realm-simulator__simulator_screenshot", {});
+    call("t3", "Read", { file_path: "/src/app.ts" });
+    call("t4", "Read", { file_path: "/out/clip.mp4" });
+    p.apply(persisted(sessionEvent("tool_result", { toolUseId: "t1", content: "[image]", isError: false })));
+    p.apply(persisted(sessionEvent("tool_result", { toolUseId: "t2", content: "[image]", isError: false, images: [{ path: "/h/tool-images/s/t2-0.png", mime: "image/png" }] })));
+    const [read, shot, source, clip] = p.all();
+    expect(read).toMatchObject({ media: [{ path: "/tmp/mockup/s1.png", mime: "image/png" }], state: "done" });
+    expect(shot).toMatchObject({ media: [{ path: "/h/tool-images/s/t2-0.png", mime: "image/png" }] });
+    // A source file and a movie are no picture a phone draws in the row.
+    expect(source).not.toHaveProperty("media");
+    expect(clip).not.toHaveProperty("media");
+    for (const row of p.all()) expect(RowSchema.safeParse(row).success).toBe(true);
+    // A tool row from a Mac before pictures, without `media`, is still a row.
+    expect(RowSchema.safeParse({ key: "t:t9", seq: 9, kind: "tool", name: "Bash", summary: "ls", state: "done", detail: null }).success).toBe(true);
+  });
+
   it("draws a question as one request card with its options, and answers it in place", () => {
     const p = new SessionProjector();
     const input = { questions: [{ question: "Which database?", header: "Database", multiSelect: false, options: [{ label: "Postgres", description: "Relational" }, { label: "SQLite" }] }] };

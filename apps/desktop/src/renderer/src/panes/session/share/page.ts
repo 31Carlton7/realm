@@ -125,7 +125,7 @@ export function sharedImagePaths(t: Transcript): string[] {
     if (b.kind === "user") for (const a of b.attachments ?? []) if (isImageMime(a.mime)) out.add(a.path);
     if (b.kind === "tool") {
       const panel = toolPanel(b);
-      if (panel?.kind === "media" && isImageMime(mimeForPath(panel.path))) out.add(panel.path);
+      if (panel?.kind === "media") for (const path of panel.paths) if (isImageMime(mimeForPath(path))) out.add(path);
     }
     if (b.kind === "assistant") for (const m of b.text.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?/g)) if (!/^[a-z][a-z0-9+.-]*:/i.test(m[1]!)) out.add(m[1]!);
   }
@@ -528,7 +528,7 @@ function panelBody(p: ToolPanel, ctx: Ctx): string {
       const c = capped(p.text);
       return `<p class="cap">${esc(p.path)}</p>${listing(c.text, grammarForPath(p.path), p.firstLine)}${c.more}`;
     }
-    case "media": return picture(p.path, basenameOf(p.path), ctx) + (p.error ? `<p class="cap" data-tone="bad">${esc(failureReason(p.error))}</p>` : "");
+    case "media": return p.paths.map((path) => picture(path, basenameOf(path), ctx)).join("") + (p.error ? `<p class="cap" data-tone="bad">${esc(failureReason(p.error))}</p>` : "");
     case "search": {
       const lines = p.groups.flatMap((g) => g.matches.length ? g.matches.map((m) => `${g.path}${m.line === null ? "" : `:${m.line}`}  ${m.text}`) : [g.path]);
       // The pattern is the line's own object; only the harness's note about the result is new here.

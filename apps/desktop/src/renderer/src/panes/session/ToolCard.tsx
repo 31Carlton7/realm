@@ -353,7 +353,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
               {panel ? (
                 <>
                   {panel.kind === "media"
-                    ? <><ToolMedia path={panel.path} />{panel.error && <ErrorPanel text={panel.error} />}</>
+                    ? <>{panel.paths.map((p) => <ToolMedia key={p} path={p} />)}{panel.error && <ErrorPanel text={panel.error} />}</>
                     : <ToolPanelBody panel={panel} cwd={cwd} ledger={{ duration }} />}
                   <RawWells block={block} />
                 </>

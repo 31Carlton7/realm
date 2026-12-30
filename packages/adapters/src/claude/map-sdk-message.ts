@@ -1,6 +1,7 @@
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { backgroundTaskFrom } from "./background-task";
+import type { SaveToolImage } from "../types";
 
 type Block = { type: string; [k: string]: unknown };
 
@@ -104,7 +105,7 @@ function isPromptEntry(msg: { message?: unknown; isSynthetic?: boolean; shouldQu
  * resume rather than continuing the old one, so "the request was accepted" is the strongest thing
  * that is true, and it is what `resumeOutcome: "continued"` means here.
  */
-export function createSdkMapper(opts: { resumed?: boolean } = {}) {
+export function createSdkMapper(opts: { resumed?: boolean; saveToolImage?: SaveToolImage } = {}) {
   const streamMsgIds = new Map<string | null, string>(); // parent_tool_use_id -> current streaming message id
   const emittedText = new Set<string>();
   /**
@@ -211,7 +212,10 @@ export function createSdkMapper(opts: { resumed?: boolean } = {}) {
             const c = b.content as string | Block[] | undefined;
             const text = typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => (x.type === "text" ? String(x.text) : `[${x.type}]`)).join("\n") : "";
             const patch = editPatch((msg as { tool_use_result?: unknown }).tool_use_result);
-            out.push(sessionEvent("tool_result", { toolUseId: String(b.tool_use_id), content: text, isError: Boolean(b.is_error), ...(patch && !b.is_error ? { patch } : {}) }));
+            const toolUseId = String(b.tool_use_id);
+            const images = Array.isArray(c) && opts.saveToolImage ? savedImages(c, toolUseId, opts.saveToolImage) : [];
+            out.push(sessionEvent("tool_result", { toolUseId, content: text, isError: Boolean(b.is_error), ...(patch && !b.is_error ? { patch } : {}),
+              ...(images.length ? { images } : {}) }));
           }
           break;
         }
@@ -256,6 +260,22 @@ export function createSdkMapper(opts: { resumed?: boolean } = {}) {
       return out;
     },
   };
+}
+
+/** The pictures among a tool result's blocks, each handed to `save` and kept by the path it answers.
+ *  The SDK passes an MCP image block on in the API's shape (`source: { media_type, data }`); the MCP
+ *  shape itself (`mimeType`, `data`) is read too, since a result can reach here either way. */
+function savedImages(blocks: Block[], toolUseId: string, save: SaveToolImage): { path: string; mime: string }[] {
+  const out: { path: string; mime: string }[] = [];
+  for (const b of blocks) {
+    if (b.type !== "image") continue;
+    const source = (b.source ?? b) as { media_type?: unknown; mimeType?: unknown; data?: unknown };
+    const mime = String(source.media_type ?? source.mimeType ?? "");
+    if (typeof source.data !== "string" || !mime.startsWith("image/")) continue;
+    const path = save({ toolUseId, index: out.length, mime, data: source.data });
+    if (path) out.push({ path, mime });
+  }
+  return out;
 }
 
 /**

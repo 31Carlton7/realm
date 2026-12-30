@@ -376,7 +376,7 @@ export class ClaudeAdapter implements AgentAdapter {
     const input = new AsyncQueue<SDKUserMessage>();
     const pending = new Map<string, { resolve: (r: PermissionResult) => void; toolName: string; suggestions: PermissionUpdate[]; input: Record<string, unknown>; ask: AskCard | null }>();
     const abort = new AbortController();
-    const mapper = createSdkMapper({ resumed: Boolean(opts.resume) });
+    const mapper = createSdkMapper({ resumed: Boolean(opts.resume), saveToolImage: opts.saveToolImage });
     const stderrTail: string[] = [];
     let q: Query | null = null;
     /** Resolved the moment `pump` has its query — or has given up getting one. `interrupt` and
