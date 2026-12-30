@@ -126,6 +126,13 @@ export function fallbackTitle(events: SessionEvent[]): string {
   return real && "text" in real.payload ? real.payload.text : "";
 }
 
+/** A conversation's opening words, as the parsers and the imported events both record them. */
+export function firstMessage(events: readonly SessionEvent[]): string | null {
+  const first = events.find((e) => e.type === "user_message");
+  const text = first?.type === "user_message" ? first.payload.text.trim() : "";
+  return text === "" ? null : text;
+}
+
 /** A JSONL line as a row, or null for a blank line, one that does not parse, or one that is not an
  *  object: a truncated last line (the CLI was killed mid-write) is normal, and it must cost that line
  *  only, never the transcript. */

@@ -379,8 +379,8 @@ export class SessionEventsStore {
    *  behaviour for a fixture and never a silent half-write in the app, where it is always passed. */
   private stmt;
   constructor(private db: Db, private artifacts?: { index(sessionId: string, seq: number, ts: number, type: string, payload: unknown): void }) { this.stmt = statements(db); }
-  append(sessionId: string, event: SessionEvent): StoredSessionEvent {
-    const payload = encodePayload(JSON.stringify(event.payload));
+  /** `payload` is the stored form of the event's payload when the caller already made it. */
+  append(sessionId: string, event: SessionEvent, payload: StoredPayload = encodePayload(JSON.stringify(event.payload))): StoredSessionEvent {
     const r = this.stmt("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)")
       .run(sessionId, event.ts, event.type, payload);
     const seq = Number(r.lastInsertRowid);
