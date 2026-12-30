@@ -60,7 +60,11 @@ async function launch(name, env = {}, scratch = null) {
 async function windowPage(app, motion = "no-preference") {
   const t = await until(() => windowTarget(app), 45_000, "the window's page");
   const c = await attach(t);
-  await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
+  // A page still loading drops it, so it is told again until the loaded page answers.
+  await until(async () => {
+    await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
+    return c.eval(`document.readyState === "complete" && matchMedia("(prefers-reduced-motion: ${motion})").matches`);
+  }, 30_000, "the page to take the motion setting");
   await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   return Object.assign(c, { inMain: windowOf(t) });
 }
