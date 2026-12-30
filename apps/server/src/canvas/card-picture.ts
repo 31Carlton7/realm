@@ -45,14 +45,15 @@ export class CardPictures {
 
   /** A PNG of the card at its size. `urgent` is an agent's or a Save, which goes ahead of the rest. */
   async picture(spaceId: string, board: string, card: string, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer> {
-    return this.draw(await this.d.page(spaceId, board, card), o);
+    return this.pictureOf(await this.d.page(spaceId, board, card), o);
   }
 
   /**
-   * A PNG of a page served as a card is, such as one component of a library being imported. With
-   * `bounds` the picture is their size, the card inside it where they say.
+   * A PNG of a page served as a card is, such as a library's sheet (`libraryPage`) or one component
+   * of a library being imported. With `bounds` the picture is their size, the card inside it where
+   * they say.
    */
-  async draw(page: CardPageServed, o: { w: number; h: number; scale?: number; urgent?: boolean; bounds?: PictureBounds }): Promise<Buffer> {
+  async pictureOf(page: CardPageServed, o: { w: number; h: number; scale?: number; urgent?: boolean; bounds?: PictureBounds }): Promise<Buffer> {
     const w = Math.max(1, Math.round(o.w)), h = Math.max(1, Math.round(o.h));
     const scale = o.bounds ? pictureScale(o.bounds.w, o.bounds.h, o.scale) : pictureScale(w, h, o.scale);
     const key = pictureKey(page, w, h, scale, o.bounds);

@@ -6,6 +6,7 @@ import { tempDir } from "@realm/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { createApp, type App } from "../app";
+import type { CodexDownloader } from "./codex-download";
 
 let app: App;
 afterEach(async () => {
@@ -40,13 +41,13 @@ async function client(port: number) {
  * All three matter: the suite must not spawn the developer's real agent CLIs, must not classify the
  * developer's real installs, and must not reach npm. What is left is exactly the routes' own logic.
  */
-async function boot() {
+async function boot(where: { platform: string; arch: string } = { platform: "win32", arch: "x64" }, download?: CodexDownloader) {
   const home = tempDir("realm-home-");
   const empty = tempDir("realm-nopath-");
   app = await createApp({
     home, port: 0, adapters: {},
     cli: {
-      env: { PATH: empty },
+      env: { PATH: empty }, ...where, download,
       fetchImpl: (async () => { throw new Error("a route test must not reach a registry"); }) as unknown as typeof fetch,
     },
   });
@@ -63,6 +64,7 @@ describe("cli.status / cli.run routes", () => {
     expect(rows.find((r: { kind: string }) => r.kind === "fake")).toMatchObject({ action: "none", command: null });
     // The suite's PATH has no npm, so Codex's npm route is REFUSED rather than offered: a button that
     // could only fail with `spawn npm ENOENT` says why instead (CliService's package-manager check).
+    // On Windows, that is: elsewhere Codex has Realm's own download (below).
     expect(rows.find((r: { kind: string }) => r.kind === "codex")).toMatchObject({
       action: "none", command: null, latest: null, refusal: expect.stringContaining("Node.js"),
     });
@@ -122,4 +124,21 @@ describe("cli.status / cli.run routes", () => {
     c.close();
   });
 
+  it("offers and runs Realm's own Codex download on a computer with no npm, done after the re-probe", async () => {
+    let ran = 0;
+    const download = { install: async (_s: AbortSignal, say: (l: string) => void) => { ran += 1; say("Downloading Codex, 40%\n"); return "0.2.0"; } } as unknown as CodexDownloader;
+    const c = await boot({ platform: "darwin", arch: "arm64" }, download);
+    const { rows } = (await c.call("cli.status", {})).result;
+    expect(rows.find((r: { kind: string }) => r.kind === "codex")).toMatchObject({ action: "install", command: "Download Codex from openai.com", refusal: null });
+    const res = await c.call("cli.run", { kind: "codex", action: "install" });
+    expect(res.ok, JSON.stringify(res.error)).toBe(true);
+    expect(res.result.command).toBe("Download Codex from openai.com");
+    await expect.poll(() => c.events.some((e) => e.event === "cli.done")).toBe(true);
+    const names = c.events.map((e) => e.event);
+    expect(c.events.find((e) => e.event === "cli.output").payload.chunk).toBe("Downloading Codex, 40%\n");
+    expect(c.events.find((e) => e.event === "cli.done").payload).toMatchObject({ kind: "codex", ok: true, error: null });
+    expect(names.indexOf("cli.output")).toBeLessThan(names.indexOf("cli.done"));
+    expect(ran).toBe(1);
+    c.close();
+  });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, session: {} }));
-const { CardSnapper, SNAP_PARTITION, SNAP_WINDOW, snapHostPage, snapRequestAllowed } = await import("./canvas-snap");
+const { CardSnapper, isFlat, SNAP_PARTITION, SNAP_WINDOW, snapHostPage, snapRequestAllowed } = await import("./canvas-snap");
 type SnapJob = import("./canvas-snap").SnapJob;
 type SnapPage = import("./canvas-snap").SnapPage;
 
@@ -105,6 +105,13 @@ describe("the hidden window", () => {
     // A shown window, or an offscreen one painting to a shared texture, would follow the display or
     // another colour space, and a picture's colours would differ from Mac to Mac.
     expect(SNAP_WINDOW.webPreferences!.offscreen).toBe(true);
+  });
+
+  it("tells a page that has drawn nothing from one that has, by a single pixel", () => {
+    const page = Buffer.alloc(40 * 30 * 4, 0xff);
+    expect(isFlat(page)).toBe(true);
+    page[page.length - 2] = 0xfe;
+    expect(isFlat(page)).toBe(false);
   });
 
   it("has no preload, an in-memory session and no Node", () => {

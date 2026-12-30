@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse, type DefaultTreeAdapterTypes } from "parse5";
+import { parse, parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import {
   BoardSlugSchema, BoardTokensSchema, CardUseSchema, LibraryFileSchema, USER_IMPORT,
   type Board, type LibraryFile, type LibraryListing,
@@ -115,10 +115,46 @@ export async function listLibraries(roots: LibraryRoots, listed: readonly string
     }
     libraries.push({
       id, name: lib.file.name, place: lib.place, source: lib.file.source, license: lib.file.license,
-      components: lib.file.components.map((c) => ({ name: c.name, properties: c.properties })),
+      components: await Promise.all(lib.file.components.map(async (c) => ({ name: c.name, properties: c.properties, texts: await slotTexts(lib.dir, c.variants) }))),
     });
   }
   return { libraries, notices };
+}
+
+/** The named slots a component's bodies hold words in, in the order first written, each with the words the component starts with. */
+async function slotTexts(dir: string, variants: LibraryFile["components"][number]["variants"]): Promise<LibraryListing["components"][number]["texts"]> {
+  const found = new Map<string, { words: string; when: Record<string, string>[] }>();
+  for (const { file, props } of variants) {
+    const abs = await insideFolder(dir, file);
+    const slots = new Map<string, string>();
+    wordSlots(parseFragment(abs ? await readFile(abs, "utf8").catch(() => "") : ""), slots);
+    for (const [name, words] of slots) {
+      const seen = found.get(name);
+      if (seen) seen.when.push(props);
+      else found.set(name, { words, when: [props] });
+    }
+  }
+  return [...found].map(([name, { words, when }]) => ({ name, words, ...(when.length < variants.length ? { when } : {}) }));
+}
+
+function wordSlots(parent: DefaultTreeAdapterTypes.ParentNode, into: Map<string, string>): void {
+  for (const node of parent.childNodes) {
+    if (!("tagName" in node)) continue;
+    const name = node.tagName === "slot" ? attribute(node, "name")?.toLowerCase() : undefined;
+    const words = wordsOf(node);
+    if (name && words && !into.has(name)) into.set(name, words);
+    wordSlots(node, into);
+  }
+}
+
+/** What an element says when it holds words alone, or null when it holds an element. */
+export function wordsOf(el: DefaultTreeAdapterTypes.Element): string | null {
+  let words = "";
+  for (const c of el.childNodes) {
+    if ("tagName" in c) return null;
+    if (c.nodeName === "#text") words += (c as DefaultTreeAdapterTypes.TextNode).value;
+  }
+  return words.trim();
 }
 
 /* ── Instances in a card's HTML ────────────────────────────────────────────────────────────────── */
@@ -126,6 +162,8 @@ export async function listLibraries(roots: LibraryRoots, listed: readonly string
 export const INSTANCE_ATTRIBUTE = "data-rc";
 export const VARIANT_ATTRIBUTE = "data-variant";
 export const PROP_PREFIX = "data-prop-";
+/** On markup detached from a component: the library it was drawn with, whose stylesheet the page still needs. */
+export const STYLES_ATTRIBUTE = "data-rc-styles";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ParentNode = DefaultTreeAdapterTypes.ParentNode;
@@ -162,6 +200,21 @@ export function instancesIn(root: ParentNode, nested = false): Element[] {
   };
   visit(root);
   return out;
+}
+
+/** The libraries detached markup under `root` was drawn with (`STYLES_ATTRIBUTE`), once each. */
+export function stylesIn(root: ParentNode): string[] {
+  const out = new Set<string>();
+  const visit = (node: ParentNode) => {
+    for (const child of node.childNodes) {
+      if (!("tagName" in child)) continue;
+      const id = attribute(child, STYLES_ATTRIBUTE);
+      if (id) out.add(id);
+      visit(child.tagName === "template" ? (child as DefaultTreeAdapterTypes.Template).content : child);
+    }
+  };
+  visit(root);
+  return [...out];
 }
 
 /** The components a card's HTML uses, each component and variant once, in the order they appear, those an instance holds too. */

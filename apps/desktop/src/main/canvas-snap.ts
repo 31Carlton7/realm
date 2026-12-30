@@ -25,6 +25,8 @@ export const SNAP_SCALE = 2;
 export const SNAP_GIVE_UP_MS = 4_000;
 /** How long a card's fonts have to load after the page has. */
 const SNAP_FONTS_MS = 2_000;
+/** How long a loaded page has to draw something. Within the give-up, which would fail the job. */
+const DRAW_WAIT_MS = 3_000;
 /** How long the window is kept with nothing to do. */
 export const SNAP_CLOSE_AFTER_MS = 30_000;
 /** How often a waiting picture asks whether the person has stopped using the Mac. */
@@ -129,6 +131,9 @@ function within<T>(p: Promise<T>, ms: number, why: string): Promise<T> {
 }
 
 const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/** Whether a bitmap, four bytes to a pixel, is one colour all over: a page that has drawn nothing yet. */
+export const isFlat = (bitmap: Buffer): boolean => bitmap.subarray(4).equals(bitmap.subarray(0, Math.max(0, bitmap.length - 4)));
 
 /**
  * The window's own page: the card in a frame at its size, with the board's sandbox and permissions,
@@ -242,6 +247,10 @@ export function openSnapWindow(): SnapPage {
     },
     async capture(job) {
       const { width, height } = sized(job);
+      // A heavy page, such as a library's sheet, can take longer over its first paint than `frame` allows,
+      // and the picture is kept on disk: an empty one is taken only of a page that stays empty.
+      const until = Date.now() + DRAW_WAIT_MS;
+      while ((!painted || isFlat(painted.toBitmap())) && Date.now() < until) await nextPaint(250);
       const image = painted ?? (await wc.capturePage());
       // The paint comes at the screen's own scale, which can be 2 on a Retina Mac.
       const shown = image.getSize();

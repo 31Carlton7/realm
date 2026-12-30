@@ -1,0 +1,41 @@
+/* Boards: the Library column (panes/canvas/LibraryPanel.tsx). It stands where the inspector does, at
+   its width and on its ground, and a tile is the component drawn small on its own page's white. */
+
+.board-library { width: 300px; flex: none; min-height: 0; display: flex; flex-direction: column; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); }
+.board-library-head { flex: none; padding: var(--sp-3) var(--sp-3) var(--sp-2); }
+.board-library-head .search-field { width: 100%; }
+.board-library-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--sp-3) var(--sp-4); }
+.board-library-line { margin: var(--sp-1) 0 var(--sp-2); font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.board-library-group + .board-library-group { margin-top: var(--sp-4); }
+.board-library-name { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-2) 0;
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.board-library-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-library-place { flex: none; font-size: var(--t-meta); font-weight: var(--t-weight-regular); color: var(--ink-2); }
+/* A tile's hover fill reaches past its picture, so the pictures stand on the search field's edges. */
+.board-library-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) 0; margin: 0 calc(-1 * var(--sp-1-5)); }
+
+.board-library-tile { display: flex; flex-direction: column; gap: var(--sp-1-5); min-width: 0; padding: var(--sp-1-5); border: 0; text-align: left; cursor: grab;
+  background: none; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+  transition: background-color var(--dur-hover) var(--ease-out); }
+.board-library-tile:hover { background-color: var(--hover); }
+.board-library-tile:is([data-pressed], :active:focus-visible) { background-color: var(--fill-3); }
+.board-library-tile:focus-visible { outline: var(--outline-focus); }
+/* The sheet brings its own page white, as a screen does in both faces; until it comes, a fill. */
+.board-library-picture { display: block; aspect-ratio: 4 / 3; background-color: var(--fill-2); background-repeat: no-repeat; box-shadow: var(--shadow-picture-edge);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.board-library-tile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+
+/* The chosen instance heads the column in the inspector's own sections. */
+.board-library-instance { flex: none; border-bottom: var(--hairline-w) solid var(--line); }
+.board-library-seg { --seg-h: var(--h-md); display: flex; flex-wrap: wrap; }
+.board-library-seg .seg-opt { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; font-size: var(--t-body); line-height: var(--t-body-line); }
+.board-library-text + .board-library-text { margin-top: var(--sp-1-5); }
+.board-library-text .dm-quiet { white-space: nowrap; }
+.board-library-text input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: var(--ink); }
+
+/* A carried component: its name at the pointer, and the line in the page where it would land. */
+.board-carry { position: fixed; z-index: var(--z-local-floating); pointer-events: none; translate: 12px 12px; padding: 0 var(--sp-2); height: var(--h-sm);
+  display: inline-flex; align-items: center; font-size: var(--t-small); color: var(--ink); background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.board-drop-line { position: absolute; background: var(--accent); pointer-events: none; }
+.board-drop-ground { position: absolute; border: 1.5px dashed var(--accent); pointer-events: none; border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }

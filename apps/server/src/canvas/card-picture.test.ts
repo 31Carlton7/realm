@@ -81,13 +81,13 @@ describe("CardPictures", () => {
   it("draws a page in bounds bigger than it, as a component is set against Figma's picture with its shadow", async () => {
     const h = harness({});
     const bounds = { w: 44, h: 24, x: 2, y: 1 };
-    await h.pictures.draw(served("<button>Save</button>"), { w: 40, h: 20, bounds, urgent: true });
-    await h.pictures.draw(served("<button>Save</button>"), { w: 40, h: 20, urgent: true });
+    await h.pictures.pictureOf(served("<button>Save</button>"), { w: 40, h: 20, bounds, urgent: true });
+    await h.pictures.pictureOf(served("<button>Save</button>"), { w: 40, h: 20, urgent: true });
     expect(h.drawn).toEqual([
       expect.objectContaining({ w: 40, h: 20, scale: 2, bounds }),
       expect.not.objectContaining({ bounds: expect.anything() }),
     ]);
-    await h.pictures.draw(served("<p>tall</p>"), { w: 40, h: 20, bounds: { w: 40, h: 20_000, x: 0, y: 0 } });
+    await h.pictures.pictureOf(served("<p>tall</p>"), { w: 40, h: 20, bounds: { w: 40, h: 20_000, x: 0, y: 0 } });
     expect(h.drawn[2]!.scale * 20_000).toBe(PICTURE_MAX_SIDE);
   });
 

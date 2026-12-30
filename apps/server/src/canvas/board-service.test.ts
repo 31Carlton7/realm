@@ -480,7 +480,107 @@ describe("component libraries", () => {
   it("lists the libraries the board can use", async () => {
     const { libraries } = await svc.libraries(SPACE, "boards/settings.board");
     expect(libraries).toEqual([{ id: "kit", name: "Test kit", place: "board", source: { kind: "file" }, license: { id: "test", scope: "board" },
-      components: [{ name: "Button", properties: {} }, { name: "Icon", properties: {} }] }]);
+      components: [{ name: "Button", properties: {}, texts: [{ name: "label", words: "Button" }] }, { name: "Icon", properties: {}, texts: [] }] }]);
+  });
+});
+
+describe("components from the Library panel", () => {
+  const PAGE = `<main>\n  <h1>Settings</h1>\n  <section id="list"><p>One</p><p>Two</p></section>\n</main>\n`;
+  const screen = async (body = PAGE) => {
+    await mkdir(file("settings.board", "libraries", "kit", "c"), { recursive: true });
+    await writeFile(file("settings.board", "libraries", "kit", "library.json"), JSON.stringify({
+      id: "kit", name: "Test kit", source: { kind: "file" }, license: { id: "test", scope: "board" },
+      components: [{ name: "Button", properties: { Style: ["Filled", "Plain"] }, variants: [{ props: { Style: "Filled" }, file: "c/filled.html" }, { props: { Style: "Plain" }, file: "c/plain.html" }] }],
+    }));
+    await writeFile(file("settings.board", "libraries", "kit", "c", "filled.html"), `<button class="f" onclick="x()"><slot name="label">Button</slot></button><script>bad()</script>`);
+    await writeFile(file("settings.board", "libraries", "kit", "c", "plain.html"), `<a class="p"><slot name="label">Button</slot><slot></slot></a>`);
+    await apply("settings.board", { op: "card.add", cards: [{ card: { id: "e2e2e2", kind: "screen", x: 0, y: 0, w: 390, h: 844 }, body }] });
+    return file("settings.board", "cards", "e2e2e2.html");
+  };
+  const insert = (into: string | null, at: number | null) => ({ op: "card.component" as const, id: "e2e2e2", insert: { component: "kit/Button", into, at } });
+
+  it("puts the instance in the element the drop named, before the child it named, in one write", async () => {
+    const path = await screen();
+    events.length = 0;
+    const r = await apply("settings.board", insert("#list", 1));
+    const after = await readFile(path, "utf8");
+    expect(after).toBe(PAGE.replace("<p>One</p><p>Two</p>", `<p>One</p><div data-rc="kit/Button"></div><p>Two</p>`));
+    expect(r.hash).toBe(hashText(after));
+    expect(events.map((e) => e.cards)).toEqual([["e2e2e2"]]);
+    expect(JSON.parse(await text("settings.board", "board.json")).cards.find((c: { id: string }) => c.id === "e2e2e2").uses).toEqual([{ component: "kit/Button", variant: {} }]);
+  });
+
+  it("puts it at the end of the element, or of the page, when no place is named", async () => {
+    const path = await screen();
+    await apply("settings.board", insert("main", null));
+    expect(await readFile(path, "utf8")).toBe(PAGE.replace("</section>\n</main>", `</section>\n<div data-rc="kit/Button"></div></main>`));
+    await apply("settings.board", insert(null, null));
+    expect((await readFile(path, "utf8")).endsWith(`</main>\n<div data-rc="kit/Button"></div>\n`)).toBe(true);
+  });
+
+  it("refuses an element the file does not have, writing nothing", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", insert("#made-by-script", null));
+    expect(r.refused).toBe("This element is made by the page's script; ask the agent to change it.");
+    expect(await readFile(path, "utf8")).toBe(PAGE);
+  });
+
+  it("undo takes the instance out again, and redo puts it back", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", insert("#list", 0));
+    const back = await apply("settings.board", r.inverse!);
+    expect(await readFile(path, "utf8")).toBe(PAGE);
+    await apply("settings.board", back.inverse!);
+    expect(await readFile(path, "utf8")).toContain(`<section id="list"><div data-rc="kit/Button"></div><p>One</p>`);
+  });
+
+  it("undo writes nothing, and says so, once the file has changed since", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", insert("#list", 0));
+    const theirs = (await readFile(path, "utf8")).replace("Settings", "Agent's title");
+    await put(path, theirs);
+    const back = await apply("settings.board", r.inverse!);
+    expect(back.refused).toBe("This element has changed since that edit, so Realm left it as it is.");
+    expect(await readFile(path, "utf8")).toBe(theirs);
+  });
+
+  it("changes an axis and keeps the instance's texts, and an empty text takes its prop out", async () => {
+    const path = await screen(`<div data-rc="kit/Button" id="go" data-variant="Style=Filled" data-prop-label="Save" data-prop-hint="x"></div>`);
+    await apply("settings.board", { op: "card.component", id: "e2e2e2", instance: { selector: "#go", variant: { Style: "Plain" }, props: { hint: "" } } });
+    expect(await readFile(path, "utf8")).toBe(`<div data-rc="kit/Button" id="go" data-variant="Style=Plain" data-prop-label="Save"></div>`);
+    expect(JSON.parse(await text("settings.board", "board.json")).cards.find((c: { id: string }) => c.id === "e2e2e2").uses).toEqual([{ component: "kit/Button", variant: { Style: "Plain" } }]);
+  });
+
+  it("changes a text and keeps the axis the file has now", async () => {
+    const path = await screen(`<div data-rc="kit/Button" id="go" data-variant="Style=Plain" data-prop-label="Save"></div>`);
+    await apply("settings.board", { op: "card.component", id: "e2e2e2", instance: { selector: "#go", variant: {}, props: { label: "Done" } } });
+    expect(await readFile(path, "utf8")).toBe(`<div data-rc="kit/Button" id="go" data-variant="Style=Plain" data-prop-label="Done"></div>`);
+  });
+
+  it("changes the words the card gave a slot as a child in that child, and an empty text takes the child out", async () => {
+    const path = await screen(`<div data-rc="kit/Button" id="go"><i slot="icon"><svg></svg></i><span slot="label">Save</span><b slot="hint">x</b></div>`);
+    await apply("settings.board", { op: "card.component", id: "e2e2e2", instance: { selector: "#go", variant: {}, props: { label: "Save <all>", hint: "", icon: "y" } } });
+    expect(await readFile(path, "utf8")).toBe(`<div data-rc="kit/Button" id="go" data-prop-icon="y"><i slot="icon"><svg></svg></i><span slot="label">Save &lt;all&gt;</span></div>`);
+  });
+
+  it("detaches an instance into its variant's markup, its slots filled and nothing that runs", async () => {
+    const path = await screen(`<div><div data-rc="kit/Button" data-prop-label="Save"></div></div>`);
+    const r = await apply("settings.board", { op: "card.component", id: "e2e2e2", detach: { selector: "div > div" } });
+    expect(await readFile(path, "utf8")).toBe(`<div><button class="f" data-rc-styles="kit">Save</button></div>`);
+    await apply("settings.board", r.inverse!);
+    expect(await readFile(path, "utf8")).toBe(`<div><div data-rc="kit/Button" data-prop-label="Save"></div></div>`);
+  });
+
+  it("detach keeps what the instance held in its slots", async () => {
+    const path = await screen(`<div data-rc="kit/Button" id="b" data-variant="Style=Plain"><b>Bold</b><i slot="label">Go</i></div>`);
+    await apply("settings.board", { op: "card.component", id: "e2e2e2", detach: { selector: "#b" } });
+    expect(await readFile(path, "utf8")).toBe(`<a class="p" data-rc-styles="kit"><i slot="label">Go</i><b>Bold</b></a>`);
+  });
+
+  it("takes exactly one change, and only on a screen", async () => {
+    await screen();
+    await expect(apply("settings.board", { ...insert(null, null), detach: { selector: "#list" } })).rejects.toThrow(/one of insert, instance, detach or undo/);
+    await expect(apply("settings.board", { op: "card.component", id: "9b03de", insert: { component: "kit/Button", into: null, at: null } })).rejects.toThrow(/not a screen/);
   });
 });
 
