@@ -16,6 +16,7 @@ import {
   INSTANCE_ATTRIBUTE, PROP_PREFIX, VARIANT_ATTRIBUTE, attribute, findLibrary, insideFolder, instancesIn, parseVariant, stylesIn, tokensCss, userImportOf, within,
   type FoundLibrary, type LibraryRoots,
 } from "./library";
+import { drawSymbols, macSymbols, type SymbolDrawer } from "./symbols";
 
 /**
  * A board's screen card as the views listener serves it: the agent's HTML on a host of its own, under
@@ -32,6 +33,8 @@ import {
  *  - Component instances (`<div data-rc="lib/Name">`) are filled in from their library, with the
  *    board's tokens as custom properties (`fillInstances`, `library.ts`).
  *  - An element with `data-glass` is drawn as glass (`glass.ts`).
+ *  - An element with `data-symbol` is one of Apple's symbols on a screen drawn with an Apple-platform
+ *    library, drawn from this Mac's copy into the served page only (`symbols.ts`).
  */
 
 /** What may be inlined, by extension: the kinds the policy takes as `data:` (img, font and media). */
@@ -52,15 +55,15 @@ export type OutsideLibraries = { imported: string | null; shipped: string | null
 const NO_LIBRARIES: OutsideLibraries = { imported: null, shipped: null };
 
 /** The served page of one card and the policy it is served under, with a nonce of their own. */
-export async function cardPage(spaceRoot: string, board: string, card: string, libraries: OutsideLibraries): Promise<{ html: string; csp: string }> {
+export async function cardPage(spaceRoot: string, board: string, card: string, libraries: OutsideLibraries): Promise<{ html: string; csp: string; notice: string | null }> {
   const boardDir = await boardFolder(spaceRoot, board);
   const file = await insideFolder(boardDir, card);
   if (!file) throw new RpcError("BAD_PATH", `not a card of this board: ${card}`);
   const source = await readFile(file, "utf8");
   const doc = await readOwn(boardDir, BOARD_JSON).then((f) => (f ? parseBoard(f.text) : null), () => null);
   const nonce = randomBytes(18).toString("base64url");
-  const page = await servedCard(await inlineAssets(source, boardDir), nonce, boardDir, doc && "doc" in doc ? doc.doc : null, libraries);
-  return { html: page.html, csp: agentViewCsp(nonce) };
+  const page = await servedCard(await inlineAssets(source, boardDir), nonce, boardDir, doc && "doc" in doc ? doc.doc : null, libraries, macSymbols());
+  return { html: page.html, csp: agentViewCsp(nonce), notice: page.notice };
 }
 
 /** The board's folder with links resolved, when it is a `.board` folder inside the space's folder. */
@@ -86,13 +89,15 @@ const pageAround = (body: string, nonce: string, head: string): string =>
 /**
  * A screen's page with its component instances filled in and the tokens and library stylesheets it
  * draws on. The card's own scripts get the nonce before any component goes in, so nothing a component
- * brings can run. `files` is every file the page was drawn from besides the card, with its hash.
+ * brings can run. `files` is every file the page was drawn from besides the card, with its hash. With no
+ * `symbols` every `data-symbol` is a stand-in; `notice` says what of them could not be drawn.
  */
-export async function servedCard(source: string, nonce: string, boardDir: string, doc: Board | null, libraries: OutsideLibraries = NO_LIBRARIES): Promise<{ html: string; files: Map<string, string> }> {
+export async function servedCard(source: string, nonce: string, boardDir: string, doc: Board | null, libraries: OutsideLibraries = NO_LIBRARIES, symbols: SymbolDrawer | null = null): Promise<{ html: string; files: Map<string, string>; notice: string | null }> {
   const roots: LibraryRoots = { board: boardDir, userImport: userImportOf(doc), ...libraries };
   const filled = await fillInstances(withNonce(stripReachingTags(source), nonce), roots);
   const tokens = await readOwn(boardDir, TOKENS_JSON).catch(() => null);
-  let css = filled.css;
+  const drawn = await drawSymbols(filled.html, filled.apple, symbols);
+  let css = filled.css + drawn.css;
   if (tokens) {
     css += `${tokensCss(safeJson(tokens.text))}\n`;
     // A page that names no custom property is not drawn from the tokens, and need not load again when they change.
@@ -102,7 +107,7 @@ export async function servedCard(source: string, nonce: string, boardDir: string
   if (glass) css += GLASS_CSS;
   let head = css.trim() ? `<style>${css.replace(/<\/style/gi, "<\\/style")}</style>` : "";
   if (glass) head += `<script nonce="${nonce}">${GLASS_JS}</script>`;
-  return { html: pageAround(filled.html, nonce, head), files: filled.files };
+  return { html: pageAround(drawn.html, nonce, head), files: filled.files, notice: drawn.notice };
 }
 
 /**
@@ -152,7 +157,7 @@ export async function libraryPage(spaceRoot: string, board: string, library: str
     `<div class="rc-sheet">${cells}</div>` +
     `<script>${FIT_CELLS}</script>`;
   const nonce = randomBytes(18).toString("base64url");
-  const page = await servedCard(source, nonce, boardDir, board_, libraries);
+  const page = await servedCard(source, nonce, boardDir, board_, libraries, macSymbols());
   return { html: page.html, csp: agentViewCsp(nonce), names };
 }
 
@@ -182,9 +187,9 @@ type Fragment = DefaultTreeAdapterTypes.DocumentFragment;
  * What an instance holds in the card goes into its component as a web component's children do: one
  * with `slot="name"` into `<slot name="name">`, the rest into the unnamed `<slot>`. They stay the
  * card's own markup, so they are not cleaned and keep their scripts; instances among them are filled
- * in the same way.
+ * in the same way. `apple` is whether a library used says it is for Apple's platforms.
  */
-export async function fillInstances(html: string, roots: LibraryRoots): Promise<{ html: string; css: string; files: Map<string, string> }> {
+export async function fillInstances(html: string, roots: LibraryRoots): Promise<{ html: string; css: string; files: Map<string, string>; apple: boolean }> {
   const libraries = new Map<string, Promise<FoundLibrary | null>>();
   /** The libraries something was drawn from, in the order first used, detached markup's last: their stylesheets go in once each. */
   const used = new Set<FoundLibrary>();
@@ -321,7 +326,7 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
     const sheet = lib.file.styles ? await read(lib, lib.file.styles) : null;
     if (sheet !== null) css += `${await inlineCss(sheet, lib.dir)}\n`;
   }
-  return { html: out, css, files };
+  return { html: out, css, files, apple: [...used].some((lib) => lib.file.platform === "apple") };
 }
 
 /** An instance's `data-prop-*` values, by the name after the prefix. */

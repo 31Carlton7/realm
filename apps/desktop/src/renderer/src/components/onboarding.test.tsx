@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type ImportScan, type ImportSource, type SessionImportProgress } from "@realm/contracts";
+import { AGENT_META, CODEX_DOWNLOAD_ROUTE, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type ImportScan, type ImportSource, type SessionImportProgress } from "@realm/contracts";
 import { AppShell, Main } from "../App";
 import { DEFAULT_SPACE_COLOR, Onboarding, OnboardingSidebar } from "./Onboarding";
 import { IMPORT_FAILED } from "./OnboardingImport";
@@ -122,6 +122,13 @@ const importRow = () => within(screen.getByRole("list", { name: "Setup progress"
 
 describe("first-run onboarding", () => {
   const radio = (label: string) => screen.getByRole("radio", { name: new RegExp(label) });
+  const primary = () => document.querySelector<HTMLButtonElement>(".ob-controls button[type=submit]")!;
+  const setUpCodex = async () => {
+    fireEvent.click(await screen.findByRole("radio", { name: /^Codex/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Set up Codex/ }));
+  };
+  const raised = (api: ReturnType<typeof fakeApi>) => api.calls.filter((c) => c === "raiseAfterSignIn").length;
+  const onSpaceStep = () => screen.queryByRole("textbox", { name: "Name" }) !== null;
   const card = (name: string) => screen.getByRole("radio", { name: new RegExp(`^${name}`) }).closest(".agent-card") as HTMLElement;
   const codexInstall = { kind: "codex" as const, installed: false, version: null, binPath: null, provenance: "unknown" as const,
     latest: null, updateAvailable: false, action: "install" as const, command: "npm install -g @openai/codex", refusal: null };
@@ -129,11 +136,15 @@ describe("first-run onboarding", () => {
 
   it("leads with Claude and Codex as cards, each saying what it needs, and folds the other agents behind one line", async () => {
     /* A first run is a decision, not an inventory. THE mutants: thirteen equal rows again, or a card
-       that says a state without offering the thing that state needs. */
+       that says a state without Continue offering the thing that state needs. */
     await mountFresh({ cliStatus: [codexInstall] });
     setUpMyself();
     await waitFor(() => expect(within(card("Claude")).getByText("Ready")).toBeInTheDocument());
-    expect(within(card("Codex")).getByRole("button", { name: "Install Codex" })).toBeInTheDocument();
+    expect(within(card("Codex")).getByText("Realm will add it for you")).toBeInTheDocument();
+    fireEvent.click(radio("Codex"));
+    expect(primary()).toHaveTextContent("Set up Codex");
+    fireEvent.click(radio("Claude"));
+    expect(primary()).toHaveTextContent("Continue");
     // The rest are one line until asked for — and every one is there when they are.
     expect(screen.queryByText(AGENT_META["acp:cursor"].label)).toBeNull();
     const more = screen.getByRole("button", { name: /More agents/i });
@@ -164,13 +175,15 @@ describe("first-run onboarding", () => {
     const codex = await waitFor(() => { const c = card("Codex"); within(c).getByText("On this Mac, sign in to use it"); return c; });
     expect(within(codex).getByText("On this Mac, sign in to use it").closest(".row-copy")).not.toBeNull();
     expect(codex.querySelector(".ob-status")).toBeNull();
-    expect(within(codex).getByRole("button", { name: /sign in/i })).toHaveTextContent("Connect");
+    // Picking is the card's only job: what the state needs is Continue's.
+    expect(within(codex).queryByRole("button")).toBeNull();
   });
 
   it("offers a missing agent's install without saying the command it runs", async () => {
     await mountFresh({ cliStatus: [codexInstall] });
     getStarted();
-    expect(await within(card("Codex")).findByRole("button", { name: "Install Codex" })).toBeInTheDocument();
+    expect(await within(card("Codex")).findByText("Realm will add it for you")).toBeInTheDocument();
+    expect(within(card("Codex")).queryByRole("button")).toBeNull();
     expect(card("Codex").outerHTML).not.toContain("npm install");
   });
 
@@ -236,89 +249,178 @@ describe("first-run onboarding", () => {
     await waitFor(() => expect(within(cursor()).getByText("Signed out")).toBeInTheDocument(), { timeout: 4000 });
   });
 
-  it("Sign in with ChatGPT runs Codex's own sign-in with no space, and the card follows it to Signed in", async () => {
-    /* THE mutants: a sign-in that needs a space first (there is none on a first run), or a card that
-       forgets the sign-in once the page is up. */
+  it("Continue on a signed-out Codex signs in with no space, and goes on by itself once the browser is done", async () => {
+    /* THE mutants: a sign-in that needs a space first (there is none on a first run), a card that forgets
+       the sign-in once the page is up, or a done sign-in that leaves the person to press again. */
     const { api, store } = await mountFresh({ agentProbe: [claudeReady, codexSignedOut] });
     setUpMyself();
-    const signIn = await within(card("Codex")).findByRole("button", { name: "Sign in with ChatGPT" });
-    fireEvent.click(signIn);
+    await setUpCodex();
     await waitFor(() => expect(api.calls).toContain("agentSignInStart:codex"));
-    expect(api.calls.some((c) => c.startsWith("startSignIn:"))).toBe(false);
-    // Signing in to Codex means Codex.
+    expect(api.calls.some((c) => c.startsWith("startSignIn:") || c.startsWith("runCli:"))).toBe(false);
     expect(await screen.findByRole("heading", { name: "Connect Codex" })).toBeInTheDocument();
     expect(screen.getByText("Waiting for browser")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open the page again" })).toBeInTheDocument();
-    // The CLI asks for the page's code: a field for it, and Enter sends it rather than starting.
+    // The field for a code shows only once the page gives one, and Enter sends it rather than going on.
+    expect(screen.queryByRole("textbox", { name: "Code from Codex's sign-in page" })).toBeNull();
     act(() => store.getState().applyAgentSignIn({ id: "si-codex", kind: "codex", state: "code", url: null, detail: null }));
     const code = screen.getByRole("textbox", { name: "Code from Codex's sign-in page" });
     fireEvent.change(code, { target: { value: "ABCD-1234" } });
     fireEvent.keyDown(code, { key: "Enter" });
     await waitFor(() => expect(api.calls).toContain("agentSignInCode:si-codex:9"));
     expect(api.calls.some((c) => c.startsWith("createSpace"))).toBe(false);
-    // Signed in: the card says so, and Codex is probed again at once — Codex alone.
+    expect(raised(api)).toBe(0);
+    // Signed in: setup goes on to the next step by itself, and Realm is asked to come forward once.
     api.data.agentProbe = [claudeReady, { ...codexSignedOut, loggedIn: true }];
-    api.data.accounts = api.data.accounts.map((a) => a.kind === "codex" ? { ...a, signedIn: true, email: "sam@example.com", plan: "plus" } : a);
-    const asked = api.calls.filter((c) => c === "probeAgent:codex").length;
     act(() => store.getState().applyAgentSignIn({ id: "si-codex", kind: "codex", state: "done", url: null, detail: null }));
-    expect(within(card("Codex")).getByText("Ready")).toBeInTheDocument();
-    await waitFor(() => expect(store.getState().agentProbe.find((r) => r.kind === "codex")?.loggedIn).toBe(true));
-    // …and its account is asked who signed in.
-    await waitFor(() => expect(api.calls).toContain("listAccounts:true"));
-    expect(api.calls.filter((c) => c === "probeAgent:codex").length).toBe(asked + 1);
+    await waitFor(() => expect(onSpaceStep()).toBe(true));
+    expect(raised(api)).toBe(1);
+    expect(store.getState().lastAgentKind).toBe("codex");
   });
 
-  it("a sign-in that did not finish says so and offers it again; Cancel stops one in flight", async () => {
+  it("one press adds Codex, then signs it in, then goes on, showing only the percent the install reports", async () => {
+    const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
+    setUpMyself();
+    await setUpCodex();
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    expect(within(card("Codex")).getByText("Adding Codex…")).toBeInTheDocument();
+    expect(radio("Codex")).toBeChecked();
+    const id = store.getState().cliJobs.codex!.id;
+    act(() => store.getState().applyCliOutput({ id, kind: "codex", chunk: "Downloading Codex, 10%\nDownloading Codex, 40%\n" }));
+    expect(within(card("Codex")).getByText("Adding Codex… 40%")).toBeInTheDocument();
+    // Never a time it cannot keep, and nothing the install printed beyond its percent.
+    expect(card("Codex").textContent).not.toMatch(/minute|Downloading|npm/);
+    // A second press while it works does nothing: no second install, no sign-in yet.
+    expect(primary()).toBeDisabled();
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    fireEvent.submit(primary().closest("form")!);
+    expect(api.calls.filter((c) => c === "runCli:codex:install")).toHaveLength(1);
+    expect(api.calls).not.toContain("agentSignInStart:codex");
+    // Added: the sign-in starts on its own, and once it is done setup moves on.
+    api.data.agentProbe = [claudeReady, codexSignedOut];
+    act(() => store.getState().applyCliDone({ id, kind: "codex", ok: true, code: 0, error: null }));
+    await waitFor(() => expect(api.calls).toContain("agentSignInStart:codex"));
+    expect(await screen.findByRole("heading", { name: "Connect Codex" })).toBeInTheDocument();
+    api.data.agentProbe = [claudeReady, { ...codexSignedOut, loggedIn: true }];
+    act(() => store.getState().applyAgentSignIn({ id: "si-codex", kind: "codex", state: "done", url: null, detail: null }));
+    await waitFor(() => expect(onSpaceStep()).toBe(true));
+    expect(raised(api)).toBe(1);
+  });
+
+  it("an install that ends signed in goes on with no browser, and brings nothing forward", async () => {
+    const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
+    setUpMyself();
+    await setUpCodex();
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    api.data.agentProbe = [claudeReady, { ...codexSignedOut, loggedIn: true }];
+    act(() => store.getState().applyCliDone({ id: store.getState().cliJobs.codex!.id, kind: "codex", ok: true, code: 0, error: null }));
+    await waitFor(() => expect(onSpaceStep()).toBe(true));
+    expect(api.calls).not.toContain("agentSignInStart:codex");
+    expect(raised(api)).toBe(0);
+  });
+
+  it("a failed install says the plain sentence, starts no sign-in, and the next press tries the install again", async () => {
+    const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
+    setUpMyself();
+    await setUpCodex();
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    act(() => store.getState().applyCliDone({ id: store.getState().cliJobs.codex!.id, kind: "codex", ok: false, code: 1, error: "npm exited with 1" }));
+    expect(await within(card("Codex")).findByText("Codex could not be added. Check the internet connection and try again.")).toBeInTheDocument();
+    expect(document.body.outerHTML).not.toContain("npm exited");
+    expect(api.calls).not.toContain("agentSignInStart:codex");
+    expect(radio("Codex")).toBeChecked();
+    expect(primary()).toBeEnabled();
+    expect(onSpaceStep()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /Set up Codex/ }));
+    await waitFor(() => expect(api.calls.filter((c) => c === "runCli:codex:install")).toHaveLength(2));
+  });
+
+  it("a download that fails says Realm's own sentence for why, where a package manager's never shows", async () => {
+    const { store } = await mountFresh({ cliStatus: [{ ...codexInstall, command: "Download Codex from openai.com" }] });
+    setUpMyself();
+    await setUpCodex();
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    act(() => store.getState().applyCliDone({ id: store.getState().cliJobs.codex!.id, kind: "codex", ok: false, code: null,
+      error: "There isn't enough free space for Codex. It needs about 0.8 GB. It needs about 0.7 GB." }));
+    expect(await within(card("Codex")).findByText("There isn't enough free space for Codex. It needs about 0.8 GB. It needs about 0.7 GB.")).toBeInTheDocument();
+  });
+
+  it("a sign-in that fails keeps the card picked, and the next press signs in again without adding Codex twice", async () => {
+    const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
+    setUpMyself();
+    await setUpCodex();
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    api.data.agentProbe = [claudeReady, codexSignedOut];
+    act(() => store.getState().applyCliDone({ id: store.getState().cliJobs.codex!.id, kind: "codex", ok: true, code: 0, error: null }));
+    await waitFor(() => expect(api.calls).toContain("agentSignInStart:codex"));
+    act(() => store.getState().applyAgentSignIn({ id: "si-codex", kind: "codex", state: "failed", url: null, detail: "Error: network" }));
+    expect(await within(card("Codex")).findByText("The sign-in didn’t finish. Try again.")).toBeInTheDocument();
+    expect(radio("Codex")).toBeChecked();
+    expect(document.body.outerHTML).not.toContain("Error: network");
+    expect(raised(api)).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: /Set up Codex/ }));
+    await waitFor(() => expect(api.calls.filter((c) => c === "agentSignInStart:codex")).toHaveLength(2));
+    expect(api.calls.filter((c) => c === "runCli:codex:install")).toHaveLength(1);
+  });
+
+  it("Cancel stops the wait: a sign-in that finishes after it neither moves setup on nor brings Realm forward", async () => {
     const { api, store } = await mountFresh({ agentProbe: [claudeReady, codexSignedOut] });
     setUpMyself();
-    fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Sign in with ChatGPT" }));
+    await setUpCodex();
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(api.calls).toContain("agentSignInCancel:si-codex"));
-    act(() => store.getState().applyAgentSignIn({ id: "si-codex", kind: "codex", state: "failed", url: null, detail: "Error: network" }));
-    expect(within(card("Codex")).getByText(/didn.t finish/)).toBeInTheDocument();
-    expect(within(card("Codex")).getByRole("button", { name: "Sign in with ChatGPT" })).toBeInTheDocument();
-    // What the CLI said stays off the screen, tooltips included.
-    expect(document.body.outerHTML).not.toContain("Error: network");
+    act(() => store.getState().applyAgentSignIn({ id: "si-codex", kind: "codex", state: "done", url: null, detail: null }));
+    await scanned();
+    expect(screen.getByRole("heading", { name: "Pick your agent" })).toBeInTheDocument();
+    expect(onSpaceStep()).toBe(false);
+    expect(raised(api)).toBe(0);
+  });
+
+  it("Back during an install leaves it running, and the card finds it done on return without signing in", async () => {
+    const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
+    setUpMyself();
+    await setUpCodex();
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("heading", { name: "Pick your agent" })).toBeNull();
+    expect(store.getState().cliJobs.codex?.state).toBe("running");
+    api.data.agentProbe = [claudeReady, codexSignedOut];
+    act(() => store.getState().applyCliDone({ id: store.getState().cliJobs.codex!.id, kind: "codex", ok: true, code: 0, error: null }));
+    await act(() => store.getState().probeAgent("codex"));
+    next();
+    expect(await within(card("Codex")).findByText("On this Mac, sign in to use it")).toBeInTheDocument();
+    expect(api.calls).not.toContain("agentSignInStart:codex");
+    expect(api.calls.filter((c) => c === "runCli:codex:install")).toHaveLength(1);
   });
 
   it("a sign-in or install that cannot start says the card's plain sentence, not the error in a popup", async () => {
     const { api, store } = await mountFresh({ agentProbe: [claudeReady, codexSignedOut] });
     setUpMyself();
     api.agentSignInStart = async () => { throw new Error("spawn codex ENOENT"); };
-    fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Sign in with ChatGPT" }));
+    await setUpCodex();
     expect(await within(card("Codex")).findByText("The sign-in didn’t finish. Try again.")).toBeInTheDocument();
     expect(store.getState().toasts).toHaveLength(0);
     expect(document.body.outerHTML).not.toContain("ENOENT");
+  });
+
+  it("a failed download says Realm's own sentence, in ink beside a warning mark", async () => {
+    const { store } = await mountFresh({ cliStatus: [{ ...codexInstall, command: CODEX_DOWNLOAD_ROUTE.display }] });
+    setUpMyself();
+    expect(card("Codex").querySelector(".agent-card-end .failed")).toBeNull();
+    await setUpCodex();
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    act(() => store.getState().applyCliDone({ id: store.getState().cliJobs.codex!.id, kind: "codex", ok: false, code: 1, error: "There isn't enough free space for Codex. It needs about 0.8 GB." }));
+    expect(await within(card("Codex")).findByText("There isn't enough free space for Codex. It needs about 0.8 GB.")).toBeInTheDocument();
+    expect(card("Codex").querySelector(".agent-card-end .failed")).not.toBeNull();
   });
 
   it("an install that cannot start says so in plain words, with no popup", async () => {
     const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
     setUpMyself();
     api.runCli = async () => { throw new Error("spawn npm ENOENT"); };
-    fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Install Codex" }));
+    await setUpCodex();
     expect(await within(card("Codex")).findByText("Codex could not be added. Check the internet connection and try again.")).toBeInTheDocument();
     expect(store.getState().toasts).toHaveLength(0);
     expect(document.body.outerHTML).not.toContain("ENOENT");
-  });
-
-  it("Install runs the install the server offers, and the card shows it running", async () => {
-    const { api, store } = await mountFresh({ cliStatus: [codexInstall] });
-    setUpMyself();
-    fireEvent.click(await within(card("Codex")).findByRole("button", { name: "Install Codex" }));
-    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
-    expect(api.calls.some((c) => c.startsWith("runCli:codex:install") || c === "runCli:codex:install")).toBe(true);
-    expect(within(card("Codex")).getByText("Adding Codex… about a minute")).toBeInTheDocument();
-    expect(radio("Codex")).toBeChecked();
-    // What npm prints never reaches the screen: the progress stays one quiet line.
-    const id = store.getState().cliJobs.codex!.id;
-    act(() => store.getState().applyCliOutput({ id, kind: "codex", chunk: "added 1 package in 3s\n" }));
-    expect(card("Codex").outerHTML).not.toContain("added 1 package");
-    expect(card("Codex").outerHTML).not.toContain("npm install");
-    // A failed install says the plain sentence and the way to try again, and nothing npm said.
-    act(() => store.getState().applyCliDone({ id, kind: "codex", ok: false, code: 1, error: "npm exited with 1" }));
-    expect(within(card("Codex")).getByText("Codex could not be added. Check the internet connection and try again.")).toBeInTheDocument();
-    expect(within(card("Codex")).getByRole("button", { name: "Install Codex" })).toBeInTheDocument();
-    expect(document.body.outerHTML).not.toContain("npm exited");
   });
 
   it("where the install cannot run here, says why — and points at what provides npm", async () => {
@@ -800,6 +902,29 @@ describe("first-run onboarding", () => {
       await d.emit({ ...importJob("failed", { claude: { total: 214, done: 9 } }), error: "Could not finish importing sessions" });
       expect(importRow()).toHaveTextContent(IMPORT_FAILED);
       expect(document.body.textContent).not.toContain("Could not finish importing sessions");
+    });
+
+    it("answered with the job it already knew, counts that one instead of waiting for another", async () => {
+      const d = daemon({ ...importJob("failed", { claude: { total: 214, done: 9 } }), error: null });
+      await mountFresh({ importScan: threeSources });
+      await waitFor(() => expect(importRow()).toHaveTextContent(IMPORT_FAILED));
+      getStarted();
+      next();
+      await waitFor(() => expect(d.started).toHaveLength(1));
+      await d.emit(importJob("importing", { claude: { total: 214, done: 20 } }));
+      expect(importRow()).toHaveTextContent("Bringing over 214 sessions");
+    });
+
+    it("keeps the row of a failed import when the look after it finds nothing left", async () => {
+      const d = daemon();
+      const { api } = await mountFresh({ importScan: claudeHistory });
+      getStarted();
+      next();
+      await waitFor(() => expect(d.started).toHaveLength(1));
+      vi.spyOn(api, "importScan").mockResolvedValue({ sessions: [], memories: [], skills: [], sources: [] });
+      await d.emit(importJob("completed", { claude: { total: 214, failed: 3 } }));
+      await scanned();
+      expect(importRow()).toHaveTextContent(IMPORT_FAILED);
     });
 
     it("after a reload shows the import where the daemon has it", async () => {

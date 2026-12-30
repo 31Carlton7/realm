@@ -22,7 +22,11 @@ export type PictureBounds = { w: number; h: number; x: number; y: number };
 const DRAWING = 2;
 
 export type CardPicturesDeps = {
-  /** Realm's cache folder for pictures. Never a board's own folder. */
+  /**
+   * Realm's cache folder for pictures. Never a board's own folder. A picture of a screen holds what the
+   * screen drew, Apple's symbols included (`symbols.ts`), as any screenshot of the Mac does; the masks
+   * the page drew them with are never kept.
+   */
   dir: string;
   /** The card as the views listener serves it (`card-page.ts`). */
   page(spaceId: string, board: string, card: string): Promise<CardPageServed>;

@@ -380,6 +380,17 @@ describe("Realm's own writes", () => {
     expect(events).toHaveLength(1);
   });
 
+  it("are said once each, though the second is made before the watcher's word of the first is heard", async () => {
+    const { bodies } = await read("settings.board", ["9b03de"]);
+    const save = (to: string, baseHash: string) => apply("settings.board", { op: "card.body", id: "9b03de", text: to, baseHash });
+    slow.ms = 80;
+    const first = save("One\n", bodies[0]!.hash);
+    await vi.waitFor(async () => expect(await text("settings.board", "cards", "9b03de.md")).toBe("One\n"), { interval: 2 });
+    await Promise.all([first, save("Two\n", hashText("One\n"))]);
+    await quiet();
+    expect(events).toHaveLength(2);
+  });
+
   it("are an outside change when the agent puts the same text back over its own", async () => {
     const path = file("settings.board", "cards", "9b03de.md");
     await body("Mine\n");
@@ -726,5 +737,85 @@ describe("inspector edits", () => {
     await screen();
     await expect(apply("settings.board", { ...fill("#ff0000"), text: { was: "Save", to: "Go" } })).rejects.toThrow(/one of styles, text or undo/);
     await expect(apply("settings.board", { op: "card.edit", id: "9b03de", selector: "p", text: { was: "a", to: "b" } })).rejects.toThrow(/not a screen/);
+  });
+});
+
+describe("sections and arrows", () => {
+  const doc = async () => JSON.parse(await text("settings.board", "board.json"));
+
+  it("reads a board from before them as having none, and a write keeps every card as it was", async () => {
+    const before = JSON.parse(await text("settings.board", "board.json"));
+    expect((await read("settings.board")).doc).toMatchObject({ sections: [], arrows: [] });
+    await apply("settings.board", { op: "section.add", sections: [{ name: "Flow", x: 0, y: 0, w: 500, h: 500 }] });
+    expect((await doc()).cards).toEqual(before.cards);
+  });
+
+  it("takes back each op with its inverse, in one write each", async () => {
+    const added = await apply("settings.board", { op: "section.add", sections: [{ id: "5ec7a0", name: "Sign in", x: 0, y: 0, w: 500, h: 500 }] });
+    expect(added.inverse).toEqual({ op: "section.remove", ids: ["5ec7a0"] });
+    const moved = await apply("settings.board", { op: "section.set", id: "5ec7a0", fields: { x: 40, name: "Log in" } });
+    expect(moved.inverse).toEqual({ op: "section.set", id: "5ec7a0", fields: { x: 0, name: "Sign in" } });
+    await apply("settings.board", moved.inverse!);
+    expect((await doc()).sections).toEqual([{ id: "5ec7a0", name: "Sign in", x: 0, y: 0, w: 500, h: 500 }]);
+    const gone = await apply("settings.board", { op: "section.remove", ids: ["5ec7a0"] });
+    expect((await doc()).sections).toEqual([]);
+    expect((await doc()).cards).toHaveLength(2);
+    await apply("settings.board", gone.inverse!);
+    expect((await doc()).sections).toHaveLength(1);
+
+    const arrow = await apply("settings.board", { op: "arrow.add", arrows: [{ id: "a77a00", from: "c7f2a1", to: "9b03de" }] });
+    const label = await apply("settings.board", { op: "arrow.set", id: "a77a00", label: "Why" });
+    expect((await doc()).arrows).toEqual([{ id: "a77a00", from: "c7f2a1", to: "9b03de", label: "Why" }]);
+    await apply("settings.board", label.inverse!);
+    expect((await doc()).arrows).toEqual([{ id: "a77a00", from: "c7f2a1", to: "9b03de" }]);
+    await apply("settings.board", arrow.inverse!);
+    expect((await doc()).arrows).toEqual([]);
+    const n = events.length;
+    await apply("settings.board", { op: "arrow.add", arrows: [{ from: "c7f2a1", to: "9b03de" }, { from: "9b03de", to: "c7f2a1" }] });
+    expect(events.length).toBe(n + 1);
+  });
+
+  it("refuses an arrow to itself, a second one the same way, and one to a card not there", async () => {
+    await expect(apply("settings.board", { op: "arrow.add", arrows: [{ from: "c7f2a1", to: "c7f2a1" }] })).rejects.toThrow(/itself/);
+    await expect(apply("settings.board", { op: "arrow.add", arrows: [{ from: "c7f2a1", to: "9b03de" }, { from: "c7f2a1", to: "9b03de" }] })).rejects.toThrow(/already/);
+    await expect(apply("settings.board", { op: "arrow.add", arrows: [{ from: "c7f2a1", to: "abcdef" }] })).rejects.toThrow(/no card/);
+    expect((await doc()).arrows ?? []).toEqual([]);
+  });
+
+  it("an arrow goes with its card to the bin and comes back with it", async () => {
+    await apply("settings.board", { op: "arrow.add", arrows: [{ id: "a77a00", from: "c7f2a1", to: "9b03de", label: "Why" }] });
+    const removed = await apply("settings.board", { op: "card.remove", ids: ["9b03de"] });
+    let d = await doc();
+    expect(d.arrows).toEqual([]);
+    expect(d.removed[0].arrows).toEqual([{ id: "a77a00", from: "c7f2a1", to: "9b03de", label: "Why" }]);
+    await apply("settings.board", removed.inverse!);
+    d = await doc();
+    expect(d.arrows).toEqual([{ id: "a77a00", from: "c7f2a1", to: "9b03de", label: "Why" }]);
+    expect(d.removed).toEqual([]);
+  });
+
+  it("an arrow between two cards removed together waits for both", async () => {
+    await apply("settings.board", { op: "arrow.add", arrows: [{ id: "a77a00", from: "c7f2a1", to: "9b03de" }] });
+    await apply("settings.board", { op: "card.remove", ids: ["c7f2a1", "9b03de"] });
+    await apply("settings.board", { op: "card.restore", ids: ["c7f2a1"] });
+    let d = await doc();
+    expect(d.arrows).toEqual([]);
+    expect(d.removed[0].arrows).toEqual([{ id: "a77a00", from: "c7f2a1", to: "9b03de" }]);
+    await apply("settings.board", { op: "card.restore", ids: ["9b03de"] });
+    d = await doc();
+    expect(d.arrows).toEqual([{ id: "a77a00", from: "c7f2a1", to: "9b03de" }]);
+  });
+
+  it("keeps a variant's `of` and an arrow naming a card that is not there", async () => {
+    const raw = await doc();
+    raw.cards[1].of = "c7f2a1";
+    raw.arrows = [{ id: "x1", from: "c7f2a1", to: "ffffff", bend: 2 }];
+    await writeFile(file("settings.board", "board.json"), JSON.stringify(raw));
+    const s = await read("settings.board");
+    expect(s.broken).toBeNull();
+    await apply("settings.board", { op: "card.set", id: "c7f2a1", fields: { x: 5 } });
+    const d = await doc();
+    expect(d.cards[1].of).toBe("c7f2a1");
+    expect(d.arrows).toEqual([{ id: "x1", from: "c7f2a1", to: "ffffff", bend: 2 }]);
   });
 });

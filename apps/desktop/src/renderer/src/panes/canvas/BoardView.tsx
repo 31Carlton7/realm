@@ -21,6 +21,7 @@ import { BoardAsk, askKey, boardAsk, useBoardOwner, type AskTarget } from "./boa
 import { LibraryPanel } from "./LibraryPanel";
 import { instanceAt } from "./library-panel";
 import { useLibraryCarry } from "./use-library-carry";
+import { useFlow, type FlowTool } from "./use-flow";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
 const views = new Map<string, View>();
@@ -36,7 +37,7 @@ type Gesture =
 
 const ARROWS = new Map<string, Point>([["left", { x: -1, y: 0 }], ["right", { x: 1, y: 0 }], ["up", { x: 0, y: -1 }], ["down", { x: 0, y: 1 }]]);
 
-type Tool = "select" | "hand";
+type Tool = "select" | "hand" | FlowTool;
 
 /**
  * A board in a Documents tab: its bar, then the ground, one world layer moved by one transform. Two
@@ -244,6 +245,11 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     });
   };
 
+  const flow = useFlow({
+    state, cards, placed, view: shown, box, readOnly, tool, setTool, selected, setSelected, setPlacing, send, serial, refresh, ground,
+    step: (ops) => stack.run(ops, { apply, revs }),
+  });
+
   const typing = useTyping({
     bodies, apply, stack, send, run, refresh,
     page: {
@@ -289,13 +295,15 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const busy = gesture.current !== null && gesture.current.kind !== "pan";
     const edits = !readOnly && !busy;
     const dir = chord ? ARROWS.get(chord.replace("shift+", "")) : undefined;
-    const act = chord === "mod+1" ? fit
+    const act = flow.key(chord) ?? (chord === "mod+1" ? fit
       : chord === "+" || chord === "=" || chord === "shift+=" ? () => step(1)
       : chord === "-" ? () => step(-1)
       : chord === "0" ? actual
       : chord === "space" ? () => setSpace(true)
       : chord === "h" ? () => setTool("hand")
       : chord === "v" ? () => setTool("select")
+      : chord === "s" && edits ? () => setTool("section")
+      : chord === "a" && edits ? () => setTool("arrow")
       : chord === "mod+a" ? () => setSelected(cards.map((c) => c.id))
       : chord === "escape" && busy ? cancelGesture
       : chord === "escape" && (using || picked) ? stepOut
@@ -306,7 +314,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       : chord === "mod+d" && edits ? duplicate
       : chord === "mod+z" && edits ? undo
       : chord === "mod+shift+z" && edits ? redo
-      : null;
+      : null);
     if (!act) return;
     e.preventDefault();
     e.stopPropagation();
@@ -315,6 +323,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const onKeyUp = (e: ReactKeyboardEvent) => {
     const chord = chordFromEvent(e.nativeEvent);
     if (chord && ARROWS.has(chord.replace("shift+", ""))) endNudge();
+    flow.keyUp(chord);
   };
 
   /** A pointer's place on the ground, in the ground's pixels. */
@@ -336,6 +345,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (target.closest(".board-tools, .board-minizoom, .board-typing, .board-ask")) return;
     const hand = tool === "hand" || space || e.button === 1;
     if ((e.button !== 0 && e.button !== 1) || gesture.current) return;
+    if (!hand && e.button === 0 && flow.down(e)) { endNudge(); setUsing(null); return; }
     e.preventDefault();
     endNudge();
     // The page in use has no frame for a moment while it loads again, so a press on it lands here: it stays in use.
@@ -371,6 +381,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const onPointerMove = (e: ReactPointerEvent) => {
     // ⌥ let go while a page had the keys is heard here, once the pointer is back on the board.
     if (alt && !e.altKey) setAlt(false);
+    if (flow.move(e)) return;
     const g = gesture.current;
     if (!g || g.pointer !== e.pointerId) return;
     if (g.kind === "pan") {
@@ -402,6 +413,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
+    if (flow.up(e)) return;
     const g = gesture.current;
     if (!g || g.pointer !== e.pointerId) return;
     gesture.current = null;
@@ -416,6 +428,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
   /** A gesture whose pointer went away (cancelled, its capture lost, the window left) ends as Escape ends it. */
   const dropGesture = () => {
+    if (flow.cancel()) return;
     if (gesture.current?.kind === "pan") { gesture.current = null; setPanning(false); } else cancelGesture();
   };
   const endGesture = useRef(dropGesture);
@@ -427,7 +440,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /** A double-click on a live screen goes inside it, where a click picks an element of its page; on a note it opens its Markdown for typing. */
   const onDoubleClick = (e: ReactMouseEvent) => {
     const id = pressed.current;
-    if ((e.target as Element).closest(".board-typing, .board-ask")) return;
+    if ((e.target as Element).closest(".board-typing, .board-ask") || flow.doubleClick()) return;
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
     else if (id && !readOnly && tool === "select" && !space && cards.some((c) => c.id === id && c.kind === "note")) { setSelected([id]); typing.startNote(id); }
   };
@@ -561,6 +574,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const cardItems: MenuItem[] = [
     ...(pictured ? [{ label: "Save picture…", onSelect: () => run(savePicture) }, { kind: "separator" as const }] : []),
     { label: "Duplicate", kbd: "⌘D", onSelect: duplicate },
+    ...flow.cardItems,
     { kind: "separator" },
     { label: "Bring to front", onSelect: () => order("front") },
     { label: "Send to back", onSelect: () => order("back") },
@@ -650,12 +664,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       ))}
       <div className="board-body">
         <div ref={ground} className="board-ground" tabIndex={0} role="application" aria-label={`Board ${name}`}
-          data-tool={tool === "hand" || space ? "hand" : "select"} data-panning={panning || undefined}
+          data-tool={space ? "hand" : tool} data-panning={panning || undefined}
           data-moving={panning || wheeling || placing !== null || marquee !== null || library.carrying || undefined} data-alt={alt || undefined}
           style={{ backgroundSize: `${dots.size}px ${dots.size}px`, backgroundPosition: `${dots.x}px ${dots.y}px` }}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
           onLostPointerCapture={onPointerCancel} onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}>
+          {flow.under}
           <div className="board-layer" data-mounted={near.length}
             style={{ transform: `translate(${shown.left}px, ${shown.top}px) scale(${shown.scale})` }}>
             {near.map((card: BoardCard) => (
@@ -673,6 +688,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />
             ))}
           </div>
+          {flow.over}
           {/* The selection is drawn over the layer at the screen's own size, so it reads the same at any zoom. */}
           <div className="board-selection" style={{ "--board-scale": shown.scale } as CSSProperties}>
             {chosen.map((c) => {
@@ -726,6 +742,14 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             <button type="button" className="icon-btn" aria-pressed={tool === "hand"} title="Hand: drag to move the board (H, or hold Space)" aria-label="Hand"
               onClick={() => setTool("hand")}>
               <Icon name="boardHand" size={18} />
+            </button>
+            <button type="button" className="icon-btn" aria-pressed={tool === "section"} title="Section: drag out an area for related cards (S)" aria-label="Section"
+              disabled={readOnly} onClick={() => setTool("section")}>
+              <Icon name="squareRoundCorner" size={18} />
+            </button>
+            <button type="button" className="icon-btn" aria-pressed={tool === "arrow"} title="Arrow: drag from one card to another (A)" aria-label="Arrow"
+              disabled={readOnly} onClick={() => setTool("arrow")}>
+              <Icon name="arrowRight" size={18} />
             </button>
           </div>
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>

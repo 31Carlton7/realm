@@ -1,10 +1,11 @@
 import { SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState, type ImportSource } from "@realm/contracts";
 import { Icon, tileGlyph } from "@realm/ui";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FALLBACK_AGENT, folderName, useApp } from "../state/store";
+import { FALLBACK_AGENT, folderName, useApp, useAppStore, type AppState } from "../state/store";
 import { LEAD_AGENTS, LEAD_COPY, agentAvailability, isLead, type AgentAvailability, type LeadAgent } from "../state/agent-availability";
 import { capabilities } from "../platform";
 import { signInLive } from "./AccountSignIn";
+import { installPercent, installSentence, setUpAgent } from "./agent-setup";
 import { Spinner } from "./Spinner";
 import { useDissolve } from "./ScrollFades";
 import { useFileDrop } from "./use-file-drop";
@@ -51,6 +52,18 @@ function shortState(a: AgentAvailability, loggedIn: boolean | null | undefined):
   if (a.state === "missing") return "Not installed";
   if (a.state === "logged_out") return "Signed out";
   return loggedIn ? "Signed in" : "Installed";
+}
+
+/** Whether Continue has something to do for this agent before setup goes on: add it, sign it in, or
+ *  both. An agent Realm cannot add here, or one still being checked, has nothing Continue can do. */
+function needsSetUp(kind: AgentKind, s: Pick<AppState, "agentProbe" | "agentsProbed" | "cliStatus" | "cliJobs" | "agentSignIns">): kind is LeadAgent {
+  if (!isLead(kind) || s.agentSignIns[kind]?.state === "done") return false;
+  const a = standing(kind, s.agentProbe, s.agentsProbed);
+  if (a.state === "logged_out") return true;
+  if (a.state !== "missing") return false;
+  const job = s.cliJobs[kind]?.state;
+  const row = s.cliStatus.find((r) => r.kind === kind);
+  return job === "running" || job === "ok" || (row?.action === "install" && !!row.command);
 }
 
 export type StepId = "welcome" | "import" | "agent" | "space" | "appearance" | "extras" | "ready";
@@ -231,11 +244,29 @@ export function Onboarding() {
   const [leftOut, setLeftOut] = useState<ImportSource[]>([]);
   const [every, setEvery] = useState(left?.every ?? false);
   const [step, setStep] = useState<StepId>(left && isStep(left.step) && left.step !== "ready" ? left.step : "welcome");
-  const path = setupPath(every, work.state, step);
+  /* Once an import has run, its step and its row stay, though a second look finds nothing left to bring. */
+  const past = work.state === "none" && importer.run.phase !== "idle" ? "found" : work.state;
+  const path = setupPath(every, past, step);
   const [backwards, setBackwards] = useState(false);
   const [moved, setMoved] = useState(false);
+  /* The agent Continue is setting up, and the step of it that failed last. */
+  const [settingUp, setSettingUp] = useState<LeadAgent | null>(null);
+  const [failed, setFailed] = useState<{ kind: LeadAgent; step: "install" | "sign-in" } | null>(null);
+  const setup = useRef<AbortController | null>(null);
+  const store = useAppStore();
+  const cliStatus = useApp((s) => s.cliStatus);
+  const cliJobs = useApp((s) => s.cliJobs);
+  const agentSignIns = useApp((s) => s.agentSignIns);
+  const cancelAgentSignIn = useApp((s) => s.cancelAgentSignIn);
   const go = (to: StepId, back = false) => { setBackwards(back); setMoved(true); setStep(to); };
-  const back = () => go(path[path.indexOf(step) - 1] ?? "welcome", true);
+  /* Leaving stops the wait, never the install: it carries on in the server and is found done on return. */
+  const stopSetUp = () => { setup.current?.abort(); setup.current = null; setSettingUp(null); };
+  useEffect(() => () => setup.current?.abort(), []);
+  const back = () => {
+    stopSetUp();
+    if (signingIn) run(() => cancelAgentSignIn(agent));
+    go(path[path.indexOf(step) - 1] ?? "welcome", true);
+  };
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<AgentKind | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
@@ -270,12 +301,17 @@ export function Onboarding() {
   }, [step, every, left, run, saveOnboardingStep]);
 
   const availability = (k: AgentKind) => standing(k, agentProbe, agentsProbed);
+  const needs = (k: AgentKind): k is LeadAgent => needsSetUp(k, { agentProbe, agentsProbed, cliStatus, cliJobs, agentSignIns });
   const others = SELECTABLE_AGENT_KINDS.filter((k) => !isLead(k));
   const firstReady = [...LEAD_AGENTS, ...others].find((k) => availability(k).state === "ready");
   const agent = picked ?? lastAgentKind ?? firstReady ?? FALLBACK_AGENT;
   const othersOpen = showOthers ?? !isLead(agent);
   const probed = agentsProbed || LEAD_AGENTS.every((k) => agentProbe.some((r) => r.kind === k));
-  const pick = (kind: AgentKind) => { setPicked(kind); run(() => setDefaultAgent(kind)); };
+  const pick = (kind: AgentKind) => {
+    if (kind !== agent) stopSetUp();
+    setPicked(kind);
+    run(() => setDefaultAgent(kind));
+  };
   const signIn = useApp((s) => s.agentSignIns[agent]);
   const signingIn = step === "agent" && isLead(agent) && signInLive(signIn);
   useEffect(() => {
@@ -303,15 +339,20 @@ export function Onboarding() {
   const named = path.indexOf(step) > path.indexOf("space");
   const pastAgent = path.indexOf(step) > path.indexOf("agent");
   /* `all` is Choose each step, which sets the longer path in the same press that leaves Welcome. */
-  const advance = ({ bring = true, all = every } = {}) => {
-    if (busy || signingIn) return;
-    if (step === "agent") setPicked(agent);
+  /* `set` is the agent's setup finishing, which goes on even before this render has seen the sign-in end. */
+  const advance = ({ bring = true, all = every, set = false } = {}) => {
+    if (busy || (signingIn && !set)) return;
+    if (step === "agent") {
+      setPicked(agent);
+      if (!set && settingUp) return;
+      if (!set && needs(agent)) { setUp(agent); return; }
+    }
     if (step === "import" && bring && work.state === "found" && !underway) {
       const sources = work.sources.map((s) => s.source).filter((s) => !leftOut.includes(s));
       // None ticked is Start fresh.
       if (sources.length) importer.start(sources);
     }
-    const route = setupPath(all, work.state, step);
+    const route = setupPath(all, past, step);
     const following = route[route.indexOf(step) + 1] ?? "ready";
     if (following !== "ready") { go(following); return; }
     setBusy(true);
@@ -320,12 +361,30 @@ export function Onboarding() {
       finally { setBusy(false); }
     });
   };
+  /* Continue on an agent that needs something: add it, sign it in, then go on by itself. */
+  const later = useRef(advance);
+  later.current = advance;
+  const setUp = (kind: LeadAgent) => {
+    const ctrl = new AbortController();
+    setup.current = ctrl;
+    setSettingUp(kind);
+    setFailed(null);
+    run(async () => {
+      const end = await setUpAgent(store, kind, ctrl.signal);
+      if (setup.current !== ctrl) return;
+      setup.current = null;
+      setSettingUp(null);
+      if (end.end === "failed") setFailed({ kind, step: end.step });
+      if (end.end === "ready") later.current({ set: true });
+    });
+  };
+  const primary = busy ? "Opening space…" : step === "agent" && needs(agent) ? `Set up ${agentName}` : "Continue";
   const detail = step !== "import" ? page.detail : underway ? IMPORT_UNDERWAY : IMPORT_DETAIL[work.state];
   const art = page.art;
 
   return (
     <div className="onboarding-shell">
-      <OnboardingChrome space={named ? space : null} back={step !== "welcome" && !busy && !signingIn ? back : undefined}
+      <OnboardingChrome space={named ? space : null} back={step !== "welcome" && !busy ? back : undefined}
         animate={named && path[path.indexOf(step) - 1] === "space" && !backwards} />
       <div className="ob-frame">
         <OnboardingSidebar step={step} path={path} space={named ? space : null} agent={pastAgent ? agent : undefined} folder={folder} importing={importer.run} />
@@ -355,10 +414,11 @@ export function Onboarding() {
                   </div>}
                   {step === "import" && <ImportStep work={work} run={importer.run} asked={importer.asked} left={leftOut}
                     onToggle={(source, bring) => setLeftOut((was) => bring ? was.filter((s) => s !== source) : [...was, source])} />}
-                  {signingIn && isLead(agent) && <AgentSignIn kind={agent} signIn={signIn} />}
+                  {signingIn && isLead(agent) && <AgentSignIn kind={agent} signIn={signIn} onCancel={stopSetUp} />}
                   {step === "agent" && !signingIn && (
                     <fieldset className="onboarding-step" aria-label="Default agent" aria-busy={!probed || undefined}>
-                      {LEAD_AGENTS.map((kind) => <AgentCard key={kind} kind={kind} selected={agent === kind} onPick={() => pick(kind)} />)}
+                      {LEAD_AGENTS.map((kind) => <AgentCard key={kind} kind={kind} selected={agent === kind} onPick={() => pick(kind)}
+                        working={settingUp === kind} failed={failed?.kind === kind ? failed.step : null} />)}
                       <button type="button" className="ob-btn ghost more-agents" aria-expanded={othersOpen} onClick={() => setShowOthers(!othersOpen)}>
                         <Glyph name="ArrowDown01" size={14} />{othersOpen ? "Fewer agents" : "More agents"}
                       </button>
@@ -389,8 +449,8 @@ export function Onboarding() {
                   : <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={back}><Glyph name="ArrowLeft01" size={15} />Back</button>}
                 <StepDots step={step} path={path} />
                 {step === "import" && work.state !== "none" && !underway && <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={() => advance({ bring: false })}>Start fresh</button>}
-                <button type="submit" className="ob-btn lg primary" disabled={busy}>
-                  {busy ? "Opening space…" : "Continue"}
+                <button type="submit" className="ob-btn lg primary" disabled={busy || !!settingUp}>
+                  {primary}
                   <kbd className="ob-kbd return" aria-hidden="true">↵</kbd>
                 </button>
               </footer>}
@@ -454,36 +514,28 @@ function SpaceFields({ folder, onFolder, profileId, nameRef, name, onName, sugge
 }
 
 /**
- * One lead agent, as a card: picking it (the radio is the card's head), one plain line under its name
- * for where it stands, and at its end the one thing that state needs — Install, Connect, the spinner
- * of a check or an install, or the tick of Ready. Every action also picks the agent it acts on:
- * someone who signs in to Codex means Codex. Nothing on the card is a command, a path or a log.
+ * One lead agent, as a card: picking it (the radio is the card's head) and one plain line under its name
+ * for where it stands. The card is only a choice: what its state needs is Continue's to do, and the line
+ * is where that shows, an install's progress included. Nothing on the card is a command, a path or a log.
  */
-function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: boolean; onPick: () => void }) {
+function AgentCard({ kind, selected, onPick, working, failed }: {
+  kind: LeadAgent; selected: boolean; onPick: () => void; working: boolean; failed: "install" | "sign-in" | null;
+}) {
   const probe = useApp((s) => s.agentProbe);
   const probedAll = useApp((s) => s.agentsProbed);
   const cli = useApp((s) => s.cliStatus.find((r) => r.kind === kind) ?? null);
   const job = useApp((s) => s.cliJobs[kind]);
   const signIn = useApp((s) => s.agentSignIns[kind]);
-  const runCliAction = useApp((s) => s.runCliAction);
-  const startAgentSignIn = useApp((s) => s.startAgentSignIn);
   const copy = LEAD_COPY[kind];
   const a = standing(kind, probe, probedAll);
-  /* Setup shows no terminal output and no raw errors: a start that fails says the card's own plain
-     sentence, as a finished one that failed does, and the error goes to the console. */
-  const [stuck, setStuck] = useState<"install" | "sign-in" | null>(null);
-  const start = (step: "install" | "sign-in", action: () => Promise<unknown>) => {
-    onPick();
-    setStuck(null);
-    action().catch((e: unknown) => { console.error(e); setStuck(step); });
-  };
 
-  const offer = cli?.action === "install" && !!cli.command;
+  const offer = (cli?.action === "install" && !!cli.command) || job?.state === "ok";
   let status: string;
-  let tone: "danger" | undefined;
+  let stopped = false;
   let end: ReactNode = null;
   if (job?.state === "running") {
-    status = `Adding ${copy.name}… about a minute`;
+    const percent = installPercent(job);
+    status = percent === null ? `Adding ${copy.name}…` : `Adding ${copy.name}… ${percent}%`;
     end = <Spinner size={14} />;
   } else if (a.state === "unknown") {
     status = "Checking…";
@@ -492,15 +544,11 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
     status = "Ready";
     end = <span className="ob-ready"><Glyph name="Tick02" size={16} /></span>;
   } else if (a.state === "logged_out") {
-    const failed = signIn?.state === "failed" || stuck === "sign-in";
-    status = failed ? "The sign-in didn’t finish. Try again." : "On this Mac, sign in to use it";
-    tone = failed ? "danger" : undefined;
-    end = <button type="button" className="ob-btn lg secondary" aria-label={copy.signIn} onClick={() => start("sign-in", () => startAgentSignIn(kind))}>Connect</button>;
+    stopped = failed === "sign-in" || signIn?.state === "failed";
+    status = stopped ? "The sign-in didn’t finish. Try again." : "On this Mac, sign in to use it";
   } else if (offer) {
-    const failed = job?.state === "failed" || stuck === "install";
-    status = failed ? `${copy.name} could not be added. Check the internet connection and try again.` : "Realm will add it for you";
-    tone = failed ? "danger" : undefined;
-    end = <button type="button" className="ob-btn lg secondary" aria-label={`Install ${copy.name}`} onClick={() => start("install", () => runCliAction(kind, "install"))}>Install</button>;
+    stopped = failed === "install" || job?.state === "failed";
+    status = stopped ? installSentence(job) ?? `${copy.name} could not be added. Check the internet connection and try again.` : "Realm will add it for you";
   } else {
     // Where the install cannot run here (no npm on this Mac) the honest next step is what provides it.
     status = `Realm can’t add ${copy.name} on this ${capabilities().machine} yet.`;
@@ -508,13 +556,15 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
       end = <button type="button" className="ob-btn lg secondary" onClick={() => window.open("https://nodejs.org/en/download", "_blank")}>Get Node.js</button>;
     }
   }
+  if (working && !end) end = <Spinner size={14} />;
+  if (stopped && !end) end = <Glyph name="Alert02" size={16} className="failed" />;
 
   return (
-    <div className="agent-card sq-lg" aria-live="polite" aria-busy={a.state === "unknown" || job?.state === "running" || undefined}>
+    <div className="agent-card sq-lg" aria-live="polite" aria-busy={a.state === "unknown" || working || job?.state === "running" || undefined}>
       <label className="ob-choice ob-agent-choice">
         <input type="radio" name="default-agent" value={kind} checked={selected} onChange={onPick} />
         <span className="agent-mark"><OnboardingAgentMark kind={kind} size={23} /></span>
-        <span className="row-copy"><strong>{copy.name}</strong><small data-tone={tone}>{status}</small></span>
+        <span className="row-copy"><strong>{copy.name}</strong><small>{status}</small></span>
         <RadioMark on={selected} />
       </label>
       {end && <span className="agent-card-end">{end}</span>}
@@ -522,7 +572,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   );
 }
 
-function AgentSignIn({ kind, signIn: live }: { kind: LeadAgent; signIn: SignInState }) {
+function AgentSignIn({ kind, signIn: live, onCancel }: { kind: LeadAgent; signIn: SignInState; onCancel: () => void }) {
   const copy = LEAD_COPY[kind];
   const sendAgentSignInCode = useApp((s) => s.sendAgentSignInCode);
   const cancelAgentSignIn = useApp((s) => s.cancelAgentSignIn);
@@ -558,7 +608,7 @@ function AgentSignIn({ kind, signIn: live }: { kind: LeadAgent; signIn: SignInSt
         {live.url && (
           <button type="button" className="ob-btn lg secondary" onClick={() => window.open(live.url!, SYSTEM_BROWSER_FRAME)}>Open the page again<Glyph name="ArrowUpRight01" size={15} /></button>
         )}
-        <button type="button" className="ob-btn lg ghost" onClick={() => run(() => cancelAgentSignIn(kind))}>Cancel</button>
+        <button type="button" className="ob-btn lg ghost" onClick={() => { onCancel(); run(() => cancelAgentSignIn(kind)); }}>Cancel</button>
       </div>
     </>
   );

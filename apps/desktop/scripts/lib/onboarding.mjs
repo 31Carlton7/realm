@@ -12,6 +12,18 @@ const passImport = `(() => {
   return true;
 })()`;
 
+/** The agent step's Continue adds and signs in a signed-out agent. A check never does that for real, so
+ *  a walk that finds it refuses rather than pressing (launchLiveApp's stand-ins make both ready). */
+const refuseRealSetUp = `(() => {
+  const button = document.querySelector('.onboarding[data-step="agent"] .ob-controls button[type=submit]');
+  return button?.textContent.trim().startsWith("Set up") ? button.textContent.replace("↵", "").trim() : null;
+})()`;
+async function submitStep(page, step) {
+  const setUp = step === "agent" ? await page.eval(refuseRealSetUp) : null;
+  if (setUp) throw new Error(`setup's agent step would "${setUp}" for real; launch with REALM_FAKE_STANDS_IN or a stub CLI`);
+  await page.eval(`document.querySelector('.onboarding[data-step="${step}"]').requestSubmit()`);
+}
+
 export const waitForSetup = (page, step) =>
   until(async () => {
     if (await page.eval(`!!document.querySelector('.onboarding[data-step="${step}"]')`)) return true;
@@ -21,7 +33,7 @@ export const waitForSetup = (page, step) =>
 
 export async function advanceSetup(page, step) {
   await waitForSetup(page, step);
-  await page.eval(`document.querySelector('.onboarding[data-step="${step}"]').requestSubmit()`);
+  await submitStep(page, step);
 }
 
 /** Welcome's second way on: every step, Your work included, where Continue skips it. */
@@ -48,7 +60,10 @@ export async function setupLiveSpace(page, name) {
 export async function takeSetupDefaults(page) {
   const open = () => page.eval(`!!document.querySelector('form.onboarding')`);
   for (let i = 0; i < 10 && await open(); i++) {
-    if (!(await page.eval(passImport))) await page.eval(`(document.querySelector('form.onboarding')?.requestSubmit(), true)`);
+    if (!(await page.eval(passImport))) {
+      const step = await page.eval(`document.querySelector('form.onboarding')?.dataset.step ?? null`);
+      if (step) await submitStep(page, step);
+    }
     await sleep(1500);
   }
 }

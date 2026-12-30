@@ -55,6 +55,7 @@ export * from "./laya";
 export * from "./latex";
 export * from "./latex-outline";
 export * from "./canvas";
+export * from "./board-flow";
 export * from "./figma-import";
 export * from "./board-ask";
 export * from "./notebooks";

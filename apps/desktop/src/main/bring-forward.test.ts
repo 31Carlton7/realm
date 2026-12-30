@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bringForward, panelIsKey, raiseBy } from "./bring-forward";
+import { bringForward, panelIsKey, raiseAfterSignIn, raiseBy } from "./bring-forward";
 
 function rig(o: { minimized?: boolean; appActive: boolean; panelKey?: boolean }) {
   const calls: string[] = [];
@@ -64,5 +64,19 @@ describe("panelIsKey", () => {
     expect(panelIsKey(main, panel)).toBe(false);
     expect(panelIsKey(main, null)).toBe(false);
     expect(panelIsKey(null, null)).toBe(false);
+  });
+});
+
+describe("raiseAfterSignIn", () => {
+  it("brings Realm back in front of the browser the sign-in finished in", () => {
+    const { calls, win, deps } = rig({ minimized: true, appActive: false });
+    expect(raiseAfterSignIn(win, deps)).toBe(true);
+    expect(calls).toEqual(["restore", "show", "focus", "activate app"]);
+  });
+
+  it("moves nothing while a window of Realm's is already in front", () => {
+    const { calls, win, deps } = rig({ appActive: true });
+    expect(raiseAfterSignIn(win, deps)).toBe(false);
+    expect(calls).toEqual([]);
   });
 });
