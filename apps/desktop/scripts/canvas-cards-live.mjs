@@ -540,6 +540,9 @@ try {
     const mean = (a) => Math.round(a.reduce((s, v) => s + v, 0) / Math.max(1, a.length));
     return { rim: mean(diff.slice(0, 16)), middle: mean(diff.slice(Math.floor(diff.length / 2) - 8, Math.floor(diff.length / 2) + 8)) };
   };
+  // GitHub's machines may have Reduce Transparency on, which is the flat face.
+  const seeThrough = (value) => input("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value }] });
+  await seeThrough("no-preference");
   for (const mode of ["light", "dark"]) {
     fs.writeFileSync(path.join(boardDir, "cards", `glass-${mode}.html`), glassCard(mode));
     const g = await card(`glass-${mode}.html`);
@@ -566,12 +569,12 @@ try {
       const face = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent"), "::before").backgroundColor`);
       row("glass (dark): the face is dark glass", /rgba\(28, 28, 30/.test(face), face);
     }
-    await input("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
+    await seeThrough("reduce");
     await sleep(500);
     const reduced = await inCard(g.origin, `({ filter: getComputedStyle(document.querySelector("#bent")).backdropFilter, face: getComputedStyle(document.querySelector("#bent"), "::before").backgroundColor })`);
     const flatRow = await bending(24, 120);
     row(`glass (${mode}): Reduce Transparency gets the flat face`, reduced.filter === "none" && /0\.94\)$/.test(reduced.face) && flatRow.rim < 30, { ...reduced, ...flatRow });
-    await input("Emulation.setEmulatedMedia", { features: [] });
+    await seeThrough("no-preference");
     await unmount(`glass-${mode}`);
     await api.call("apps.release", { url: g.url });
   }
