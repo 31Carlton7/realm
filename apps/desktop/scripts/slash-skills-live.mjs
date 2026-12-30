@@ -35,6 +35,7 @@ import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-slash-skills-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -123,14 +124,8 @@ try {
   await until(() => page.eval(`!!__live.input() && __live.st().sessions[${JSON.stringify(made.session.id)}] !== undefined`), 20_000, "the session's prompter");
   await sleep(800);
 
-  const type = (value) => page.eval(`(() => {
-    const el = __live.input();
-    el.focus();
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.setSelectionRange(${value.length}, ${value.length});
-    el.dispatchEvent(new Event("select", { bubbles: true }));
-    return true; })()`);
+  const type = (value) => page.eval(`${prompter().focus()};
+${prompter().setDraft(value)}`);
   const key = async (k, code = k, vk = 0) => {
     await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk });
     await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
@@ -229,7 +224,7 @@ try {
   const picker = await until(() => page.eval(`!!document.querySelector('.model-picker')`), 5_000, "the model picker").catch(() => false);
   // The picker opened on THIS prompter's chip, not a hidden pane's.
   const own = await page.eval(`__live.input().closest('.composer')?.querySelector('[aria-label="Model"]')?.getAttribute('aria-expanded') === 'true'`);
-  check("Model opens the model picker on its chip, and the / goes", picker && own && (await list()) === null && (await page.eval(`__live.input().value`)) === "", { picker });
+  check("Model opens the model picker on its chip, and the / goes", picker && own && (await list()) === null && (await page.eval(prompter().draft())) === "", { picker });
   await both("model", ".model-picker");
   await key("Escape", "Escape", 27);
   await until(() => page.eval(`!document.querySelector('.model-picker')`), 5_000, "the model picker closed");
@@ -244,7 +239,7 @@ try {
   const chipTitle = () => page.eval(`__live.input().closest('.composer')?.querySelector('button.ghost-chip[aria-label="Permission mode"]')?.getAttribute('title') ?? null`);
   const chip = await until(async () => ((await chipTitle()) ?? "").includes("Accept edits") || null, 5_000, "the chip").catch(() => null);
   check("a rung picked there sets the permission chip", chip === true,
-    { title: await chipTitle(), mode: await page.eval(`__live.st().sessions[${JSON.stringify(made.session.id)}]?.permissionMode ?? null`), draft: await page.eval(`__live.input().value`) });
+    { title: await chipTitle(), mode: await page.eval(`__live.st().sessions[${JSON.stringify(made.session.id)}]?.permissionMode ?? null`), draft: await page.eval(prompter().draft()) });
 
   // ── 4. Typing ─────────────────────────────────────────────────────────────────────────────
   await type("/harb");
@@ -271,20 +266,20 @@ try {
   await type("/harb");
   await until(async () => (await list())?.active === "slash-skill-claude.harbor-plans", 10_000, "the highlight on harbor-plans");
   await key("Enter", "Enter", 13);
-  const draft = await until(async () => { const v = await page.eval(`__live.input().value`); return v.startsWith("@") ? v : null; }, 5_000, "the draft after Enter");
+  const draft = await until(async () => { const v = await page.eval(prompter().draft()); return v.startsWith("@") ? v : null; }, 5_000, "the draft after Enter");
   check("Enter puts the skill in the draft as an @ mention", draft === "@claude.harbor-plans ", draft);
   const on = await until(async () => (await api.call("skills.list", { spaceId: space.id })).skills.find((s) => s.id === "claude.harbor-plans" && s.enabled), 10_000, "harbor-plans enabled").catch(() => null);
   check("picking it turned it on for the space", !!on);
   await type("@claude.harbor-plans plan the launch");
   await key("Enter", "Enter", 13);
-  await until(async () => (await page.eval(`__live.input().value`)) === "", 5_000, "the message sent");
+  await until(async () => (await page.eval(prompter().draft())) === "", 5_000, "the message sent");
   await sleep(500);
   await type("/");
   const after = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "the menu after a send");
   check("a bare / now leads with the skill just sent", after.rows[0]?.dom === "slash-skill-claude.harbor-plans", after.rows.slice(0, 3));
 
   // ── 6. A / at the start of any word: several skills, mid-sentence ─────────────────────────
-  const draftNow = () => page.eval(`__live.input().value`);
+  const draftNow = () => page.eval(prompter().draft());
   await type("/kite");
   await until(async () => (await list())?.active === "slash-skill-kite-diagrams", 10_000, "kite-diagrams lit");
   await key("Enter", "Enter", 13);
@@ -333,7 +328,7 @@ try {
   await key("Enter", "Enter", 13);
   const planned = await until(async () => (await api.call("sessions.get", { sessionId: made.session.id }).catch(() => null))?.permissionMode === "plan" || null, 5_000, "plan mode").catch(() => null);
   const inPlan = planned ?? await page.eval(`__live.st().sessions[${JSON.stringify(made.session.id)}]?.permissionMode === "plan"`);
-  check("/plan typed in full takes Enter", inPlan === true && (await page.eval(`__live.input().value`)) === "", inPlan);
+  check("/plan typed in full takes Enter", inPlan === true && (await page.eval(prompter().draft())) === "", inPlan);
   await type("");
   api.close();
 } finally {

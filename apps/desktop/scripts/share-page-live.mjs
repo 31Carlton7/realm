@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -301,7 +302,7 @@ async function main() {
   check("Done puts the sheet away", await until(() => evalIn(c, `!document.querySelector('.sheet')`), 3000, "sheet gone").catch(() => false));
 
   // The `/share` command opens the same sheet.
-  await evalIn(c, `(() => { const box = document.querySelector('.composer-input'); box.focus(); return true; })()`);
+  await evalIn(c, prompter().focus());
   await c.send("Input.insertText", { text: "/share" });
   await until(() => evalIn(c, `!!document.querySelector('.slash-picker')`), 3000, "slash picker");
   await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });

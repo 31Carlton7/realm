@@ -23,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9346), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8913);
@@ -161,7 +162,7 @@ async function main() {
   // A modest pane, so the card takes a real share of it and sits well inside the glow's masked ramp.
   await c.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 700, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
-  await evalIn(c, `(() => { __live.setInput(document.querySelector('.composer-input'), ${JSON.stringify(DRAFT)}); return true; })()`);
+  await evalIn(c, prompter().setDraft(DRAFT));
   await sleep(500); // the 320ms dock transition, plus a frame to settle
 
   check("nothing is drawn before a file is dragged in", await evalIn(c, `!document.querySelector('.session-drop')`));

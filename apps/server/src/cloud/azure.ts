@@ -4,7 +4,7 @@ import { CtlError } from "../ctl/errors";
 import { AZURE_PRICED_REGIONS, azureEstimate } from "./azure-prices";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
 import { consoleHostKeys, hostKeyOf } from "./console-host-keys";
-import type { CloudProvider, CreateAccess, CreatedHost, FoundHost } from "./provider";
+import type { CloudProvider, CreateAccess, CreatedHost, FoundHost, MadeThing } from "./provider";
 
 /** Runs `az <args>` as the user's own sign-in and hands back its JSON output. Realm never reads or
  *  writes the CLI's credentials itself, never runs `az account set`, and never registers, requests or
@@ -68,9 +68,6 @@ export async function azureSubscriptions(run: Az): Promise<AzureSubscription[]> 
  *  need on the subscription. */
 export const AZURE_RESOURCE_PROVIDERS = ["Microsoft.Compute", "Microsoft.Network"];
 
-export const AZURE_NOT_BUILT = "Realm cannot start, stop or remove Azure machines yet.";
-const notBuilt = () => new CtlError("CLOUD_AZURE_NOT_BUILT", AZURE_NOT_BUILT);
-
 /** The admin user Realm logs in as, the same name as on Google Cloud. */
 const AZURE_LOGIN_USER = "realm";
 /** Debian 12 as Debian publishes it on Azure. Arm sizes carry a `p` among their feature letters
@@ -85,6 +82,14 @@ const MADE_BY_REALM = "made-by=realm";
 const POWER: Record<string, CloudHostState> = {
   running: "running", starting: "starting", stopping: "pausing", stopped: "pausing", deallocating: "pausing", deallocated: "paused",
 };
+
+/** How long after a Start the backstop leaves a machine that still reads `stopped` alone: a started
+ *  machine can read `stopped` before Azure shows it `starting`. */
+export const START_GRACE_MS = 5 * 60_000;
+
+/** The row Realm keeps for a machine, for the backstop: null for a machine that is no row of Realm's or
+ *  whose row is being removed. `log` writes to that computer's own log. */
+export type AzureRows = { rowOf(ref: string): { id: string } | null; log(hostId: string, line: string): void };
 
 /** A machine's ref is its VM's ARM id, which names the subscription and the machine's own resource group. */
 const vmRef = (subscription: string, group: string, name: string) =>
@@ -103,6 +108,64 @@ const vmArgs = (ref: string) => {
 
 const notFound = (e: unknown) => e instanceof CtlError && /\b(ResourceGroupNotFound|ResourceNotFound)\b/.test(e.message);
 
+/** What Azure says when a delete lock blocks a delete. */
+const LOCKED = /\bScopeLocked\b/;
+
+/** How long Remove polls for a deleted group to be gone, ending before hosts.ts's REMOVE_WAIT_MS so
+ *  the reason it gives is this one, and how often it asks. */
+export const GROUP_DELETE_WAIT_MS = 10 * 60_000;
+const GROUP_POLL_MS = 15_000;
+
+const same = (a: string | undefined, b: string) => a !== undefined && a.toLowerCase() === b.toLowerCase();
+const tagOf = (tags: Record<string, string> | null | undefined, key: string) => Object.entries(tags ?? {}).find(([k]) => same(k, key))?.[1];
+const madeByRealm = (tags: Record<string, string> | null | undefined) => tagOf(tags, "made-by") === "realm";
+
+/** A thing in a resource group as `az resource list` shows it. */
+type Resource = { id?: string; name?: string; type?: string; tags?: Record<string, string> | null };
+type Attached = { id?: string; deleteOption?: string };
+type Vm = {
+  location?: string; tags?: Record<string, string> | null; hardwareProfile?: { vmSize?: string };
+  storageProfile?: { osDisk?: { diskSizeGb?: number; managedDisk?: { id?: string }; deleteOption?: string }; dataDisks?: { managedDisk?: { id?: string }; deleteOption?: string }[] };
+  networkProfile?: { networkInterfaces?: Attached[] };
+};
+
+const VM_TYPE = "Microsoft.Compute/virtualMachines";
+const DISK_TYPE = "Microsoft.Compute/disks";
+/** What Realm names the OS disk of the machine `name`. */
+const osDiskOf = (name: string) => `${name}-disk`;
+
+/** Realm's own pieces, deleted one by one in this order when the group holds something Realm did not
+ *  make. Each piece's children, such as a VM's extensions, go with it. */
+const DELETE_ORDER: [type: string, args: (name: string) => string[]][] = [
+  [VM_TYPE, (name) => ["vm", "delete", "--name", name, "--yes"]],
+  ["Microsoft.Network/networkInterfaces", (name) => ["network", "nic", "delete", "--name", name]],
+  [DISK_TYPE, (name) => ["disk", "delete", "--name", name, "--yes"]],
+  ["Microsoft.Network/publicIPAddresses", (name) => ["network", "public-ip", "delete", "--name", name]],
+  ["Microsoft.Network/networkSecurityGroups", (name) => ["network", "nsg", "delete", "--name", name]],
+  ["Microsoft.Network/virtualNetworks", (name) => ["network", "vnet", "delete", "--name", name]],
+];
+
+/**
+ * Which of a group's things are Realm's: those tagged made-by=realm, their children (a VM extension is
+ * listed as a thing of its own, with no tags), and the OS disk of a VM of Realm's under the name Realm
+ * gave it, which the VM's create does not tag until Realm's own `disk update` after it. A disk swapped
+ * in as the OS disk since then has another name, and is not Realm's.
+ */
+function realmsIn(things: Resource[], vms: { name: string; vm: Vm }[]): (thing: Resource) => boolean {
+  const tagged = things.filter((t) => t.id && madeByRealm(t.tags)).map((t) => t.id!.toLowerCase());
+  const osDisks = vms.filter(({ vm }) => madeByRealm(vm.tags)).flatMap(({ name, vm }) => {
+    const id = vm.storageProfile?.osDisk?.managedDisk?.id;
+    return id && same(id.split("/").at(-1), osDiskOf(name)) ? [id] : [];
+  });
+  return (t) => {
+    const id = t.id?.toLowerCase();
+    if (id === undefined) return false;
+    return tagged.some((mine) => id === mine || id.startsWith(`${mine}/`)) || osDisks.some((disk) => same(disk, id));
+  };
+}
+
+const named = (things: Resource[]) => things.map((t) => t.name ?? t.id ?? "something with no name").join(", ");
+
 /** The keys a Run Command reply printed on its stdout, which Azure puts between `[stdout]` and `[stderr]`. */
 function runCommandKeys(reply: unknown): string[] {
   const message = (reply as { value?: { message?: string }[] } | null)?.value?.map((v) => v.message ?? "").join("\n") ?? "";
@@ -113,11 +176,24 @@ function runCommandKeys(reply: unknown): string[] {
 type Usage = { name?: { value?: string; localizedValue?: string }; currentValue?: number | string; limit?: number | string };
 type Sku = { name?: string; family?: string; capabilities?: { name?: string; value?: string }[]; locations?: string[]; restrictions?: { type?: string; values?: string[]; reasonCode?: string }[] };
 
+/** What a VM costs, running and deallocated, from its size, region and OS disk; null where Realm has
+ *  no price for it. */
+function priced(vm: Vm): CloudEstimate | null {
+  const size = vm.hardwareProfile?.vmSize, region = vm.location, diskGb = vm.storageProfile?.osDisk?.diskSizeGb;
+  if (!size || !region || !diskGb) return null;
+  try {
+    return azureEstimate({ ...DEFAULT_CLOUD_HOST_SPECS.azure, size, region: region.toLowerCase(), diskGb });
+  } catch (e) {
+    if (e instanceof CtlError && e.code === "CLOUD_NO_PRICE") return null;
+    throw e;
+  }
+}
+
 /**
  * Virtual machines on the user's az sign-in, on the subscription they chose in Settings, each in a
  * resource group of its own. Realm logs in as `realm` with the computer's own key and pins the host
- * keys Azure's API shows. Starting, stopping and deleting machines come later and refuse with
- * CLOUD_AZURE_NOT_BUILT until then.
+ * keys Azure's API shows. Stop deallocates, since a VM that is only stopped still bills for compute.
+ * Remove deletes the machine's group, or only Realm's things in it when it holds something else.
  */
 export class AzureProvider implements CloudProvider {
   readonly id = "azure" as const;
@@ -126,7 +202,18 @@ export class AzureProvider implements CloudProvider {
   /** Each subscription's regions, read once and kept while Realm runs. A failed read is not kept. */
   private regionsOf = new Map<string, Promise<string[]>>();
 
-  constructor(private run: Az, private subscription: () => string | null) {}
+  /** Refs Realm is deallocating now, by Stop or by the backstop. */
+  private deallocating = new Set<string>();
+  /** Refs the backstop deallocated in their current stopped spell. */
+  private settled = new Set<string>();
+  /** When each Start returned, by ref, and Infinity while one runs. */
+  private started = new Map<string, number>();
+
+  constructor(
+    private run: Az, private subscription: () => string | null,
+    private rows: AzureRows | null = null, private clock: () => number = Date.now,
+    private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ) {}
 
   async connect(): Promise<CloudAccount> {
     if (await azureAccount(this.run) === null) throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to Azure. Run az login.");
@@ -218,7 +305,7 @@ export class AzureProvider implements CloudProvider {
     const subscription = await this.check(spec);
     const tags = ["--tags", MADE_BY_REALM];
     const inGroup = ["--resource-group", name, "--location", spec.region, "--subscription", subscription];
-    const vnet = `${name}-vnet`, nsg = `${name}-nsg`, ip = `${name}-ip`, nic = `${name}-nic`, disk = `${name}-disk`;
+    const vnet = `${name}-vnet`, nsg = `${name}-nsg`, ip = `${name}-ip`, nic = `${name}-nic`, disk = osDiskOf(name);
     await this.run(["group", "create", "--name", name, "--location", spec.region, "--subscription", subscription, "--tags", MADE_BY_REALM, `realm-host=${name}`]);
     await this.run(["network", "vnet", "create", ...inGroup, "--name", vnet, "--address-prefixes", "10.0.0.0/16", "--subnet-name", "default", "--subnet-prefixes", "10.0.0.0/24", ...tags]);
     await this.run(["network", "nsg", "create", ...inGroup, "--name", nsg, ...tags]);
@@ -249,29 +336,181 @@ export class AzureProvider implements CloudProvider {
     return { providerRef: vmRef(subscription, name, name), endpoint: null };
   }
 
-  async start(_ref: string): Promise<void> { throw notBuilt(); }
+  /** A start Azure refuses, such as for no capacity in the region, fails with Azure's own words. */
+  async start(ref: string): Promise<void> {
+    this.started.set(ref, Infinity);
+    try {
+      await this.run(["vm", "start", ...vmArgs(ref)]);
+    } finally {
+      this.started.set(ref, this.clock());
+    }
+  }
 
-  async pause(_ref: string): Promise<void> { throw notBuilt(); }
+  /** Deallocates, never `vm stop`: a stopped VM keeps its host and is billed for compute. */
+  async pause(ref: string): Promise<void> {
+    this.deallocating.add(ref);
+    try {
+      await this.run(["vm", "deallocate", ...vmArgs(ref)]);
+    } finally {
+      this.deallocating.delete(ref);
+    }
+  }
 
-  /** Never resolves: Remove keeps the row unless the provider has deleted the machine. */
-  async destroy(_ref: string): Promise<void> { throw notBuilt(); }
+  /**
+   * Deletes the machine's resource group once its tags say Realm made it for this machine. When the
+   * group holds anything Realm did not make, the group stays and Realm's own things in it are deleted
+   * one by one, then read back. Nothing whose delete would take something of someone else's with it is
+   * deleted, and a delete lock is never removed. Every failure throws CLOUD_REMOVE_UNFINISHED, so the
+   * row stays.
+   */
+  async destroy(ref: string): Promise<void> {
+    try {
+      await this.removeGroup(ref);
+    } catch (e) {
+      throw new CtlError("CLOUD_REMOVE_UNFINISHED", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  private async removeGroup(ref: string): Promise<void> {
+    const { subscription, group, name } = parseRef(ref);
+    if (!same(group, name) || !/^realm-/i.test(group)) {
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `${group} is not a resource group Realm made for ${name}, so Realm leaves it alone`);
+    }
+    const found = await this.group(subscription, group);
+    if (found === null) return;
+    if (!madeByRealm(found.tags) || tagOf(found.tags, "realm-host") !== name) {
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `The resource group ${group} does not carry Realm's tags for ${name}, so Realm leaves it alone`);
+    }
+    const vm = await this.vm(ref);
+    if (vm && !madeByRealm(vm.tags)) {
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `The virtual machine ${name} does not carry Realm's made-by tag, so Realm leaves it alone`);
+    }
+    const things = await this.things(subscription, group);
+    const realms = realmsIn(things, vm ? [{ name, vm }] : []);
+    if (vm) {
+      const { osDisk, dataDisks } = vm.storageProfile ?? {};
+      const disks = [...osDisk ? [osDisk] : [], ...dataDisks ?? []].map((d) => ({ id: d.managedDisk?.id, deleteOption: d.deleteOption }));
+      const attached = [...disks, ...vm.networkProfile?.networkInterfaces ?? []];
+      const takes = attached.filter((a) => same(a.deleteOption, "Delete") && !things.some((t) => t.id && a.id && same(t.id, a.id) && realms(t)));
+      if (takes.length > 0) {
+        throw new CtlError("CLOUD_PROVIDER_FAILED", `Deleting ${name} would also delete ${takes.map((a) => a.id ?? "an attached piece").join(", ")}, which Realm did not make, so Realm leaves it alone`);
+      }
+    }
+    const foreign = things.filter((t) => !realms(t));
+    if (foreign.length === 0) await this.deleteGroup(subscription, group);
+    else await this.deleteRealms(subscription, group, things.filter(realms));
+  }
+
+  /** Asks Azure to delete the group and polls until Azure says there is no such group. A read that
+   *  fails, or a group still there when the wait runs out, throws. */
+  private async deleteGroup(subscription: string, group: string): Promise<void> {
+    await this.deleting(group, ["group", "delete", "--name", group, "--subscription", subscription, "--yes", "--no-wait"]);
+    const until = this.clock() + GROUP_DELETE_WAIT_MS;
+    while (await this.group(subscription, group) !== null) {
+      if (this.clock() >= until) throw new CtlError("CLOUD_PROVIDER_FAILED", `Azure was still deleting ${group} after ${GROUP_DELETE_WAIT_MS / 60_000} minutes`);
+      await this.sleep(GROUP_POLL_MS);
+    }
+  }
+
+  /** Deletes Realm's things in `group` by name, in `DELETE_ORDER`, and throws naming any still there. */
+  private async deleteRealms(subscription: string, group: string, mine: Resource[]): Promise<void> {
+    for (const [type, args] of DELETE_ORDER) {
+      for (const thing of mine.filter((t) => same(t.type, type) && t.name)) {
+        // A NIC or disk the VM's delete took with it is not found, which the read back below confirms.
+        await this.deleting(group, [...args(thing.name!), "--resource-group", group, "--subscription", subscription]).catch((e: unknown) => {
+          if (!notFound(e)) throw e;
+        });
+      }
+    }
+    const left = (await this.things(subscription, group)).filter((t) => mine.some((m) => m.id && t.id && same(t.id, m.id)));
+    if (left.length > 0) throw new CtlError("CLOUD_PROVIDER_FAILED", `Azure still has ${named(left)} in ${group}`);
+  }
+
+  /** Runs a delete, putting a delete lock in the owner's words: Realm never removes a lock. */
+  private async deleting(group: string, args: string[]): Promise<void> {
+    try {
+      await this.run(args);
+    } catch (e) {
+      if (e instanceof CtlError && LOCKED.test(e.message)) {
+        throw new CtlError("CLOUD_PROVIDER_FAILED", `${group} has a delete lock that Realm did not put there. Remove the lock in the portal, then Remove again. (${e.message})`);
+      }
+      throw e;
+    }
+  }
 
   /**
    * The VM's power state (`POWER`). Null only when Azure says neither the VM nor its group exists. A
    * group whose VM is missing is a create that failed part way, and its pieces may still bill, so it
-   * is `failed`. Any other failure throws.
+   * is `failed`. Any other failure throws. A machine of Realm's that reads `stopped` is deallocated
+   * (`backstop`), and still reads `pausing` until Azure says it is.
    */
   async state(ref: string): Promise<CloudHostState | null> {
+    const { state, stopped } = await this.read(ref);
+    if (stopped) this.backstop(ref);
+    else this.settled.delete(ref);
+    return state;
+  }
+
+  /** The state `state` answers, and whether Azure's own word for it was `stopped`. */
+  private async read(ref: string): Promise<{ state: CloudHostState | null; stopped: boolean }> {
     let view: { instanceView?: { statuses?: { code?: string }[] } } | null;
     try {
       view = await this.run(["vm", "get-instance-view", ...vmArgs(ref)]) as typeof view;
     } catch (e) {
       if (!notFound(e)) throw e;
-      const { subscription, group } = parseRef(ref);
-      return await this.group(subscription, group) === null ? null : "failed";
+      return { state: await this.withoutVm(ref), stopped: false };
     }
     const power = view?.instanceView?.statuses?.find((s) => s.code?.startsWith("PowerState/"))?.code?.slice("PowerState/".length);
-    return POWER[power ?? ""] ?? "unknown";
+    return { state: POWER[power ?? ""] ?? "unknown", stopped: power === "stopped" };
+  }
+
+  /**
+   * A machine whose VM Azure does not have: gone when its group is too, or holds only things Realm did
+   * not make, which a Remove leaves there. A group that is empty, or still holds anything of Realm's,
+   * or a disk named as Realm names a machine's OS disk, is a create or Remove that stopped part way,
+   * whose pieces may still bill.
+   */
+  private async withoutVm(ref: string): Promise<CloudHostState | null> {
+    const { subscription, group, name } = parseRef(ref);
+    if (await this.group(subscription, group) === null) return null;
+    const things = await this.things(subscription, group);
+    const realms = realmsIn(things, []);
+    const osDisk = (t: Resource) => same(t.type, DISK_TYPE) && same(t.name, osDiskOf(name));
+    return things.length > 0 && !things.some((t) => realms(t) || osDisk(t)) ? null : "failed";
+  }
+
+  /**
+   * Deallocates a machine of Realm's that Azure shows `stopped`, as after a power off from inside it,
+   * which keeps billing for compute. Once in each stopped spell, and again on a later read if that
+   * call failed. Never while Realm is already deallocating it, nor soon after a Start was asked, and
+   * never for a machine with no row or whose row is being removed. What happens goes to the
+   * computer's log; the read that saw it is never failed by it.
+   */
+  private backstop(ref: string): void {
+    if (this.deallocating.has(ref) || this.settled.has(ref)) return;
+    const asked = this.started.get(ref);
+    if (asked !== undefined && this.clock() - asked < START_GRACE_MS) return;
+    let row: { id: string } | null = null;
+    try {
+      row = this.rows?.rowOf(ref) ?? null;
+    } catch {
+      return;
+    }
+    if (row !== null) void this.deallocateStopped(ref, row.id);
+  }
+
+  private async deallocateStopped(ref: string, hostId: string): Promise<void> {
+    const why = "Azure showed this machine stopped, which still bills for compute";
+    this.deallocating.add(ref);
+    try {
+      await this.run(["vm", "deallocate", ...vmArgs(ref)]);
+      this.settled.add(ref);
+      this.rows?.log(hostId, `${why}, so Realm deallocated it`);
+    } catch (e) {
+      this.rows?.log(hostId, `${why}, and Realm could not deallocate it: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      this.deallocating.delete(ref);
+    }
   }
 
   /** The machine Realm made as `name`: its resource group, tagged as Realm's, and the VM in it. A group
@@ -285,7 +524,44 @@ export class AzureProvider implements CloudProvider {
       throw new CtlError("CLOUD_PROVIDER_FAILED", `The resource group ${name} does not carry Realm's made-by tag, so Realm leaves it alone`);
     }
     const providerRef = vmRef(subscription, name, name);
-    return { providerRef, endpoint: null, state: await this.state(providerRef) ?? "failed" };
+    return { providerRef, endpoint: null, state: (await this.read(providerRef)).state ?? "failed" };
+  }
+
+  /**
+   * The groups tagged made-by=realm on the chosen subscription, and Realm's things in each: its
+   * machines, priced with their disk and address, and a disk or public IP in a group with no machine
+   * of Realm's left. Nothing Realm did not make is listed, and a failed read throws.
+   */
+  async listMade(): Promise<MadeThing[]> {
+    const subscription = this.subscription();
+    if (subscription === null) return [];
+    const groups = await this.run(["group", "list", "--tag", MADE_BY_REALM, "--subscription", subscription]);
+    if (!Array.isArray(groups)) throw new CtlError("CLOUD_PROVIDER_FAILED", "Azure did not list Realm's resource groups");
+    const made: MadeThing[] = [];
+    for (const g of groups as { name?: string; tags?: Record<string, string> }[]) {
+      if (g.name && madeByRealm(g.tags)) made.push(...await this.madeIn(subscription, g.name));
+    }
+    return made;
+  }
+
+  private async madeIn(subscription: string, group: string): Promise<MadeThing[]> {
+    const things = await this.things(subscription, group);
+    const machines: { name: string; vm: Vm }[] = [];
+    for (const t of things) {
+      if (!t.name || !same(t.type, VM_TYPE) || !madeByRealm(t.tags)) continue;
+      const vm = await this.vm(vmRef(subscription, group, t.name));
+      if (vm) machines.push({ name: t.name, vm });
+    }
+    const realms = realmsIn(things, machines);
+    const made: MadeThing[] = machines.map(({ name, vm }) => {
+      const price = priced(vm);
+      return { kind: "machine", name, ref: vmRef(subscription, group, name), of: null, perHour: price?.runningPerHour ?? null, perMonth: price?.pausedPerMonth ?? null, consoleUrl: null };
+    });
+    if (machines.length > 0) return made;
+    // Only a disk is listed, unpriced: MadeByRealm has no kind for an address, and azure-prices.ts has
+    // no price for a disk alone.
+    return things.filter((t) => t.id && t.name && same(t.type, DISK_TYPE) && realms(t))
+      .map((t) => ({ kind: "disk", name: t.name!, ref: t.id!, of: null, perHour: null, perMonth: null, consoleUrl: null }));
   }
 
   /** Reached through the SSH tunnel, never at an address of its own. */
@@ -329,6 +605,23 @@ export class AzureProvider implements CloudProvider {
 
   estimate(spec: CloudHostSpec): CloudEstimate {
     return azureEstimate(spec);
+  }
+
+  /** The VM, null when Azure says it or its group is not there. */
+  private async vm(ref: string): Promise<Vm | null> {
+    try {
+      return await this.run(["vm", "show", ...vmArgs(ref)]) as Vm | null;
+    } catch (e) {
+      if (notFound(e)) return null;
+      throw e;
+    }
+  }
+
+  /** Everything in the group. An answer that is not a list throws, never reads as an empty group. */
+  private async things(subscription: string, group: string): Promise<Resource[]> {
+    const listed = await this.run(["resource", "list", "--resource-group", group, "--subscription", subscription]);
+    if (!Array.isArray(listed)) throw new CtlError("CLOUD_PROVIDER_FAILED", `Azure did not list what ${group} holds`);
+    return listed as Resource[];
   }
 
   /** The resource group, null when Azure says there is none. */

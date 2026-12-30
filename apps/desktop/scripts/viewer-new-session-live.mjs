@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -113,12 +114,6 @@ function rpc(port, token) {
   };
 }
 
-const fill = (selector, value) => `(() => {
-  const el = document.querySelector(${JSON.stringify(selector)});
-  if (!el) return false;
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  return true; })()`;
 async function key(c, k, code = k, vk = 0) {
   await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk });
   await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
@@ -244,7 +239,7 @@ async function main() {
     check(`${mode}: the foot says the question starts a new session`, true, target);
     await sleep(1500);
 
-    await evalIn(c, fill(".media-viewer textarea.composer-input", ASK));
+    await evalIn(c, prompter(".media-viewer").setDraft(ASK));
     await key(c, "Enter", "Enter", 13);
     const made = await until(async () => {
       for (const s of await api.call("sessions.list", { spaceId: space.id })) if (!known.has(s.id) && (await asked(s.id)) > 0) return s;
