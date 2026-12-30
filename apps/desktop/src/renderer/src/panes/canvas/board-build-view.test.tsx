@@ -45,6 +45,8 @@ beforeEach(() => {
   Element.prototype.setPointerCapture = () => {};
   Element.prototype.releasePointerCapture = () => {};
   Element.prototype.hasPointerCapture = () => true;
+  // jsdom's File has no arrayBuffer(); the store reads one to hand a picture's bytes to the main process.
+  if (!File.prototype.arrayBuffer) File.prototype.arrayBuffer = async () => new ArrayBuffer(4);
 });
 afterEach(() => { for (const s of sized) s.mockRestore(); });
 
@@ -72,7 +74,7 @@ const pointer = (target: Element, type: string, init: MouseEventInit = {}) =>
   fireEvent(target, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 10, clientY: 10, ...init }));
 const choose = (id: string, init: MouseEventInit = {}) => { pointer(face(id), "pointerdown", init); pointer(document.querySelector(".board-ground")!, "pointerup", init); };
 const menu = (name: string) => {
-  fireEvent.contextMenu(face("bbbbbb"), { clientX: 20, clientY: 20 });
+  fireEvent.contextMenu(face("aaaaaa"), { clientX: 20, clientY: 20 });
   fireEvent.click(screen.getByRole("menuitem", { name }));
 };
 
