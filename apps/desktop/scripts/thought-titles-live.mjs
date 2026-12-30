@@ -125,7 +125,7 @@ const TURN = (k) => `(() => { const all = [...document.querySelectorAll(".transc
   const u = all.filter((r) => r.textContent.includes(${js(ASK[k])})).pop(); if (!u) return null;
   const next = all[all.indexOf(u) + 1] ?? null; const items = []; for (let n = u.nextElementSibling; n && n !== next; n = n.nextElementSibling) items.push(n);
   return { u, items, has: (sel) => items.flatMap((i) => [...(i.matches(sel) ? [i] : []), ...i.querySelectorAll(sel)]) }; })()`;
-const THOUGHT = (k) => `(${TURN(k)})?.has(".thought")[0] ?? null`;
+const THOUGHT = (k) => `((${TURN(k)})?.has(".thought")[0] ?? null)`;
 
 let api, session;
 const send = (k) => api.call("sessions.send", { id: session.id, text: ASK[k], attachments: [], mentions: [] });
@@ -168,7 +168,9 @@ async function measureRows() {
   // A thought whose run arrives, works and finishes while it is on screen.
   await send("live");
   let first = null;
-  await until(async () => (first = await ev(`(() => { const th = ${THOUGHT("live")}; if (!th) return null; th.__first = true;
+  // Measured once its entrance has played: the rise it arrives with is not the title moving.
+  await until(async () => (first = await ev(`(() => { const th = ${THOUGHT("live")}; if (!th || th.getAnimations({ subtree: true }).some((a) => a.playState === "running")) return null;
+    th.__first = true;
     const t = th.querySelector(".thought-title"), c = document.querySelector(".transcript-col");
     return { top: t.getBoundingClientRect().top - c.getBoundingClientRect().top, sub: !!th.querySelector(".thought-sub") }; })()`)), 15_000, "the live thought").catch(() => null);
   const at = async () => ev(`(() => { const th = ${THOUGHT("live")}; if (!th) return null; const t = th.querySelector(".thought-title"), c = document.querySelector(".transcript-col");
@@ -185,6 +187,7 @@ async function measureRows() {
   const tops = [first, arrived, finished, opened].map((s) => s?.top ?? null);
   row("the title's top does not move when its run arrives, finishes or is opened",
     tops.every((t) => t !== null && Math.abs(t - tops[0]) <= 0.5) && [arrived, finished, opened].every((s) => s?.same), { first, arrived, finished, opened });
+  row("a click on the chevron opens the run it settled into", finished?.open === "false" && opened?.open === "true", { finished, opened });
 
   for (const k of ["rest", "none", "one"]) { await send(k); await idle(); }
   await sleep(500);
