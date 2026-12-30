@@ -267,8 +267,9 @@ and check it at every width it is laid out at; the words stay as written.
 
 Realm is dark-first. Its neutrals are ten tokens, and nothing is drawn in a grey outside them:
 
-- `--page`: the window ground, where the window's material shows through
-- `--canvas`: the pane's face, thinned by the transparency setting
+- `--page`: the window ground, where the window's material shows through, and the frame round the sheets
+- `--canvas`: the face of the sheets in the frame: the sidebar, and the panes, which the transparency
+  setting thins
 - `--fill-1`: cards, groups of settings, the prompter's floor, a well on a pane
 - `--fill-2`: hover, fields, chips at rest, a well inside a card
 - `--fill-3`: pressed, a selected row, a chosen segment, a switch's track when off
@@ -334,9 +335,12 @@ Rules:
 - For now, the sidebar's column, the browser pane (its strip included) and the edges beside them
   are opaque, under every look and both faces, Glass included (the owner, 12-05: "I don't want any
   more transparent elements in the app for now", and maybe later). They stand on the grounds the
-  translucency controls come to at their solid end: the column on `--page`, the browser and the
-  side panel's edge on `--canvas`, the frame's rim on `--page`. The chrome round the panes (the rail,
-  the title row and the side panel's tabs) joined them on `--page` (the owner, 12-21): a row that is
+  translucency controls come to at their solid end: the browser and the side panel's edge on
+  `--canvas`, the frame's rim on `--page`. The column is on `--canvas` too, so the sidebar, the session
+  and the side panel are one colour and only the frame between them differs (the owner, 12-29: on the
+  page, lifted a step in dark, it read "slightly lighter and a slightly just different shade").
+  The chrome round the panes (the rail, the title row and the side panel's tabs) is on `--page`, as
+  the frame is (the owner, 12-21): a row that is
   see-through in one pane's bar and solid in the next reads as two colours at the seam, so the row is
   one solid ground or none of it is. The controls and their tokens are kept, and the pane slider
   still moves the panes, so translucency here can come back by pointing these surfaces at their old

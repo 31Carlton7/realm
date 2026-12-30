@@ -2422,7 +2422,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("gives the panes their own translucent ground below the title bar", () => {
     // The column and the rim's edge are opaque for now (12-05, theme/opaque-surfaces.test.ts).
-    expect(bodiesFor(".sidebar::before").join(" ")).toContain("var(--page)");
+    // The column's sheet is the panes' face in both modes, with nothing laid over it (the owner, 12-29).
+    // THE MUTANT: the dark lift back over the page, which read a shade lighter than the panes.
+    const sheet = RULES.filter((r) => r.selectors.some((s) => s.endsWith(".sidebar::before"))).flatMap((r) => [...r.body.matchAll(/background:\s*([^;]+);/g)]);
+    expect(sheet.map((m) => m[1])).toEqual(["var(--canvas)"]);
     expect(bodiesFor(".workspace-frame::before").join(" ")).toContain("solid var(--page)");
     // The ring of chrome round the panes — the title row, the rail and the frame's corners — is one ground.
     for (const selector of [".app::before", ".app-rail"]) {
