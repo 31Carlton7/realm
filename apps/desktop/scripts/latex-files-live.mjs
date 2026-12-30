@@ -16,8 +16,7 @@
  *   6. typing in a 2,000-line source with the column open and shut, paired runs, keypress to next frame
  *   7. pictures: 5a and 5b in Realm dark and light, One light and Atomize, and the narrow pane
  *
- * Needs the wiring (the head's switch and the New menu's LaTeX row) that tmp/speed-latex-files-wired
- * adds. Ports: LIVE_CDP_PORT (9485) and LIVE_SERVER_PORT (9003). Touches only its scratch dir.
+ * Ports: LIVE_CDP_PORT (9485) and LIVE_SERVER_PORT (9003). Touches only its scratch dir.
  * Pictures and results go to LIVE_OUT.
  */
 import { connect } from "node:net";
