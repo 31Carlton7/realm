@@ -307,6 +307,7 @@ const HANDLERS: Record<string, Handler> = {
         for (const c of lib.components) {
           const axes = Object.entries(c.properties).map(([axis, values]) => `${axis}=${values.join("|")}`).join(" ");
           out.push(`  ${lib.id}/${c.name}${axes ? ` ${axes}` : ""}`);
+          for (const [slot, use] of Object.entries(c.slots ?? {})) out.push(`    slot "${slot}": ${use}`);
         }
       }
     }

@@ -247,6 +247,8 @@ export const BoardTokensSchema = z.object({
 export const LibraryComponentSchema = z.object({
   name: z.string().min(1),
   properties: z.record(z.string(), z.array(z.string())).default({}),
+  /** What a named slot is for, by slot name, as an agent reads it: `{ "bottom": "floating controls ..." }`. */
+  slots: z.record(z.string(), z.string()).optional(),
   variants: z.array(z.object({ props: z.record(z.string(), z.string()).default({}), file: z.string().min(1) }).passthrough()).default([]),
 }).passthrough();
 export const LibraryFileSchema = BoardLibrarySchema.extend({
@@ -269,6 +271,7 @@ export const LibraryListingSchema = z.object({
   components: z.array(z.object({
     name: z.string(), properties: z.record(z.string(), z.array(z.string())),
     texts: z.array(z.object({ name: z.string(), words: z.string(), when: z.array(z.record(z.string(), z.string())).optional() })).default([]),
+    slots: z.record(z.string(), z.string()).optional(),
   })),
 });
 export type LibraryListing = z.infer<typeof LibraryListingSchema>;

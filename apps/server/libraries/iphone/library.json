@@ -14,6 +14,10 @@
   "components": [
     {
       "name": "Screen",
+      "slots": {
+        "top": "the navigation bar, fixed at the top",
+        "bottom": "floating controls over the content, such as a TabBar or a BottomToolbar, not a bar of the page's own; the content scrolls under them and keeps room for them at its end"
+      },
       "properties": {
         "Background": [
           "Grouped",

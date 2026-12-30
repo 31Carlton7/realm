@@ -115,7 +115,7 @@ export async function listLibraries(roots: LibraryRoots, listed: readonly string
     }
     libraries.push({
       id, name: lib.file.name, place: lib.place, source: lib.file.source, license: lib.file.license,
-      components: await Promise.all(lib.file.components.map(async (c) => ({ name: c.name, properties: c.properties, texts: await slotTexts(lib.dir, c.variants) }))),
+      components: await Promise.all(lib.file.components.map(async (c) => ({ name: c.name, properties: c.properties, texts: await slotTexts(lib.dir, c.variants), ...(c.slots && { slots: c.slots }) }))),
     });
   }
   return { libraries, notices };
