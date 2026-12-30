@@ -276,12 +276,13 @@ async function skippedEarly() {
     await layer.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 40, y: 40, button: "left", clickCount: 1 });
     const at = Date.now();
     row("the click lands before Realm's window is ready", before.readyAt === null, { t: Math.round(before.t), readyAt: before.readyAt });
-    // Best effort: the layer may already be gone by the time this frame is asked for.
+    // Best effort: a capture of a page that is going away never answers, so it is not waited on.
     await sleep(100);
-    await shot(layer, "4b-100ms-after-click").catch(() => {});
+    await Promise.race([shot(layer, "4b-100ms-after-click").catch(() => {}), sleep(1000)]);
+    layer.close();
     const gone = await until(async () => !(await app.main.eval(`require("electron").BrowserWindow.getAllWindows().some((w) => w.webContents.getURL().includes("/opening.html"))`)), 5000, "the layer to go")
       .then(() => Date.now() - at, () => null);
-    row("…and the layer window itself has gone", gone !== null && gone < 1500, { msFromClick: gone });
+    row("…and the layer window itself has gone", gone !== null && gone < 2500, { msFromClick: gone });
     const win = await windowPage(app);
     await until(async () => (await sheet(win))?.button, 45_000, "the button").catch(() => {});
     const s = await sheet(win);
