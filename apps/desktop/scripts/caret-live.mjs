@@ -726,20 +726,28 @@ async function main() {
   await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, 'Glide along this line'); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); ta.setSelectionRange(21, 21); return true; })()`);
   await setCaret(c, { shape: "line", animation: "solid", glide: true });
   await sleep(200);
-  const glideXs = [];
-  const start = await evalIn(c, `__live.drawn().rect.x`);
-  await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); ta.setSelectionRange(6, 6); return true; })()`);
-  for (let i = 0; i < 8; i++) { glideXs.push(await evalIn(c, `({ x: __live.drawn().rect.x, glide: __live.drawn().glide })`)); await sleep(14); }
-  const end = await evalIn(c, `__live.drawn().rect.x`);
-  note("a glide from the end of the line back to offset 6", { start, frames: glideXs, end });
-  check("with Glide on the caret passes through places between where it was and where it lands",
-    glideXs.some((f) => f.x < start - 2 && f.x > end + 2) && glideXs.some((f) => f.glide), { start, end, frames: glideXs.map((f) => f.x) });
+  // Read in the page, once a frame, since a read from outside can take longer than the glide. A busy
+  // machine can still drop its frames, so it is glided again, three times at most.
+  const between = (g) => g.frames.some((x) => x < g.start - 2 && x > g.end + 2);
+  let glided = null;
+  for (let i = 0; i < 3 && !(glided && between(glided)); i++) {
+    await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+    await sleep(500);
+    glided = await evalIn(c, `(async () => {
+      const ta = document.querySelector('.composer-input'), start = __live.drawn().rect.x, frames = []; let glide = false;
+      ta.setSelectionRange(6, 6);
+      for (const t0 = performance.now(); performance.now() - t0 < 500;) { await new Promise(requestAnimationFrame); const d = __live.drawn(); frames.push(d.rect.x); glide ||= d.glide; }
+      return { start, end: __live.drawn().rect.x, frames, glide };
+    })()`);
+  }
+  note("a glide from the end of the line back to offset 6", glided);
+  check("with Glide on the caret passes through places between where it was and where it lands", between(glided) && glided.glide, { start: glided.start, end: glided.end, frames: [...new Set(glided.frames)] });
   await setCaret(c, { shape: "line", animation: "solid", glide: false });
   await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); ta.setSelectionRange(21, 21); return true; })()`);
   await sleep(150);
   const jump = await evalIn(c, `(async () => { const ta = document.querySelector('.composer-input'); ta.setSelectionRange(6, 6);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return { x: __live.drawn().rect.x, glide: __live.drawn().glide }; })()`);
-  check("with Glide off it jumps", !jump.glide && Math.abs(jump.x - end) <= 1, { jump, end });
+  check("with Glide off it jumps", !jump.glide && Math.abs(jump.x - glided.end) <= 1, { jump, end: glided.end });
 
   /* ── 11. Reduce motion holds every caret still ─────────────────────────────────────────────────── */
   await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
