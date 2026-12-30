@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
 import { DAEMON_PROTOCOL, HOST_FEATURES, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type SessionHeld, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
@@ -45,6 +46,7 @@ import type { McpHub } from "../mcp/hub";
 import type { McpGateway } from "../mcp/gateway";
 import { oauthSecretBox, type McpOauth } from "../mcp/oauth";
 import { spaceDownloadDir, spaceScreenshotDir } from "../browsers/agent-tools";
+import { readDesignFrame } from "../browsers/design-frame";
 import type { McpCallLogStore } from "../store/mcp";
 import type { MemoryService } from "../memory/service";
 import type { MemoryLibrary } from "../memory/library";
@@ -1028,8 +1030,17 @@ export function registerMethods(d: Deps): void {
   reg("browsers.profile", (p) => d.browsers.profileOf(p.browserId, d.profiles));
   reg("browsers.update", (p) => { d.browsers.update(p.browserId, p); return { ok: true as const }; });
   reg("browsers.designAsk", async (p, ctx) => {
-    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element, p.prompt, senderOf(p.drivenBy, ctx), p.others);
+    // A frame's screenshot is attached only if it is one `browsers.designFrame` wrote and it is still
+    // there: the path comes from the renderer, and the attachments folder is swept after a day.
+    const shot = p.frame?.image;
+    const frame = p.frame && { ...p.frame, image: shot && dirname(shot.path) === tempAttachmentDir(d.home) && existsSync(shot.path) ? shot : null };
+    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element ?? null, p.prompt, senderOf(p.drivenBy, ctx), p.others, frame);
     return { ok: true as const };
+  });
+  reg("browsers.designFrame", (p) => {
+    if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    return readDesignFrame({ servers: d.mcp.list(p.spaceId).servers, call: (id, tool, args) => d.hub.call(id, tool, args), home: d.home },
+      "link" in p ? { link: p.link } : { selection: true });
   });
   reg("browsers.designVersions", (p) => d.checkpoints.designVersions(d.sessions.get(p.sessionId)));
   reg("browsers.designRestore", async (p) => ({ restored: await d.sessions.restoreDesign(p.sessionId, p.direction) }));

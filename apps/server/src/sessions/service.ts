@@ -1,4 +1,4 @@
-import { LOCAL_HOST, designContext, sessionListRow, type SessionListRow, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender, type AgentViewSender, agentViewTextRefusal, agentViewTitleRefusal } from "@realm/contracts";
+import { LOCAL_HOST, designContext, designFrameContext, type DesignFrameRef, sessionListRow, type SessionListRow, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender, type AgentViewSender, agentViewTextRefusal, agentViewTitleRefusal } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -264,7 +264,7 @@ export class SessionService {
   private designWakes = new Map<string, boolean>();
   private designEdits = new Map<string, {
     checkpoint: Checkpoint; startedAt: number; targetFile: string | null; model: string | null; finishing: boolean;
-    element: { name: string; selector: string };
+    element: { name: string; selector: string } | null;
   }>();
 
   /** Sessions a message has been written into since their last settle. Recorded as the message goes
@@ -753,19 +753,27 @@ export class SessionService {
     });
   }
 
-  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string, sender: WindowSender = { byPerson: true }, others: DesignElement[] = []): Promise<void> {
+  /** A design edit: `element` (and `others`) scope it to the page; `frame` is a design frame to match, or,
+   *  with no element, to build as new UI. The frame's screenshot goes as an attachment; the caller has
+   *  checked it is one Realm wrote. */
+  async sendDesign(id: string, spaceId: string, element: DesignElement | null, prompt: string, sender: WindowSender = { byPerson: true }, others: DesignElement[] = [], frame?: DesignFrameRef): Promise<void> {
     const session = this.get(id);
     if (session.spaceId !== spaceId) throw new RpcError("INVALID_PARAMS", "The browser and session must be in the same space.");
+    if (!element && !frame) throw new RpcError("INVALID_PARAMS", "A design ask needs an element or a frame.");
+    const image = frame?.image ?? null;
     const checkpoints = this.designCheckpoints();
     this.lockDesign(session);
     try {
       const checkpoint = await checkpoints.startDesign(session, prompt);
       const init = this.d.events.lastOfType(id, "init");
+      const elements = element ? [element, ...others] : [];
       this.designEdits.set(id, {
-        checkpoint, targetFile: [element, ...others].find((e) => e.source)?.source?.file ?? null, element: { name: designElementName(element.selector, element.tag), selector: element.selector }, startedAt: Date.now(),
+        checkpoint, targetFile: elements.find((e) => e.source)?.source?.file ?? null,
+        element: element ? { name: designElementName(element.selector, element.tag), selector: element.selector } : null, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
-      await this.send(id, { text: prompt, attachments: [], ...sender, designEdit: true, note: designContext(element, others) }, "queue");
+      const note = (element ? designContext(element, others) : "") + (frame ? designFrameContext(frame, element !== null) : "");
+      await this.send(id, { text: prompt, attachments: image ? [image] : [], ...sender, designEdit: true, note }, "queue");
     } catch (error) {
       if (!this.designEdits.has(id)) this.unlockDesign(session.environmentId);
       else if (!this.turnActive(id)) await this.finishDesign(id);
@@ -832,7 +840,7 @@ export class SessionService {
     try {
       if (await this.designCheckpoints().finishDesign(edit.checkpoint.id)) {
         this.onEvent(id, sessionEvent("design_edit", {
-          checkpointId: edit.checkpoint.id, label: edit.checkpoint.label, element: edit.element,
+          checkpointId: edit.checkpoint.id, label: edit.checkpoint.label, ...(edit.element ? { element: edit.element } : {}),
           ...(edit.targetFile ? { file: edit.targetFile } : {}),
         }));
       }

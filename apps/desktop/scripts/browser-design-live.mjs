@@ -6,7 +6,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { cdp, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { startMcpStub, stopMcpStub } from "./lib/mcp-stub.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { startPaperStub, stopPaperStub } from "./lib/paper-stub.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
@@ -67,7 +68,7 @@ async function screenshot(connection, name) {
   writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
 }
 
-let app, browser, ws, paperStub;
+let app, browser, ws, paperStub, figmaStub;
 try {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -491,7 +492,10 @@ try {
   // pressed in the tab and must reach the server.
   const cards = () => page.eval(`[...document.querySelectorAll(".dm-insp .dm-cxc")].map((c) => {
     const r = c.getBoundingClientRect();
-    return { name: c.querySelector(".dm-cxc-n").textContent, line: c.querySelector(".dm-cxc-a").textContent, button: c.querySelector(".btn")?.textContent ?? null, h: Math.round(r.height), w: Math.round(r.width) };
+    const a = c.querySelector(".dm-cxc-a");
+    return { name: c.querySelector(".dm-cxc-n").textContent, line: a.textContent, button: c.querySelector(".btn")?.textContent ?? null, h: Math.round(r.height), w: Math.round(r.width),
+      lines: Math.round(a.getBoundingClientRect().height / parseFloat(getComputedStyle(a).lineHeight)), tip: c.querySelector(".btn")?.title ?? null,
+      corner: parseFloat(getComputedStyle(c.querySelector(".brand")).borderTopLeftRadius) };
   })`);
   const press = (name, label) => page.eval(`(() => {
     const button = [...document.querySelectorAll(".dm-insp .dm-cxc")].find((c) => c.querySelector(".dm-cxc-n").textContent === ${JSON.stringify(name)})?.querySelector(".btn");
@@ -510,18 +514,28 @@ try {
       await page.eval(`document.querySelector('.dm-tabs-seg input[value=design]').click()`);
       const drawn = await until(async () => { const got = await cards(); return expect(got) ? got : null; }, 20_000, `the Design tab's cards, ${shot}`)
         .catch(async (error) => { console.log("CARDS", JSON.stringify(await cards())); throw error; });
-      // The session is Claude's, so Figma is reached through claude.ai's connector.
-      assert.deepEqual(drawn.map((c) => [c.name, c.line, c.button]).at(0), ["Figma", "Connected through Claude", null]);
-      for (const c of drawn) assert.ok(c.h >= 40 && c.w >= 240, `${c.name}'s card is drawn: ${c.w} x ${c.h}`);
+      // The session is Claude's, but its tools list no claude.ai Figma connector, so the card offers Figma
+      // desktop and only its tooltip says a Claude session can use claude.ai's.
+      const figmaCard = drawn.at(0);
+      if (!figmaReady) {
+        assert.deepEqual([figmaCard.name, figmaCard.line, figmaCard.button], ["Figma desktop", "Needs Figma's MCP server on.", "Connect"]);
+        assert.match(figmaCard.tip, /A Claude session can also use claude\.ai's Figma connector/);
+      }
+      for (const c of drawn) {
+        assert.ok(c.h >= 40 && c.w >= 240, `${c.name}'s card is drawn: ${c.w} x ${c.h}`);
+        assert.ok(c.corner > 0, `${c.name}'s logo has rounded corners`);
+        assert.ok(c.lines <= 2, `${c.name}'s line keeps to two lines: ${c.lines} lines for "${c.line}"`);
+      }
       console.log(`CARDS ${shot}-${mode} ${JSON.stringify(drawn)}`);
       await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
       await sleep(300);
       await composite(`${shot}-${mode}`);
     }
   };
+  let figmaReady = false;
   step("design tab, nothing connected");
   const paperIs = (got, line, button) => got.length === 2 && got[1].line === line && got[1].button === button;
-  await designTab("20-design-none", (got) => paperIs(got, "Needs Paper Desktop open with a file.", "Connect"));
+  await designTab("20-design-none", (got) => paperIs(got, "Needs Paper open with a file.", "Connect"));
   assert.equal(await page.eval(`document.querySelector(".dm-insp .dm-empty-cap")?.textContent`), "Connect Figma or Paper to bring a frame in.");
   step("design tab, Paper desktop offline");
   assert.equal(await paperRow(), null, "no Paper row before Connect");
@@ -531,7 +545,7 @@ try {
   // The tab asks the hub for the new row's tools, which connects it. Nothing answers on Paper Desktop's
   // port yet, so the row is offline.
   await until(async () => ["error", "circuit_open"].includes((await paperRow()).status), 20_000, "the Paper row offline");
-  await designTab("21-design-offline", (got) => paperIs(got, "Paper Desktop isn't running, or no file is open.", "Try again"));
+  await designTab("21-design-offline", (got) => paperIs(got, "Paper isn't open with a file.", "Try again"));
   step("design tab, Paper desktop ready");
   paperStub = await startPaperStub(app.scratch);
   assert.equal(await press("Paper desktop", "Try again"), true, "Try again on Paper's card");
@@ -539,7 +553,85 @@ try {
   await until(async () => (await paperRow()).status === "connected", 20_000, "the Paper row connected");
   assert.ok(paperStub.lines.includes("rpc tools/list"), "the hub listed the stub's tools");
   await designTab("22-design-ready", (got) => paperIs(got, "Ready · 1 tool", null));
-  assert.equal(await page.eval(`document.querySelector(".dm-insp .dm-empty-cap")?.textContent`), "Paste a Figma or Paper link, or use the app's selection.");
+  assert.equal(await page.eval(`document.querySelector(".dm-insp .dm-empty-cap")?.textContent`), "Connect Figma desktop to bring a frame in.");
+
+  // A Figma frame: a stub stands in for Figma desktop's server on a free port, answering for frame 12:408
+  // with a picture of the fixture page. A pasted link lands as a row with that picture, and Match this
+  // frame asks the session's agent with the link, the screenshot and the design context.
+  step("design tab, a Figma frame");
+  const frameShot = (await browser.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: 1120, height: 800, scale: 0.5 } })).data;
+  figmaStub = await startMcpStub(app.scratch, { name: "figma", port: await freePort(),
+    tools: ["get_metadata", "get_screenshot", "get_design_context"].map((name) => ({ name, inputSchema: { type: "object" } })),
+    results: {
+      get_metadata: { content: [{ type: "text", text: '<frame id="12:408" name="Hero / Desktop" x="0" y="0" width="1120" height="800" />' }] },
+      get_screenshot: { content: [{ type: "image", data: frameShot, mimeType: "image/png" }] },
+      get_design_context: { content: [{ type: "text", text: 'export function Hero() { return <button id="trial" className="rounded-full px-5">Start trial</button>; }' }] },
+    } });
+  const figmaRow = await call("mcp.add", { spaceId: space.id, name: "realm-figma-desktop", transport: "http", url: `http://127.0.0.1:${figmaStub.port}/mcp` });
+  await call("mcp.tools.list", { id: figmaRow.id });
+  figmaReady = true;
+  const FIGMA_LINK = "https://www.figma.com/design/abc123/Fieldnote?node-id=12-408";
+  const asked = async () => (await call("sessions.events", { id: session.id })).filter((e) => e.event.type === "user_message").map((e) => e.event.payload);
+  for (const mode of ["light", "dark"]) {
+    await call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+    await sleep(350);
+    // Design mode is on from the cards above: turn it off so a fresh pick selects the trial button, then
+    // open the Design tab afresh so it reads the new row.
+    if (await page.eval(`document.querySelector('button[aria-label="Design mode"]').getAttribute("aria-pressed") === "true"`)) {
+      await page.eval(`document.querySelector('button[aria-label="Design mode"]').click()`);
+      await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode off");
+    }
+    await clickAt(await pickTrial());
+    await until(() => page.eval(`!!document.querySelector('.dm-tabs-seg input[value=element]')`), 10_000, "the column's head");
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=element]').click()`);
+    await sleep(200);
+    await page.eval(`document.querySelector('.dm-tabs-seg input[value=design]').click()`);
+    await until(async () => (await cards()).at(0)?.line.startsWith("Ready"), 20_000, "Figma desktop ready on its card");
+    if (mode === "light") {
+      await until(() => page.eval(`!!document.querySelector('.dm-insp input[aria-label="Figma link"]')`), 10_000, "the link field");
+      assert.ok(await page.eval(`[...document.querySelectorAll('.dm-insp .dm-linkfield .btn')].some((b) => b.textContent === "Use selection")`), "Use selection beside the field");
+      await page.eval(`(() => {
+        const field = document.querySelector('.dm-insp input[aria-label="Figma link"]');
+        field.focus();
+        const data = new DataTransfer();
+        data.setData("text/plain", ${JSON.stringify(FIGMA_LINK)});
+        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      })()`);
+    }
+    const row = await until(() => page.eval(`(() => {
+      const r = document.querySelector('.dm-insp .dm-frame');
+      const img = r?.querySelector('.dm-frame-thumb img');
+      return r && img?.complete && img.naturalWidth > 0
+        ? { name: r.querySelector('.dm-frame-n').textContent, where: r.querySelector('.dm-frame-a').textContent, clipped: [...r.querySelectorAll('.dm-frame-n, .dm-frame-w')].some((t) => t.scrollWidth > t.clientWidth), on: r.hasAttribute('data-on'), w: img.naturalWidth } : null;
+    })()`), 20_000, "the frame's row with its picture")
+      .catch(async (error) => { console.log("FRAME", await page.eval(`document.querySelector('.dm-insp')?.innerText`)); throw error; });
+    assert.deepEqual([row.name, row.where, row.on], ["Hero / Desktop", "Fieldnote · node 12:408", true]);
+    assert.equal(row.clipped, false, "the row's name and its file and node show whole in the 300px column");
+    for (const tool of ["get_metadata", "get_screenshot", "get_design_context"]) {
+      assert.ok(figmaStub.lines.includes(`call ${tool} {"nodeId":"12:408"}`), `Realm called ${tool} on the link's node`);
+    }
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.dm-foot .btn')].map((b) => b.textContent)`), ["Send to prompter", "Match this frame"]);
+    assert.ok(await page.eval(`document.querySelector('.dm-foot .btn.primary')?.textContent === "Match this frame"`), "Match this frame is the primary");
+    await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
+    await sleep(300);
+    await composite(`23-design-frame-${mode}`);
+    if (mode === "dark") {
+      step("match this frame");
+      const before = (await asked()).length;
+      const seen = (await call("sessions.events", { id: session.id })).filter((e) => e.event.type === "permission_request").length;
+      await page.eval(`document.querySelector('.dm-foot .btn.primary').click()`);
+      const sent = await until(async () => (await asked())[before], 20_000, "the Match ask");
+      assert.equal(sent.text, "Match the button to the Figma frame Hero / Desktop.");
+      assert.equal(sent.attachments.length, 1, "Realm's screenshot of the frame goes with the ask");
+      assert.match(sent.attachments[0].path, /Hero.*Desktop\.png$/);
+      // The fake agent answers an ask about the trial button with an edit; turn it down, and let the run end.
+      const card = await until(async () => (await call("sessions.events", { id: session.id })).filter((e) => e.event.type === "permission_request")[seen]
+        ?? ((await call("browsers.designRuns")).length === 0 ? "none" : null), 20_000, "the fake agent's answer");
+      if (card !== "none") await call("sessions.respondPermission", { id: session.id, requestId: card.event.payload.requestId, decision: "deny" });
+      await until(async () => (await call("browsers.designRuns")).length === 0, 20_000, "the Match ask finished");
+    }
+  }
   await page.eval(`document.querySelector('button[aria-label="Design mode"]').click()`);
   await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode off");
 
@@ -575,12 +667,13 @@ try {
     await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded remote page");
   }
   writeFileSync(join(out, "rects.json"), JSON.stringify(rects, null, 2) + "\n");
-  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, shift-click and Comment, × reading the page again, Apply with one ask, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
+  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, shift-click and Comment, × reading the page again, Apply with one ask, the in-page Ask, apply and undo, the Design tab's cards, a Figma frame's row and Match this frame, and the can't-save notice off localhost. Proof: ${out}`);
 } finally {
   browser?.close();
   ws?.close();
   await app?.stop();
   stopPaperStub(paperStub);
+  stopMcpStub(figmaStub);
   server.close();
   rmSync(scratch, { recursive: true, force: true });
 }
