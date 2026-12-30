@@ -8,7 +8,9 @@ import { SessionPane } from "../panes/session/SessionPane";
 import { DictationTab } from "../panes/settings/DictationTab";
 import { WebConversationAudio } from "./audio-io";
 import { HOLD_MS, VoiceButton } from "./VoiceButton";
-import { STARTING, VoiceControls, VoiceView, captionOf } from "./VoiceView";
+import { STARTING, VoiceCard, VoiceView } from "./VoiceView";
+import { anchorVoice } from "./voice-anchor";
+import { cardState, shownCaptions } from "./voice-card";
 import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs } from "./voice-prefs";
 
 afterEach(() => { vi.useRealTimers(); cleanup(); });
@@ -36,7 +38,7 @@ describe("voice mode in the store", () => {
     expect(store.getState().drafts["a"]).toBe("half-typed thought");
   });
 
-  it("opens over the window and takes the media viewer's place, and keeps its settings as one row", async () => {
+  it("opens on a session, and keeps its settings as one row", async () => {
     const { api, store } = await mount();
     expect(store.getState().voicePrefs.conversation).toBe(false);
     store.getState().openVoice("a", true);
@@ -91,96 +93,126 @@ describe("VoiceButton", () => {
   });
 });
 
-describe("the caption under the bars", () => {
-  const at = { ...STARTING, heard: "What is two plus two?", said: "It is four." };
-  it("is the words heard, then the question while the agent works, then the sentence being spoken", () => {
-    expect(captionOf({ ...at, phase: "hearing", partial: "what is two" })).toEqual({ text: "what is two", tone: "live" });
-    expect(captionOf({ ...at, phase: "working", said: null })).toEqual({ text: "What is two plus two?", tone: "quiet" });
-    expect(captionOf({ ...at, phase: "speaking" })).toEqual({ text: "It is four.", tone: "live" });
-  });
-  it("sits under the bars, so nothing above them changes when it appears", async () => {
-    const { store } = await mount();
-    store.getState().openVoice("a", false);
-    render(<StoreContext.Provider value={store}><VoiceView /></StoreContext.Provider>);
-    // THE MUTANT: the caption or the line moved above the bars, where its height would push them down.
-    const stage = [...document.querySelector(".voice-stage")!.children].map((el) => el.className);
-    expect(stage.slice(0, 3)).toEqual(["voice-bars", "voice-caption", "voice-state"]);
-  });
-  it("is empty while Realm only listens", () => {
-    // THE MUTANT: the last reply stays up. A stale sentence reads as the prompt for the next turn.
-    expect(captionOf({ ...at, phase: "listening" }).text).toBe("");
-  });
-});
-
-describe("the controls at the foot", () => {
-  const controls = (over: Partial<typeof STARTING>) => {
-    const fns = { onMute: vi.fn(), onStop: vi.fn(), onPress: vi.fn(), onRelease: vi.fn(), onEnd: vi.fn() };
-    const view = render(<VoiceControls snap={{ ...STARTING, phase: "listening", ...over }} ready {...fns} />);
+describe("the call card", () => {
+  const card = (over: Partial<typeof STARTING>, props: Partial<Parameters<typeof VoiceCard>[0]> = {}) => {
+    const fns = { onMute: vi.fn(), onStop: vi.fn(), onPress: vi.fn(), onRelease: vi.fn(), onEnd: vi.fn(), onKey: vi.fn() };
+    const snap = { ...STARTING, phase: "listening" as const, ...over };
+    const view = render(<VoiceCard name="Opus 5.6" title="Morning" mark={null} snap={snap} state={cardState(snap, { handsFree: true, waiting: null })}
+      lines={[]} startedAt={Date.now()} audio={{ current: null }} handsFree floating={false} note={null} ready {...fns} {...props} />);
     return { ...view, ...fns };
   };
 
-  it("say Mute while the microphone is live, and Unmute on a filled disc with a struck mic while it is not", () => {
-    const live = controls({});
+  it("mutes as a toggle that says it is pressed, with a struck mic while it is", () => {
+    const live = card({});
     const mute = live.getByRole("button", { name: "Mute" });
-    // THE MUTANT: the glyph is the action (a struck mic) rather than the state. Both discs read "off".
-    expect(mute.dataset.on).toBeUndefined();
+    // THE MUTANT: mute is a plain button. A screen reader hears "Mute" whether the mic is open or not.
+    expect(mute.getAttribute("aria-pressed")).toBe("false");
     const liveGlyph = mute.querySelector("svg")!.innerHTML;
     live.unmount();
-    const muted = controls({ muted: true });
-    const unmute = muted.getByRole("button", { name: "Unmute" });
-    expect(unmute.dataset.on).toBe("true");
-    expect(unmute.querySelector("svg")!.innerHTML).not.toBe(liveGlyph);
-    fireEvent.click(unmute);
+    const muted = card({ muted: true });
+    const pressed = muted.getByRole("button", { name: "Mute" });
+    expect(pressed.getAttribute("aria-pressed")).toBe("true");
+    expect(pressed.querySelector("svg")!.innerHTML).not.toBe(liveGlyph);
+    fireEvent.click(pressed);
     expect(muted.onMute).toHaveBeenCalledOnce();
   });
 
-  it("offer Talk while Realm listens, and Stop while it works or speaks", () => {
-    const listening = controls({});
-    expect(listening.getByRole("button", { name: "Talk" })).toBeTruthy();
-    expect(listening.queryByRole("button", { name: "Stop" })).toBeNull();
-    listening.unmount();
+  it("hangs up on the red key alone", () => {
+    const { getByRole, onEnd } = card({});
+    const end = getByRole("button", { name: "Hang up" });
+    expect(end.dataset.key).toBe("end");
+    fireEvent.click(end);
+    expect(onEnd).toHaveBeenCalledOnce();
+  });
+
+  it("offers Stop while the agent works or speaks, and Talk only when it does not listen on its own", () => {
+    const free = card({});
+    expect(free.queryByRole("button", { name: "Talk" })).toBeNull();
+    expect(free.queryByRole("button", { name: "Stop" })).toBeNull();
+    free.unmount();
+    const held = card({}, { handsFree: false });
+    expect(held.getByRole("button", { name: "Talk" })).toBeTruthy();
+    held.unmount();
     for (const phase of ["working", "speaking"] as const) {
-      const busy = controls({ phase });
+      const busy = card({ phase });
       fireEvent.click(busy.getByRole("button", { name: "Stop" }));
       expect(busy.onStop).toHaveBeenCalledOnce();
-      expect(busy.queryByRole("button", { name: "Talk" })).toBeNull();
       busy.unmount();
     }
   });
 
-  it("end on a key of its own, named for what it does", () => {
-    const { getByRole, onEnd } = controls({});
-    const end = getByRole("button", { name: "End voice mode" });
-    expect(end.dataset.key).toBe("end");
-    expect(end.textContent).toBe("End");
-    fireEvent.click(end);
-    expect(onEnd).toHaveBeenCalledOnce();
+  it("says its state in a live region, and an error as an alert with its reason and one action", () => {
+    const listening = card({});
+    expect(listening.getByRole("status").textContent).toBe("Listening");
+    listening.unmount();
+    const snap = { ...STARTING, phase: "unavailable" as const, problem: "The microphone was disconnected." };
+    const retry = vi.fn();
+    const broken = card(snap, { state: cardState(snap, { handsFree: true, waiting: null }),
+      note: { reason: "The microphone was disconnected.", action: <button type="button" onClick={retry}>Try again</button> } });
+    expect(broken.getByRole("alert").textContent).toBe("Error");
+    expect(document.querySelector(".voice-card-reason")?.textContent).toBe("The microphone was disconnected.");
+    fireEvent.click(broken.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
+    // THE MUTANT: the controls stay live on a call that has stopped. Mute does nothing.
+    expect(broken.getByRole("button", { name: "Mute" })).toBeDisabled();
+    expect(broken.getByRole("button", { name: "Hang up" })).toBeEnabled();
+  });
+
+  it("draws the last lines in the speaker's tone, the newest live and the older ones aging", () => {
+    const snap = { ...STARTING, phase: "speaking" as const, heard: "What changed?", said: "Two things." };
+    const lines = shownCaptions([{ who: "you", text: "What changed?" }, { who: "voice", text: "Two things." }], snap);
+    card(snap, { lines });
+    const shown = [...document.querySelectorAll<HTMLElement>(".voice-card-line")].map((l) => [l.dataset.who, l.dataset.age, l.dataset.live ?? ""]);
+    expect(shown).toEqual([["you", "1", ""], ["voice", "0", "true"]]);
+    expect(document.querySelector(".voice-card-line[data-live] .voice-card-speaking")).toBeTruthy();
+  });
+
+  it("keeps the last word heard quiet until the recogniser settles it", () => {
+    const snap = { ...STARTING, phase: "hearing" as const, partial: "what is two" };
+    card(snap, { lines: shownCaptions([], snap) });
+    expect(document.querySelector(".voice-card-settling")?.textContent).toBe("two");
   });
 });
 
-describe("the head", () => {
-  it("is the teammate, by its blob and name, in a teammate's chat; the session's crumb otherwise", async () => {
+describe("the call in its pane", () => {
+  it("stands in the session's pane when it is on screen, and in the window's corner when it is not", async () => {
+    const { store } = await mount();
+    store.getState().openVoice("a", false);
+    render(<StoreContext.Provider value={store}><VoiceView /></StoreContext.Provider>);
+    const floating = document.querySelector<HTMLElement>(".voice-card")!;
+    expect(floating.parentElement).toBe(document.body);
+    expect(floating.dataset.floating).toBe("true");
+    const pane = document.createElement("div");
+    document.body.append(pane);
+    let off = () => {};
+    act(() => { off = anchorVoice("a", pane); });
+    // THE MUTANT: the card stays on the window when its session's pane comes back.
+    expect(document.querySelector(".voice-card")!.parentElement).toBe(pane);
+    act(() => off());
+    expect(document.querySelector(".voice-card")!.parentElement).toBe(document.body);
+    pane.remove();
+  });
+
+  it("is named for the teammate in a teammate's chat, and for the model otherwise", async () => {
     const { store } = await mount();
     store.setState({ teammates: { s1: [teammate("mina", "s1", { name: "Mina", homeSessionId: "a" })] } });
     store.getState().openVoice("a", false);
     render(<StoreContext.Provider value={store}><VoiceView /></StoreContext.Provider>);
-    const head = document.querySelector(".voice-head")!;
-    expect(head.querySelector(".voice-name")?.textContent).toBe("Mina");
-    expect(head.querySelector(".voice-space-name")).toBeNull();
-    expect(document.querySelector(".voice-view")?.getAttribute("aria-label")).toBe("Voice with Mina");
+    expect(document.querySelector(".voice-card-name")?.textContent).toBe("Mina");
+    expect(document.querySelector(".voice-card")?.getAttribute("aria-label")).toBe("Voice with Mina");
     act(() => store.setState({ teammates: { s1: [] } }));
-    expect(head.querySelector(".voice-space-name")?.textContent).toBe("Realm");
-    expect(head.querySelector(".voice-name")?.textContent).toBe("Fake agent session");
+    expect(document.querySelector(".voice-card-name")?.textContent).not.toBe("Mina");
   });
 });
 
-describe("the keyboard over the window", () => {
-  /** The view on a helper that is ready at once and an audio graph with nothing in it. */
-  async function open() {
+describe("the keyboard in the card", () => {
+  /** The card on a helper that is ready at once and an audio graph with nothing in it. */
+  async function open(ready: unknown = { t: "ready", stt: "analyzer" }) {
     const commands: string[] = [];
     let emit: (e: unknown) => void = () => {};
+    let stops = 0;
     (window as { realm?: unknown }).realm = { voice: {
-      microphone: async () => "granted", start: async () => ({ t: "ready", stt: "analyzer" }), audio: () => {}, stop: () => {},
+      microphone: async () => "granted", start: async () => ready, audio: () => {}, stop: () => { stops += 1; },
       command: (c: { t: string }) => { commands.push(c.t); }, onEvent: (cb: (e: unknown) => void) => { emit = cb; return () => {}; },
     } };
     vi.spyOn(WebConversationAudio.prototype, "start").mockResolvedValue();
@@ -188,29 +220,29 @@ describe("the keyboard over the window", () => {
     store.setState({ transcripts: { a: { lastSeq: 0, t: emptyTranscript() } } });
     store.getState().openVoice("a", false);
     render(<StoreContext.Provider value={store}><VoiceView /></StoreContext.Provider>);
-    await waitFor(() => expect(document.querySelector(".voice-view")?.getAttribute("data-phase")).toBe("listening"));
-    return { api, store, commands, emit: (e: unknown) => act(() => emit(e)) };
+    const card = () => document.querySelector<HTMLElement>(".voice-card")!;
+    return { api, store, commands, card, stops: () => stops, emit: (e: unknown) => act(() => emit(e)) };
   }
   afterEach(() => { vi.restoreAllMocks(); delete (window as { realm?: unknown }).realm; });
 
-  it("stops the agent on Escape and stays open, then closes on the next one", async () => {
-    const { api, store } = await open();
+  it("stops the agent on Escape and never ends the call", async () => {
+    const { api, store, card } = await open();
+    await waitFor(() => expect(card().dataset.state).toBe("listening"));
     act(() => store.setState({ sessionStatus: { a: "running" } }));
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(card(), { key: "Escape" });
     await waitFor(() => expect(api.calls).toContain("interrupt:a"));
     act(() => store.setState({ sessionStatus: { a: "idle" } }));
-    // THE MUTANT: the keyup answers too, and the press that stopped the agent also ends voice mode.
-    fireEvent.keyUp(window, { key: "Escape" });
+    fireEvent.keyDown(card(), { key: "Escape" });
+    // THE MUTANT: Escape with nothing to stop hangs up, as the full-window view's did.
     expect(store.getState().voice).not.toBeNull();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(store.getState().voice).toBeNull();
   });
 
-  it("talks while Space is held, sends the words, and leaves Space to a button it was tabbed to", async () => {
-    const { api, commands, emit } = await open();
-    fireEvent.keyDown(document.querySelector(".voice-view")!, { key: " " });
+  it("talks while Space is held in the card, and leaves Space to a button it was tabbed to", async () => {
+    const { api, commands, emit, card } = await open();
+    await waitFor(() => expect(card().dataset.state).toBe("listening"));
+    fireEvent.keyDown(card(), { key: " " });
     expect(commands.at(-1)).toBe("listen");
-    fireEvent.keyUp(document.querySelector(".voice-view")!, { key: " " });
+    fireEvent.keyUp(card(), { key: " " });
     expect(commands.at(-1)).toBe("end");
     emit({ t: "final", turn: 1, text: "What changed today?" });
     await waitFor(() => expect(api.sent).toEqual([{ id: "a", text: "What changed today?", attachments: [], spoken: true }]));
@@ -218,18 +250,53 @@ describe("the keyboard over the window", () => {
     expect(commands.at(-1)).toBe("end");
   });
 
-  it("lets go of a held key when the window loses it", async () => {
-    const { commands } = await open();
+  it("leaves Space alone outside the card, so the prompter still types", async () => {
+    const { commands, card } = await open();
+    await waitFor(() => expect(card().dataset.state).toBe("listening"));
     fireEvent.keyDown(window, { key: " " });
+    // THE MUTANT: the window's Space talks, and every space typed in the prompter opens the mic.
+    expect(commands).not.toContain("listen");
+  });
+
+  it("lets go of a held key when the window loses it", async () => {
+    const { commands, card } = await open();
+    await waitFor(() => expect(card().dataset.state).toBe("listening"));
+    fireEvent.keyDown(card(), { key: " " });
     fireEvent.blur(window);
     // THE MUTANT: the microphone stays open for a key that was let go in another app.
     expect(commands.at(-1)).toBe("end");
   });
 
-  it("ends when something opens over the window", async () => {
-    const { store } = await open();
-    act(() => store.setState({ paletteOpen: true }));
+  it("hangs up cleanly: the helper is let go and the card is gone", async () => {
+    const { store, card, stops } = await open();
+    await waitFor(() => expect(card().dataset.state).toBe("listening"));
+    fireEvent.click(screen.getByRole("button", { name: "Hang up" }));
     expect(store.getState().voice).toBeNull();
+    expect(document.querySelector(".voice-card")).toBeNull();
+    expect(stops()).toBe(1);
+  });
+
+  it("tries again after an error with a fresh call", async () => {
+    const { card } = await open({ t: "unavailable", reason: "Speech recognition is busy." });
+    await waitFor(() => expect(card().dataset.state).toBe("error"));
+    expect(document.querySelector(".voice-card-reason")?.textContent).toBe("Speech recognition is busy.");
+    (window as { realm?: { voice: { start: () => Promise<unknown> } } }).realm!.voice.start = async () => ({ t: "ready", stt: "analyzer" });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(card().dataset.state).toBe("listening"));
+  });
+
+  it("waits for a computer that holds a spoken message, and offers Start when it is stopped", async () => {
+    const { store, card } = await open();
+    await waitFor(() => expect(card().dataset.state).toBe("listening"));
+    const s = store.getState().sessions["a"]!;
+    act(() => store.setState({
+      sessions: { ...store.getState().sessions, a: { ...s, host: "h1" } },
+      hosts: [{ id: "h1", name: "Studio Mac" } as never],
+      sessionHeld: { a: { hostId: "h1", stopped: true, sends: [{ id: "m1", text: "What changed?", createdAt: 1, spoken: true }] } },
+    }));
+    await waitFor(() => expect(card().dataset.state).toBe("waiting"));
+    expect(screen.getByRole("status").textContent).toBe("Waiting for Studio Mac");
+    expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
   });
 });
 

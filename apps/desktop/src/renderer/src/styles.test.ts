@@ -2023,8 +2023,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The microphone's level while dictating (Composer.tsx), 0–1, written on each of the listening
       // pill's bars each frame; 0 without it.
       "--mic-level",
-      // The level of one of voice mode's bars (voice/VoiceView.tsx), 0–1, written on each every frame.
-      "--level",
       // The main panes' width when the session is put away (PaneHost), so its content holds the width
       // it had while the column slides out.
       "--session-w",
@@ -8006,29 +8004,38 @@ describe("the session pane's top over its wall", () => {
 });
 
 describe("voice mode", () => {
-  it("covers the window in the opaque canvas, and hides what is under it", () => {
-    const view = bodiesFor(".voice-view").join(" ");
-    expect(view).toContain("background: var(--canvas)");
-    expect(view).not.toMatch(/backdrop-filter|transparent/);
-    expect(css).toContain("body[data-voice-mode] :is(.app, .quick-chat) { visibility: hidden; }");
+  it("is a card on a solid fill with a hairline edge, and no shadow, blur or see-through ground", () => {
+    const card = bodiesFor(".voice-card").join(" ");
+    const painted = bodiesFor(":root[data-squircle] .voice-card").join(" ");
+    // THE MUTANTS: an alpha fill (the dither reads through it), a lift, a blur, or no edge at all.
+    expect(card).toContain("background: var(--fill-1-solid)");
+    expect(painted).toContain("--sq-fill: var(--fill-1-solid)");
+    expect(card).toContain("border: var(--hairline-w) solid var(--line)");
+    expect(painted).toContain("--sq-ring: var(--line); --sq-ring-w: var(--hairline-w)");
+    expect(painted).toContain("background: paint(rl-squircle)");
+    expect(painted).toContain("--sq-radius-top: var(--r-squircle-card)");
+    for (const rule of RULES.filter((r) => r.selectors.some((sel) => sel.includes(".voice-card")))) {
+      expect(rule.body, rule.selectors.join(", ")).not.toMatch(/box-shadow|backdrop-filter|filter:|opacity: 0\.[0-9]+; background|transparent/);
+    }
   });
 
-  it("pulses its bars while the agent works, and holds them still in a quiet window", () => {
-    // THE MUTANT: the bars hold still while the agent works, exactly as they do while nobody talks.
-    expect(bodiesFor('.voice-view[data-phase="working"] .voice-bars > span').join(" ")).toContain("animation: rl-voice-working");
-    expect(css).toMatch(/:root:is\(\[data-quiet="always"\], \[data-quiet="unfocused"\]\) \.voice-view[^{]*\{ animation-play-state: paused; \}/);
+  it("stands in its pane's top right, over the transcript and never as a window of its own", () => {
+    const card = bodiesFor(".voice-card").join(" ");
+    expect(card).toContain("position: absolute; top: var(--sp-3); right: var(--sp-3)");
+    expect(card).not.toMatch(/inset: 0/);
   });
 
-  it("hangs the stack from a fixed top, so the bars stay put while a caption comes and goes", () => {
-    // THE MUTANT: the stack centred. The bars jump each time the caption appears.
-    const stage = bodiesFor(".voice-stage").join(" ");
-    expect(stage).not.toMatch(/justify-content/);
-    expect(stage).toContain("padding-top: calc(50vh - var(--frame-top) - 80px)");
-    expect(bodiesFor(".voice-bars").join(" ")).toContain("height: 96px");
+  it("holds its caption box to three lines, so the controls never move under the pointer", () => {
+    expect(bodiesFor(".voice-card-captions").join(" ")).toContain("height: calc(3 * var(--t-small-line) + 2 * var(--sp-1))");
   });
 
-  it("keeps a muted and a held disc's fill under the pointer", () => {
-    // THE MUTANT: the hover fill reaches them, and the canvas-coloured glyph vanishes into it.
-    expect(css).toContain(".voice-key:hover:not(:disabled, [data-on], [data-held]) .voice-disc");
+  it("lightens a key under the pointer and nothing else, and keeps a muted key's fill", () => {
+    // THE MUTANT: the hover fill reaches the muted key, and its canvas-coloured glyph vanishes into it.
+    const hover = bodiesFor('.voice-card-key:hover:not(:disabled, [aria-pressed="true"], [data-held])').join(" ");
+    expect(hover).toBe("background: var(--fill-3);");
+  });
+
+  it("holds the speaking mark still in a quiet window", () => {
+    expect(css).toMatch(/:root:is\(\[data-quiet="always"\], \[data-quiet="unfocused"\]\) \.voice-card-speaking > i \{ animation-play-state: paused; \}/);
   });
 });
