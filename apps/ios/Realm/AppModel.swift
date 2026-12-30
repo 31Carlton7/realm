@@ -35,6 +35,10 @@ enum Route: Hashable {
     case libraryFiles(LibraryShelf)
     /// One file, open to read.
     case document(DocumentRef)
+    /// What a session's agent made and changed.
+    case sessionFiles(String)
+    /// One file as a turn changed it.
+    case turnDiff(TurnDiffRef)
     /// What agents have learned: the profile Home shows, place by place.
     case memory
     /// Every memory of one place.
@@ -893,6 +897,17 @@ final class AppModel {
 
     #if DEBUG
     func stageDemo(request: TranscriptRow.Request, in sessionId: String) { waitingRequests[sessionId] = request }
+    func stageDemo(changes: TurnChanges) { turnChanges[changes.checkpointId] = changes }
+    /// A file's preview as `session.file` would send it, and for a PDF its whole bytes where the viewer keeps them.
+    func stageDemo(preview: FilePreview, whole: Data? = nil, in sessionId: String) {
+        let key = Self.previewKey(preview.path, sessionId)
+        previews[key] = preview
+        previewOrder.append(key)
+        guard let whole else { return }
+        let url = Self.wholeFile(preview.path, name: preview.name, in: .session(sessionId))
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? whole.write(to: url)
+    }
     #endif
 
     /// The session again with as many of its rows as the Mac sends, for a find that has reached the

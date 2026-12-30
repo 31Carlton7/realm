@@ -15,6 +15,7 @@ struct SessionInfoSheet: View {
     @State private var moveShown = false
     @State private var expandedSubagents: Set<String> = []
     @State private var openPane: PaneOpening?
+    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 22
 
     /// The demo's info shot opens at full height, so its whole Files list is in the picture.
     #if DEBUG
@@ -88,6 +89,26 @@ struct SessionInfoSheet: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        // Every file the agent made and changed, with previews, in the session's stack.
+                        Button {
+                            dismiss()
+                            model.path.append(.sessionFiles(sessionId))
+                        } label: {
+                            HStack(spacing: 12) {
+                                Hugeicon("documents")
+                                    .frame(width: glyph)
+                                    .accessibilityHidden(true)
+                                Text("Made and changed")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Hugeicon("chevronRight", .footnote)
+                                    .foregroundStyle(Theme.tertiary)
+                                    .accessibilityHidden(true)
+                            }
+                            .foregroundStyle(Theme.accent)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("info-session-files")
                     }
                     .listRowBackground(Fill.card)
                 }

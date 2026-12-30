@@ -375,8 +375,11 @@ struct SessionMenu: View {
                         .accessibilityIdentifier("find-in-session")
                 }
             }
-            // The desktop's diff pane and its Code Review page, for this session's checkout.
+            // What the agent made and changed, then the desktop's diff pane and its Code Review page, for
+            // this session's checkout.
             Section {
+                Button("Files", hugeicon: "documents") { model.path.append(.sessionFiles(row.id)) }
+                    .accessibilityIdentifier("session-files")
                 Button("Changes", hugeicon: "diff") { model.checkoutShown = row.id }
                     .accessibilityIdentifier("session-changes")
                 Button("Pull request", hugeicon: "pullRequest") { model.pullRequestShown = row.id }
