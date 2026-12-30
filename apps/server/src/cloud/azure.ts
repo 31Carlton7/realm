@@ -376,9 +376,12 @@ export class AzureProvider implements CloudProvider {
       throw new CtlError("CLOUD_PROVIDER_FAILED", `The resource group ${group} does not carry Realm's tags for ${name}, so Realm leaves it alone`);
     }
     const vm = await this.vm(ref);
+    if (vm && !madeByRealm(vm.tags)) {
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `The virtual machine ${name} does not carry Realm's made-by tag, so Realm leaves it alone`);
+    }
     const things = await this.things(subscription, group);
     const realms = realmsIn(things, [vm]);
-    if (vm && madeByRealm(vm.tags)) {
+    if (vm) {
       const attached = [...vm.storageProfile?.dataDisks?.map((d) => ({ id: d.managedDisk?.id, deleteOption: d.deleteOption })) ?? [], ...vm.networkProfile?.networkInterfaces ?? []];
       const takes = attached.filter((a) => same(a.deleteOption, "Delete") && !things.some((t) => t.id && a.id && same(t.id, a.id) && realms(t)));
       if (takes.length > 0) {
