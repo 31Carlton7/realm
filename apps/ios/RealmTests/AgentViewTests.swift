@@ -122,6 +122,28 @@ struct AgentViewTests {
         }
     }
 
+    /// In a reply, the page stands on the colour the card's head shows, so its head and its body are one
+    /// card: opaque, since the page is drawn over the card's own see-through panel.
+    @Test func aViewInAReplyIsTheCardsColour() {
+        for scheme in [ColorScheme.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+            func rgba(_ color: Color) -> [CGFloat] {
+                var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+                UIColor(color).resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                return [red, green, blue, alpha]
+            }
+            let top = rgba(Fill.card), under = rgba(Ground.transcript)
+            let mix = (0..<3).map { top[$0] * top[3] + under[$0] * (1 - top[3]) }
+            let shown = UIColor(red: mix[0], green: mix[1], blue: mix[2], alpha: 1)
+            #expect(AgentViewThemes.theme(scheme, in: .transcript).variables["--bg"] == AgentViewThemes.css(shown))
+            for card in [ProseGround.transcript, .card] {
+                #expect(AgentViewThemes.theme(scheme, in: card).variables["--bg"]?.hasSuffix("/ 1.000)") == true)
+            }
+            #expect(AgentViewThemes.theme(scheme).variables["--bg"] == AgentViewThemes.css(ThemeStore.color(.background, traits: traits)))
+            #expect(AgentViewThemes.theme(scheme).variables["--bg"] != AgentViewThemes.theme(scheme, in: .transcript).variables["--bg"])
+        }
+    }
+
     // MARK: The bridge
 
     @Test func theBridgeReadsAHeightAndNothingMore() {

@@ -78,7 +78,7 @@ struct AgentViewCard: View {
             guard !fullScreen else { return }
             phase = .loading
             let loaded = await AgentViewLoader.load(view, in: message, api: model.api, connected: model.isConnected, saver: saver,
-                                                    theme: AgentViewThemes.theme(colorScheme))
+                                                    theme: AgentViewThemes.theme(colorScheme, in: ground))
             guard !Task.isCancelled else { return }
             phase = loaded
             if let page = loaded.page { kept = page.kept }
@@ -101,9 +101,11 @@ struct AgentViewCard: View {
         } else {
             switch phase {
             case .ready(let page, let rules):
-                AgentWebView(page: page, rules: rules, full: false, theme: AgentViewThemes.theme(colorScheme), scrolls: (asked ?? 0) > height,
+                AgentWebView(page: page, rules: rules, full: false, theme: AgentViewThemes.theme(colorScheme, in: ground), scrolls: (asked ?? 0) > height,
                              onHeight: { asked = $0 }, onState: { saver.push($0) }, onLeft: { phase = .left }, onStopped: { phase = .stopped })
                     .frame(height: height)
+                    // The page's own 12 points and these 4 start its words on the head's 16.
+                    .padding(.horizontal, Spacing.four)
             case .left:
                 AgentViewNote(text: "This view tried to open another page, so Realm stopped it.", again: { attempt += 1 })
             case .stopped:
@@ -363,17 +365,34 @@ final class AgentViewSaver {
 }
 
 /// The theme a view starts in, and is told again on a change: the phone's colours under the view's names.
+/// In a reply, the page's ground is the colour the card's head shows, so the head and the page are one.
 enum AgentViewThemes {
-    static func theme(_ scheme: ColorScheme) -> AgentViewTheme {
+    static func theme(_ scheme: ColorScheme, in card: ProseGround? = nil) -> AgentViewTheme {
         let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
         func role(_ role: ThemeRole) -> String { css(ThemeStore.color(role, traits: traits)) }
+        let ground = card.map { css(shown($0, traits: traits)) } ?? role(.background)
         return AgentViewTheme(mode: scheme == .dark ? "dark" : "light", variables: [
-            "--bg": role(.background), "--surface": role(.surface), "--surface-2": role(.pressed),
+            "--bg": ground, "--surface": role(.surface), "--surface-2": role(.pressed),
             "--text": role(.label), "--text-2": role(.secondary), "--text-3": role(.tertiary), "--line": role(.separator),
             "--accent": role(.accent), "--accent-text": role(.accentText), "--on-accent": role(.onAccentFill),
             "--red": role(.destructive), "--green": css((UIColor(named: "Green") ?? .clear).resolvedColor(with: traits)), "--orange": role(.needsYou),
             "--font": "-apple-system, system-ui, sans-serif", "--mono": "ui-monospace, Menlo, monospace",
         ])
+    }
+
+    /// A card's panel as it shows on the screen: the panels are see-through, so each is laid over what it
+    /// stands on, down to the transcript's ground. The page is drawn over the card's own panel, and only an
+    /// opaque colour comes out the same as the head beside it.
+    static func shown(_ card: ProseGround, traits: UITraitCollection) -> UIColor {
+        let panels = card == .card ? [Fill.card, Fill.well] : [Fill.card]
+        return panels.reduce(UIColor(Ground.transcript).resolvedColor(with: traits)) { under, panel in
+            var top = (red: CGFloat(0), green: CGFloat(0), blue: CGFloat(0), alpha: CGFloat(0))
+            var below = top
+            UIColor(panel).resolvedColor(with: traits).getRed(&top.red, green: &top.green, blue: &top.blue, alpha: &top.alpha)
+            under.getRed(&below.red, green: &below.green, blue: &below.blue, alpha: &below.alpha)
+            func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a * top.alpha + b * (1 - top.alpha) }
+            return UIColor(red: mix(top.red, below.red), green: mix(top.green, below.green), blue: mix(top.blue, below.blue), alpha: 1)
+        }
     }
 
     /// `rgb(r g b / a)`, which holds nothing the Mac drops from a value.
