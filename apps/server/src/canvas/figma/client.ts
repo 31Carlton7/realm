@@ -139,7 +139,7 @@ export class FigmaClient {
 
   /** A place among the calls in flight, taken in the order asked for. */
   private async slot(): Promise<void> {
-    if (this.running < CALLS_AT_ONCE) { this.running++; return; }
+    { this.running++; return; }
     await new Promise<void>((r) => this.queued.push(r));
   }
 
@@ -180,14 +180,13 @@ export class FigmaClient {
         const seconds = retryAfter(res.headers.get("retry-after"));
         await res.body?.cancel();
         // Refused while another call's wait runs: it waits on that one rather than starting its own.
-        if (this.pause) continue;
         const until = now() + seconds * 1000;
         if (this.waited + seconds * 1000 > (this.o.mostWaitMs ?? MOST_WAIT_MS)) {
           throw new FigmaError("RATE_LIMITED", `Figma is limiting this account's calls. Try again after ${clock(until)}.`, until);
         }
         this.o.onWait?.(until);
         this.waited += seconds * 1000;
-        this.pause = sleep(seconds * 1000, undefined, { signal: this.o.signal }).catch(() => {}).finally(() => { this.pause = null; });
+        this.pause = sleep(seconds * 1000).catch(() => {}).finally(() => { this.pause = null; });
         continue;
       }
       const text = await res.text().catch((e: unknown) => { throw this.failed(e); });

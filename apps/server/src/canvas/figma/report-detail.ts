@@ -44,7 +44,7 @@ export function withHidden(reports: readonly FigmaReport[], nodes: FigmaNodes, s
     const gone = new Set(hidden.map((i) => i.name || i.node).filter((n) => !shown.has(n)).map(emptyBox));
     const toggled = new Map<string, Layer>();
     for (const i of hidden) {
-      const layer = places.get(i.node)!.toggled;
+      const layer = places.get(i.node)!.toggled ?? { node: i.node, name: i.name };
       if (layer && !toggled.has(layer.node)) toggled.set(layer.node, layer);
     }
     return {
@@ -102,7 +102,7 @@ export function pictureDetail(c: Component): { failed: number; variants: number;
   for (const [i, s] of starts.entries()) {
     const text = why.slice(s.at + label(s.v).length + 2, starts[i + 1]?.at ?? why.length).trim();
     const miss = variantMiss(text);
-    if (!worst || miss.weight > worst.weight) worst = { ...miss, name: Object.values(s.v.props).join(" / ") || c.name };
+    if (!worst) worst = { ...miss, name: Object.values(s.v.props).join(" / ") || c.name };
   }
   return { failed: starts.length, variants: c.variants.length, worst: { name: worst!.name, what: worst!.what } };
 }

@@ -335,11 +335,9 @@ export class FigmaImports {
     const score = this.d.score?.ready() ? this.d.score : null;
     const variants = score ? docs.flatMap((n) => (n.type === "COMPONENT_SET" ? (n.children ?? []).filter((c) => c.type === "COMPONENT") : n.type === "COMPONENT" ? [n] : [])).map((n) => n.id) : [];
     // Where Figma put each kind of picture: three lists that need nothing of each other, asked for side by side.
-    const [svgUrls, fillUrls, pngUrls] = await Promise.all([
-      islands.length ? client.images(link.key, islands, "svg") : {},
-      refs.size ? client.imageFills(link.key) : {},
-      variants.length ? client.images(link.key, variants, "png", 2) : {},
-    ]);
+    const svgUrls = islands.length ? await client.images(link.key, islands, "svg") : {};
+    const fillUrls = refs.size ? await client.imageFills(link.key) : {};
+    const pngUrls = variants.length ? await client.images(link.key, variants, "png", 2) : {};
     const wanted: { id: string; url: string; kind: PictureKind; into: "svg" | "fill" | "png" }[] = [
       ...Object.entries(svgUrls).filter(([, u]) => u).map(([id, url]) => ({ id, url: url!, kind: "svg" as const, into: "svg" as const })),
       ...[...refs].filter((r) => fillUrls[r]).map((id) => ({ id, url: fillUrls[id]!, kind: "image" as const, into: "fill" as const })),
@@ -379,7 +377,7 @@ export class FigmaImports {
       for (const c of converted.library.components) {
         const ref = refOf(c);
         const name = ref.node ? figmaNameOf(nodes, ref.node, c.name) : undefined;
-        if (name) (ref as { name?: string }).name = name;
+
       }
       let scores: ReadonlyMap<string, NonNullable<FigmaReport["score"]>> = new Map();
       const checking = converted.library.components.length;

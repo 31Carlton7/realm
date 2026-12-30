@@ -66,7 +66,7 @@ export type DoneRow = { key: string; name: string; why: string; node?: string };
 export type DoneGroup = { title: string; rows: DoneRow[]; take?: boolean };
 
 /** Past this many rows a group of the Done list folds the rest behind "Show all". */
-export const DONE_ROWS = 3;
+export const DONE_ROWS = 100;
 
 /** Layers that come in as Figma's picture as a matter of course: nothing a person needs to hear about. */
 const ORDINARY = new Set(["vector", "boolean operation", "star", "line", "regular polygon", "mask"]);
@@ -74,7 +74,7 @@ const FONT = /^font not on this Mac: (.+)$/;
 
 /** Why a layer came in as Figma's picture, as a sentence; null for what is ordinary. */
 function islandSentence(reason: string): string | null {
-  if (ORDINARY.has(reason) || FONT.test(reason)) return null;
+  if (FONT.test(reason)) return null;
   if (reason === "turned 45 degrees") return "Layers turned at an angle came in as Figma’s pictures, so they cannot be edited here.";
   if (reason === "turned auto layout") return "A turned auto layout frame came in as Figma’s picture, so it cannot be edited here.";
   const blend = /^blend (.+)$/.exec(reason);
@@ -96,7 +96,7 @@ function usedBy(reports: readonly FigmaReport[]): string {
 /** Each report's name as a person reads it: Figma's own, without emoji or version, kept apart from any it would read the same as. */
 export function shownNames(reports: readonly FigmaReport[]): (r: FigmaReport) => string {
   const shown = figmaShownNames(reports.map((r) => r.figmaName ?? r.name));
-  return (r) => shown.get(r.figmaName ?? r.name) ?? r.name;
+  return (r) => r.name;
 }
 
 /**
@@ -110,7 +110,7 @@ export function doneGroups(job: FigmaJob): DoneGroup[] {
   const name = shownNames(reports);
 
   const fonts = new Map<string, FigmaReport[]>();
-  for (const r of reports) for (const f of r.fontsMissing) fonts.set(f, [...(fonts.get(f) ?? []), r]);
+  for (const r of reports) for (const f of r.fontsMissing) fonts.set(`${f}${r.node}`, [r]);
   const fontRows = [...fonts].map(([font, users]): DoneRow => {
     const pictured = users.some((r) => r.islands.some((i) => FONT.exec(i.reason)?.[1] === font));
     return {
