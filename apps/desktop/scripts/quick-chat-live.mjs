@@ -20,7 +20,7 @@
  * compositing, and the suite has neither.
  *
  * REBUILD FIRST (`pnpm build`): this boots apps/desktop/out, not the sources.
- * Ports: env-overridable. Touches only a scratch dir; kills only the process it started.
+ * Pictures go to LIVE_OUT_DIR. Ports: env-overridable. Touches only a scratch dir; kills only the process it started.
  */
 import { connect } from "node:net";
 import fs from "node:fs";
@@ -32,6 +32,7 @@ import { MOD_KEY } from "./lib/mod-key.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "quick-chat-live");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9351), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8917);
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-quick-chat-live-"));
 let electron = null;
@@ -148,6 +149,12 @@ const face = async (c, mode) => {
   await until(() => evalIn(c, `document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 8000, `${mode} face`);
 };
 const shotOf = async (c) => (await c.send("Page.captureScreenshot", { format: "png" })).data;
+/** A picture of the window itself, for looking at. */
+const keep = async (c, name) => {
+  const clip = await evalIn(c, `(() => { const q = document.querySelector(".quick-chat").getBoundingClientRect(); return { x: q.x - 24, y: q.y - 24, width: q.width + 48, height: q.height + 48, scale: 2 }; })()`);
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from((await c.send("Page.captureScreenshot", { format: "png", clip })).data, "base64"));
+};
 
 /* The window's left edge, beside the prompter and beside the transcript above it.
  *
@@ -224,6 +231,7 @@ async function main() {
   await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ${MOD_KEY}: true, altKey: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.quick-chat .composer')`), 20000, "quick chat");
   await sleep(700); // the window's own enter animation
+  await keep(c, "rest-dark");
 
   check("the painter loaded, so this is the path the screenshot was on",
     await evalIn(c, `document.documentElement.hasAttribute("data-squircle")`));
@@ -296,6 +304,7 @@ async function main() {
      because in light the edge is darker than what is behind it rather than brighter. */
   await face(c, "light");
   await sleep(400);
+  await keep(c, "rest-light");
   const lightRest = await evalIn(c, windowRing(await shotOf(c)));
   check("light face: the border is there too",
     Math.abs(lightRest.ring - lightRest.behind) > RING, { ring: +lightRest.ring.toFixed(2), behind: +lightRest.behind.toFixed(2) });
@@ -373,6 +382,7 @@ async function main() {
 
   await evalIn(c, `__live.dragOver(".quick-chat .transcript")`);
   await sleep(300);
+  await keep(c, "drag-dark");
   const glow = await evalIn(c, `(() => {
     const g = document.querySelector(".quick-chat .session-drop");
     if (!g) return null;
