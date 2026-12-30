@@ -73,7 +73,7 @@ describe("scoreImport", () => {
     const saved = JSON.parse(text(r.files.get("library.json"))) as typeof r.library;
     expect((saved.components[1] as { picture?: { why: string } }).picture?.why).toMatch(/^Badge: It does not look like Figma's: a shape differs over \d+(\.\d)? px²/);
     expect(saved.components[0]).not.toHaveProperty("picture");
-    expect(r.components[1]!.why).toMatch(/^It comes in as Figma's picture, so its text and layers cannot be changed here\. Badge: /);
+    expect(r.components[1]!.why).toBe("It does not match Figma when Realm draws it, so Figma's picture is used. Its text and layers cannot be changed here.");
 
     // Its body is Figma's PNG, nothing else: no slots, no classes.
     const body = text(r.files.get(badgeLib!.variants[0]!.file));
@@ -122,13 +122,15 @@ describe("scoreImport", () => {
     const r = await scoreImport(input);
     expect(r.components.map((c) => c.kind)).toEqual(["picture", "editable"]);
     expect(r.components[0]!.variants.map((v) => v.kind)).toEqual(["editable", "picture"]);
-    expect(r.components[0]!.why).toContain("Pressed: It could not be drawn: the hidden window is gone.");
+    expect(r.components[0]!.variants[1]!.why).toBe("It could not be drawn: the hidden window is gone.");
+    expect(r.components[0]!.why).toMatch(/^Pressed does not match Figma when Realm draws it, so /);
   });
 
   it("calls a picture it cannot read a Picture, and one of another size too", async () => {
     const r = await scoreImport(setup({ draw: async (job) => (job.component === "Badge" ? new Uint8Array([1, 2, 3]) : flat(80, 48, BLUE)) }).input);
-    expect(r.components[0]!.why).toContain("Default: Our picture is 80 × 48 and Figma's is 88 × 48.");
-    expect(r.components[1]!.why).toContain("Badge: Its picture could not be read: not a PNG.");
+    expect(r.components[0]!.variants[0]!.why).toBe("Our picture is 80 × 48 and Figma's is 88 × 48.");
+    expect(r.components[0]!.why).toMatch(/^Default and Pressed do not match Figma when Realm draws them, so /);
+    expect(r.components[1]!.variants[0]!.why).toBe("Its picture could not be read: not a PNG.");
   });
 
   it("leaves a component Figma gave no picture of as drawn, and says so", async () => {

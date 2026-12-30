@@ -199,7 +199,7 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
       (component as Record<string, unknown>).picture = { why };
       out.push({
         name: component.name, kind: "picture", variants,
-        why: `It comes in as Figma's picture, so its text and layers cannot be changed here. ${why}${kept < variants.length ? ` ${variants.length - kept} of its variants had no picture from Figma and are drawn as before.` : ""}`,
+        why: `${mismatch(failed.map(label), component.name)}, so Figma's picture is used. Its text and layers cannot be changed here.${kept < variants.length ? ` Figma gave no picture of ${variants.length - kept} of its variants, so Realm draws those.` : ""}`,
       });
     } else if (unscored.length) {
       out.push({ name: component.name, kind: "unscored", variants, why: unscored.map((v) => `${label(v)}: ${v.why}`).join(" ") });
@@ -212,6 +212,13 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
   const parsed = LibraryFileSchema.parse(library);
   files.set("library.json", `${JSON.stringify(parsed, null, 2)}\n`);
   return { library: parsed, files, components: out };
+}
+
+/** Which variants failed, in words for the person: the numbers stay in `library.json` and each variant's own `why`. */
+function mismatch(names: readonly string[], component: string): string {
+  if (names.length === 1) return `${names[0] === component ? "It" : names[0]} does not match Figma when Realm draws it`;
+  const who = names.length === 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  return `${who} do not match Figma when Realm draws them`;
 }
 
 type Ctx = { input: FidelityInput; byId: Map<string, FigmaNode>; islands: ReadonlySet<string>; scale: number; score: Scorer };
