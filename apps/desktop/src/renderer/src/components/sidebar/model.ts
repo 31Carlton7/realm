@@ -334,8 +334,9 @@ export function splitBySection<R extends { item: Pick<Item, "section"> }>(rows: 
   const rest: R[] = [];
   for (const r of rows) {
     const name = r.item.section;
-    if (name) sections.set(name, [...(sections.get(name) ?? []), r]);
-    else rest.push(r);
+    if (!name) rest.push(r);
+    else if (sections.has(name)) sections.get(name)!.push(r);
+    else sections.set(name, [r]);
   }
   return { sections: [...sections].sort(([a], [b]) => a.localeCompare(b)), rest };
 }
