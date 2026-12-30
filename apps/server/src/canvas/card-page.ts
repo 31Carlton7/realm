@@ -394,7 +394,8 @@ async function assetData(ref: string, root: string): Promise<string | null> {
  *    click is kept from the page. With ⌥ held, or pointer mode off, the page has its events;
  *  - a live edit from the inspector: inline style with `!important`, or text, put back on an empty value;
  *  - the picked element again, asked for by its selector after the page has loaded again;
- *  - one element made editable for an in-place text edit, its result reported on Enter or blur;
+ *  - one element made editable for an in-place text edit: Return, a press elsewhere or the page losing
+ *    the keyboard keeps it, Escape puts the old text back, and a paste comes in as plain words;
  *  - the document's height, once loaded and as it changes;
  *  - a link that would leave the page does nothing.
  *
@@ -452,11 +453,15 @@ const PRELUDE = `(() => {
   };
   let pointer = true;
   let editing = null;
+  /** Ends the text being typed in place: kept, its text goes to the board; not kept, the old text is back. */
+  let stopTyping = null;
   const theirs = (e) => !pointer || e.altKey || (editing !== null && e.target instanceof Node && editing.contains(e.target));
-  const keep = (e) => { if (!theirs(e)) { e.preventDefault(); e.stopImmediatePropagation(); } };
-  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend"]) {
-    addEventListener(type, keep, { capture: true, passive: false });
-  }
+  const keep = (e) => {
+    // A press anywhere else in the page ends the typing, as a click outside a field does; the click
+    // itself is kept from the page, so it would never move the focus on its own.
+    if (editing !== null && e.type === "pointerdown" && !(e.target instanceof Node && editing.contains(e.target))) stopTyping(true);
+    if (!theirs(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  };
   let over = null;
   let picked = null;
   addEventListener("keydown", (e) => { if (e.key === "Escape" && editing === null) post({ type: ${JSON.stringify(CARD_FRAME_ESCAPE)} }); }, true);
@@ -508,19 +513,38 @@ const PRELUDE = `(() => {
     const end = (kept) => {
       if (editing !== el) return;
       editing = null;
+      stopTyping = null;
       el.removeEventListener("keydown", key, true);
       el.removeEventListener("blur", blur, true);
+      el.removeEventListener("paste", paste, true);
       el.removeAttribute("contenteditable");
-      if (!kept) { el.textContent = was; return; }
-      post({ type: ${JSON.stringify(CARD_FRAME_TEXT)}, selector, was, text: el.textContent });
+      if (!kept) el.textContent = was;
+      post({ type: ${JSON.stringify(CARD_FRAME_TEXT)}, selector, was, text: kept ? el.textContent : was, kept });
     };
     const key = (e) => {
-      if (e.key === "Escape") { e.preventDefault(); end(false); }
-      else if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); end(true); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); }
+      else if (e.key === "Enter") { e.preventDefault(); end(true); }
     };
     const blur = () => end(true);
+    // Pasted words come in as plain text on one line, whatever the clipboard also holds.
+    const paste = (e) => {
+      e.preventDefault();
+      const words = (e.clipboardData ? e.clipboardData.getData("text/plain") : "").replace(/\\s+/g, " ");
+      if (!words || (document.execCommand && document.execCommand("insertText", false, words))) return;
+      const range = getSelection().rangeCount ? getSelection().getRangeAt(0) : null;
+      if (!range || !el.contains(range.commonAncestorContainer)) return;
+      range.deleteContents();
+      const node = document.createTextNode(words);
+      range.insertNode(node);
+      range.setStartAfter(node);
+      range.collapse(true);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+    };
+    stopTyping = end;
     el.addEventListener("keydown", key, true);
     el.addEventListener("blur", blur, true);
+    el.addEventListener("paste", paste, true);
     el.setAttribute("contenteditable", "plaintext-only");
     el.focus();
     const range = document.createRange();

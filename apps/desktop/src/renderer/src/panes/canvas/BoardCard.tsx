@@ -11,7 +11,7 @@ import { cardLabel, noteKind } from "./board-cards";
  * last picture, else its title and size. A kind this version does not draw keeps its place, with its
  * title and a plain line.
  */
-export const BoardCardView = memo(function BoardCardView({ card, text, picture, selected, frame = null, using = false }: {
+export const BoardCardView = memo(function BoardCardView({ card, text, picture, selected, frame = null, using = false, editor = null }: {
   card: BoardCard;
   /** The note's text, once it has been read. */
   text: string | undefined;
@@ -23,9 +23,11 @@ export const BoardCardView = memo(function BoardCardView({ card, text, picture, 
   frame?: ReactNode;
   /** The board is inside the screen's page: a double-click went in, and Escape or a press elsewhere comes out. */
   using?: boolean;
+  /** A note open for typing: its Markdown in a field, in place of the drawn text. */
+  editor?: ReactNode;
 }) {
   const label = cardLabel(card, text);
-  const drawn = card.kind === "note" && text !== undefined && noteKind(text) !== "Note";
+  const drawn = card.kind === "note" && !editor && text !== undefined && noteKind(text) !== "Note";
   return (
     <div className="board-card" data-card={card.id} data-kind={card.kind} data-selected={selected || undefined}
       data-using={using || undefined}
@@ -35,8 +37,8 @@ export const BoardCardView = memo(function BoardCardView({ card, text, picture, 
         {label.aside && <span className="board-card-aside">{label.aside}</span>}
       </div>
       {card.kind === "note" ? (
-        <div className="board-face board-note" data-drawn={drawn ? "" : undefined} aria-label={card.title || undefined}>
-          {text !== undefined && <PlotFills.Provider value={drawn}><Markdown text={text} /></PlotFills.Provider>}
+        <div className="board-face board-note" data-drawn={drawn ? "" : undefined} data-typing={editor ? "" : undefined} aria-label={card.title || undefined}>
+          {editor ?? (text !== undefined && <PlotFills.Provider value={drawn}><Markdown text={text} /></PlotFills.Provider>)}
         </div>
       ) : card.kind === "image" ? (
         <div className="board-picture">{picture && <img src={picture} alt={card.title || label.aside} draggable={false} />}</div>
