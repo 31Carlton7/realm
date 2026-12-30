@@ -12,7 +12,7 @@ import { RpcError } from "../store/rows";
 import { servedCard, type OutsideLibraries } from "./card-page";
 import { listLibraries, userImportOf, usesOf } from "./library";
 import {
-  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, readOwn, userImportIds, writeOwn,
+  BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, readOwn, safeJson, userImportIds, writeOwn,
   type Broken,
 } from "./board-files";
 
@@ -448,10 +448,6 @@ function withoutKeys<T extends object>(fields: T, refused: readonly string[], wh
   const bad = Object.keys(fields).filter((k) => refused.includes(k));
   if (bad.length) throw new RpcError("BAD_FIELD", `${what} cannot set ${bad.join(", ")}`);
   return fields;
-}
-
-function safeJson(text: string): unknown {
-  try { return JSON.parse(text); } catch { return undefined; }
 }
 
 /** The cards whose entry differs between two reads, including ones added or gone. */

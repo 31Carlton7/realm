@@ -8,6 +8,7 @@ import {
   type Board, type LibraryFile, type LibraryListing,
 } from "@realm/contracts";
 import type { z } from "zod";
+import { userImportIds } from "./board-files";
 
 /**
  * Component libraries a screen can use (`LibraryFileSchema` has the folder's shape). A library is found
@@ -63,8 +64,7 @@ export async function insideFolder(root: string, rel: string): Promise<string | 
 }
 
 /** The ids the board lists as licensed for this Mac only. */
-export const userImportOf = (doc: Board | null): ReadonlySet<string> | null =>
-  doc ? new Set(doc.libraries.filter((l) => l.license.scope === USER_IMPORT).map((l) => l.id)) : null;
+export const userImportOf = (doc: Board | null): ReadonlySet<string> | null => (doc ? userImportIds(doc) : null);
 
 /** A library by id, from the first place that has a readable one, or null. */
 export async function findLibrary(id: string, roots: LibraryRoots): Promise<FoundLibrary | null> {
@@ -179,7 +179,7 @@ const PIXEL_GROUPS = new Set(["spacing", "radius"]);
 const PIXEL_TYPE_KEYS = new Set(["size", "line-height", "letter-spacing"]);
 
 /** `lineHeight` as `line-height`, `Ink 2` as `ink-2`: a name a custom property can carry. */
-export const tokenName = (name: string): string =>
+const tokenName = (name: string): string =>
   name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
 
 /**

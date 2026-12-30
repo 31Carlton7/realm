@@ -10,7 +10,7 @@ import { stripReachingTags, withNonce } from "../apps/agent-view";
 import { hashText } from "../documents/files";
 import { resolveInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
-import { BOARD_JSON, TOKENS_JSON, parseBoard, readOwn } from "./board-files";
+import { BOARD_JSON, TOKENS_JSON, parseBoard, readOwn, safeJson } from "./board-files";
 import {
   INSTANCE_ATTRIBUTE, PROP_PREFIX, VARIANT_ATTRIBUTE, attribute, findLibrary, insideFolder, instancesIn, parseVariant, tokensCss, userImportOf, within,
   type FoundLibrary, type LibraryRoots,
@@ -97,8 +97,6 @@ export async function servedCard(source: string, nonce: string, boardDir: string
   const head = css.trim() ? `<style>${css.replace(/<\/style/gi, "<\\/style")}</style>` : "";
   return { html: pageAround(filled.html, nonce, head), files: filled.files };
 }
-
-const safeJson = (text: string): unknown => { try { return JSON.parse(text); } catch { return undefined; } };
 
 /* ── Component instances ───────────────────────────────────────────────────────────────────────── */
 
