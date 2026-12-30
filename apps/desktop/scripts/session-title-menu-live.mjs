@@ -35,6 +35,8 @@ const TITLE = "Ship the streaming tokenizer";
 const ROWS = ["Pin", "Rename", "Share", "Copy", "Mark as unread", "Move to project", "Move to section", "Fork", "Open in new window", "Archive", "Delete"];
 const LATER = new Set(["Mark as unread", "Move to section", "Open in new window"]);
 const SUBMENUS = ["Copy", "Move to project", "Move to section"];
+/** `LIVE_PARTS=share` runs Share alone. */
+const PARTS = new Set((process.env.LIVE_PARTS || "title,looks,letters,copy,share,archive").split(",").map((p) => p.trim()));
 
 const rows = [];
 const row = (name, pass, observed) => {
@@ -106,6 +108,66 @@ const ATOMIZE = { id: "atomize-color-theme", label: "Atomize", mode: "dark", see
   syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } }, source: { file: "Atomize-color-theme.json", derived: [] } };
 const HIS = { "ui.themeName.dark": ATOMIZE.id, "ui.themeName.light": "one", "ui.background": "sky-canyon", "ui.paneAlpha": 0 };
 const LOOKS = [["dark", { ...HIS, "ui.theme": "dark" }], ["light", { ...HIS, "ui.theme": "light" }]];
+
+/* Run in main. Times each step of a print (the page written and loaded, then printed) and keeps a copy of
+   the page, so a hang says where it is and the page can be printed again by parts. */
+function timeSteps(require, pageCopy) {
+  const fs = require("fs");
+  const { BrowserWindow } = require("electron");
+  const steps = (globalThis.__shareSteps = []);
+  const log = (step, extra = {}) => steps.push({ step, at: Date.now(), ...extra });
+  const loadFile = BrowserWindow.prototype.loadFile;
+  BrowserWindow.prototype.loadFile = function (file, ...rest) {
+    if (!String(file).includes("realm-pdf-")) return loadFile.call(this, file, ...rest);
+    fs.copyFileSync(file, pageCopy);
+    log("loadFile", { bytes: fs.statSync(file).size });
+    return loadFile.call(this, file, ...rest).then((v) => { log("loaded"); return v; }, (e) => { log("load failed", { e: String(e) }); throw e; });
+  };
+  const proto = Object.getPrototypeOf(BrowserWindow.getAllWindows()[0].webContents);
+  const printToPDF = proto.printToPDF;
+  proto.printToPDF = function (o) {
+    log("printToPDF", { tagged: o?.generateTaggedPDF, outline: o?.generateDocumentOutline });
+    return printToPDF.call(this, o).then((b) => { log("printed", { bytes: b.length }); return b; }, (e) => { log("print failed", { e: String(e) }); throw e; });
+  };
+  return true;
+}
+
+/* Run in main. Prints the kept page again with one thing taken out at a time, in the same shut window,
+   each step capped at 30 s. */
+async function printProbes(require, pageCopy) {
+  const fs = require("fs"), os = require("os"), path = require("path");
+  const { BrowserWindow } = require("electron");
+  const full = fs.readFileSync(pageCopy, "utf8");
+  const variants = {
+    full: full,
+    "no lazy": full.replaceAll(' loading="lazy"', "").replaceAll(' decoding="async"', ""),
+    "no pictures": full.replace(/<figure class="pic">[\s\S]*?<\/figure>/g, "").replace(/<img [^>]*>/g, ""),
+    "no faces": full.replace(/@font-face\s*\{[^}]*\}/g, ""),
+    "no folds": full.replace(/<(\/?)(details|summary)\b/g, "<$1div"),
+    "short text": full.replace(/<body[\s\S]*$/, (body) => body.replace(/>([^<]{80})[^<]+</g, ">$1<")),
+    "untagged": full,
+    "shown": full,
+  };
+  const out = [];
+  for (const [name, html] of Object.entries(variants)) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "realm-pdf-"));
+    const file = path.join(dir, "page.html");
+    fs.writeFileSync(file, html);
+    const win = new BrowserWindow({ show: false, width: 816, height: 1056, webPreferences: { sandbox: true, javascript: false, contextIsolation: true,
+      nodeIntegration: false, spellcheck: false, offscreen: name !== "shown", partition: "realm-print" } });
+    const race = (p) => Promise.race([p.then(() => "ok", (e) => `failed: ${e}`), new Promise((r) => setTimeout(() => r("timed out"), 30_000))]);
+    const t0 = Date.now();
+    const load = await race(win.loadFile(file));
+    const t1 = Date.now();
+    const print = load === "ok" ? await race(win.webContents.printToPDF({ pageSize: "Letter", printBackground: true, displayHeaderFooter: true,
+      headerTemplate: "<span></span>", footerTemplate: "<span></span>", generateTaggedPDF: name !== "untagged", generateDocumentOutline: name !== "untagged" })) : "skipped";
+    const t2 = Date.now();
+    out.push({ name, bytes: html.length, load, loadMs: t1 - t0, print, printMs: t2 - t1 });
+    win.destroy();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  return out;
+}
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-title-menu-"));
 const scriptFile = path.join(scratch, "fake-script.json");
@@ -215,6 +277,7 @@ try {
   await until(() => ev(`!!document.querySelector(${JSON.stringify(TITLE_BTN)})`), 15_000, "the title's button").catch(() => null);
 
   /* ── The title itself ─────────────────────────────────────────────────────────────────────── */
+  if (PARTS.has("title")) {
   const geo = await ev(`(() => { const b = document.querySelector(${JSON.stringify(TITLE_BTN)}); if (!b) return null;
     const t = b.querySelector(".panel-title-text"), sep = b.closest(".panel-bar").querySelector(".panel-crumb-sep"), crumb = b.closest(".panel-bar").querySelector(".panel-crumb-name");
     const px = (v) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(v));
@@ -232,8 +295,9 @@ try {
     const hit = document.elementFromPoint(x, y); return { bar: region(bar), button: region(b), gap: Math.round(actions.left - br.right),
       hitDrags: !!hit && !hit.closest("button, input, [role='button']") && region(hit.closest(".panel-bar") ?? hit) === "drag" }; })()`);
   row("the bar still drags the window round the title", drag.bar === "drag" && drag.button === "no-drag" && drag.gap > 40 && drag.hitDrags, drag);
+  }
 
-  for (const [look, settings] of LOOKS) {
+  for (const [look, settings] of PARTS.has("looks") ? LOOKS : []) {
     for (const [k, value] of Object.entries(settings)) await api.call("settings.set", { key: k, value });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(settings["ui.theme"])}`), 10_000, `${look} mode`);
     await sleep(800);
@@ -289,6 +353,7 @@ try {
 
   /* ── Letters ─────────────────────────────────────────────────────────────────────────────── */
   const itemOf = async () => (await api.call("items.list", { spaceId: atlas.id })).find((i) => i.refId === session.id);
+  if (PARTS.has("letters")) {
   await openTitleMenu();
   await key("p");
   row("P pins the session by its letter", await until(async () => (await itemOf())?.pinned === true, 5_000, "pinned").then(() => true, () => false), await itemOf());
@@ -301,8 +366,10 @@ try {
   row("R starts the inline rename by its letter", renaming, null);
   await key("Escape");
   await sleep(300);
+  }
 
   /* ── Copy ────────────────────────────────────────────────────────────────────────────────── */
+  if (PARTS.has("copy")) {
   const copied = {};
   for (const name of ["Conversation as Markdown", "Last reply", "Session link", "Folder path"]) {
     await main.eval(`require("electron").clipboard.writeText("")`);
@@ -317,25 +384,39 @@ try {
   row("Copy ▸ Last reply is the newest answer", copied["Last reply"]?.startsWith("## Done") && copied["Last reply"].endsWith("The last reply ends here."), copied["Last reply"]?.slice(0, 80));
   row("Copy ▸ Session link is Realm's own link to it", copied["Session link"] === `realm://session/${session.id}`, copied["Session link"]);
   row("Copy ▸ Folder path is where it works", copied["Folder path"] === cwd, { copied: copied["Folder path"], cwd });
+  }
 
   /* ── Share ───────────────────────────────────────────────────────────────────────────────── */
   const folder = await shareFolder();
   const pdf = path.join(folder, `${TITLE}.pdf`);
-  for (const [look, settings] of LOOKS) {
+  const pageCopy = path.join(OUT, "share-page.html");
+  if (PARTS.has("share")) await main.eval(`(${timeSteps})(require, ${JSON.stringify(pageCopy)})`);
+  for (const [look, settings] of PARTS.has("share") ? LOOKS : []) {
     for (const [k, value] of Object.entries(settings)) await api.call("settings.set", { key: k, value });
     await sleep(600);
+    await main.eval(`globalThis.__shareSteps.length = 0`);
     fs.rmSync(pdf, { force: true });
     await openTitleMenu();
     await pickRow("Share");
+    const pressed = Date.now();
     const made = await until(() => fs.existsSync(pdf) && fs.statSync(pdf).size > 0, 60_000, `${look} PDF`).then(() => true, () => false);
     const head = made ? fs.readFileSync(pdf).subarray(0, 5).toString("latin1") : "";
     const why = made ? null : {
       toasts: await ev(`[...document.querySelectorAll(".toast")].map((t) => t.textContent)`),
       row: await ev(`[...document.querySelectorAll('[role="menuitem"]')].map((r) => r.textContent).filter((t) => /PDF|Share/.test(t))`),
       folder: fs.existsSync(folder) ? fs.readdirSync(folder) : "missing",
+      windows: await main.eval(`require("electron").BrowserWindow.getAllWindows().map((w) => ({ shown: w.isVisible(), url: w.webContents.getURL().slice(0, 120), loading: w.webContents.isLoading() }))`),
+      gather: await ev(`(async () => { const t = performance.now(); const g = await Promise.race([${STORE}.getState().gatherShare(${JSON.stringify(session.id)}), new Promise((r) => setTimeout(() => r("timed out"), 30000))]);
+        return { ms: Math.round(performance.now() - t), got: g === "timed out" ? g : g ? Object.keys(g) : null }; })()`),
       probe: await ev(`window.realm.shareSessionPdf("Probe", "<!doctype html><html><head></head><body><p>probe</p></body></html>").then((r) => r, (e) => ({ threw: String(e) }))`),
     };
-    row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, why });
+    const steps = (await main.eval(`globalThis.__shareSteps`)).map(({ step, at, ...rest }) => ({ step, ms: at - pressed, ...rest }));
+    console.log(`TIME ${look}: share steps after the press ${JSON.stringify(steps)}`);
+    row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, steps, why });
+    if (fs.existsSync(pageCopy)) {
+      const probes = await main.eval(`(${printProbes})(require, ${JSON.stringify(pageCopy)})`);
+      for (const p of probes) console.log(`PROBE ${look}: ${JSON.stringify(p)}`);
+    }
     if (!made) { await closeMenus(); continue; }
     const pages = JSON.parse(execFileSync("swift", [path.join(import.meta.dirname, "lib/pdf-pages.swift"), pdf, path.join(OUT, look === "dark" ? "share-pdf" : "share-pdf-light")], { encoding: "utf8", maxBuffer: 64 << 20 }));
     row(`${look}: the PDF is on Letter, several pages long, with the chat's words in it`,
@@ -350,9 +431,11 @@ try {
   }
 
   /* ── Archive, last: it takes the pane ───────────────────────────────────────────────────── */
+  if (PARTS.has("archive")) {
   await openTitleMenu();
   await key("a");
   row("A archives the session by its letter", await until(async () => (await itemOf())?.archived === true, 5_000, "archived").then(() => true, () => false), await itemOf());
+  }
   api.close();
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
