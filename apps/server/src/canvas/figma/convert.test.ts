@@ -150,7 +150,7 @@ describe("an import of the same file again", () => {
 
     // Again, in the other order: each keeps its class, so no instance on a board changes its look.
     const previous = Object.fromEntries(first.library.components.map((c) => {
-      const ref = (c as { figma: { key: string; cls: string } }).figma;
+      const ref = (c as unknown as { figma: { key: string; cls: string } }).figma;
       return [ref.key, { name: c.name, files: {}, props: {}, cls: ref.cls }];
     }));
     const again = convert({ "5:2": tag("5:2", "tag", "tag-b"), "5:1": tag("5:1", "Tag!", "tag-a") }, { previous });
