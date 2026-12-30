@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { overflows, pinsCrowd } from "./tab-strip";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { overflows, pinsCrowd, usePinsCrowd } from "./tab-strip";
 
 describe("pinned tabs crowding a strip", () => {
   it("crowd once their pinned widths pass the strip's share for them, and never with none", () => {
@@ -21,5 +22,38 @@ describe("a strip running past its room", () => {
     expect(overflows(601, 600)).toBe(false);
     expect(overflows(602, 600)).toBe(true);
     expect(overflows(400, 600)).toBe(false);
+  });
+});
+
+describe("a strip watching its pins", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it("reads the pinned tokens once through a run of resizes, and still answers to the width", () => {
+    /* The strip resizes on every frame of a divider drag. THE MUTANTS: the styles read on every
+       resize (a style pass per frame), or the width read once with them, so a narrowed strip never crowds. */
+    let resized = () => {};
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+    const el = document.createElement("div");
+    el.style.setProperty("--tab-w-pinned", "120px");
+    el.style.setProperty("--tab-pins-share", "0.5");
+    el.style.columnGap = "4px";
+    let width = 1000;
+    vi.spyOn(el, "clientWidth", "get").mockImplementation(() => width);
+    const styles = vi.spyOn(window, "getComputedStyle");
+    const { result } = renderHook(() => usePinsCrowd({ current: el }, 3));
+    expect(result.current).toBe(false);
+    for (let i = 0; i < 10; i++) act(() => { width = 1000 - i; resized(); });
+    expect(styles).toHaveBeenCalledTimes(1);
+    act(() => { width = 600; resized(); });
+    expect(result.current).toBe(true);
+  });
+
+  it("watches nothing while there are no pins", () => {
+    // THE MUTANT: the observer kept with no pins, measuring on every frame for an answer that is always no.
+    const observe = vi.fn();
+    vi.stubGlobal("ResizeObserver", class { observe = observe; disconnect() {} });
+    const { result } = renderHook(() => usePinsCrowd({ current: document.createElement("div") }, 0));
+    expect(result.current).toBe(false);
+    expect(observe).not.toHaveBeenCalled();
   });
 });
