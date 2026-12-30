@@ -541,7 +541,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
 
   const figma = useFigmaImport({
     spaceId, board, libraries: library.libraries?.libraries ?? null,
-    onLanded: (r) => { setLanded((n) => n + 1); if (r.undo) stack.record(r.undo); },
+    onLanded: (r) => { setLanded((n) => n + 1); stack.record(...r.undo); },
     onDone: (ids) => { if (ids.length) { setBring(ids); void refresh().catch(() => {}); } },
   });
   // The screens an import placed are chosen and in view once the board holds them.
@@ -598,7 +598,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const note = licensedHereOnly(pictured, state.doc.libraries) ? licensedHereNote() : undefined;
     await window.realm?.files?.saveImage?.(bytes, pictureName(pictured.title), note);
   };
+  const fromFigma = selected.length === 1 && !readOnly ? cards.find((c) => c.id === selected[0] && c.kind === "screen" && c.figma) : undefined;
   const cardItems: MenuItem[] = [
+    ...(fromFigma ? [{ label: "Get the latest from Figma", onSelect: () => figma.refresh({ card: fromFigma.id }) }, { kind: "separator" as const }] : []),
     ...(pictured ? [{ label: "Save picture…", onSelect: () => run(savePicture) }, { kind: "separator" as const }] : []),
     { label: "Duplicate", kbd: "⌘D", onSelect: duplicate },
     ...flow.cardItems,
@@ -789,7 +791,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
         {libraryOpen && state && (
-          <LibraryPanel spaceId={spaceId} served={served} listing={library.libraries} instance={chosenInstance} figma={{ job: figma.job, open: () => figma.open() }}
+          <LibraryPanel spaceId={spaceId} served={served} listing={library.libraries} instance={chosenInstance} figma={{ job: figma.job, open: () => figma.open(), refresh: (id) => figma.refresh({ library: id }) }}
             onPut={library.put} onCarry={library.carry} onInstance={changeInstance} onDetach={detach} />
         )}
         {!libraryOpen && comments.column}

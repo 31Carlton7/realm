@@ -24,7 +24,7 @@ const job = (j: Partial<FigmaJob> = {}): FigmaJob => ({
 });
 const done = (reports: FigmaReport[], notices: string[] = []) => job({
   state: "done", step: "Done",
-  result: { library: { id: "kit", name: "Kit", keep: "board" }, cards: ["c00001"], undo: null, reports, notices, calls: 4 },
+  result: { library: { id: "kit", name: "Kit", keep: "board" }, cards: ["c00001"], undo: [], reports, notices, calls: 4 },
 });
 
 function fakeApi(o: { connected?: boolean; handle?: string | null; look?: () => Promise<FigmaLookResult> } = {}) {
@@ -39,6 +39,7 @@ function fakeApi(o: { connected?: boolean; handle?: string | null; look?: () => 
     look: vi.fn(o.look ?? (async () => LOOK)),
     start: vi.fn(async () => ({ job: "j2" })),
     cancel: vi.fn(async () => ({ cancelled: true })),
+    refresh: vi.fn(async (_target: { library: string } | { card: string }) => ({ job: "j3", since: null as string | null })),
   } satisfies FigmaApi;
   return api;
 }

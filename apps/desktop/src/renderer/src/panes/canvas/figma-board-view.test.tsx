@@ -134,7 +134,7 @@ describe("bringing a Figma file onto a board", () => {
     cards = [{ id: "c00001", kind: "screen", file: "cards/c00001.html", title: "Home", x: 0, y: 0, w: 390, h: 844 }];
     const undo: BoardOp = { op: "card.remove", ids: ["c00001"] };
     progress(job({ state: "done", step: "Done", result: {
-      library: { id: "kit", name: "Kit", keep: "board" }, cards: ["c00001"], undo, notices: [], calls: 3,
+      library: { id: "kit", name: "Kit", keep: "board" }, cards: ["c00001"], undo: [undo], notices: [], calls: 3,
       reports: [{ kind: "screen", name: "Home", node: "3:1", outcome: "added", islands: [], fontsUsed: [], fontsMissing: [], drawnOut: [], unlinked: [], leftOut: [] }],
     } }));
     expect(await screen.findByText("1 screen is on your board.")).toBeTruthy();

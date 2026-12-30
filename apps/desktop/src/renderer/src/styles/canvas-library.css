@@ -10,6 +10,10 @@
 .board-library-name { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-2) 0;
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
 .board-library-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The ⋯ of a library from Figma: a bar's icon button, drawn small beside the name and reaching the hit floor past it. */
+.board-library-name[data-figma] { align-items: center; }
+.board-library-name > .board-library-place { margin-left: auto; }
+.board-library-more { flex: none; width: var(--h-xs); height: var(--h-xs); margin: calc(-1 * var(--sp-1)) calc(-1 * var(--sp-1)) calc(-1 * var(--sp-1)) 0; }
 .board-library-place { flex: none; font-size: var(--t-meta); font-weight: var(--t-weight-regular); color: var(--ink-2); }
 /* A tile's hover fill reaches past its picture, so the pictures stand on the search field's edges. */
 .board-library-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) 0; margin: 0 calc(-1 * var(--sp-1-5)); }

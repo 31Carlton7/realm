@@ -37,11 +37,13 @@ export class UndoStack {
   }
 
   /**
-   * Keep a step whose op was sent another way, or never sent: what takes back a note typed over several
-   * saves, or the text a person let go of for the agent's. ⌘Z sends `op`.
+   * Keep a step whose ops were sent another way, or never sent: what takes back a note typed over several
+   * saves, the text a person let go of for the agent's, or what a Figma import changed. `ops` are the
+   * inverses in the order their changes were sent; ⌘Z sends them last first.
    */
-  record(op: BoardOp): void {
-    this.done.push([{ op, base: null, rev: null }]);
+  record(...ops: BoardOp[]): void {
+    if (!ops.length) return;
+    this.done.push(ops.map((op) => ({ op, base: null, rev: null })));
     this.undone = [];
   }
 
