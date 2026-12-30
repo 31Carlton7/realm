@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
+import { createContext, runInContext } from "node:vm";
 import { tempDir } from "@realm/test-utils";
-import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, agentViewCsp } from "@realm/contracts";
+import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, CARD_FRAME_MODE, agentViewCsp } from "@realm/contracts";
 import { AppViewServer } from "../apps/server";
 import { cardDocument, cardPage, inlineAssets } from "./card-page";
 
@@ -98,6 +99,26 @@ describe("a screen card's page", () => {
     for (const type of [AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_LIVE_MESSAGE]) expect(html).not.toContain(type);
     expect(html).not.toContain(`defineProperty(globalThis, "realm"`);
     expect(html).not.toMatch(/localStorage|indexedDB|document\.cookie/);
+  });
+
+  it("keeps every press from the page while the board picks, and gives them back with ⌥ held or pointer mode off", () => {
+    const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(cardDocument("<p>x</p>", "abcdefghijklmnopqrstuv"))![1]!;
+    const heard = new Map<string, ((e: unknown) => void)[]>();
+    const parent = { postMessage: () => {} };
+    runInContext(script, createContext({
+      parent, document: { documentElement: { addEventListener: () => {} } }, Element: class {}, Node: class {},
+      addEventListener: (type: string, on: (e: unknown) => void) => { heard.set(type, [...(heard.get(type) ?? []), on]); },
+    }));
+    const reachesPage = (type: string, altKey = false) => {
+      let kept = false;
+      for (const on of heard.get(type) ?? []) on({ type, altKey, target: null, preventDefault: () => {}, stopImmediatePropagation: () => { kept = true; } });
+      return !kept;
+    };
+    const presses = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend"];
+    expect(presses.filter((type) => reachesPage(type))).toEqual([]);
+    expect(presses.filter((type) => reachesPage(type, true))).toEqual(presses);
+    heard.get("message")!.forEach((on) => on({ source: parent, data: { type: CARD_FRAME_MODE, pointer: false } }));
+    expect(presses.filter((type) => reachesPage(type))).toEqual(presses);
   });
 
   it("is served on an agent view's host under the fixed policy", async () => {

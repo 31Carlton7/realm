@@ -348,9 +348,12 @@ try {
   at("Escape in the page");
   await screenDrawn();
   const heading2 = await inScreen("#title");
+  await inPage(`(() => { window.__presses = []; for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) document.body.addEventListener(t, () => __presses.push(t)); return true; })()`);
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
   await pick(heading2);
   await sleep(300);
+  const presses = await inPage(`window.__presses`);
+  row("a press that picks an element never reaches the page under it", Array.isArray(presses) && presses.length === 0 && (await state()).column !== null, { presses });
   await doubleClick(heading2);
   await until(async () => ((await inPage(`document.querySelector('#title').getAttribute('contenteditable')`)) ? true : null), 6_000, "the heading open again");
   const oneLine = await pickedBox();
