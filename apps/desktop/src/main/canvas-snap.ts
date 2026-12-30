@@ -22,10 +22,10 @@ import { agentViewRequestAllowed } from "./agent-view-requests";
 
 /** Device pixels per board unit unless the caller asks for another. */
 export const SNAP_SCALE = 2;
-/** How long a page has to load before it is captured as far as it got. */
-export const SNAP_GIVE_UP_MS = 4_000;
-/** How long a card's fonts and pictures have to load after the page has. */
-const SNAP_FONTS_MS = 2_000;
+/** How long a card has to load and draw before it is captured as far as it got. */
+export const SNAP_GIVE_UP_MS = 10_000;
+/** How long a card has to take the mark on or off. */
+const MARK_ANSWER_MS = 2_000;
 /** How long a card that says it has drawn has to be painted: a kit's sheet took over 4 s on a Mac without a GPU. */
 const DRAW_WAIT_MS = 8_000;
 /** How long a card that never said so has to paint something. */
@@ -33,7 +33,7 @@ const UNSAID_WAIT_MS = 3_000;
 /** How long a page may paint nothing before it is asked to. */
 const PAINT_AGAIN_MS = 250;
 /** How long a capture may take in all before the window is given up on. */
-const SNAP_CAPTURE_MS = 2 * DRAW_WAIT_MS + 2_000;
+const SNAP_CAPTURE_MS = 2 * (MARK_ANSWER_MS + DRAW_WAIT_MS) + 2_000;
 /**
  * Run in the card's frame: answers once its fonts have loaded, its pictures are decoded and two
  * frames have gone by, so what it shows has been drawn.
@@ -42,20 +42,22 @@ export const DRAWN_JS = "document.fonts.ready" +
   ".then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))))" +
   ".then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))))";
 /**
- * A mark over the card's top left corner, stripes two picture pixels wide starting half way through
- * one, put on and taken off by a sheet of its own so the card's elements never change.
+ * A mark over the corner of the card nearest the picture's top left, stripes two picture pixels wide
+ * starting half way through one, put on and taken off by a sheet of its own so the card's elements never
+ * change.
  *
- * A card says it has drawn (`DRAWN_JS`) before the window has painted it: the window can still show
- * nothing of it, or the card as first drawn, at one pixel to a unit and stretched. Both colours at full
- * strength mean the card is on screen at the picture's own scale, and the first paint without them is
- * a whole one made after that.
+ * A card says it has drawn (`DRAWN_JS`) before the window has painted it: for seconds, on a Mac without
+ * a GPU, the window can still show nothing of it. Both colours at full strength mean the card is on
+ * screen at the picture's own scale, and the first paint without them is a whole one made after that.
  */
 const MARK = { long: 16, short: 4 };
-export function markJs(on: boolean, job: Pick<SnapJob, "w" | "h" | "scale">): string {
+export function markJs(on: boolean, job: Pick<SnapJob, "w" | "h" | "scale" | "bounds">): string {
   const px = (n: number) => `${n / job.scale}px`;
   const across = job.w >= job.h;
+  // Bounds smaller than the card start inside it.
+  const inside = (n = 0) => `${Math.max(0, -n)}px`;
   const css = "html::after { all: initial !important; content: '' !important; position: fixed !important;" +
-    " left: 0 !important; top: 0 !important; z-index: 2147483647 !important;" +
+    ` left: ${inside(job.bounds?.x)} !important; top: ${inside(job.bounds?.y)} !important; z-index: 2147483647 !important;` +
     ` width: ${px(across ? MARK.long : MARK.short)} !important; height: ${px(across ? MARK.short : MARK.long)} !important;` +
     ` background: repeating-linear-gradient(${across ? 90 : 180}deg, #f0f 0 ${px(1)}, #0f0 ${px(1)} ${px(3)}, #f0f ${px(3)} ${px(4)}) !important; }`;
   return "{ document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => !s.realmMark);" +
@@ -192,12 +194,15 @@ export const isFlat = (bitmap: Buffer): boolean => bitmap.subarray(4).equals(bit
 export function snapHostPage(url: string, w: number, h: number, scale = 1, bounds?: SnapBounds): string {
   const origin = new URL(url).origin;
   const page = bounds ?? { w, h, x: 0, y: 0 };
-  const at = bounds ? ` position: absolute; left: ${bounds.x * scale}px; top: ${bounds.y * scale}px;` : "";
+  // The window draws at SNAP_SCALE by itself. Only a picture at another scale is stretched: a stretched card
+  // is drawn at its own size first, and that soft paint was kept.
+  const k = scale / SNAP_SCALE;
+  const at = bounds ? ` position: absolute; left: ${bounds.x * k}px; top: ${bounds.y * k}px;` : "";
   return `<!doctype html><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${attr(origin)}">` +
-    `<style>html, body { margin: 0; width: ${page.w * scale}px; height: ${page.h * scale}px; overflow: hidden; background: #fff; }` +
+    `<style>html, body { margin: 0; width: ${page.w * k}px; height: ${page.h * k}px; overflow: hidden; background: #fff; }` +
     ` iframe { display: block; border: 0; width: ${w}px; height: ${h}px; color-scheme: light;${at}` +
-    ` transform: scale(${scale}); transform-origin: 0 0; }</style>` +
+    `${k === 1 ? "" : ` transform: scale(${k}); transform-origin: 0 0;`} }</style>` +
     `<iframe src="${attr(url)}" sandbox="${AGENT_VIEW_SANDBOX}" allow="${attr(AGENT_VIEW_ALLOW)}" referrerpolicy="no-referrer"></iframe>`;
 }
 
@@ -223,7 +228,7 @@ export const SNAP_WINDOW: BrowserWindowConstructorOptions = {
     nodeIntegration: false,
     webSecurity: true,
     spellcheck: false,
-    offscreen: true,
+    offscreen: { deviceScaleFactor: SNAP_SCALE },
     backgroundThrottling: false,
     partition: SNAP_PARTITION,
     enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES,
@@ -260,7 +265,7 @@ export function openSnapWindow(): SnapPage {
   wc.on("will-frame-navigate", (e) => { if (e.url !== allowed && !e.url.startsWith("data:") && e.url !== "about:blank") e.preventDefault(); });
   wc.setAudioMuted(true);
   // No debugger here: another one may already hold every web contents (a live check's does), and a second
-  // attach throws. The host page scales the card itself, and the picture is the window's own last paint:
+  // attach throws. The window draws at the picture's scale, and the picture is its own last paint:
   // capturePage on an offscreen window can answer with an empty frame.
   const sized = (job: SnapJob) => {
     const { w, h } = job.bounds ?? job;
@@ -288,10 +293,8 @@ export function openSnapWindow(): SnapPage {
   /** Whether a paint shows the mark (`markJs`) where the card's corner is. */
   const marked = (job: SnapJob, image: NativeImage): boolean => {
     const { width, height } = image.getSize();
-    // The paint comes at the screen's own scale, which can be 2 on a Retina Mac.
-    const ratio = width / sized(job).width;
-    const at = (units = 0) => Math.max(0, Math.floor(units * job.scale * ratio));
-    const x = at(job.bounds?.x), y = at(job.bounds?.y), side = Math.ceil((MARK.long + 1) * ratio);
+    const at = (units = 0) => Math.max(0, Math.floor(units * job.scale));
+    const x = at(job.bounds?.x), y = at(job.bounds?.y), side = MARK.long + 1;
     if (x >= width || y >= height) return false;
     return hasMark(image.crop({ x, y, width: Math.min(side, width - x), height: Math.min(side, height - y) }).toBitmap());
   };
@@ -300,15 +303,14 @@ export function openSnapWindow(): SnapPage {
     async frame(job) {
       allowed = job.url;
       const { width, height } = sized(job);
-      win.setContentSize(width, height);
+      win.setContentSize(Math.ceil(width / SNAP_SCALE), Math.ceil(height / SNAP_SCALE));
       painted = null;
       drew = false;
       // Resolves on the page's load event, which waits for the card's frame to load.
       await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(snapHostPage(job.url, job.w, job.h, job.scale, job.bounds))}`);
       // A font is fetched once text asks for it, which can be after the load event, and a picture is
-      // decoded after it. The card's own script could hold this forever, so it is given a while and no more.
-      const card = wc.mainFrame.frames[0];
-      const said = !!card && !!(await within(card.executeJavaScript(DRAWN_JS), SNAP_FONTS_MS, "").catch(() => false));
+      // decoded after it. The card's own script could hold this forever: the queue waits SNAP_GIVE_UP_MS and no more.
+      const said = !!(await wc.mainFrame.frames[0]?.executeJavaScript(DRAWN_JS).catch(() => false));
       // A page given up on can answer while the next one loads.
       if (allowed === job.url) drew = said;
       // And a moment for what the card's own script draws after its load.
@@ -318,7 +320,7 @@ export function openSnapWindow(): SnapPage {
       const { width, height } = sized(job);
       const card = wc.mainFrame.frames[0];
       if (drew && card) {
-        const mark = (on: boolean) => within(card.executeJavaScript(markJs(on, job)), SNAP_FONTS_MS, "").catch(() => {});
+        const mark = (on: boolean) => within(card.executeJavaScript(markJs(on, job)), MARK_ANSWER_MS, "").catch(() => {});
         await mark(true);
         await paintedUntil((image) => marked(job, image), DRAW_WAIT_MS);
         await mark(false);
@@ -328,7 +330,8 @@ export function openSnapWindow(): SnapPage {
       }
       const image = painted ?? (await wc.capturePage());
       const shown = image.getSize();
-      return (shown.width === width && shown.height === height ? image : image.resize({ width, height, quality: "best" })).toPNG();
+      // The window is whole units wide, so an odd picture is a pixel smaller than its paint.
+      return (shown.width === width && shown.height === height ? image : image.crop({ x: 0, y: 0, width, height })).toPNG();
     },
     async clear() {
       allowed = null;

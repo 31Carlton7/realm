@@ -14,16 +14,15 @@ const PINK: Px = [255, 0, 255, 255], GREEN: Px = [0, 255, 0, 255];
 const RUN_TOGETHER: Px[] = [[191, 64, 191, 255], [64, 191, 64, 255]];
 
 type Paint = { px: Px; mark?: "sharp" | "soft" };
-const card = { says: true, still: false, markOn: false, markJs: [] as string[], crops: [] as unknown[], size: { width: 80, height: 40 }, paint: (): Paint => ({ px: BLANK }) };
+const card = { says: true, saysAfter: 0, still: false, markOn: false, markJs: [] as string[], crops: [] as unknown[], size: { width: 80, height: 40 }, paint: (): Paint => ({ px: BLANK }) };
 
 const image = ({ px, mark }: Paint) => ({
   getSize: () => card.size,
   toBitmap: () => Buffer.from([px, px, px].flat()),
   crop: (at: unknown) => {
     card.crops.push(at);
-    return { toBitmap: () => Buffer.from([px, ...(mark === "sharp" ? [PINK, GREEN] : mark === "soft" ? RUN_TOGETHER : []), px].flat()) };
+    return { toPNG: () => Buffer.from("cropped"), toBitmap: () => Buffer.from([px, ...(mark === "sharp" ? [PINK, GREEN] : mark === "soft" ? RUN_TOGETHER : []), px].flat()) };
   },
-  resize: () => image({ px, mark }),
   toPNG: () => Buffer.from(mark ? "marked" : px),
 });
 
@@ -35,7 +34,11 @@ vi.mock("electron", () => {
       setWindowOpenHandler: () => {}, setAudioMuted: () => {},
       invalidate: () => { setTimeout(this.paint, 5); },
       mainFrame: { frames: [{ executeJavaScript: async (js: string) => {
-        if (js.includes("document.fonts")) { if (card.says) return true; throw new Error("the frame is gone"); }
+        if (js.includes("document.fonts")) {
+          await new Promise((r) => setTimeout(r, card.saysAfter));
+          if (card.says) return true;
+          throw new Error("the frame is gone");
+        }
         card.markJs.push(js);
         card.markOn = js.includes("html::after");
       } }] },
@@ -54,7 +57,7 @@ vi.mock("electron", () => {
   return { BrowserWindow, session: { fromPartition: () => ses } };
 });
 
-const { hasMark, markJs, openSnapWindow } = await import("./canvas-snap");
+const { CardSnapper, hasMark, markJs, openSnapWindow } = await import("./canvas-snap");
 const JOB: SnapJob = { url: "http://k1.agent-view.localhost:4100/v/t", w: 40, h: 20, scale: 2, urgent: true };
 
 async function taken(bounds?: SnapBounds): Promise<{ ms: number; png?: Buffer; error?: Error }> {
@@ -73,7 +76,7 @@ const whole = (px: Px): Paint => ({ px, ...(card.markOn ? { mark: "sharp" as con
 
 beforeEach(() => {
   vi.useFakeTimers();
-  Object.assign(card, { says: true, still: false, markOn: false, markJs: [], crops: [], size: { width: 80, height: 40 } });
+  Object.assign(card, { says: true, saysAfter: 0, still: false, markOn: false, markJs: [], crops: [], size: { width: 80, height: 40 } });
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -97,6 +100,16 @@ describe("the hidden window's wait", () => {
     const from = Date.now();
     card.paint = () => (Date.now() - from > 5_000 ? whole(INK) : { px: BLANK });
     expect([...(await taken()).png!]).toEqual(INK);
+  });
+
+  it("waits for a heavy card to say it has drawn, and does not take a paint from before it does", async () => {
+    const from = Date.now();
+    card.saysAfter = 7_000;
+    card.paint = () => (Date.now() - from > 7_000 ? whole(INK) : { px: SOFT });
+    let png: Buffer | undefined;
+    void new CardSnapper({ open: openSnapWindow, idle: () => true }).snap(JOB).then((p) => { png = p; });
+    while (!png) await vi.advanceTimersByTimeAsync(50);
+    expect([...png]).toEqual(INK);
   });
 
   it("asks a window that paints nothing more to paint again", async () => {
@@ -131,15 +144,23 @@ describe("the hidden window's wait", () => {
     expect(card.markJs).toEqual([]);
   });
 
-  it("looks for the mark at the card's corner, in the paint's own pixels", async () => {
+  it("looks for the mark at the card's corner, or at the picture's when that is inside the card", async () => {
     card.paint = () => whole(INK);
+    card.size = { width: 120, height: 60 };
     await taken({ w: 60, h: 30, x: 10, y: 5 });
-    // The window is 120 pixels wide for these bounds and the paint is 80, so 10 units in is 13 pixels.
-    expect(card.crops[0]).toEqual({ x: 13, y: 6, width: 12, height: 12 });
+    expect(card.crops[0]).toEqual({ x: 20, y: 10, width: 17, height: 17 });
     card.crops = [];
-    card.size = { width: 160, height: 80 };
-    await taken();
-    expect(card.crops[0]).toEqual({ x: 0, y: 0, width: 34, height: 34 });
+    card.size = { width: 40, height: 20 };
+    await taken({ w: 20, h: 10, x: -10, y: -5 });
+    expect(card.crops[0]).toEqual({ x: 0, y: 0, width: 17, height: 17 });
+    expect(card.markJs.at(-2)).toContain("left: 10px !important; top: 5px !important;");
+  });
+
+  it("cuts the paint to the picture, which is a pixel smaller when its size is odd", async () => {
+    card.paint = () => whole(INK);
+    card.size = { width: 82, height: 40 };
+    expect((await taken()).png!.toString()).toBe("cropped");
+    expect(card.crops.at(-1)).toEqual({ x: 0, y: 0, width: 80, height: 40 });
   });
 });
 
