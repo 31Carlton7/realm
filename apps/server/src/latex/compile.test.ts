@@ -90,7 +90,7 @@ describe("LatexCompiler", () => {
     const result = h.compiler.compile({ spaceId: "s1", project, main: "main.tex" });
     const s = await h.spawnedCount(1);
     expect(s.command).toBe(join(home, "latex", "tectonic-0.17.0", "tectonic"));
-    expect(s.args).toEqual(["--untrusted", "--synctex", "--keep-logs", "--outdir", s.out, join(project, "main.tex")]);
+    expect(s.args).toEqual(["--untrusted", "--synctex", "--keep-logs", "--outdir", s.out, "--makefile-rules", join(s.out, "inputs.mk"), join(project, "main.tex")]);
     expect(s.args.filter((a) => a.startsWith("-Z") || a === "--shell-escape")).toEqual([]);
     expect(s.cwd).toBe(project);
     expect(s.detached).toBe(true);
@@ -291,7 +291,7 @@ describe("LatexCompiler", () => {
     const s = await h.spawnedCount(1);
     expect(s.command).toBe("/usr/bin/sandbox-exec");
     const at = s.args.indexOf("--");
-    expect(s.args.slice(at + 1)).toEqual([join(home, "latex", "tectonic-0.17.0", "tectonic"), "--untrusted", "--synctex", "--keep-logs", "--outdir", s.out, join(project, "main.tex")]);
+    expect(s.args.slice(at + 1)).toEqual([join(home, "latex", "tectonic-0.17.0", "tectonic"), "--untrusted", "--synctex", "--keep-logs", "--outdir", s.out, "--makefile-rules", join(s.out, "inputs.mk"), join(project, "main.tex")]);
     const profile = s.args[1]!;
     expect(profile).toContain("(deny default)");
     expect(profile).toContain("(allow file-read-metadata)");

@@ -13,6 +13,7 @@ import type { LatexView } from "./view";
 import { FilesColumn } from "./FilesColumn";
 import { FILES_DOCKED_MIN, setFilesDocked, useFilesColumn } from "./files-open";
 import { NewLatexDialog } from "./NewLatexDialog";
+import { LatexExport, type MadePdf, type PdfOffer } from "./Export";
 
 const PdfView = lazy(() => import("../PdfView").then((m) => ({ default: m.PdfView })));
 
@@ -95,8 +96,12 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const [mending, setMending] = useState(false);
   const sides = unmade || !status || (mending && view === "pdf") ? "source" : view;
   const pdfShown = sides !== "source";
-  // Still wanted under a failed compile's error, so the file mended on disk makes the PDF again.
-  const pdfWanted = view !== "source";
+  /** Exports waiting for the PDF of the text as it is, each for the file's version once its typing is written. */
+  const waiting = useRef<{ version: string | null; done: (made: MadePdf) => void }[]>([]);
+  const [exporting, setExporting] = useState(0);
+  // Still wanted under a failed compile's error, so the file mended on disk makes the PDF again, and
+  // wanted by an export from the source alone.
+  const pdfWanted = view !== "source" || exporting > 0;
   const sourceShown = sides !== "pdf";
 
   // The pane hands a new `save` every render; the compile follows the file, not the closure.
@@ -172,15 +177,16 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
       const result = await compileLatex({ spaceId, project: paperProject, main: paperMain }, gone.signal).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
       // A newer version of the file is on its way: this result is older than the newest edit.
       if (!live) return;
-      const path = !(result instanceof Error) && result.state === "ok" && result.pdfPath ? latexBuildPath(result.pdfPath) : null;
+      const pdfPath = result instanceof Error ? null : result.pdfPath;
+      const path = !(result instanceof Error) && result.state === "ok" && pdfPath ? latexBuildPath(pdfPath) : null;
       const prev = shownRef.current.pdf;
       const of = { doc: `${paperProject}/${paperMain}`, folder: paperFolder, sent };
       const next: Shown = path
         // The same path each time with a new `seq`: the open viewer reads the file again in place.
-        ? { state: "ok", pdf: { doc: of.doc, path, seq: (prev?.seq ?? -1) + 1, sent }, failure: null }
+        ? { state: "ok", pdf: { doc: of.doc, path, file: pdfPath!, seq: (prev?.seq ?? -1) + 1, sent }, failure: null }
         : { state: "failed", pdf: prev, failure: result instanceof Error
-          ? { ...of, error: { file: null, line: null, plainMessage: result.message, texMessage: "" }, result: null }
-          : { ...of, error: result.errors[0] ?? null, result } };
+          ? { ...of, error: { file: null, line: null, plainMessage: result.message, texMessage: "" }, result: null, last: prev?.doc === of.doc ? prev.file : null }
+          : { ...of, error: result.errors[0] ?? null, result, last: pdfPath } };
       made.current = { key, shown: next };
       setShown(next);
     })();
@@ -338,6 +344,30 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const state: LatexPdfState | null = !ready || !pdfShown || !lastGood ? null
     : behind || shown.state === "making" ? "updating"
     : shown.state;
+  /* An export's PDF, once the compile of the version it waits for has landed. */
+  useEffect(() => {
+    if (!waiting.current.length || !paperKnown || behind || shown.state === "making") return;
+    const due = waiting.current.filter((w) => w.version === version);
+    if (!due.length) return;
+    waiting.current = waiting.current.filter((w) => w.version !== version);
+    setExporting((n) => n - due.length);
+    const made: MadePdf = shown.state === "ok" && lastGood
+      ? { fresh: true, pdf: lastGood.file }
+      : { fresh: false, pdf: failure?.last ?? null, error: failure?.error?.plainMessage ?? "The PDF could not be made." };
+    for (const w of due) w.done(made);
+  });
+  const versionRef = useRef(version);
+  versionRef.current = version;
+  const makePdf = useCallback(async (): Promise<MadePdf> => {
+    const saved = await saveRef.current().catch(() => null);
+    return new Promise<MadePdf>((done) => {
+      waiting.current.push({ version: saved ?? versionRef.current, done });
+      setExporting((n) => n + 1);
+    });
+  }, []);
+  const pdfOffer: PdfOffer = !ready ? { kind: "off", why: "Get the LaTeX engine first" }
+    : failure && failure.last && !behind && !typed ? { kind: "last" } : { kind: "make" };
+
   const onStateRef = useRef(onState);
   onStateRef.current = onState;
   useEffect(() => { onStateRef.current(state); }, [state]);
@@ -411,6 +441,8 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
           {pdf}
           {doubleClickHint ? <div className="latex-hint latex-pdf-hint" aria-hidden="true">Double-click any spot to find its line</div> : null}
         </div>
+        <LatexExport head={headSlot} spaceId={spaceId} file={file} pdf={pdfOffer} makePdf={makePdf}
+          paper={paperKnown ? { spaceId, project: paperProject, main: paperMain } : null} save={() => saveRef.current()} />
         {logOpen && failedLog ? <LogDrawer log={failedLog} name={`${paperMain.replace(/\.tex$/i, "")}.log`} onClose={closeLog} /> : null}
       </div>
     </div>
@@ -438,7 +470,7 @@ function folderHere(paper: { project: string; files: string[] }, file: string): 
  *  through the next compile: its first error, the whole result (null when the call itself failed), the
  *  paper it was for, and the open file's text as it was sent, to know whether the error's line numbers
  *  still hold. */
-type Made = { doc: string; path: string; seq: number; sent: { file: string; text: string } };
+type Made = { doc: string; path: string; file: string; seq: number; sent: { file: string; text: string } };
 
 const IS_MAC = /Mac/.test(globalThis.navigator?.platform ?? "");
 
@@ -447,7 +479,8 @@ const OUTLINE_PAUSE_MS = 400;
 
 /** How long the line a jump from the PDF landed on is shown. */
 const JUMPED_LINE_MS = 1600;
-type Failure = { doc: string; folder: string; sent: { file: string; text: string }; error: LatexError | null; result: LatexCompileResult | null };
+/** `last`: the paper's last good PDF on the server, absolute, which an export can still save. */
+type Failure = { doc: string; folder: string; sent: { file: string; text: string }; error: LatexError | null; result: LatexCompileResult | null; last: string | null };
 type Shown = { state: "making" | "ok" | "failed"; pdf: Made | null; failure: Failure | null };
 
 /** "Line 3: …" for the open file, "sections/model.tex, line 3: …" for another, the message alone

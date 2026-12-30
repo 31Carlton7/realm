@@ -1,5 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { printsAsPdf } from "@realm/contracts";
+import { documentKindFor, printsAsPdf } from "@realm/contracts";
 import type { MenuItem } from "./Menu";
 import { canQuickLook, canShare, quickLook, shareFile } from "./file-actions";
 import { capabilities } from "../platform";
@@ -47,11 +47,13 @@ export function revealFile(path: string, onMissing?: () => void): void {
 }
 
 /** Download as PDF, for a file the documents pane draws as text (main/print-pdf.ts). Only where the
- *  bridge has it. */
+ *  bridge has it. A `.tex` prints its source, never the paper, and its label says so: the paper's PDF
+ *  is the LaTeX editor's Export. */
 export function downloadPdfItems(path: string): MenuItem[] {
   const savePdf = window.realm?.files?.savePdf;
   if (typeof savePdf !== "function" || !printsAsPdf(path)) return [];
-  return [{ label: "Download as PDF…", onSelect: () => { void savePdf(path); } }];
+  const label = documentKindFor(path) === "latex" ? "Download the source as PDF…" : "Download as PDF…";
+  return [{ label, onSelect: () => { void savePdf(path); } }];
 }
 
 export const removeFromLibraryItem = (onSelect: () => void): MenuItem =>
