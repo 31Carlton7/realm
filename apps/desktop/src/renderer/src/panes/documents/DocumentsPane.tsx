@@ -38,6 +38,7 @@ import { isEditableTarget } from "../../keys/commands";
 import { EMPTY_HISTORY, arrive, renameStops, stepTarget, type History, type Stop } from "./pane-history";
 import { FolderCrumb } from "./FolderCrumb";
 import { LatexPdf, type LatexPdfState } from "./latex/LatexPdf";
+import { latexExportItems } from "./latex/Export";
 import { useLatexEngineState } from "./latex/engine";
 import { setPlainLatex, usePlainLatex } from "./latex/plain-text";
 import { useLatexView, type LatexView } from "./latex/view";
@@ -618,6 +619,7 @@ export function DocumentsPane({ item }: PaneProps) {
           buffer={buf} kind={unshown[buf.path] ? "unsupported" : kind} mode={mode} onSetMode={setMode}
           renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
           onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot} meta={pdfMeta} latex={latex}
+          exportItems={kind === "latex" && !latexSides && !readsOnly(buf.path) && shownPath ? latexExportItems({ spaceId: item.spaceId, file: shownPath, save: () => save(buf.path) }) : []}
           onFolder={(f) => { if (f === "") showLibrarySide(documentsId, sessionId); openFolder(f); }}
         />
       )}
@@ -821,7 +823,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
  * a third time. What a person actually wants from a document's chrome is the name (and the ability to
  * change it) and the answer to "is my work safe" — so that is what is here, and nothing else.
  */
-function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onRename, onToolsSlot, filePath, meta, onFolder, latex }: {
+function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onRename, onToolsSlot, filePath, meta, onFolder, latex, exportItems }: {
   buffer: Buffer; kind: DocumentKind; mode: "rich" | "source"; onSetMode: (m: "rich" | "source") => void;
   renaming: boolean; onRenaming: (v: boolean) => void; onRename: (stem: string) => void;
   onToolsSlot: (el: HTMLElement | null) => void;
@@ -834,6 +836,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   /** A .tex file's PDF side: shown with the Source, Both and PDF switch, or turned down for plain
    *  text with the way back in More. Null where there is no PDF to make. */
   latex: { pdf: boolean; makePdf: (() => void) | null; pdfState: LatexPdfState | null; view: LatexView; views: readonly LatexView[]; choose: (v: LatexView) => void } | null;
+  /** A .tex with no PDF side (kept as plain text): its export rows, for More. */
+  exportItems: MenuItem[];
 }) {
   const structured = structuredViewFor(kind);
   /* Realm never writes a PDF, and outside the space nothing is saved, so "Saved" beside either would
@@ -884,7 +888,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
       {/* Last in the row, after the view's own controls: leaving the pane for the file's folder, then the rest. */}
       <span className="documents-end">
         {/* A PDF's pages toggle and search sit here; its page and zoom float over the pages (PdfView.tsx portals both). */}
-        {(structured === "pdf" || (latex?.pdf && latex.view !== "source")) && <span className="documents-head-tools" ref={onToolsSlot} />}
+        {/* A .tex's Export sits here in every view, beside the PDF's tools when the PDF shows. */}
+        {(structured === "pdf" || latex?.pdf) && <span className="documents-head-tools" ref={onToolsSlot} />}
         {latex?.pdf && (
           <>
             <span className="documents-modes" role="group" aria-label="View">
@@ -910,7 +915,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             <FileManagerMark />
           </button>
         )}
-        <DocumentMore kind={kind} filePath={filePath} readOnly={readOnly} onRename={() => onRenaming(true)} onMakePdf={latex?.makePdf ?? null} />
+        <DocumentMore kind={kind} filePath={filePath} readOnly={readOnly} onRename={() => onRenaming(true)} onMakePdf={latex?.makePdf ?? null} exportItems={exportItems} />
       </span>
     </div>
   );
@@ -919,8 +924,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
 /** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
  *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF,
  *  and for a PDF whether its page map is out. */
-function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf }: {
-  kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void;
+function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf, exportItems }: {
+  kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void; exportItems: MenuItem[];
   /** A .tex file kept as plain text: the way back to its PDF. */
   onMakePdf: (() => void) | null;
 }) {
@@ -935,6 +940,7 @@ function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf }: {
     ...(filePath && kind === "pdf" && canOpenInPreview() ? [{ label: "Open in Preview", onSelect: () => openInPreview(filePath) }] : []),
     ...(filePath ? [{ label: "Copy path", onSelect: () => { void navigator.clipboard.writeText(filePath); } }] : []),
     ...(filePath && kind !== "pdf" ? downloadPdfItems(filePath) : []),
+    ...exportItems,
     ...(kind === "pdf" ? [{ kind: "separator" } as const, { label: "Page map", checked: mapOn, onSelect: () => setPdfMapOn(!mapOn) }] : []),
   ];
   if (items.length === 0) return null;
