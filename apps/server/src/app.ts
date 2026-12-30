@@ -89,6 +89,7 @@ import { checkExisting, fingerprint, remoteSuggestions, scannedKeys, sshConfigHo
 import { waitForMachine, waitForSandbox } from "./computers/machine-wait";
 import { KnownHosts } from "./computers/known-hosts";
 import { fileSecrets, type SecretStore } from "./computers/secrets";
+import { figmaCheck } from "./canvas/figma/check";
 import { FigmaImports } from "./canvas/figma/import";
 import type { FakeFigma } from "./canvas/figma/fake-figma";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
@@ -1541,6 +1542,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     boards: canvas,
     ...(opts.fakeFigma ? { api: opts.fakeFigma.api, pictures: opts.fakeFigma.pictures } : {}),
     publish: (job) => rpc.broadcast("canvas.figma.progress", job),
+    // Each component is drawn by main's hidden window and scored against Figma's picture of it.
+    score: figmaCheck({
+      scratch: join(opts.home, "cache", "figma-check"),
+      ready: () => browserBridge.level === "window",
+      picture: (page, o) => cardPictures.pictureOf(page, o),
+    }),
   });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.

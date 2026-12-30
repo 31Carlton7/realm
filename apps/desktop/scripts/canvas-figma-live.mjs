@@ -12,6 +12,7 @@
  *   waiting   when Figma asks Realm to wait, the sheet says until when
  *   done      Done selects the new screen and brings it into view; one ⌘Z takes it back off
  *   kept      a component changed here comes back as "Kept as you changed it"; Take Figma's writes Figma's over it
+ *   picture   a component that does not look like Figma's picture of it is under "Came in as a picture", with why
  *   library   the library says Figma beside its name, with the file in its title text
  *   refused   a prototype link is refused in a status row
  *   token     the token reached the fake only in its header, and is in no file the board or the library holds
@@ -94,6 +95,20 @@ const FILE = { name: "Habit Kit", version: "42", lastModified: "2026-12-30T00:00
   { id: "0:2", name: "Screens", type: "CANVAS", children: [{ id: "3:1", name: "Today", type: "FRAME", absoluteBoundingBox: box(1000, 0, 390, 844) }] },
 ] } };
 
+/** Figma's PNGs of the components at scale 2, by node id, drawn once the app is up. */
+const PNGS = new Map();
+const labelled = (w, h, r, bg, left, top, line, size, weight, ink, words) =>
+  `<div data-rc-styles="web" style="position:relative;width:${w}px;height:${h}px;border-radius:${r}px;background:${bg}"><span style="position:absolute;left:${left}px;top:${top}px;font:${weight} ${size}px/${line}px Inter;color:${ink};white-space:pre">${words}</span></div>`;
+const rgb = ({ color: { r, g, b } }) => `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join(" ")})`;
+const button = (bg) => labelled(120, 40, 10, bg, 36, 10, 20, 15, 600, "#fff", "Start");
+/** What Figma would draw of each, written by hand; the last is Pressed as somebody redrew it in Figma since. */
+const DRAWN = [
+  ["1:2", 120, 40, button(rgb(SET.children[0].fills[0]))],
+  ["1:3", 120, 40, button(rgb(SET.children[1].fills[0]))],
+  ["2:1", 96, 28, labelled(96, 28, 14, rgb(CHIP.fills[0]), 14, 5, 17, 13, 500, rgb(CHIP.children[0].fills[0]), "12 days")],
+  ["redrawn", 120, 40, button("linear-gradient(90deg, #7a2be2, #ff7a00)")],
+];
+
 const fake = { seen: [], gate: null, waitOnce: false };
 const figma = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
@@ -103,7 +118,7 @@ const figma = http.createServer(async (req, res) => {
   const p = url.pathname;
   if (p.startsWith("/pictures/")) {
     if (fake.gate) await fake.gate.promise;
-    res.writeHead(200); res.end(p.endsWith(".svg") ? SVG : PNG); return;
+    res.writeHead(200); res.end(p.endsWith(".svg") ? SVG : PNGS.get(decodeURIComponent(p.slice("/pictures/".length, -".png".length))) ?? PNG); return;
   }
   if (token !== TOKEN) return json(403, { status: 403, err: "Invalid token" });
   const picture = (rel) => `http://127.0.0.1:${figma.address().port}${rel}`;
@@ -219,6 +234,18 @@ try {
   await until(async () => press("habits.board", ".documents-pane [role=listitem]"), 15_000, "habits.board on the home");
   await until(async () => ev(`document.querySelector('.board-name')?.textContent === "habits"`), 20_000, "the board open");
 
+  /* The fake's own pictures of its components, by the window that draws a board's cards. */
+  at("figma's pictures");
+  const drawing = path.join(root, "boards", "drawing.board");
+  fs.mkdirSync(path.join(drawing, "cards"), { recursive: true });
+  fs.writeFileSync(path.join(drawing, "board.json"), js({ format: "realm-board/1", title: "drawing", cards: [] }) + "\n");
+  for (const [i, [id, w, h, html]] of DRAWN.entries()) {
+    const card = `cards/${i}.html`;
+    fs.writeFileSync(path.join(drawing, card), `<style>html, body { margin: 0; }</style>${html}\n`);
+    PNGS.set(id, Buffer.from((await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/drawing.board", card, w, h, urgent: true })).png, "base64"));
+  }
+  fs.rmSync(drawing, { recursive: true });
+
   /* connect: the Library's row opens the sheet on Connect */
   at("connect");
   await press("Library", ".board-bar");
@@ -311,6 +338,7 @@ try {
   const chipFile = path.join(libDir, library.components.find((c) => c.name.includes("Chip")).variants[0].file);
   const fromFigma = fs.readFileSync(chipFile, "utf8");
   fs.writeFileSync(chipFile, fromFigma.replace("</div>", "<b>mine</b></div>"));
+  PNGS.set("1:3", PNGS.get("redrawn"));
   fake.waitOnce = true;
   await ev(`(() => { document.querySelector('.board-figma-row').click(); return true; })()`);
   await until(async () => (await view()) === "pick", 10_000, "Pick again");
@@ -323,6 +351,8 @@ try {
   await until(async () => (await view()) === "done", 40_000, "Done again");
   const groups = await ev(`[...document.querySelectorAll('.figma-group h4')].map((h) => h.textContent)`);
   row("a component changed here comes back as Kept as you changed it", groups.includes("Kept as you changed it"), groups);
+  const pictured = await ev(`[...document.querySelectorAll('.figma-group')].filter((g) => g.querySelector('h4').textContent === 'Came in as a picture').flatMap((g) => [...g.querySelectorAll('.figma-note-text')].map((n) => n.textContent))`);
+  row("a component that no longer looks like Figma's is under Came in as a picture, with why", pictured.length === 1 && pictured[0].startsWith("Push Button"), pictured);
   await both("k4c-done-notes");
   await width(900, 640);
   await both("k4c-done-narrow");

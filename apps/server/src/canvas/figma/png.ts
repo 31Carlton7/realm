@@ -9,6 +9,9 @@ const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 /** The biggest picture read: Figma's PNGs and Realm's own are far below it, and a hostile one cannot ask for more memory. */
 const MAX_PIXELS = 64 * 1024 * 1024;
 
+/** Whether a picture of this size is more than Realm reads or draws. */
+export const tooBig = (size: { width: number; height: number }) => size.width * size.height > MAX_PIXELS;
+
 /** A PNG's size from its header, without reading its pixels. Null when it is not a PNG. */
 export function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.length < 24 || SIGNATURE.some((b, i) => bytes[i] !== b)) return null;
@@ -44,14 +47,15 @@ export function readPng(bytes: Uint8Array): Rgba {
   }
   const channels = CHANNELS[type];
   if (!width || !height || channels === undefined) throw new Error("the PNG has no header");
-  if (width * height > MAX_PIXELS) throw new Error(`the PNG is too big (${width} × ${height})`);
+  if (tooBig({ width, height })) throw new Error(`the PNG is too big (${width} × ${height})`);
   if (interlace) throw new Error("the PNG is interlaced");
   if (depth !== 8 && depth !== 16) throw new Error(`the PNG has ${depth}-bit channels`);
   if (type === 3 && !palette) throw new Error("the PNG has no palette");
 
   const bpp = channels * (depth / 8);
   const stride = width * bpp;
-  const raw = inflateSync(Buffer.concat(idat));
+  // No more than the header's size needs, so a small file cannot unpack into gigabytes.
+  const raw = inflateSync(Buffer.concat(idat), { maxOutputLength: height * (stride + 1) });
   if (raw.length < height * (stride + 1)) throw new Error("the PNG's pixels are cut short");
   const rows = Buffer.alloc(height * stride);
   for (let y = 0; y < height; y++) {
