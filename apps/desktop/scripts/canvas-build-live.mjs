@@ -217,6 +217,10 @@ try {
   const press = (label, scope) => ev(`(() => {
     const b = [...document.querySelectorAll(${js(scope)})].find((x) => (x.getAttribute('aria-label') ?? x.textContent.trim()) === ${js(label)} || x.textContent.trim().startsWith(${js(label)}));
     if (!b) return false; b.click(); return true; })()`);
+  // On screen in place of the space's first session, so the board opens beside the fake one.
+  const sessionItem = await until(() => store(`s.items.find((i) => i.kind === "session" && i.refId === ${js(session.id)})?.id ?? null`), 10_000, "the session's item");
+  await store(`(s.openItem(${js(sessionItem)}), true)`);
+  await until(() => ev(`JSON.stringify(${STORE}.getState().layout).includes(${js(sessionItem)}) || null`), 10_000, "the session on screen");
   await api.call("documents.openPath", { spaceId: space.id, path: path.join(root, "readme.md") });
   await until(() => ev(`!!document.querySelector('.documents-pane')`), 20_000, "the documents pane");
   await ev(`(() => { document.querySelector('.documents-home-tab button')?.click(); return true; })()`);
