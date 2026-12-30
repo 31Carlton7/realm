@@ -366,3 +366,66 @@ describe("comments", () => {
     expect(await text("settings.board", "board.json")).toBe(before);
   });
 });
+
+describe("component libraries", () => {
+  const kit = (rel: string, body: string) => mkdir(join(file("settings.board", "libraries", "kit"), rel, ".."), { recursive: true })
+    .then(() => writeFile(file("settings.board", "libraries", "kit", rel), body));
+  const screen = (id: string, body: string) => ({ card: { id, kind: "screen", x: 0, y: 0, w: 390, h: 844 }, body });
+  const usesIn = async (id: string) => JSON.parse(await text("settings.board", "board.json")).cards.find((c: { id: string }) => c.id === id).uses;
+
+  beforeEach(async () => {
+    await kit("library.json", JSON.stringify({
+      id: "kit", name: "Test kit", source: { kind: "file" }, license: { id: "test", scope: "board" },
+      components: [{ name: "Button", variants: [{ file: "c/button.html" }] }, { name: "Icon", variants: [{ file: "c/icon.html" }] }],
+    }));
+    await kit("c/button.html", `<button style="color: var(--color-ink)"><slot name="label">Button</slot></button>`);
+    await kit("c/icon.html", `<i>*</i>`);
+  });
+
+  it("keeps a screen's uses in step with its HTML, whoever wrote it", async () => {
+    await apply("settings.board", { op: "card.add", cards: [screen("aaaaaa", `<div data-rc="kit/Button" data-variant="Style=Plain"></div>`)] });
+    expect(await usesIn("aaaaaa")).toEqual([{ component: "kit/Button", variant: { Style: "Plain" } }]);
+    const { hash } = (await read("settings.board", ["aaaaaa"])).bodies[0]!;
+    await apply("settings.board", { op: "card.body", id: "aaaaaa", text: `<p>none</p>`, baseHash: hash });
+    expect(await usesIn("aaaaaa")).toBeUndefined();
+    await read("settings.board", ["aaaaaa"]);
+    await put(file("settings.board", "cards", "aaaaaa.html"), `<span data-rc="kit/Icon"></span>`);
+    await waitFor(async () => JSON.stringify(await usesIn("aaaaaa")) === JSON.stringify([{ component: "kit/Icon", variant: {} }]));
+    await expect(apply("settings.board", { op: "card.set", id: "aaaaaa", fields: { uses: [] } })).rejects.toMatchObject({ code: "BAD_FIELD" });
+  });
+
+  it("loads again only the screens drawn from a changed component or the tokens", async () => {
+    await writeFile(file("settings.board", "tokens.json"), JSON.stringify({ color: { ink: "#111" } }));
+    await apply("settings.board", { op: "card.add", cards: [
+      screen("b00000", `<div data-rc="kit/Button"></div>`),
+      screen("100000", `<div data-rc="kit/Icon"></div>`),
+      screen("700000", `<p style="color: var(--color-ink)">tokens only</p>`),
+      screen("000000", `<p>plain</p>`),
+    ] });
+    const looks = async () => Object.fromEntries((await read("settings.board", ["b00000", "100000", "700000", "000000"])).bodies.map((b) => [b.id, b.look]));
+    const first = await looks();
+    await quiet();
+    events = [];
+
+    await put(file("settings.board", "libraries", "kit", "c", "button.html"), `<button>changed</button>`);
+    await waitFor(() => events.length >= 1);
+    await quiet();
+    expect(events.map((e) => e.cards)).toEqual([["b00000"]]);
+    const second = await looks();
+    expect(second.b00000).not.toBe(first.b00000);
+    expect({ ...second, b00000: null }).toEqual({ ...first, b00000: null });
+
+    events = [];
+    await put(file("settings.board", "tokens.json"), JSON.stringify({ color: { ink: "#222" } }));
+    await waitFor(() => events.length >= 1);
+    await quiet();
+    // The button no longer names a token; the screen that does is the only one drawn from them.
+    expect(events.map((e) => e.cards)).toEqual([["700000"]]);
+  });
+
+  it("lists the libraries the board can use", async () => {
+    const { libraries } = await svc.libraries(SPACE, "boards/settings.board");
+    expect(libraries).toEqual([{ id: "kit", name: "Test kit", place: "board", source: { kind: "file" }, license: { id: "test", scope: "board" },
+      components: [{ name: "Button", properties: {} }, { name: "Icon", properties: {} }] }]);
+  });
+});

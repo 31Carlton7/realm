@@ -250,6 +250,7 @@ import { ExecutionSandboxService } from "./sandbox/service";
 import { LatexService } from "./latex/service";
 import { latexBuildsDir } from "./latex/engine";
 import { BoardService } from "./canvas/board-service";
+import { importedLibrariesDir, shippedLibrariesDir } from "./canvas/library";
 import { createCanvasAgentProvider } from "./canvas/agent-tools";
 import { BOARD_SUFFIX } from "@realm/contracts";
 import { machineName } from "./machine-name";
@@ -1516,6 +1517,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const canvas = new BoardService({
     folders: (spaceId) => ({ primary: documents.rootForSpace(spaceId), all: environments.list(spaceId).map((e) => e.path) }),
     publish: (event) => rpc.broadcast("canvas.changed", event),
+    libraries: { imported: importedLibrariesDir(opts.home), shipped: shippedLibrariesDir() },
   });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.
