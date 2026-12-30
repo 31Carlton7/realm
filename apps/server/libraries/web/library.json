@@ -1310,20 +1310,40 @@
         "Style": [
           "Default",
           "Muted"
+        ],
+        "Header": [
+          "Yes",
+          "No"
         ]
       },
       "variants": [
         {
           "props": {
-            "Style": "Default"
+            "Style": "Default",
+            "Header": "Yes"
           },
-          "file": "c/card-default.html"
+          "file": "c/card-default-yes.html"
         },
         {
           "props": {
-            "Style": "Muted"
+            "Style": "Default",
+            "Header": "No"
           },
-          "file": "c/card-muted.html"
+          "file": "c/card-default-no.html"
+        },
+        {
+          "props": {
+            "Style": "Muted",
+            "Header": "Yes"
+          },
+          "file": "c/card-muted-yes.html"
+        },
+        {
+          "props": {
+            "Style": "Muted",
+            "Header": "No"
+          },
+          "file": "c/card-muted-no.html"
         }
       ]
     },

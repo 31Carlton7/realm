@@ -21,8 +21,8 @@
     .wide { display: none; }
     .narrow { display: block; }
     .content { padding: 20px 16px; gap: 16px; }
-    .stats { grid-template-columns: 1fr 1fr; gap: 12px; }
-    .split { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: 1fr; gap: 12px; }
+    .split { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
 <div class="app">
@@ -41,9 +41,9 @@
       <div data-rc="web/Tabs" data-variant="Style=Pill"></div>
       <div class="stats">
         <div data-rc="web/StatCard"></div>
-        <div data-rc="web/StatCard" data-variant="Trend=Up"><span slot="label">Subscriptions</span><span slot="value">+2,350</span><span slot="change">+180.1%</span></div>
-        <div data-rc="web/StatCard" data-variant="Trend=Down"><span slot="label">Churn</span><span slot="value">3.2%</span><span slot="change">−0.4%</span></div>
-        <div data-rc="web/StatCard" data-variant="Trend=Flat"><span slot="label">Active now</span><span slot="value">573</span><span slot="change">+0</span><span slot="period">since last hour</span></div>
+        <div data-rc="web/StatCard" data-variant="Trend=Up"><span slot="icon" data-rc="web/Icon" data-variant="Name=users"></span><span slot="label">Subscriptions</span><span slot="value">+2,350</span><span slot="change">+180.1%</span></div>
+        <div data-rc="web/StatCard" data-variant="Trend=Down"><span slot="icon" data-rc="web/Icon" data-variant="Name=credit-card"></span><span slot="label">Churn</span><span slot="value">3.2%</span><span slot="change">−0.4%</span></div>
+        <div data-rc="web/StatCard" data-variant="Trend=Flat"><span slot="icon" data-rc="web/Icon" data-variant="Name=activity"></span><span slot="label">Active now</span><span slot="value">573</span><span slot="change">+0</span><span slot="period">since last hour</span></div>
       </div>
       <div class="split">
         <div data-rc="web/Card"><span slot="title">Recent invoices</span><span slot="description">You sent 265 invoices this month.</span>
