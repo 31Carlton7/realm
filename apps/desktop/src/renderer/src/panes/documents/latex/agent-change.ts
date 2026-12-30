@@ -24,7 +24,7 @@ export function lineChange(before: string, after: string): LineChange | null {
 }
 
 /** How many lines `text` holds, a last line without its break counted. */
-export function linesIn(text: string): number {
+function linesIn(text: string): number {
   if (text === "") return 0;
   let n = 1;
   for (let i = text.indexOf("\n"); i >= 0 && i < text.length - 1; i = text.indexOf("\n", i + 1)) n++;

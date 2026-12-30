@@ -103,11 +103,7 @@ const marksField = StateField.define<Marks>({
   ],
 });
 
-/** The source editor inside `el`, if it has been drawn. */
-export function editorIn(el: Element | null): EditorView | null {
-  const host = el?.querySelector<HTMLElement>(".cm-editor");
-  return host ? EditorView.findFromDOM(host) : null;
-}
+export { editorIn } from "./marks";
 
 /** Watches the editor for reloads from disk. Added once, before the first reload it should see. */
 export function watchAgentEdits(view: EditorView): void {

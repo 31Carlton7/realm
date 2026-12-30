@@ -39,7 +39,8 @@ const js = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, { recursive: true });
 
-const FILLER = Array.from({ length: 12 }, (_, i) =>
+/** Enough paragraphs for a second page, so the page map is drawn. */
+const FILLER = Array.from({ length: 30 }, (_, i) =>
   `Reading ${i + 1}: the thermometer in the cup said a little less than the time before, and the room stayed where it was, so the gap between the two kept closing at a rate that slowed as it went, which is what the model says it should do.`);
 const TYPED_AT = String.raw`Newton's law of cooling says the rate at which an object loses heat is proportional to the difference between its temperature $T(t)$ and the temperature of the room $T_a$:`;
 const SOLVED = String.raw`  t = \frac{1}{k}\ln\frac{T_0 - T_a}{50 - T_a} \approx 11.1 \text{ minutes}.`;
@@ -254,6 +255,7 @@ const marks = (c) => evalIn(c, `(() => {
     ring: ring ? { page: Number(page?.dataset.page), color: getComputedStyle(ring).borderTopColor,
       x: (rr.left - pr.left) / pr.width, y: (rr.top - pr.top) / pr.height, w: rr.width / pr.width, h: rr.height / pr.height } : null,
     tick: tick ? getComputedStyle(tick).fill : null,
+    pages: document.querySelectorAll('.latex-pdf-side .pdf-page').length, map: !!document.querySelector('.latex-pdf-side .pdf-map'),
     head: document.querySelector('.documents-pane .documents-state')?.textContent ?? null,
   };
 })()`);
