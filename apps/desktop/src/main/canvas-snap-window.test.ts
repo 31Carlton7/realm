@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
+import type { SnapJob } from "./canvas-snap";
 
 /*
  * The hidden window's own wait, on a stand-in Electron: the card is painted as it is then on each
@@ -40,32 +41,47 @@ vi.mock("electron", () => {
 });
 
 const { openSnapWindow } = await import("./canvas-snap");
-const JOB = { url: "http://k1.agent-view.localhost:4100/v/t", w: 1, h: 1, scale: 2, urgent: true };
+const BLANK = [255, 255, 255, 255], INK = [20, 20, 20, 255];
+const JOB: SnapJob = { url: "http://k1.agent-view.localhost:4100/v/t", w: 1, h: 1, scale: 2, urgent: true };
 
-async function timed(): Promise<{ ms: number; png: Buffer }> {
+async function timed(job = JOB): Promise<{ ms: number; png: Buffer }> {
   const page = openSnapWindow();
   const start = Date.now();
-  await page.frame(JOB);
-  const png = await page.capture(JOB);
+  await page.frame(job);
+  const png = await page.capture(job);
   page.destroy();
   return { ms: Date.now() - start, png };
 }
 
 describe("the hidden window's wait", () => {
-  it("takes a card of one colour at once when the card says it has drawn", async () => {
+  it("takes a component being compared soon after it says it has drawn, one colour or not", async () => {
     card.answer = () => Promise.resolve(true);
-    card.pixels = () => [255, 255, 255, 255];
-    const { ms, png } = await timed();
-    expect([...png]).toEqual([255, 255, 255, 255]);
+    card.pixels = () => BLANK;
+    const { ms, png } = await timed({ ...JOB, mayBePlain: true });
+    expect([...png]).toEqual(BLANK);
     expect(ms).toBeLessThan(1_500);
+  });
+
+  it("gives a component being compared a moment to paint after it says it has drawn", async () => {
+    const from = Date.now();
+    card.answer = () => Promise.resolve(true);
+    card.pixels = () => (Date.now() - from > 400 ? INK : BLANK);
+    expect([...(await timed({ ...JOB, mayBePlain: true })).png]).toEqual(INK);
+  });
+
+  it("does not keep a blank picture of a heavy page that says it has drawn before it paints", async () => {
+    const from = Date.now();
+    card.answer = () => Promise.resolve(true);
+    card.pixels = () => (Date.now() - from > 1_500 ? INK : BLANK);
+    expect([...(await timed()).png]).toEqual(INK);
   });
 
   it("still waits out a page of one colour whose card never said it drew, until it draws", async () => {
     const from = Date.now();
     card.answer = () => Promise.reject(new Error("the frame is gone"));
-    card.pixels = () => (Date.now() - from > 1_000 ? [20, 20, 20, 255] : [255, 255, 255, 255]);
+    card.pixels = () => (Date.now() - from > 1_000 ? INK : BLANK);
     const { ms, png } = await timed();
-    expect([...png]).toEqual([20, 20, 20, 255]);
+    expect([...png]).toEqual(INK);
     expect(ms).toBeGreaterThan(1_000);
   });
 });

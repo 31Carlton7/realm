@@ -25,8 +25,10 @@ export const SNAP_SCALE = 2;
 export const SNAP_GIVE_UP_MS = 4_000;
 /** How long a card's fonts and pictures have to load after the page has. */
 const SNAP_FONTS_MS = 2_000;
-/** How long a loaded page that has not said it drew has to draw something. Within the give-up, which would fail the job. */
+/** How long a loaded page has to draw something. Within the give-up, which would fail the job. */
 const DRAW_WAIT_MS = 3_000;
+/** How long a card that may be one colour all over has to paint something else once it says it drew. */
+const PLAIN_WAIT_MS = 500;
 /**
  * Run in the card's frame: answers once its fonts have loaded, its pictures are decoded and two
  * frames have gone by, so what it shows has been drawn.
@@ -47,7 +49,11 @@ export const SNAP_PARTITION = "realm-card-snap";
  */
 export type SnapBounds = { w: number; h: number; x: number; y: number };
 
-export type SnapJob = { url: string; w: number; h: number; scale: number; urgent: boolean; deadline?: number; bounds?: SnapBounds };
+export type SnapJob = {
+  url: string; w: number; h: number; scale: number; urgent: boolean; deadline?: number; bounds?: SnapBounds;
+  /** One colour all over is a likely answer (a divider being compared with Figma's), so it is not waited out. */
+  mayBePlain?: boolean;
+};
 
 /** The hidden window, as the queue uses it. `frame` resolves once the card's page has loaded. */
 export type SnapPage = {
@@ -225,8 +231,9 @@ export function openSnapWindow(): SnapPage {
     return { width: Math.max(1, Math.round(w * job.scale)), height: Math.max(1, Math.round(h * job.scale)) };
   };
   let painted: NativeImage | null = null;
-  // Paints since the card said it had drawn: after two, a picture of one colour is the card's own. The
-  // first paint after it can still be without the card's frame in it.
+  // When the card said it had drawn, and the paints since. The first can still be without the card's
+  // frame in it, and a heavy page's next few can be too.
+  let drawnAt = 0;
   let paintsSinceDrawn = -1;
   const nextPaint = (ms: number) => new Promise<void>((r) => {
     const done = () => { clearTimeout(t); wc.off("paint", done); r(); };
@@ -250,7 +257,10 @@ export function openSnapWindow(): SnapPage {
       // A font is fetched once text asks for it, which can be after the load event, and a picture is
       // decoded after it. The card's own script could hold this forever, so it is given a while and no more.
       const card = wc.mainFrame.frames[0];
-      if (card && await within(card.executeJavaScript(DRAWN_JS), SNAP_FONTS_MS, "").catch(() => false)) paintsSinceDrawn = 0;
+      if (card && await within(card.executeJavaScript(DRAWN_JS), SNAP_FONTS_MS, "").catch(() => false)) {
+        drawnAt = Date.now();
+        paintsSinceDrawn = 0;
+      }
       // Loaded is not yet painted: ask for a fresh frame and wait for it, then once more for what the
       // card's own script drew after its load.
       wc.invalidate();
@@ -262,10 +272,10 @@ export function openSnapWindow(): SnapPage {
     async capture(job) {
       const { width, height } = sized(job);
       // A heavy page, such as a library's sheet, can take longer over its first paint than `frame` allows,
-      // and the picture is kept on disk: one of a single colour is taken at once only from a card that
-      // said it had drawn (a component that is one colour all over), else only of a page that stays so.
+      // and the picture is kept on disk: one of a single colour is taken only of a page that stays so.
       const until = Date.now() + DRAW_WAIT_MS;
-      while ((!painted || (paintsSinceDrawn < 2 && isFlat(painted.toBitmap()))) && Date.now() < until) await nextPaint(250);
+      const plain = () => job.mayBePlain === true && paintsSinceDrawn >= 2 && Date.now() - drawnAt >= PLAIN_WAIT_MS;
+      while ((!painted || (isFlat(painted.toBitmap()) && !plain())) && Date.now() < until) await nextPaint(250);
       const image = painted ?? (await wc.capturePage());
       // The paint comes at the screen's own scale, which can be 2 on a Retina Mac.
       const shown = image.getSize();

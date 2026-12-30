@@ -3384,8 +3384,8 @@ app.whenReady().then(async () => {
         if (windows.size === 0) return Promise.reject(new Error("Realm's window is closed — open it from the menu bar, then try again"));
         // A picture of a board's screen, drawn in the hidden window (canvas-snap.ts) between the person's presses.
         if (op === "cardPicture") {
-          const { url, w, h, scale, urgent, bounds } = params as { url: string; w: number; h: number; scale?: number; urgent?: boolean; bounds?: SnapBounds };
-          return cardSnapper.snap({ url, w, h, scale: scale ?? SNAP_SCALE, urgent: urgent === true, deadline, ...(bounds ? { bounds } : {}) })
+          const { url, w, h, scale, urgent, bounds, mayBePlain } = params as { url: string; w: number; h: number; scale?: number; urgent?: boolean; bounds?: SnapBounds; mayBePlain?: boolean };
+          return cardSnapper.snap({ url, w, h, scale: scale ?? SNAP_SCALE, urgent: urgent === true, mayBePlain: mayBePlain === true, deadline, ...(bounds ? { bounds } : {}) })
             .then((png) => ({ png: png.toString("base64") }), (e: unknown) => {
               console.error(`[card picture] ${e instanceof Error ? e.message : String(e)}`);
               throw e;

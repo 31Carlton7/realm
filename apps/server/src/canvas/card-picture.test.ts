@@ -17,7 +17,7 @@ const served = (body: string): CardPageServed => {
 
 function harness(files: Record<string, string>, o: { fail?: boolean } = {}) {
   const live = new Set<string>();
-  const drawn: { url: string; w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds }[] = [];
+  const drawn: { url: string; w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds; mayBePlain?: boolean }[] = [];
   let next = 0;
   const pictures = new CardPictures({
     dir: join(dir, "cache", "card-pictures"),
@@ -41,6 +41,7 @@ describe("CardPictures", () => {
     expect(again.equals(first)).toBe(true);
     expect(h.drawn).toHaveLength(1);
     expect(h.drawn[0]).toMatchObject({ w: 390, h: 844, scale: 2, urgent: false });
+    expect(h.drawn[0]!.mayBePlain).toBeUndefined();
     expect((await readdir(join(dir, "cache", "card-pictures"))).filter((f) => f.endsWith(".png"))).toHaveLength(1);
   });
 
@@ -54,7 +55,7 @@ describe("CardPictures", () => {
         if (fail) await expect(drawn).rejects.toThrow("the window is gone"); else await drawn;
       }
       expect(h.drawn).toHaveLength(2);
-      expect(h.drawn[0]).toMatchObject({ w: 40, h: 20, scale: 2, urgent: true, bounds });
+      expect(h.drawn[0]).toMatchObject({ w: 40, h: 20, scale: 2, urgent: true, bounds, mayBePlain: true });
       expect(h.live.size).toBe(0);
       expect(await readdir(join(dir, "cache", "card-pictures")).catch(() => [])).toEqual([]);
     }

@@ -18,8 +18,9 @@ export type PictureBounds = { w: number; h: number; x: number; y: number };
 /**
  * What the hidden window draws differently from before, in every key: a picture made before it may
  * differ in its pixels, so it is never shown again. 2: the window waits for the card's fonts.
+ * 3: a heavy page is no longer taken blank.
  */
-const DRAWING = 2;
+const DRAWING = 3;
 
 export type CardPicturesDeps = {
   /**
@@ -33,7 +34,7 @@ export type CardPicturesDeps = {
   serve(page: CardPageServed): { url: string };
   release(url: string): void;
   /** Main's hidden window drawing the served page (`main/canvas-snap.ts`), as a PNG. */
-  snap(job: { url: string; w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds }): Promise<Buffer>;
+  snap(job: { url: string } & SnapSize): Promise<Buffer>;
 };
 
 /**
@@ -56,13 +57,13 @@ export class CardPictures {
    * A PNG of a page served as a card is, such as a library's sheet (`libraryPage`) or one component
    * of a library being imported. With `bounds` the picture is their size, the card inside it where
    * they say. With `keep: false` the picture is drawn every time and never kept: a component being
-   * imported is drawn once, from a page no board holds.
+   * imported is drawn once, from a page no board holds, and may well be one colour all over.
    */
   async pictureOf(page: CardPageServed, o: { w: number; h: number; scale?: number; urgent?: boolean; bounds?: PictureBounds; keep?: boolean }): Promise<Buffer> {
     const w = Math.max(1, Math.round(o.w)), h = Math.max(1, Math.round(o.h));
     const scale = o.bounds ? pictureScale(o.bounds.w, o.bounds.h, o.scale) : pictureScale(w, h, o.scale);
     const job = { w, h, scale, urgent: o.urgent === true, ...(o.bounds ? { bounds: o.bounds } : {}) };
-    if (o.keep === false) return this.draw(page, job);
+    if (o.keep === false) return this.draw(page, { ...job, mayBePlain: true });
     const key = pictureKey(page, w, h, scale, o.bounds);
     const file = join(this.d.dir, `${key}.png`);
     const kept = await readFile(file).catch(() => null);
@@ -96,7 +97,7 @@ export class CardPictures {
   }
 }
 
-type SnapSize = { w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds };
+type SnapSize = { w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds; mayBePlain?: boolean };
 
 /** What a picture is kept by: how it is drawn, the served page and its policy with their nonce taken out, its size, scale and bounds. */
 export function pictureKey(page: CardPageServed, w: number, h: number, scale: number, bounds?: PictureBounds): string {
