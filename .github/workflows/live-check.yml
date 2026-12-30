@@ -59,6 +59,7 @@ on:
           - blaxel-options-live.mjs
           - canvas-ask-live.mjs
           - canvas-cards-live.mjs
+          - canvas-figma-live.mjs
           - canvas-iphone-kit-live.mjs
           - canvas-library-live.mjs
           - canvas-web-kit-live.mjs

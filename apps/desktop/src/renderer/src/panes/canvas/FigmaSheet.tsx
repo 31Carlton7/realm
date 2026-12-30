@@ -188,7 +188,7 @@ function Pick({ api, draft, onDraft, ended }: { api: FigmaApi; draft: PickDraft;
     }
   };
   // A link pasted onto the board arrives with the sheet, and is looked at at once.
-  useEffect(() => { if (draft.link && !draft.look && asked.current !== draft.link) void look(draft.link); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (draft.link && !draft.look && asked.current !== draft.link) void look(draft.link); }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
