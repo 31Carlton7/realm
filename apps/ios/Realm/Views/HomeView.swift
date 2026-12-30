@@ -565,7 +565,6 @@ struct SectionHead<Glyph: View>: View {
         .padding(.top, Spacing.sixteen)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .pinnedOnGround()
         .listRowInsets(EdgeInsets())
     }
 }

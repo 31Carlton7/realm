@@ -1,4 +1,4 @@
-import { until } from "./live-app.mjs";
+import { sleep, until } from "./live-app.mjs";
 
 /* `page` is anything with `eval(js)`: a launchLiveApp page, or `{ eval: (js) => evalIn(c, js) }`. */
 
@@ -42,4 +42,13 @@ export async function setupLiveSpace(page, name) {
   await advanceSetup(page, "space");
   await advanceSetup(page, "appearance");
   await until(() => page.eval(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer");
+}
+
+/** Walks a first run on its defaults, whatever its steps are, until the window takes setup's place. */
+export async function takeSetupDefaults(page) {
+  const open = () => page.eval(`!!document.querySelector('form.onboarding')`);
+  for (let i = 0; i < 10 && await open(); i++) {
+    if (!(await page.eval(passImport))) await page.eval(`(document.querySelector('form.onboarding')?.requestSubmit(), true)`);
+    await sleep(1500);
+  }
 }

@@ -27,10 +27,14 @@
 /* Last of the head's tools, beside the view switch: the PDF's search comes and goes without moving it. */
 .latex-export { order: 1; }
 
-/* The view switch and the PDF's own controls leave a narrow bar little room. The path gives way first,
-   then the state, then the name, so Show in Finder and More never leave the pane. Each share is large
-   enough to leave the next under 1/64 px: any more and the state ends in an ellipsis with room to spare. */
+/* The view switch, the column's switch and the PDF's own controls leave a narrow bar little room. The
+   path gives way first, then the state, then the name, so More never leaves the pane.
+   Each share is large enough to leave the next under 1/64 px: any more and the state ends in an ellipsis
+   with room to spare. In a pane too narrow for Both the path folds into its "…" (FolderCrumb.tsx), since
+   a letter of each folder says nothing, and Export into More (Export.tsx). */
 .documents-crumb:has(~ .documents-state[data-pdf]) { flex-shrink: 100000000; min-width: var(--sp-8); }
+.documents-crumb[data-folded]:has(~ .documents-state[data-pdf]) { flex: none; min-width: 0; }
+.documents-crumb[data-folded] .lib-crumb-fold { min-width: 0; }
 .documents-state[data-pdf] { display: block; flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .documents-name:has(~ .documents-state[data-pdf]) { flex-shrink: 1; }
 

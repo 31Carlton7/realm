@@ -59,7 +59,7 @@ import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
-import { BoardApplyResultSchema, BoardStateSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
+import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexExportPaperParamsSchema, LatexExportPaperSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
@@ -2886,6 +2886,13 @@ export const Methods = {
   "canvas.select": { params: CanvasSelectParamsSchema, result: z.object({ ok: z.literal(true) }) },
   "canvas.restore": { params: CanvasRestoreParamsSchema, result: BoardStateSchema },
   /**
+   * The component libraries a board's screens can use (`canvas/library.ts`): each id once, from the
+   * place that wins (the board's own, then the person's imports on this Mac, then Realm's kits), with
+   * its license and its components' axes and values. `notices` names libraries the board lists that
+   * are not on this Mac.
+   */
+  "canvas.libraries": { params: BoardRefSchema, result: CanvasLibrariesResultSchema },
+  /**
    * A board's screen card, served as an agent view is (`canvas/card-page.ts`): a host of its own, the
    * fixed policy, the board's own pictures and fonts written in, and the board's first script. `board`
    * is the `.board` folder relative to the space's folder, `card` the card's file relative to the board.
@@ -2894,6 +2901,20 @@ export const Methods = {
   "canvas.cardPage": {
     params: z.object({ spaceId: IdSchema, board: z.string().min(1), card: z.string().min(1) }),
     result: z.object({ url: z.string(), origin: z.string() }),
+  },
+  /**
+   * A picture of a screen card at its size `w` by `h`, as base64 PNG at twice that, or less for a card
+   * whose picture would pass the server's cap on its longest side (Boards C6): drawn
+   * in main's hidden window from the page as served, and kept in Realm's cache by what was served.
+   * `urgent` (a Save) goes ahead of the pictures the board asks for itself. UNAVAILABLE while no
+   * Realm window is open.
+   */
+  "canvas.cardPicture": {
+    params: z.object({
+      spaceId: IdSchema, board: z.string().min(1), card: z.string().min(1),
+      w: z.number().finite().positive(), h: z.number().finite().positive(), urgent: z.boolean().optional(),
+    }),
+    result: z.object({ png: z.string() }),
   },
 } as const;
 

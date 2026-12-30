@@ -1,4 +1,4 @@
-import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, AGENT_VIEW_VALUE_MESSAGE, AGENT_VIEW_VARIABLES, AgentViewHeightSchema, AgentViewStateMessageSchema, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
+import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, AGENT_VIEW_VALUE_MESSAGE, AGENT_VIEW_VARIABLES, AgentViewEdgeSchema, AgentViewHeightSchema, AgentViewStateMessageSchema, type AgentViewEdge, type AgentViewFont, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
 import { hostTheme } from "./host-context";
 
 /**
@@ -9,7 +9,7 @@ import { hostTheme } from "./host-context";
  * is opaque, so it posts as "null", and so does every other sandboxed frame: the origin is never taken
  * as proof of anything. What it says is held to a schema, and anything else is dropped.
  */
-export function agentViewReceiver(d: { target: () => Window | null; onHeight: (height: number, loaded: boolean) => void; onState?: (message: unknown) => void; onAction?: (message: unknown) => void; onLive?: (message: unknown) => void }) {
+export function agentViewReceiver(d: { target: () => Window | null; onHeight: (height: number, loaded: boolean) => void; onState?: (message: unknown) => void; onAction?: (message: unknown) => void; onLive?: (message: unknown) => void; onEdge?: (more: AgentViewEdge) => void }) {
   return (e: { source: unknown; data: unknown }): boolean => {
     const frame = d.target();
     if (!frame || e.source !== frame) return false;
@@ -23,6 +23,8 @@ export function agentViewReceiver(d: { target: () => Window | null; onHeight: (h
     if (d.onLive && type === AGENT_VIEW_LIVE_MESSAGE) { d.onLive(e.data); return true; }
     const m = AgentViewHeightSchema.safeParse(e.data);
     if (m.success) d.onHeight(m.data.height, m.data.loaded === true);
+    const edge = d.onEdge && AgentViewEdgeSchema.safeParse(e.data);
+    if (edge?.success) d.onEdge!(edge.data.more);
     return true;
   };
 }
@@ -90,9 +92,10 @@ export function agentViewTheme(doc: Document = document): AgentViewTheme {
   return { mode: hostTheme(doc), variables };
 }
 
-/** Sent to the frame by name of no origin, because it has none; it carries theme values only. */
-export function sendAgentViewTheme(target: Window | null, theme: AgentViewTheme): void {
-  target?.postMessage({ type: AGENT_VIEW_THEME_MESSAGE, ...theme }, "*");
+/** Sent to the frame by name of no origin, because it has none; it carries theme values and, when the
+ *  faces it is set in are new to it, their bytes (`agent-view-fonts.ts`). */
+export function sendAgentViewTheme(target: Window | null, theme: AgentViewTheme, fonts?: AgentViewFont[]): void {
+  target?.postMessage(fonts ? { type: AGENT_VIEW_THEME_MESSAGE, ...theme, fonts } : { type: AGENT_VIEW_THEME_MESSAGE, ...theme }, "*");
 }
 
 /** A live value, to this frame's own window only: it has no origin to name, and the value is the

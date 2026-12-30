@@ -85,8 +85,10 @@ const P = {
    *  the agent's harness reports only the text, and the gateway is what saw the call carry a view.
    *  Optional, so every result ever persisted still parses. */
   /** `patch` is the unified diff of what a file edit changed, with the file's own line numbers, where
-   *  the agent reported one. */
-  tool_result: z.object({ toolUseId: z.string(), content: z.string(), isError: z.boolean(), view: AppViewRefSchema.optional(), patch: z.string().optional() }),
+   *  the agent reported one. `images` are the pictures the result carried (a screenshot tool's), saved
+   *  by the server under `<REALM_HOME>/tool-images/<session>/`; `content` still says `[image]` for each. */
+  tool_result: z.object({ toolUseId: z.string(), content: z.string(), isError: z.boolean(), view: AppViewRefSchema.optional(), patch: z.string().optional(),
+    images: z.array(z.object({ path: z.string(), mime: z.string() })).optional() }),
   /**
    * A sub-agent the HARNESS is running in its own process, started or stopped.
    *

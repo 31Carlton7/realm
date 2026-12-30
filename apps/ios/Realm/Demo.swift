@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import RealmKit
+import UIKit
 
 /// `-demo 1`: the app with a made-up Mac, for screenshots on CI. Nothing is paired, nothing reaches the
 /// network and nothing is read from or written to the keychain; Home is the fixture below, as the v4
@@ -28,11 +29,20 @@ enum Demo {
         if let tab = UserDefaults.standard.string(forKey: "demoTab").flatMap(MainTab.init(rawValue:)) { model.tab = tab }
         // The phone plans session made a report and a PDF, which its turn and its info sheet list.
         model.store.beginOpening(plans.id)
-        model.store.finishOpening(OpenedSession(session: plans, rows: plansRows, hasMore: false))
-        model.work.stageDemo(info: SessionInfo(runsOn: nil, usage: nil, files: plansFiles), for: plans.id)
+        model.store.finishOpening(OpenedSession(session: plans, rows: plansRows + (showsFiles ? plansLaterRows : []), hasMore: false))
+        model.work.stageDemo(info: SessionInfo(runsOn: nil, usage: nil, files: (showsFiles ? plansLaterFiles : []) + plansFiles), for: plans.id)
+        if showsFiles { stageFiles(model) }
         // The Lisbon flights chat is long enough that its first turns sit under the bar.
         model.store.beginOpening(flights.id)
-        model.store.finishOpening(OpenedSession(session: flights, rows: flightsRows, hasMore: false))
+        // `-demoToolPicture 1`: the agent took a screenshot of the airline's page, which its tool row shows;
+        // `-demoToolPicture before`: the same row as a Mac before tool pictures sends it, without one.
+        let toolPicture = UserDefaults.standard.string(forKey: "demoToolPicture")
+        let shotRows = toolPicture == "before" ? flightsShotRows.map(\.withoutToolMedia) : flightsShotRows
+        model.store.finishOpening(OpenedSession(session: flights, rows: toolPicture == nil ? flightsRows : flightsRows + shotRows, hasMore: false))
+        if toolPicture != nil {
+            model.stageDemo(picture: flightsShot(), path: flightsShotPath, in: flights.id)
+            model.path = [.session(flights.id)]
+        }
         if let id = UserDefaults.standard.string(forKey: "demoSession"), [plans.id, flights.id].contains(id) { model.path = [.session(id)] }
         if UserDefaults.standard.bool(forKey: "demoComputers") { model.path = [.computers] }
         // `-demoAgentView 1`: a reply with a view the agent wrote; `-demoAgentView full` opens it full screen.
@@ -88,6 +98,12 @@ enum Demo {
                 Heard(text: "And check which ones include hotspot", final: false)]
     }
 
+    /// `-demoFiles 1`: the phone plans session's later turn too, which changed the budget and charted it,
+    /// open on what its agent made and changed; `-demoFiles report` opens the report from there.
+    static var showsFiles: Bool { on && UserDefaults.standard.string(forKey: "demoFiles") != nil }
+    /// `-demoFiles changed`: open at the foot, on the changed files.
+    static var filesScrolled: Bool { on && UserDefaults.standard.string(forKey: "demoFiles") == "changed" }
+
     /// `-demoInfo 1`, with `-demoSession`: the session opens with its info sheet up.
     static var showsInfo: Bool { on && UserDefaults.standard.bool(forKey: "demoInfo") }
 
@@ -101,7 +117,37 @@ enum Demo {
                  lead: true, chatId: "flights"),
         Teammate(id: "money", spaceId: "money", name: "Money helper", handle: "money", brief: "Keeps receipts and bills in order",
                  lead: true, chatId: "receipts"),
+        Teammate(id: "writer", spaceId: "writer", name: "Writer", handle: "writer", brief: "Drafts letters and notes",
+                 lead: true, chatId: "letter"),
+        Teammate(id: "chef", spaceId: "trip", name: "Meal planner", handle: "chef", brief: "Plans the week's dinners",
+                 lead: true, chatId: nil),
+        Teammate(id: "fit", spaceId: "trip", name: "Coach", handle: "coach", brief: "Keeps the training plan",
+                 lead: true, chatId: nil),
+        Teammate(id: "garden", spaceId: "writer", name: "Gardener", handle: "garden", brief: "Watches the watering schedule",
+                 lead: true, chatId: nil),
+        Teammate(id: "taxes", spaceId: "money", name: "Tax helper", handle: "taxes", brief: "Collects what the accountant asks for",
+                 lead: true, chatId: nil),
     ]
+
+    /// The Library's newest files on each shelf, three a shelf, so Files has enough to scroll.
+    static let libraryShelves: [LibraryShelf: ShelfHead] = {
+        func file(_ name: String, _ origin: String, _ ago: Double, _ kind: String, _ mime: String) -> LibraryFile {
+            LibraryFile(id: name, path: "/demo/\(name)", name: name, origin: origin, at: minutesAgo(ago), sessionId: nil,
+                        sessionTitle: "3 phone plans under $30", spaceId: "money", kind: kind, mime: mime)
+        }
+        func head(_ files: [LibraryFile]) -> ShelfHead { ShelfHead(LibraryPage(entries: files, next: nil)) }
+        return [
+            .made: head([file("phone-plans.pdf", "output", 90, "pdf", "application/pdf"),
+                                   file("report.md", "output", 95, "text", "text/markdown"),
+                                   file("lisbon-flights.md", "output", 130, "text", "text/markdown")]),
+            .attached: head([file("receipt-32.pdf", "upload", 300, "pdf", "application/pdf"),
+                                       file("receipt-31.pdf", "upload", 310, "pdf", "application/pdf"),
+                                       file("bill-december.pdf", "upload", 400, "pdf", "application/pdf")]),
+            .added: head([file("hotels.csv", "added", 700, "text", "text/csv"),
+                                   file("budget.xlsx", "added", 800, "text", "application/vnd.ms-excel"),
+                                   file("notes.txt", "added", 900, "text", "text/plain")]),
+        ]
+    }()
 
     private static let now = Date().timeIntervalSince1970 * 1000
     private static func minutesAgo(_ minutes: Double) -> Millis { now - minutes * 60_000 }
@@ -206,11 +252,170 @@ enum Demo {
         TranscriptRow(key: "m:f3", seq: 6, content: .assistant(text: "Done. The 14th is first, and a checked bag is €35 each way on TAP, so €332 return with a bag. The file has both prices.", streaming: false)),
     ]
 
+    static let flightsShotPath = "/Users/demo/Realm/tool-images/flights/toolu_shot-0.png"
+
+    static let flightsShotRows = [
+        TranscriptRow(key: "u:4", seq: 7, content: .user(text: "Show me the TAP page for the 14th")),
+        TranscriptRow(key: "t:toolu_shot", seq: 8, content: .tool(name: "mcp__realm__realm-browser__browser_screenshot", summary: "mcp__realm__realm-browser__browser_screenshot",
+                                                                     state: .done, detail: "[image]"),
+                      toolMedia: [ToolPicture(path: flightsShotPath, mime: "image/png")]),
+        TranscriptRow(key: "m:f4", seq: 9, content: .assistant(text: "That's the fare page for Tuesday the 14th: €131 each way, so €262 return before the bag.", streaming: false)),
+    ]
+
+    /// The airline's fare page as a browser screenshot would show it.
+    static func flightsShot() -> UIImage {
+        let size = CGSize(width: 1024, height: 640)
+        return UIGraphicsImageRenderer(size: size, format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }()).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor(red: 0.0, green: 0.42, blue: 0.27, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: size.width, height: 84))
+            func text(_ string: String, _ x: CGFloat, _ y: CGFloat, _ font: UIFont, _ color: UIColor) {
+                (string as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: font, .foregroundColor: color])
+            }
+            text("TAP Air Portugal", 40, 24, .systemFont(ofSize: 30, weight: .bold), .white)
+            text("Lisbon (LIS)  ·  Tue 14 April", 40, 120, .systemFont(ofSize: 34, weight: .semibold), .black)
+            let fares = [("07:05 → 10:15", "Direct · 7h 10m", "€131"), ("12:40 → 15:50", "Direct · 7h 10m", "€149"), ("18:20 → 21:30", "Direct · 7h 10m", "€176")]
+            for (i, fare) in fares.enumerated() {
+                let y = 200 + CGFloat(i) * 130
+                UIColor(white: 0.95, alpha: 1).setFill()
+                UIBezierPath(roundedRect: CGRect(x: 40, y: y, width: size.width - 80, height: 110), cornerRadius: 16).fill()
+                text(fare.0, 72, y + 22, .systemFont(ofSize: 30, weight: .semibold), .black)
+                text(fare.1, 72, y + 64, .systemFont(ofSize: 22), .darkGray)
+                text(fare.2, size.width - 190, y + 34, .systemFont(ofSize: 36, weight: .bold), UIColor(red: 0.0, green: 0.42, blue: 0.27, alpha: 1))
+            }
+        }
+    }
+
     static let plansFiles = [
         SessionFile(path: "/Users/demo/Money/report.md", name: "report.md", size: 4_200, sent: false, at: minutesAgo(90)),
         SessionFile(path: "/Users/demo/Money/phone-plans.pdf", name: "phone-plans.pdf", size: 182_000, sent: false, at: minutesAgo(90)),
         SessionFile(path: "/Users/demo/Money/current-bill.png", name: "current-bill.png", size: 96_000, sent: true, at: minutesAgo(95)),
     ]
+
+    static let plansLaterRows = [
+        TranscriptRow(key: "c:cp-plans-1", seq: 4, content: .notice(text: "Changed 3 files: report.md, phone-plans.pdf, budget.csv"),
+                      checkpointId: "cp-plans-1"),
+        TranscriptRow(key: "u:2", seq: 5, content: .user(text: "Put the Mint plan in my budget and chart what I'd save")),
+        TranscriptRow(key: "m:a2", seq: 6, content: .assistant(text: "Done. The budget has Mint at $15 a month in place of the current $45, and the chart shows $360 saved over the year. I noted the carriers' fine print as well.", streaming: false)),
+        TranscriptRow(key: "m:8", seq: 7, content: .notice(text: "Made 1 file: savings.png"),
+                      madeFiles: [MadeFile(path: "/Users/demo/Money/savings.png", size: 48_000)]),
+        TranscriptRow(key: "c:cp-plans-2", seq: 8, content: .notice(text: "Changed 3 files: budget.csv, savings.png, notes/carriers.md"),
+                      checkpointId: "cp-plans-2"),
+    ]
+
+    static let plansLaterFiles = [
+        SessionFile(path: "/Users/demo/Money/savings.png", name: "savings.png", size: 48_000, sent: false, at: minutesAgo(20)),
+        SessionFile(path: "/Users/demo/Money/budget.csv", name: "budget.csv", size: 1_900, sent: false, at: minutesAgo(20)),
+    ]
+
+    static let plansChanges = [
+        TurnChanges(checkpointId: "cp-plans-1", files: [
+            ChangedFile(path: "report.md", oldPath: nil, status: "added", additions: 48, deletions: 0),
+            ChangedFile(path: "phone-plans.pdf", oldPath: nil, status: "added", additions: nil, deletions: nil),
+            ChangedFile(path: "budget.csv", oldPath: nil, status: "modified", additions: 3, deletions: 1),
+        ], totalFiles: 3),
+        TurnChanges(checkpointId: "cp-plans-2", files: [
+            ChangedFile(path: "budget.csv", oldPath: nil, status: "modified", additions: 4, deletions: 2),
+            ChangedFile(path: "savings.png", oldPath: nil, status: "added", additions: nil, deletions: nil),
+            ChangedFile(path: "notes/carriers.md", oldPath: nil, status: "modified", additions: 12, deletions: 3),
+        ], totalFiles: 3),
+    ]
+
+    static let report = """
+    # Phone plans under $30
+
+    Three plans with at least 15 GB a month, all on the same towers you use now.
+
+    | Plan | Price | Data | Hotspot |
+    | --- | --- | --- | --- |
+    | Mint Unlimited | $15 | 35 GB | 10 GB |
+    | Visible | $25 | Unlimited | 5 Mbps |
+    | US Mobile | $25 | 30 GB | Yes |
+
+    ## Pick
+
+    **Mint** is the cheapest by $10 a month if you pay for a year up front. Your current plan is $45, so it saves $360 a year.
+
+    ## Fine print
+
+    - Mint's price is for 12 months paid at once; month to month it is $30.
+    - Visible slows hotspot to 5 Mbps.
+    """
+
+    static let budgetCSV = """
+    month,item,amount
+    jan,rent,1450
+    jan,phone,15
+    jan,groceries,320
+    jan,transport,96
+    jan,streaming,23
+    feb,rent,1450
+    feb,phone,15
+    feb,groceries,298
+    feb,transport,96
+    feb,streaming,23
+    """
+
+    /// The files the plans session made, as `session.file` would preview them, the PDF whole for its first page.
+    @MainActor
+    private static func stageFiles(_ model: AppModel) {
+        for changes in plansChanges { model.stageDemo(changes: changes) }
+        let preview = { (path: String, mime: String, body: [String: Any]) -> FilePreview in
+            let json: [String: Any] = ["path": path, "name": (path as NSString).lastPathComponent, "size": 4_200, "mime": mime, "preview": body]
+            return try! JSONDecoder().decode(FilePreview.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        model.stageDemo(preview: preview("/Users/demo/Money/report.md", "text/markdown", ["kind": "text", "text": report, "truncated": false]), in: plans.id)
+        model.stageDemo(preview: preview("/Users/demo/Money/budget.csv", "text/csv", ["kind": "text", "text": budgetCSV, "truncated": false]), in: plans.id)
+        model.stageDemo(preview: preview("/Users/demo/Money/savings.png", "image/jpeg",
+                                         ["kind": "image", "mime": "image/jpeg", "data": savingsChart().base64EncodedString()]), in: plans.id)
+        model.stageDemo(preview: preview("/Users/demo/Money/phone-plans.pdf", "application/pdf", ["kind": "none", "reason": "Open it to see it."]),
+                        whole: plansPDF(), in: plans.id)
+        model.path = [.session(plans.id), .sessionFiles(plans.id)]
+        if UserDefaults.standard.string(forKey: "demoFiles") == "report" {
+            model.path.append(.document(DocumentRef(source: .session(plans.id), file: MadeFile(path: "/Users/demo/Money/report.md", size: 4_200))))
+        }
+    }
+
+    /// A year's savings, month by month, as the turn charted them.
+    private static func savingsChart() -> Data {
+        let size = CGSize(width: 640, height: 640)
+        return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.8) { context in
+            UIColor(red: 0.97, green: 0.97, blue: 0.95, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let title = NSAttributedString(string: "Saved with Mint", attributes: [.font: UIFont.boldSystemFont(ofSize: 40), .foregroundColor: UIColor.darkGray])
+            title.draw(at: CGPoint(x: 48, y: 48))
+            for month in 0..<12 {
+                let height = CGFloat(month + 1) * 34
+                let bar = CGRect(x: 48 + CGFloat(month) * 46, y: 580 - height, width: 32, height: height)
+                UIColor(red: 0.16, green: 0.55, blue: 0.38, alpha: 1).setFill()
+                UIBezierPath(roundedRect: bar, cornerRadius: 6).fill()
+            }
+        }
+    }
+
+    /// The report as a printed page.
+    private static func plansPDF() -> Data {
+        let page = CGRect(x: 0, y: 0, width: 612, height: 792)
+        return UIGraphicsPDFRenderer(bounds: page).pdfData { context in
+            context.beginPage()
+            UIColor.white.setFill()
+            context.fill(page)
+            NSAttributedString(string: "Phone plans under $30", attributes: [.font: UIFont.boldSystemFont(ofSize: 34)]).draw(at: CGPoint(x: 56, y: 64))
+            let rows = [("Mint Unlimited", "$15"), ("Visible", "$25"), ("US Mobile", "$25")]
+            for (i, row) in rows.enumerated() {
+                let y = 150 + CGFloat(i) * 64
+                UIColor(white: i.isMultiple(of: 2) ? 0.94 : 0.98, alpha: 1).setFill()
+                context.fill(CGRect(x: 56, y: y, width: 500, height: 56))
+                NSAttributedString(string: row.0, attributes: [.font: UIFont.systemFont(ofSize: 24)]).draw(at: CGPoint(x: 72, y: y + 14))
+                NSAttributedString(string: row.1, attributes: [.font: UIFont.boldSystemFont(ofSize: 24)]).draw(at: CGPoint(x: 460, y: y + 14))
+            }
+            for line in 0..<9 {
+                UIColor(white: 0.85, alpha: 1).setFill()
+                context.fill(CGRect(x: 56, y: 380 + CGFloat(line) * 30, width: line == 8 ? 280 : 500, height: 12))
+            }
+        }
+    }
 
     static let receiptTodos = (1...48).map {
         TodoItem(content: "File receipt \($0)", status: $0 <= 31 ? .completed : $0 == 32 ? .inProgress : .pending)
@@ -236,6 +441,10 @@ enum Demo {
 
     static let home = Home(mac: MacInfo(name: "MacBook Pro"), needsYou: [hotels, price], spaces: spaces,
                            recent: [receipts, flights, hotels, price, letter, plans, notes], computersOn: 2)
+}
+
+private extension TranscriptRow {
+    var withoutToolMedia: TranscriptRow { TranscriptRow(key: key, seq: seq, content: content) }
 }
 
 /// Hears `Demo.voiceWords` and nothing else, granted at once: no microphone, nothing asked of iOS.

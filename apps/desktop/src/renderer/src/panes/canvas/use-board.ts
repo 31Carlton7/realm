@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BoardApplyResult, BoardOp, BoardState } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 
-export type CardBody = { text: string; hash: string };
+/** `look` changes when a component or token the screen is drawn from does, though its own file did not. */
+export type CardBody = { text: string; hash: string; look?: string };
 
 export type BoardView = {
   /** The board as last read, or null before the first read lands. */
@@ -51,7 +52,7 @@ export function useBoard(spaceId: string, board: string): BoardView {
     if (next.bodies.length > 0) {
       setBodies((prev) => {
         const out = { ...prev };
-        for (const b of next.bodies) out[b.id] = { text: b.text, hash: b.hash };
+        for (const b of next.bodies) out[b.id] = { text: b.text, hash: b.hash, look: b.look };
         return out;
       });
     }

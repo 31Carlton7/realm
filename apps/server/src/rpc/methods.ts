@@ -121,6 +121,8 @@ import type { HostDeliveries } from "../hosts/deliveries";
 import type { Hosts } from "../hosts/hosts";
 import { relayedSender } from "../hosts/router";
 import { cardPage } from "../canvas/card-page";
+import type { CardPictures } from "../canvas/card-picture";
+import { importedLibrariesDir, shippedLibrariesDir } from "../canvas/library";
 
 /** Parsed (post-default) params, i.e. what the handler actually receives. */
 type Params<M extends MethodName> = z.infer<(typeof Methods)[M]["params"]>;
@@ -211,6 +213,8 @@ export type Deps = {
   summaries?: { onEnded(sessionId: string): Promise<void> };
   /** Boards (`canvas/board-service.ts`). Optional where a test builds the methods without it. */
   canvas?: BoardService;
+  /** Pictures of screen cards (`canvas/card-picture.ts`). Optional where a test builds the methods without it. */
+  cardPictures?: CardPictures;
 };
 
 export function registerMethods(d: Deps): void {
@@ -1697,5 +1701,13 @@ export function registerMethods(d: Deps): void {
   reg("canvas.apply", (p) => canvas().apply(p.spaceId, p.board, p.op, p.by));
   reg("canvas.select", (p) => canvas().select(p.spaceId, p.board, p.cards));
   reg("canvas.restore", (p) => canvas().restore(p.spaceId, p.board));
-  reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card)));
+  reg("canvas.libraries", (p) => canvas().libraries(p.spaceId, p.board));
+  reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card,
+    { imported: importedLibrariesDir(d.home), shipped: shippedLibrariesDir() })));
+  reg("canvas.cardPicture", async (p) => {
+    if (!d.cardPictures) throw new RpcError("UNAVAILABLE", "this server has no boards");
+    if (d.browserBridge.level !== "window") throw new RpcError("UNAVAILABLE", "No Realm window is open to draw the picture in.");
+    const png = await d.cardPictures.picture(p.spaceId, p.board, p.card, { w: p.w, h: p.h, urgent: p.urgent });
+    return { png: png.toString("base64") };
+  });
 }

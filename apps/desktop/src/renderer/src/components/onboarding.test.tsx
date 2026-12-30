@@ -617,6 +617,8 @@ describe("first-run onboarding", () => {
       getStarted();
       fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
       expect(setupStep()).toHaveTextContent("Agent");
+      // An import would start a few turns after the press, once the setting it writes first is saved.
+      await act(() => new Promise((r) => setTimeout(r, 20)));
       expect(rpc.call).not.toHaveBeenCalledWith("import.sessions.start", expect.anything());
     });
 
@@ -650,6 +652,18 @@ describe("first-run onboarding", () => {
       expect(setupStep()).toHaveTextContent("Your work");
       expect(screen.getByText("Looking for past sessions")).toBeInTheDocument();
       expect(await screen.findByRole("list", { name: "Past sessions found" })).toBeInTheDocument();
+    });
+
+    it("stays on screen when the look ends with nothing found", async () => {
+      const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
+      api.delays["importScan"] = 60;
+      const store = createAppStore(api); await store.getState().boot();
+      render(<StoreContext.Provider value={store}><Onboarding /></StoreContext.Provider>);
+      getStarted();
+      expect(await screen.findByText("Realm found no past sessions from Claude Code, Codex or Cursor on this Mac.")).toBeInTheDocument();
+      expect(setupStep()).toHaveTextContent("Your work");
+      next();
+      expect(setupStep()).toHaveTextContent("Agent");
     });
   });
 

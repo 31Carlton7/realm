@@ -88,6 +88,7 @@ describe("Realm's read-only tools, through the real gateway", () => {
       "realm-browser__browser_read": { browserId: "b_none" },
       "realm-browser__browser_screenshot": { browserId: "b_none" },
       "realm-canvas__board_read": { board: "plan.board" },
+      "realm-canvas__card_picture": { board: "plan.board", id: "c00001" },
     };
     const answered = new Map<string, boolean>();
     for (const name of REALM_READ_ONLY_TOOLS) {
@@ -97,8 +98,9 @@ describe("Realm's read-only tools, through the real gateway", () => {
       answered.set(name, r.isError === true);
     }
     // A call refused before its handler read anything would prove nothing: these must have ANSWERED.
-    // The browser three have no pane to point at here, and refuse after looking it up.
-    const refused = [...answered].filter(([n, isError]) => isError && !n.startsWith("realm-browser__")).map(([n]) => n);
+    // The browser three have no pane to point at here, and refuse after looking it up; card_picture has
+    // no Realm window to draw in.
+    const refused = [...answered].filter(([n, isError]) => isError && !n.startsWith("realm-browser__") && n !== "realm-canvas__card_picture").map(([n]) => n);
     expect(refused).toEqual([]);
     await client.close();
     await lead.close();

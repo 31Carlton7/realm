@@ -617,6 +617,18 @@ struct WorkWordsTests {
         #expect(WorkRun.segments(rows).map { $0.map(\.key) } == [["t1", "t2"], ["t3"], ["t4"], ["k1"], ["t5"], ["t6"]])
     }
 
+    /// A Read that shows a picture is not folded under "Read 3 files": the picture stays in the transcript.
+    @Test func aCallThatShowsAPictureStandsOnItsOwn() {
+        func read(_ key: String, picture: Bool = false) -> TranscriptRow {
+            TranscriptRow(key: key, seq: 1, content: .tool(name: "Read", summary: "a", state: .done, detail: nil),
+                          toolMedia: picture ? [ToolPicture(path: "/a/\(key).png", mime: "image/png")] : nil)
+        }
+        #expect(WorkRun.segments([read("t1"), read("t2", picture: true), read("t3"), read("t4")]).map { $0.map(\.key) }
+                == [["t1"], ["t2"], ["t3", "t4"]])
+        let empty = TranscriptRow(key: "t2", seq: 1, content: .tool(name: "Read", summary: "a", state: .done, detail: nil), toolMedia: [])
+        #expect(WorkRun.segments([read("t1"), empty]).map { $0.map(\.key) } == [["t1", "t2"]], "an empty list is no picture")
+    }
+
     @Test func anEditFindsItsFileHoweverEitherPathWasShortened() {
         let changes = TurnChanges(checkpointId: "cp", files: [
             ChangedFile(path: "apps/server/src/db/migrations.ts", oldPath: nil, status: "modified", additions: 1, deletions: 3),

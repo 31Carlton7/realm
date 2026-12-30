@@ -1435,6 +1435,13 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   person's ("6 from teammates"), quieter than the person's words and opening to who sent each, however
   many there are. A message that outlived a restart says "From before the restart" and waits to be sent
   or removed: words the person has stopped expecting never go by themselves.
+- Voice mode is a call, not a place: a card in the top right of the session's pane, over the
+  transcript and clear of the prompter, never a window over everything (the owner, 12-29: "a combo of
+  this, not a full window"). It holds who the call is with, its state in a word, its clock, the voice
+  as a dithered wave in the accent drawn on the card's own solid fill, the last three lines said
+  (each speaker in their tone, older ones fading back), and Mute, Stop and Hang up. Like a file's card
+  it is picked up rather than read past, so it keeps a hairline edge, and no lift. Escape stops Realm
+  talking and never hangs up: the red key is the only way out of a call.
 - A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
   as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
   glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,
@@ -2148,6 +2155,11 @@ state change.
   and the picture is held under it as under a link: a star the hush left at the quiet ink's brightness
   read as part of the words beside it (the release captain, 12-05).
 - Tabs identify open work; the active document also has a clear title and save state.
+- A document's head keeps its save state whole. When the head's controls outgrow a narrow pane,
+  the path gives way first, all of it into one "…" with its folders in a menu, since a letter of each
+  folder says nothing, and an action that is a word rather than a glyph (a paper's Export) becomes a
+  row of the head's More, opening the same menu from there. A button More already repeats (Show in
+  Finder) goes too. Nothing is lost from a narrow head.
 - Rich and source modes preserve the same document identity.
 - Diffs use color plus signs, line structure, and labels. Color alone never carries add/delete state.
 - Tables use their full evidence width. Headers align with representative cells.

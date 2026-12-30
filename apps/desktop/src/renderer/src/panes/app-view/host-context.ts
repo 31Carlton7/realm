@@ -49,7 +49,8 @@ const COLOR_TOKENS: Record<string, string> = {
   "--color-ring-danger": "--red",
   "--color-ring-success": "--green",
   "--color-ring-warning": "--orange",
-  "--font-sans": "--font-sans",
+  // The face Settings sets: `--font-sans` is the stylesheet's fixed default and never follows it.
+  "--font-sans": "--font-ui",
   "--font-mono": "--font-mono",
   "--shadow-hairline": "--shadow-hairline",
   "--shadow-sm": "--shadow-sm",

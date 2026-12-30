@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAW_LIMIT, aspectIn, mediaWorkFor, parseMatches, parseTodos, splitExitCode, stripLineNumbers, toolInputView, toolMediaPath, toolResultView } from "./tool-view";
+import { DRAW_LIMIT, aspectIn, mediaWorkFor, parseMatches, parseTodos, splitExitCode, stripLineNumbers, toolInputView, toolMediaPath, toolPanel, toolResultView } from "./tool-view";
 
 describe("parseTodos", () => {
   it("reads TodoWrite's list, carrying a missing activeForm as null rather than faking one", () => {
@@ -164,6 +164,7 @@ describe("toolMediaPath", () => {
     expect(toolMediaPath("Read", { file_path: "/tmp/mockup/s1.png" })).toBe("/tmp/mockup/s1.png");
     expect(toolMediaPath("Write", { file_path: "/out/hero.webp" })).toBe("/out/hero.webp");
     expect(toolMediaPath("view_image", { path: "/out/frame.jpg" })).toBe("/out/frame.jpg");
+    expect(toolMediaPath("image_generation", { path: "/codex/generated/ig_1.png", prompt: "a fox" })).toBe("/codex/generated/ig_1.png");
   });
   it("declines a file tool pointed at anything that is not media", () => {
     expect(toolMediaPath("Read", { file_path: "/src/index.ts" })).toBeNull();
@@ -175,6 +176,15 @@ describe("toolMediaPath", () => {
     // terminal — drawing the picture there would replace the command with its output.
     expect(toolMediaPath("Bash", { command: "convert a.svg /out/a.png", file_path: "/out/a.png" })).toBeNull();
     expect(toolMediaPath("Grep", { file_path: "/out/a.png" })).toBeNull();
+  });
+});
+
+describe("toolPanel media", () => {
+  it("draws the pictures a screenshot tool returned, and the named picture first when there is one", () => {
+    const shot = { content: "[image]", isError: false, images: [{ path: "/h/tool-images/s/t-0.png" }, { path: "/h/tool-images/s/t-1.png" }] };
+    expect(toolPanel({ name: "mcp__realm__realm-browser__browser_screenshot", input: {}, result: shot })).toEqual({ kind: "media", paths: ["/h/tool-images/s/t-0.png", "/h/tool-images/s/t-1.png"], error: null });
+    expect(toolPanel({ name: "Read", input: { file_path: "/a/s1.png" }, result: shot })).toEqual({ kind: "media", paths: ["/a/s1.png"], error: null });
+    expect(toolPanel({ name: "mcp__realm__realm-browser__browser_screenshot", input: {}, result: { content: "[image]", isError: false } })?.kind).not.toBe("media");
   });
 });
 

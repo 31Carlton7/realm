@@ -71,6 +71,20 @@ describe("an inline view scrolled away and back", () => {
     expect(room(container)).toEqual({ height: "800px", more: "Show less" });
   });
 
+  it("dissolves the ends of a tall view that have more past them, and leaves one that fits alone", async () => {
+    const { container, frame } = await drawn(1200);
+    expect(frame.hasAttribute("data-dissolve")).toBe(false);
+    const say = (more: string) => act(() => {
+      window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data: { type: "realm-view:edge", more } }));
+    });
+    say("end");
+    expect(frameOf(container)!.dataset.dissolve).toBe("end");
+    say("start");
+    expect(frameOf(container)!.dataset.dissolve).toBe("start");
+    say("start; x");
+    expect(frameOf(container)!.dataset.dissolve).toBe("start");
+  });
+
   it("keeps the quiet line of a view that left, and starts no frame for it", async () => {
     const { container, frame, queryByText } = await drawn(80);
     const LINE = "This view tried to open another page, so Realm stopped it.";

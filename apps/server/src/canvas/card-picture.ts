@@ -1,0 +1,76 @@
+import { createHash, randomBytes } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+/** Device pixels per board unit in a picture the board shows. */
+export const PICTURE_SCALE = 2;
+/** The longest side a picture may have, in pixels. A card can be any height, and its picture is a window's paint. */
+export const PICTURE_MAX_SIDE = 8192;
+
+/** The scale a card is drawn at: the one asked for, or less where its longest side would pass the cap. */
+export const pictureScale = (w: number, h: number, asked = PICTURE_SCALE): number => Math.min(asked, PICTURE_MAX_SIDE / Math.max(w, h));
+
+export type CardPageServed = { html: string; csp: string };
+
+export type CardPicturesDeps = {
+  /** Realm's cache folder for pictures. Never a board's own folder. */
+  dir: string;
+  /** The card as the views listener serves it (`card-page.ts`). */
+  page(spaceId: string, board: string, card: string): Promise<CardPageServed>;
+  serve(page: CardPageServed): { url: string };
+  release(url: string): void;
+  /** Main's hidden window drawing the served page (`main/canvas-snap.ts`), as a PNG. */
+  snap(job: { url: string; w: number; h: number; scale: number; urgent: boolean }): Promise<Buffer>;
+};
+
+/**
+ * Pictures of a board's screen cards (Boards C6), kept in Realm's cache by what was served: the
+ * card's page with its pictures and fonts written in, Realm's first script, the policy it ran under,
+ * and the size and scale it was drawn at. A changed file, picture or font is a new page and so a new
+ * picture; the old one is never shown for it. The page's address is held only while it is drawn.
+ */
+export class CardPictures {
+  private readonly making = new Map<string, Promise<Buffer>>();
+
+  constructor(private readonly d: CardPicturesDeps) {}
+
+  /** A PNG of the card at its size. `urgent` is an agent's or a Save, which goes ahead of the rest. */
+  async picture(spaceId: string, board: string, card: string, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer> {
+    const page = await this.d.page(spaceId, board, card);
+    const w = Math.max(1, Math.round(o.w)), h = Math.max(1, Math.round(o.h));
+    const scale = pictureScale(w, h, o.scale);
+    const key = pictureKey(page, w, h, scale);
+    const file = join(this.d.dir, `${key}.png`);
+    const kept = await readFile(file).catch(() => null);
+    if (kept) return kept;
+    let made = this.making.get(key);
+    if (!made) {
+      made = this.make(page, { w, h, scale, urgent: o.urgent === true }, file).finally(() => this.making.delete(key));
+      this.making.set(key, made);
+    }
+    return made;
+  }
+
+  private async make(page: CardPageServed, job: { w: number; h: number; scale: number; urgent: boolean }, file: string): Promise<Buffer> {
+    const { url } = this.d.serve(page);
+    let png: Buffer;
+    try {
+      png = await this.d.snap({ url, ...job });
+    } finally {
+      this.d.release(url);
+    }
+    await mkdir(this.d.dir, { recursive: true });
+    // Written beside and renamed, so a picture read while another is written is never half of one.
+    const part = `${file}.${randomBytes(4).toString("hex")}.part`;
+    await writeFile(part, png);
+    await rename(part, file);
+    return png;
+  }
+}
+
+/** What a picture is kept by: the served page and its policy with their nonce taken out, its size and scale. */
+export function pictureKey(page: CardPageServed, w: number, h: number, scale: number): string {
+  const nonce = /'nonce-([^']+)'/.exec(page.csp)?.[1];
+  const plain = (s: string) => (nonce ? s.split(nonce).join("") : s);
+  return createHash("sha256").update(JSON.stringify([plain(page.html), plain(page.csp), w, h, scale])).digest("hex");
+}

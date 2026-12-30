@@ -366,3 +366,152 @@ describe("comments", () => {
     expect(await text("settings.board", "board.json")).toBe(before);
   });
 });
+
+describe("component libraries", () => {
+  const kit = (rel: string, body: string) => mkdir(join(file("settings.board", "libraries", "kit"), rel, ".."), { recursive: true })
+    .then(() => writeFile(file("settings.board", "libraries", "kit", rel), body));
+  const screen = (id: string, body: string) => ({ card: { id, kind: "screen", x: 0, y: 0, w: 390, h: 844 }, body });
+  const usesIn = async (id: string) => JSON.parse(await text("settings.board", "board.json")).cards.find((c: { id: string }) => c.id === id).uses;
+
+  beforeEach(async () => {
+    await kit("library.json", JSON.stringify({
+      id: "kit", name: "Test kit", source: { kind: "file" }, license: { id: "test", scope: "board" },
+      components: [{ name: "Button", variants: [{ file: "c/button.html" }] }, { name: "Icon", variants: [{ file: "c/icon.html" }] }],
+    }));
+    await kit("c/button.html", `<button style="color: var(--color-ink)"><slot name="label">Button</slot></button>`);
+    await kit("c/icon.html", `<i>*</i>`);
+  });
+
+  it("keeps a screen's uses in step with its HTML, whoever wrote it", async () => {
+    await apply("settings.board", { op: "card.add", cards: [screen("aaaaaa", `<div data-rc="kit/Button" data-variant="Style=Plain"></div>`)] });
+    expect(await usesIn("aaaaaa")).toEqual([{ component: "kit/Button", variant: { Style: "Plain" } }]);
+    const { hash } = (await read("settings.board", ["aaaaaa"])).bodies[0]!;
+    await apply("settings.board", { op: "card.body", id: "aaaaaa", text: `<p>none</p>`, baseHash: hash });
+    expect(await usesIn("aaaaaa")).toBeUndefined();
+    await read("settings.board", ["aaaaaa"]);
+    await put(file("settings.board", "cards", "aaaaaa.html"), `<span data-rc="kit/Icon"></span>`);
+    await waitFor(async () => JSON.stringify(await usesIn("aaaaaa")) === JSON.stringify([{ component: "kit/Icon", variant: {} }]));
+    await expect(apply("settings.board", { op: "card.set", id: "aaaaaa", fields: { uses: [] } })).rejects.toMatchObject({ code: "BAD_FIELD" });
+  });
+
+  it("keeps an outside board.json that lands with a screen's file, and names both files' cards", async () => {
+    await apply("settings.board", { op: "card.add", cards: [screen("aaaaaa", `<p>none</p>`)] });
+    await read("settings.board", ["aaaaaa"]);
+    events.length = 0;
+    const doc = JSON.parse(await text("settings.board", "board.json"));
+    doc.cards.find((c: { id: string }) => c.id === "9b03de").x = 999;
+    await put(file("settings.board", "cards", "aaaaaa.html"), `<span data-rc="kit/Icon"></span>`);
+    await put(file("settings.board", "board.json"), JSON.stringify(doc));
+    await waitFor(async () => (await usesIn("aaaaaa")) !== undefined);
+    await quiet();
+    const after = JSON.parse(await text("settings.board", "board.json"));
+    expect(after.cards.find((c: { id: string }) => c.id === "9b03de").x).toBe(999);
+    expect(await usesIn("aaaaaa")).toEqual([{ component: "kit/Icon", variant: {} }]);
+    expect(events.flatMap((e) => e.cards)).toEqual(expect.arrayContaining(["aaaaaa", "9b03de"]));
+  });
+
+  it("loads again only the screens drawn from a changed component or the tokens", async () => {
+    await writeFile(file("settings.board", "tokens.json"), JSON.stringify({ color: { ink: "#111" } }));
+    await apply("settings.board", { op: "card.add", cards: [
+      screen("b00000", `<div data-rc="kit/Button"></div>`),
+      screen("100000", `<div data-rc="kit/Icon"></div>`),
+      screen("700000", `<p style="color: var(--color-ink)">tokens only</p>`),
+      screen("000000", `<p>plain</p>`),
+    ] });
+    const looks = async () => Object.fromEntries((await read("settings.board", ["b00000", "100000", "700000", "000000"])).bodies.map((b) => [b.id, b.look]));
+    const first = await looks();
+    await quiet();
+    events = [];
+
+    await put(file("settings.board", "libraries", "kit", "c", "button.html"), `<button>changed</button>`);
+    await waitFor(() => events.length >= 1);
+    await quiet();
+    expect(events.map((e) => e.cards)).toEqual([["b00000"]]);
+    const second = await looks();
+    expect(second.b00000).not.toBe(first.b00000);
+    expect({ ...second, b00000: null }).toEqual({ ...first, b00000: null });
+
+    events = [];
+    await put(file("settings.board", "tokens.json"), JSON.stringify({ color: { ink: "#222" } }));
+    await waitFor(() => events.length >= 1);
+    await quiet();
+    // The button no longer names a token; the screen that does is the only one drawn from them.
+    expect(events.map((e) => e.cards)).toEqual([["700000"]]);
+  });
+
+  it("lists the libraries the board can use", async () => {
+    const { libraries } = await svc.libraries(SPACE, "boards/settings.board");
+    expect(libraries).toEqual([{ id: "kit", name: "Test kit", place: "board", source: { kind: "file" }, license: { id: "test", scope: "board" },
+      components: [{ name: "Button", properties: {} }, { name: "Icon", properties: {} }] }]);
+  });
+});
+
+describe("inspector edits", () => {
+  const PAGE = `<main>\n  <h1 class="title">Settings</h1>\n  <button id="save" style="color: #111111">Save</button>\n  <p>Last saved today</p>\n</main>\n`;
+  const screen = async () => {
+    await apply("settings.board", { op: "card.add", cards: [{ card: { id: "e1e1e1", kind: "screen", x: 0, y: 0, w: 390, h: 844 }, body: PAGE }] });
+    return file("settings.board", "cards", "e1e1e1.html");
+  };
+  const fill = (value: string) => ({ op: "card.edit" as const, id: "e1e1e1", selector: "#save", styles: [{ prop: "background-color" as const, value }] });
+
+  it("changes only the element's bytes, and answers the file's new hash", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", fill("#ff0000"));
+    const after = await readFile(path, "utf8");
+    expect(after).toBe(PAGE.replace(`style="color: #111111"`, `style="color: #111111; background-color: #ff0000"`));
+    expect(r.hash).toBe(hashText(after));
+    expect(r.refused).toBeUndefined();
+    expect(events.at(-1)!.cards).toEqual(["e1e1e1"]);
+  });
+
+  it("reads the file again, so an agent's write a moment before is kept", async () => {
+    const path = await screen();
+    await read("settings.board", ["e1e1e1"]);
+    await put(path, PAGE.replace("Last saved today", "Saved by the agent"));
+    await apply("settings.board", fill("#00ff00"));
+    const after = await readFile(path, "utf8");
+    expect(after).toContain("Saved by the agent");
+    expect(after).toContain("background-color: #00ff00");
+  });
+
+  it("retypes a text with what the page showed, and refuses one the script made, writing nothing", async () => {
+    const path = await screen();
+    await apply("settings.board", { op: "card.edit", id: "e1e1e1", selector: "main > h1", text: { was: "Settings", to: "Preferences" } });
+    expect(await readFile(path, "utf8")).toBe(PAGE.replace(">Settings<", ">Preferences<"));
+    const rev = events.length;
+    const r = await apply("settings.board", { op: "card.edit", id: "e1e1e1", selector: "main > p", text: { was: "Saved 2 min ago", to: "x" } });
+    expect(r.refused).toBe("This text is made by the page's script; ask the agent to change it.");
+    expect(r.inverse).toBeNull();
+    expect(events.length).toBe(rev);
+    expect(await readFile(path, "utf8")).toBe(PAGE.replace(">Settings<", ">Preferences<"));
+  });
+
+  it("undo puts the element back byte for byte, and keeps the agent's other edits to the file", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", fill("#ff0000"));
+    await apply("settings.board", r.inverse!);
+    expect(await readFile(path, "utf8")).toBe(PAGE);
+
+    const again = await apply("settings.board", fill("#0000ff"));
+    await put(path, (await readFile(path, "utf8")).replace("Last saved today", "Agent wrote this"));
+    const back = await apply("settings.board", again.inverse!);
+    expect(back.refused).toBeUndefined();
+    expect(await readFile(path, "utf8")).toBe(PAGE.replace("Last saved today", "Agent wrote this"));
+  });
+
+  it("undo says so plainly, and writes nothing, when the agent changed the element since", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", fill("#ff0000"));
+    const theirs = (await readFile(path, "utf8")).replace("background-color: #ff0000", "background-color: #222222");
+    await put(path, theirs);
+    const back = await apply("settings.board", r.inverse!);
+    expect(back.refused).toBe("This element has changed since that edit, so Realm left it as it is.");
+    expect(await readFile(path, "utf8")).toBe(theirs);
+  });
+
+  it("takes exactly one of styles, text or undo, and only on a screen", async () => {
+    await screen();
+    await expect(apply("settings.board", { ...fill("#ff0000"), text: { was: "Save", to: "Go" } })).rejects.toThrow(/one of styles, text or undo/);
+    await expect(apply("settings.board", { op: "card.edit", id: "9b03de", selector: "p", text: { was: "a", to: "b" } })).rejects.toThrow(/not a screen/);
+  });
+});
