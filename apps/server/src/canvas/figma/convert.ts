@@ -43,15 +43,19 @@ export type ConvertInput = {
   };
   /**
    * What an earlier import of the same file named each component, by Figma's key: its name, its
-   * variants' files by their keys, and its properties' slot names. A component found again keeps all
-   * three, so every instance on every board still finds it. Every name here is kept from new ones.
+   * variants' files by their keys, its properties' slot names and its class. A component found again
+   * keeps them all, so every instance on every board still finds it and draws as before. Every name
+   * here is kept from new ones.
    */
   previous?: Readonly<Record<string, PreviousComponent>>;
-  /** Component names and `c/` files the library holds that no import wrote: new ones keep off them. */
-  taken?: { components: readonly string[]; files: readonly string[] };
+  /**
+   * Component names, `c/` files and classes the library holds that no import wrote, or that this import
+   * does not bring again: new ones keep off them.
+   */
+  taken?: { components: readonly string[]; files: readonly string[]; classes?: readonly string[] };
 };
 
-export type PreviousComponent = { name: string; files: Readonly<Record<string, string>>; props: Readonly<Record<string, string>> };
+export type PreviousComponent = { name: string; files: Readonly<Record<string, string>>; props: Readonly<Record<string, string>>; cls?: string };
 
 export type Island = { node: string; name: string; reason: string };
 
@@ -172,16 +176,19 @@ export function convertFigma(input: ConvertInput): ConvertResult {
   for (const p of Object.values(previous)) {
     componentNames.take(p.name);
     for (const f of Object.values(p.files)) if (FILE_NAME.test(f)) files.take(f.slice(2, -5));
+    if (p.cls && CLASS_NAME.test(p.cls)) classes.take(p.cls);
   }
   for (const name of input.taken?.components ?? []) componentNames.take(name);
   for (const f of input.taken?.files ?? []) if (FILE_NAME.test(f)) files.take(f.slice(2, -5));
+  for (const cls of input.taken?.classes ?? []) if (CLASS_NAME.test(cls)) classes.take(cls);
   const components: Component[] = [];
   const registry: Shared["registry"] = new Map();
   for (const g of groups.values()) {
     if (!g.nodes.length) continue;
     const before = g.key ? previous[g.key] : undefined;
     const name = before?.name ?? componentNames.take(pascal(g.name, "Component"));
-    const base = classes.take(`${prefix}-${slug(g.name, "component", 32)}`);
+    // Two names that clean to one class get one each, and an earlier import's class stays its component's.
+    const base = before?.cls && CLASS_NAME.test(before.cls) ? before.cls : classes.take(`${prefix}-${slug(g.name, "component", 32)}`);
     const component: Component = {
       name, base, node: g.node, key: g.key, defs: g.defs, variants: [], properties: {}, props: new Map(), propNames: new Names(),
     };
@@ -262,7 +269,7 @@ export function convertFigma(input: ConvertInput): ConvertResult {
       name: c.name,
       properties: c.properties,
       variants: c.variants.map((v) => ({ props: v.props, file: v.file, figma: figmaRef(v.node.id, v.key) })),
-      figma: { ...figmaRef(c.node, c.key), props: Object.fromEntries(c.props) },
+      figma: { ...figmaRef(c.node, c.key), cls: c.base, props: Object.fromEntries(c.props) },
     })),
   });
   out.set("library.json", `${JSON.stringify(library, null, 2)}\n`);
@@ -276,6 +283,8 @@ const figmaRef = (node: string, key: string | undefined) => (key ? { node, key }
 
 /** A variant's file as the converter names it, which is all an earlier import's name may be. */
 const FILE_NAME = /^c\/[a-z0-9][a-z0-9-]*\.html$/;
+/** A component's class as the converter names it, which is all an earlier import's may be. */
+const CLASS_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** The variant axes, in the order the set defines them, else in the order the variants' names give them. */
 function variantAxes(nodes: FigmaNode[], defs: Record<string, FigmaComponentProperty>): string[] {
@@ -467,8 +476,10 @@ function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean
   const size = angle ? unturnedSize(box, angle)! : box;
   const dx = (box.width - size.width) / 2;
   const dy = (box.height - size.height) / 2;
-  // Figma turns counter-clockwise for a positive angle; CSS turns clockwise.
-  const turn: Css = angle ? { transform: `rotate(${+(-angle).toFixed(5)}rad)` } : {};
+  // The REST API's positive rotation turns clockwise on the screen, as CSS does. (Its plugin API's
+  // `rotation` is the other way round.) Two frames of one file turned +15 and -15 degrees, holding the
+  // same layers, put those layers' boxes 30 degrees apart clockwise from the -15 one to the +15 one.
+  const turn: Css = angle ? { transform: `rotate(${+angle.toFixed(5)}rad)` } : {};
   let css: Css;
   let paint: Css;
   if (angle && !holds) {
@@ -538,7 +549,7 @@ function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean
 
 /** The turned rectangle a turned frame clips to, as a polygon in its unturned box. */
 function turnedClip(box: FigmaBox, size: { width: number; height: number }, angle: number): string {
-  const [c, s] = [Math.cos(-angle), Math.sin(-angle)];
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
     const [ox, oy] = [(x! * size.width) / 2, (y! * size.height) / 2];
     return `${px(box.width / 2 + ox * c - oy * s)} ${px(box.height / 2 + ox * s + oy * c)}`;

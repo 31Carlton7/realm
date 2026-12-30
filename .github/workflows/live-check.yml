@@ -62,6 +62,7 @@ on:
           - canvas-build-live.mjs
           - canvas-cards-live.mjs
           - canvas-comments-live.mjs
+          - canvas-figma-score-live.mjs
           - canvas-flow-live.mjs
           - canvas-iphone-kit-live.mjs
           - canvas-library-live.mjs

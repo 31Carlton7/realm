@@ -19,19 +19,33 @@ import type { FigmaNode, FigmaNodes } from "./types";
 export const FIGMA_TOKEN_SERVICE = "realm-figma-token";
 
 /**
- * The fidelity score's place in an import (Boards K4, "Fidelity check"). Handed the converted library,
- * Figma's own PNG of each variant by node id, and the reports, it answers with the library and files to
- * write (a component that fails is swapped for Figma's picture of it) and a score per component, by its
- * Figma node id. When none is plugged in, no PNG is asked of Figma.
+ * The fidelity score's place in an import (Boards K4, "Fidelity check"), `figmaCheck` in the server.
+ * `run` is handed the converted library, Figma's own PNG of each variant by node id, Figma's SVG of
+ * each and the islands, and answers with the library and files to write (a component that fails is
+ * swapped for Figma's picture of it) and a score per component, by its Figma node id. When none is
+ * plugged in, or `ready` says there is no window to draw in, no PNG is asked of Figma.
  */
-export type FigmaScore = (input: {
-  library: LibraryFile;
-  files: Map<string, Uint8Array | string>;
-  nodes: FigmaNodes;
-  pngs: ReadonlyMap<string, Uint8Array>;
-  reports: readonly ConvertReport[];
-  signal: AbortSignal;
-}) => Promise<{ library: LibraryFile; files: Map<string, Uint8Array | string>; scores: ReadonlyMap<string, NonNullable<FigmaReport["score"]>> }>;
+export type FigmaScore = {
+  ready(): boolean;
+  run(input: {
+    library: LibraryFile;
+    files: Map<string, Uint8Array | string>;
+    nodes: FigmaNodes;
+    pngs: ReadonlyMap<string, Uint8Array>;
+    svgs: Readonly<Record<string, string>>;
+    islands: ReadonlySet<string>;
+    /** The fonts Realm carries that the library's text uses: written with it, as the import does. */
+    fonts: readonly CarriedFont[];
+    signal: AbortSignal;
+    progress(done: number, total: number): void;
+  }): Promise<{ library: LibraryFile; files: Map<string, Uint8Array | string>; scores: ReadonlyMap<string, NonNullable<FigmaReport["score"]>> }>;
+};
+
+/** The one notice an import gives when its components could not be checked. */
+export const NOT_CHECKED = "Realm could not check these components against Figma's pictures, because there is no window to draw them in. They come in as converted.";
+
+/** Thrown by a score whose window went away while it ran: the import goes on with the library as converted. */
+export class NotChecked extends Error {}
 
 export type FigmaImportsDeps = {
   home: string;
@@ -40,7 +54,7 @@ export type FigmaImportsDeps = {
   publish(job: FigmaJob): void;
   fonts?: Fonts;
   score?: FigmaScore;
-  /** Tests only: a fake Figma, and how its pictures may be fetched. */
+  /** Tests and live checks only: a made-up Figma, and how its pictures may be fetched. */
   api?: string;
   pictures?: Pick<PictureOptions, "protocols" | "allowAddress">;
   /** Tests only: runs once the new library is written beside the old, before it is renamed into place. */
@@ -243,7 +257,8 @@ export class FigmaImports {
     const families = await fonts;
     const islands = islandsOf(nodes, families);
     const refs = imageRefsIn(docs);
-    const variants = this.d.score ? docs.flatMap((n) => (n.type === "COMPONENT_SET" ? (n.children ?? []).filter((c) => c.type === "COMPONENT") : n.type === "COMPONENT" ? [n] : [])).map((n) => n.id) : [];
+    const score = this.d.score?.ready() ? this.d.score : null;
+    const variants = score ? docs.flatMap((n) => (n.type === "COMPONENT_SET" ? (n.children ?? []).filter((c) => c.type === "COMPONENT") : n.type === "COMPONENT" ? [n] : [])).map((n) => n.id) : [];
     const svgUrls = islands.length ? await client.images(link.key, islands, "svg") : {};
     const fillUrls = refs.size ? await client.imageFills(link.key) : {};
     const pngUrls = variants.length ? await client.images(link.key, variants, "png", 2) : {};
@@ -283,12 +298,28 @@ export class FigmaImports {
         taken: before ? await ownNames(before) : undefined,
       });
       let scores: ReadonlyMap<string, NonNullable<FigmaReport["score"]>> = new Map();
-      if (this.d.score) {
-        const scored = await this.d.score({ library: converted.library, files: converted.files, nodes, pngs, reports: converted.reports, signal });
-        converted = { ...converted, library: scored.library, files: scored.files };
-        scores = scored.scores;
+      const checking = converted.library.components.length;
+      let checked = false;
+      if (score && checking) {
+        const step = (done: number) => this.update(job, { step: `Checking ${done} of ${count(checking, "component")}`, done, total: checking });
+        step(0);
+        const fontsUsed = new Set(converted.reports.filter((r) => r.kind === "component").flatMap((r) => r.fontsUsed));
+        const scored = await score.run({
+          library: converted.library, files: converted.files, nodes, pngs, svgs, islands: new Set(islands), signal,
+          fonts: carriedFonts().filter((f) => fontsUsed.has(f.family)), progress: (done) => step(done),
+        }).catch((e: unknown) => {
+          if (e instanceof NotChecked && !signal.aborted) return null;
+          throw e;
+        });
+        if (scored) {
+          converted = { ...converted, library: scored.library, files: scored.files };
+          scores = scored.scores;
+          checked = true;
+        }
+        this.update(job, { step: "Writing the library", done: 0, total: 0 });
       }
       const merged = await merge(converted, before, ids, missing, this.now());
+      if (this.d.score && checking && !checked) merged.notices.push(NOT_CHECKED);
       if (signal.aborted) throw new FigmaError("CANCELLED", "The import was cancelled.");
       job.committing = true;
       await stageAndSwap(root, id, merged.files, before && { dir: before.dir, without: merged.replaced }, this.d.beforeSwap);
@@ -354,7 +385,7 @@ type Before = { dir: string; file: LibraryFile; styles: string | null };
 /** `replaced`: the files an earlier import wrote that this one's take the place of. */
 type Merged = { library: LibraryFile; files: Map<string, Uint8Array | string>; replaced: Set<string>; reports: FigmaReport[]; notices: string[] };
 type LibraryComponent = LibraryFile["components"][number];
-type Ref = { node?: string; key?: string; hash?: string; css?: string; entry?: string; props?: Record<string, string> };
+type Ref = { node?: string; key?: string; hash?: string; css?: string; cls?: string; entry?: string; props?: Record<string, string> };
 
 /** The libraries folder, made if need be, links resolved; for a board's, refused when it leads out of the board. */
 async function libraryParent(parent: string, board: string | null): Promise<string> {
@@ -406,17 +437,19 @@ function previousOf(file: LibraryFile): Record<string, PreviousComponent> {
     if (!ref.key || out[ref.key]) continue;
     const files: Record<string, string> = {};
     for (const v of c.variants) { const k = refOf(v).key; if (k) files[k] ??= v.file; }
-    out[ref.key] = { name: c.name, files, props: ref.props && typeof ref.props === "object" ? ref.props : {} };
+    out[ref.key] = { name: c.name, files, props: ref.props && typeof ref.props === "object" ? ref.props : {}, ...(typeof ref.cls === "string" ? { cls: ref.cls } : {}) };
   }
   return out;
 }
 
 /** What a person or an agent named here themselves, for the converter to keep its new names off. */
-async function ownNames(before: Before): Promise<{ components: string[]; files: string[] }> {
+async function ownNames(before: Before): Promise<{ components: string[]; files: string[]; classes: string[] }> {
   const imported = new Set(Object.values(previousOf(before.file)).flatMap((p) => Object.values(p.files)));
   return {
     components: [...before.file.components.filter((c) => !refOf(c).key).map((c) => c.name), ...ownSections(before).map(([name]) => name)],
     files: (await listFiles(before.dir, "c")).filter((f) => !imported.has(f)).map((f) => f.toLowerCase()),
+    // Every class the library's components have: one this import does not bring again keeps its own.
+    classes: before.file.components.map((c) => refOf(c).cls).filter((c): c is string => typeof c === "string"),
   };
 }
 

@@ -4,10 +4,11 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { LibraryFileSchema, type LibraryFile } from "@realm/contracts";
 import { escapeAttribute } from "./names";
-import { pngSize, readPng } from "./png";
+import { px } from "./paint";
+import { pngSize, readPng, tooBig } from "./png";
 import { scorePictures, textBoxesOf, type Score, type TextBox } from "./score";
 import { cleanSvg, svgSize } from "./svg";
-import type { FigmaNode, FigmaNodes } from "./types";
+import type { FigmaBox, FigmaNode, FigmaNodes } from "./types";
 
 /*
  * K4's fidelity check: every variant of an imported component is drawn as Realm draws it and set
@@ -138,7 +139,7 @@ export type FidelityInput = {
   /** Where the scoring runs; `serverScorer()` unless a test hands another. */
   score?: Scorer;
   signal?: AbortSignal;
-  /** After each variant, for the import's progress. */
+  /** After each component, for the import's progress: components checked of all of them. */
   progress?(done: number, total: number): void;
 };
 
@@ -173,8 +174,6 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
   const ctx: Ctx = { input, byId, islands, scale, score };
   const files = new Map(input.files);
   const library = structuredClone(input.library);
-  const total = library.components.reduce((n, c) => n + c.variants.length, 0);
-  let done = 0;
   const out: ComponentFidelity[] = [];
 
   for (const component of library.components) {
@@ -184,7 +183,6 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
       // Drawn one at a time; each is scored while the next is drawn.
       const drawn = await drawVariant(variant.file, figmaNode(variant), component.name, variant.props, ctx);
       results.push("ours" in drawn ? scoreVariant(drawn, ctx) : Promise.resolve(drawn));
-      input.progress?.(++done, total);
     }
     const variants = await Promise.all(results);
     input.signal?.throwIfAborted();
@@ -208,6 +206,7 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
     } else {
       out.push({ name: component.name, kind: "editable", variants, why: "Every variant looks like Figma's." });
     }
+    input.progress?.(out.length, library.components.length);
   }
 
   const parsed = LibraryFileSchema.parse(library);
@@ -217,10 +216,15 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
 
 type Ctx = { input: FidelityInput; byId: Map<string, FigmaNode>; islands: ReadonlySet<string>; scale: number; score: Scorer };
 
-/** The variant's box and Figma's render bounds round it, the picture's size taken from Figma's PNG. */
-function placement(node: FigmaNode, figma: { width: number; height: number }, scale: number) {
-  const box = node.absoluteBoundingBox!;
-  const rb = node.absoluteRenderBounds ?? box;
+/** A box as Figma's JSON gives it, or null when any side of it is not a number. */
+const boxOf = (b: FigmaBox | null | undefined): FigmaBox | null =>
+  b && [b.x, b.y, b.width, b.height].every(Number.isFinite) ? b : null;
+
+/** The variant's box and Figma's render bounds round it, the picture's size taken from Figma's PNG. Null without a box. */
+function placement(node: FigmaNode | undefined, figma: { width: number; height: number }, scale: number) {
+  const box = boxOf(node?.absoluteBoundingBox);
+  if (!box) return null;
+  const rb = boxOf(node!.absoluteRenderBounds) ?? box;
   return { box, bounds: { w: figma.width / scale, h: figma.height / scale, x: box.x - rb.x, y: box.y - rb.y } };
 }
 
@@ -232,11 +236,15 @@ type Drawn = { file: string; node: FigmaNode; ours: Uint8Array; figma: Uint8Arra
 async function drawVariant(file: string, nodeId: string | undefined, component: string, props: Record<string, string>, c: Ctx): Promise<Drawn | VariantFidelity> {
   const node = nodeId ? c.byId.get(nodeId) : undefined;
   const base = { file, node: nodeId ?? "", score: null };
-  if (!node?.absoluteBoundingBox) return { ...base, kind: "unscored", why: "Figma gave no node for it, so it was not checked." };
+  if (!node || !boxOf(node.absoluteBoundingBox)) return { ...base, kind: "unscored", why: "Figma gave no node for it, so it was not checked." };
   const figma = c.input.pngs[node.id];
   const size = figma ? pngSize(figma) : null;
   if (!figma || !size) return { ...base, kind: "unscored", why: "Figma gave no picture of it, so it was not checked." };
-  const { box, bounds } = placement(node, size, c.scale);
+  const { box, bounds } = placement(node, size, c.scale)!;
+  // Before the drawing, which would open a window that size.
+  if (tooBig(size) || tooBig({ width: box.width * c.scale, height: box.height * c.scale })) {
+    return { ...base, kind: "unscored", why: `Figma's picture of it is too big to check (${size.width} × ${size.height}).` };
+  }
   try {
     return { file, node, figma, ours: await c.input.draw({ component, props, file, w: box.width, h: box.height, bounds, scale: c.scale }) };
   } catch (e) {
@@ -260,8 +268,9 @@ function pictureBody(v: VariantFidelity, name: string, c: { input: FidelityInput
   const node = c.byId.get(v.node);
   const png = node ? c.input.pngs[node.id] : undefined;
   const size = png ? pngSize(png) : null;
-  if (!node?.absoluteBoundingBox || !png || !size) return false;
-  const { box, bounds } = placement(node, size, c.scale);
+  const placed = size && placement(node, size, c.scale);
+  if (!node || !png || !placed || tooBig(size)) return false;
+  const { box, bounds } = placed;
   const raw = c.input.svgs?.[node.id];
   const svg = raw === undefined ? null : cleanSvg(raw);
   let src: string, w = bounds.w, h = bounds.h, left = -bounds.x, top = -bounds.y;
@@ -276,8 +285,8 @@ function pictureBody(v: VariantFidelity, name: string, c: { input: FidelityInput
   } else {
     src = asset(c.files, png, "png");
   }
-  c.files.set(v.file, `<div data-figma-picture style="position: relative; width: ${box.width}px; height: ${box.height}px">` +
-    `<img alt="${escapeAttribute(name)}" src="${src}" style="position: absolute; left: ${left}px; top: ${top}px; width: ${w}px; height: ${h}px; max-width: none">` +
+  c.files.set(v.file, `<div data-figma-picture style="position: relative; width: ${px(box.width)}; height: ${px(box.height)}">` +
+    `<img alt="${escapeAttribute(name)}" src="${src}" style="position: absolute; left: ${px(left)}; top: ${px(top)}; width: ${px(w)}; height: ${px(h)}; max-width: none">` +
     `</div>\n`);
   return true;
 }

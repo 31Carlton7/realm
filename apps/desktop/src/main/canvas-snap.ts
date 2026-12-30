@@ -23,10 +23,17 @@ import { agentViewRequestAllowed } from "./agent-view-requests";
 export const SNAP_SCALE = 2;
 /** How long a page has to load before it is captured as far as it got. */
 export const SNAP_GIVE_UP_MS = 4_000;
-/** How long a card's fonts have to load after the page has. */
+/** How long a card's fonts and pictures have to load after the page has. */
 const SNAP_FONTS_MS = 2_000;
-/** How long a loaded page has to draw something. Within the give-up, which would fail the job. */
+/** How long a loaded page that has not said it drew has to draw something. Within the give-up, which would fail the job. */
 const DRAW_WAIT_MS = 3_000;
+/**
+ * Run in the card's frame: answers once its fonts have loaded, its pictures are decoded and two
+ * frames have gone by, so what it shows has been drawn.
+ */
+export const DRAWN_JS = "document.fonts.ready" +
+  ".then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))))" +
+  ".then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))))";
 /** How long the window is kept with nothing to do. */
 export const SNAP_CLOSE_AFTER_MS = 30_000;
 /** How often a waiting picture asks whether the person has stopped using the Mac. */
@@ -218,12 +225,18 @@ export function openSnapWindow(): SnapPage {
     return { width: Math.max(1, Math.round(w * job.scale)), height: Math.max(1, Math.round(h * job.scale)) };
   };
   let painted: NativeImage | null = null;
+  // Paints since the card said it had drawn: after two, a picture of one colour is the card's own. The
+  // first paint after it can still be without the card's frame in it.
+  let paintsSinceDrawn = -1;
   const nextPaint = (ms: number) => new Promise<void>((r) => {
     const done = () => { clearTimeout(t); wc.off("paint", done); r(); };
     const t = setTimeout(done, ms);
     wc.on("paint", done);
   });
-  wc.on("paint", (_e, _dirty, image) => { painted = image; });
+  wc.on("paint", (_e, _dirty, image) => {
+    painted = image;
+    if (paintsSinceDrawn >= 0) paintsSinceDrawn++;
+  });
 
   return {
     async frame(job) {
@@ -231,13 +244,14 @@ export function openSnapWindow(): SnapPage {
       const { width, height } = sized(job);
       win.setContentSize(width, height);
       painted = null;
+      paintsSinceDrawn = -1;
       // Resolves on the page's load event, which waits for the card's frame to load.
       await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(snapHostPage(job.url, job.w, job.h, job.scale, job.bounds))}`);
-      // A font is fetched once text asks for it, which can be after the load event. The card's own
-      // script could hold this forever, so it is given a while and no more.
+      // A font is fetched once text asks for it, which can be after the load event, and a picture is
+      // decoded after it. The card's own script could hold this forever, so it is given a while and no more.
       const card = wc.mainFrame.frames[0];
-      if (card) await within(card.executeJavaScript("document.fonts.ready.then(() => true)"), SNAP_FONTS_MS, "").catch(() => {});
-      // Loaded is not yet drawn: ask for a fresh frame and wait for it, then once more for what the
+      if (card && await within(card.executeJavaScript(DRAWN_JS), SNAP_FONTS_MS, "").catch(() => false)) paintsSinceDrawn = 0;
+      // Loaded is not yet painted: ask for a fresh frame and wait for it, then once more for what the
       // card's own script drew after its load.
       wc.invalidate();
       await nextPaint(500);
@@ -248,9 +262,10 @@ export function openSnapWindow(): SnapPage {
     async capture(job) {
       const { width, height } = sized(job);
       // A heavy page, such as a library's sheet, can take longer over its first paint than `frame` allows,
-      // and the picture is kept on disk: an empty one is taken only of a page that stays empty.
+      // and the picture is kept on disk: one of a single colour is taken at once only from a card that
+      // said it had drawn (a component that is one colour all over), else only of a page that stays so.
       const until = Date.now() + DRAW_WAIT_MS;
-      while ((!painted || isFlat(painted.toBitmap())) && Date.now() < until) await nextPaint(250);
+      while ((!painted || (paintsSinceDrawn < 2 && isFlat(painted.toBitmap()))) && Date.now() < until) await nextPaint(250);
       const image = painted ?? (await wc.capturePage());
       // The paint comes at the screen's own scale, which can be 2 on a Retina Mac.
       const shown = image.getSize();
