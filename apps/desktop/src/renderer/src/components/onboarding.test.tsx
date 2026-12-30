@@ -904,6 +904,29 @@ describe("first-run onboarding", () => {
       expect(document.body.textContent).not.toContain("Could not finish importing sessions");
     });
 
+    it("answered with the job it already knew, counts that one instead of waiting for another", async () => {
+      const d = daemon({ ...importJob("failed", { claude: { total: 214, done: 9 } }), error: null });
+      await mountFresh({ importScan: threeSources });
+      await waitFor(() => expect(importRow()).toHaveTextContent(IMPORT_FAILED));
+      getStarted();
+      next();
+      await waitFor(() => expect(d.started).toHaveLength(1));
+      await d.emit(importJob("importing", { claude: { total: 214, done: 20 } }));
+      expect(importRow()).toHaveTextContent("Bringing over 214 sessions");
+    });
+
+    it("keeps the row of a failed import when the look after it finds nothing left", async () => {
+      const d = daemon();
+      const { api } = await mountFresh({ importScan: claudeHistory });
+      getStarted();
+      next();
+      await waitFor(() => expect(d.started).toHaveLength(1));
+      vi.spyOn(api, "importScan").mockResolvedValue({ sessions: [], memories: [], skills: [], sources: [] });
+      await d.emit(importJob("completed", { claude: { total: 214, failed: 3 } }));
+      await scanned();
+      expect(importRow()).toHaveTextContent(IMPORT_FAILED);
+    });
+
     it("after a reload shows the import where the daemon has it", async () => {
       daemon(importJob("importing", { claude: { total: 214, done: 100 } }));
       await mountFresh({ importScan: threeSources });

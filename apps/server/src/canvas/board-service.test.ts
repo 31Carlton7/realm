@@ -380,6 +380,17 @@ describe("Realm's own writes", () => {
     expect(events).toHaveLength(1);
   });
 
+  it("are said once each, though the second is made before the watcher's word of the first is heard", async () => {
+    const { bodies } = await read("settings.board", ["9b03de"]);
+    const save = (to: string, baseHash: string) => apply("settings.board", { op: "card.body", id: "9b03de", text: to, baseHash });
+    slow.ms = 80;
+    const first = save("One\n", bodies[0]!.hash);
+    await vi.waitFor(async () => expect(await text("settings.board", "cards", "9b03de.md")).toBe("One\n"), { interval: 2 });
+    await Promise.all([first, save("Two\n", hashText("One\n"))]);
+    await quiet();
+    expect(events).toHaveLength(2);
+  });
+
   it("are an outside change when the agent puts the same text back over its own", async () => {
     const path = file("settings.board", "cards", "9b03de.md");
     await body("Mine\n");

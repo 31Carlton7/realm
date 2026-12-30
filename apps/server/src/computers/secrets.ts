@@ -1,3 +1,4 @@
+import { chmodSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { addKeychainItem, deleteKeychainItem, hasKeychainItem, keychainService, readKeychainItem, runFile, type RunFile } from "../cloud-spend/keychain";
 
 /**
@@ -29,5 +30,28 @@ export function memorySecrets(): SecretStore & { items: Map<string, string> } {
     has: async (service) => items.has(service),
     set: async (service, secret) => { items.set(service, secret); },
     delete: async (service) => { items.delete(service); },
+  };
+}
+
+/**
+ * Secrets in a 0600 JSON file, for a computer with no Keychain (Linux, Windows), as host tokens are
+ * kept there. The file is written whole and renamed into place.
+ */
+export function fileSecrets(file: string): SecretStore {
+  const all = (): Record<string, string> => {
+    try { return JSON.parse(readFileSync(file, "utf8")) as Record<string, string>; } catch { return {}; }
+  };
+  const write = (items: Record<string, string>) => {
+    if (!Object.keys(items).length) { rmSync(file, { force: true }); return; }
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify(items, null, 2)}\n`, { mode: 0o600 });
+    chmodSync(tmp, 0o600);
+    renameSync(tmp, file);
+  };
+  return {
+    get: async (service) => (Object.hasOwn(all(), service) ? all()[service]! : null),
+    has: async (service) => Object.hasOwn(all(), service),
+    set: async (service, secret) => write({ ...all(), [service]: secret }),
+    delete: async (service) => { const items = all(); delete items[service]; write(items); },
   };
 }

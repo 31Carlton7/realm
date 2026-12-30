@@ -244,7 +244,9 @@ export function Onboarding() {
   const [leftOut, setLeftOut] = useState<ImportSource[]>([]);
   const [every, setEvery] = useState(left?.every ?? false);
   const [step, setStep] = useState<StepId>(left && isStep(left.step) && left.step !== "ready" ? left.step : "welcome");
-  const path = setupPath(every, work.state, step);
+  /* Once an import has run, its step and its row stay, though a second look finds nothing left to bring. */
+  const past = work.state === "none" && importer.run.phase !== "idle" ? "found" : work.state;
+  const path = setupPath(every, past, step);
   const [backwards, setBackwards] = useState(false);
   const [moved, setMoved] = useState(false);
   /* The agent Continue is setting up, and the step of it that failed last. */
@@ -350,7 +352,7 @@ export function Onboarding() {
       // None ticked is Start fresh.
       if (sources.length) importer.start(sources);
     }
-    const route = setupPath(all, work.state, step);
+    const route = setupPath(all, past, step);
     const following = route[route.indexOf(step) + 1] ?? "ready";
     if (following !== "ready") { go(following); return; }
     setBusy(true);
