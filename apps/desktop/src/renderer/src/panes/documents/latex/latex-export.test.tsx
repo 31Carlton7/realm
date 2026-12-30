@@ -65,10 +65,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); setLatexClient(null); delete (window as { realm?: unknown }).realm; });
 
-function renderPane() {
+function renderPane(open = [PATH]) {
   const api = fakeApi({
-    documentWorkspaces: { [DOCS_ID]: { id: DOCS_ID, spaceId: "s1", environmentId: ENV, openPaths: [PATH], activePath: PATH, createdAt: 0, updatedAt: 0 } },
-    documentFiles: { [DOCS_ID]: { [PATH]: PAPER } },
+    documentWorkspaces: { [DOCS_ID]: { id: DOCS_ID, spaceId: "s1", environmentId: ENV, openPaths: open, activePath: PATH, createdAt: 0, updatedAt: 0 } },
+    documentFiles: { [DOCS_ID]: Object.fromEntries(open.map((p) => [p, PAPER])) },
   });
   const store = createAppStore(api);
   store.setState({ environments: { [ENV]: { id: ENV, spaceId: "s1", path: ROOT, branch: null, kind: "folder", portBlockStart: 41000, createdAt: 0, updatedAt: 0 } as never } });
@@ -112,6 +112,39 @@ describe("Export in the LaTeX editor", () => {
     await latex.asked[1]!.answer(ok);
     await waitFor(() => expect(saveCopy).toHaveBeenCalledWith(BUILT));
     expect(await screen.findByRole("button", { name: "Export" })).toBeEnabled();
+  });
+
+  it("saves the PDF of what was typed meanwhile when typing goes on through the compile", async () => {
+    const latex = fakeLatex();
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(ok);
+    const el = await screen.findByLabelText("Edit main.tex");
+    const v = EditorView.findFromDOM(el.closest(".cm-editor") as HTMLElement)!;
+    act(() => { v.dispatch({ changes: { from: 0, insert: "% typed\n" } }); });
+    await openExport();
+    fireEvent.click(row("PDF"));
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    act(() => { v.dispatch({ changes: { from: 0, insert: "% more\n" } }); });
+    await waitFor(() => expect(latex.asked).toHaveLength(3), { timeout: 5000 });
+    await latex.asked[1]!.answer(ok);
+    expect(saveCopy).not.toHaveBeenCalled();
+    await latex.asked[2]!.answer(ok);
+    await waitFor(() => expect(saveCopy).toHaveBeenCalledWith(BUILT));
+    expect(await screen.findByRole("button", { name: "Export" })).toBeEnabled();
+  }, 10000);
+
+  it("ends an export with a word when another file is opened before its PDF is made", async () => {
+    const latex = fakeLatex();
+    const { store } = renderPane([PATH, "coffee/other.tex"]);
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await openExport();
+    fireEvent.click(row("PDF"));
+    await screen.findByRole("button", { name: "Making the PDF…" });
+    fireEvent.click(screen.getByRole("button", { name: "other" }));
+    await waitFor(() => expect(store.getState().toasts.map((t) => t.text)).toEqual(["main.tex was not exported, because another file was opened."]));
+    expect(await screen.findByRole("button", { name: "Export" })).toBeEnabled();
+    expect(saveCopy).not.toHaveBeenCalled();
   });
 
   it("offers the last PDF that worked when the paper does not compile, and saves that one", async () => {

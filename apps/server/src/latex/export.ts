@@ -102,7 +102,8 @@ export interface ExportedPaper {
   facts: TexFactsCache;
 }
 
-interface Taken { name: string; fd: number; mtime: Date }
+/** `name`: where the paper names the file, so a link inside the paper keeps its name; `real`: what it leads to. */
+interface Taken { name: string; real: string; fd: number; mtime: Date }
 
 /** Writes the ZIP into `<build>/export`, under a temporary name first, and answers with it. */
 export async function exportPaper(p: ExportedPaper): Promise<LatexExportPaper> {
@@ -135,7 +136,7 @@ export async function exportPaper(p: ExportedPaper): Promise<LatexExportPaper> {
 }
 
 /** Every file the paper needs, opened, and what it names that is not taken, each once. */
-export function collect(p: ExportedPaper): { taken: Taken[]; left: LatexLeftOut[] } {
+function collect(p: ExportedPaper): { taken: Taken[]; left: LatexLeftOut[] } {
   const search = new MainFileSearch(p.roots);
   const taken: Taken[] = [];
   const left: LatexLeftOut[] = [];
@@ -153,15 +154,16 @@ export function collect(p: ExportedPaper): { taken: Taken[]; left: LatexLeftOut[
   const take = (abs: string, quietIfMissing = false) => {
     const real = realOrNull(abs);
     if (real === null) { if (!quietIfMissing) leave(shown(abs), "missing"); return; }
-    if (seen.has(real)) return;
     const rel = relInRoot(p.project, real);
     if (rel === null || rel === "") { leave(shown(abs), "outside"); return; }
+    const name = (relInRoot(p.project, abs) || rel).split(sep).join("/");
+    if (seen.has(name)) return;
     if (isSecretPath(real)) { leave(shown(abs), "private"); return; }
     const fd = openFile(real);
     if (fd === null) { leave(shown(abs), "missing"); return; }
     if (search.allowed(real) === null) { closeQuietly(fd.fd); leave(shown(abs), "outside"); return; }
-    seen.add(real);
-    taken.push({ name: rel.split(sep).join("/"), fd: fd.fd, mtime: fd.mtime });
+    seen.add(name);
+    taken.push({ name, real, fd: fd.fd, mtime: fd.mtime });
   };
 
   try {
@@ -178,7 +180,7 @@ export function collect(p: ExportedPaper): { taken: Taken[]; left: LatexLeftOut[
     // What the sources name that the lists above lack: each is taken, or said why not.
     for (const t of taken.slice()) {
       if (extname(t.name).toLowerCase() !== ".tex") continue;
-      const file = join(p.project, ...t.name.split("/"));
+      const file = t.real;
       for (const item of named.outline[relative(at, file).split(sep).join("/")] ?? []) {
         if (item.kind === "include" && item.file === null) take(resolve(at, extname(item.ref.name) ? item.ref.name : `${item.ref.name}.tex`));
       }

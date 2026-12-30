@@ -300,6 +300,8 @@ async function main() {
   const lastCompiled = () => [...api.events].reverse().find((e) => e.event === "latex.compiled" && e.payload.main === fs.realpathSync(mainTex))?.payload ?? null;
   const same = (a, b) => !!a && !!b && fs.realpathSync(a) === fs.realpathSync(b);
   const menu = async () => {
+    // The PDF's search beside it first: the viewer is loaded on its own, a little after the pane.
+    await until(() => evalIn(c, `document.querySelector('.latex-view')?.dataset.view === "source" || !!document.querySelector('.documents-head .pdf-tools')`), 30000, "the PDF's own tools");
     await until(() => evalIn(c, `(() => { const b = document.querySelector('.documents-head .latex-export'); if (!b || b.disabled) return false; b.click(); return true; })()`), 20000, "the Export button");
     await until(() => evalIn(c, `!!document.querySelector('[role=menu][aria-label="Export"]')`), 10000, "the Export menu");
     return evalIn(c, `[...document.querySelectorAll('[role=menu][aria-label="Export"] [role=menuitem]')].map((b) => ({

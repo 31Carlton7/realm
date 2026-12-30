@@ -96,8 +96,9 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const [mending, setMending] = useState(false);
   const sides = unmade || !status || (mending && view === "pdf") ? "source" : view;
   const pdfShown = sides !== "source";
-  /** Exports waiting for the PDF of the text as it is, each for the file's version once its typing is written. */
-  const waiting = useRef<{ version: string | null; done: (made: MadePdf) => void }[]>([]);
+  /** Exports waiting for the PDF of the text as it is. `from`: the open file's version when it was asked
+   *  for; `saved`: the version its typing was written as, the same one when there was none. */
+  const waiting = useRef<{ file: string; from: string | null; saved: string | null; done: (made: MadePdf) => void; drop: (e: Error) => void }[]>([]);
   const [exporting, setExporting] = useState(0);
   // Still wanted under a failed compile's error, so the file mended on disk makes the PDF again, and
   // wanted by an export from the source alone.
@@ -344,27 +345,29 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const state: LatexPdfState | null = !ready || !pdfShown || !lastGood ? null
     : behind || shown.state === "making" ? "updating"
     : shown.state;
-  /* An export's PDF, once the compile of the version it waits for has landed. */
+  /* An export's PDF, once the pane has the version it saved, or a later one typed since, and that
+     version's compile has landed. Another file opened meanwhile takes the pane, and the export ends. */
   useEffect(() => {
-    if (!waiting.current.length || !paperKnown || behind || shown.state === "making") return;
-    const due = waiting.current.filter((w) => w.version === version);
-    if (!due.length) return;
-    waiting.current = waiting.current.filter((w) => w.version !== version);
-    setExporting((n) => n - due.length);
+    if (!waiting.current.length) return;
+    const gone = waiting.current.filter((w) => w.file !== file);
+    const settled = paperKnown && !behind && shown.state !== "making";
+    const due = settled ? waiting.current.filter((w) => w.file === file && (version !== w.from || w.saved === w.from)) : [];
+    if (!gone.length && !due.length) return;
+    waiting.current = waiting.current.filter((w) => !gone.includes(w) && !due.includes(w));
+    setExporting((n) => n - gone.length - due.length);
+    for (const w of gone) w.drop(new Error(`${w.file.slice(w.file.lastIndexOf("/") + 1)} was not exported, because another file was opened.`));
     const made: MadePdf = shown.state === "ok" && lastGood
       ? { fresh: true, pdf: lastGood.file }
       : { fresh: false, pdf: failure?.last ?? null, error: failure?.error?.plainMessage ?? "The PDF could not be made." };
     for (const w of due) w.done(made);
   });
-  const versionRef = useRef(version);
-  versionRef.current = version;
-  const makePdf = useCallback(async (): Promise<MadePdf> => {
+  const makePdf = async (): Promise<MadePdf> => {
     const saved = await saveRef.current().catch(() => null);
-    return new Promise<MadePdf>((done) => {
-      waiting.current.push({ version: saved ?? versionRef.current, done });
+    return new Promise<MadePdf>((done, drop) => {
+      waiting.current.push({ file, from: version, saved: saved ?? version, done, drop });
       setExporting((n) => n + 1);
     });
-  }, []);
+  };
   const pdfOffer: PdfOffer = !ready ? { kind: "off", why: "Get the LaTeX engine first" }
     : failure && failure.last && !behind && !typed ? { kind: "last" } : { kind: "make" };
 
