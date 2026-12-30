@@ -12,6 +12,8 @@ const applied: BoardOp[] = [];
 let answer: (op: BoardOp) => Partial<BoardApplyResult> | null = () => null;
 let changed: ((e: { spaceId: string; board: string; rev: number; cards: string[]; broken: null }) => void) | null = null;
 let saves = 0;
+/** While set, a `card.body` waits for it: a save still on its way. */
+let held: Promise<void> | null = null;
 
 vi.mock("../../rpc/client", () => ({
   rpc: () => ({
@@ -24,6 +26,7 @@ vi.mock("../../rpc/client", () => ({
       if (method === "apps.release") return { ok: true };
       if (method === "canvas.apply") {
         applied.push(params.op);
+        if (held && params.op.op === "card.body") await held;
         const given = answer(params.op);
         if (given) return { rev: 2, cards: [params.op.id], inverse: null, conflict: null, ...given };
         return write(params.op);
@@ -69,6 +72,7 @@ beforeEach(() => {
   files = { a00001: { text: "# Plan\n\nShip it.\n", hash: "h0" }, e00001: { text: "<h1>Home</h1>", hash: "s0" } };
   applied.length = 0;
   saves = 0;
+  held = null;
   answer = () => null;
   sized = [
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000),
@@ -99,13 +103,16 @@ async function open() {
 
 /** A double-click on the note, as the ground hears it: the press names the card, then the double-click. */
 async function typeIntoNote() {
+  doubleClickNote();
+  await waitFor(() => expect(field()).not.toBeNull());
+}
+function doubleClickNote() {
   const face = noteCard().querySelector<HTMLElement>(".board-note")!;
   // The pointer is held by the ground, so the double-click lands there, after a press on the card.
   for (const [type, at] of [["pointerdown", face], ["pointerup", ground()]] as const) {
     fireEvent(at, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 10, clientY: 60 }));
   }
   fireEvent.doubleClick(ground());
-  await waitFor(() => expect(field()).not.toBeNull());
 }
 
 const type = (text: string) => fireEvent.change(field()!, { target: { value: text } });
@@ -159,6 +166,24 @@ describe("typing in a note", () => {
     fireEvent.blur(field()!);
     await waitFor(() => expect(field()).toBeNull());
     expect(files.a00001!.text).toBe("# Plan\n\nOutside\n");
+  });
+
+  it("a double-click while the note is still saving opens it again, with what was typed", async () => {
+    await open();
+    await typeIntoNote();
+    let release = () => {};
+    held = new Promise((r) => { release = r; });
+    type("# Plan\n\nStill saving\n");
+    fireEvent.keyDown(field()!, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(field()).toBeNull());
+    doubleClickNote();
+    held = null;
+    release();
+    await waitFor(() => expect(field()).not.toBeNull());
+    expect(field()!.value).toBe("# Plan\n\nStill saving\n");
+    type("# Plan\n\nStill saving, then more\n");
+    await pause();
+    expect(bodies().at(-1)).toEqual({ op: "card.body", id: "a00001", text: "# Plan\n\nStill saving, then more\n", baseHash: "h1" });
   });
 
   it("leaving without a change writes nothing and leaves nothing to undo", async () => {

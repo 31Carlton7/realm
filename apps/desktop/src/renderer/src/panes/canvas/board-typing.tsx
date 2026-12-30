@@ -73,6 +73,10 @@ export function useTyping({ bodies, apply, stack, refresh, send, run, page }: De
   const ours = useRef(new Set<string>());
   const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const saving = useRef<Promise<void>>(Promise.resolve());
+  const leaving = useRef<Promise<void> | null>(null);
+  const left = useRef<{ card: string; text: string; hash: string } | null>(null);
+  const latest = useRef(bodies);
+  latest.current = bodies;
   const [changed, setChanged] = useState<Record<string, Changed>>({});
   const owed = useRef(changed);
   owed.current = changed;
@@ -114,10 +118,13 @@ export function useTyping({ bodies, apply, stack, refresh, send, run, page }: De
   };
 
   const startNote = (card: string) => {
-    if (live.current?.card === card) return;
+    if (live.current?.card === card && live.current.open) return;
     run(async () => {
       if (live.current) await leaveNote();
-      const body = bodies[card];
+      // A note being left a moment ago may not be read back yet: what it wrote is its newest text,
+      // unless the file has been written by someone else since.
+      const read = latest.current[card];
+      const body = left.current?.card === card && (!read || ours.current.has(read.hash)) ? left.current : read;
       if (live.current || !body) return;
       ours.current = new Set([body.hash]);
       live.current = { card, text: body.text, base: body.hash, original: body.text, wrote: false, sent: body.text, open: true };
@@ -132,7 +139,11 @@ export function useTyping({ bodies, apply, stack, refresh, send, run, page }: De
   };
 
   /** Escape or a press outside: saved at once, and the visit becomes one step of ⌘Z. A choice owed keeps it open. */
-  async function leaveNote(): Promise<void> {
+  function leaveNote(): Promise<void> {
+    leaving.current ??= leave().finally(() => { leaving.current = null; });
+    return leaving.current;
+  }
+  async function leave(): Promise<void> {
     const n = live.current;
     if (!n || !n.open || owed.current[n.card]) return;
     clearTimeout(pause.current);
@@ -142,6 +153,7 @@ export function useTyping({ bodies, apply, stack, refresh, send, run, page }: De
     if (!done) return;
     if (owed.current[done.card]) { patch({ open: true }); return; }
     if (done.wrote) stack.record({ op: "card.body", id: done.card, text: done.original, baseHash: done.base });
+    left.current = { card: done.card, text: done.sent, hash: done.base };
     await refresh([done.card]).catch(() => {});
     live.current = null;
     setNote(null);

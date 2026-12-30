@@ -243,7 +243,7 @@ try {
   await typeText("Pitch the App Store feature by 27 Oct.");
   const typed = NOTE + "Pitch the App Store feature by 27 Oct.";
   const typedAt = Date.now();
-  const savedTyping = await until(() => (read(noteFile) === typed ? true : null), 5_000, "the note saved as typed").catch(() => false);
+  const savedTyping = await until(async () => (read(noteFile) === typed ? true : null), 5_000, "the note saved as typed").catch(() => false);
   console.log(`TIMING note saved ${savedTyping} after ${Date.now() - typedAt} ms; field ${js((await state()).field)}`);
   row("what is typed is in the note's file a pause after the last key, with the field still open", savedTyping && (await state()).field === typed, { file: read(noteFile) });
   await escape();
@@ -251,7 +251,7 @@ try {
   row("Escape leaves the note, the card draws the new text and the board has the keyboard",
     left.field === null && /27 Oct/.test(left.note ?? "") && left.focused === "board" && read(noteFile) === typed, left);
   await undo();
-  const undone = await until(() => (read(noteFile) === NOTE ? true : null), 5_000, "the note undone").catch(() => false);
+  const undone = await until(async () => (read(noteFile) === NOTE ? true : null), 5_000, "the note undone").catch(() => false);
   row("⌘Z puts the note's file back byte for byte", undone, { file: read(noteFile) });
 
   at("agent changes a note being typed in");
@@ -267,12 +267,12 @@ try {
     /The agent changed this card/.test(told.changed ?? "") && read(noteFile) === theirs && (await state()).field === mine, { told, file: read(noteFile) });
   await pictures("c5b-note-changed");
   await ev(`(() => { [...document.querySelectorAll('.board-changed button')].find((b) => b.textContent === 'Keep mine').click(); return true; })()`);
-  const kept = await until(() => (read(noteFile) === mine ? true : null), 5_000, "Keep mine written").catch(() => false);
+  const kept = await until(async () => (read(noteFile) === mine ? true : null), 5_000, "Keep mine written").catch(() => false);
   row("Keep mine writes the person's text over the agent's, and the field keeps the keyboard", kept && !(await state()).changed && (await state()).focused === "field", { file: read(noteFile), state: await state() });
   await escape();
   await until(async () => ((await state()).field === null ? true : null), 5_000, "the note left");
   await undo();
-  const theirsBack = await until(() => (read(noteFile) === theirs ? true : null), 5_000, "the agent's text back").catch(() => false);
+  const theirsBack = await until(async () => (read(noteFile) === theirs ? true : null), 5_000, "the agent's text back").catch(() => false);
   row("⌘Z after Keep mine gives the agent's text back", theirsBack, { file: read(noteFile) });
 
   await doubleClick(await centre('[data-card="f10001"] .board-face'));
@@ -288,7 +288,7 @@ try {
   await escape();
   await until(async () => ((await state()).field === null ? true : null), 5_000, "the note left");
   await undo();
-  const mineBack = await until(() => (read(noteFile) === mine2 ? true : null), 5_000, "the person's text back").catch(() => false);
+  const mineBack = await until(async () => (read(noteFile) === mine2 ? true : null), 5_000, "the person's text back").catch(() => false);
   row("⌘Z after Take theirs gives the person's text back", mineBack, { file: read(noteFile) });
 
   /* ── screen ── */
@@ -312,7 +312,7 @@ try {
   await pictures("c5b-screen-typing");
   await enter();
   const withTitle = SCREEN.replace(">Home<", ">Welcome<");
-  const saved = await until(() => (read(screenFile) === withTitle ? true : null), 6_000, "the heading saved").catch(() => false);
+  const saved = await until(async () => (read(screenFile) === withTitle ? true : null), 6_000, "the heading saved").catch(() => false);
   const afterReturn = await state();
   row("Return saves that one change into the card's file, and the board has the keyboard back", saved && afterReturn.focused === "board", { file: read(screenFile).match(/<h1[^>]*>[^<]*<\/h1>/)?.[0], afterReturn });
 
@@ -344,7 +344,7 @@ try {
   }, 4_000, "the paste").catch(() => inPage(`(() => { const el = document.querySelector('#title'); return { html: el.innerHTML, text: el.textContent }; })()`));
   row("a paste of rich text comes in as plain words on one line", pasted?.html === "Bold words" && pasted.text === "Bold words", pasted);
   await enter();
-  const pastedSaved = await until(() => (read(screenFile) === SCREEN.replace(">Home<", ">Bold words<") ? true : null), 6_000, "the paste saved").catch(() => false);
+  const pastedSaved = await until(async () => (read(screenFile) === SCREEN.replace(">Home<", ">Bold words<") ? true : null), 6_000, "the paste saved").catch(() => false);
   row("…and is saved as that plain text", pastedSaved, { file: read(screenFile).match(/<h1[^>]*>[^<]*<\/h1>/)?.[0] });
 
   at("refused");
@@ -386,10 +386,10 @@ try {
   await pictures("c5b-screen-changed");
   await ev(`(() => { [...document.querySelectorAll('.board-changed button')].find((b) => b.textContent === 'Keep mine').click(); return true; })()`);
   const keptPage = theirsPage.replace("The agent wrote this line.", "Mine.");
-  const screenKept = await until(() => (read(screenFile) === keptPage ? true : null), 6_000, "Keep mine on the screen").catch(() => false);
+  const screenKept = await until(async () => (read(screenFile) === keptPage ? true : null), 6_000, "Keep mine on the screen").catch(() => false);
   row("Keep mine writes only that element's text over the agent's", screenKept && !(await state()).changed, { lede: read(screenFile).match(/<p id="lede">[^<]*<\/p>/)?.[0] });
   await undo();
-  const screenBack = await until(() => (read(screenFile) === theirsPage ? true : null), 6_000, "the agent's line back").catch(() => false);
+  const screenBack = await until(async () => (read(screenFile) === theirsPage ? true : null), 6_000, "the agent's line back").catch(() => false);
   row("⌘Z after Keep mine gives the agent's line back, byte for byte", screenBack, { lede: read(screenFile).match(/<p id="lede">[^<]*<\/p>/)?.[0] });
 
   row("the renderer threw nothing", thrown.length === 0, thrown.slice(0, 6));
