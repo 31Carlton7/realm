@@ -1,5 +1,5 @@
 /**
- * The opening, end to end in the built app on a scratch home (first-launch-1-opening). Runs on a
+ * The opening, end to end in the built app on a scratch home. Runs on a
  * GitHub Mac only (live-check.yml): the opening covers the whole screen, so it never plays on a Mac
  * someone is using. Quiet mode keeps its layer off the runner's screen too; CDP reads its page.
  *
@@ -267,7 +267,8 @@ async function stillOpening() {
     const s = await layer.eval(`({ ...window.__openingState })`);
     row("under Reduce Motion the layer draws no grain and makes no sound", s.reduced && s.grains === 0 && s.sound === false, s);
     const win = await windowPage(app, "reduce");
-    await until(async () => (await sheet(win))?.held === false, 30_000, "the handover").catch(() => {});
+    // On a first launch the sheet is never held, so the button is what says main has handed over.
+    await until(async () => (await sheet(win))?.button, 30_000, "the button").catch(() => {});
     const end = await sheet(win);
     row("…and the window fades to its last frame: the line and the button at once", end?.button && end.still && end.mask === "none", end);
     await shot(win, "5-still");

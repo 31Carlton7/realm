@@ -1,5 +1,5 @@
 /**
- * The opening's clip (first-launch-1-opening): the show stepped at 60 fps over a desktop this script
+ * The opening's clip: the show stepped at 60 fps over a desktop this script
  * draws (a menu bar, a Dock, two plain windows, nobody's screen), carried on through the real window's
  * line and button, with the sound under it. Runs on a GitHub Mac only (live-check.yml), never on a Mac
  * someone is using.

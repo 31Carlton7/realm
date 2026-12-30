@@ -1,5 +1,5 @@
 /**
- * The opening's timeline (first-launch-1-opening): what the layer draws at `t` ms, as a pure function
+ * The opening's timeline: what the layer draws at `t` ms, as a pure function
  * of `t`, the stage and the grains. Real playback feeds it the clock; the clip steps it by hand, which
  * is what keeps a recording smooth on a slow runner.
  *

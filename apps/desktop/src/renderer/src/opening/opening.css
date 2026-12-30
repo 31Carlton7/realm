@@ -1,4 +1,4 @@
-/* The opening (first-launch-1-opening). Beside its components rather than in styles/: the layer's page
+/* The opening. Beside its components rather than in styles/: the layer's page
    loads it without the app's stylesheet, and the window's part is one fixed sheet over everything.
    The see-through layer is the only see-through thing here, and only for this moment: the window's
    part is the opaque wall, with nothing cleared or blurred behind its words. */

@@ -3,7 +3,7 @@ import type { OpeningPalette, OpeningRect, OpeningSound } from "../renderer/src/
 type Bounds = { x: number; y: number; width: number; height: number };
 
 /**
- * The opening (first-launch-1-opening): on a first launch a see-through layer over the display plays
+ * The opening: on a first launch a see-through layer over the display plays
  * the grain, the mark and the burst while Realm starts, then hands over to Realm's own window, held
  * behind it and shown only then.
  *
