@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type ImportScan, type ImportSource, type SessionImportProgress } from "@realm/contracts";
+import { AGENT_META, CODEX_DOWNLOAD_ROUTE, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type ImportScan, type ImportSource, type SessionImportProgress } from "@realm/contracts";
 import { AppShell, Main } from "../App";
 import { DEFAULT_SPACE_COLOR, Onboarding, OnboardingSidebar } from "./Onboarding";
 import { IMPORT_FAILED } from "./OnboardingImport";
@@ -340,8 +340,8 @@ describe("first-run onboarding", () => {
     await setUpCodex();
     await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
     act(() => store.getState().applyCliDone({ id: store.getState().cliJobs.codex!.id, kind: "codex", ok: false, code: null,
-      error: "There isn't enough free space for Codex. It needs about 0.7 GB." }));
-    expect(await within(card("Codex")).findByText("There isn't enough free space for Codex. It needs about 0.7 GB.")).toBeInTheDocument();
+      error: "There isn't enough free space for Codex. It needs about 0.8 GB. It needs about 0.7 GB." }));
+    expect(await within(card("Codex")).findByText("There isn't enough free space for Codex. It needs about 0.8 GB. It needs about 0.7 GB.")).toBeInTheDocument();
   });
 
   it("a sign-in that fails keeps the card picked, and the next press signs in again without adding Codex twice", async () => {
@@ -400,6 +400,17 @@ describe("first-run onboarding", () => {
     expect(await within(card("Codex")).findByText("The sign-in didn’t finish. Try again.")).toBeInTheDocument();
     expect(store.getState().toasts).toHaveLength(0);
     expect(document.body.outerHTML).not.toContain("ENOENT");
+  });
+
+  it("a failed download says Realm's own sentence, in ink beside a warning mark", async () => {
+    const { store } = await mountFresh({ cliStatus: [{ ...codexInstall, command: CODEX_DOWNLOAD_ROUTE.display }] });
+    setUpMyself();
+    expect(card("Codex").querySelector(".agent-card-end .failed")).toBeNull();
+    await setUpCodex();
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    act(() => store.getState().applyCliDone({ id: store.getState().cliJobs.codex!.id, kind: "codex", ok: false, code: 1, error: "There isn't enough free space for Codex. It needs about 0.8 GB." }));
+    expect(await within(card("Codex")).findByText("There isn't enough free space for Codex. It needs about 0.8 GB.")).toBeInTheDocument();
+    expect(card("Codex").querySelector(".agent-card-end .failed")).not.toBeNull();
   });
 
   it("an install that cannot start says so in plain words, with no popup", async () => {

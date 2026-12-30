@@ -1286,8 +1286,8 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   status line ("Adding Codex… 40%", the percent the install reports and never a time it cannot
   keep), then the browser card while the person signs in; a field for a code appears only when the
   page gives one, and Realm comes back in front when the sign-in finishes. A step that fails keeps
-  the card picked, says its sentence, and the next press starts from that step, never an install
-  already done. No command to copy, no terminal, no space required first; Claude needs no install at
+  the card picked, says its sentence in ink beside a warning mark, and the next press starts from
+  that step, never an install already done. No command to copy, no terminal, no space required first; Claude needs no install at
   all, because Realm carries the binary its sessions run. Where Realm cannot do the step (no npm on
   the Mac), the card says why and points at what provides it. The sidebar shows
   progress and reflects the selected agent and space as they are chosen. Ready keeps that context

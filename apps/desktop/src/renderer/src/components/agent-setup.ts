@@ -1,5 +1,5 @@
 import type { StoreApi } from "zustand";
-import { AGENT_META } from "@realm/contracts";
+import { AGENT_META, CODEX_DOWNLOAD_ROUTE } from "@realm/contracts";
 import type { AppState, CliJob } from "../state/store";
 import { agentAvailability, type LeadAgent } from "../state/agent-availability";
 
@@ -18,12 +18,11 @@ export type SetupEnd =
   | { end: "failed"; step: "install" | "sign-in" }
   | { end: "stopped" };
 
-/** Whether a finished install's error is a sentence Realm wrote for a person. OpenAI's own package is
+/** A failed install's error, when it is a sentence Realm wrote for a person. OpenAI's own package is
  *  fetched by Realm and its job says what went wrong in words; a package manager's job ends on whatever
- *  that tool printed, which setup never shows. The two are told apart by the command: a download's is a
- *  sentence ("Download Codex from openai.com"), a package manager's is a command line. */
+ *  that tool printed, which setup never shows. */
 export function installSentence(job: CliJob | undefined): string | null {
-  if (job?.state !== "failed" || !job.error || !/^[A-Z]/.test(job.command)) return null;
+  if (job?.state !== "failed" || !job.error || job.command !== CODEX_DOWNLOAD_ROUTE.display) return null;
   return /^[A-Z][^\n]{0,160}[.!]$/.test(job.error) ? job.error : null;
 }
 

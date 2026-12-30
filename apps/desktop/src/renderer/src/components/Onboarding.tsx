@@ -529,7 +529,7 @@ function AgentCard({ kind, selected, onPick, working, failed }: {
 
   const offer = (cli?.action === "install" && !!cli.command) || job?.state === "ok";
   let status: string;
-  let tone: "danger" | undefined;
+  let stopped = false;
   let end: ReactNode = null;
   if (job?.state === "running") {
     const percent = installPercent(job);
@@ -542,13 +542,11 @@ function AgentCard({ kind, selected, onPick, working, failed }: {
     status = "Ready";
     end = <span className="ob-ready"><Glyph name="Tick02" size={16} /></span>;
   } else if (a.state === "logged_out") {
-    const stopped = failed === "sign-in" || signIn?.state === "failed";
+    stopped = failed === "sign-in" || signIn?.state === "failed";
     status = stopped ? "The sign-in didn’t finish. Try again." : "On this Mac, sign in to use it";
-    tone = stopped ? "danger" : undefined;
   } else if (offer) {
-    const stopped = failed === "install" || job?.state === "failed";
+    stopped = failed === "install" || job?.state === "failed";
     status = stopped ? installSentence(job) ?? `${copy.name} could not be added. Check the internet connection and try again.` : "Realm will add it for you";
-    tone = stopped ? "danger" : undefined;
   } else {
     // Where the install cannot run here (no npm on this Mac) the honest next step is what provides it.
     status = `Realm can’t add ${copy.name} on this ${capabilities().machine} yet.`;
@@ -557,13 +555,14 @@ function AgentCard({ kind, selected, onPick, working, failed }: {
     }
   }
   if (working && !end) end = <Spinner size={14} />;
+  if (stopped && !end) end = <Glyph name="Alert02" size={16} className="failed" />;
 
   return (
     <div className="agent-card sq-lg" aria-live="polite" aria-busy={a.state === "unknown" || working || job?.state === "running" || undefined}>
       <label className="ob-choice ob-agent-choice">
         <input type="radio" name="default-agent" value={kind} checked={selected} onChange={onPick} />
         <span className="agent-mark"><OnboardingAgentMark kind={kind} size={23} /></span>
-        <span className="row-copy"><strong>{copy.name}</strong><small data-tone={tone}>{status}</small></span>
+        <span className="row-copy"><strong>{copy.name}</strong><small>{status}</small></span>
         <RadioMark on={selected} />
       </label>
       {end && <span className="agent-card-end">{end}</span>}

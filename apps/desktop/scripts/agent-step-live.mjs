@@ -157,6 +157,9 @@ try {
   await press();
   const failed = await statusIs("Codex", /could not be added/);
   row("a failed install says Codex could not be added, in plain words", failed === "Codex could not be added. Check the internet connection and try again.", failed);
+  const air = await ev(`(() => { const c = (${card("Codex")}).closest('.agent-card') ?? ${card("Codex")}, words = c.querySelector('.row-copy');
+    const o = c.getBoundingClientRect(), i = words.getBoundingClientRect(); return { above: Math.round(i.top - o.top), below: Math.round(o.bottom - i.bottom), mark: !!c.querySelector('.agent-card-end .failed') }; })()`);
+  row("…with room above and below its two lines, and the warning mark", air.above >= 12 && air.below >= 12 && air.mark, air);
   row("…shows nothing npm printed", !/ECONNRESET|npm/.test(await ev(`document.querySelector('.onboarding').innerText`)), null);
   row("…starts no sign-in and keeps Codex picked", !(await signInText()) && await ev(`(${card("Codex")}).querySelector('input').checked`), null);
   await picture("2-install-failed");
