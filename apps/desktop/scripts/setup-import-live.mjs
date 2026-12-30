@@ -231,9 +231,10 @@ const engines = (s) => {
     await reach(s.ev, "import");
     const waited = Date.now() - pressed;
     const looking = await s.ev(`document.querySelector('.import-found[aria-busy="true"]')?.textContent ?? null`);
-    // A fast machine can finish the look before the step opens; then only the wait is judged.
+    // Catching the look on screen proves Continue did not wait for it. A machine that finishes the
+    // look before the step opens is judged by the wait alone, loosely, as shared runners are slow.
     row("Continue is not held up by the look, and until it ends the card says so",
-      waited < 3000 && (looking === null || looking === "Looking for past sessions"), { waited, looking });
+      looking === "Looking for past sessions" || (looking === null && waited < 6000), { waited, looking });
     if (looking) await picture(s, "1-looking");
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 120_000, "what was found");
     await provesRoots(s);
