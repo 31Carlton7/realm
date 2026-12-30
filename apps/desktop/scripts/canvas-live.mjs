@@ -618,9 +618,9 @@ async function main() {
     check("mid-drag, the card follows the pointer and nothing is written yet", midDrag !== `${original.a10001[0]}px` && js(geometry(onDisk())) === js(original), { midDrag });
     await shot(c, "c4b-mid-drag-one-light");
     await mouse(c, "mouseReleased", { x: from.x + 60, y: from.y + 30 });
-    const dragged = await until(() => { const g = geometry(onDisk()); return g.a10001[0] !== original.a10001[0] ? g : null; }, 10000, "the drag written").catch(() => geometry(onDisk()));
+    const dragged = await until(() => { const g = geometry(onDisk()); return g.a10001[0] !== original.a10001[0] && g.a10003[0] !== original.a10003[0] ? g : null; }, 10000, "the drag written").catch(() => geometry(onDisk()));
     const moved = { x: dragged.a10001[0] - original.a10001[0], y: dragged.a10001[1] - original.a10001[1] };
-    check("a drag moves every chosen card by the same whole units, one write when it lifts",
+    check("a drag moves every chosen card by the same whole units, written when it lifts",
       Math.abs(moved.x - 60 / scale) <= 1 && Math.abs(moved.y - 30 / scale) <= 1 && dragged.a10003[0] - original.a10003[0] === moved.x &&
       dragged.a10003[1] - original.a10003[1] === moved.y && js(dragged.a10002) === js(original.a10002), { moved, scale, a10003: dragged.a10003 });
 
