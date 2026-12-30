@@ -6,15 +6,15 @@ const readPixels = vi.fn(async (_path: string) => ({ w: 1200, h: 800 }));
 vi.mock("./file-pixels", () => ({ readPixels: (path: string) => readPixels(path) }));
 
 import { FileInfo } from "./FileInfo";
-import { folderOf, formatDate, formatSize, typeLabel } from "./file-info";
+import { folderOf, formatDate, formatSize, sizeIsExact, typeLabel } from "./file-info";
 
 const CREATED = Date.UTC(2026, 11, 27, 18, 5);
 const MODIFIED = Date.UTC(2026, 11, 28, 9, 41);
 
-function stub(answer: (path: string) => { size: number } | null) {
+function stub(answer: (path: string) => { size: number; birthtimeMs?: number } | null) {
   const stat = vi.fn(async (path: string) => {
     const a = answer(path);
-    return a && { path, size: a.size, mtimeMs: MODIFIED, birthtimeMs: CREATED };
+    return a && { path, size: a.size, mtimeMs: MODIFIED, birthtimeMs: a.birthtimeMs ?? CREATED };
   });
   const reveal = vi.fn(async () => true);
   vi.stubGlobal("realm", { files: { stat, reveal } });
@@ -58,6 +58,22 @@ describe("Get info's words", () => {
     expect(formatSize(2_054_000_000, "en-US")).toBe("2.05 GB");
   });
 
+  it("steps up a unit where rounding would reach a thousand", () => {
+    expect(formatSize(999_499, "en-US")).toBe("999 KB");
+    expect(formatSize(999_999, "en-US")).toBe("1 MB");
+    expect(formatSize(999_950_000, "en-US")).toBe("1 GB");
+    expect(formatSize(999_999_999_999, "en-US")).toBe("1 TB");
+    expect(formatSize(999_994_999_999_999, "en-US")).toBe("999.99 TB");
+  });
+
+  it("knows when the words said every byte", () => {
+    expect(sizeIsExact(2000)).toBe(true);
+    expect(sizeIsExact(1_400_000)).toBe(true);
+    expect(sizeIsExact(2_050_000_000)).toBe(true);
+    expect(sizeIsExact(2048)).toBe(false);
+    expect(sizeIsExact(999_999)).toBe(false);
+  });
+
   it("dates in the person's locale, with the time", () => {
     const said = formatDate(MODIFIED, "en-US");
     expect(said).toMatch(/Dec 28, 2026/);
@@ -67,6 +83,15 @@ describe("Get info's words", () => {
   it("shortens the folder under the home folder", () => {
     expect(folderOf("/Users/u/realm-scratch/cards/docs-still.png")).toBe("~/realm-scratch/cards");
     expect(folderOf("/tmp/a.md")).toBe("/tmp");
+    expect(folderOf("/home/u/work/a.md")).toBe("~/work");
+    expect(folderOf("/home/u/a.md")).toBe("~");
+    expect(folderOf("/homework/a.md")).toBe("/homework");
+    expect(folderOf("/a.md")).toBe("/");
+  });
+
+  it("reads a Windows path with its own separators", () => {
+    expect(folderOf("C:\\Users\\u\\Documents\\a.md")).toBe("~\\Documents");
+    expect(folderOf("D:\\data\\a.md")).toBe("D:\\data");
   });
 });
 
@@ -98,10 +123,31 @@ describe("Get info", () => {
   });
 
   it("gives the exact bytes only where the size was rounded", async () => {
-    stub(() => ({ size: 23 }));
+    let size = 23;
+    stub(() => ({ size }));
+    for (const [bytes, said] of [[23, "23 bytes"], [2000, "2 KB"], [2048, "2 KB (2,048 bytes)"], [999_999, "1 MB (999,999 bytes)"]] as const) {
+      size = bytes;
+      const { unmount } = render(<Harness path="/Users/u/a.md" onClose={() => {}} />);
+      const dialog = await screen.findByRole("dialog");
+      await waitFor(() => expect(rows(dialog)["Size"]).toBe(said));
+      unmount();
+    }
+  });
+
+  it("leaves Created out where the disk gave no birth time", async () => {
+    stub(() => ({ size: 10, birthtimeMs: 0 }));
     render(<Harness path="/Users/u/a.md" onClose={() => {}} />);
     const dialog = await screen.findByRole("dialog");
-    await waitFor(() => expect(rows(dialog)["Size"]).toBe("23 bytes"));
+    await waitFor(() => expect(rows(dialog)["Modified"]).toBe(formatDate(MODIFIED)));
+    expect(rows(dialog)).not.toHaveProperty("Created");
+  });
+
+  it("lets a long folder wrap after a slash", async () => {
+    stub(() => ({ size: 10 }));
+    render(<Harness path="/Users/u/a-long-folder/another-long-folder/a.md" onClose={() => {}} />);
+    const where = (await screen.findByRole("dialog")).querySelectorAll(".file-info-row dd span")[2]!;
+    expect(where.textContent).toBe("~/a-long-folder/another-long-folder");
+    expect(where.querySelectorAll("wbr")).toHaveLength(2);
   });
 
   it("closes on Escape and gives the keyboard back to the ⋯", async () => {
@@ -142,11 +188,11 @@ describe("Get info", () => {
     stub(() => (there ? { size: 5000 } : null));
     render(<Harness path="/Users/u/a.md" onClose={() => {}} />);
     const dialog = await screen.findByRole("dialog");
-    await waitFor(() => expect(rows(dialog)["Size"]).toBe("5 KB (5,000 bytes)"));
+    await waitFor(() => expect(rows(dialog)["Size"]).toBe("5 KB"));
     there = false;
     await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
     expect(await within(dialog).findByRole("status")).toHaveTextContent("No longer on disk");
-    expect(rows(dialog)["Size"]).toBe("5 KB (5,000 bytes)");
+    expect(rows(dialog)["Size"]).toBe("5 KB");
     expect(within(dialog).queryByRole("button", { name: "Show in Finder" })).toBeNull();
   });
 });

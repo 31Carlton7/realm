@@ -4,13 +4,16 @@ import { NotFoundError } from "../store/rows";
 
 /** `signal` is the number of the signal that ended the pty's process, or null when it exited on its own. */
 export type TerminalCallbacks = { onData: (id: string, data: string) => void; onExit: (id: string, exitCode: number, signal: number | null) => void };
+/** What a terminal runs: a pty here, or one on another computer relayed to this Mac (`HostRouter.signIn`),
+ *  which has no process here to count or name. */
+export type TerminalProcess = Pick<pty.IPty, "onData" | "onExit" | "write" | "resize" | "kill"> & { pid?: number; process?: string; ptsName?: string };
 export const MAX_COLS = 500;
 export const MAX_ROWS = 500;
 /** How long a shell that has printed nothing since spawn may stay silent before it counts as quiet anyway. */
 export const FIRST_OUTPUT_WAIT_MS = 5_000;
 
 export class TerminalManager {
-  private terms = new Map<string, pty.IPty>();
+  private terms = new Map<string, TerminalProcess>();
   /** When each pty last produced output, so a prefill can wait for the shell to stop talking. */
   private lastDataAt = new Map<string, number>();
   /** The ptys that have printed anything yet. */
@@ -32,13 +35,15 @@ export class TerminalManager {
     /** Run this one command line through the shell instead of an interactive session; the pty ends
      *  when it does. See `shellArgs`. */
     command?: string;
+    /** Run this instead of spawning a shell: a terminal on another computer, already started there. */
+    remote?: TerminalProcess;
   }): { id: string; shell: string } {
     const id = opts.id ?? newId();
     const shell = opts.shell ?? defaultShell(this.platform, process.env);
     // Login shell (`-l`) on a Mac and Linux, nothing a Windows shell would refuse (platform.ts).
     const args = shellArgs(this.platform, shell, opts.command);
     const spawned = opts.wrap ? opts.wrap(shell, args) : { command: shell, args };
-    const p = pty.spawn(spawned.command, spawned.args, {
+    const p: TerminalProcess = opts.remote ?? pty.spawn(spawned.command, spawned.args, {
       name: "xterm-256color", cwd: opts.cwd, cols: clamp(opts.cols, 2, MAX_COLS), rows: clamp(opts.rows, 1, MAX_ROWS),
       env: { ...process.env, ...opts.env, TERM_PROGRAM: "Realm" } as Record<string, string>,
     });
@@ -72,12 +77,12 @@ export class TerminalManager {
   /** The pty's device (`/dev/ttys012`), which is how `ps` finds the processes on it. node-pty keeps it
    *  as `ptsName` and its typings do not declare it. */
   ttyName(id: string): string | null {
-    return (this.terms.get(id) as (pty.IPty & { ptsName?: string }) | undefined)?.ptsName ?? null;
+    return this.terms.get(id)?.ptsName ?? null;
   }
   /** Every running shell's process and terminal device — what the resource report counts each
    *  terminal by: the shell, what runs under it, and what else sits on its tty. */
   processes(): { id: string; pid: number; tty: string | null }[] {
-    return [...this.terms].map(([id, p]) => ({ id, pid: p.pid, tty: (p as pty.IPty & { ptsName?: string }).ptsName ?? null }));
+    return [...this.terms].flatMap(([id, p]) => p.pid === undefined ? [] : [{ id, pid: p.pid, tty: p.ptsName ?? null }]);
   }
   write(id: string, data: string): void { this.get(id).write(data); }
   /**
@@ -125,7 +130,7 @@ export class TerminalManager {
   resize(id: string, cols: number, rows: number): void { this.get(id).resize(clamp(cols, 2, MAX_COLS), clamp(rows, 1, MAX_ROWS)); }
   close(id: string): void { const p = this.get(id); p.kill(); this.terms.delete(id); this.lastDataAt.delete(id); this.printed.delete(id); }
   closeAll(): void { for (const id of [...this.terms.keys()]) this.close(id); }
-  private get(id: string): pty.IPty { const p = this.terms.get(id); if (!p) throw new NotFoundError("terminal", id); return p; }
+  private get(id: string): TerminalProcess { const p = this.terms.get(id); if (!p) throw new NotFoundError("terminal", id); return p; }
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.floor(n)));

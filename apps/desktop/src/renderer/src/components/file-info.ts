@@ -1,5 +1,4 @@
 import { basenameOf, extOf, mediaKindFor, mimeForPath } from "@realm/contracts";
-import { tildePath } from "../panes/documents/home-model";
 import { LANGUAGES } from "./file-card/file-card-model";
 
 /** What Get info says about a file: every fact main's stat gave, and the pixels where the file has them. */
@@ -33,19 +32,39 @@ export const hasPixels = (path: string): boolean => {
   return kind === "image" || kind === "video";
 };
 
+/** The size's unit and the figure in it, stepped up when rounding would read "1,000 KB". */
+function sizeParts(bytes: number): { value: number; digits: number; unit: number; name: string } {
+  const units = ["KB", "MB", "GB", "TB"];
+  let i = 0;
+  const at = (n: number) => { const digits = Math.min(n, 2); return { digits, value: Math.round((bytes / 1000 ** (n + 1)) * 10 ** digits) / 10 ** digits }; };
+  while (at(i).value >= 1000 && i < units.length - 1) i += 1;
+  return { ...at(i), unit: 1000 ** (i + 1), name: units[i]! };
+}
+
 /** Bytes in decimal units, as the Finder counts them: "512 bytes", "12 KB", "1.4 MB", "2.05 GB". */
 export function formatSize(bytes: number, locale?: string): string {
   if (bytes === 1) return "1 byte";
   if (bytes < 1000) return `${bytes.toLocaleString(locale)} bytes`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let n = bytes / 1000, i = 0;
-  while (n >= 1000 && i < units.length - 1) { n /= 1000; i += 1; }
-  return `${n.toLocaleString(locale, { maximumFractionDigits: Math.min(i, 2) })} ${units[i]}`;
+  const { value, digits, name } = sizeParts(bytes);
+  return `${value.toLocaleString(locale, { maximumFractionDigits: digits })} ${name}`;
+}
+
+/** Whether `formatSize` said the whole of it: a rounded size has more to tell, in bytes. */
+export function sizeIsExact(bytes: number): boolean {
+  if (bytes < 1000) return true;
+  const { value, unit } = sizeParts(bytes);
+  return Math.round(value * unit) === bytes;
 }
 
 /** A date in the person's own locale, with the time. */
 export const formatDate = (ms: number, locale?: string): string =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(ms);
 
-/** The folder the file is in, `~`-shortened. */
-export const folderOf = (path: string): string => tildePath(path.slice(0, Math.max(1, path.lastIndexOf("/"))));
+const HOMES = /^(?:\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[\\/]|$)/;
+
+/** The folder the file is in, with the home folder written `~`, for a path of either separator. */
+export function folderOf(path: string): string {
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const folder = path.slice(0, cut <= 0 ? 1 : cut);
+  return folder.replace(HOMES, "~");
+}
