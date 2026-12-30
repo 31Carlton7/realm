@@ -3,7 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import {
-  agentViewCsp, CARD_FRAME_DROP, CARD_FRAME_ESCAPE, CARD_FRAME_SPOT, CARD_FRAME_FIND, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_MODE, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_RETYPE, CARD_FRAME_STYLE, CARD_FRAME_TEXT,
+  agentViewCsp, CARD_FRAME_DROP, CARD_FRAME_ESCAPE, CARD_FRAME_SPOT, CARD_FRAME_FIND, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_MODE, CARD_FRAME_PICK, CARD_FRAME_PLACES, CARD_FRAME_RECT, CARD_FRAME_RETYPE, CARD_FRAME_STYLE, CARD_FRAME_TEXT, CARD_FRAME_WHERE, CARD_FRAME_WHERE_MAX,
   LIBRARY_SHEET_CELL, LIBRARY_SHEET_COLUMNS, PICK_DETAIL_JS, PICK_SELECTOR_MAX, PICK_TEXT_MAX, type Board,
 } from "@realm/contracts";
 import { stripReachingTags, withNonce } from "../apps/agent-view";
@@ -659,6 +659,14 @@ const PRELUDE = `(() => {
       let found = null;
       try { found = typeof m.x === "number" && typeof m.y === "number" ? spot(m.x, m.y) : null; } catch (e) {}
       post({ type: ${JSON.stringify(CARD_FRAME_SPOT)}, spot: found });
+      return;
+    }
+    if (m.type === ${JSON.stringify(CARD_FRAME_WHERE)} && Array.isArray(m.selectors)) {
+      const places = m.selectors.filter((x) => typeof x === "string" && x).slice(0, ${CARD_FRAME_WHERE_MAX}).map((selector) => {
+        const at = find(selector), r = at && at.getBoundingClientRect();
+        return { selector, rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null };
+      });
+      post({ type: ${JSON.stringify(CARD_FRAME_PLACES)}, places });
       return;
     }
     const el = typeof m.selector === "string" ? find(m.selector) : null;

@@ -1,0 +1,79 @@
+/* Comments on a board (panes/canvas/use-comments.tsx): pins over the ground in its own pixels, so they
+   keep their size at any zoom; a thread opened beside its pin; and the column's list. A pin floats over
+   the card it is on, so it keeps the floating lift; the thread and the new comment's box are the Ask
+   box's surface, opaque in the prompter's colour with the prompter's lift. */
+
+.board-ground[data-tool="comment"] { cursor: crosshair; }
+
+.board-comments-over { position: absolute; inset: 0; pointer-events: none; }
+
+/* A pin: a round mark holding its author's face. Gathered, it holds the count instead. */
+.board-pin { all: unset; position: absolute; box-sizing: border-box; width: 24px; height: 24px; display: grid; place-items: center; pointer-events: auto;
+  background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-float); border-radius: var(--r-pill); corner-shape: round;
+  font: var(--t-weight-semibold) var(--t-micro)/1 var(--font-ui); font-variant-numeric: tabular-nums; cursor: pointer; }
+.board-pin:hover { background: var(--fill-2); }
+.board-pin[data-open], .board-pin[data-draft] { background: var(--accent-fill); color: var(--on-accent); }
+.board-pin[data-gathered] { background: var(--accent-fill); color: var(--on-accent); }
+.board-pin[data-draft] { pointer-events: none; }
+.board-pin:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+/* An answer not yet read: the unread dot on the pin's shoulder, ringed in the ground so it reads on any card. */
+.board-pin[data-unread]::after { content: ""; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px;
+  background: var(--accent); border: 2px solid var(--canvas); border-radius: var(--r-pill); }
+
+.board-face { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r-pill);
+  background: var(--fill-2); color: var(--ink); font: var(--t-weight-semibold) var(--t-micro)/1 var(--font-ui); }
+.board-face[data-size="28"] { width: 28px; height: 28px; }
+
+/* The new comment's box and the thread: the Ask box's surface. */
+.board-comment-new, .board-thread { position: absolute; z-index: var(--z-local-floating); box-sizing: border-box; pointer-events: auto;
+  background: var(--prompter-ground); box-shadow: var(--shadow-raised); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+  font-size: var(--t-body); color: var(--ink); animation: rl-popover-in var(--dur-menu) var(--ease-out) both; transform-origin: top left; }
+.board-comment-new { width: 300px; }
+.board-thread { width: 320px; max-height: min(480px, calc(100% - 24px)); display: flex; flex-direction: column; }
+
+.board-comment-in { display: block; flex: 1; min-width: 0; box-sizing: border-box; margin: 0; padding: var(--sp-3) 14px var(--sp-0-5); border: 0; outline: 0; resize: none;
+  background: transparent; font: inherit; color: inherit; field-sizing: content; min-height: 34px; max-height: 120px; caret-color: var(--accent); }
+.board-comment-in::placeholder { color: var(--ink-3); }
+.board-comment-ctl { display: flex; align-items: center; padding: var(--sp-1) 6px 6px; }
+.board-comment-send { all: unset; flex: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: var(--r-pill); color: var(--on-accent); background: var(--accent-fill); cursor: pointer; }
+.board-comment-send:disabled { background: var(--fill-2); color: var(--ink-3); cursor: default; }
+.board-comment-send:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+
+.board-thread-head { flex: none; display: flex; align-items: center; gap: var(--sp-0-5); padding: var(--sp-1-5) 6px 0 14px; min-height: var(--h-md); }
+.board-thread-card { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.board-thread-gone { flex: none; display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1) 14px 0; font-size: var(--t-small); color: var(--ink-2); }
+.board-thread-gone > svg { flex: none; color: var(--orange); }
+.board-thread .dm-scroll { gap: var(--sp-3); padding: var(--sp-2) 14px var(--sp-1); }
+.board-thread-message { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.board-thread-message > .avatar, .board-thread-message > .board-face { margin-top: 1px; }
+.board-thread-body { min-width: 0; }
+.board-thread-who { display: flex; align-items: baseline; gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
+.board-thread-who > b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.board-thread-text { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.board-thread-reply { flex: none; display: flex; align-items: flex-end; gap: var(--sp-1); margin: var(--sp-1) 6px 6px; padding-right: 4px; padding-bottom: 4px;
+  background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.board-thread-reply .board-comment-in { padding: 9px var(--sp-3) 7px; min-height: 0; }
+.board-thread-foot { flex: none; display: flex; justify-content: flex-end; padding: 0 6px 6px; }
+
+/* The bar's control: the glyph, the open count, and the unread dot. */
+.board-comments-count { width: auto; gap: var(--sp-1); padding: 0 var(--sp-1-5); position: relative; }
+.board-comments-n { font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.board-dot { flex: none; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); }
+
+/* The list, in the column, in the Changes list's grammar: a row each, the card's name over the first words. */
+.board-comments-head { display: flex; align-items: center; gap: var(--sp-2); }
+.board-comment-row { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0 var(--sp-2); padding: var(--sp-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); cursor: pointer; }
+.board-comment-row:hover { background: var(--hover); }
+.board-comment-row[data-open] { background: var(--fill-3); }
+.board-comment-row:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
+.board-comment-row > .avatar, .board-comment-row > .board-face { margin-top: 1px; }
+.board-comment-row > .board-dot { margin-top: 6px; }
+.board-comment-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.board-comment-row-card { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.board-comment-row-words { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.board-comment-row-n { flex: none; font: var(--t-weight-regular) var(--t-meta)/var(--t-body-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.board-comments-section { padding: var(--sp-4) var(--sp-4) var(--sp-1); font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }

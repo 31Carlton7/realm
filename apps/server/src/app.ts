@@ -256,7 +256,7 @@ import { importedLibrariesDir, shippedLibrariesDir } from "./canvas/library";
 import { createCanvasAgentProvider } from "./canvas/agent-tools";
 import { cardPage } from "./canvas/card-page";
 import { CardPictures } from "./canvas/card-picture";
-import { BOARD_SUFFIX } from "@realm/contracts";
+import { AGENT_META, BOARD_SUFFIX } from "@realm/contracts";
 import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
@@ -2246,7 +2246,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return ws.openPaths.filter((p) => p.endsWith(BOARD_SUFFIX) && (root || isAbsolute(p))).map((p) => ({ path: resolve(root ?? "/", p), showing: p === ws.activePath }));
       } catch { return []; }
     }),
-    authorOf: (sessionId) => { const kind = sessionsStore.get(sessionId)?.agentKind ?? "agent"; return kind.charAt(0).toUpperCase() + kind.slice(1); },
+    // The agent's name as its transcript shows it ("Gemini", not "Acp:gemini"); the board draws its mark by that name.
+    authorOf: (sessionId) => { const kind = sessionsStore.get(sessionId)?.agentKind; return (kind && AGENT_META[kind]?.label) || "agent"; },
     pictures: { windowOpen: () => browserBridge.level === "window", picture: (spaceId, board, card, o) => cardPictures.picture(spaceId, board, card, o) },
   }));
   // Plan 25 W4, on the same terms: off until a space asks for it, a card per MACHINE rather than per
