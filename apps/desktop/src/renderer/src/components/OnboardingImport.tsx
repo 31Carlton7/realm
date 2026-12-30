@@ -96,6 +96,8 @@ export function useSessionImport(profileId: string, enabled = true) {
       const answer = await rpc().call("import.sessions.start", { profileId: profileId || undefined, sources });
       // A broadcast of the same job that got here first is the newer word on it.
       setJob((had) => had?.jobId === answer.jobId ? had : answer);
+      // Answered, even when it is with the job that was already there.
+      setWaiting(undefined);
     })().catch((e: unknown) => { console.error(e); setRefused(true); });
   };
   const run: ImportRun = refused ? { phase: "failed" }

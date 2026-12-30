@@ -168,11 +168,14 @@ export class DocumentWatcher {
   private async settle(abs: string): Promise<void> {
     this.timers.delete(abs);
     if (this.closed) return;
+    const known = this.known.get(abs);
     let hash: string | null;
     try { hash = (await readIfExists(abs))?.hash ?? null; } catch { return; } // unreadable (too large, races) — say nothing
     // Re-check after the await: the file may have been closed while we were reading it.
     if (!this.known.has(abs)) return;
-    if (this.known.get(abs) === hash) return; // no real content change — echo, touch, or a no-op save
+    // Realm saved while this was reading, so what it read may be the text from before: look again.
+    if (this.known.get(abs) !== known) { this.settleSoon(abs); return; }
+    if (known === hash) return; // no real content change — echo, touch, or a no-op save
     this.known.set(abs, hash);
     this.onChange(abs, hash);
   }

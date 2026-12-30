@@ -16,6 +16,20 @@ vi.mock("node:fs", async (actual) => {
   return { ...fs, watch };
 });
 
+/** While set, a read hands back what it read only once this lets it. */
+const reads = vi.hoisted(() => ({ held: null as Promise<void> | null, waiting: 0 }));
+vi.mock("./files", async (actual) => {
+  const real = await actual<typeof import("./files")>();
+  return {
+    ...real,
+    readIfExists: async (abs: string) => {
+      const out = await real.readIfExists(abs);
+      if (reads.held) { reads.waiting++; await reads.held; }
+      return out;
+    },
+  };
+});
+
 let dir: string;
 let events: { path: string; hash: string | null }[];
 let w: DocumentWatcher;
@@ -50,6 +64,22 @@ describe("DocumentWatcher", () => {
     await w.watch(p("a.md"));
     await writeAtomic(p("a.md"), "our own save");
     w.noteWrite(p("a.md"), hashText("our own save"));
+    await quiet();
+    expect(events).toEqual([]);
+  });
+
+  it("stays silent when Realm saves while the old text is being read", async () => {
+    await writeFile(p("a.md"), "v1");
+    await w.watch(p("a.md"));
+    let release!: () => void;
+    reads.held = new Promise<void>((r) => { release = r; });
+    reads.waiting = 0;
+    await writeFile(p("a.md"), "v1"); // touched, the same text
+    await waitFor(() => reads.waiting === 1);
+    await writeAtomic(p("a.md"), "our own save");
+    w.noteWrite(p("a.md"), hashText("our own save"));
+    reads.held = null;
+    release();
     await quiet();
     expect(events).toEqual([]);
   });
