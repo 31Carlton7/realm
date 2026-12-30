@@ -135,7 +135,7 @@ export class BoardService {
     const { dir, name } = await boardFolder(primary, all, board);
     let b = this.boards.get(dir);
     if (!b) {
-      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [] }, commentsHash: null, commentsBroken: null, rev: 0, selection: [], drawn: new Map(), queue: Promise.resolve() };
+      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [], removed: [] }, commentsHash: null, commentsBroken: null, rev: 0, selection: [], drawn: new Map(), queue: Promise.resolve() };
       this.boards.set(dir, b);
       await this.locked(b, () => this.refresh(b!));
       for (const f of [BOARD_JSON, COMMENTS_JSON]) await this.watcher.watch(join(dir, f));
@@ -181,7 +181,7 @@ export class BoardService {
     }
     if ((comments?.hash ?? null) !== b.commentsHash) {
       b.commentsHash = comments?.hash ?? null;
-      const parsed = comments ? BoardCommentsSchema.safeParse(safeJson(comments.text)) : { success: true as const, data: { threads: [] } };
+      const parsed = comments ? BoardCommentsSchema.safeParse(safeJson(comments.text)) : { success: true as const, data: { threads: [], removed: [] } };
       b.commentsBroken = parsed.success ? null : `${COMMENTS_JSON} does not parse`;
       if (parsed.success) b.comments = parsed.data;
     }

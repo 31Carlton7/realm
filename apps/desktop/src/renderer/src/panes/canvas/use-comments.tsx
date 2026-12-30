@@ -198,7 +198,7 @@ export function useComments(d: CommentsDeps) {
         if (g.pins.length > 1) {
           const dot = g.pins.some((p) => isUnread(p.thread, seen));
           return (
-            <button key={g.pins[0]!.thread.id} type="button" className="board-pin board-comment-ui" data-gathered="" data-unread={dot || undefined}
+            <button key={g.pins[0]!.thread.id} type="button" className="board-pin board-comment-ui" data-gathered="" data-unread={dot ? "" : undefined}
               style={{ left: g.box.x, top: g.box.y }} title="Zoom in to these comments"
               aria-label={`${g.pins.length} comments${dot ? ", new answers" : ""}. Zoom in`} onClick={() => zoomTo(g)}>
               {g.pins.length}
@@ -209,8 +209,8 @@ export function useComments(d: CommentsDeps) {
         const by = threadAuthor(p.thread) ?? "you";
         const dot = isUnread(p.thread, seen);
         return (
-          <button key={p.thread.id} type="button" className="board-pin board-comment-ui" data-open={openId === p.thread.id || undefined}
-            data-unread={dot || undefined} style={{ left: p.box.x, top: p.box.y }}
+          <button key={p.thread.id} type="button" className="board-pin board-comment-ui" data-open={openId === p.thread.id ? "" : undefined}
+            data-unread={dot ? "" : undefined} style={{ left: p.box.x, top: p.box.y }}
             aria-label={`Comment by ${by === "you" ? "you" : by}: ${firstWords(p.thread, 60)}${dot ? ", new answer" : ""}`}
             aria-expanded={openId === p.thread.id} onClick={() => (openId === p.thread.id ? close() : openThread(p.thread))}>
             <Face by={by} size={16} />
@@ -262,7 +262,7 @@ export function useComments(d: CommentsDeps) {
     const answers = shownMessages(t).length - 1;
     const dot = isUnread(t, seen);
     return (
-      <button key={t.id} type="button" className="board-comment-row" data-open={openId === t.id || undefined}
+      <button key={t.id} type="button" className="board-comment-row" data-open={openId === t.id ? "" : undefined}
         aria-label={`${card ? cardName(card) : "Card"}: ${firstWords(t, 60)}${answers ? `, ${answers} answer${answers === 1 ? "" : "s"}` : ""}${dot ? ", new answer" : ""}`}
         onClick={() => {
           if (card && box && !t.resolved) {
