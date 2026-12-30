@@ -73,7 +73,7 @@ export function SchedulesPage({ item, visible, focused = false }: PaneProps) {
   const columnBody = useRef<HTMLDivElement>(null);
   useDissolve(columnBody);
   const searchField = useRef<HTMLInputElement>(null);
-  useFindShortcut(searchField, () => setSearching(true), columnBody);
+  useFindShortcut(searchField, focused, () => setSearching(true), columnBody);
 
   // Every space of the profile, once: a task can run in any of them.
   const spaceIds = spaces.map((s) => s.id).join(",");

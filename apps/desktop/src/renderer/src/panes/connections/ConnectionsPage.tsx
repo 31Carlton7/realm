@@ -33,7 +33,7 @@ export const reachOf = (s: McpServer): "every" | "space" => (s.scope.kind === "p
  * has no second system for either. Realm's own toolsets and the CLI-login switch sit under the list:
  * they are not connections, but this page is where they were reached and stays where they are.
  */
-export function ConnectionsPage({ item }: PaneProps) {
+export function ConnectionsPage({ item, focused = false }: PaneProps) {
   const spaceId = item.spaceId;
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const servers = useApp((s) => s.mcpServers);
@@ -51,7 +51,7 @@ export function ConnectionsPage({ item }: PaneProps) {
   const [filter, setFilter] = useState<Filter>(() => (tab === "servers" ? { kind: "needs" } : { kind: "all" }));
   const [query, setQuery] = useState("");
   const searchField = useRef<HTMLInputElement>(null);
-  useFindShortcut(searchField);
+  useFindShortcut(searchField, focused);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState<{ url?: string; addTo: "every" | "space" } | null>(null);

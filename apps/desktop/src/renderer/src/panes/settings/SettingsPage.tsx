@@ -40,7 +40,7 @@ export { engineVersionLabel } from "./EnginesTab";
  *  it, short enough that it is gone before anyone reads it as a state. */
 const FOUND_MS = 1600;
 
-export function SettingsPage(_props: PaneProps) {
+export function SettingsPage({ focused = false }: PaneProps) {
   // In the store so an opener can land on a tab — the browser pane's "Browser settings" opens Sign-ins.
   // A page this OS has nothing for (settings-index.ts `tabAvailable`) — asked for by name, or kept
   // from another machine — opens General instead.
@@ -54,7 +54,7 @@ export function SettingsPage(_props: PaneProps) {
   const page = useRef<HTMLDivElement>(null);
   const lists = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
-  useFindShortcut(searchField);
+  useFindShortcut(searchField, focused);
   useDissolve(lists);
   useDissolve(lists, "x");
   const ids = useId();

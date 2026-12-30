@@ -15,7 +15,7 @@ async function mount(overrides: FakeData = {}, spaceId = "s1") {
   const store = createAppStore(api);
   await store.getState().boot();
   vi.stubGlobal("open", () => null);
-  const r = render(<StoreContext.Provider value={store}><ConnectionsPage item={pageItem(spaceId)} visible /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><ConnectionsPage item={pageItem(spaceId)} visible focused /></StoreContext.Provider>);
   return { store, api, ...r };
 }
 const listed = (name: string) => screen.getAllByRole("button", { name }).find((b) => b.classList.contains("cxr"))!;

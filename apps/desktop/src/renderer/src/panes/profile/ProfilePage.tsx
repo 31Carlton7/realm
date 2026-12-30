@@ -48,7 +48,7 @@ const EVERYWHERE_NOTE = "Available in every space until someone moves it — man
  * not listed at all. Demote ("Keep in one space…") pins an item to the VANTAGE space, per the W2-p12
  * semantics the shared confirm states.
  */
-export function ProfilePage({ item }: PaneProps) {
+export function ProfilePage({ item, focused = false }: PaneProps) {
   const spaceId = item.spaceId;
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const profile = useApp((s) => s.profiles.find((p) => p.id === space?.profileId));
@@ -110,7 +110,7 @@ export function ProfilePage({ item }: PaneProps) {
             </header>
           )}
           {tab === "general" && <ProfileGeneralTab profile={profile} />}
-          {tab === "skills" && <ProfileSkillsTab spaceId={spaceId} profileId={profile.id} profileName={profile.name} spaceName={space.name} />}
+          {tab === "skills" && <ProfileSkillsTab spaceId={spaceId} profileId={profile.id} profileName={profile.name} spaceName={space.name} focused={focused} />}
           {tab === "connections" && <ProfileConnectionsTab spaceId={spaceId} profileId={profile.id} profileName={profile.name} spaceName={space.name} />}
           {tab === "memory" && <ProfileMemoryTab profileId={profile.id} profileName={profile.name} />}
         </PageScroll>
@@ -273,7 +273,7 @@ const isEverywhere = (scope: Skill["scope"] | McpServer["scope"]) =>
  * The search, filter and sort are mockup 03's. The filter is where a skill is defined (the only
  * thing a skill's data says about it), the sort is by name, and both are kept per profile.
  */
-function ProfileSkillsTab({ spaceId, profileId, profileName, spaceName }: { spaceId: string; profileId: string; profileName: string; spaceName: string }) {
+function ProfileSkillsTab({ spaceId, profileId, profileName, spaceName, focused }: { spaceId: string; profileId: string; profileName: string; spaceName: string; focused: boolean }) {
   const skills = useApp((s) => s.spaceSkills[spaceId]);
   const view = useApp((s) => s.profileSkillsView[profileId]) ?? DEFAULT_SKILLS_VIEW;
   const setView = useApp((s) => s.setProfileSkillsView);
@@ -286,7 +286,7 @@ function ProfileSkillsTab({ spaceId, profileId, profileName, spaceName }: { spac
   const filterButton = useRef<HTMLButtonElement>(null);
   const sortButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { run(() => refreshSkills(spaceId)); }, [spaceId, refreshSkills, run]);
-  useFindShortcut(searchField);
+  useFindShortcut(searchField, focused);
 
   const header = (
     <header className="page-head sf-head">
