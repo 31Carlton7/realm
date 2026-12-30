@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getTerminalHub } from "./terminal-hub";
 import { DriveFrame } from "../components/DriveFrame";
+import { TerminalFindBar } from "../find/TerminalFindBar";
 import { useAppStoreMaybe } from "../state/store";
 import type { PaneProps } from "./registry";
 
@@ -79,7 +80,12 @@ export function TerminalView({ terminalId, title, visible }: { terminalId: strin
   );
 }
 
-/** The standalone terminal pane (a `terminal` item in the layout). */
+/** The standalone terminal pane (a `terminal` item in the layout), with ⌘F's find bar over it. */
 export function TerminalPane({ item, visible }: PaneProps) {
-  return <TerminalView terminalId={item.refId} title={item.title} visible={visible} />;
+  return (
+    <div className="terminal-pane-col">
+      <TerminalFindBar itemId={item.id} terminalId={item.refId} />
+      <TerminalView terminalId={item.refId} title={item.title} visible={visible} />
+    </div>
+  );
 }

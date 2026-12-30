@@ -63,7 +63,7 @@ function connectionLine(s: McpServer): string {
  * the one step that is the user's by naming the place, rather than calling the whole task impossible.
  */
 const ELSEWHERE = [
-  "Connections page: the user adds MCP servers and signs in to them. You cannot add or sign in to one — name the service and ask them to connect it there; its tools then arrive on the `realm` server.",
+  "Connections page: the user adds MCP servers and signs in to them. `connection_add` adds one, with any keys typed by the user on Realm's card; you cannot sign in to one — ask them to sign in there; its tools then arrive on the `realm` server.",
   "Settings ▸ Passwords: saved passwords and passkeys. `browser_fill_credential` fills them and saves the ones it generates there; nothing reads, edits or deletes one. Its Security codes switch is the user's alone: while it is on, `browser_fill_code` fills a code that arrived by text or email.",
   "Settings ▸ Engines: which agent CLIs are installed and signed in, failover between them, and Laya. A signed-out CLI is `signin_start`.",
   "Settings ▸ Notifications, Usage, Permissions, Computer use, Lab, Keys: the user's. `settings_get` lists the few settings you may change.",
@@ -77,6 +77,7 @@ const ELSEWHERE = [
   "Memory page: the space's and profile's memory documents, which reach you as instructions, and the memory repo.",
   "A space's projects: `project_link` and `project_unlink` attach and detach one in a turn the user started; renaming a project or choosing its default branch is the user's.",
   "Workspace selector ▸ Remove worktree: `worktree_remove` takes a worktree Realm made in this space off disk only in a turn the user started, with their card unless this session is on Full access. The primary checkout, a linked folder and a worktree a session still works in are the user's to deal with; another space's worktrees are out of reach.",
+  "Connections you add: `connection_add` adds an MCP server to this space and `connection_set_enabled` switches one, only in a turn the user started, with their card unless this session is on Full access. A key is never yours to pass: name it in `keys` and the user types it on Realm's masked card. OAuth sign-in, editing, removing and sharing a connection to the profile stay on the Connections page.",
   "Code Review, Library, search, checkpoints and history: the user's pages. Your own git and shell tools reach the same repository.",
   "Files: `browser_download` saves into downloads/ of the space's project (or its folder); anything you write into the space folder opens in the Documents pane.",
   "The system's folder panel: only the user works it. `ui_choose_folder` opens it for them and tells you only the folder they chose.",

@@ -1,6 +1,7 @@
 import {
   BLAXEL_GRACE_MAX_SECONDS, BLAXEL_IMAGES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, DEFAULT_CLOUD_HOST_SPECS, type Capabilities, type DriverMeta, type DriverOption,
 } from "@realm/contracts";
+import { AZURE_DISK_TIERS_GB } from "../cloud/azure-prices";
 import type { CloudProvider } from "../cloud/provider";
 import { CtlError } from "../ctl/errors";
 import type { MachineDriverFactory } from "./driver";
@@ -82,7 +83,7 @@ function defaultPreset(spec: (typeof DEFAULT_CLOUD_HOST_SPECS)[keyof typeof DEFA
 }
 
 /** Small, Medium and Large (SPEC decision 3), Medium being the default shape. */
-const sizePreset = (provider: "gcp" | "aws", id: string, label: string, size: string, vcpu: number, memoryGb: number) => {
+const sizePreset = (provider: "gcp" | "aws" | "azure", id: string, label: string, size: string, vcpu: number, memoryGb: number) => {
   const { provider: _, ...options } = DEFAULT_CLOUD_HOST_SPECS[provider];
   return { id, label, vcpu, memoryGb, options: { ...options, size } };
 };
@@ -131,11 +132,31 @@ export const AWS_DRIVER: DriverMeta = {
   capabilities: VM_CAPABILITIES,
 };
 
-/** Signed in and checked only: its sizes, prices and regions come with making a machine. */
+/** The sizes Realm has list prices for (`azure-prices.ts`): Cobalt 100 arm64, the smallest burstable
+ *  arm64 size that still runs Realm, and x64. */
+const AZURE_SIZES = [
+  { value: "Standard_D2ps_v6", label: "D2ps v6 · 2 vCPU, 8 GB, arm64" },
+  { value: "Standard_D4ps_v6", label: "D4ps v6 · 4 vCPU, 16 GB, arm64" },
+  { value: "Standard_D8ps_v6", label: "D8ps v6 · 8 vCPU, 32 GB, arm64" },
+  { value: "Standard_B2pls_v2", label: "B2pls v2 · 2 burstable vCPU, 4 GB, arm64" },
+  { value: "Standard_D2s_v5", label: "D2s v5 · 2 vCPU, 8 GB, x64" },
+  { value: "Standard_D4s_v5", label: "D4s v5 · 4 vCPU, 16 GB, x64" },
+];
+
+/** Signed in and checked only: making a machine comes later. Its size is fixed once made, and its disk
+ *  is one of the tiers Azure bills by, since a size between two bills as the larger. */
 export const AZURE_DRIVER: DriverMeta = {
   id: "azure", kind: "machine", name: "Azure", logo: "linux",
-  options: vmOptions("Size"),
-  presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.azure, 4, 16)],
+  options: vmOptions("Size").map((o): DriverOption => {
+    if (o.key === "size") return { ...o, type: "choice", choices: AZURE_SIZES };
+    if (o.key === "diskGb") return { ...o, type: "choice", choices: AZURE_DISK_TIERS_GB.map((gb) => ({ value: String(gb), label: `${gb} GB` })) };
+    return o;
+  }),
+  presets: [
+    sizePreset("azure", "small", "Small", "Standard_D2ps_v6", 2, 8),
+    sizePreset("azure", "medium", "Medium", DEFAULT_CLOUD_HOST_SPECS.azure.size, 4, 16),
+    sizePreset("azure", "large", "Large", "Standard_D8ps_v6", 8, 32),
+  ],
   capabilities: VM_CAPABILITIES,
 };
 
