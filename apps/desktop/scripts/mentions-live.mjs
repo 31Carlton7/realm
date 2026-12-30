@@ -303,9 +303,11 @@ async function main() {
   const { session: weekly } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Weekly report", permissionMode: "default" });
   await api.call("sessions.send", { id: weekly.id, text: "Here are this week's files", attachments: [{ path: pdf, mime: "application/pdf" }, { path: png, mime: "image/png" }], mentions: [] });
 
-  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Launch prep", permissionMode: "default" });
-  await until(() => evalIn(c, `[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("Launch prep"))`), 20_000, "session row");
-  await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("Launch prep")).click(); return true; })()`);
+  const { session, itemId } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Launch prep", permissionMode: "default" });
+  const store = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+  await until(() => evalIn(c, `!!${store}`), 15_000, "the store");
+  await evalIn(c, `(async () => { await ${store}.getState().openItem(${JSON.stringify(itemId)}); return true; })()`);
   await sleep(800);
   await evalIn(c, `(() => { for (const b of document.querySelectorAll('.panel-bar button[aria-label^="Close"]')) if (!b.closest('.panel').textContent.includes("Launch prep")) b.click(); return true; })()`);
   await sleep(600);

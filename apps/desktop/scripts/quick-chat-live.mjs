@@ -28,6 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -212,7 +213,7 @@ async function main() {
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 820, deviceScaleFactor: 1, mobile: false });
   await sleep(400);
 
-  await evalIn(c, `(() => { document.querySelector('[aria-label="Quick chat"]').click(); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ${MOD_KEY}: true, altKey: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.quick-chat .composer')`), 20000, "quick chat");
   await sleep(700); // the window's own enter animation
 

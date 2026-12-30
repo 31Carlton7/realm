@@ -321,6 +321,10 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
 
+      # The checks that read pixels back (caret-live.mjs, pane-material-live.mjs) ask Python's Pillow for them.
+      - name: Install Pillow
+        run: python3 -m pip install --quiet --break-system-packages pillow
+
       - name: Run ${{ matrix.label }}
         env:
           CHECKS: ${{ matrix.checks }}
