@@ -55,6 +55,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const sessionMarkdown = useApp((s) => s.sessionMarkdown);
   const forkSessionNow = useApp((s) => s.forkSessionNow);
   const setSessionEnvironment = useApp((s) => s.setSessionEnvironment);
+  const projectCheckout = useApp((s) => s.projectCheckout);
   const moveSessionToSpace = useApp((s) => s.moveSessionToSpace);
   const openSheet = useApp((s) => s.openSheet);
   const run = useApp((s) => s.run);
@@ -121,15 +122,17 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     disabled: !session || undefined,
     items: [
       ...(ownProjects.length > 0 ? ownProjects.map((p): MenuItem => {
-        const env = envAt(p.rootPath);
         const here = currentPath === p.rootPath;
         return {
-          label: p.name, checked: here, title: why ?? (env ? p.rootPath : "Realm has no checkout of this folder yet"),
-          disabled: (!here && (!!why || !env)) || undefined,
+          label: p.name, checked: here, title: why ?? p.rootPath,
+          disabled: (!here && !!why) || undefined,
           onSelect: () => {
-            if (here || !env) return;
-            if (started) openSheet({ kind: "move-session", sessionId: id, to: { kind: "environment", environmentId: env.id } });
-            else run(() => setSessionEnvironment(id, env.id));
+            if (here) return;
+            run(async () => {
+              const environmentId = envAt(p.rootPath)?.id ?? await projectCheckout(p.id);
+              if (started) openSheet({ kind: "move-session", sessionId: id, to: { kind: "environment", environmentId } });
+              else await setSessionEnvironment(id, environmentId);
+            });
           },
         };
       }) : [{ label: "No projects in this space", disabled: true, onSelect: () => {} }]),

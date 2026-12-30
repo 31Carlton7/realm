@@ -220,6 +220,18 @@ describe("its rows", () => {
     await waitFor(() => expect(api.calls).toContain("setSessionEnvironment:se1=envB"));
   });
 
+  it("Move to project makes the checkout of a project nothing has run in, then moves there", async () => {
+    const { api, store, title } = await mount();
+    const charlie = await api.createProject("s1", "Charlie", "/work/c");
+    act(() => store.setState({ projects: [...store.getState().projects, charlie] }));
+    fireEvent.click(within(await openMenu(title)).getByRole("menuitem", { name: /Move to project/ }));
+    const row = within(await screen.findByRole("menu", { name: "Move to project" })).getByRole("menuitemcheckbox", { name: "Charlie" });
+    expect(row).toBeEnabled();
+    fireEvent.click(row);
+    await waitFor(() => expect(store.getState().sessions.se1?.cwd).toBe("/work/c"));
+    expect(api.calls).toContain(`projectCheckout:${charlie.id}`);
+  });
+
   it("Move to project goes through the Move sheet once the session has run", async () => {
     const { store, title } = await mount({ started: true });
     fireEvent.click(within(await openMenu(title)).getByRole("menuitem", { name: /Move to project/ }));

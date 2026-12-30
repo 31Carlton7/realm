@@ -12,6 +12,7 @@
  *     not on this branch yet (Mark as unread, Move to section, Open in new window) are skipped by name;
  *   - P pins and R starts the rename, by their letters; A archives, last, since it takes the pane;
  *   - each submenu opens, and each Copy row puts what it says on the clipboard;
+ *   - Move to project moves the session, by the Move sheet, into a project nothing has run in yet;
  *   - Share makes `<title>.pdf` in this Realm's share folder with the share sheet stubbed (quiet mode),
  *     a real PDF on Letter with the chat's words in it, light on white from Atomize too. Its pages
  *     are drawn to share-pdf-<n>.png (lib/pdf-pages.swift).
@@ -36,7 +37,7 @@ const ROWS = ["Pin", "Rename", "Share", "Copy", "Mark as unread", "Move to proje
 const LATER = new Set(["Mark as unread", "Move to section", "Open in new window"]);
 const SUBMENUS = ["Copy", "Move to project", "Move to section"];
 /** `LIVE_PARTS=share` runs Share alone. */
-const PARTS = new Set((process.env.LIVE_PARTS || "title,looks,letters,copy,share,archive").split(",").map((p) => p.trim()));
+const PARTS = new Set((process.env.LIVE_PARTS || "title,looks,letters,copy,share,move,archive").split(",").map((p) => p.trim()));
 
 const rows = [];
 const row = (name, pass, observed) => {
@@ -359,6 +360,26 @@ try {
       return Math.round(sum / (px.length / 4) / 3); })()`);
     row(`${look}: the page is light on white`, corner >= 250, { corner });
     await closeMenus();
+  }
+
+  /* ── Move to project ─────────────────────────────────────────────────────────────────────── */
+  if (PARTS.has("move")) {
+  const before = (await api.call("environments.list", { spaceId: atlas.id })).some((e) => e.path === other);
+  await openTitleMenu();
+  await pickRow("Move to project");
+  await until(() => menuOpen("Move to project"), 5_000, "Move to project submenu");
+  const offered = await listed("Move to project");
+  row("every project can be picked, one nothing has run in too", !before && offered.every((r) => !r.off), { before, offered });
+  await pickRow("Parser", "Move to project");
+  const moveButton = `[...document.querySelectorAll('[role="dialog"] .btn.primary')].find((b) => b.textContent === "Move" && !b.disabled)`;
+  const sheet = await until(() => ev(`!!${moveButton}`), 10_000, "the Move sheet").then(() => true, () => false);
+  await app.screenshot(path.join(OUT, "move-sheet.png")).catch(() => {});
+  row("a session that has run goes through the Move sheet", sheet, await ev(`document.querySelector('[role="dialog"]')?.textContent.slice(0, 300) ?? null`));
+  if (sheet) {
+    await ev(`${moveButton}.click()`);
+    const cwdNow = async () => (await api.call("sessions.get", { id: session.id })).cwd;
+    row("and then works in that project's folder", await until(async () => (await cwdNow()) === other, 20_000, "the move").then(() => true, () => false), { cwd: await cwdNow(), other });
+  }
   }
 
   /* ── Archive, last: it takes the pane ───────────────────────────────────────────────────── */
