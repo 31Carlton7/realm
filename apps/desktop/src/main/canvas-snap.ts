@@ -47,7 +47,11 @@ export const SNAP_PARTITION = "realm-card-snap";
  */
 export type SnapBounds = { w: number; h: number; x: number; y: number };
 
-export type SnapJob = { url: string; w: number; h: number; scale: number; urgent: boolean; deadline?: number; bounds?: SnapBounds };
+/**
+ * `still`: the page runs no script of its own once loaded (a component drawn for an import's score), so
+ * once it says it has drawn, one paint is its picture.
+ */
+export type SnapJob = { url: string; w: number; h: number; scale: number; urgent: boolean; deadline?: number; bounds?: SnapBounds; still?: boolean };
 
 /** The hidden window, as the queue uses it. `frame` resolves once the card's page has loaded. */
 export type SnapPage = {
@@ -225,7 +229,7 @@ export function openSnapWindow(): SnapPage {
     return { width: Math.max(1, Math.round(w * job.scale)), height: Math.max(1, Math.round(h * job.scale)) };
   };
   let painted: NativeImage | null = null;
-  // Paints since the card said it had drawn: after two, a picture of one colour is the card's own.
+  // Paints asked for since the card said it had drawn: after one, a picture of one colour is the card's own.
   let paintsSinceDrawn = -1;
   const nextPaint = (ms: number) => new Promise<void>((r) => {
     const done = () => { clearTimeout(t); wc.off("paint", done); r(); };
@@ -249,11 +253,13 @@ export function openSnapWindow(): SnapPage {
       // A font is fetched once text asks for it, which can be after the load event, and a picture is
       // decoded after it. The card's own script could hold this forever, so it is given a while and no more.
       const card = wc.mainFrame.frames[0];
-      if (card && await within(card.executeJavaScript(DRAWN_JS), SNAP_FONTS_MS, "").catch(() => false)) paintsSinceDrawn = 0;
-      // Loaded is not yet drawn: ask for a fresh frame and wait for it, then once more for what the
+      const drawn = !!card && !!(await within(card.executeJavaScript(DRAWN_JS), SNAP_FONTS_MS, "").catch(() => false));
+      if (drawn) paintsSinceDrawn = 0;
+      // Loaded is not yet painted: ask for a fresh frame and wait for it, then once more for what the
       // card's own script drew after its load.
       wc.invalidate();
       await nextPaint(500);
+      if (drawn && job.still) return;
       await sleep(100);
       wc.invalidate();
       await nextPaint(250);
@@ -264,7 +270,7 @@ export function openSnapWindow(): SnapPage {
       // and the picture is kept on disk: one of a single colour is taken at once only from a card that
       // said it had drawn (a component that is one colour all over), else only of a page that stays so.
       const until = Date.now() + DRAW_WAIT_MS;
-      while ((!painted || (paintsSinceDrawn < 2 && isFlat(painted.toBitmap()))) && Date.now() < until) await nextPaint(250);
+      while ((!painted || (paintsSinceDrawn < 1 && isFlat(painted.toBitmap()))) && Date.now() < until) await nextPaint(250);
       const image = painted ?? (await wc.capturePage());
       // The paint comes at the screen's own scale, which can be 2 on a Retina Mac.
       const shown = image.getSize();

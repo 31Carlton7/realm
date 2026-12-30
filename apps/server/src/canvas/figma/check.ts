@@ -15,8 +15,8 @@ export type FigmaCheckDeps = {
   scratch: string;
   /** Whether the app's hidden window is there to draw in. */
   ready(): boolean;
-  /** The served page drawn by the hidden window, never kept (`CardPictures.pictureOf` with `keep: false`). */
-  picture(page: CardPageServed, o: { w: number; h: number; scale: number; bounds: PictureBounds; urgent: true; keep: false }): Promise<Uint8Array>;
+  /** The served page drawn by the hidden window, never kept (`CardPictures.pictureOf` with `keep: false`). Its components' scripts are dropped, so it is still once drawn. */
+  picture(page: CardPageServed, o: { w: number; h: number; scale: number; bounds: PictureBounds; urgent: true; keep: false; still: true }): Promise<Uint8Array>;
   /** Where the scoring runs; the server's own thread unless a test hands another. */
   score?: Scorer;
 };
@@ -53,7 +53,7 @@ export function figmaCheck(d: FigmaCheckDeps): FigmaScore {
               `<div ${INSTANCE_ATTRIBUTE}="${escapeAttribute(`${id}/${job.component}`)}" ${VARIANT_ATTRIBUTE}="${escapeAttribute(variant)}"></div>`;
             const page = await servedCard(source, nonce, board, null, { imported: libraries, shipped: null });
             try {
-              return await d.picture({ html: page.html, csp: agentViewCsp(nonce) }, { w: job.w, h: job.h, scale: job.scale, bounds: job.bounds, urgent: true, keep: false });
+              return await d.picture({ html: page.html, csp: agentViewCsp(nonce) }, { w: job.w, h: job.h, scale: job.scale, bounds: job.bounds, urgent: true, keep: false, still: true });
             } catch (e) {
               if (!d.ready()) gone.abort(new NotChecked("the window to draw in went away"));
               throw e;

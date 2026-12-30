@@ -16,7 +16,8 @@
  *   picture    Broken's body is Figma's PNG, and drawn on a board it is the circle
  *   progress   the job's step counted "Checking N of 4 components"
  *   tidy       the scratch library is gone and the picture cache kept nothing from the check
- *   timing     40 components of three variants each: how long the import and its check take
+ *   timing     40 components of three variants each: how long the import and its check take, beside
+ *              how long a board's own picture of a small card takes
  *   errors     no renderer errors
  * Pictures (Figma's and ours, side by side) and results.json go to LIVE_OUT_DIR / LIVE_OUT.
  */
@@ -288,12 +289,24 @@ try {
     }
   }
 
+  at("a board's picture");
+  // Where the time goes: a board's own picture of a small card, drawn fresh each time, with nothing scored.
+  const plain = [];
+  for (let i = 0; i < 10; i++) {
+    const card = `cards/plain-${i}.html`;
+    fs.writeFileSync(path.join(root, "boards", "score.board", card), `<style>html, body { margin: 0; }</style><div style="width: 96px; height: 40px; background: #0a66ff; border-radius: ${i}px"></div>\n`);
+    const t = Date.now();
+    await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/score.board", card, w: 96, h: 40, urgent: true });
+    plain.push(Date.now() - t);
+  }
+
   at("import forty");
   const forty = await importInto(space.id, "boards/timing.board", SETS.map((s) => s.set.id));
   const fortyKinds = (forty.job.result?.reports ?? []).map((r) => r.score?.kind ?? "none");
   const began = forty.seen.find((s) => s.step.startsWith("Checking"))?.at ?? null;
   const ended = forty.seen.find((s, i) => i > 0 && forty.seen[i - 1].step.startsWith("Checking") && !s.step.startsWith("Checking"))?.at ?? null;
-  const timing = { importMs: forty.ms, checkMs: began !== null && ended !== null ? ended - began : null, variants: 120, editable: fortyKinds.filter((k) => k === "editable").length, picture: fortyKinds.filter((k) => k === "picture").length };
+  const checkMs = began !== null && ended !== null ? ended - began : null;
+  const timing = { importMs: forty.ms, checkMs, msPerVariant: checkMs === null ? null : Math.round(checkMs / 120), boardPictureMs: plain, variants: 120, editable: fortyKinds.filter((k) => k === "editable").length, picture: fortyKinds.filter((k) => k === "picture").length };
   row("forty components of three variants import and are checked within a minute", forty.job.state === "done" && fortyKinds.length === 40 && timing.importMs < 60_000, timing);
   row("all forty plain swatches say editable", timing.editable === 40, { kinds: fortyKinds });
   for (const dir of outs) fs.writeFileSync(path.join(dir, "timing.json"), JSON.stringify({ ...timing, steps: forty.seen }, null, 2));

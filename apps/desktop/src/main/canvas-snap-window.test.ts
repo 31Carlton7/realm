@@ -42,11 +42,11 @@ vi.mock("electron", () => {
 const { openSnapWindow } = await import("./canvas-snap");
 const JOB = { url: "http://k1.agent-view.localhost:4100/v/t", w: 1, h: 1, scale: 2, urgent: true };
 
-async function timed(): Promise<{ ms: number; png: Buffer }> {
+async function timed(job: typeof JOB & { still?: boolean } = JOB): Promise<{ ms: number; png: Buffer }> {
   const page = openSnapWindow();
   const start = Date.now();
-  await page.frame(JOB);
-  const png = await page.capture(JOB);
+  await page.frame(job);
+  const png = await page.capture(job);
   page.destroy();
   return { ms: Date.now() - start, png };
 }
@@ -58,6 +58,13 @@ describe("the hidden window's wait", () => {
     const { ms, png } = await timed();
     expect([...png]).toEqual([255, 255, 255, 255]);
     expect(ms).toBeLessThan(1_500);
+  });
+
+  it("takes a page with no script of its own at its first paint once it has drawn, and waits a while more for one with", async () => {
+    card.answer = () => Promise.resolve(true);
+    card.pixels = () => [20, 20, 20, 255];
+    expect((await timed({ ...JOB, still: true })).ms).toBeLessThan(90);
+    expect((await timed()).ms).toBeGreaterThanOrEqual(100);
   });
 
   it("still waits out a page of one colour whose card never said it drew, until it draws", async () => {

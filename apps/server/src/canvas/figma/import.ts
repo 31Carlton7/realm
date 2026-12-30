@@ -47,7 +47,6 @@ export const NOT_CHECKED = "Realm could not check these components against Figma
 /** Thrown by a score whose window went away while it ran: the import goes on with the library as converted. */
 export class NotChecked extends Error {}
 
-
 export type FigmaImportsDeps = {
   home: string;
   secrets: SecretStore;
@@ -55,7 +54,7 @@ export type FigmaImportsDeps = {
   publish(job: FigmaJob): void;
   fonts?: Fonts;
   score?: FigmaScore;
-  /** Tests only: a fake Figma, and how its pictures may be fetched. */
+  /** Tests and live checks only: a made-up Figma, and how its pictures may be fetched. */
   api?: string;
   pictures?: Pick<PictureOptions, "protocols" | "allowAddress">;
   /** Tests only: runs once the new library is written beside the old, before it is renamed into place. */
