@@ -62,7 +62,11 @@ export function unshownReason(path: string, error: unknown): { says: string; gon
   const code = (error as { code?: unknown } | null)?.code;
   const message = error instanceof Error ? error.message : String(error);
   if (code === "NOT_FOUND" || /ENOENT|no such file/i.test(message)) return { says: `${name} is no longer on disk.`, gone: true };
-  if (code === "TOO_LARGE") return { says: `${name} is too large to show here. The pane opens ${isNotebookPath(path) ? "notebooks" : documentKindFor(path) === "html" ? "HTML pages" : "files"} up to ${megabytes(documentMaxBytes(path))}.`, gone: false };
+  if (code === "TOO_LARGE") {
+    const kind = documentKindFor(path);
+    const what = kind === "notebook" ? "notebooks" : kind === "html" ? "HTML pages" : kind === "code" ? "code and text files" : "files";
+    return { says: `${name} is too large to show here. The pane opens ${what} up to ${megabytes(documentMaxBytes(path))}.`, gone: false };
+  }
   if (code === "BINARY") return { says: `${name} is not text, so the pane cannot show it.`, gone: false };
   if (code === "NOT_UTF8") return { says: `${name} is not UTF-8 text, so the pane cannot show it.`, gone: false };
   return { says: `${name} could not be read: ${message}`, gone: false };
@@ -794,7 +798,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
      claim a write nobody did. It still says when the file is gone or needs a decision. */
   const readOnly = readsOnly(buffer.path);
   const outside = isOutsideTab(buffer.path);
-  const tooLong = tooLongToType(buffer);
+  const tooLong = tooLongToType(buffer, kind);
   const state = buffer.missing ? "missing" : readOnly || tooLong ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
   const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
   return (
@@ -821,7 +825,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
       <span className="documents-state t-xs muted" data-state={state} role="status"
-        title={tooLong ? `The pane edits files up to ${megabytes(DOCUMENT_MAX_BYTES)}. Open this one in another editor to change it.` : undefined}>
+        title={tooLong ? `The pane edits a page's source up to ${megabytes(DOCUMENT_MAX_BYTES)}. Open this one in another editor to change it.` : undefined}>
         {state === "read-only" && <Icon name="padlock" size={12} />}{stateLabel}
       </span>
       {/* Where an outside file lives: the unbounded part of the row, so it yields first. The way to
@@ -909,9 +913,9 @@ function DocumentNameInput({ stem, onCommit, onCancel }: { stem: string; onCommi
 /** A file outside the space, and a notebook: 3.1 reads notebooks and writes none. */
 const readsOnly = (path: string): boolean => isOutsideTab(path) || isNotebookPath(path);
 
-/** Text longer than any file the editors open: only an HTML page reads that far, and its source is shown
- *  and not typed into, because a textarea holding 10 MB took about 3 s to answer each keystroke. */
-const tooLongToType = (b: Buffer): boolean => b.text.length > DOCUMENT_MAX_BYTES;
+/** An HTML page past the ceiling the plain source view is typed into. Its source is shown and not
+ *  typed into, because a textarea holding 10 MB took about 3 s to answer each keystroke. */
+const tooLongToType = (b: Buffer, kind: DocumentKind): boolean => kind === "html" && b.text.length > DOCUMENT_MAX_BYTES;
 
 /** Which kinds have a view other than their source, and what that view is. A PDF is the odd one: it
  *  has no text to show, so it is preview-only and gets no toggle.
@@ -1004,7 +1008,7 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
   const blinkCaret = useApp((s) => s.caret.animation !== "solid");
   // A PDF and a Quick Look render have no text at all, so neither has a source view to toggle to.
   const showStructured = structured !== null && (mode === "rich" || structured === "pdf" || structured === "render");
-  const sourceReadOnly = readOnly || tooLongToType(buffer);
+  const sourceReadOnly = readOnly || tooLongToType(buffer, kind);
   const outside = useOutsidePictures(documentsId, showStructured && structured === "rich" && isOutsideTab(buffer.path));
   return (
     <div className="documents-editor" data-kind={kind}>

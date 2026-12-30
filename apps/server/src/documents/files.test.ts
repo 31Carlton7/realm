@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chmod, lstat, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { DOCUMENT_MAX_BYTES, GUIDE_MAX_BYTES } from "@realm/contracts";
+import { CODE_MAX_BYTES, DOCUMENT_MAX_BYTES, GUIDE_MAX_BYTES } from "@realm/contracts";
 import { TEXT_SNIFF_BYTES, hashText, isTempArtifact, readDocument, readIfExists, renameDocument, textRefusal, writeAtomic, writeDocument } from "./files";
 
 let dir: string;
@@ -44,6 +44,18 @@ describe("readDocument", () => {
     await writeFile(p("page.md"), body);
     await expect(readDocument(p("page.html"))).resolves.toEqual({ text: body, hash: hashText(body) });
     await expect(readDocument(p("page.md"))).rejects.toThrow(/document pane opens up to/);
+  });
+
+  it("opens a 10 MB log or JSON file, and no CSV that size", async () => {
+    const body = "x".repeat(CODE_MAX_BYTES);
+    await writeFile(p("run.log"), body);
+    await writeFile(p("rows.json"), body);
+    await writeFile(p("rows.csv"), body);
+    await expect(readDocument(p("run.log"))).resolves.toBeTruthy();
+    await expect(readDocument(p("rows.json"))).resolves.toBeTruthy();
+    await expect(readDocument(p("rows.csv"))).rejects.toThrow(/document pane opens up to/);
+    await writeFile(p("run.log"), `${body}x`);
+    await expect(readDocument(p("run.log"))).rejects.toThrow(/document pane opens up to/);
   });
 
   it("refuses an HTML page past its own ceiling", async () => {

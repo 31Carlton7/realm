@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("electron", () => ({
   app: {}, BrowserWindow: class {}, dialog: {}, ipcMain: { handle: () => {} },
 }));
-const { PRINT_WINDOW, paperFor, printPage, tooLargeToPrint } = await import("./print-pdf");
+const { PRINT_WINDOW, paperFor, printPage, TOO_LARGE_TO_PRINT } = await import("./print-pdf");
 
 type Listener = (e: { preventDefault: () => void }) => void;
 type Answer = (r: { cancel: boolean }) => void;
@@ -89,9 +89,8 @@ describe("the paper a PDF is printed on", () => {
   });
 });
 
-describe("tooLargeToPrint", () => {
-  it("names the documents pane's ceiling for the file, as a size", () => {
-    expect(tooLargeToPrint("/w/notes.md")).toBe("It is larger than the 2 MB the documents pane opens.");
-    expect(tooLargeToPrint("/w/data.csv")).toBe("It is larger than the 2 MB the documents pane opens.");
+describe("TOO_LARGE_TO_PRINT", () => {
+  it("names the size Download as PDF stops at", () => {
+    expect(TOO_LARGE_TO_PRINT).toBe("It is larger than the 2 MB Realm makes a PDF of.");
   });
 });
