@@ -117,6 +117,12 @@ const realmWindow = `require("electron").BrowserWindow.getAllWindows().find((w) 
 const metrics = (c, width, height) => c.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: DPR, mobile: false });
 const png = async (c) => (await c.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true })).data;
 const frameName = (n) => String(n).padStart(4, "0");
+/** The loudest moment in the tenth of a second from `ms`, in dB, of a 48 kHz 16-bit stereo WAV. */
+const peakDb = (wav, ms) => {
+  let peak = 1;
+  for (let i = 0; i < 4800 * 2; i++) peak = Math.max(peak, Math.abs(wav.readInt16LE(44 + (ms * 48 * 2 + i) * 2)));
+  return Math.round(20 * Math.log10(peak / 32768));
+};
 
 /** A page of the app's own, opened unseen by main, at `w`x`h` points and 2x. */
 async function scratchPage(app, tag, load, w, h) {
@@ -203,7 +209,11 @@ async function clip(look) {
       for (const c of ['#ff5f57', '#febc2e', '#28c840']) { const d = document.createElement('i'); Object.assign(d.style, { width: '12px', height: '12px', borderRadius: '50%', background: c }); lights.append(d); }
       w.append(i, lights); host.before(w); return true; })()`);
     await cap.eval(`window.__opening.ready(${JSON.stringify(RECT)}, ${JSON.stringify(palette)}).then(() => true)`);
-    fs.writeFileSync(path.join(frames, "sound.wav"), Buffer.from(await cap.eval(`window.__opening.sound(0.8)`), "base64"));
+    const wav = Buffer.from(await cap.eval(`window.__opening.sound(0.8)`), "base64");
+    fs.writeFileSync(path.join(frames, "sound.wav"), wav);
+    const loud = Object.fromEntries([300, 1000, 2000, 3000, 3800, 4050].map((ms) => [ms, peakDb(wav, ms)]));
+    row(`${look}: the sound waits for the grain, rises under it and peaks on the burst`,
+      loud[300] < -75 && loud[1000] < loud[2000] && loud[2000] < loud[3000] && loud[3000] < loud[3800] && loud[3000] > -40 && loud[3800] < loud[4050], loud);
 
     // The show, a frame at a time.
     const total = Math.round((END / 1000) * FPS);

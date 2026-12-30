@@ -41,7 +41,8 @@ export function playOpeningSound(ctx: BaseAudioContext, start: number, volume: n
   // The rise: two low tones through a filter that opens as the grain lifts.
   const padGain = ctx.createGain();
   padGain.gain.setValueAtTime(0.0001, start);
-  padGain.gain.setValueAtTime(0.0001, riseAt);
+  // Loud enough at its foot to be heard as the grain lifts, not only as it gathers.
+  padGain.gain.setValueAtTime(0.004, riseAt);
   padGain.gain.exponentialRampToValueAtTime(0.28, riseAt + RISE_S);
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
@@ -74,6 +75,7 @@ export function playOpeningSound(ctx: BaseAudioContext, start: number, volume: n
   band.frequency.setValueAtTime(900, riseAt);
   band.frequency.exponentialRampToValueAtTime(3200, riseAt + RISE_S);
   const hiss = ctx.createGain();
+  hiss.gain.setValueAtTime(0.0001, start);
   hiss.gain.setValueAtTime(0.0001, riseAt);
   hiss.gain.exponentialRampToValueAtTime(0.05, riseAt + RISE_S);
   noise.connect(band).connect(hiss).connect(master);
@@ -132,10 +134,11 @@ export function playOpeningSound(ctx: BaseAudioContext, start: number, volume: n
   };
 }
 
-/** The sound as the clip hears it: the accent on the timeline's burst, rendered offline. */
+/** The sound as the clip hears it: the accent on the timeline's burst, rendered offline. It lands just
+ *  after the rise ends, as the layer's does: cancelled from its own end, the whole rise would go. */
 export async function renderOpeningSound(volume: number, seconds = 8, sampleRate = 48000): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.round(seconds * sampleRate), sampleRate);
-  playOpeningSound(ctx, 0, volume).burst(OPENING.hold / 1000);
+  playOpeningSound(ctx, 0, volume).burst(OPENING.hold / 1000 + 0.001);
   return ctx.startRendering();
 }
 
