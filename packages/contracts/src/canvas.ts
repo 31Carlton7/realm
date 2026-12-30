@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema } from "./ids";
+import { DESIGN_EDIT_PROPS } from "./browser-design";
 
 /**
  * Boards (Realm 4.0): a `.board` folder in one of a space's folders, written only by the server's
@@ -227,11 +228,23 @@ export const NewCardSchema = z.object({
  * One change to a board. Ops name cards and fields, so a move of one card and an edit of another never
  * meet. `card.body` writes a card's file through the base-hash guard: `baseHash` is what the caller last
  * read, and when the file moved on since, nothing is written and the answer says so.
+ *
+ * `card.edit` is one change made in a screen's inspector, to the element `selector` names: style edits,
+ * or a text with what the page showed before it. The service reads the file again and changes only that
+ * element's bytes. `undo` is what its inverse carries: the element's start tag (`tag`) or content
+ * (`inner`) as the edit left it, and as it was before; it is put back only while the element still
+ * reads as the edit left it.
  */
 export const BoardOpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("card.add"), cards: z.array(NewCardSchema).min(1) }),
   z.object({ op: z.literal("card.set"), id: CardIdSchema, fields: CardFieldsSchema }),
   z.object({ op: z.literal("card.body"), id: CardIdSchema, text: z.string(), baseHash: z.string().nullable() }),
+  z.object({
+    op: z.literal("card.edit"), id: CardIdSchema, selector: z.string().min(1),
+    styles: z.array(z.object({ prop: z.enum(DESIGN_EDIT_PROPS), value: z.string() })).min(1).optional(),
+    text: z.object({ was: z.string(), to: z.string() }).optional(),
+    undo: z.object({ part: z.enum(["tag", "inner"]), was: z.string(), put: z.string() }).optional(),
+  }),
   z.object({ op: z.literal("card.remove"), ids: z.array(CardIdSchema).min(1) }),
   z.object({ op: z.literal("card.restore"), ids: z.array(CardIdSchema).min(1) }),
   z.object({ op: z.literal("board.set"), title: z.string().optional(), variants: z.array(BoardVariantSchema).optional(), libraries: z.array(BoardLibrarySchema).optional(), fonts: z.array(BoardFontSchema).optional() }),
@@ -271,12 +284,16 @@ export type BoardState = z.infer<typeof BoardStateSchema>;
  * What an op did. `inverse` is the op that takes it back (null when there is none, as for a new
  * comment). `conflict` is set when `card.body` found the file changed since `baseHash`: nothing was
  * written, and the caller chooses Keep mine (send again with `currentHash`) or Take theirs.
+ * `refused`, for `card.edit`, is the sentence saying why nothing was written; `hash` is the card file's
+ * hash after an edit that was.
  */
 export const BoardApplyResultSchema = z.object({
   rev: z.number().int(),
   cards: z.array(CardIdSchema),
   inverse: BoardOpSchema.nullable(),
   conflict: z.object({ id: CardIdSchema, currentText: z.string(), currentHash: z.string() }).nullable(),
+  refused: z.string().optional(),
+  hash: z.string().optional(),
 });
 export type BoardApplyResult = z.infer<typeof BoardApplyResultSchema>;
 

@@ -445,3 +445,73 @@ describe("component libraries", () => {
       components: [{ name: "Button", properties: {} }, { name: "Icon", properties: {} }] }]);
   });
 });
+
+describe("inspector edits", () => {
+  const PAGE = `<main>\n  <h1 class="title">Settings</h1>\n  <button id="save" style="color: #111111">Save</button>\n  <p>Last saved today</p>\n</main>\n`;
+  const screen = async () => {
+    await apply("settings.board", { op: "card.add", cards: [{ card: { id: "e1e1e1", kind: "screen", x: 0, y: 0, w: 390, h: 844 }, body: PAGE }] });
+    return file("settings.board", "cards", "e1e1e1.html");
+  };
+  const fill = (value: string) => ({ op: "card.edit" as const, id: "e1e1e1", selector: "#save", styles: [{ prop: "background-color" as const, value }] });
+
+  it("changes only the element's bytes, and answers the file's new hash", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", fill("#ff0000"));
+    const after = await readFile(path, "utf8");
+    expect(after).toBe(PAGE.replace(`style="color: #111111"`, `style="color: #111111; background-color: #ff0000"`));
+    expect(r.hash).toBe(hashText(after));
+    expect(r.refused).toBeUndefined();
+    expect(events.at(-1)!.cards).toEqual(["e1e1e1"]);
+  });
+
+  it("reads the file again, so an agent's write a moment before is kept", async () => {
+    const path = await screen();
+    await read("settings.board", ["e1e1e1"]);
+    await put(path, PAGE.replace("Last saved today", "Saved by the agent"));
+    await apply("settings.board", fill("#00ff00"));
+    const after = await readFile(path, "utf8");
+    expect(after).toContain("Saved by the agent");
+    expect(after).toContain("background-color: #00ff00");
+  });
+
+  it("retypes a text with what the page showed, and refuses one the script made, writing nothing", async () => {
+    const path = await screen();
+    await apply("settings.board", { op: "card.edit", id: "e1e1e1", selector: "main > h1", text: { was: "Settings", to: "Preferences" } });
+    expect(await readFile(path, "utf8")).toBe(PAGE.replace(">Settings<", ">Preferences<"));
+    const rev = events.length;
+    const r = await apply("settings.board", { op: "card.edit", id: "e1e1e1", selector: "main > p", text: { was: "Saved 2 min ago", to: "x" } });
+    expect(r.refused).toBe("This text is made by the page's script; ask the agent to change it.");
+    expect(r.inverse).toBeNull();
+    expect(events.length).toBe(rev);
+    expect(await readFile(path, "utf8")).toBe(PAGE.replace(">Settings<", ">Preferences<"));
+  });
+
+  it("undo puts the element back byte for byte, and keeps the agent's other edits to the file", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", fill("#ff0000"));
+    await apply("settings.board", r.inverse!);
+    expect(await readFile(path, "utf8")).toBe(PAGE);
+
+    const again = await apply("settings.board", fill("#0000ff"));
+    await put(path, (await readFile(path, "utf8")).replace("Last saved today", "Agent wrote this"));
+    const back = await apply("settings.board", again.inverse!);
+    expect(back.refused).toBeUndefined();
+    expect(await readFile(path, "utf8")).toBe(PAGE.replace("Last saved today", "Agent wrote this"));
+  });
+
+  it("undo says so plainly, and writes nothing, when the agent changed the element since", async () => {
+    const path = await screen();
+    const r = await apply("settings.board", fill("#ff0000"));
+    const theirs = (await readFile(path, "utf8")).replace("background-color: #ff0000", "background-color: #222222");
+    await put(path, theirs);
+    const back = await apply("settings.board", r.inverse!);
+    expect(back.refused).toBe("This element has changed since that edit, so Realm left it as it is.");
+    expect(await readFile(path, "utf8")).toBe(theirs);
+  });
+
+  it("takes exactly one of styles, text or undo, and only on a screen", async () => {
+    await screen();
+    await expect(apply("settings.board", { ...fill("#ff0000"), text: { was: "Save", to: "Go" } })).rejects.toThrow(/one of styles, text or undo/);
+    await expect(apply("settings.board", { op: "card.edit", id: "9b03de", selector: "p", text: { was: "a", to: "b" } })).rejects.toThrow(/not a screen/);
+  });
+});

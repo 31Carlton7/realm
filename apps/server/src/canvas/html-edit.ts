@@ -87,6 +87,15 @@ export function setText(html: string, selector: string, was: string, text: strin
   return { ok: true, html: html.slice(0, startOffset) + lead + typed + trail + html.slice(endOffset) };
 }
 
+/** Where the named element's start tag (`tag`) or content (`inner`) lies in the source: what an edit
+ *  changed, and where its undo puts the earlier bytes back. Null when the selector names no one element. */
+export function partOf(html: string, selector: string, part: "tag" | "inner"): { from: number; to: number } | null {
+  const loc = findOne(html, selector)?.sourceCodeLocation;
+  if (!loc?.startTag) return null;
+  if (part === "tag") return { from: loc.startTag.startOffset, to: loc.startTag.endOffset };
+  return loc.endTag ? { from: loc.startTag.endOffset, to: loc.endTag.startOffset } : null;
+}
+
 /** An instance's element (`data-rc`): its own style is the card's, and what it holds is the component's. */
 const isInstance = (el: Element): boolean => el.attrs.some((a) => a.name === INSTANCE_ATTRIBUTE && !a.prefix);
 function insideInstance(el: Element): boolean {
