@@ -1,16 +1,14 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
+import { tempDir } from "@realm/test-utils";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
   app: {}, BrowserWindow: class {}, dialog: {}, ipcMain: { handle: () => {} }, ShareMenu: class {},
 }));
 const { SHARE_PAGE_MAX_CHARS, shareFileName, shareFolder, sharePath, sharePdf, withFaces } = await import("./share-pdf");
 
-const dirs: string[] = [];
-afterEach(async () => { await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true }))); });
-const scratch = async () => { const d = await mkdtemp(join(tmpdir(), "share-pdf-test-")); dirs.push(d); return d; };
+const scratch = async () => tempDir("share-pdf-test-");
 
 function deps(folder: string, platform = "darwin") {
   const shared: { path: string; at?: { x: number; y: number } }[] = [];
