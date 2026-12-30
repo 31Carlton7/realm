@@ -128,17 +128,19 @@ function gallery(lib) {
 /** The kit's tokens switch on the nearest [data-mode]; a card page has none until something sets it. */
 const setMode = (origin, mode) => inCard(origin, `(() => { document.documentElement.dataset.mode = ${js(mode)}; return true; })()`);
 /** The card's own measurements: the part of the page that passes the width, and what is missing. */
-const measure = (origin, width) => inCard(origin, `(() => {
+const measure = (origin) => inCard(origin, `(() => {
+  // The page's width is what is left of the frame once a scrollbar takes its share.
+  const W = document.documentElement.clientWidth;
   if (document.readyState !== "complete" || !document.querySelector("[class^=rw-], [class*=' rw-']")) return null;
   const over = [...document.body.querySelectorAll("*")].filter((e) => {
     if (e.closest(".rw-sr")) return false;
     const b = e.getBoundingClientRect();
-    if (b.width === 0 || b.right <= ${width} + 0.5) return false;
+    if (b.width === 0 || b.right <= W + 0.5) return false;
     // A part that scrolls inside its own box (a wide Table, a row of tabs) keeps its overflow to itself.
-    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o !== "visible" && p.getBoundingClientRect().right <= ${width} + 0.5) return false; }
+    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o !== "visible" && p.getBoundingClientRect().right <= W + 0.5) return false; }
     return true;
   }).map((e) => e.tagName.toLowerCase() + "." + String(e.className).slice(0, 40)).slice(0, 10);
-  return { missing: [...document.querySelectorAll("[data-rc-missing]")].map((e) => e.textContent), over, scrollWidth: document.documentElement.scrollWidth,
+  return { W, missing: [...document.querySelectorAll("[data-rc-missing]")].map((e) => e.textContent), over, scrollWidth: document.documentElement.scrollWidth,
     height: Math.ceil(document.documentElement.scrollHeight), rw: document.querySelectorAll("[class*=rw-]").length };
 })()`);
 
@@ -171,7 +173,7 @@ try {
     await mount("gallery", g.url, { w: 760, h: 900 });
     const seen = await until(async () => {
       await setMode(g.origin, mode);
-      const r = await measure(g.origin, 760);
+      const r = await measure(g.origin);
       return r && typeof r === "object" && r.rw > 100 ? r : null;
     }, 20_000, "the gallery");
     row(`gallery ${mode}: every component draws with no Missing box`, seen.missing.length === 0 && seen.rw > 300, { rw: seen.rw, missing: seen.missing.slice(0, 10) });
@@ -191,12 +193,12 @@ try {
       await mount(name, s.url, { w: 1100, h: 800 });
       const seen = await until(async () => {
         await setMode(s.origin, mode);
-        const r = await measure(s.origin, 1100);
+        const r = await measure(s.origin);
         return r && typeof r === "object" ? r : null;
       }, 20_000, name);
       const fills = await inCard(s.origin, `(() => { const b = document.body.getBoundingClientRect(); const bg = getComputedStyle(document.body).backgroundColor; return { bodyWidth: Math.round(b.width), bodyHeight: Math.round(b.height), bg }; })()`);
-      row(`${name} ${mode}: the screen fills its card, nothing past its 1100 width`,
-        seen.missing.length === 0 && seen.over.length === 0 && seen.scrollWidth <= 1100 && fills.bodyWidth === 1100 && fills.bg !== "rgba(0, 0, 0, 0)", { ...seen, ...fills });
+      row(`${name} ${mode}: the screen fills its card, nothing past its width`,
+        seen.missing.length === 0 && seen.over.length === 0 && seen.scrollWidth <= seen.W && seen.W >= 1080 && fills.bodyWidth === seen.W && fills.bg !== "rgba(0, 0, 0, 0)", { ...seen, ...fills });
       await sleep(600);
       await ev(`(() => { const f = document.querySelector(${js(`iframe[data-card="${name}"]`)}); f.style.height = "${Math.min(seen.height, 1600)}px"; return true; })()`);
       await sleep(400);
@@ -208,8 +210,8 @@ try {
     at(`${name} phone`);
     const p = await card(file);
     await mount(`${name}-phone`, p.url, { w: 390, h: 800 });
-    const seen = await until(async () => { const r = await measure(p.origin, 390); return r && typeof r === "object" ? r : null; }, 20_000, `${name} phone`);
-    row(`${name} on a phone: nothing past 390 points`, seen.over.length === 0 && seen.scrollWidth <= 390, { over: seen.over, scrollWidth: seen.scrollWidth });
+    const seen = await until(async () => { const r = await measure(p.origin); return r && typeof r === "object" ? r : null; }, 20_000, `${name} phone`);
+    row(`${name} on a phone: nothing past 390 points`, seen.over.length === 0 && seen.scrollWidth <= seen.W, { over: seen.over, scrollWidth: seen.scrollWidth });
     await unmount(`${name}-phone`);
     await api.call("apps.release", { url: p.url });
   }
