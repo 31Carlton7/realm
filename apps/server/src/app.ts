@@ -807,6 +807,13 @@ export function defaultAdapters(): AdapterRegistry {
       { kind: "text", text: "Done — \"Weekly review\" runs every Friday at 4:00 PM, starting this week." },
     ],
   }, {
+    // An answer in a board's comment thread through `realm-canvas`, as an agent answers one, so
+    // canvas-comments-live.mjs sees the unread dot an agent's reply puts on the person's pin.
+    on: "answer the board comment", emit: [
+      { kind: "call", tool: "realm-canvas__comment_reply", input: { board: "boards/comments.board", thread: "c0ffee01", text: "Changed it to \"Hold to record a note\"." } },
+      { kind: "text", text: "Answered on the board." },
+    ],
+  }, {
     // A fact saved to the profile's memory repo through `realm-memory`, as an agent in any engine
     // saves one — so the memory row's last commit and its Recent memories have a real one to show.
     on: "remember I prefer tabs", emit: [

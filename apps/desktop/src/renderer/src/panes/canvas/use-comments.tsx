@@ -209,7 +209,7 @@ export function useComments(d: CommentsDeps) {
         const by = threadAuthor(p.thread) ?? "you";
         const dot = isUnread(p.thread, seen);
         return (
-          <button key={p.thread.id} type="button" className="board-pin board-comment-ui" data-open={openId === p.thread.id ? "" : undefined}
+          <button key={p.thread.id} type="button" className="board-pin board-comment-ui" data-thread={p.thread.id} data-gone={p.gone ? "" : undefined} data-open={openId === p.thread.id ? "" : undefined}
             data-unread={dot ? "" : undefined} style={{ left: p.box.x, top: p.box.y }}
             aria-label={`Comment by ${by === "you" ? "you" : by}: ${firstWords(p.thread, 60)}${dot ? ", new answer" : ""}`}
             aria-expanded={openId === p.thread.id} onClick={() => (openId === p.thread.id ? close() : openThread(p.thread))}>
