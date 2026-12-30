@@ -55,6 +55,8 @@ interface Window {
       focusSpace(spaceId: string, sessionId?: string, by?: "agent"): Promise<boolean>;
       setSpace(spaceId: string | null): void;
       newWindow(): Promise<boolean>;
+      /** First run's sign-in finished in the browser: this window comes forward if Realm is not in front. */
+      raiseAfterSignIn?(): Promise<boolean>;
       /** Once booted, at the next frame: the quick chat panel made ahead waits for it. */
       drawn(): void;
       /** Once booted: the agents' panes this window was opened for, told before it could hear them. */

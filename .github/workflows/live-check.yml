@@ -42,6 +42,7 @@ on:
         type: choice
         options:
           - add-computer-live.mjs
+          - agent-step-live.mjs
           - agent-views-live.mjs
           - agent-views-dns-live.mjs
           - agent-views-rtc-live.mjs
