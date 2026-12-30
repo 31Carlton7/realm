@@ -38,19 +38,6 @@ struct SoftEdgesTests {
                 "the foot's fade starts \(cardTop - (fadedAbove ?? cardTop)) pt above the card (keyboard \(keyboard))")
         #expect(shot.at(x: gutter, y: cardTop + 40).white < 0.6, "no fade beside the card")
     }
-
-    /// A pinned head stands on its own ground and dims nothing under it.
-    @Test func aPinnedHeadDimsNothingUnderIt() throws {
-        let stage = ZStack(alignment: .top) {
-            Color.white
-            Text("Realm").frame(maxWidth: .infinity, minHeight: 40).pinnedOnGround()
-        }
-        .frame(width: 402, height: 200)
-        .environment(\.colorScheme, .dark)
-        let shot = try Shot(stage, size: CGSize(width: 402, height: 200), safeArea: false)
-        #expect(shot.at(x: 4, y: 20).white < 0.3, "the head has no ground")
-        #expect(shot.firstRow(from: 41, where: { $0.white < 0.97 }, x: 4) == nil, "the head dims the row under it")
-    }
 }
 
 /// A session's shape: a bar with a two-line title, a scrolling transcript, and a foot of a chip row

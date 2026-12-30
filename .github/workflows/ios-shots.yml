@@ -132,11 +132,15 @@ jobs:
           bundle=co.charmtechnologies.realm.ios
           out="$RUNNER_TEMP/shots"
           # A system app's tab bar, to hold the tabs' glyphs against: the first of these the simulator has.
-          for system in com.apple.mobileslideshow com.apple.DocumentsApp com.apple.Health; do
-            xcrun simctl launch "$UDID" "$system" || continue
+          # Each appearance gets a fresh launch, shot soon after: Photos raises its What's New sheet over
+          # the bar some seconds in.
+          for system in com.apple.DocumentsApp com.apple.mobileslideshow com.apple.Health; do
+            xcrun simctl launch "$UDID" "$system" >/dev/null 2>&1 || continue
             for appearance in light dark; do
+              xcrun simctl terminate "$UDID" "$system" 2>/dev/null || true
               xcrun simctl ui "$UDID" appearance "$appearance"
-              sleep 5
+              xcrun simctl launch "$UDID" "$system"
+              sleep 3
               xcrun simctl io "$UDID" screenshot "$out/system-tabs-$appearance.png"
             done
             xcrun simctl terminate "$UDID" "$system" 2>/dev/null || true

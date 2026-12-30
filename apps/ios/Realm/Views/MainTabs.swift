@@ -154,9 +154,9 @@ struct TabStrip: View {
     private var needsYou: Int { model.store.home?.needsYou.count ?? 0 }
 
     private static let lensHeight: CGFloat = 54
-    /// A tab's glyph, at the size the system's tab bar draws its symbols. Hugeicons leave a sixth of the
-    /// box empty on each side, so the drawing itself comes out a little under this.
-    static let iconSize: CGFloat = 24
+    /// A tab's glyph box. Hugeicons leave about a sixth of the box empty, so at 27 points the drawing comes
+    /// out near 22, the height of a system app's tab symbols (measured beside Photos on the runner, 12-30).
+    static let iconSize: CGFloat = 27
 
     var body: some View {
         // A bar rides on a keyboard; the system's tab bar stays behind it, and so do these.
@@ -183,7 +183,7 @@ struct TabStrip: View {
                         .foregroundStyle(Theme.label)
                         .overlay(alignment: .topTrailing) {
                             if tab == .home, needsYou > 0 {
-                                badge.offset(x: 10, y: -12)
+                                badge.offset(x: 11, y: -13)
                             }
                         }
                         .frame(width: 80, height: Self.lensHeight)
