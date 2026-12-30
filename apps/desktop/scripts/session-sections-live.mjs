@@ -53,7 +53,9 @@ function rpc(port, token) {
 const W = 1440, H = 900;
 const app = await launchLiveApp({
   name: "session-sections", inspect: true, timeoutMs: 60_000,
-  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+    // The wallpaper is drawn with WebGL, and the Linux runners have no graphics card.
+    ...(process.platform === "linux" ? ["--enable-unsafe-swiftshader"] : [])],
 });
 const { page, main } = app;
 const ev = (expr) => page.eval(expr);
@@ -190,6 +192,7 @@ try {
   await until(() => ev(`document.activeElement?.getAttribute('aria-label') === "Rename the section Reviews"`), 5_000, "the rename field");
   await typeAndReturn("Shipping");
   await until(async () => (await itemOf("Fix the login bug"))?.section === "Shipping" && (await itemOf("Release notes"))?.section === "Shipping", 10_000, "both in Shipping");
+  await until(async () => (await drawn()).sections[0]?.name === "Shipping", 5_000, "Shipping in the sidebar");
   const renamed = await drawn();
   row("Rename section… renames it for every session in it", renamed.sections.length === 1 && renamed.sections[0].name === "Shipping" && renamed.sections[0].rows.length === 2, renamed);
 
