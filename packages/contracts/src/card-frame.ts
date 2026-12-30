@@ -19,6 +19,8 @@ export const CARD_FRAME_RETYPE = "realm-card:retype";
 export const CARD_FRAME_FIND = "realm-card:find";
 /** A component carried over the page: where would it land at this point, in the page's pixels. */
 export const CARD_FRAME_DROP = "realm-card:drop";
+/** The elements comments are pinned to, by selector: where is each one now. */
+export const CARD_FRAME_WHERE = "realm-card:where";
 
 /** From the screen to the board. */
 export const CARD_FRAME_HOVER = "realm-card:hover";
@@ -37,6 +39,10 @@ export const CARD_FRAME_FOUND = "realm-card:found";
  * and the line that shows where, in the page's pixels. Null where nothing of the card's file is there.
  */
 export const CARD_FRAME_SPOT = "realm-card:spot";
+/** The answer to `CARD_FRAME_WHERE`: each selector asked about, with its rect in the page's pixels, or null when it has gone. */
+export const CARD_FRAME_PLACES = "realm-card:places";
+/** How many selectors one `CARD_FRAME_WHERE` asks about, and the page answers about. */
+export const CARD_FRAME_WHERE_MAX = 64;
 
 const RectSchema = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
 const SelectorSchema = z.string().min(1).max(PICK_SELECTOR_MAX);
@@ -61,6 +67,10 @@ export const CardFrameMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal(CARD_FRAME_RECT), rect: RectSchema }),
   z.object({ type: z.literal(CARD_FRAME_FOUND), element: CardElementSchema.nullable() }),
   z.object({
+    type: z.literal(CARD_FRAME_PLACES),
+    places: z.array(z.object({ selector: SelectorSchema, rect: RectSchema.nullable() })).max(CARD_FRAME_WHERE_MAX),
+  }),
+  z.object({
     type: z.literal(CARD_FRAME_SPOT),
     spot: z.object({ into: SelectorSchema.nullable(), at: z.number().int().nonnegative().nullable(), line: RectSchema }).nullable(),
   }),
@@ -73,4 +83,5 @@ export type CardFrameCommand =
   | { type: typeof CARD_FRAME_STYLE; selector: string; edits: DesignEdit[] }
   | { type: typeof CARD_FRAME_RETYPE; selector: string }
   | { type: typeof CARD_FRAME_FIND; selector: string }
-  | { type: typeof CARD_FRAME_DROP; x: number; y: number };
+  | { type: typeof CARD_FRAME_DROP; x: number; y: number }
+  | { type: typeof CARD_FRAME_WHERE; selectors: string[] };
