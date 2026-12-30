@@ -1,6 +1,6 @@
 /**
  * The effects a background can be printed through besides its dither (Settings ▸ Appearance ▸ Effect):
- * halftone dots, large pixel cells, smoke and ribbed glass. Each only moves, averages or samples the
+ * halftone dots, small pixel cells, smoke and ribbed glass. Each only moves, averages or samples the
  * picture's own colours, so it adds no hue, tint or glow. A halftone's gaps and a rib's edge are the
  * colour already there a step darker, as the dither's cells are, never another colour of the picture.
  *
@@ -16,7 +16,7 @@ export type Effect = Exclude<EffectChoice, "dither">;
 
 /** Each effect's size in CSS px, so it looks the same at 1x and 2x and in a narrow pane: the halftone
  *  screen's pitch, a pixel's side, the smoke's billow and its reach, and a rib's width. */
-export const EFFECT_SIZE = { halftone: 7, pixel: 20, smoke: 220, smokeReach: 48, rib: 36 } as const;
+export const EFFECT_SIZE = { halftone: 7, pixel: 8, smoke: 220, smokeReach: 48, rib: 36 } as const;
 
 /** How much darker a halftone's gap is than the colour round it. */
 export const HALFTONE_DEPTH = 0.34;
