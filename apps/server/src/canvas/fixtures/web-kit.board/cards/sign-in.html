@@ -1,0 +1,38 @@
+<!doctype html>
+<style>
+  body { margin: 0; background: var(--color-subtle); }
+  .page { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; font: 14px/20px var(--font-sans); color: var(--color-ink); }
+  .box { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 24px; }
+  .brand { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .mark { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: var(--color-ink); color: var(--color-page); }
+  h1 { margin: 8px 0 0; font: 600 20px/28px var(--font-sans); letter-spacing: -0.01em; }
+  .lede { margin: 0; color: var(--color-ink-2); }
+  .form { display: flex; flex-direction: column; gap: 16px; }
+  .row { display: flex; align-items: center; justify-content: space-between; }
+  .full, .full > button { width: 100%; }
+  .socials { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .socials > div, .socials button { width: 100%; }
+  .foot { text-align: center; color: var(--color-ink-2); }
+  .foot a { color: var(--color-ink); font-weight: 500; }
+</style>
+<div class="page">
+  <div class="box">
+    <div class="brand">
+      <div class="mark"><div data-rc="web/Icon" data-variant="Name=sparkles"></div></div>
+      <h1>Sign in to Acme</h1>
+      <p class="lede">Welcome back. Enter your details to continue.</p>
+    </div>
+    <div data-rc="web/Card"><div class="form">
+      <div data-rc="web/Label"><span slot="text">Email</span><div data-rc="web/Input"><input type="email" placeholder="you@example.com"></div></div>
+      <div data-rc="web/Label"><span slot="text">Password</span><div data-rc="web/Input" data-variant="State=Focus"><input type="password" value="hunter22"></div></div>
+      <div class="row"><div data-rc="web/Checkbox" data-variant="State=Checked"><span slot="label">Remember me</span></div><div data-rc="web/Button" data-variant="Style=Link"><span slot="label">Forgot password?</span></div></div>
+      <div class="full" data-rc="web/Button" data-variant="Size=Large"><span slot="label">Sign in</span></div>
+      <div data-rc="web/Separator" data-variant="Kind=Label"></div>
+      <div class="socials">
+        <div data-rc="web/Button" data-variant="Style=Outline"><span slot="icon"><div data-rc="web/Icon" data-variant="Name=key-round"></div></span><span slot="label">Passkey</span></div>
+        <div data-rc="web/Button" data-variant="Style=Outline"><span slot="icon"><div data-rc="web/Icon" data-variant="Name=mail"></div></span><span slot="label">Email link</span></div>
+      </div>
+    </div></div>
+    <div class="foot">No account yet? <a href="#">Create one</a></div>
+  </div>
+</div>

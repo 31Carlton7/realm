@@ -1,0 +1,41 @@
+<!doctype html>
+<style>
+  body { margin: 0; background: var(--color-page); }
+  .page { max-width: 880px; margin: 0 auto; padding: 40px 32px; display: flex; flex-direction: column; gap: 24px; font: 14px/20px var(--font-sans); color: var(--color-ink); }
+  h1 { margin: 0; font: 600 24px/32px var(--font-sans); letter-spacing: -0.02em; }
+  .lede { margin: 4px 0 0; color: var(--color-ink-2); }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .form .full { grid-column: 1 / -1; }
+  .toggles { display: flex; flex-direction: column; gap: 16px; }
+  @media (max-width: 700px) {
+    .page { padding: 24px 16px; gap: 16px; }
+    .form { grid-template-columns: 1fr; }
+  }
+</style>
+<div data-rc="web/NavBar"><a href="#">Dashboard</a><a href="#">Customers</a><a href="#">Products</a><a href="#" aria-current="page">Settings</a></div>
+<div class="page">
+  <div data-rc="web/Breadcrumb"><li><a href="#">Workspace</a></li><li><a href="#">Settings</a></li><li><span aria-current="page">Profile</span></li></div>
+  <div><h1>Settings</h1><p class="lede">Manage your account and how we reach you.</p></div>
+  <div data-rc="web/Tabs"><label><input type="radio" name="s" checked><span>Profile</span></label><label><input type="radio" name="s"><span>Billing</span></label><label><input type="radio" name="s"><span>Team</span></label><label><input type="radio" name="s"><span>Notifications</span></label></div>
+  <div data-rc="web/Card"><span slot="title">Profile</span><span slot="description">This is how others see you on the site.</span>
+    <div class="form">
+      <div data-rc="web/Label"><span slot="text">First name</span><div data-rc="web/Input"><input type="text" value="Jordan"></div></div>
+      <div data-rc="web/Label"><span slot="text">Last name</span><div data-rc="web/Input"><input type="text" value="Lee"></div></div>
+      <div class="full" data-rc="web/Label" data-variant="Required=Yes"><span slot="text">Email</span><div data-rc="web/Input" data-variant="State=Invalid"><input type="email" value="jordan@"></div><div data-rc="web/FieldError"></div></div>
+      <div data-rc="web/Label"><span slot="text">Time zone</span><div data-rc="web/Select"></div></div>
+      <div data-rc="web/Label"><span slot="text">Birthday</span><div data-rc="web/DateField"></div></div>
+      <div class="full" data-rc="web/Label"><span slot="text">Bio</span><div data-rc="web/Textarea"></div></div>
+    </div>
+    <div slot="footer"><div data-rc="web/Button"><span slot="label">Save changes</span></div></div>
+  </div>
+  <div data-rc="web/Card"><span slot="title">Notifications</span><span slot="description">Choose what we email you about.</span>
+    <div class="toggles">
+      <div data-rc="web/Switch" data-variant="State=On"><span slot="label">Product updates</span></div>
+      <div data-rc="web/Switch"><span slot="label">Weekly summary</span></div>
+      <div data-rc="web/Separator"></div>
+      <div data-rc="web/Checkbox" data-variant="State=Checked"><span slot="label">Invoices paid</span></div>
+      <div data-rc="web/Checkbox"><span slot="label">Invoices overdue</span></div>
+    </div>
+  </div>
+  <div data-rc="web/Alert" data-variant="Style=Destructive"><span slot="title">Delete account</span>This removes your workspace and every invoice in it. It cannot be undone.</div>
+</div>
