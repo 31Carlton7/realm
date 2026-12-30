@@ -9,9 +9,10 @@ import type { z } from "zod";
 import { hashText, readDocument, readIfExists, writeDocument } from "../documents/files";
 import { DocumentWatcher } from "../documents/watcher";
 import { RpcError } from "../store/rows";
-import { servedCard, type OutsideLibraries } from "./card-page";
-import { partOf, setStyles, setText, textOf, type HtmlEditResult } from "./html-edit";
-import { listLibraries, userImportOf, usesOf } from "./library";
+import { componentBody, servedCard, type OutsideLibraries } from "./card-page";
+import { NOT_AN_INSTANCE, detachInstance, insertComponent, setInstance } from "./component-edit";
+import { ELEMENT_BY_SCRIPT, findOne, partOf, setStyles, setText, textOf, type HtmlEditResult } from "./html-edit";
+import { INSTANCE_ATTRIBUTE, VARIANT_ATTRIBUTE, attribute, listLibraries, parseVariant, userImportOf, usesOf } from "./library";
 import {
   BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, readOwn, safeJson, userImportIds, writeOwn,
   type Broken,
@@ -53,6 +54,7 @@ type CardEdit = Extract<BoardOp, { op: "card.edit" }>;
 
 export const CHANGED_SINCE = "This element has changed since that edit, so Realm left it as it is.";
 export const CHANGED_WHILE_SAVING = "The card changed while this edit was being saved; try it again.";
+export const MISSING_COMPONENT = "Realm cannot find this component's library on this Mac, so it cannot be detached.";
 
 const emptyBoard = (): Board => BoardSchema.parse({ format: BOARD_FORMAT });
 /** Fields `card.set` and `board.set` never take: the service's own, and machine-specific paths. */
@@ -323,6 +325,25 @@ export class BoardService {
 
   // ------------------------------------------------------------------ ops
 
+  /** One `card.component` change applied to a screen's source, or the sentence saying why it was not. */
+  private async componentHtml(b: Open, doc: Board, html: string, op: Extract<BoardOp, { op: "card.component" }>): Promise<HtmlEditResult> {
+    if (op.insert) return insertComponent(html, op.insert.component, op.insert.into, op.insert.at);
+    if (op.instance) return setInstance(html, op.instance.selector, op.instance.variant, op.instance.props);
+    if (op.detach) {
+      const el = findOne(html, op.detach.selector);
+      if (!el) return { ok: false, reason: ELEMENT_BY_SCRIPT };
+      const ref = attribute(el, INSTANCE_ATTRIBUTE);
+      if (ref === undefined) return { ok: false, reason: NOT_AN_INSTANCE };
+      const roots = { board: b.dir, userImport: userImportOf(doc), imported: this.d.libraries?.imported ?? null, shipped: this.d.libraries?.shipped ?? null };
+      const name = ref.trim();
+      const body = await componentBody(roots, name, parseVariant(attribute(el, VARIANT_ATTRIBUTE) ?? ""));
+      if (body === null) return { ok: false, reason: MISSING_COMPONENT };
+      return detachInstance(html, op.detach.selector, name.slice(0, name.indexOf("/")), body);
+    }
+    // An undo puts the earlier file back only while it still reads as the change left it.
+    return html === op.undo!.was ? { ok: true, html: op.undo!.put } : { ok: false, reason: CHANGED_SINCE };
+  }
+
   private async applyOp(b: Open, doc: Board, op: BoardOp, by: string): Promise<Applied> {
     const ui = userImportIds(doc);
     const now = this.d.now?.() ?? Date.now();
@@ -413,6 +434,23 @@ export class BoardService {
         setUses(card, done.html);
         const undo = before && after ? { part, was: done.html.slice(after.from, after.to), put: file.text.slice(before.from, before.to) } : null;
         return { board: doc, cards: [op.id], hash: out.hash, inverse: undo && { op: "card.edit", id: op.id, selector: op.selector, undo } };
+      }
+      case "card.component": {
+        const card = cardOf(op.id);
+        if (card.kind !== "screen" || !card.file) throw new RpcError("BAD_CARD", `card ${op.id} is not a screen`);
+        if ([op.insert, op.instance, op.detach, op.undo].filter((x) => x !== undefined).length !== 1) throw new RpcError("BAD_OP", "card.component takes one of insert, instance, detach or undo");
+        const abs = await cardPath(b.dir, card.file, ui);
+        // Read here, under the lock, as card.edit reads: the agent may have written the file since.
+        const file = await readIfExists(abs);
+        if (!file) throw new RpcError("NOT_FOUND", `${card.file} is not there`);
+        const done = await this.componentHtml(b, doc, file.text, op);
+        if (!done.ok) return { cards: [], inverse: null, refused: done.reason };
+        const out = await writeDocument(abs, done.html, file.hash);
+        if (!out.ok) return { cards: [], inverse: null, refused: CHANGED_WHILE_SAVING };
+        this.noteWrite(abs, out.hash);
+        card.rev++;
+        setUses(card, done.html);
+        return { board: doc, cards: [op.id], hash: out.hash, inverse: { op: "card.component", id: op.id, undo: { was: done.html, put: file.text } } };
       }
       case "card.remove": {
         const cards = [...new Set(op.ids)].map(cardOf);

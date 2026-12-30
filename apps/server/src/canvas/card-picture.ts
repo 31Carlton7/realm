@@ -36,7 +36,11 @@ export class CardPictures {
 
   /** A PNG of the card at its size. `urgent` is an agent's or a Save, which goes ahead of the rest. */
   async picture(spaceId: string, board: string, card: string, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer> {
-    const page = await this.d.page(spaceId, board, card);
+    return this.pictureOf(await this.d.page(spaceId, board, card), o);
+  }
+
+  /** A PNG of a page served as a card is, such as a library's sheet (`libraryPage`), kept the same way. */
+  async pictureOf(page: CardPageServed, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer> {
     const w = Math.max(1, Math.round(o.w)), h = Math.max(1, Math.round(o.h));
     const scale = pictureScale(w, h, o.scale);
     const key = pictureKey(page, w, h, scale);
