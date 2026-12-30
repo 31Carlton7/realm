@@ -42,6 +42,11 @@
  *             head, and the transcript follows the end again once the pointer leaves
  *   nav       only the navigation probes, one view each, with main asked after each whether the window
  *             still runs script and the hit listener as the judge (navigationOneAtATime)
+ *   look      how a view looks beside Realm's own cards, in One light and Atomize dark at 2x: the trip budget
+ *             and the packing list as an agent wrote them, with their own CSS, the budget again with the
+ *             base's classes, a form of every control, a table, and the code card of the same reply; the
+ *             card's head and body read as one colour, the words in Realm's face; each control under the
+ *             pointer and with the keyboard on it
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
  */
 import fs from "node:fs";
@@ -97,6 +102,41 @@ const BUDGET = String.raw`<style>.row{display:flex;align-items:center;gap:10px;m
 <p id="total"></p><button class="primary" id="split">Split for two</button> <button id="reset">Reset</button>
 <script>const n=5;let two=false;const f=()=>{stayO.textContent="$"+stay.value;foodO.textContent="$"+food.value;funO.textContent="$"+fun.value;const t=n*(+stay.value+ +food.value+ +fun.value);total.textContent=(two?"Each: $"+t/2:"Total: $"+t);};for(const e of [stay,food,fun])e.oninput=f;split.onclick=()=>{two=!two;f()};reset.onclick=()=>{stay.value=120;food.value=60;fun.value=40;f()};f();</script>`;
 
+/** The trip budget written with the base's classes instead of CSS of its own. */
+const BUDGET_CLASSES = String.raw`<h2>Lisbon, 5 nights</h2>
+<div class="stack">
+<div class="row"><label for="stay">Stay</label><input id="stay" type="range" min="0" max="300" value="120"><output id="stayO"></output></div>
+<div class="row"><label for="food">Food</label><input id="food" type="range" min="0" max="150" value="60"><output id="foodO"></output></div>
+<div class="row"><label for="fun">Activities</label><input id="fun" type="range" min="0" max="150" value="40"><output id="funO"></output></div>
+<div class="stat"><b id="total"></b><span id="per"></span></div>
+</div>
+<div class="actions"><button class="primary" id="split">Split for two</button><button id="reset">Reset</button></div>
+<script>const n=5;let two=false;const f=()=>{stayO.textContent="$"+stay.value;foodO.textContent="$"+food.value;funO.textContent="$"+fun.value;const t=n*(+stay.value+ +food.value+ +fun.value);total.textContent="$"+(two?t/2:t);per.textContent=two?"Each, for 5 nights":"Total for 5 nights";};for(const e of [stay,food,fun])e.oninput=f;split.onclick=()=>{two=!two;f()};reset.onclick=()=>{stay.value=120;food.value=60;fun.value=40;f()};f();</script>`;
+/** One of every control the base draws. */
+const FORM = String.raw`<script>window.__clicks = 0; addEventListener("click", () => window.__clicks++, true);</script><h2 id="head">Book the trip</h2>
+<div class="stack">
+<div class="row"><label for="name">Name</label><input id="name" placeholder="Who is going"></div>
+<div class="row"><label for="nights">Nights</label><input id="nights" type="number" value="5"></div>
+<div class="row"><label for="city">City</label><select id="city"><option>Lisbon</option><option>Porto</option></select></div>
+<div class="row"><label for="budget">Budget</label><input id="budget" type="range" min="0" max="100" value="35"><output id="bo">35%</output></div>
+<div class="row"><label for="paid">Paid</label><progress id="paid" max="100" value="60"></progress><output>60%</output></div>
+<textarea id="notes" placeholder="Notes for the hotel"></textarea>
+<label><input id="ins" type="checkbox" checked>Travel insurance</label>
+<label><input id="r1" type="radio" name="seat" checked>Window seat</label>
+<label><input id="r2" type="radio" name="seat">Aisle seat</label>
+<label><input id="sw" type="checkbox" role="switch" checked>Remind me the day before</label>
+<details><summary id="more">Fare rules</summary><p class="quiet">Free changes up to a day before. Reference <code>LIS-0525</code>.</p></details>
+</div>
+<hr>
+<div class="actions"><button class="primary" id="book">Book</button><button id="save">Save for later</button><button id="off" disabled>Cancel</button></div>
+<script>budget.oninput=()=>bo.textContent=budget.value+"%";</script>`;
+/** A table and a list, as a view that reports. */
+const TABLE = String.raw`<h2 id="days">Five days in Lisbon</h2>
+<table><thead><tr><th>Day</th><th>Plan</th><th>Cost</th></tr></thead><tbody>
+<tr><td>Mon</td><td>Alfama on foot, then fado</td><td>$40</td></tr><tr><td>Tue</td><td>Belém and the tower</td><td>$25</td></tr>
+<tr><td>Wed</td><td>Sintra by train</td><td>$60</td></tr><tr><td>Thu</td><td>LX Factory</td><td>$15</td></tr><tr><td>Fri</td><td>Cascais beach</td><td>$30</td></tr></tbody></table>
+<div class="card stack"><div class="stat"><b>$170</b><span>Days out, for one</span></div><p class="quiet">Trains are on the Viva Viagem card.</p></div>
+<ul><li>Book Sintra a day ahead</li><li>Fado needs a table</li></ul>`;
 const GROW = String.raw`<p>Packing list</p><ol id="l"></ol><script>let i=0;const t=setInterval(()=>{const li=document.createElement("li");li.textContent="Item "+(++i);l.append(li);if(i>=40)clearInterval(t)},25)</script>`;
 const FOREVER = String.raw`<p id="g">Growing</p><script>setInterval(()=>{const p=document.createElement("p");p.textContent="more";document.body.append(p)},20)</script>`;
 /** Counts every click that reaches the view's page, so a row can tell a click that landed from one that missed. */
@@ -339,6 +379,11 @@ const TAB_IN = CLICKS + String.raw`<p id="tstill">Tab in</p><button id="tb" oncl
 const GROWS_LATE = CLICKS + String.raw`<div id="late" style="height:60px">Grows late</div>`;
 const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
 const SCRIPT = [
+  { on: "look budget", emit: [{ kind: "text", text: "Here is a budget to play with.\n\n" + fence("Trip budget", BUDGET) + "\n\nThe total is:\n\n```js\nconst nights = 5;\nconst total = nights * (stay + food + fun);\n```" }] },
+  { on: "look packing", emit: [{ kind: "text", text: "A long one:\n\n" + fence("Packing list", GROW) }] },
+  { on: "look classes", emit: [{ kind: "text", text: "The same budget, in Realm's classes:\n\n" + fence("Trip budget, classes", BUDGET_CLASSES) }] },
+  { on: "look form", emit: [{ kind: "text", text: fence("Book the trip", FORM) }] },
+  { on: "look table", emit: [{ kind: "text", text: fence("Five days", TABLE) }] },
   { on: "plan budget", emit: [{ kind: "text", text: "Here is a budget to play with.\n\n" + fence("Trip budget", BUDGET) + "\n\nMove the sliders to see the total." }] },
   { on: "broken view", emit: [{ kind: "text", text: "This one did not come out:\n\n```realm-view title=\"Empty\"\n\n```\n" }] },
   { on: "packing list", emit: [{ kind: "text", text: "A long one:\n\n" + fence("Packing list", GROW) }] },
@@ -452,25 +497,27 @@ const sectionOf = (title) => `[...document.querySelectorAll("section.agent-view"
  * A picture of one element. The transcript can still be moving (a view drawn below resizes, the pane
  * follows the newest reply), so the element's box must read the same twice, lie inside the window and
  * be what is under its own middle, and read the same again after the capture. A picture that cannot
- * be taken of the thing it names is a failed row.
+ * be taken of the thing it names is a failed row. `top` puts the element that far below the transcript's
+ * top instead of centring it: a tall card centred reaches the transcript's top fade, which pales its head.
  */
-async function shot(name, selector) {
+async function shot(name, selector, scale = 1, top = null) {
   const place = `(() => { const el = ${selector}; if (!el) return null; const r = el.getBoundingClientRect();
     const hit = document.elementFromPoint(r.x + r.width / 2, Math.max(r.y, 0) + Math.min(r.height / 2, 20));
     return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: r.width + 16, height: r.height + 16, inside: r.y >= 0 && r.bottom <= innerHeight, under: !!hit && el.contains(hit) }; })()`;
   const tries = [];
   for (let i = 0; i < 4; i++) {
-    if (!(await ev(`(() => { const el = ${selector}; el?.scrollIntoView({ block: "center" }); return !!el; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
+    if (!(await ev(`(() => { const el = ${selector}; if (!el) return false; el.scrollIntoView({ block: "center" }); const t = el.closest(".transcript"), top = ${js(top)};
+      if (t && top !== null) t.scrollTop += el.getBoundingClientRect().top - t.getBoundingClientRect().top - top; return true; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
     let prev = null;
     const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
     if (!still?.inside || !still.under) { tries.push({ before: still, scroll: await scrollRecord(selector) }); continue; }
     const { x, y, width, height } = still;
-    const file = await app.screenshot(path.join(OUT, `${name}.png`), { x, y, width, height });
+    const file = await app.screenshot(path.join(OUT, `${name}.png`), { x, y, width, height, scale });
     const after = await ev(place);
     if (js(after) !== js(still)) { tries.push({ before: still, after }); continue; }
     for (const dir of outs.slice(1)) fs.copyFileSync(file, path.join(dir, `${name}.png`));
     row(`picture ${name}`, null, path.basename(file));
-    return;
+    return file;
   }
   row(`picture ${name}: shows the thing it names`, false, tries);
 }
@@ -804,7 +851,7 @@ async function friendly() {
   row("the view is drawn on its own host under the agent suffix", /^http:\/\/[0-9a-f]{16}\.agent-view\.localhost:\d+\/v\//.test(before.url), { url: before.url.replace(/\/v\/.*/, "/v/…"), origin: before.origin });
   row("the frame's origin is opaque", before.origin === "null" || before.origin === "", before.origin);
   const head = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const f = s.querySelector("iframe"); return { where: s.querySelector(".app-view-where")?.textContent, sandbox: f.getAttribute("sandbox"), allow: f.getAttribute("allow"), height: f.getBoundingClientRect().height }; })()`);
-  row("Realm's head names it the agent's, sandbox is scripts only, allow is empty", head.where === "Made by the agent" && head.sandbox === "allow-scripts" && head.allow === "", head);
+  row("Realm's head names it the agent's, sandbox is scripts only, allow only turns off taking the focus", head.where === "Made by the agent" && head.sandbox === "allow-scripts" && head.allow === "focus-without-user-activation 'none'", head);
   const fit = async () => {
     const frame = await frameHeight("Trip budget");
     const content = (await frames(`document.documentElement.getBoundingClientRect().height`)).find((f) => typeof f.data === "number")?.data ?? null;
@@ -991,15 +1038,18 @@ async function pictures() {
     const tag = `${palette ?? "default"}-${face}`;
     row(`${tag}: the ground pictures are taken on`, null, await groundForPictures());
     // A budget scrolled far off has lost its frame; its picture waits for the page inside to be drawn again.
-    await until(async () => (await reveal("Trip budget")) && (await frames(`typeof total !== "undefined" ? total.textContent : null`)).some((f) => f.data), 15_000, "the budget drawn");
+    // Its text is there while the page still waits for its fonts, hidden, so the picture waits for that too.
+    await until(async () => (await reveal("Trip budget")) && (await frames(`typeof total !== "undefined" && getComputedStyle(document.body).visibility === "visible" ? total.textContent : null`)).some((f) => f.data), 15_000, "the budget drawn");
+    await frames(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
     await shot(`${tag}-drawn`, sectionOf("Trip budget"));
-    // Every drawn budget, by the frame's own data-mode and the --bg it paints with, against Realm's --canvas.
-    const canvas = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()`);
+    // Every drawn budget, by the frame's own data-mode, the --bg it paints with against the card's ground
+    // (Realm's --fill-1-solid), and its page's own ground, which is none: the card shows through.
+    const card = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--fill-1-solid").trim()`);
     const read = await frames(`typeof stay !== "undefined" ? document.documentElement.dataset.mode + "|" + getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() + "|" + getComputedStyle(document.body).backgroundColor : null`);
     const inTheme = read.map((f) => f.data).filter((d) => typeof d === "string" && d.includes("|"));
     // With no drawn budget read, every frame as it answered, and what the budget's section holds.
     const missed = inTheme.length ? undefined : { read: read.map((f) => ({ url: f.url, data: f.data })), scroll: await scrollRecord(sectionOf("Trip budget")) };
-    row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d.startsWith(`${face}|${canvas}|`)), { canvas, frames: inTheme, missed });
+    row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d === `${face}|${card}|rgba(0, 0, 0, 0)`), { card, frames: inTheme, missed });
     // Drawn again, the list keeps its room while it builds, so its box holds still before its page is done.
     await until(async () => (await reveal("Packing list")) && (await frames(`document.getElementById("l")?.children.length ?? null`)).some((f) => f.data === 40), 15_000, "the packing list built");
     const tall = await ev(`(() => { const s = ${sectionOf("Packing list")}; s.scrollIntoView({ block: "center" }); return s.getBoundingClientRect().height > s.closest(".transcript").clientHeight; })()`);
@@ -2318,7 +2368,119 @@ async function libraryPictures() {
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
 }
 
+/**
+ * Reads a capture's pixels in Realm's own page: the colour at each point, as [r, g, b], at the capture's
+ * own scale. For a claim about what the screen shows, which no stylesheet reading can make.
+ */
+const pixels = (file, points) => ev(`(async () => { const img = new Image(); img.src = "data:image/png;base64,${fs.readFileSync(file).toString("base64")}"; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  return ${js(points)}.map(([px, py]) => [...x.getImageData(Math.round(px * img.width), Math.round(py * img.height), 1, 1).data].slice(0, 3)); })()`);
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
+
+async function look() {
+  fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+  const views = [["look budget", "Trip budget", "stay"], ["look packing", "Packing list", "l"], ["look classes", "Trip budget, classes", "per"], ["look form", "Book the trip", "book"], ["look table", "Five days", "days"]];
+  // Tall enough that the longest card ends above the prompter, so a picture holds its foot too.
+  await input("Emulation.setDeviceMetricsOverride", { width: await ev("innerWidth"), height: 1700, deviceScaleFactor: 0, mobile: false });
+  for (const [prompt, title, id] of views) await drawnControls(prompt, title, id);
+  const codeCard = `[...document.querySelectorAll(".md-code")].find((c) => c.textContent.includes("const nights"))`;
+  for (const [face, palette] of [["light", "one"], ["dark", "atomize-color-theme"]]) {
+    await api.call("settings.set", { key: `ui.themeName.${face}`, value: palette });
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await sleep(1500);
+    const tag = `look-${palette === "atomize-color-theme" ? "atomize" : palette}-${face}`;
+    const faces = new Map();
+    row(`${tag}: the ground pictures are taken on`, null, await groundForPictures());
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+    for (const [, title] of views) {
+      const slug = title.toLowerCase().replace(/[^a-z]+/g, "-").replace(/-$/, "");
+      await until(async () => (await reveal(title)) && (await frames(`document.readyState === "complete" ? "yes" : null`)).some((f) => f.data === "yes"), 15_000, `${title} drawn`);
+      // Nothing in the window keeps a focus ring from an earlier part.
+      await ev(`(() => { document.activeElement?.blur(); return true; })()`);
+      await sleep(600);
+      const file = await shot(`${tag}-${slug}`, sectionOf(title), 2, 72);
+      if (!file) continue;
+      // The head over its words, the frame's own left inset half way down (inside the frame, before its
+      // content), and the card's foot: one colour, so no slab and no strip.
+      const box = await ev(`(() => { const s = ${sectionOf(title)}; const r = s.getBoundingClientRect(), h = s.querySelector(".app-view-head").getBoundingClientRect();
+        return { w: r.width + 16, h: r.height + 16, head: [8 + r.width / 2, 8 + 4], mid: [8 + 10, 8 + (r.height + h.bottom - r.top) / 2], foot: [8 + r.width * 0.75, 8 + r.height - 5],
+          clear: s.contains(document.elementFromPoint(r.x + r.width * 0.75, r.bottom - 5)) }; })()`);
+      const [head, mid, foot] = await pixels(file, ["head", "mid", "foot"].map((k) => [box[k][0] / box.w, box[k][1] / box.h]));
+      row(`${tag} ${title}: the head and the body are one colour, with no slab or strip`, box.clear && near(head, mid) && near(head, foot), { head, mid, foot, footClear: box.clear });
+      // Its face, read while it is drawn: a frame scrolled far off is dropped, so they are not all there at the end.
+      for (const f of await frames(`document.readyState === "complete" ? JSON.stringify({ at: location.host, title: document.querySelector("h2")?.textContent ?? "", inter: document.fonts.check('14px "Inter"'),
+        body: getComputedStyle(document.body).fontFamily, ground: getComputedStyle(document.documentElement).backgroundColor + " " + getComputedStyle(document.body).backgroundColor, waiting: document.documentElement.hasAttribute("data-fonts") }) : null`)) {
+        try { const r = JSON.parse(f.data); faces.set(r.at, r); } catch {}
+      }
+    }
+    await shot(`${tag}-realm-code-card`, codeCard, 2);
+    const read = [...faces.values()];
+    row(`${tag}: every view is set in Realm's face, on no ground of its own`, read.length >= views.length && read.every((r) => r.inter && /Inter/.test(r.body) && r.ground === "rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)" && !r.waiting), read);
+
+    // Each control under the pointer, then with the keyboard on it.
+    const form = sectionOf("Book the trip");
+    for (const id of ["name", "city", "budget", "notes", "ins", "r2", "sw", "more", "book", "save"]) {
+      await reveal("Book the trip");
+      await frames(`document.getElementById(${js(id)})?.scrollIntoView({ block: "nearest" }) ?? null`);
+      const place = await until(async () => placeOf("Book the trip", id), 8000, `${id} placed`).catch(() => null);
+      if (!place) { row(`${tag}: hover ${id}`, false, "not found"); continue; }
+      await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: place.box.x + place.at.x, y: place.box.y + place.at.y });
+      await sleep(400);
+      await shot(`${tag}-hover-${id}`, form, 2);
+    }
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+    // A tall view dissolves at the end with more past it, as a list does.
+    const dissolved = async (to) => {
+      await frames(`document.getElementById("head") ? (scrollTo(0, ${to}), "scrolled") : null`);
+      await sleep(400);
+      return ev(`${form}?.querySelector("iframe")?.getAttribute("data-dissolve") ?? null`);
+    };
+    const foot = await dissolved(1e6), top = await dissolved(0);
+    row(`${tag}: a tall view fades at the end with more past it`, foot === "start" && top === "end", { foot, top });
+    // The last control hovered left the form scrolled to its foot, with its heading out of the frame.
+    await frames(`document.getElementById("head")?.scrollIntoView() ?? null`);
+    const into = await focusIn("Book the trip", "head", "head");
+    row(`${tag}: the keyboard is in the form`, into.click, into);
+    const seen = [];
+    for (let i = 0; i < 16; i++) {
+      await press("Tab");
+      await sleep(250);
+      const on = (await frames(`document.getElementById("book") ? (document.activeElement?.id || document.activeElement?.tagName || "") : null`)).map((f) => f.data).find((d) => typeof d === "string");
+      if (!on || on === "BODY" || seen.includes(on)) break;
+      seen.push(on);
+      await shot(`${tag}-focus-${on.toLowerCase()}`, form, 2);
+    }
+    row(`${tag}: Tab walks every control in the form, each with its ring`, ["name", "nights", "city", "budget", "notes", "ins", "sw", "more", "book", "save"].every((id) => seen.includes(id)), seen);
+  }
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+  await input("Emulation.clearDeviceMetricsOverride", {});
+
+  // The phone draws the same page (agentViews.page) in its own colours and face, 390 points wide: nothing
+  // may run past that width. Drawn here in a hidden window of that width, as the phone's web view holds it.
+  const PHONE = { "--bg": "rgb(255 255 255 / 1.000)", "--surface": "rgb(242 242 247 / 1.000)", "--surface-2": "rgb(229 229 234 / 1.000)", "--text": "rgb(0 0 0 / 1.000)",
+    "--text-2": "rgb(60 60 67 / 0.600)", "--text-3": "rgb(60 60 67 / 0.300)", "--line": "rgb(60 60 67 / 0.290)", "--accent": "rgb(0 122 255 / 1.000)", "--accent-text": "rgb(0 122 255 / 1.000)",
+    "--on-accent": "rgb(255 255 255 / 1.000)", "--red": "rgb(255 59 48 / 1.000)", "--green": "rgb(52 199 89 / 1.000)", "--orange": "rgb(255 149 0 / 1.000)",
+    "--font": "-apple-system, system-ui, sans-serif", "--mono": "ui-monospace, Menlo, monospace" };
+  for (const [name, html] of [["trip-budget", BUDGET], ["packing-list", GROW], ["trip-budget-classes", BUDGET_CLASSES], ["book-the-trip", FORM], ["five-days", TABLE]]) {
+    const served = await api.call("agentViews.page", { html, theme: { mode: "light", variables: PHONE } });
+    const file = path.join(OUT, `look-phone-390-${name}.png`);
+    // `require` is the console's, gone after the first await: both modules are taken before it.
+    const wide = await main(`(async () => { const { BrowserWindow } = require("electron"), fs = require("fs");
+      const w = new BrowserWindow({ show: false, width: 390, height: 760, useContentSize: true, webPreferences: { sandbox: true, javascript: true } });
+      try { await w.loadURL("data:text/html;base64," + ${js(Buffer.from(served.html).toString("base64"))}); await new Promise((r) => setTimeout(r, 1200));
+        const m = await w.webContents.executeJavaScript("({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth })");
+        fs.writeFileSync(${js(file)}, (await w.webContents.capturePage()).toPNG()); return m; } finally { w.destroy(); } })()`).catch((e) => ({ error: String(e.message) }));
+    for (const dir of outs.slice(1)) if (fs.existsSync(file)) fs.copyFileSync(file, path.join(dir, path.basename(file)));
+    row(`phone, 390 wide: ${name} runs past no edge`, typeof wide?.scroll === "number" && wide.client >= 370 && wide.scroll <= wide.client, wide);
+  }
+}
+
 const PARTS = {
+  look: async () => {
+    await bootAndListen();
+    await section("how views look", look);
+  },
   nav: navigationOneAtATime,
   views: async () => {
     await bootAndListen();
