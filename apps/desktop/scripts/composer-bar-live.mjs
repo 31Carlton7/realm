@@ -160,11 +160,13 @@ window.__live = window.__live ?? {
       send: !!document.querySelector(".composer-send") && __live.box(document.querySelector(".composer-send")).r <= __live.box(bar).r + 1,
       model: document.querySelector(".model-chip") ? __live.box(document.querySelector(".model-chip")) : null,
       // The permission mode is the one chip that says how much the session may do unasked, so it is
-      // on the row at every width, inside the bar, its word shown whole (long or short) — never folded.
-      perm: (() => { const p = document.querySelector('.composer-opts [aria-label="Permission mode"]'); if (!p) return null;
+      // shown at every width, inside the pane, its word whole (long or short) — never folded. It sits
+      // on the settings row under the card, or on the card's own row in the classic layout.
+      perm: (() => { const p = document.querySelector('.composer-settings [aria-label="Permission mode"], .composer-opts [aria-label="Permission mode"]'); if (!p) return null;
+        const pane = document.querySelector(".session-pane").getBoundingClientRect();
         const words = [...p.querySelectorAll(".perm-long, .perm-short, .chip-label")].filter((n) => n.getClientRects().length > 0 && !n.querySelector(".perm-long"));
-        return { ...__live.box(p), inBar: __live.box(p).r <= __live.box(bar).r, shown: words.map((n) => n.textContent).join(""), whole: words.every((n) => n.scrollWidth <= n.clientWidth + 1 || n.clientWidth === 0) }; })(),
-      pill: pill ? { ...__live.box(pill), text: pill.textContent.trim(), first: over?.firstElementChild === pill } : null,
+        return { ...__live.box(p), inPane: __live.box(p).l >= Math.round(pane.left) && __live.box(p).r <= Math.round(pane.right), shown: words.map((n) => n.textContent).join(""), whole: words.every((n) => n.scrollWidth <= n.clientWidth + 1 || n.clientWidth === 0) }; })(),
+      pill: pill ? { ...__live.box(pill), text: pill.textContent.trim(), label: pill.querySelector(".composer-status-label")?.textContent.trim() ?? null, first: over?.firstElementChild === pill } : null,
       pillTitle: pill?.title ?? null,
       overText: over ? over.textContent.trim() : null,
       // The context meter pins to the strip's far end; measured so anything growing into it is a
@@ -270,8 +272,8 @@ async function main() {
     return r?.pill ? r : null;
   }, 25000, "the what-changed pill");
   // a.txt edited and c.txt new: two documents, one of them not new, so "Changed".
-  check("the pill says what the checkout changed, in plain words", pillReady.pill.text === "Changed 2 documents",
-    { text: pillReady.pill.text, title: pillReady.pillTitle });
+  check("the pill says what the checkout changed, in plain words", pillReady.pill.label === "Changed 2 documents",
+    { label: pillReady.pill.label, text: pillReady.pill.text, title: pillReady.pillTitle });
 
   const sweep = [];
   for (const width of WIDTHS) {
@@ -295,8 +297,8 @@ async function main() {
   check("no control is ever sliced by the group's overflow — a chip either fits or is not on the row",
     amputated.length === 0, amputated.map((s) => ({ width: s.width, cut: s.items.filter((i) => i.cut).map((i) => i.cls) })));
 
-  const modeless = room.filter((s) => !s.perm || !s.perm.inBar || !s.perm.shown);
-  check("the permission chip is on the row, inside the bar, with its word at every width", modeless.length === 0,
+  const modeless = room.filter((s) => !s.perm || !s.perm.inPane || !s.perm.shown);
+  check("the permission chip is shown, inside the pane, with its word at every width", modeless.length === 0,
     modeless.map((s) => ({ width: s.width, perm: s.perm })));
 
   const pillless = room.filter((s) => !s.pill);

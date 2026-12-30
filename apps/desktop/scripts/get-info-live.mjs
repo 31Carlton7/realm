@@ -170,7 +170,11 @@ try {
       const seen = await infoShown();
       await shot(`${tag}-info`);
       row(`${tag}: Get info opens, headed by the file's name`, seen?.name === name && seen.label === `Info for ${name}`, seen ?? shown);
-      row(`${tag}: the size is the runner's stat`, seen?.rows.Size !== undefined && (st.size < 1000 ? seen.rows.Size === `${st.size} bytes` : seen.rows.Size.endsWith(`(${st.size.toLocaleString("en-US")} bytes)`)), { shown: seen?.rows.Size, bytes: st.size });
+      const said = seen?.rows.Size ?? "";
+      const bytesSaid = said.match(/\(([\d,]+) bytes\)$/)?.[1];
+      row(`${tag}: the size is the runner's stat, with its bytes only where it was rounded`,
+        st.size < 1000 ? said === `${st.size} bytes`
+          : bytesSaid ? Number(bytesSaid.replaceAll(",", "")) === st.size && st.size % 1000 !== 0 : st.size % 1000 === 0, { shown: said, bytes: st.size });
       row(`${tag}: the folder is where it is, ~-shortened`, seen?.rows.Where === tilde(path.dirname(file)) && seen.reveal, { shown: seen?.rows.Where, dir: path.dirname(file) });
       row(`${tag}: created and modified are the runner's, with the time`,
         seen?.rows.Modified === dateSaid(st.mtimeMs) && seen?.rows.Created === dateSaid(st.birthtimeMs), { shown: [seen?.rows.Created, seen?.rows.Modified], want: [dateSaid(st.birthtimeMs), dateSaid(st.mtimeMs)] });
@@ -189,6 +193,33 @@ try {
       const after = await ev(`({ open: !!document.querySelector('.popover.file-info'), focus: document.activeElement?.classList.contains('documents-more') ?? false })`);
       row(`${tag}: Escape closes it and the keyboard is back on the ⋯`, !after.open && after.focus, after);
     }
+  }
+
+  /* Moving to another file with Get info up: the popover must never pair the new name with the old size. */
+  for (const [look, settings] of LOOKS.slice(0, 1)) {
+    for (const [k, value] of Object.entries(settings)) await api.call("settings.set", { key: k, value });
+    await sleep(500);
+    await api.call("documents.openPath", { spaceId: space.id, path: picture });
+    await until(() => ev(`!!document.querySelector('.documents-more')`), 20_000, "the picture open");
+    await sleep(600);
+    await press(".documents-more");
+    await until(() => ev(`!!document.querySelector('[role="menu"]')`), 5_000, "menu before the move");
+    if (!(await menuRows()).includes("Get info")) continue;
+    await pickRow("Get info");
+    const before = await until(async () => { const s = await infoShown(); return s?.rows.Size ? s : null; }, 10_000, "info before the move");
+    await ev(`(() => { window.__infoSeen = []; const note = () => { const d = document.querySelector('.popover.file-info');
+      window.__infoSeen.push(d ? [d.querySelector('.file-info-name')?.textContent, d.querySelector('.file-info-row:nth-child(2) dd span')?.textContent] : null); };
+      window.__infoWatch = new MutationObserver(note); window.__infoWatch.observe(document.body, { subtree: true, childList: true, characterData: true }); })()`);
+    await api.call("documents.openPath", { spaceId: space.id, path: note });
+    const moved = await until(async () => { const s = await infoShown(); return s?.name === NOTE.name && s.rows.Size && s.rows.Size !== before.rows.Size ? s : null; }, 10_000, "info for the second file")
+      .catch(async () => infoShown());
+    const seenStates = await ev(`(window.__infoWatch.disconnect(), window.__infoSeen)`);
+    const stale = seenStates.filter((s) => s && s[0] === NOTE.name && s[1] === before.rows.Size);
+    await shot(`${look}-markdown-after-move`);
+    row("moving to a file of another size never shows the first file's size under the second's name",
+      moved?.name === NOTE.name && moved.rows.Size === `${fs.statSync(note).size} bytes` && stale.length === 0, { before: before.rows.Size, after: moved?.rows.Size, stale });
+    await key("Escape", "Escape", 27);
+    await sleep(400);
   }
 
   /* A file deleted while Get info is up: what was known stays, and the popover says it is gone. */

@@ -1,7 +1,7 @@
 import { CLOUD_PROVIDER_LABEL, type CloudSpendProviderId } from "@realm/contracts";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
 
-const SIGN_IN: Record<CloudSpendProviderId, string> = { gcp: "gcloud", aws: "aws", blaxel: "bl" };
+const SIGN_IN: Record<CloudSpendProviderId, string> = { gcp: "gcloud", aws: "aws", blaxel: "bl", azure: "az" };
 
 /** Asks before deleting Realm's Keychain key for a provider. Usage ▸ Cloud and Settings ▸ Devices
  *  both show it, so the two say the same thing. */
@@ -21,6 +21,7 @@ const SIGN_OUT: Record<CloudSpendProviderId, string> = {
   gcp: "Run gcloud auth revoke yourself to sign out of gcloud.",
   aws: "Remove its keys from ~/.aws yourself to sign out of aws.",
   blaxel: "Run bl logout yourself to sign out of bl.",
+  azure: "Run az logout yourself to sign out of az.",
 };
 
 /** Asks before Realm stops using the account a CLI is signed in to, and deletes Realm's own key for

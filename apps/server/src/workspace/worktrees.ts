@@ -356,7 +356,7 @@ export class WorktreeService {
    * The checkout that owns this worktree's refs: `--git-common-dir` resolved from inside it, or the
    * fallback (the space's primary) when the directory is already gone.
    */
-  private async mainRepo(path: string, fallbackRepo: string): Promise<string | null> {
+  async mainRepo(path: string, fallbackRepo: string): Promise<string | null> {
     if (existsSync(path)) {
       const common = await this.git(path, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
       if (common.code === 0 && common.stdout.trim()) return dirname(common.stdout.trim());

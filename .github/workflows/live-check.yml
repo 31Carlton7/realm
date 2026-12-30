@@ -75,6 +75,7 @@ on:
           - empty-pane-ground-live.mjs
           - fast-bolt-live.mjs
           - file-cards-live.mjs
+          - find-hit-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
           - floating-pane-live.mjs
@@ -164,6 +165,7 @@ on:
           - viewer-over-split-live.mjs
           - waiting-line-live.mjs
           - wall-cards-live.mjs
+          - wallpaper-without-webgl-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
       scripts:
@@ -221,6 +223,7 @@ env:
     space-first-visit-live.mjs
     stopped-send-live.mjs
     subagent-loading-live.mjs
+    wallpaper-without-webgl-live.mjs
 
 jobs:
   plan:

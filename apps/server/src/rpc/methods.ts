@@ -1511,6 +1511,7 @@ export function registerMethods(d: Deps): void {
      from, Shadow before an install — so nothing here decides anything. */
   reg("cloud.status", () => d.cloud.status());
   reg("cloud.gcp.choose", (p) => d.cloud.chooseGcp(p.billingAccount, p.project));
+  reg("cloud.azure.choose", (p) => d.cloud.chooseAzure(p.subscription));
   reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec, p.accountId));
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
   reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));

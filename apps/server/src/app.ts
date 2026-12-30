@@ -75,6 +75,7 @@ import { createComputerAgentProvider } from "./computer/agent-tools";
 import { DecisionLog } from "./laya/log";
 import { LayaService } from "./laya/service";
 import { aws, AwsProvider, type Aws } from "./cloud/aws";
+import { az, AzureProvider, type Az } from "./cloud/azure";
 import { bl, blaxelAuth, BlaxelProvider, blaxelWorkspace, type BlaxelAuth } from "./cloud/blaxel";
 import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudAccounts } from "./cloud/accounts";
@@ -91,11 +92,11 @@ import type { SecretStore } from "./computers/secrets";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
 import { signInCommand } from "./computers/clone";
 import { shellQuote } from "./ctl/commands";
-import { RpcError } from "./store/rows";
+import { NotFoundError, RpcError } from "./store/rows";
 import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
 import { TunnelManager, type TunnelOptions } from "./computers/tunnels";
 import type { Shell } from "./computers/driver";
-import { SERVER_INSTALL } from "./computers/install-file";
+import { SERVER_INSTALL, serverCacheDir, thisMacApp, zipMacApp } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
 import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox } from "./computers/setup";
@@ -103,7 +104,7 @@ import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
-import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
+import { AZURE_SUBSCRIPTION_KEY, CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
 import { HostOutboxStore } from "./store/host-outbox";
 import { HostSessionsStore } from "./store/host-sessions";
@@ -225,6 +226,9 @@ import { GitWriteService } from "./workspace/git-write";
 import { PortAllocator } from "./workspace/ports";
 import { WorktreeService, listBranches } from "./workspace/worktrees";
 import { EnvironmentService } from "./environments/service";
+import { createEnvironmentTools } from "./environments/agent-tools";
+import { createNotifyTools } from "./notifications/agent-tools";
+import { createConnectionTools } from "./mcp/connection-tools";
 import { CheckpointsStore } from "./store/checkpoints";
 import { CheckpointGit } from "./workspace/checkpoints";
 import { CheckpointService } from "./checkpoints/service";
@@ -1006,6 +1010,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   ssh?: { shell(hostId: string): Promise<Shell>; spawn: NonNullable<TunnelOptions["spawn"]>; answers(target: SshTarget): Promise<boolean> };
   /** The aws CLI that EC2 machines are made through. Absent, the user's own `aws` on the PATH. */
   aws?: Aws;
+  /** The az CLI that Azure machines are made through. Absent, the user's own `az` on the PATH. */
+  az?: Az;
   /** The Blaxel sign-in and API cloud sandboxes are made through. Absent, the user's own bl sign-in. */
   blaxel?: { auth: BlaxelAuth; workspace: () => string | null; http?: typeof fetch };
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
@@ -1054,6 +1060,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const cloudHosts = new CloudHostsStore(db);
   const awsCli = opts.aws ?? aws;
   const ec2 = new AwsProvider(awsCli);
+  const azCli = opts.az ?? az;
+  const azure = new AzureProvider(azCli, () => { const s = settings.get(AZURE_SUBSCRIPTION_KEY); return typeof s === "string" ? s : null; }, {
+    rowOf: (ref): { id: string } | null => cloudHostService.rowOf(ref),
+    log: (hostId, line) => computerLog.write(hostId, line),
+  });
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const disconnectedAccounts = new DisconnectedAccounts(settings);
@@ -1066,14 +1077,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // A live check names the providers it wants stood in for by machines that make and bill nothing.
   const fakeCloud = fakeCloudProviders(process.env);
   const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? fakeProvider(id, process.env.REALM_FAKE_CLOUD_TROUBLE) : real);
-  const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
+  const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel), azure: standIn("azure", azure) }, storedProvider));
   // Without a Keychain there is no key to make, so a machine is made as before and not set up.
   const cloudHostService = new CloudHostService(cloudHosts, cloudProviders, undefined, undefined, opts.computerSecrets ? {
     key: (hostId) => makeSshKey(hostId, opts.computerSecrets!),
     made: (hostId) => { setupRunner.start(hostId, "machine"); },
   } : null);
   const cloud = new CloudService({
-    gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
+    gcloud: gcloudCli, aws: awsCli, az: azCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
     keyName: (provider) => cloudSpend.service(provider),
@@ -1204,6 +1215,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       client.close();
     }
   };
+  const macApp = thisMacApp();
   const setupRunner = new SetupRunner({
     store: computerSetup,
     sandbox: isSandbox,
@@ -1246,7 +1258,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       },
     },
     // A live check points computers at a stand-in for the GitHub release, serving the CI artifact.
-    install: { version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined },
+    install: {
+      version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined,
+      macApp: macApp ? (signal) => zipMacApp(macApp, serverCacheDir(), SERVER_VERSION, signal) : undefined,
+    },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
@@ -1307,10 +1322,24 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  Realm has no key of its own, and a computer the person has still takes theirs. */
   const signInTerminal = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
     const target = cloudHosts.sshTarget(hostId);
-    if (!target) throw new RpcError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer");
+    if (!target) return signInOverLink(hostId, spaceId, what);
     const link = !computerSecrets && computerSetup.driver(hostId) === EXISTING_DRIVER.id ? await ownLink(hostId, target) : await sshLink(hostId, target);
     const command = [SSH, ...sshArgv(link, ["-t"], `sh -c ${shellQuote(signInCommand(what))}`)].map(shellQuote).join(" ");
     return terminals.open({ spaceId, cols: 100, rows: 30, command });
+  };
+  /** The same sign-in on a computer Realm reaches over its own link and not over SSH (a Blaxel
+   *  sandbox): the terminal runs in Realm there, and its pane here shows it. */
+  const signInOverLink = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
+    if (!spaces.get(spaceId)) throw new NotFoundError("space", spaceId);
+    if (!realmRuns(computerSetup.setup(hostId).state)) throw new RpcError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer");
+    const size = { cols: 100, rows: 30 };
+    const remote = await hostRouter.signIn(hostId, spaceId, what, size);
+    try {
+      return terminals.openRemote({ spaceId, title: "Sign in", ...size, command: signInCommand(what), remote });
+    } catch (e) {
+      remote.kill();
+      throw e;
+    }
   };
   /** The computers an add is recording right now, by where Realm logs in to them, since making the
    *  key waits and a second add of the same one must not get past the check before the first inserts. */
@@ -2273,6 +2302,16 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       skills: (spaceId) => skills.list(spaceId),
       items, laya: () => laya.currentMode(),
     }),
+    createEnvironmentTools({
+      environments: envService, sessions, broker: browserBroker, rpc,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    }),
+    createNotifyTools({ notifications, sessions: sessionsStore, settings }),
+    createConnectionTools({
+      mcp, sessions, broker: browserBroker, rpc,
+      policyChanged: (spaceId) => mcpGateway.notifyPolicyChanged(spaceId),
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    }),
   ]));
   /* Any goal that was running when Realm last closed is parked rather than resumed. A desktop app is
      relaunched by someone opening it, sometimes days later and usually to do something else — see
@@ -2317,6 +2356,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   mcpGateway.registerProvider(createScheduleAgentProvider({
     schedules, mcp, sessions, broker: browserBroker,
     turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    runs,
   }));
   /* Teammates (teammates/service.ts): permanent agents in a space, each with its own chat, kept in the
      table the first Teams' roles were. `realm-team` is listed in every session of a space that has one. */

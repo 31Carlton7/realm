@@ -38,6 +38,7 @@ import { turnEdits, undoOffer, type TurnEdits } from "./turn-edits";
 import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
+import { Finding, Fold, useFinding } from "../../find/fold";
 import { useEnterTracker } from "./transcript-enter";
 import { TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
@@ -115,7 +116,7 @@ function Thinking({ text, enter, live }: { text: string; enter?: boolean; live: 
   return (
     <div className="msg-thinking" data-enter={enter || undefined}>
       <button className="thinking-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="idea" size={12} /><span>{live ? "Thinking…" : "Thought"}</span></button>
-      {open && <Markdown text={text} className="thinking-body" />}
+      <Fold open={open} onOpen={() => setOpen(true)}><Markdown text={text} className="thinking-body" /></Fold>
     </div>
   );
 }
@@ -179,7 +180,7 @@ function GoalTurn({ kind, text }: { kind: "continuation" | "budget"; text: strin
         {goalTurnLabel(kind)}
         <Icon name="chevronRight" size={12} className="msg-goal-caret" />
       </button>
-      {open && <div className="msg-user msg-goal-prompt">{text}</div>}
+      <Fold open={open} onOpen={() => setOpen(true)}><div className="msg-user msg-goal-prompt">{text}</div></Fold>
     </>
   );
 }
@@ -314,8 +315,8 @@ function UserAttachments({ attachments }: { attachments: readonly { path: string
  * strip that appeared, changed and disappeared as the sentence completed would be worse than one
  * that waits for the full stop.
  */
-const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks }: {
-  text: string; streaming: boolean; enter: boolean; cwd: string | null;
+const AssistantMessage = memo(function AssistantMessage({ text, streaming, seq, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks }: {
+  text: string; streaming: boolean; seq?: number; enter: boolean; cwd: string | null;
   /** The checkout, for the files this message names — handed over only once it has finished, for
    *  the media strip's reason: half a path is a different path. */
   fileLinks?: FileLinkContext;
@@ -338,7 +339,7 @@ const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter
   return (
     // `data-enter` rides the ROW, not the prose: §6's entrance rule reaches `.transcript-col`'s
     // direct children only, and the message stopped being one the moment it grew a wrapper.
-    <div className="msg-assistant-row" data-enter={enter || undefined}
+    <div className="msg-assistant-row" data-seq={seq} data-enter={enter || undefined}
       data-hover-actions={(!actions && hover) || undefined}
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
       <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive streaming={streaming} files={streaming ? undefined : fileLinks} />
@@ -1073,6 +1074,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      under the prompter. Without the top end a message scrolling up to the bar arrives at a hard cut. */
   useEdgeBlur(ref, useDissolve(ref, "y", () => !!colRef.current?.querySelector(LEAVING_ROWS)));
   const wrap = useRef<HTMLDivElement>(null);
+  const finding = useFinding(wrap);
   // The reader's day, for choosing how each timestamp is said — never for what time it says.
   const now = useNow();
   /* What a bare file name in the prose may resolve to. Kept as the SAME set while its contents hold:
@@ -1129,6 +1131,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
       <div className="transcript" ref={ref} onScroll={onScroll} onWheel={cancelLanding} onPointerDown={cancelLanding} onKeyDown={cancelLanding} role="log" aria-live="polite" aria-label="Transcript">
         <LeadSessionContext.Provider value={sessionId}>
         <div className="transcript-col" ref={colRef}>
+        <Finding.Provider value={finding}>
         <ToolCwd.Provider value={cwd}>
         <DrawnToolSteps.Provider value={drawnToolSteps.current}>
         <ToolChanges.Provider value={onOpenChanges ?? null}>
@@ -1182,11 +1185,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               return <DelegationGroupCard key={key} group={b.group} {...cardActions} onOpen={onOpenSubagent && openFromCard}
                 onReply={onOpenSubagent && cardActions.onReply} onFile={onPath && stablePath} onRetry={retry ? retryFromCard : undefined} />;
             }
-            case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-enter={enter || undefined}>{brief.node}</div>;
+            case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-seq={b.seq} data-enter={enter || undefined}>{brief.node}</div>;
               // Another teammate's message is that teammate talking, so it stands on the agents' side
               // under its sender, as prose like any reply, never in the person's bubble.
               if (b.from?.teammateId) return (
-                <div key={key} className="msg-teammate-row" data-prompt={key} data-enter={enter || undefined}>
+                <div key={key} className="msg-teammate-row" data-prompt={key} data-seq={b.seq} data-enter={enter || undefined}>
                   <TeammateSender from={b.from} fyi={b.fyi} teammates={teammates} />
                   <Markdown className="msg-assistant" text={teammateWords(b.text)} onPath={onPath} files={fileLinks} />
                   <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
@@ -1199,7 +1202,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // degenerate cases — an attachment-only message has no bubble to sit inside, and a long
               // message would otherwise push its own files off the bottom of the card.
               <Fragment key={key}>
-                <div className="msg-user-row" data-prompt={key} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
+                <div className="msg-user-row" data-prompt={key} data-seq={b.seq} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
                   data-scheduled={b.scheduled ? "" : undefined}>
                   {/* A question another session asked is NOT the user's words. Rendering it as a plain
                       user bubble would have the user believing they typed it — a lie by omission — so
@@ -1235,7 +1238,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // The newest answer of a settled turn wears the bar; an earlier turn's closing answer with
               // no line to hold its Copy and Quote keeps them in a row shown to the pointer.
               const bar = settled && key === lastAssistantKey;
-              const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
+              const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} seq={b.seq} enter={enter} cwd={cwd}
                 actions={bar && !footerKey ? answerActions() : null} hover={!bar && closing.bare.has(key)} quote={quote} onPath={messagePath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} />;
               return report && settled && key === lastAssistantKey
@@ -1426,6 +1429,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         </ToolChanges.Provider>
         </DrawnToolSteps.Provider>
         </ToolCwd.Provider>
+        </Finding.Provider>
         </div>
         </LeadSessionContext.Provider>
         {(landing || landedPrompt.current) && <div ref={tailRef} aria-hidden="true" />}
