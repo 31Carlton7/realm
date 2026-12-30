@@ -111,7 +111,7 @@ import { registerAppearance, savedAppearance } from "./appearance";
 import { registerPageAccent } from "./page-accent";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
-import { OPENING_LAYER_OPTIONS, Opening, PLAYED_FILE, openingMotionAsked, openingOn, type HeldWindow } from "./first-launch";
+import { OPENING_LAYER_OPTIONS, Opening, PLAYED_FILE, firstWindowPlace, openingMotionAsked, openingOn, type HeldWindow } from "./first-launch";
 import type { OpeningPalette, OpeningSound } from "../renderer/src/opening/types";
 import { registerWhatsNew, WhatsNewState } from "./whats-new";
 import { DEFAULT_KEYBINDINGS, KeybindingSchema, QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, quickChatHiddenFrom, quickChatShortcutFrom, type AssistantPageAction, type Keybinding, type QuickChatShortcutState } from "@realm/contracts";
@@ -439,6 +439,8 @@ let realmHome: string | null = null;
  * a second launch, Realm driving its own interface — asks the registry for the one used last.
  */
 const windows = new WindowRegistry<BrowserWindow>();
+/** A window's size where nothing was saved, and the least it may be. */
+const WINDOW_SIZE = { width: 1400, height: 900, minWidth: 900, minHeight: 600 };
 /** Each window's browser-pane views (Plan 11 W1), by window id. A view composites into ONE window, so
  *  an IPC acts on its sender's views, and an agent's op finds the window holding the view it names. */
 const windowPanes = new Map<number, { win: BrowserWindow; pane: BrowserPane }>();
@@ -780,14 +782,15 @@ async function createWindow(info: { port: number; home: string; token: string },
   const windowStateFile = join(app.getPath("userData"), windowStateFileName(spaceId ?? profileId));
   const savedWindow = readWindowState(windowStateFile) ?? (profileId !== null ? cascadeFrom(windows.primary()?.getNormalBounds() ?? null) : null);
   const primary = screen.getPrimaryDisplay();
-  const place = restoredBounds(savedWindow,
-    [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
-    { width: 1400, height: 900, minWidth: 900, minHeight: 600 });
-  const scratch = liveScratch({ packaged: app.isPackaged, env: process.env });
   // The first window of a first launch: made behind the opening's layer and shown when it hands over
   // (first-launch.ts), or, where the layer cannot be see-through, playing the opening inside itself.
   const openingMode = openingPlays && windows.size === 0 && profileId === null && spaceId === null
     ? (process.platform === "linux" ? "inside" : opening.active ? "first" : null) : null;
+  const place = openingMode === "first" ? { ...firstWindowPlace(primary.workArea, WINDOW_SIZE), center: false }
+    : restoredBounds(savedWindow,
+      [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
+      WINDOW_SIZE);
+  const scratch = liveScratch({ packaged: app.isPackaged, env: process.env });
   const win = new BrowserWindow({
     ...scratch?.windowOptions,
     ...(place.center ? { width: place.width, height: place.height, center: true }
@@ -2887,12 +2890,19 @@ const openingPlays = openingOn({
 const HELD_WINDOW_MS = 20_000;
 /** The layer's window, while one is up. */
 let openingLayer: BrowserWindow | null = null;
+/** Where a first launch's window will open, in the coordinates of a layer over `area`. */
+function firstWindowIn(area: Electron.Rectangle): string {
+  const at = firstWindowPlace(screen.getPrimaryDisplay().workArea, WINDOW_SIZE);
+  return [at.x - area.x, at.y - area.y, at.width, at.height].join(",");
+}
 const opening = new Opening({
   openLayer: (sound) => {
     // Over the display Realm's window opens on: the front window's when played again, else the primary.
-    const front = BrowserWindow.getFocusedWindow() ?? windows.primary();
+    const front = windowInFront();
     const display = sound && front ? screen.getDisplayMatching(front.getBounds()) : screen.getPrimaryDisplay();
-    const area = display.workArea;
+    // On a Mac the whole display: the layer's level is under the menu bar and the Dock, so the dim runs
+    // on behind them. Elsewhere it would cover the taskbar.
+    const area = process.platform === "darwin" ? display.bounds : display.workArea;
     const layer = new BrowserWindow({
       ...OPENING_LAYER_OPTIONS, ...area,
       ...(quiet ? QUIET_WINDOW_OPTIONS : {}),
@@ -2912,7 +2922,7 @@ const opening = new Opening({
     });
     const query: Record<string, string> = sound
       ? { theme: sound.theme, mode: sound.mode, volume: String(sound.volume), reduced: sound.reduced ? "1" : "0" }
-      : { mode: nativeTheme.shouldUseDarkColors ? "dark" : "light", ...openingMotionAsked(process.env) };
+      : { mode: nativeTheme.shouldUseDarkColors ? "dark" : "light", window: firstWindowIn(area), ...openingMotionAsked(process.env) };
     const loaded = process.env.ELECTRON_RENDERER_URL
       ? layer.loadURL(`${process.env.ELECTRON_RENDERER_URL}/opening.html?${new URLSearchParams(query)}`)
       : layer.loadFile(join(__dirname, "../renderer/opening.html"), { query });
@@ -2960,10 +2970,15 @@ ipcMain.on("opening:done", () => opening.done());
 ipcMain.on("opening:handover", (e) => { if (openingSender(e)) opening.handover(); });
 ipcMain.on("opening:skip", (e) => { if (openingSender(e)) opening.skip(); });
 ipcMain.on("opening:finished", (e) => { if (openingSender(e)) opening.finished(); });
+/** Realm's window in front, or its first: the quick chat panel can have the keyboard and is neither. */
+function windowInFront(): BrowserWindow | null {
+  const focused = BrowserWindow.getFocusedWindow();
+  return focused && windows.all().includes(focused) ? focused : windows.primary();
+}
 /** Help ▸ Play the Intro: over the window in front, which it hands back as it was. */
 function playIntro() {
-  const win = BrowserWindow.getFocusedWindow() ?? windows.primary();
-  if (win && windows.all().includes(win)) opening.replay(heldWindow(win));
+  const win = windowInFront();
+  if (win) opening.replay(heldWindow(win));
 }
 /**
  * Save a copy of a file somewhere the user names.
@@ -3219,7 +3234,8 @@ app.whenReady().then(async () => {
       const displaysChanged = () => opening.close("the displays changed");
       screen.on("display-added", displaysChanged);
       screen.on("display-removed", displaysChanged);
-      screen.on("display-metrics-changed", displaysChanged);
+      // Not for the work area alone: Realm's own tile can make a full Dock a point shorter.
+      screen.on("display-metrics-changed", (_e, _display, changed) => { if (changed.some((m) => m !== "workArea")) displaysChanged(); });
     }
     startBackdropState();
     // Before the first window, so the chosen icon is the one the Dock bounces.

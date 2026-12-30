@@ -24,6 +24,9 @@ const mode: Mode = (params.get("mode") as Mode | null) ?? (matchMedia("(prefers-
 applyTheme({ space: "", mode, theme: (params.get("theme") as ThemeName | null) ?? paletteFor(DEFAULT_SELECTION, mode) }, root);
 const reduced = params.has("reduced") ? params.get("reduced") === "1" : matchMedia("(prefers-reduced-motion: reduce)").matches;
 const volume = params.has("volume") ? Number(params.get("volume")) : DEFAULT_NOTIFICATION_SOUND_VOLUME;
+/** Where Realm's window will open, on a first launch, so the mark gathers in its middle. */
+const [x, y, w, h] = (params.get("window") ?? "").split(",").map(Number);
+const expected: OpeningRect | null = w && h ? { x: x!, y: y!, w, h } : null;
 const api = window.realm?.opening;
 
 async function start() {
@@ -53,7 +56,7 @@ async function start() {
     document.body.dataset.ready = "";
     return;
   }
-  const stage = await createStage(host, readPalette(root).accent);
+  const stage = await createStage(host, readPalette(root).accent, expected);
 
   const t0 = performance.now();
   // A skip before Realm is ready lands the clock on the held mark.

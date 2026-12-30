@@ -2,7 +2,7 @@ import { THREAD_LOOK } from "../panes/session/wall-gl";
 import { GrainRenderer } from "./grain-gl";
 import { markCells } from "./mark-cells";
 import { drawOpeningWall, wallFar } from "./opening-wall";
-import { DIM_ALPHA, MARK_PLANES, frameAt, layoutGrains, makeFrame, stillFrameAt, type Frame, type Grains, type Stage, type Tones } from "./timeline";
+import { DIM_ALPHA, MARK_PLANES, frameAt, layoutGrains, makeFrame, revealInset, stillFrameAt, type Frame, type Grains, type Stage, type Tones } from "./timeline";
 import type { OpeningPalette, OpeningRect } from "./types";
 
 /** The Mac's window corner (design.md, `--r-frame`): the wall in the layer is cut to it, as the window is. */
@@ -11,7 +11,8 @@ export const WINDOW_CORNER = 16;
 /**
  * The opening drawn into `host`, which fills the layer (or, on Linux, the window): the dim, the wall in
  * the window's rectangle, revealed from the mark's centre, and the grains over both. `render` draws the
- * frame at `t`; everything it needs is made before the first frame.
+ * frame at `t`; everything it needs is made before the first frame. `expected` is where the window will
+ * be, when that is known before the window is.
  */
 export type OpeningStage = {
   render(t: number, alive?: number): Frame;
@@ -28,7 +29,7 @@ export type OpeningStage = {
   destroy(): void;
 };
 
-export async function createStage(host: HTMLElement, accent: [number, number, number], seed = 1): Promise<OpeningStage> {
+export async function createStage(host: HTMLElement, accent: [number, number, number], expected: OpeningRect | null = null, seed = 1): Promise<OpeningStage> {
   const doc = host.ownerDocument;
   const screen = { w: host.clientWidth, h: host.clientHeight };
   const dpr = Math.min(doc.defaultView?.devicePixelRatio || 1, 2);
@@ -45,7 +46,7 @@ export async function createStage(host: HTMLElement, accent: [number, number, nu
   host.append(dim, wall, grain);
 
   const mark = await markCells();
-  const stage: Stage = { screen, cell, window: null, mark, seed };
+  const stage: Stage = { screen, cell, window: expected, mark, seed };
   let grains: Grains = layoutGrains(stage);
   let frame = makeFrame(grains);
   const tones: Tones = { accent, planes: MARK_PLANES, far: accent };
@@ -55,9 +56,11 @@ export async function createStage(host: HTMLElement, accent: [number, number, nu
   const paintDim = (f: Frame) => { dim.style.opacity = String(f.dim / DIM_ALPHA); };
   const paintWall = (f: Frame) => {
     if (!rect) return;
-    wall.hidden = f.wall <= 0;
+    wall.hidden = f.wall <= 0 || f.reveal <= 0;
     wall.style.opacity = String(f.wall);
-    wall.style.clipPath = f.reveal === Infinity ? "none" : `circle(${f.reveal}px at ${f.cx - rect.x}px ${f.cy - rect.y}px)`;
+    if (f.reveal === 1) { wall.style.clipPath = "none"; return; }
+    const at = revealInset(f.reveal, rect, f.cx, f.cy, WINDOW_CORNER);
+    wall.style.clipPath = `inset(${at.top}px ${at.right}px ${at.bottom}px ${at.left}px round ${at.radius}px)`;
   };
 
   return {
@@ -83,7 +86,7 @@ export async function createStage(host: HTMLElement, accent: [number, number, nu
       // Known before a grain has left: the mark centres on the window. Known later: only the burst is
       // aimed, so no landed grain moves.
       if (t < 600) { stage.window = r; grains = layoutGrains(stage); frame = makeFrame(grains); }
-      else { stage.window = r; const aimed = layoutGrains(stage); grains.ex.set(aimed.ex); grains.ey.set(aimed.ey); grains.reach = aimed.reach; }
+      else { stage.window = r; const aimed = layoutGrains(stage); grains.ex.set(aimed.ex); grains.ey.set(aimed.ey); }
     },
     setAccent(a) { tones.accent = a; },
     async release(fadeMs) {

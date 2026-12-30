@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { OPENING_DEADLINE_MS, OPENING_ENV, OPENING_LAYER_OPTIONS, Opening, READY_DEADLINE_MS, RELEASE_DEADLINE_MS, SHOWN_WAIT_MS, openingMotionAsked, openingOn, type HeldWindow, type LayerHandle } from "./first-launch";
+import { OPENING_DEADLINE_MS, OPENING_ENV, OPENING_LAYER_OPTIONS, Opening, READY_DEADLINE_MS, RELEASE_DEADLINE_MS, SHOWN_WAIT_MS, firstWindowPlace, openingMotionAsked, openingOn, type HeldWindow, type LayerHandle } from "./first-launch";
 import type { OpeningPalette, OpeningSound } from "../renderer/src/opening/types";
 
 const fresh = { packaged: true, quiet: false, scratch: false, env: {}, played: false, homeHasDatabase: false, ranBefore: false };
@@ -56,13 +56,16 @@ describe("when the opening plays", () => {
   });
 });
 
-function fakes() {
+function fakes({ loads = true } = {}) {
   const timers: { fn: () => void; ms: number; live: boolean }[] = [];
-  const layers: (LayerHandle & { sent: [string, unknown][]; destroyed: boolean; through: boolean; sound: OpeningSound | null })[] = [];
+  const layers: (LayerHandle & { sent: [string, unknown][]; destroyed: boolean; through: boolean; sound: OpeningSound | null; up(): void })[] = [];
   const markPlayed = vi.fn();
   const opening = new Opening({
     openLayer: (sound) => {
-      const l = { sent: [] as [string, unknown][], destroyed: false, through: false, sound, loaded: Promise.resolve(),
+      let up!: () => void;
+      const loaded = new Promise<void>((r) => { up = r; });
+      if (loads) up();
+      const l = { sent: [] as [string, unknown][], destroyed: false, through: false, sound, loaded, up,
         send(c: string, p?: unknown) { l.sent.push([c, p]); }, passThrough() { l.through = true; }, destroy() { l.destroyed = true; } };
       layers.push(l);
       return l;
@@ -84,6 +87,17 @@ function fakes() {
 const palette: OpeningPalette = { ground: [0.1, 0.1, 0.1], ink: [0.9, 0.9, 0.9], accent: [0.2, 0.5, 1], dark: true };
 const sound: OpeningSound = { theme: "realm", mode: "dark", volume: 0.5, reduced: false };
 const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe("a first launch's window", () => {
+  const size = { width: 1400, height: 900, minWidth: 900, minHeight: 600 };
+  it("opens centred in the work area, which is where the mark gathers", () => {
+    expect(firstWindowPlace({ x: 0, y: 25, width: 1920, height: 985 }, size)).toEqual({ x: 260, y: 68, width: 1400, height: 900 });
+  });
+  it("keeps clear of the menu bar and the Dock on a small display, and never goes under its least size", () => {
+    expect(firstWindowPlace({ x: 0, y: 33, width: 1440, height: 797 }, size)).toEqual({ x: 24, y: 57, width: 1392, height: 749 });
+    expect(firstWindowPlace({ x: 0, y: 0, width: 800, height: 500 }, size)).toMatchObject({ width: 900, height: 600 });
+  });
+});
 
 describe("the opening's course", () => {
   it("opens the layer at launch, tells it the window's rectangle once its wall is drawn, and hands over", async () => {
@@ -143,16 +157,41 @@ describe("the opening's course", () => {
     expect(layers[0]!.destroyed).toBe(true);
   });
 
-  it("closes on its deadline after the window is ready, whatever the page does, and shows the window", () => {
+  it("closes on its deadline after the window is ready, whatever the page does, and shows the window", async () => {
     const { opening, layers, win, fire } = fakes();
     opening.start();
     const w = win();
     opening.drawn(w, palette, sound);
+    await flush();
     expect(fire()).toBe(READY_DEADLINE_MS);
     expect(layers[0]!.destroyed).toBe(true);
     expect(w.sent).toContainEqual(["opening:handed", { skipped: true }]);
     expect(w.shows).toBe(1);
     expect(opening.active).toBe(false);
+  });
+
+  it("counts the show's deadline from its page being up, not from when a slow page was asked for", async () => {
+    const { opening, win, armed, layers } = fakes({ loads: false });
+    const w = win();
+    opening.replay(w);
+    opening.drawn(w, palette, sound);
+    await flush();
+    expect(armed()).toEqual([OPENING_DEADLINE_MS]);
+    layers[0]!.up();
+    await flush();
+    expect(armed()).toEqual([READY_DEADLINE_MS]);
+  });
+
+  it("does not start the show over for a page that comes up after a skip", async () => {
+    const { opening, win, armed, layers } = fakes({ loads: false });
+    const w = win();
+    opening.replay(w);
+    opening.drawn(w, palette, sound);
+    opening.skip();
+    layers[0]!.up();
+    await flush();
+    expect(armed()).toEqual([SHOWN_WAIT_MS]);
+    expect(layers[0]!.sent).toEqual([]);
   });
 
   it("lets the layer go if the window never says its wall is up, and ends if the layer never finishes", () => {

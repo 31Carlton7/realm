@@ -1,5 +1,7 @@
 import type { OpeningPalette, OpeningRect, OpeningSound } from "../renderer/src/opening/types";
 
+type Bounds = { x: number; y: number; width: number; height: number };
+
 /**
  * The opening (first-launch-1-opening): on a first launch a see-through layer over the display plays
  * the grain, the mark and the burst while Realm starts, then hands over to Realm's own window, held
@@ -50,9 +52,22 @@ export const OPENING_LAYER_OPTIONS = {
   skipTaskbar: true, title: "", enableLargerThanScreen: true, focusable: true,
 } as const;
 
+/** How close the first window may come to the work area's edges, in points. */
+const FIRST_WINDOW_MARGIN = 24;
+/**
+ * Where a first launch's window opens: `size` centred in the work area, smaller where it would touch
+ * the edges. Worked out before the window exists, so the mark gathers in its middle from the first
+ * grain and the burst ends exactly on it.
+ */
+export function firstWindowPlace(area: Bounds, size: { width: number; height: number; minWidth: number; minHeight: number }): Bounds {
+  const width = Math.max(size.minWidth, Math.min(size.width, area.width - 2 * FIRST_WINDOW_MARGIN));
+  const height = Math.max(size.minHeight, Math.min(size.height, area.height - 2 * FIRST_WINDOW_MARGIN));
+  return { x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height };
+}
+
 /** The longest the layer may stand, from opening, if the window never becomes ready. */
 export const OPENING_DEADLINE_MS = 30_000;
-/** The longest it may stand once the window is ready: the rest of the show and a margin. */
+/** The longest it may stand once the window is ready and its page is up: the rest of the show and a margin. */
 export const READY_DEADLINE_MS = 8_000;
 /** How long main waits for the window to say its wall is on screen before letting the layer go anyway. */
 export const SHOWN_WAIT_MS = 600;
@@ -126,8 +141,13 @@ export class Opening {
     // The layer went early: the window shows its last frame at once.
     if (this.gone || !this.layer) { this.handTo(true); return; }
     const layer = this.layer;
-    void layer.loaded.then(() => { if (this.layer === layer) layer.send("opening:ready", { rect: win.rect(), palette }); });
-    this.arm(READY_DEADLINE_MS, "the show outlasted its deadline after the window was ready");
+    // The show's own deadline counts from the page that plays it: on a replay the layer has only just
+    // been asked for, and until its page is up the longer one stands.
+    void layer.loaded.then(() => {
+      if (this.layer !== layer || this.state !== "playing") return;
+      layer.send("opening:ready", { rect: win.rect(), palette });
+      this.arm(READY_DEADLINE_MS, "the show outlasted its deadline after the window was ready");
+    });
   }
 
   /** The layer's burst has ended in the window's rectangle. */

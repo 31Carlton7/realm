@@ -38,6 +38,7 @@ export function OpeningSheet({ api, replay, onClose }: { api: Bridge; replay: bo
   const [handedAt, setHandedAt] = useState<number | null>(null);
   const [skipped, setSkipped] = useState(false);
   const [step, setStep] = useState(() => lineAt(0));
+  const [keys, setKeys] = useState(false);
   const still = reducedMotion();
 
   // The wall, once the theme is the window's own: then main hands the layer these same colours.
@@ -89,6 +90,13 @@ export function OpeningSheet({ api, replay, onClose }: { api: Bridge; replay: bo
   }, [handedAt, step.button]);
 
   useEffect(() => { if (step.button) button.current?.focus(); }, [step.button]);
+  // Focus was put there for the keyboard, so its ring waits for a key; Return presses it either way.
+  useEffect(() => {
+    if (!step.button) return;
+    const seen = () => setKeys(true);
+    window.addEventListener("keydown", seen, { capture: true, once: true });
+    return () => window.removeEventListener("keydown", seen, { capture: true });
+  }, [step.button]);
 
   // A few grains still drift while it waits, in the accent, and stop under Reduce Motion and when
   // the window goes quiet (design.md: a frame loop answers to both itself).
@@ -134,7 +142,7 @@ export function OpeningSheet({ api, replay, onClose }: { api: Bridge; replay: bo
   const mask = settleMask(step.level);
   return (
     <div className="opening-sheet" role="dialog" aria-modal="true" aria-labelledby="opening-line"
-      data-held={held ? "" : undefined} data-still={still && handedAt !== null ? "" : undefined}>
+      data-held={held ? "" : undefined} data-still={still && handedAt !== null ? "" : undefined} data-keys={keys ? "" : undefined}>
       <canvas ref={fill} className="opening-fill" aria-hidden="true" />
       <canvas ref={drift} className="opening-drift" aria-hidden="true" />
       <div className="opening-copy">

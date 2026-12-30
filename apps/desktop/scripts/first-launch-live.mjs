@@ -34,9 +34,18 @@ const row = (name, ok, detail) => {
 /** The app's page targets: the layer's (opening.html) and the window's (index.html). */
 const pages = async (app) => (await app.targets()).filter((t) => t.type === "page" && t.url.startsWith("file://"));
 const layerTarget = async (app) => (await pages(app)).find((t) => t.url.includes("/opening.html"));
-const windowTarget = async (app) => (await pages(app)).find((t) => t.url.includes("/index.html"));
 const attach = async (t) => { const c = await cdp(t.webSocketDebuggerUrl); await c.send("Runtime.enable"); await c.send("Page.enable"); return c; };
-const realmWindow = `require("electron").BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("/index.html"))`;
+/** The quick chat panel is the same page and is made at start-up too: it names itself, and it floats. */
+const windowTarget = async (app) => {
+  for (const t of (await pages(app)).filter((p) => p.url.includes("/index.html"))) {
+    const c = await attach(t);
+    const panel = await c.eval(`!!window.realm?.surface`).catch(() => true);
+    c.close();
+    if (!panel) return t;
+  }
+  return null;
+};
+const realmWindow = `require("electron").BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("/index.html") && !w.isAlwaysOnTop())`;
 
 async function launch(name, env = {}, scratch = null) {
   return launchLiveApp({
@@ -103,6 +112,10 @@ async function playedThrough() {
     const layer = await attach(lt);
     const heldEarly = await app.main.eval(`(() => { const w = ${realmWindow}; return w ? w.isVisible() : null; })()`);
     row("Realm's window is not on screen while the layer plays", heldEarly !== true, heldEarly);
+    const over = await app.main.eval(`(() => { const { BrowserWindow, screen } = require("electron");
+      const l = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("/opening.html")); const d = screen.getPrimaryDisplay();
+      return { layer: l.getBounds(), display: d.bounds, workArea: d.workArea, level: l.isAlwaysOnTop() }; })()`);
+    row("the layer covers the whole display, menu bar and Dock included", ["x", "y", "width", "height"].every((k) => over.layer[k] === over.display[k]), over);
     // Midway through the rise, and while the mark holds.
     await until(() => layer.eval(`(window.__openingState?.t ?? 0) > 1500`), 10_000, "the rise");
     const rising = await layer.eval(`({ ...window.__openingState })`);
@@ -114,12 +127,15 @@ async function playedThrough() {
     // The line is stepped by hand from here, so the window's first frame is the wall alone.
     await win.eval(`localStorage.setItem("realm.openingClock", "1"), window.__openingAt = 0, true`);
     // The handover: the window shows, told it was not skipped.
-    const handed = await until(() => win.eval(`(() => { const s = document.querySelector('.opening-sheet'); return s && !s.hasAttribute('data-held') ? true : null; })()`), 30_000, "the handover");
-    const state = await layer.eval(`({ ...window.__openingState })`).catch(() => null);
-    const visible = await app.main.eval(`${realmWindow}.isVisible()`);
-    row("the window shows at the handover", handed && visible, { visible });
-    row("the layer hands over when the burst ends, at 4.4 s or once Realm was ready", state && state.handedAt >= 4400 && !state.skipped,
+    const early = await app.main.eval(`${realmWindow}.isVisible()`);
+    const state = await until(() => layer.eval(`window.__openingState.handedAt === null ? null : { ...window.__openingState }`), 30_000, "the handover");
+    const visible = await until(() => app.main.eval(`${realmWindow}.isVisible()`), 2000, "the window to show").catch(() => false);
+    row("the window shows at the handover, and not before it", !early && visible, { early, visible });
+    row("the layer hands over when the burst ends, at 4.5 s or once Realm was ready", state.handedAt >= 4500 && !state.skipped,
       state && { handedAt: Math.round(state.handedAt), readyAt: Math.round(state.readyAt), rect: state.rect });
+    const centred = await app.main.eval(`(() => { const a = require("electron").screen.getPrimaryDisplay().workArea; const b = ${realmWindow}.getBounds();
+      return { x: Math.abs(2 * b.x + b.width - 2 * a.x - a.width), y: Math.abs(2 * b.y + b.height - 2 * a.y - a.height), window: b }; })()`);
+    row("the window is centred where the mark gathered", centred.x <= 2 && centred.y <= 2, centred);
     const played = fs.existsSync(path.join(app.scratch, "userData", "opening-played"));
     row("it counts as played once handed over", played);
     // The layer's last frame against the window's first: the same wall, through the same function.
@@ -130,7 +146,7 @@ async function playedThrough() {
       const wallOf = await win.eval(`(() => { const k = document.querySelector('.opening-fill'); return { w: k.width, h: k.height, cw: k.clientWidth, ch: k.clientHeight }; })()`);
       const winPng = await shot(win, "1-window-first", { x: 0, y: 0, width: wallOf.cw, height: wallOf.ch });
       // The layer's last frame, drawn again by the page it came from, at the rectangle and colours it was handed.
-      await app.main.eval(`(() => { const { BrowserWindow, screen } = require("electron"); const a = screen.getPrimaryDisplay().workArea;
+      await app.main.eval(`(() => { const { BrowserWindow, screen } = require("electron"); const a = screen.getPrimaryDisplay().bounds;
         const w = new BrowserWindow({ ...a, show: false, transparent: true, frame: false, focusable: false, opacity: 1 / 255, hasShadow: false });
         w.loadFile(${JSON.stringify(path.join(desktopRoot, "out/renderer/opening.html"))}, { query: { capture: "1", mode: ${JSON.stringify(palette.dark ? "dark" : "light")} } });
         w.once("ready-to-show", () => w.showInactive());
@@ -138,7 +154,7 @@ async function playedThrough() {
       const ct = await until(async () => (await pages(app)).find((t) => t.url.includes("opening.html?capture")), 15_000, "the layer's page again");
       const cap = await attach(ct);
       await until(() => cap.eval(`document.body.dataset.ready !== undefined`), 15_000, "the capture page");
-      await cap.eval(`window.__opening.ready(${JSON.stringify(state.rect)}, ${JSON.stringify(palette)}).then(() => (window.__opening.render(4400), true))`);
+      await cap.eval(`window.__opening.ready(${JSON.stringify(state.rect)}, ${JSON.stringify(palette)}).then(() => (window.__opening.render(4500), true))`);
       await sleep(300);
       const layerPng = await shot(cap, "1-layer-last", { x: state.rect.x, y: state.rect.y, width: state.rect.w, height: state.rect.h });
       // The corners are the window's own curve in both; compare inside them.
@@ -163,8 +179,14 @@ async function playedThrough() {
     await until(async () => (await sheet(win))?.button, 5000, "the button").catch(() => {});
     const end = await sheet(win);
     row("Get started waits after the line, with focus on it", end?.button && end.focused, end);
+    const ring = () => win.eval(`getComputedStyle(document.querySelector('.opening-start')).outlineStyle`);
+    const quiet = await ring();
     row("VoiceOver hears the line and the button, not the show", end?.line === "Ask for anything." && end.label === "opening-line" && end.hidden, end);
     await shot(win, "1-button");
+    await win.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await win.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await win.eval(`document.querySelector('.opening-start').focus(), true`);
+    row("its focus ring waits for a key", quiet === "none" && await ring() !== "none", { before: quiet, after: await ring() });
     const layerGone = await until(async () => !(await layerTarget(app)), 8000, "the layer to go").then(() => true, () => false);
     row("the layer has gone once the window took over", layerGone);
     row("Get started opens setup", await getStarted(win) && await win.eval(`!!document.querySelector('.onboarding-shell, .onboarding-sheet, [class*="onboarding"]')`));

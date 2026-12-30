@@ -18,17 +18,19 @@ export const OPENING = {
   /** The mark has held its beat; the burst may start once Realm is ready. */
   hold: 4000,
   /** The wall fills the window, and the layer hands over to it. */
-  burst: 4400,
+  burst: 4500,
   /** The line settles out of the grain, in the window. */
-  line: 4600,
+  line: 4700,
   /** The line has settled. */
-  settled: 5800,
+  settled: 5900,
   /** Get started waits. */
-  button: 6000,
+  button: 6100,
 } as const;
 
 const DIM_MS = OPENING.rise - OPENING.dim;
 const BURST_MS = OPENING.burst - OPENING.hold;
+/** How far the wall's edge runs behind the grains that carry it, ms: past the most any grain lags. */
+const EDGE_LAG_MS = 45;
 /** How dark the dim gets. Black in both faces, as house lights going down. */
 export const DIM_ALPHA = 0.72;
 /** Reduce Motion: the dim, then the wall fading in, and nothing travels. */
@@ -69,7 +71,7 @@ export type Frame = {
   t: number;
   /** The dim's alpha over the desktop. */
   dim: number;
-  /** How far the wall is revealed from the mark's centre, CSS px; 0 is none, Infinity the whole window. */
+  /** How far the wall has grown from the mark's centre to the window's edges: 0 is none, 1 the whole window. */
   reveal: number;
   /** The wall's opacity (Reduce Motion fades it rather than revealing it). */
   wall: number;
@@ -94,8 +96,6 @@ export type Grains = {
   lag: Float32Array; phase: Float32Array;
   plane: Uint8Array;
   cx: number; cy: number;
-  /** The wall's whole reach from the centre: the farthest corner of the window. */
-  reach: number;
 };
 
 /** A small seeded generator, so the same stage always makes the same grains. */
@@ -111,7 +111,7 @@ export function rng(seed: number): () => number {
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeInOut = (v: number) => (v < 0.5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2);
-const easeOutExpo = (v: number) => (v >= 1 ? 1 : 1 - 2 ** (-10 * v));
+const easeOutQuart = (v: number) => 1 - (1 - v) ** 4;
 const smooth = (v: number) => v * v * (3 - 2 * v);
 
 /** Where the mark's centre sits: the window's centre when the window is known, else the screen's. */
@@ -149,8 +149,6 @@ export function layoutGrains(stage: Stage): Grains {
     tx: new Float32Array(n), ty: new Float32Array(n), t0: new Float32Array(n), t1: new Float32Array(n),
     ex: new Float32Array(n), ey: new Float32Array(n), lag: new Float32Array(n), phase: new Float32Array(n),
     plane: mark.plane,
-    reach: Math.max(...[[burstTo.x, burstTo.y], [burstTo.x + burstTo.w, burstTo.y], [burstTo.x, burstTo.y + burstTo.h], [burstTo.x + burstTo.w, burstTo.y + burstTo.h]]
-      .map(([x, y]) => Math.hypot(x! - cx, y! - cy))),
   };
   for (let i = 0; i < n; i++) {
     const tx = left + mark.xy[i * 2]! * cell, ty = top + mark.xy[i * 2 + 1]! * cell;
@@ -188,8 +186,7 @@ export function frameAt(t: number, g: Grains, tones: Tones, out: Frame, alive = 
   out.t = t;
   out.dim = DIM_ALPHA * smooth(clamp01((t - OPENING.dim) / DIM_MS));
   out.cx = g.cx; out.cy = g.cy;
-  const burst = clamp01((t - OPENING.hold) / BURST_MS);
-  out.reveal = t >= OPENING.burst ? Infinity : burst > 0 ? g.reach * easeOutExpo(burst) : 0;
+  out.reveal = easeOutQuart(clamp01((t - OPENING.hold - EDGE_LAG_MS) / (BURST_MS - EDGE_LAG_MS)));
   out.wall = t >= OPENING.hold ? 1 : 0;
   const d = out.data;
   let k = 0;
@@ -220,7 +217,7 @@ export function frameAt(t: number, g: Grains, tones: Tones, out: Frame, alive = 
       }
     } else {
       // The snap: thrown along its ray to the window's edge, toward the wall's tone, gone at the edge.
-      const q = easeOutExpo(clamp01((t - OPENING.hold - g.lag[i]!) / (BURST_MS - g.lag[i]!)));
+      const q = easeOutQuart(clamp01((t - OPENING.hold - g.lag[i]!) / (BURST_MS - g.lag[i]!)));
       x = mix(g.tx[i]!, g.ex[i]!, q); y = mix(g.ty[i]!, g.ey[i]!, q);
       a = 1 - smooth(clamp01((q - 0.6) / 0.4));
       r = mix(plane[0], tones.far[0], q); gg = mix(plane[1], tones.far[1], q); b = mix(plane[2], tones.far[2], q);
@@ -232,13 +229,24 @@ export function frameAt(t: number, g: Grains, tones: Tones, out: Frame, alive = 
   return out;
 }
 
+/**
+ * The wall's shape at `reveal`, as a CSS inset within the window's rectangle: a rounded rectangle that
+ * grows from the mark's centre to the window itself, its corners easing from round to `corner`, so
+ * what bursts out of the mark is the window and never a shape the window cuts off.
+ */
+export function revealInset(reveal: number, window: Rect, cx: number, cy: number, corner: number): { top: number; right: number; bottom: number; left: number; radius: number } {
+  const left = (cx - window.x) * (1 - reveal), right = (window.x + window.w - cx) * (1 - reveal);
+  const top = (cy - window.y) * (1 - reveal), bottom = (window.y + window.h - cy) * (1 - reveal);
+  return { top, right, bottom, left, radius: mix(Math.min(window.w, window.h) * reveal / 2, corner, reveal) };
+}
+
 /** Reduce Motion's frame: the dim, then the wall fading in once Realm is ready, and no grain. `t` counts
  *  from the layer opening; `readyAt` is when the wall could first be drawn. */
 export function stillFrameAt(t: number, readyAt: number | null, out: Frame): Frame {
   out.t = t;
   out.dim = DIM_ALPHA * smooth(clamp01(t / DIM_MS));
   out.count = 0;
-  out.reveal = Infinity;
+  out.reveal = 1;
   out.wall = readyAt === null ? 0 : smooth(clamp01((t - Math.max(readyAt, DIM_MS)) / STILL_FADE_MS));
   return out;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DIM_ALPHA, MARK_PLANES, OPENING, SKIP_TO, STILL_FADE_MS, STRIDE, frameAt, layoutGrains, makeFrame, stillFrameAt, stillHandoverAt, timelineAt,
+  DIM_ALPHA, MARK_PLANES, OPENING, SKIP_TO, STILL_FADE_MS, STRIDE, frameAt, layoutGrains, makeFrame, revealInset, stillFrameAt, stillHandoverAt, timelineAt,
   type MarkCells, type Stage, type Tones,
 } from "./timeline";
 
@@ -56,22 +56,43 @@ describe("the opening's timeline", () => {
   it("bursts out to the window's edges and is gone at the burst's end, with the wall revealed whole", () => {
     const g = layoutGrains(stage({ window }));
     const f = makeFrame(g);
-    const early = frameAt(OPENING.hold + 40, g, tones, f).reveal;
+    const early = frameAt(OPENING.hold + 60, g, tones, f).reveal;
     const late = frameAt(OPENING.hold + 300, g, tones, f).reveal;
     expect(early).toBeGreaterThan(0);
     expect(late).toBeGreaterThan(early);
-    expect(late).toBeLessThanOrEqual(g.reach);
-    // Fast, then easing: most of the reach in the first half (the snap).
-    expect(frameAt(OPENING.hold + 200, g, tones, f).reveal).toBeGreaterThan(g.reach * 0.8);
+    expect(late).toBeLessThan(1);
+    // Fast, then easing: most of the way in the first half (the snap).
+    expect(frameAt(OPENING.hold + 200, g, tones, f).reveal).toBeGreaterThan(0.8);
     const end = frameAt(OPENING.burst, g, tones, f);
     expect(end.count).toBe(0);
-    expect(end.reveal).toBe(Infinity);
+    expect(end.reveal).toBe(1);
     expect(end.wall).toBe(1);
     // Every burst target lies on the window's edge.
     for (let i = 0; i < g.n; i++) {
       const onX = Math.abs(g.ex[i]! - window.x) < 13 || Math.abs(g.ex[i]! - (window.x + window.w)) < 13;
       const onY = Math.abs(g.ey[i]! - window.y) < 13 || Math.abs(g.ey[i]! - (window.y + window.h)) < 13;
       expect(onX || onY).toBe(true);
+    }
+  });
+
+  it("grows the wall as the window itself, from the mark's centre, and never past the window", () => {
+    const at = (k: number) => revealInset(k, window, 700, 440, 16);
+    expect(at(1)).toEqual({ top: 0, right: 0, bottom: 0, left: 0, radius: 16 });
+    const half = at(0.5);
+    expect(half).toMatchObject({ left: 240, right: 260, top: 170, bottom: 180 });
+    // Still rounder than the window halfway, so the corners arrive with the edges.
+    expect(half.radius).toBeGreaterThan(16);
+    expect(at(0)).toMatchObject({ left: 480, right: 520, top: 340, bottom: 360, radius: 0 });
+  });
+
+  it("keeps the wall's edge behind the grains that carry it", () => {
+    const g = layoutGrains(stage({ window }));
+    const f = makeFrame(g);
+    for (const t of [OPENING.hold + 60, OPENING.hold + 140, OPENING.hold + 260]) {
+      const { reveal } = frameAt(t, g, tones, f);
+      // How far along its ray to the window's edge the hindmost grain is.
+      const along = grainsOf(f).map(([x, y]) => Math.max(Math.abs(x! - g.cx) / (window.w / 2), Math.abs(y! - g.cy) / (window.h / 2)));
+      expect(Math.min(...along)).toBeGreaterThanOrEqual(reveal - 0.03);
     }
   });
 
@@ -121,7 +142,7 @@ describe("the opening under Reduce Motion", () => {
     expect(stillFrameAt(5000, null, f).wall).toBe(0);
     expect(stillFrameAt(1000, 700, f).wall).toBeGreaterThan(0);
     expect(stillFrameAt(700 + STILL_FADE_MS, 700, f).wall).toBe(1);
-    expect(stillFrameAt(700 + STILL_FADE_MS, 700, f).reveal).toBe(Infinity);
+    expect(stillFrameAt(700 + STILL_FADE_MS, 700, f).reveal).toBe(1);
     expect(stillHandoverAt(700)).toBe(700 + STILL_FADE_MS);
     expect(stillHandoverAt(100)).toBe(OPENING.rise + STILL_FADE_MS);
   });

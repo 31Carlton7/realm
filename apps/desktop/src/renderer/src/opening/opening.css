@@ -32,7 +32,9 @@ html.opening-layer, html.opening-layer body { margin: 0; background: transparent
 }
 .opening-start { height: var(--h-lg); padding: 0 var(--sp-6); }
 .opening-start[data-waiting] { visibility: hidden; }
-.opening-start:not([data-waiting]) { animation: opening-start-in var(--dur-enter) var(--ease-fade) both; }
+/* Over the focus ring's own animation (base.css), which would replace the button's entrance. */
+.opening-sheet .opening-start:not([data-waiting]) { animation: opening-start-in var(--dur-enter) var(--ease-fade) both; }
+.opening-sheet:not([data-keys]) .opening-start:focus-visible { outline: none; }
 @keyframes opening-start-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .opening-sheet[data-still] { animation: opening-start-in var(--dur-wallpaper) var(--ease-fade) both; }

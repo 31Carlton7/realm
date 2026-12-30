@@ -34,11 +34,9 @@ const row = (name, ok, detail) => {
 const FPS = 60;
 const W = 1440, H = 900, DPR = 2;
 const MENU = 25, DOCK = 70;
-/** The layer covers the work area: below the menu bar, above the Dock. */
-const AREA = { x: 0, y: MENU, w: W, h: H - MENU - DOCK };
-/** Realm's window, in the work area's points. */
-const RECT = { x: 120, y: 42, w: 1200, h: 720 };
-const HANDOVER = 4400, RELEASE_MS = 600, BUTTON_AT = 1600, END = 9000;
+/** Realm's window, centred between the menu bar and the Dock. */
+const RECT = { x: 120, y: MENU + (H - MENU - DOCK - 720) / 2, w: 1200, h: 720 };
+const HANDOVER = 4500, RELEASE_MS = 600, BUTTON_AT = 1600, END = 9000;
 /** The six moments: the dim, the rise, the mark, the burst, the line, the button. */
 const MOMENTS = [300, 1500, 3200, 4150, 5400, 6800];
 
@@ -80,11 +78,12 @@ function ffmpeg() {
   return path.join(dir, "node_modules", "ffmpeg-static", "ffmpeg");
 }
 
-/** A plain desktop: a soft ground, a menu bar, a Dock of blank tiles and two plain windows. */
+/** A plain desktop: a soft ground, a menu bar, a Dock of blank tiles and two plain windows. The layer
+ *  sits between the windows and the bar and Dock, so each side of it is its own picture. */
 function desktopHtml(dark) {
   const c = dark
-    ? { ground: "linear-gradient(160deg, #3a4150 0%, #222833 60%, #1a1e26 100%)", bar: "#2a2f39", ink: "#e6e8ec", win: "#2f343e", head: "#383e49", line: "#474e5b", dock: "#3a404b" }
-    : { ground: "linear-gradient(160deg, #dfe6ee 0%, #b9c4d2 60%, #a3b0c1 100%)", bar: "#eef1f5", ink: "#1d2129", win: "#fbfbfc", head: "#eceef1", line: "#dde1e6", dock: "#e8ecf1" };
+    ? { ground: "linear-gradient(160deg, #3a4150 0%, #222833 60%, #1a1e26 100%)", bar: "rgb(30 34 42 / .45)", ink: "#e6e8ec", win: "#2f343e", head: "#383e49", line: "#474e5b", dock: "rgb(70 77 90 / .55)" }
+    : { ground: "linear-gradient(160deg, #dfe6ee 0%, #b9c4d2 60%, #a3b0c1 100%)", bar: "rgb(244 246 249 / .55)", ink: "#1d2129", win: "#fbfbfc", head: "#eceef1", line: "#dde1e6", dock: "rgb(240 243 247 / .5)" };
   const tiles = ["#7a8aa3", "#9aa7b8", "#8f9e8a", "#b3a58d", "#a08fa8", "#8aa5a8", "#a8988a", "#8d97a8"]
     .map((t) => `<i style="background:${t}"></i>`).join("");
   const lines = (n) => Array.from({ length: n }, (_, i) => `<b style="width:${88 - (i * 17) % 40}%"></b>`).join("");
@@ -101,6 +100,9 @@ function desktopHtml(dark) {
     .win b { display: block; height: 10px; border-radius: 5px; background: ${c.line}; }
     .dock { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); height: 60px; padding: 6px 8px; border-radius: 18px; background: ${c.dock}; display: flex; gap: 8px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .15); }
     .dock i { width: 48px; height: 48px; border-radius: 12px; }
+    body.under :is(.bar, .dock) { display: none; }
+    body.over { background: none; }
+    body.over .win { display: none; }
   </style></head><body>
     <div class="bar"><span class="dot"></span><strong>Finder</strong><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span><span class="r">Wed 30 Dec 9:41</span></div>
     <div class="win" style="left:48px; top:${MENU + 36}px; width:600px; height:440px"><header><i></i><i></i><i></i></header><section>${lines(9)}</section></div>
@@ -170,6 +172,8 @@ async function clip(look) {
       find(Menu.getApplicationMenu().items).click(undefined, w); return true; })()`);
     await until(() => win.eval(`(() => { const s = document.querySelector('.opening-sheet'); return s && !s.hasAttribute('data-held'); })()`), 30_000, "the replay's handover");
     await until(async () => !(await pages(app)).some((p) => p.url.includes("/opening.html") && !p.url.includes("capture")), 10_000, "the replay's layer to go").catch(() => {});
+    const first = await win.eval(`(() => { const s = document.querySelector('.opening-sheet'); return { mask: getComputedStyle(s.querySelector('.opening-line')).maskImage !== 'none', button: !s.querySelector('.opening-start').hasAttribute('data-waiting') }; })()`);
+    row(`${look}: the window's first frame is the wall alone, the line and the button still to come`, first.mask && !first.button, first);
     const palette = await win.eval(`(() => { const s = getComputedStyle(document.documentElement);
       const rgb = (css) => { const k = document.createElement('canvas'); k.width = k.height = 1; const g = k.getContext('2d'); g.fillStyle = css; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255); };
       return { ground: rgb(s.getPropertyValue('--canvas')), ink: rgb(s.getPropertyValue('--ink')), accent: rgb(s.getPropertyValue('--accent')), dark: document.documentElement.dataset.mode !== 'light' }; })()`);
@@ -177,10 +181,13 @@ async function clip(look) {
     // The desktop, then the layer's capture page with Realm's window under the show.
     const desk = await scratchPage(app, "clip-desktop", `w.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(${JSON.stringify(desktopHtml(mode === "dark"))}) + "#clip-desktop")`, W, H);
     await sleep(500);
-    fs.writeFileSync(path.join(frames, "desktop.png"), Buffer.from(await png(desk), "base64"));
+    for (const side of ["under", "over"]) {
+      await desk.eval(`document.body.className = ${JSON.stringify(side)}, new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
+      fs.writeFileSync(path.join(frames, `${side}.png`), Buffer.from(await png(desk), "base64"));
+    }
     desk.close();
     const cap = await scratchPage(app, "opening.html?capture",
-      `w.loadFile(${JSON.stringify(path.join(desktopRoot, "out/renderer/opening.html"))}, { query: { capture: "1", mode: ${JSON.stringify(mode)} } })`, AREA.w, AREA.h);
+      `w.loadFile(${JSON.stringify(path.join(desktopRoot, "out/renderer/opening.html"))}, { query: { capture: "1", mode: ${JSON.stringify(mode)} } })`, W, H);
     await until(() => cap.eval(`document.body.dataset.ready !== undefined`), 15_000, "the capture page");
     await cap.eval(`(() => { const host = document.getElementById('opening');
       const w = document.createElement('div'); w.id = 'clip-window';
@@ -202,7 +209,8 @@ async function clip(look) {
         await cap.eval(`window.__opening.render(${t}), new Promise((r) => requestAnimationFrame(() => r(true)))`);
       } else {
         const at = t - HANDOVER;
-        await win.eval(`(async () => { window.__openingAt = ${at};
+        // A quiet window is never the one in front, and Realm greys the accent of one that is not.
+        await win.eval(`(async () => { window.__openingAt = ${at}; document.documentElement.removeAttribute('data-window-inactive');
           for (const a of document.getAnimations()) if (a.effect?.target?.closest?.('.opening-sheet')) { a.pause(); a.currentTime = ${Math.max(0, at - BUTTON_AT)}; }
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return true; })()`);
         const shot = await png(win);
@@ -219,15 +227,16 @@ async function clip(look) {
     await win.eval(`localStorage.removeItem("realm.openingClock"), true`);
     cap.close(); win.close();
 
-    // Composite and encode: the frames over the desktop, below the menu bar, with the sound under them.
+    // Composite and encode: the desktop, the frames, the menu bar and the Dock, with the sound under them.
     const ff = ffmpeg();
     const mp4 = path.join(dir, `opening-${look}.mp4`);
     execFileSync(ff, ["-y", "-loglevel", "error",
-      "-loop", "1", "-framerate", String(FPS), "-i", path.join(frames, "desktop.png"),
+      "-loop", "1", "-framerate", String(FPS), "-i", path.join(frames, "under.png"),
       "-framerate", String(FPS), "-i", path.join(frames, "%04d.png"),
+      "-i", path.join(frames, "over.png"),
       "-i", path.join(frames, "sound.wav"),
-      "-filter_complex", `[0][1]overlay=0:${MENU * DPR}:shortest=1,format=yuv420p[v];[2]apad[a]`,
-      "-map", "[v]", "-map", "[a]", "-shortest",
+      "-filter_complex", `[0][1]overlay=0:0:shortest=1[a0];[a0][2]overlay=0:0,format=yuv420p[v];[3]apad=whole_dur=${END / 1000}[a]`,
+      "-map", "[v]", "-map", "[a]", "-t", String(END / 1000),
       "-c:v", "libx264", "-preset", "medium", "-crf", "14", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "192k", mp4], { stdio: "inherit" });
     const at = MOMENTS.map((ms) => `eq(n\\,${Math.round((ms / 1000) * FPS)})`).join("+");
     execFileSync(ff, ["-y", "-loglevel", "error", "-i", mp4, "-vf", `select='${at}',scale=960:-1,tile=3x2:padding=12:color=${mode === "dark" ? "0x111111" : "0xf2f2f2"}`,
