@@ -94,8 +94,6 @@ let api = null;
 const thrown = [];
 const ev = (expr) => limit(app.page.eval(expr), 30_000, `page: ${expr.slice(0, 80)}`);
 const input = (method, params) => limit(app.page.send(method, params), 10_000, method);
-/** ⌘ on a Mac, Ctrl elsewhere: the key the system's own paste is held with. The board reads ⌘ on every platform. */
-const mod = process.platform === "darwin" ? 4 : 2;
 const META = 4;
 /** A window behind the person's own holds back timers, and the note saves on one. */
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -372,10 +370,12 @@ try {
   await doubleClick(await inScreen("#title"));
   await until(async () => ((await inPage(`document.querySelector('#title').getAttribute('contenteditable')`)) ? true : null), 6_000, "the heading open for a paste");
   await limit(app.main.eval(`(() => { require("electron").clipboard.write({ text: "Bold\\nwords", html: "<b>Bold</b><br>words" }); return true; })()`), 10_000, "the clipboard");
-  await key("v", "KeyV", 86, mod, { commands: ["paste"] });
+  // A Mac's ⌘V is the Edit menu's Paste, which goes to the window's focused frame, as this does.
+  const { targetInfo } = await input("Target.getTargetInfo", {});
+  await limit(app.main.eval(`(() => { require("electron").webContents.fromDevToolsTargetId(${js(targetInfo.targetId)}).paste(); return true; })()`), 10_000, "the menu's paste");
   const heldNow = () => inPage(`(() => { const el = document.querySelector('#title'); return { html: el.innerHTML, text: el.textContent }; })()`);
   const pastedIn = (ms) => until(async () => { const p = await heldNow(); return p && p.text !== "Welcome" ? p : null; }, ms, "the paste");
-  let how = "the system's paste";
+  let how = "the Edit menu's paste";
   let pasted = await pastedIn(2_500).catch(() => null);
   if (!pasted) {
     // A runner with no system clipboard: the same rich clipboard, handed to the page as the paste event a person's ⌘V raises.
