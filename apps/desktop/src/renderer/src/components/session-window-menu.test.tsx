@@ -11,7 +11,7 @@ import { useItemContextMenu } from "./sidebar/ItemContextMenu";
  * there. A session is in one place, so the space's window gives up its pane while that window is open.
  */
 
-const data = (o: { sessionWindow?: { sessionId: string; spaceId: string | null }; sessionsInOwnWindows?: string[] } = {}) => fakeApi({
+const data = (o: { sessionWindow?: { sessionId: string; spaceId: string | null }; sessionsInOwnWindows?: string[]; spacesInOtherWindows?: string[] } = {}) => fakeApi({
   spaces: [space("s1", "p1", "Homework")],
   items: { s1: [item("i-s", "s1", { kind: "session", refId: "se1", title: "Wants a yes" }), item("i-t", "s1", { title: "Terminal" })] },
   sessions: [session("se1", "s1", { title: "Wants a yes", lastEventSeq: 4 })],

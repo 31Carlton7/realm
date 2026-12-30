@@ -177,7 +177,7 @@ try {
   /* A draft, and a turn that is still running when the session moves. */
   await api.call("sessions.send", { id: session.id, text: "SW long", attachments: [], mentions: [] });
   await until(async () => (await api.call("sessions.get", { id: session.id })).status !== "idle", 10_000, "the long turn to start");
-  await mainWin.ev(`(() => { const ta = [...document.querySelectorAll(".panel")].find((p) => p.textContent.includes(${JSON.stringify(TITLE)}))?.querySelector(".composer-input"); ta?.focus(); return !!ta; })()`);
+  await mainWin.ev(`(() => { const ta = document.querySelector('.panel[data-item="${mine.id}"] .composer-input'); ta?.focus(); return !!ta; })()`);
   await page.send("Input.insertText", { text: DRAFT });
   await until(() => mainWin.state(`s.drafts[${JSON.stringify(session.id)}] === ${JSON.stringify(DRAFT)}`), 5_000, "the draft in the store");
 
