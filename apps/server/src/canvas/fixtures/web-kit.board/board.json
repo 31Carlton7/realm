@@ -1,0 +1,9 @@
+{
+  "format": "realm-board/1",
+  "title": "Realm Web kit screens",
+  "cards": [
+    { "id": "dash14", "kind": "screen", "file": "cards/dashboard.html", "title": "Dashboard", "x": 0, "y": 0, "w": 1440, "h": 1000, "z": 1, "by": "agent", "rev": 1 },
+    { "id": "sett14", "kind": "screen", "file": "cards/settings.html", "title": "Settings", "x": 1520, "y": 0, "w": 1440, "h": 1000, "z": 2, "by": "agent", "rev": 1 },
+    { "id": "sign14", "kind": "screen", "file": "cards/sign-in.html", "title": "Sign in", "x": 3040, "y": 0, "w": 1440, "h": 900, "z": 3, "by": "agent", "rev": 1 }
+  ]
+}
