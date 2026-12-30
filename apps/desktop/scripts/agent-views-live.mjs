@@ -2419,6 +2419,7 @@ async function look() {
     const form = sectionOf("Book the trip");
     for (const id of ["name", "city", "budget", "notes", "ins", "r2", "sw", "more", "book", "save"]) {
       await reveal("Book the trip");
+      await frames(`document.getElementById(${js(id)})?.scrollIntoView({ block: "nearest" }) ?? null`);
       const place = await until(async () => placeOf("Book the trip", id), 8000, `${id} placed`).catch(() => null);
       if (!place) { row(`${tag}: hover ${id}`, false, "not found"); continue; }
       await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: place.box.x + place.at.x, y: place.box.y + place.at.y });

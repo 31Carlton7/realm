@@ -111,7 +111,8 @@ export const BASE_CSS = `
 :where(fieldset) { margin: 0 0 8px; padding: 0; border: 0; }
 :where(legend) { padding: 0; margin-bottom: 6px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text-2); }
 :where(details) { margin: 0 0 8px; }
-:where(summary) { display: flex; align-items: center; gap: 8px; min-height: 28px; font-weight: 500; cursor: pointer; list-style: none; }
+:where(summary) { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 28px; padding-right: 8px; border-radius: 10px; corner-shape: superellipse(0.94);
+  font-weight: 500; cursor: pointer; list-style: none; }
 :where(summary)::-webkit-details-marker { display: none; }
 :where(summary)::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0 2px 0 3px; border: solid var(--text-3); border-width: 0 1.5px 1.5px 0;
   rotate: -45deg; transition: rotate 200ms cubic-bezier(0.23, 1, 0.32, 1); }
