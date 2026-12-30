@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus, LatexMainFile, LatexMainFileParams, LatexNewDocumentParams, LatexPaperFiles, LatexPaperFilesParams, LatexPdfPlace, LatexSourcePlace, LatexSyncToPdfParams, LatexSyncToSourceParams } from "@realm/contracts";
+import type { LatexCompileParams, LatexCompileResult, LatexEngineState, LatexEngineStatus, LatexExportPaper, LatexExportPaperParams, LatexMainFile, LatexMainFileParams, LatexNewDocumentParams, LatexPaperFiles, LatexPaperFilesParams, LatexPdfPlace, LatexSourcePlace, LatexSyncToPdfParams, LatexSyncToSourceParams } from "@realm/contracts";
 import { rpc } from "../../../rpc/client";
 
 /** The four calls and two events of the server's LaTeX engine (`latex.*`). */
@@ -14,6 +14,7 @@ export interface LatexClient {
   /** Optional so a fake server for the compile alone need not answer it. */
   paperFiles?(p: LatexPaperFilesParams): Promise<LatexPaperFiles>;
   newDocument?(p: LatexNewDocumentParams): Promise<{ path: string }>;
+  exportPaper?(p: LatexExportPaperParams): Promise<LatexExportPaper>;
   onChanged(fn: (status: LatexEngineStatus) => void): () => void;
   /** Every compile that finished, whoever asked for it. */
   onCompiled(fn: (result: LatexCompileResult) => void): () => void;
@@ -33,6 +34,7 @@ function liveClient(): LatexClient {
     syncToSource: (p) => c.call("latex.syncToSource", p),
     paperFiles: (p) => c.call("latex.paperFiles", p),
     newDocument: (p) => c.call("latex.newDocument", p),
+    exportPaper: (p) => c.call("latex.exportPaper", p),
     onChanged: (fn) => c.on("latex.changed", fn),
     onCompiled: (fn) => c.on("latex.compiled", fn),
     onReconnected: (fn) => c.onStatusChange((state) => { if (state === "connected") fn(); }),
@@ -163,6 +165,13 @@ export async function newLatexDocument(p: LatexNewDocumentParams): Promise<{ pat
   const c = client ??= liveClient();
   if (!c.newDocument) throw new Error("This version of Realm's server cannot make LaTeX documents.");
   return c.newDocument(p);
+}
+
+/** The paper as a ZIP in its build folder, for the save dialog; throws what the server said. */
+export async function exportLatexPaper(p: LatexExportPaperParams): Promise<LatexExportPaper> {
+  const c = client ??= liveClient();
+  if (!c.exportPaper) throw new Error("This version of Realm's server cannot export a paper.");
+  return c.exportPaper(p);
 }
 
 /** Each time the connection to the server comes back. */

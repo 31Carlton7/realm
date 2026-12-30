@@ -187,8 +187,8 @@ function Foot({ file, groups, local, model, onSend, onApply, onCopy }: {
     return <div className="dm-foot">
       <span className="dm-foot-t"><b>{changesCount(edits, comments)}</b>{files && ` ${files}`}</span>
       <div className="dm-foot-btns">
-        <button type="button" className="btn sm" onClick={onSend}>Send to prompter</button>
-        <button type="button" className="btn sm primary" onClick={onApply}>{model ? `Apply with ${model}` : "Apply"}</button>
+        <button type="button" className="btn sm" onClick={onSend}><span>Send to prompter</span></button>
+        <button type="button" className="btn sm primary" title={model ? `Apply with ${model}` : undefined} onClick={onApply}><span>{model ? `Apply with ${model}` : "Apply"}</span></button>
       </div>
     </div>;
   }
@@ -205,8 +205,8 @@ function FrameFoot({ frame, element, model, onMatch, onSend }: { frame: string; 
   return <div className="dm-foot">
     <span className="dm-foot-t">{element ? <>Match <b>{element}</b> to <b>{frame}</b></> : <>Build <b>{frame}</b> as new UI</>}</span>
     <div className="dm-foot-btns">
-      <button type="button" className="btn sm" onClick={onSend}>Send to prompter</button>
-      <button type="button" className="btn sm primary" title={tip} onClick={onMatch}>{element ? "Match this frame" : "Build it"}</button>
+      <button type="button" className="btn sm" onClick={onSend}><span>Send to prompter</span></button>
+      <button type="button" className="btn sm primary" title={tip} onClick={onMatch}><span>{element ? "Match this frame" : "Build it"}</span></button>
     </div>
   </div>;
 }

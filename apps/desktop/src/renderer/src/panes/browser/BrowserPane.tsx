@@ -20,6 +20,8 @@ import { changeRequest, changesCss, isLocalPage } from "./design/changes";
 import { elementName } from "./design/read-styles";
 import { useDesignMode, type DesignSelection } from "./design/use-design-mode";
 import { useDesignRuns } from "./design/use-design-runs";
+import { useDesignCompare } from "./design/use-design-compare";
+import { differences } from "./design/differences";
 import { modelLabel } from "@realm/view";
 import { rpc } from "../../rpc/client";
 import { formatDuration } from "../session/tool-group";
@@ -628,8 +630,12 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     st.setDraft(sessionId, `${st.drafts[sessionId] ?? ""}${ask}`);
     toast.say(`Added the frame to ${title}’s prompter.`, "designPick");
   };
+  const compare = useDesignCompare(browserId, { on: designMode.on, frame: designFrame });
   const designFiles = store && designTab === "design"
-    ? <DesignConnections spaceId={item.spaceId} session={{ agentKind: designAgentKind, agentTools: designAgentTools }} framesKey={designFramesKey} /> : undefined;
+    ? <DesignConnections spaceId={item.spaceId} session={{ agentKind: designAgentKind, agentTools: designAgentTools }} framesKey={designFramesKey}
+      compare={compare.comparable ? { mode: compare.mode, opacity: compare.opacity, onMode: compare.setMode, onOpacity: compare.setOpacity } : undefined}
+      differences={designOnPage && designFrame ? { element: elementName(designOnPage.element.selector, designOnPage.element.tag).name, rows: differences(designOnPage.element, designFrame),
+        picture: designFrame.thumbnail !== null, pending: designMode.current, onUse: (row) => designMode.edit(row.key, row.change) } : undefined} /> : undefined;
   const copyDesignChanges = () => {
     const css = designMode.groups.map((g) => changesCss(g.element.selector, Object.values(g.changes))).join("\n\n");
     void navigator.clipboard.writeText(css)
@@ -1244,7 +1250,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       {/* At a device size main narrows the view to the device's box, centred here; the ground beside it
           is the pane's, so the box reads as a device rather than as a page with white margins. */}
       <div className="browser-body">
-      <div className="browser-stage" ref={stageRef} data-devtools={devtools.open ? devtools.layout.side : undefined}
+      <div className="browser-stage" ref={stageRef} data-devtools={devtools.open ? devtools.layout.side : undefined} data-compare={compare.mode === "side" || undefined}
         style={devtools.open ? { "--devtools-size": `${devtools.layout[devtools.layout.side]}px` } as CSSProperties : undefined}>
       <div className="browser-view-host" ref={hostRef} data-device={state?.device ?? undefined} data-page={showsPage || undefined}>
         {/* A blank tab is a new tab: the tools beside the address field, in place of an empty page.
@@ -1255,6 +1261,13 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         {awaitingPage && <BrowserConnecting />}
         {shownStill && <img className="browser-still" src={shownStill} alt="" />}
       </div>
+      {/* Side by side: the frame in a column beside the page, the view narrowed to make the room. */}
+      {compare.mode === "side" && designFrame?.thumbnail && (
+        <div className="browser-compare-side" tabIndex={-1} aria-label={`${designFrame.name}, beside the page`}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); compare.setMode("off"); } }}>
+          <img src={designFrame.thumbnail} alt={designFrame.name} draggable={false} />
+        </div>
+      )}
       {devtools.open && (
         <>
           <DevToolsSplit side={devtools.layout.side} size={devtools.layout[devtools.layout.side]} stage={stageRef} onResize={devtools.resize} />

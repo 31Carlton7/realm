@@ -676,6 +676,23 @@ describe("a LaTeX build's PDF", () => {
     expect(ring.style.left).toBe("10%");
     expect(ring.style.top).toBe("50%");
     expect(ring.style.width).toBe("50%");
+    expect(ring.dataset.tone).toBeUndefined();
+    expect(document.querySelector('.pdf-map-mark[data-kind="added"]')).toBeNull();
+  });
+
+  /* THE mutants: the agent's ring timed out like a jump's, drawn without its tone, or left off the page map. */
+  it("rings an agent's passage in its tone and keeps it, with a tick on the page map, until the ring is taken away", async () => {
+    const r = renderBuild(noJump);
+    await firstPage();
+    r.rerender({ ...noJump, ring: { page: 2, box: { x: 61.2, y: 396, w: 306, h: 7.92 }, seq: 1, tone: "added" } });
+    const ring = await waitFor(() => { const el = document.querySelector<HTMLElement>(".pdf-page[data-page='2'] .pdf-sync-ring"); if (!el) throw new Error("no ring"); return el; });
+    expect(ring.dataset.tone).toBe("added");
+    await waitFor(() => expect(document.querySelector('.pdf-map-mark[data-kind="added"]')).not.toBeNull());
+    await new Promise((done) => setTimeout(done, 2600));
+    expect(document.querySelector('.pdf-sync-ring[data-tone="added"]')).not.toBeNull();
+    r.rerender(noJump);
+    await waitFor(() => expect(document.querySelector(".pdf-sync-ring")).toBeNull());
+    expect(document.querySelector('.pdf-map-mark[data-kind="added"]')).toBeNull();
   });
 
   it("moves the view once per jump: a recompile after the reader scrolled away leaves them there, with no ring", async () => {
