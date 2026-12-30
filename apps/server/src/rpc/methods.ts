@@ -122,6 +122,7 @@ import type { Hosts } from "../hosts/hosts";
 import { relayedSender } from "../hosts/router";
 import { cardPage, libraryPage } from "../canvas/card-page";
 import type { CardPictures } from "../canvas/card-picture";
+import type { FigmaImports } from "../canvas/figma/import";
 import { importedLibrariesDir, shippedLibrariesDir } from "../canvas/library";
 
 /** Parsed (post-default) params, i.e. what the handler actually receives. */
@@ -215,6 +216,8 @@ export type Deps = {
   canvas?: BoardService;
   /** Pictures of screen cards (`canvas/card-picture.ts`). Optional where a test builds the methods without it. */
   cardPictures?: CardPictures;
+  /** Figma files onto boards (`canvas/figma/import.ts`). Optional where a test builds the methods without it. */
+  figma?: FigmaImports;
 };
 
 export function registerMethods(d: Deps): void {
@@ -1725,4 +1728,19 @@ export function registerMethods(d: Deps): void {
     const png = await d.cardPictures.picture(p.spaceId, p.board, p.card, { w: p.w, h: p.h, urgent: p.urgent });
     return { png: png.toString("base64") };
   });
+  const figma = () => {
+    if (!d.figma) throw new RpcError("UNAVAILABLE", "this server has no boards");
+    return d.figma;
+  };
+  // The token is the window's alone to give or take: a second lock behind the CLI's allowlist.
+  const fromWindow = (ctx: CallContext) => {
+    if (!ctx.client || ctx.principal !== "local") throw new RpcError("FORBIDDEN", "only Realm's own app can connect Figma");
+  };
+  reg("canvas.figmaStatus", () => figma().status());
+  reg("canvas.figmaConnect", (p, ctx) => { fromWindow(ctx); return figma().connect(p.token); });
+  reg("canvas.figmaDisconnect", (_p, ctx) => { fromWindow(ctx); return figma().disconnect(); });
+  reg("canvas.figmaLook", (p) => figma().look(p.link));
+  reg("canvas.figmaImport", (p) => figma().start(p));
+  reg("canvas.figmaJob", (p) => figma().job(p.spaceId, p.board));
+  reg("canvas.figmaCancel", (p) => figma().cancel(p.job));
 }

@@ -118,6 +118,34 @@ describe("a component set", () => {
   });
 });
 
+describe("an import of the same file again", () => {
+  const nodes = () => one(buttonSet(), {
+    componentSets: { "1:1": { key: "set-key", name: "1.0 Push Button" } },
+    components: { "1:2": { key: "rest-key", componentSetId: "1:1" }, "1:3": { key: "pressed-key", componentSetId: "1:1" } },
+  });
+
+  it("keeps each component's name, its variants' files and its slots, by Figma's keys", () => {
+    const r = convert(nodes(), { previous: { "set-key": { name: "OldButton", files: { "rest-key": "c/old-rest.html" }, props: { "Label#1:0": "caption" } } } });
+    const [c] = r.library.components;
+    expect(c!.name).toBe("OldButton");
+    expect(c!.variants.map((v) => v.file)).toEqual(["c/old-rest.html", "c/1-0-push-button-pressed.html"]);
+    expect(body(r)).toContain('<slot name="caption">Go</slot>');
+    expect(c).toMatchObject({ figma: { key: "set-key", props: { "Label#1:0": "caption" } } });
+  });
+
+  it("never gives a new component a name or a file an earlier import used", () => {
+    const r = convert(nodes(), { previous: { "gone-key": { name: "PushButton", files: { x: "c/1-0-push-button-rest.html" }, props: {} } } });
+    const [c] = r.library.components;
+    expect(c!.name).toBe("PushButton2");
+    expect(c!.variants[0]!.file).toBe("c/1-0-push-button-rest-2.html");
+  });
+
+  it("takes no earlier file name that is not one the converter makes", () => {
+    const r = convert(nodes(), { previous: { "set-key": { name: "PushButton", files: { "rest-key": "../../escape.html" }, props: {} } } });
+    expect(r.library.components[0]!.variants[0]!.file).toBe("c/1-0-push-button-rest.html");
+  });
+});
+
 describe("boolean properties", () => {
   const withIcon = (shown: boolean): FigmaNode => button("3:1", "Icon button", 0, "Go", INK, {
     children: [
@@ -166,6 +194,24 @@ describe("instances", () => {
     expect(r.reports.find((x) => x.name === "Card")!.drawnOut).toEqual([]);
     // The instance has its own size, and the component's root fills it.
     expect(css(r)).toMatch(/\.made-up-card__push-button > \.made-up-1-0-push-button \{ width: 100%; height: 100%; \}/);
+  });
+
+  it("whose overrides a data-rc cannot carry are drawn out in place, with the reason in the report", () => {
+    const recoloured = instanceOf("1:3", { overrides: [{ id: "I5:2;1:3t", overriddenFields: ["fills", "characters"] }] });
+    const r = convert({ ...one(buttonSet()), ...one(card(recoloured)) });
+    const html = file(r, r.library.components.find((c) => c.name === "Card")!.variants[0]!.file);
+    expect(html).not.toContain("data-rc");
+    expect(html).toContain("Send &lt;now&gt;");
+    const report = r.reports.find((x) => x.name === "Card")!;
+    expect(report.unlinked).toEqual([{ node: "5:2", name: "Push Button", reason: expect.stringContaining("changes fills beyond its properties") }]);
+    expect(report.drawnOut).toEqual([]);
+  });
+
+  it("that only move, resize themselves or set their texts and variant stay linked", () => {
+    const placed = instanceOf("1:3", { overrides: [{ id: "5:2", overriddenFields: ["width", "height", "layoutSizingHorizontal"] }, { id: "I5:2;1:3t", overriddenFields: ["characters"] }] });
+    const r = convert({ ...one(buttonSet()), ...one(card(placed)) });
+    expect(file(r, r.library.components.find((c) => c.name === "Card")!.variants[0]!.file)).toContain('data-rc="made-up/PushButton"');
+    expect(r.reports.find((x) => x.name === "Card")!.unlinked).toEqual([]);
   });
 
   it("of any other component are drawn out in place, and the report says so", () => {
