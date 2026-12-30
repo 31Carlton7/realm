@@ -109,7 +109,9 @@ export default defineConfig({
     resolve: { alias: hugeiconsAlias() },
     server: { host: "127.0.0.1" },
     optimizeDeps: { esbuildOptions: { target: "esnext" } },
-    build: { minify: "esbuild" },
+    // The opening's see-through layer is a page of its own (src/renderer/opening.html), so it paints
+    // before the server is up without loading the app.
+    build: { minify: "esbuild", rollupOptions: { input: { index: join(here, "src/renderer/index.html"), opening: join(here, "src/renderer/opening.html") } } },
     esbuild: { keepNames: true },
   },
 });

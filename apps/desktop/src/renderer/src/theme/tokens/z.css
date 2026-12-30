@@ -29,4 +29,6 @@
   --z-tooltip: 120;
   --z-app-picker: 125;
   --z-caret: 130;
+  /* The opening's sheet (opening/OpeningSheet.tsx): the whole window, over everything, until Get started. */
+  --z-opening: 140;
 }
