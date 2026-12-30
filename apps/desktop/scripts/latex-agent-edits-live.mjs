@@ -33,7 +33,7 @@ import { latexStall, traceLatexRpc } from "./lib/latex-stall.mjs";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9487), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 9005);
 const OUT = process.env.LIVE_OUT ?? path.join(os.homedir(), ".cache", "realm-latex-agent-edits-live");
-const WIRED = process.env.LIVE_WIRED === "1";
+const WIRED = true;
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const js = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -38,6 +38,7 @@ import { isEditableTarget } from "../../keys/commands";
 import { EMPTY_HISTORY, arrive, renameStops, stepTarget, type History, type Stop } from "./pane-history";
 import { FolderCrumb } from "./FolderCrumb";
 import { LatexPdf, type LatexPdfState } from "./latex/LatexPdf";
+import { useEditedByAgent } from "./latex/AgentEdits";
 import { useLatexEngineState } from "./latex/engine";
 import { setPlainLatex, usePlainLatex } from "./latex/plain-text";
 import { useLatexView, type LatexView } from "./latex/view";
@@ -845,7 +846,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   /* A failed compile says only that, since the PDF beside the source is older than the file. A pane too
      narrow for Both has no room for "Saved" as well, and a PDF that is up to date was made from the saved file. */
   const pdfAlone = pdfState === "failed" || !latex?.views.includes("both");
-  const saved = !pdfState ? "Saved" : pdfAlone ? LATEX_PDF_LABELS[pdfState] : `Saved · ${LATEX_PDF_LABELS[pdfState]}`;
+  const byAgent = useEditedByAgent(latex?.pdf ? filePath : null);
+  const saved = !pdfState ? "Saved" : byAgent ? `Edited by the agent · ${LATEX_PDF_LABELS[pdfState]}` : pdfAlone ? LATEX_PDF_LABELS[pdfState] : `Saved · ${LATEX_PDF_LABELS[pdfState]}`;
   const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : saved, "read-only": "Read-only" }[state];
   return (
     <div className="documents-head">
