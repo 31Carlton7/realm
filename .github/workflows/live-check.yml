@@ -116,6 +116,7 @@ on:
           - picker-signin-live.mjs
           - plain-button-live.mjs
           - plan-implement-narrow-live.mjs
+          - platform-chrome-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - prompter-fade-live.mjs

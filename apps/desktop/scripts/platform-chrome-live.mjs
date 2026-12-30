@@ -11,6 +11,9 @@
  *      right end (138px, Windows' measure, where Chromium reports no overlay geometry — as on a Mac).
  *      The controls themselves are drawn by the OS and cannot be seen from here.
  *
+ * On a Linux runner it checks the window's ground there instead: with no material behind it, the panes
+ * and the sidebar are the theme's own solid colours in light and in dark (`ground-*.png`).
+ *
  * Ports: LIVE_SERVER_PORT (8799), LIVE_CDP_PORT (9239). Scratch and pictures under LIVE_DIR. Nothing is
  * billed: every session is moved to the fake agent and nothing is typed into a composer. The window
  * cannot take focus (REALM_LIVE_SCRATCH). Kills only what listens on its own ports.
@@ -94,6 +97,22 @@ const check = (name, cond, detail) => {
   console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail !== undefined ? " " + JSON.stringify(detail) : ""}`);
 };
 
+/** Every pane's sheet and the sidebar's, as painted, beside the theme's canvas and page. */
+const GROUNDS = `(() => {
+  const paint = (color) => { const x = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); x.fillStyle = color; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
+  const probe = document.body.appendChild(document.createElement("i"));
+  const token = (name) => { probe.style.background = "var(" + name + ")"; return paint(getComputedStyle(probe).backgroundColor); };
+  const read = { pane: paint(getComputedStyle(document.querySelector(".main"), "::before").backgroundColor), canvas: token("--canvas"), sidebar: token("--sidebar-ground"), page: token("--page") };
+  probe.remove();
+  return read;
+})()`;
+
+/** The whole window as it is, nothing standing in for a material. */
+async function windowShot(c, name) {
+  const { data } = await c.send("Page.captureScreenshot", { format: "png" });
+  fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from(data, "base64"));
+}
+
 /** The head row, with the window's material stood in for by a plain ground (it is not in the DOM). */
 async function shot(c, name) {
   await evalIn(c, `(() => { document.documentElement.style.background = "#17181b"; const b = document.getElementById("live-scratch-banner"); if (b) b.style.display = "none"; return true; })()`);
@@ -156,6 +175,19 @@ async function main() {
   for (const s of await api.call("sessions.listAllFull", {})) await api.call("sessions.setAgent", { id: s.id, agentKind: "fake" });
   await c.send("Emulation.setDeviceMetricsOverride", { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 2, mobile: false });
   await sleep(800);
+
+  if (process.platform !== "darwin") {
+    for (const mode of ["light", "dark"]) {
+      await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: mode }] });
+      await until(() => evalIn(c, `document.documentElement.dataset.mode === "${mode}"`), 8000, mode);
+      await sleep(1500);
+      const g = await evalIn(c, GROUNDS);
+      check(`${mode}: with no window material the panes and the sidebar are the theme's own colours, solid`,
+        String(g.pane) === String(g.canvas) && String(g.sidebar) === String(g.page) && g.pane[3] === 255 && g.sidebar[3] === 255, g);
+      await windowShot(c, `ground-${mode}`);
+    }
+    return;
+  }
 
   /* ── 1. The Mac, untouched ─────────────────────────────────────────────────────────────────── */
   const caps = await evalIn(c, `window.realm.capabilities`);
