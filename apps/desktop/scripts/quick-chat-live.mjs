@@ -339,13 +339,14 @@ async function main() {
   const washed = await evalIn(c, topEdge(await shotOf(c)));
   check("and it leaves no block of off-tone above the prompter",
     Math.abs(washed.above - washed.below) < RING, { above: +washed.above.toFixed(2), below: +washed.below.toFixed(2) });
-  /* The mutant: a painted band washing to the PANE's ground — what this window had before, in one
-     rule. It has to be visible from here, or the strip above is reading nothing. */
+  /* The mutant: a painted band washing to a tone a step off the pane's ground — what this window had
+     before, in one rule. It has to be visible from here, or the strip above is reading nothing. The
+     pane's own ground will not do: on a Mac it lands within a shade of the window's. */
   await evalIn(c, `(() => {
     const st = document.createElement("style"); st.id = "pane-ground";
     st.textContent = ".quick-chat .transcript-wrap::after { content: ''; position: absolute;"
       + " inset: auto 0 0 0; height: 28px; z-index: 3; pointer-events: none;"
-      + " background: linear-gradient(to top, var(--rl-panel), transparent); }";
+      + " background: linear-gradient(to top, color-mix(in srgb, var(--rl-panel), white 12%), transparent); }";
     document.head.appendChild(st); return true; })()`);
   await sleep(300);
   const paneGround = await evalIn(c, topEdge(await shotOf(c)));
