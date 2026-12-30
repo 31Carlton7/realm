@@ -261,7 +261,7 @@ try {
     .catch(() => store(`(s.pendingAttachments[${js(sid)}] ?? []).map((x) => x.name)`));
   row("a picture of each screen waits in the prompter as an attachment", attached.join() === "Sign in.png,Code.png", attached);
   const focused = await until(() => ev(`document.activeElement?.matches('textarea.composer-input') || null`), 5_000, "the prompter's keyboard").catch(() => false);
-  const shown = await ev(`document.querySelector('textarea.composer-input')?.value ?? null`);
+  const shown = await ev(`document.activeElement?.matches('textarea.composer-input') ? document.activeElement.value : null`);
   row("the prompter shows the draft and has the keyboard", !!shown?.includes("Build these 2 screens") && focused === true, { focused, shown: shown?.slice(0, 120) });
   await pictures("c8-draft", true);
 
