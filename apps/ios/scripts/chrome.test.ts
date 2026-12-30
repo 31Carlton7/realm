@@ -13,11 +13,14 @@ describe("the iPhone's chrome", () => {
     const close = /Button\("Close", hugeicon: "close"\) \{ dismiss\(\) \}\s*\.labelStyle\(\.iconOnly\)\s*\.touchTarget\(\)\s*\.buttonStyle\(\.glass\)/;
     expect(sources.filter(({ path, text }) => glass.test(path === "Views/PairView.swift" ? text.replace(close, "") : text))
       .map(({ path }) => path).sort()).toEqual([
+      // The composer and the new session's field are Liquid Glass, at the owner's request (12-29).
+      "Views/ComposerView.swift",
       "Views/GlassSearchBar.swift",
       "Views/HomeChips.swift",
       "Views/HomeWork.swift",
       // New chat floats over the tab bar as a glass circle: chrome, as the tab bar it sits above.
       "Views/MainTabs.swift",
+      "Views/NewSessionSheet.swift",
     ]);
   });
 
