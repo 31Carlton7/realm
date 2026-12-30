@@ -193,7 +193,7 @@ async function main() {
   const caps = await evalIn(c, `window.realm.capabilities`);
   check("the preload reports a Mac with every Mac feature", caps.os === "mac" && caps.insetTrafficLights && caps.simulators && caps.fileManager === "Finder", caps);
   const mac = await evalIn(c, HEAD);
-  check("the head row leaves the traffic lights their room", mac.controls === null && mac.lead?.left === 76 && mac.trail?.right === 12, mac);
+  check("the head row leaves the traffic lights their room", mac.controls === null && mac.lead?.left === 76 && mac.trail?.right === 8, mac);
   await shot(c, "head-mac");
   await evalIn(c, `window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", metaKey: true, bubbles: true })); true`);
   const kbd = await until(() => evalIn(c, `(() => { const k = [...document.querySelectorAll(".palette kbd")].map((e) => e.textContent); return k.length ? k : null; })()`), 8000, "a palette chord");
