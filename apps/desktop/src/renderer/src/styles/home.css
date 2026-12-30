@@ -147,3 +147,21 @@
   text-align: start;
 }
 .home-more:hover { background: var(--hover); }
+
+/* Home's iPhone card (PhoneCard.tsx), under the groups: a well like theirs, laid solid so no dot of the
+   picture shows through its words, with no edge and no lift, one button and a way to put it away. */
+.phone-card {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-4);
+  border-radius: var(--r-squircle-card);
+  corner-shape: var(--corner-lg);
+  background: var(--fill-1-solid);
+}
+.phone-card-glyph { flex: none; display: grid; place-items: center; color: var(--ink-2); }
+.phone-card-copy { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.phone-card-copy strong { font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.phone-card-copy small { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-card > .btn { flex: none; }
+.phone-card-close { flex: none; color: var(--ink-2); }

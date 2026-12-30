@@ -77,13 +77,14 @@ const IMPORT_DETAIL: Record<PastWork["state"], string> = {
 };
 
 /**
- * The steps a run walks. Get started leaves out Bring your work with you once nothing is found, and
- * the iPhone, which Choose each step keeps until pairing moves to Home. A step on screen stays in the
- * path, so a scan that answers while it is read never moves the person off it.
+ * The steps a run walks. Get started leaves out Bring your work with you once nothing is found. The
+ * iPhone is in no path: pairing is a card on Home after the first answer. A step on screen stays in
+ * the path, so a scan that answers while it is read never moves the person off it, and a setup left on
+ * the iPhone step by an older build still opens there.
  */
 export function setupPath(every: boolean, work: PastWork["state"], at?: StepId): StepId[] {
   return ORDER.filter((id) => id === at
-    || (id === "extras" ? every : id === "import" ? every || work !== "none" : true));
+    || (id === "extras" ? false : id === "import" ? every || work !== "none" : true));
 }
 
 type SpaceIdentity = { name: string; icon: string; color: string };
@@ -183,6 +184,22 @@ export function OnboardingSidebar({ step = "ready", path, guided = false, space,
       <Glyph name="Folder01" size={15} /><span>{folder ? tildePath(folder) : "Realm folder"}</span>
     </div>}
   </aside>;
+}
+
+/** The setup sidebar on its way out, over the space's own, which is already in its place. Under
+ *  Reduce motion it is gone at once. */
+export function OnboardingFold({ space, guided, onDone }: { space: SpaceIdentity; guided: boolean; onDone: () => void }) {
+  const [still] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true);
+  useEffect(() => {
+    if (still) { onDone(); return; }
+    // A window gone quiet pauses its animations, and the space's sidebar is already under this one.
+    const late = setTimeout(onDone, 1_000);
+    return () => clearTimeout(late);
+  }, [still, onDone]);
+  if (still) return null;
+  return <div className="onboarding-sheet ob-fold" aria-hidden="true" inert onAnimationEnd={(e) => { if (e.target === e.currentTarget) onDone(); }}>
+    <OnboardingSidebar space={space} guided={guided} />
+  </div>;
 }
 
 export function Onboarding() {

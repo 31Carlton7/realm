@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { dismissBootSplash } from "./boot-splash";
 import { isEditableTarget } from "./keys/commands";
 import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
@@ -42,14 +42,14 @@ import { PaneHost } from "./components/PaneHost";
 import { getTerminalHub } from "./panes/terminal-hub";
 import { getBrowserBridges } from "./panes/browser/browser-client";
 import { persistBrowserPages } from "./panes/browser/persist-pages";
-import { Onboarding, OnboardingChrome, OnboardingSidebar } from "./components/Onboarding";
+import { Onboarding, OnboardingChrome, OnboardingFold, OnboardingSidebar } from "./components/Onboarding";
 import { OnboardingArtContext } from "./components/OnboardingArt";
 import { StoreContext, createAppStore, memoryRepoKey, useApp, useAppStore, whenBooted, type AppState } from "./state/store";
 import { drawnShare, panelPlace } from "./state/view-room";
 import { useStore, type StoreApi } from "zustand";
 import { liveApi } from "./state/live-api";
 import { rpc } from "./rpc/client";
-import { allItems, emptyLayout, type EventName, type EventPayload, type Item, type Layout } from "@realm/contracts";
+import { allItems, emptyLayout, type EventName, type EventPayload, type Item, type Layout, type Space } from "@realm/contracts";
 import { PaneFor } from "./panes/registry";
 import { useApplyTheme } from "./theme/useTheme";
 import { useZoom } from "./theme/zoom";
@@ -82,9 +82,10 @@ export function AppShell() {
   const firstRun = useApp((s) => s.booted && s.onboardingPending);
   // A page over the panes gets the real shell: its sections take the sidebar's column (page-nav.tsx),
   // and the setup column has no slot for them (#1111). Putting the page away brings Ready back.
-  const readySpace = useApp((s) => !s.onboardingPending && s.onboardingSessionId !== null && s.pageOverlay === null &&
+  const readySpace = useApp((s) => !s.onboardingPending && !s.onboardingFolded && s.onboardingSessionId !== null && s.pageOverlay === null &&
     s.sessions[s.onboardingSessionId]?.spaceId === s.activeSpaceId
     ? s.spaces.find((space) => space.id === s.activeSpaceId) ?? null : null);
+  const folding = useOnboardingFold(readySpace);
   // A page over the panes owns the rim's outline, full width (sidebar.css).
   const pageOpen = useApp((s) => s.pageOverlay !== null);
   const guided = useApp((s) => s.onboardingGuided);
@@ -107,6 +108,7 @@ export function AppShell() {
             thing sliding instead of vanishing. */}
         {!firstRun && !readySpace && <Sidebar collapsed={collapsed} />}
         {readySpace && <OnboardingSidebar space={readySpace} guided={guided} />}
+        {folding && <OnboardingFold space={folding.space} guided={guided} onDone={folding.done} />}
         {/* App-level pages, over the workspace and never inside it — but inside the column the panes
             are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
             while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
@@ -121,6 +123,24 @@ export function AppShell() {
       {!firstRun && !readySpace && <RunningTray />}
     </div>
   );
+}
+
+/**
+ * The setup sidebar gives way to the space's own once, for good: the first send, a page, another
+ * space. The space's sidebar is in its place at once, and the setup one leaves over it on the motion
+ * tokens; `space` is what it showed, held for that leaving.
+ */
+function useOnboardingFold(ready: Space | null): { space: Space; done: () => void } | null {
+  const foldOnboarding = useApp((s) => s.foldOnboarding);
+  const [shown, setShown] = useState<Space | null>(null);
+  const [leaving, setLeaving] = useState<Space | null>(null);
+  if (ready !== shown) {
+    if (ready === null && shown !== null) setLeaving(shown);
+    setShown(ready);
+  }
+  useEffect(() => { if (leaving) foldOnboarding(); }, [leaving, foldOnboarding]);
+  const done = useCallback(() => setLeaving(null), []);
+  return leaving ? { space: leaving, done } : null;
 }
 
 /**
@@ -481,6 +501,7 @@ export function subscribeSessionEvents(store: StoreApi<AppState>): () => void {
     rpc().on("session.event", (ev) => store.getState().applySessionEvent(ev)),
     rpc().on("session.status", ({ sessionId, status }) => store.getState().applySessionStatus(sessionId, status)),
     rpc().on("session.queue", ({ sessionId, queued, move, turn }) => store.getState().applySessionQueue(sessionId, queued, move, turn ?? null)),
+    rpc().on("import.sessions.progress", (progress) => store.getState().applyImportProgress(progress)),
   ];
   return () => { for (const off of offs) off(); };
 }

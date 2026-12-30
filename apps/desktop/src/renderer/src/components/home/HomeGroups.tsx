@@ -8,6 +8,7 @@ import type { PendingPermission } from "../../panes/session/transcript-model";
 import { useDissolve } from "../ScrollFades";
 import { SessionGlyph } from "../sidebar/SidebarGlyphs";
 import { useNow, useSidebarState } from "../sidebar/use-sidebar-model";
+import { PhoneCard, usePhoneCard } from "./PhoneCard";
 import { HOME_ROWS, answersHere, finishedWords, homeGroups, progressWords, rowCanAllow, startedWords, summaryOf, subjectOf, waitingWords, type HomeRow, type Subject } from "./home-model";
 
 const NO_IDS: readonly string[] = [];
@@ -16,7 +17,8 @@ const NO_IDS: readonly string[] = [];
  * The home under a fresh prompter: Needs your OK, Working on it, Ready for you. Each group shows its
  * first three rows and "Show all N" for the rest, and a group with nothing in it is not drawn, so with
  * all three empty the landing is the greeting and the ask box alone. Off under Settings ▸ App ▸ Start
- * screen, which keeps that landing for good.
+ * screen, which keeps that landing for good. Under the groups, once setup's first session has had an
+ * answer, the iPhone card.
  */
 export function HomeGroups() {
   const home = useApp((s) => s.home);
@@ -27,12 +29,14 @@ export function HomeGroups() {
   useDissolve(scroller);
   const waiting = useMemo(() => groups.needs.filter((r) => r.state === "waiting").map((r) => r.id), [groups]);
   const pending = usePending(home === "plain" ? waiting : NO_IDS);
-  if (home !== "plain" || groups.needs.length + groups.working.length + groups.ready.length === 0) return null;
+  const phone = usePhoneCard();
+  if (home !== "plain" || (groups.needs.length + groups.working.length + groups.ready.length === 0 && !phone.shown)) return null;
   return (
     <div ref={scroller} className="home-groups" role="region" aria-label="What's waiting">
       <HomeGroup name="Needs your OK" rows={groups.needs} pending={pending} />
       <HomeGroup name="Working on it" rows={groups.working} pending={pending} />
       <HomeGroup name="Ready for you" rows={groups.ready} pending={pending} />
+      {phone.shown && <PhoneCard pairing={phone.pairing} setPairing={phone.setPairing} />}
     </div>
   );
 }

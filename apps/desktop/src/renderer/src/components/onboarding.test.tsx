@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testi
 import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type ImportScan } from "@realm/contracts";
 import { AppShell, Main } from "../App";
 import { DEFAULT_SPACE_COLOR, Onboarding } from "./Onboarding";
+import { PLAIN_ASKS, READ_PROJECT } from "./first-asks";
 import { PageNavProvider } from "./page-nav";
 import { StoreContext, SETTING_LAST_AGENT, createAppStore } from "../state/store";
 import { fakeApi, item, space, type FakeData } from "../state/store.test-fakes";
@@ -20,6 +21,15 @@ async function mountFresh(overrides: FakeData = {}) {
   const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady, codexMissing, cursorSignedOut], ...overrides });
   const store = createAppStore(api); await store.getState().boot();
   const r = render(<StoreContext.Provider value={store}><Onboarding /></StoreContext.Provider>);
+  await scanned();
+  return { api, store, ...r };
+}
+
+/** Setup in the whole window, so First session gets its shell and its sidebar. */
+async function mountShell(overrides: FakeData = {}) {
+  const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady], ...overrides });
+  const store = createAppStore(api); await store.getState().boot();
+  const r = render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
   await scanned();
   return { api, store, ...r };
 }
@@ -43,8 +53,7 @@ const next = () => fireEvent.click(screen.getByRole("button", { name: "Continue"
 const getStarted = next;
 const setUpMyself = () => { chooseEachStep(); next(); };
 const toSpace = () => { setUpMyself(); next(); };
-const toPhone = () => { toSpace(); next(); next(); };
-const finishFromSpace = () => { next(); next(); next(); };
+const finishFromSpace = () => { next(); next(); };
 const spaceName = () => screen.getByRole("textbox", { name: "Name" });
 const listed = () => within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem").map((row) => row.textContent);
 /* The steps the sidebar draws a tick for: any row whose glyph is the tick Welcome shows once passed.
@@ -314,10 +323,9 @@ describe("first-run onboarding", () => {
     expect(setup.getByText("No sessions yet")).toBeInTheDocument();
     expect(setup.getByText("Realm folder")).toBeInTheDocument();
     next();
-    next();
     await waitFor(() => expect(setupStep()).toHaveTextContent("First session"));
     // Choose each step keeps every step it walked; Continue's path lists only its own (below).
-    expect(listed()).toEqual(["Welcome", "Your work", "Agent", "Space", "Make it yours", "iPhone", "First session"]);
+    expect(listed()).toEqual(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]);
     // The ready card and its picture are gone: the first session opens on the look just chosen.
     expect(screen.queryByRole("heading", { name: "Your space is ready" })).toBeNull();
     expect(container.querySelector('img[src*="ready"]')).toBeNull();
@@ -376,7 +384,8 @@ describe("first-run onboarding", () => {
     expect(tickedSteps()).toEqual(["Welcome", "Your work", "Agent", "Space"]);
   });
 
-  it("gives Settings its rail when it is opened from First session, and First session back when it is put away", async () => {
+  it("folds the setup sidebar into the space's own for good once Settings opens from First session, keeping the draft", async () => {
+    /* THE mutants: First session's sidebar coming back when the page is put away, or the draft lost. */
     const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
     const store = createAppStore(api); await store.getState().boot();
     const { container } = render(<StoreContext.Provider value={store}><PageNavProvider><AppShell /></PageNavProvider></StoreContext.Provider>);
@@ -384,12 +393,87 @@ describe("first-run onboarding", () => {
     toSpace();
     finishFromSpace();
     await waitFor(() => expect(setupStep()).toHaveTextContent("First session"));
+    const id = store.getState().onboardingSessionId!;
+    act(() => store.getState().setDraft(id, "half a thought"));
     act(() => store.getState().openSettingsPage("general"));
     // Settings is a lazy page: its first import can take longer than waitFor's default second on a cold, busy runner.
     await waitFor(() => expect(container.querySelector(".settings-rail")).toBeInTheDocument(), { timeout: 4000 });
-    expect(await screen.findByRole("radio", { name: "Appearance" }, { timeout: 4000 })).toBeInTheDocument();
     act(() => store.getState().closePageOverlay());
-    expect(setupStep()).toHaveTextContent("First session");
+    expect(screen.queryByRole("list", { name: "Setup progress" })).not.toBeInTheDocument();
+    expect(container.querySelector("#app-sidebar")).toBeInTheDocument();
+    expect(container.querySelector(".onboarding-ready-shell")).toBeNull();
+    expect(store.getState().drafts[id]).toBe("half a thought");
+  });
+
+  describe("the setup sidebar's leaving", () => {
+    const motion = (reduce: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reduce && query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+    }));
+    const firstSend = async (store: ReturnType<typeof createAppStore>) => {
+      await waitFor(() => expect(setupStep()).toHaveTextContent("First session"));
+      const id = store.getState().onboardingSessionId!;
+      act(() => store.getState().applySessionEvent({ sessionId: id, seq: 1, ephemeral: false, event: sessionEvent("user_message", { text: "go", attachments: [] }) }));
+    };
+    it("leaves over the space's sidebar, which is already in place, then goes", async () => {
+      motion(false);
+      const { store, container } = await mountShell();
+      toSpace(); finishFromSpace();
+      await firstSend(store);
+      const leaving = container.querySelector(".ob-fold");
+      expect(leaving).toBeInTheDocument();
+      expect(leaving).toHaveAttribute("aria-hidden", "true");
+      expect(container.querySelector("#app-sidebar")).toBeInTheDocument();
+      fireEvent.animationEnd(leaving!);
+      expect(container.querySelector(".ob-fold")).toBeNull();
+      vi.unstubAllGlobals();
+    });
+    it("is a plain swap under Reduce motion", async () => {
+      motion(true);
+      const { store, container } = await mountShell();
+      toSpace(); finishFromSpace();
+      await firstSend(store);
+      expect(container.querySelector(".ob-fold")).toBeNull();
+      expect(container.querySelector("#app-sidebar")).toBeInTheDocument();
+      vi.unstubAllGlobals();
+    });
+  });
+
+  describe("the first asks fit the person", () => {
+    const asks = () => within(screen.getByRole("group", { name: "First asks" })).getAllByRole("button");
+    it("are the plain ones for a folder Realm made", async () => {
+      await mountShell();
+      toSpace(); finishFromSpace();
+      await screen.findByRole("group", { name: "First asks" }, { timeout: 4000 });
+      expect(asks().map((b) => b.textContent)).toEqual(PLAIN_ASKS);
+    });
+    it("read the project first when a folder was chosen", async () => {
+      await mountShell();
+      toSpace();
+      fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
+      await waitFor(() => expect(screen.getByText("/tmp/picked-repo")).toBeInTheDocument());
+      finishFromSpace();
+      await screen.findByRole("group", { name: "First asks" }, { timeout: 4000 });
+      expect(asks().map((b) => b.textContent)).toEqual([READ_PROJECT, PLAIN_ASKS[0], PLAIN_ASKS[1]]);
+    });
+    it("offers to pick up the newest session brought over, joining late without taking the keyboard", async () => {
+      /* THE mutants: the ask taking focus as it lands, or a fourth ask pushing the prompter up. */
+      const { store } = await mountShell();
+      toSpace(); finishFromSpace();
+      await screen.findByRole("group", { name: "First asks" }, { timeout: 4000 });
+      const id = store.getState().onboardingSessionId!;
+      const focused = document.activeElement;
+      act(() => store.getState().applyImportProgress({ jobId: "j", phase: "importing", sources: [], imported: 1, projectsImported: 1, error: null,
+        latest: { sessionId: "01JOLD", spaceId: "s-old", title: "Fix the login redirect\n\nand the tests", at: 5 } }));
+      const row = asks();
+      expect(row).toHaveLength(3);
+      expect(row[0]).toHaveTextContent("Pick up where I left off");
+      expect(row[0]).toHaveTextContent("Fix the login redirect");
+      expect(row[0]!.textContent).not.toContain("and the tests");
+      expect(document.activeElement).toBe(focused);
+      fireEvent.click(row[0]!);
+      expect(store.getState().drafts[id]).toContain("session 01JOLD");
+      expect(row[0]).toHaveAttribute("aria-pressed", "true");
+    });
   });
 
   it("focuses the name field and advances with Enter", async () => {
@@ -400,7 +484,6 @@ describe("first-run onboarding", () => {
     fireEvent.change(name, { target: { value: "Versed" } });
     fireEvent.keyDown(name, { key: "Enter" });
     expect(setupStep()).toHaveTextContent("Make it yours");
-    next();
     next();
     await waitFor(() => expect(store.getState().spaces.map((s) => s.name)).toEqual(["Versed"]));
     expect(store.getState().activeSpaceId).toBe(store.getState().spaces[0]!.id);
@@ -469,8 +552,8 @@ describe("first-run onboarding", () => {
        field again, or submit an empty string, which the server refuses. */
     const { store } = await mountFresh();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
-    toPhone();
-    next();
+    toSpace();
+    finishFromSpace();
     await waitFor(() => expect(store.getState().spaces.map((s) => s.name)).toEqual(["Home"]));
   });
 
@@ -498,12 +581,12 @@ describe("first-run onboarding", () => {
     await waitFor(() => expect(store.getState().onboardingPending).toBe(false));
   });
 
-  it("Choose each step walks every step, Your work and iPhone included", async () => {
+  it("Choose each step walks every step, Your work included, and leaves the iPhone to Home's card", async () => {
     const { store } = await mountFresh();
     expect(setupStep()).toHaveTextContent("Welcome");
     chooseEachStep();
-    expect(listed()).toEqual(["Welcome", "Your work", "Agent", "Space", "Make it yours", "iPhone", "First session"]);
-    for (const step of ["Your work", "Agent", "Space", "Make it yours", "iPhone"]) {
+    expect(listed()).toEqual(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]);
+    for (const step of ["Your work", "Agent", "Space", "Make it yours"]) {
       expect(setupStep()).toHaveTextContent(step);
       next();
     }
@@ -620,7 +703,8 @@ describe("first-run onboarding", () => {
     it("opens again on the step it was left at, on the same path", async () => {
       await mountFresh({ settings: { "ui.onboardingStep": { step: "space", every: true }, "ui.onboardingPending": true } });
       expect(setupStep()).toHaveTextContent("Space");
-      expect(listed()).toContain("iPhone");
+      expect(listed()).toContain("Your work");
+      expect(listed()).not.toContain("iPhone");
     });
 
     it("never opens on a step that is not there", async () => {
@@ -638,38 +722,6 @@ describe("first-run onboarding", () => {
     expect(within(card("Codex")).getByText(/^(Realm will add it for you|Realm can’t add Codex on this \w+ yet\.)$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /More agents/ }));
     expect(fieldset.textContent).not.toMatch(/ENOENT|spawn|npm|logged in|Error|\/|\bcodex\b/);
-  });
-
-  it("shows the TestFlight invite, then scans and approves the phone in the same dialog", async () => {
-    const { api, store } = await mountFresh();
-    toPhone();
-    expect(setupStep()).toHaveTextContent("iPhone");
-    fireEvent.click(screen.getByRole("button", { name: "Pair…" }));
-    const install = screen.getByRole("dialog", { name: "Get Realm on your iPhone" });
-    expect(within(install).getByRole("img", { name: /TestFlight invite/ })).toHaveClass("pair-code");
-    expect(within(install).getByRole("link")).toHaveAttribute("href", "https://testflight.apple.com/join/YJEqF6ZM");
-    expect(api.calls).not.toContain("startRemotePairing");
-    fireEvent.click(within(install).getByRole("button", { name: "Realm is installed" }));
-    const scan = await screen.findByRole("dialog", { name: "Scan the pairing code" });
-    const code = within(scan).getByRole("img", { name: "Pairing code" });
-    expect(code).toHaveClass("pair-code");
-    expect(code).not.toHaveClass("pairing-code");
-    expect(api.calls).toContain("startRemotePairing");
-
-    const request = {
-      requestId: "proof-phone", windowId: api.data.remote.pairing!.windowId,
-      name: "My phone", model: "iPhone17,1",
-    };
-    api.data.remoteRequests[request.requestId] = request;
-    act(() => store.getState().applyPairRequest(request));
-    const approve = screen.getByRole("dialog", { name: "Pair My phone?" });
-    expect(approve).toBe(scan);
-    expect(within(approve).getByRole("img", { name: "Pairing code" })).toBe(code);
-    expect(within(approve).getByText(/read every session/)).toBeInTheDocument();
-    expect(api.calls).not.toContain("answerRemotePairing:proof-phone=true");
-    fireEvent.click(within(approve).getByRole("button", { name: "Approve pairing" }));
-    expect(await screen.findByRole("dialog", { name: "iPhone paired" })).toBe(scan);
-    expect(api.calls).toContain("answerRemotePairing:proof-phone=true");
   });
 
   it("carries the space's icon and colour, which the first screen used to decide silently", async () => {
