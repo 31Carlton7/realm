@@ -211,6 +211,8 @@ async function main() {
   await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 820, deviceScaleFactor: 1, mobile: false });
+  // The rows below are measured on the dark face, as they were written; a runner opens on the light one.
+  await evalIn(c, `(() => { document.documentElement.setAttribute("data-mode", "dark"); return true; })()`);
   await sleep(400);
 
   await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ${MOD_KEY}: true, altKey: true, bubbles: true })); return true; })()`);
