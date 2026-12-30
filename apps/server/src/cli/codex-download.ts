@@ -78,7 +78,7 @@ export class CodexDownloader {
       await this.unpack(archive, staging, signal);
       await this.verify(staging, version, signal);
       say("Adding it\n");
-      await this.switchTo(staging, `${version}-${target}`, target);
+      await this.switchTo(staging, version, target, signal);
     } finally {
       await rm(archive, { force: true });
       await rm(staging, { recursive: true, force: true });
@@ -176,26 +176,36 @@ export class CodexDownloader {
         }
       }
     }
-    let printed: string | null = null;
+    if ((await this.printedVersion(staging, signal)) !== version) {
+      throw new CodexDownloadError("The downloaded Codex didn't start, so Realm didn't keep it.");
+    }
+  }
+
+  /** What the Codex in `dir` prints for `--version`, or null when it does not run. */
+  private async printedVersion(dir: string, signal: AbortSignal): Promise<string | null> {
+    const run = this.d.run ?? execRun;
     try {
-      printed = parseVersion((await run(join(staging, "bin", "codex"), ["--version"], { timeout: VERSION_TIMEOUT_MS, signal })).stdout);
+      return parseVersion((await run(join(dir, "bin", "codex"), ["--version"], { timeout: VERSION_TIMEOUT_MS, signal })).stdout);
     } catch (e) {
       if (signal.aborted) throw e;
+      return null;
     }
-    if (printed !== version) throw new CodexDownloadError("The downloaded Codex didn't start, so Realm didn't keep it.");
   }
 
   /** Rename into place, swap `current` in one rename, then remove versions older than the one just
    *  replaced: a running Codex may still be using that one's helpers. */
-  private async switchTo(staging: string, name: string, target: string): Promise<void> {
+  private async switchTo(staging: string, version: string, target: string, signal: AbortSignal): Promise<void> {
     const { root } = this.d;
+    const name = `${version}-${target}`;
     const current = join(root, "current");
     const previous = await readlink(current).catch(() => null);
-    // An install only runs when no Codex was found, so a folder already here for this version is damaged:
-    // it goes out under a staging name and the checked copy takes its place.
-    const damaged = (await realDir(join(root, name))) ? join(root, `.staging-${randomUUID()}`) : null;
+    // A folder already here for this version may be in use by a running Codex, so one that works stays.
+    // A damaged one goes out under a staging name and the checked copy takes its place.
+    const here = await realDir(join(root, name));
+    const keep = here && (await this.printedVersion(join(root, name), signal)) === version;
+    const damaged = here && !keep ? join(root, `.staging-${randomUUID()}`) : null;
     if (damaged) await rename(join(root, name), damaged);
-    await rename(staging, join(root, name));
+    if (!keep) await rename(staging, join(root, name));
     const link = join(root, `.current-${randomUUID()}`);
     await symlink(name, link);
     await rename(link, current);

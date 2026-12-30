@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readdir, stat, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
-  BOARD_FORMAT, BoardArrowSchema, BoardCardSchema, BoardSectionSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT, threadAuthor,
+  BOARD_FORMAT, BoardArrowSchema, BoardCardSchema, BoardSectionSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT, shownSections, threadAuthor,
   type Board, type BoardApplyResult, type BoardArrow, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CommentThread, type CanvasChangedSchema, type LibraryListing,
 } from "@realm/contracts";
 import type { z } from "zod";
@@ -563,7 +563,9 @@ export class BoardService {
         });
         // Only the section goes: the cards in it stay where they are.
         doc.sections = doc.sections.filter((s) => !gone.includes(s));
-        return { board: doc, cards: [], inverse: { op: "section.add", sections: gone } };
+        // A section with no whole place was never drawn, and its undo cannot add one back.
+        const back = shownSections(gone);
+        return { board: doc, cards: [], inverse: back.length ? { op: "section.add", sections: back } : null };
       }
       case "arrow.add": {
         const taken = new Set(doc.arrows.map((a) => a.id));

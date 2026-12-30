@@ -26,12 +26,15 @@ export function askPlace(anchor: Rect, size: { w: number; h: number }, ground: B
   return { x, y: Math.max(ASK_EDGE, Math.min(below, ground.h - ASK_TOOLS - size.h)), above: false };
 }
 
+/** The session a board is beside, and whether the board is a tab of that session's own. */
+export type BoardOwner = { id: string; title: string; own: boolean };
+
 /**
  * The session the board is beside: the one whose side panel holds its tab, or, for a board in a pane of
  * its own, the only session on screen with it. Null with none there, or with several and nothing to say which.
  */
-export function useBoardOwner(documentsId: string): { id: string; title: string } | null {
-  const item = useApp((s) => {
+export function useBoardOwner(documentsId: string): BoardOwner | null {
+  const found = useApp((s) => {
     const board = s.items.find((i) => i.kind === "documents" && i.refId === documentsId);
     if (!board || !s.layout) return null;
     const session = (id: string | null) => s.items.find((i) => i.id === id && i.kind === "session") ?? null;
@@ -40,7 +43,11 @@ export function useBoardOwner(documentsId: string): { id: string; title: string 
     const beside = primaryLeaves(s.layout).map((leaf) => session(leaf.itemId)).filter((i) => i !== null);
     return beside.length === 1 ? beside[0]! : null;
   });
-  return item && { id: item.refId, title: item.title };
+  const own = useApp((s) => {
+    const board = s.items.find((i) => i.kind === "documents" && i.refId === documentsId);
+    return !!board && !!s.layout && ownerOfTab(s.layout, board.id) !== null;
+  });
+  return found && { id: found.refId, title: found.title, own };
 }
 
 /** What a box is about: a card, or an element of a screen card's page. Its draft is kept under this key. */
@@ -58,13 +65,14 @@ export const boardAsk = (ref: { spaceId: string; board: string }, owner: { id: s
 
 /**
  * The Ask box under a selected card or element, in design mode's grammar: one field, the target as a
- * chip, and send. Enter sends; a send while the last one is still going waits in the field with a line
- * saying so. Escape closes the box and leaves the selection, and so does typing in the element itself.
+ * chip, and send, with the session's name beside it when the board is not one of that session's tabs.
+ * Enter sends; a send pressed while the last one is still going goes once that one lands, with whatever
+ * the field holds then. Escape closes the box and leaves the selection, and so does typing in the element itself.
  * The board's keys never see what is typed. It never takes the keyboard by itself, so typing in a note
  * or a page is left alone.
  */
 export function BoardAsk({ target, anchor, ground, owner, onSend, onNewSession, onClose }: {
-  target: AskTarget; anchor: Rect; ground: Box; owner: { id: string; title: string } | null;
+  target: AskTarget; anchor: Rect; ground: Box; owner: { id: string; title: string; own?: boolean } | null;
   onSend: (prompt: string) => Promise<void>; onNewSession: () => void; onClose: () => void;
 }) {
   const key = askKey(target);
@@ -95,20 +103,29 @@ export function BoardAsk({ target, anchor, ground, owner, onSend, onNewSession, 
     setText(value);
     if (value) drafts.set(key, value); else drafts.delete(key);
   };
+  /** A send pressed while one is going: it goes when that one lands. */
+  const next = useRef(false);
   const send = () => {
-    const prompt = text.trim();
+    const prompt = (drafts.get(key) ?? "").trim();
     if (!prompt || !owner) return;
-    if (busy.current) { setSaid("The last ask is still being sent. This one waits here."); return; }
+    if (busy.current) { next.current = true; setSaid("Sends when the last ask lands."); return; }
     busy.current = true;
     setSending(true);
     setSaid(null);
     const sentFrom = key;
+    const sent = drafts.get(key)!;
     onSend(prompt).then(() => {
-      drafts.delete(sentFrom);
-      if (shown.current === sentFrom) { setText(""); setSaid(`Sent to ${owner.title}.`); }
+      // Only the words that went are cleared: what was typed meanwhile stays, and goes next.
+      if (drafts.get(sentFrom) === sent) drafts.delete(sentFrom);
+      if (shown.current === sentFrom) { setText(drafts.get(sentFrom) ?? ""); setSaid(`Sent to ${owner.title}.`); }
     }, (error: unknown) => {
+      next.current = false;
       if (shown.current === sentFrom) setSaid(error instanceof Error ? error.message : String(error));
-    }).finally(() => { busy.current = false; setSending(false); });
+    }).finally(() => {
+      busy.current = false;
+      setSending(false);
+      if (next.current && shown.current === sentFrom) { next.current = false; send(); }
+    });
   };
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -134,6 +151,7 @@ export function BoardAsk({ target, anchor, ground, owner, onSend, onNewSession, 
           <Icon name={target.element ? "designPick" : "board"} size={12} />{target.name}
         </span>
         <span className="board-ask-gap" />
+        {owner && !owner.own && <span className="board-ask-to" title={owner.title}>to {owner.title}</span>}
         {owner ? (
           <button type="submit" className="board-ask-send" aria-label={`Send to ${owner.title}`} title={`Send to ${owner.title}`}
             disabled={!text.trim()} aria-busy={sending || undefined}>

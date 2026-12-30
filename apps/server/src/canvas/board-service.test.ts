@@ -3,7 +3,7 @@ import { cp, mkdir, readFile, readdir, rename, symlink, writeFile } from "node:f
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import type { z } from "zod";
-import { BoardOpSchema, type CanvasChangedSchema } from "@realm/contracts";
+import { BoardOpSchema, shownSections, type CanvasChangedSchema } from "@realm/contracts";
 import { hashText } from "../documents/files";
 import { waitFor } from "../test-utils";
 import { BoardService } from "./board-service";
@@ -62,6 +62,23 @@ describe("reading", () => {
     await svc.select(SPACE, "boards/settings.board", ["c7f2a1"]);
     expect((await read("settings.board")).selection).toEqual(["c7f2a1"]);
     expect(await text("settings.board", "board.json")).toBe(before);
+  });
+
+  it("reads a section with no whole place as costing only itself: kept in the file, not drawn, and given a place by section.set", async () => {
+    const s = await read("half-section.board");
+    expect(s.broken).toBeNull();
+    expect(shownSections(s.doc.sections).map((x) => x.id)).toEqual(["5ec001"]);
+    await apply("half-section.board", { op: "board.set", title: "Renamed" });
+    const doc = JSON.parse(await text("half-section.board", "board.json"));
+    expect(doc.sections[1]).toEqual({ id: "5ec002", name: "No width", x: 700, y: 0, h: 400 });
+    await apply("half-section.board", { op: "section.set", id: "5ec002", fields: { w: 300 } });
+    expect(shownSections((await read("half-section.board")).doc.sections).map((x) => x.id)).toEqual(["5ec001", "5ec002"]);
+  });
+
+  it("removes a section with no place with nothing to put back", async () => {
+    const r = await apply("half-section.board", { op: "section.remove", ids: ["5ec002"] });
+    expect(r.inverse).toBeNull();
+    expect((await read("half-section.board")).doc.sections.map((x) => x.id)).toEqual(["5ec001"]);
   });
 
   it("keeps a later version's fields and cards through a write", async () => {
