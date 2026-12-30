@@ -267,12 +267,33 @@ describe("files that are not media", () => {
       return within(await screen.findByRole("menu")).getAllByRole("menuitem").map((b) => b.querySelector(".menu-label")!.textContent);
     };
     act(() => store.getState().openViewer({ files: [{ path: "/work/notes.md" }] }));
-    expect(await rows()).toEqual(["Open with the default app", "Download as PDF…", "Copy path"]);
+    expect(await rows()).toEqual(["Get info", "Open with the default app", "Download as PDF…", "Copy path"]);
     fireEvent.click(screen.getByRole("menuitem", { name: /^Download as PDF/ }));
     expect(savePdf).toHaveBeenCalledWith("/work/notes.md");
     act(() => store.getState().openViewer({ files: [{ path: "/work/brief.pdf" }] }));
     await screen.findByRole("dialog", { name: "brief.pdf" });
     expect(await rows()).not.toContain("Download as PDF…");
+  });
+
+  /* THE mutant: drop the row from the viewer's ⋯. The pixels are the stage's own, so the popover says
+     them without decoding the picture a second time. */
+  it("opens Get info from its ⋯, with the picture's pixels, and Escape closes only the info", async () => {
+    bridge([media("/work/hero.png")]);
+    await mount([media("/work/hero.png")]);
+    fireEvent.click(await screen.findByRole("button", { name: "Open hero.png larger" }));
+    const dialog = await screen.findByRole("dialog", { name: "hero.png" });
+    await waitFor(() => expect(stageImg()).not.toBeNull());
+    loaded(stageImg()!, 1600, 900);
+    const more = await within(dialog).findByRole("button", { name: "More actions" });
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Get info" }));
+    const info = await screen.findByRole("dialog", { name: "Info for hero.png" });
+    await waitFor(() => expect(within(info).getByText("1600 × 900")).toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).toBe(info));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Info for hero.png" })).toBeNull());
+    expect(viewerEl()).not.toBeNull();
+    expect(document.activeElement).toBe(more);
   });
 
   it("says a file that has gone is gone, and offers nothing that would fail", async () => {

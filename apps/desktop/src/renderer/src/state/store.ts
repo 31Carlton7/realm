@@ -25,7 +25,7 @@ import {
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_DEFAULT, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, CHAT_PICTURES_DEFAULT, CHAT_PICTURES_KEY, chatPictures, type ChatPictures, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_DEFAULT, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
@@ -1063,6 +1063,8 @@ const SETTING_PROMPTER_LAYOUT = "ui.prompterLayout";
  *  inside the card ("one-row") or under it on the pane's ground ("one-row-below"). */
 export const PROMPTER_LAYOUTS = ["classic", "one-row", "one-row-below"] as const;
 export type PrompterLayout = (typeof PROMPTER_LAYOUTS)[number];
+/** What a home that never chose a layout gets. A layout picked by hand, Classic included, is kept. */
+export const DEFAULT_PROMPTER_LAYOUT: PrompterLayout = "one-row-below";
 const isPrompterLayout = (v: unknown): v is PrompterLayout => PROMPTER_LAYOUTS.includes(v as PrompterLayout);
 /** Whether the playful bits are allowed to run at all. Off unless the stored value is exactly
  *  `true`: a key nobody could read is not a request to be surprised. */
@@ -1295,7 +1297,7 @@ export type AppState = TeammatesSlice & NotebooksSlice & {
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
-  /** The session prompter's layout (`ui.prompterLayout`). Classic unless the row names another. */
+  /** The session prompter's layout (`ui.prompterLayout`). One row, under unless the row names another. */
   prompterLayout: PrompterLayout;
   /**
    * Whether the window has the user's attention right now.
@@ -3484,6 +3486,9 @@ export type AppState = TeammatesSlice & NotebooksSlice & {
   /** Terminal view's prompter (Settings ▸ Appearance): the compact line, or the raised surface. */
   terminalPrompter: TerminalPrompterStyle;
   setTerminalPrompter(style: TerminalPrompterStyle): Promise<void>;
+  /** The pictures a reply names (Settings ▸ Appearance): one row of thumbnails, or a card each. */
+  chatPictures: ChatPictures;
+  setChatPictures(style: ChatPictures): Promise<void>;
   /** Each session's own choice from its ••• menu, which beats the default. */
   sessionViewOverrides: Record<string, SessionView>;
   setSessionView(sessionId: string, view: SessionView): Promise<void>;
@@ -5595,7 +5600,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: "classic", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: DEFAULT_PROMPTER_LAYOUT, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       ...notebooksSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
@@ -5617,7 +5622,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
-      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, autoInstallUpdates: UPDATES_AUTO_INSTALL_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
+      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, chatPictures: CHAT_PICTURES_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, autoInstallUpdates: UPDATES_AUTO_INSTALL_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
 
       activeSpace() { const id = get().activeSpaceId; return id ? get().spaces.find((s) => s.id === id) : undefined; },
       profileSpaces() { const pid = get().activeProfileId; return pid === null ? [] : get().spaces.filter((s) => s.profileId === pid); },
@@ -5673,7 +5678,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
           themeBubble: themeBubble === true,
-          prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : "classic",
+          prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : DEFAULT_PROMPTER_LAYOUT,
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
@@ -5743,14 +5748,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, autoInstall] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, pictures, autoInstall] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
           read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
           read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
-          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY),
+          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY), read(CHAT_PICTURES_KEY),
           // Told apart from an unset key: a stored "off" nobody could read must not reach main as on.
           api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null),
         ]);
@@ -5770,7 +5775,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ caret: parseCaretPrefs(caret, { editorBlink }) });
         set({ terminalColors: isTerminalColorScheme(colorScheme) ? colorScheme : TERMINALS_COLORS_DEFAULT });
         set({ terminalDock: isTerminalDockEdge(dockEdge) ? dockEdge : TERMINALS_DOCK_DEFAULT });
-        set({ sessionViewDefault: isSessionView(view) ? view : SESSION_VIEW_DEFAULT, sessionViewOverrides: sessionViewOverrides(viewOverrides), terminalPrompter: terminalPrompterStyle(prompterStyle) });
+        set({ sessionViewDefault: isSessionView(view) ? view : SESSION_VIEW_DEFAULT, sessionViewOverrides: sessionViewOverrides(viewOverrides), terminalPrompter: terminalPrompterStyle(prompterStyle), chatPictures: chatPictures(pictures) });
         // Only an explicit `true` keeps a Mac awake: an unset key and a failed read both mean nobody
         // asked, and the battery is not ours to spend on a guess.
         set({ preventSleep: awake === true });
@@ -10017,6 +10022,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setTerminalPrompter(style) {
         set({ terminalPrompter: style });
         await api.setSetting(TERMINAL_PROMPTER_KEY, style);
+      },
+      async setChatPictures(style) {
+        set({ chatPictures: style });
+        await api.setSetting(CHAT_PICTURES_KEY, style);
       },
       async setSessionView(sessionId, view) {
         const was = get().sessionViewOverrides[sessionId] ?? get().sessionViewDefault;

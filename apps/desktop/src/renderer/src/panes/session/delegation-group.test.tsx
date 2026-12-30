@@ -58,7 +58,8 @@ it("loads the live group into the stack over the prompter, updates member state,
   expect(stack.parentElement).toHaveAttribute("data-layout", "lifted");
   expect(stack.nextElementSibling).toHaveClass("composer");
 
-  act(() => store.setState({ sessionStatus: { [lead.id]: "running", [child.id]: "running" } }));
+  // Classic's Working pill stands over the stack; One row, under, the default, draws none.
+  act(() => store.setState({ prompterLayout: "classic", sessionStatus: { [lead.id]: "running", [child.id]: "running" } }));
   expect(stack.previousElementSibling).toHaveClass("composer-overstrip");
   expect(stack.previousElementSibling).toHaveTextContent("Working");
 

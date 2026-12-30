@@ -395,6 +395,14 @@ describe("the answered card — what was answered, after the fact", () => {
     expect(el.querySelector("button")).toBeNull();
   });
 
+  it("says its lead answered it, and the lead's note", () => {
+    const { container } = render(<AnsweredQuestion card={card} decision="allow" answers={{ db: "sqlite" }}
+      answeredByLead={{ title: "Theme migration", note: "the task says SQLite", decision: "allow" }} />);
+    const outcome = container.querySelector(".question-answered-outcome")!;
+    expect(outcome).toHaveTextContent("Answered by its lead");
+    expect(outcome.getAttribute("title")).toBe("Theme migration answered it: the task says SQLite");
+  });
+
   it("says a skip was a skip, a form's was a decline, and why Realm declined one itself", () => {
     const skipped = render(<AnsweredQuestion card={card} decision="deny" />);
     expect(skipped.container).toHaveTextContent("Skipped");

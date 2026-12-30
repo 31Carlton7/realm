@@ -1,11 +1,14 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { LOCAL_HOST, sessionEvent, type AskAnswers, type SessionHeld, type ComputerAgent, type DelegatedChild, type DelegatedRun, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { ComputerSignInSchema, LOCAL_HOST, sessionEvent, type ComputerSignIn, type AskAnswers, type SessionHeld, type ComputerAgent, type DelegatedChild, type DelegatedRun, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { CtlError, type CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
 import type { Held, HostOutboxStore, OutboxMethod } from "../store/host-outbox";
 import type { HostSession, HostSessionsStore } from "../store/host-sessions";
 import type { SendMessage } from "../sessions/service";
+import { signInCommand } from "../computers/clone";
+import type { TerminalProcess } from "../terminals/manager";
+import { relayTerminal } from "./relayed-terminal";
 
 type Remote = StoredSessionEvent & { ephemeral: boolean };
 type Delegation = { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true };
@@ -165,6 +168,8 @@ export class HostRouter {
   private runs = new Map<string, DelegatedRun[]>();
   /** Hosts their provider last said are stopped. */
   private stopped = new Set<string>();
+  /** Sign-in terminals open on each host, whose link is kept while they run. */
+  private signingIn = new Map<string, number>();
   /** Each host's name as last read, for the note on a call that was held for it when it is removed. */
   private names = new Map<string, string>();
   private readonly startedAt = Date.now();
@@ -274,6 +279,34 @@ export class HostRouter {
       const r = rows.find((row) => row.kind === kind);
       return { kind, available: r?.available ?? false, loggedIn: r?.loggedIn ?? null };
     });
+  }
+
+  /**
+   * A terminal on the computer running one sign-in, relayed to a pane here. Only `what` crosses, and
+   * the command is `signInCommand(what)`, so this is no way to run any other command there. The link
+   * is kept while it runs: the person may be minutes in a browser, and a computer that pauses when
+   * nobody is connected (Blaxel) would otherwise sleep under them.
+   */
+  async signIn(hostId: string, localSpaceId: string, what: ComputerSignIn, size: { cols: number; rows: number }): Promise<TerminalProcess> {
+    const command = signInCommand(ComputerSignInSchema.parse(what));
+    this.signingIn.set(hostId, (this.signingIn.get(hostId) ?? 0) + 1);
+    let held = true;
+    const release = () => {
+      if (!held) return;
+      held = false;
+      const left = this.signingIn.get(hostId)! - 1;
+      if (left > 0) this.signingIn.set(hostId, left);
+      else this.signingIn.delete(hostId);
+      this.letGoLater(hostId);
+    };
+    try {
+      const c = await this.link(hostId);
+      const spaceId = await this.makeSpace(c, hostId, localSpaceId);
+      return await relayTerminal(c, { spaceId, command, ...size, name: this.d.hostName?.(hostId) ?? "The computer", onEnd: release });
+    } catch (e) {
+      release();
+      throw e;
+    }
   }
 
   /** `call` on the host's link, which is not let go while it runs. */
@@ -850,10 +883,11 @@ export class HostRouter {
     }
   }
 
-  /** Whether a session there is mid-turn, a call waits to go to it or is going, or a call is on its link. */
+  /** Whether a session there is mid-turn, a call waits to go to it or is going, a call is on its link,
+   *  or a sign-in runs there. */
   private inUse(hostId: string): boolean {
     const on = (sessionId: string) => (this.d.store.get(sessionId)?.hostId ?? this.d.session(sessionId)?.host) === hostId;
-    return this.needed().has(hostId) || this.using.has(hostId) || [...this.draining.keys(), ...this.attaching.keys()].some(on);
+    return this.needed().has(hostId) || this.using.has(hostId) || this.signingIn.has(hostId) || [...this.draining.keys(), ...this.attaching.keys()].some(on);
   }
 
   private dropped(hostId: string, c: CtlClient): void {

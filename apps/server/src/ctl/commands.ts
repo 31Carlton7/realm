@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import type { Environment, PairingWindow, PairRequest, Project, RemoteStatus, ShipResult, Space, TerminalStatus } from "@realm/contracts";
-import { checkListen, classifyAddress, parseListenAddress, type ListenConfig } from "../access/listen";
+import { checkListen, classifyAddress, parseListenAddress, sandboxGrant, type ListenConfig } from "../access/listen";
 import { createToken, listTokens, revokeToken } from "../access/tokens";
 import { checkServerUrl, CtlError, type CtlClient, type Target } from "./client";
 import { findProfile, profilesFile, readProfiles, removeProfile, saveProfile } from "./profiles";
 import { terminalQr } from "./qr";
-import { installService, serviceStatus, servicePlatform, uninstallService, type ServiceDeps } from "./service";
+import { installService, launchdLabel, serviceFile, serviceStatus, servicePlatform, uninstallService, type ServiceDeps } from "./service";
 import { tailnetName, tailscaleServe, type Exec } from "./tailscale";
 
 /**
@@ -188,8 +188,10 @@ function readCa(path: string): string {
   }
 }
 
-/** `realm serve`'s listener options, checked by the same rules the server applies (`access/listen.ts`). */
-function serveListen(p: Parsed, flag: (n: string) => string | undefined, cwd: string): ListenConfig | null {
+/** `realm serve`'s listener options, checked by the same rules the server applies (`access/listen.ts`).
+ *  `grantIn` is the home whose sandbox grant may pass a plain public listener: `serve` gives it, and
+ *  `service install` never does, so a unit can never carry one. */
+function serveListen(p: Parsed, flag: (n: string) => string | undefined, cwd: string, grantIn?: { home: string; env: NodeJS.ProcessEnv }): ListenConfig | null {
   const tailscale = p.flags.has("tailscale");
   const listen = flag("listen");
   const cert = flag("tls-cert"); const key = flag("tls-key");
@@ -202,7 +204,8 @@ function serveListen(p: Parsed, flag: (n: string) => string | undefined, cwd: st
   // Tailscale Serve is what reaches this listener from the tailnet; nothing else should.
   if (tailscale && classifyAddress(address.host) !== "loopback") throw new CtlError("USAGE", "with --tailscale, --listen takes a loopback address (127.0.0.1:PORT): Tailscale Serve is the way in");
   const config: ListenConfig = { ...address, tls: cert && key ? { cert: resolve(cwd, cert), key: resolve(cwd, key) } : null, allowPlaintext: p.flags.has("allow-plaintext") };
-  checkListen(config);
+  // Only looked at: the server takes the grant itself before it binds.
+  checkListen({ ...config, sandboxGrant: grantIn ? sandboxGrant(grantIn.home, config, grantIn.env, { take: false }) : false });
   return config;
 }
 
@@ -254,7 +257,7 @@ export async function runCtl(argv: string[], io: CtlIo): Promise<number | null> 
       if (remoteServer) throw new CtlError("USAGE", "serve runs a server here; --server names one somewhere else");
       if (port !== undefined && !/^\d+$/.test(port)) throw new CtlError("USAGE", "--port takes a number");
       if (tsPort !== undefined && !/^\d+$/.test(tsPort)) throw new CtlError("USAGE", "--tailscale-port takes a number");
-      const listen = serveListen(p, flag, io.cwd);
+      const listen = serveListen(p, flag, io.cwd, { home, env: io.env });
       const tailscale = p.flags.has("tailscale") && listen ? { exec: io.exec, httpsPort: tsPort === undefined ? 443 : Number(tsPort) } : null;
       if (tailscale && !tailscale.exec) throw new CtlError("TAILSCALE", "this realm cannot run tailscale");
       // Asked first: a machine that is not on a tailnet hears so before a server starts that nobody
@@ -338,8 +341,10 @@ export async function runCtl(argv: string[], io: CtlIo): Promise<number | null> 
       const platform = servicePlatform(io.service?.platform ?? process.platform);
       const exec = io.exec;
       if (!exec) throw new CtlError("SERVICE", "this realm cannot run the service manager");
+      const userHome = io.service?.userHome ?? homedir();
+      const plain = platform === "darwin" ? io.service?.readFile?.(serviceFile(platform, userHome, io.env)) ?? null : null;
       const deps: ServiceDeps = {
-        platform, exec, userHome: io.service?.userHome ?? homedir(), env: io.env, uid: io.service?.uid ?? process.getuid?.() ?? 0,
+        platform, exec, userHome, env: io.env, uid: io.service?.uid ?? process.getuid?.() ?? 0, label: launchdLabel(home, userHome, plain),
         writeFile: io.service?.writeFile ?? (() => { throw new Error("no file writer"); }),
         removeFile: io.service?.removeFile ?? (() => false),
         mkdir: io.service?.mkdir ?? (() => {}),

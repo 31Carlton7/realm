@@ -27,7 +27,7 @@ export const CARD_GLYPH: Record<CardKind, IconName> = {
   doc: "libraryDocument", img: "image", vid: "video",
 };
 
-const LANGUAGES: Record<string, string> = {
+export const LANGUAGES: Record<string, string> = {
   js: "JavaScript", mjs: "JavaScript", cjs: "JavaScript", jsx: "JavaScript", ts: "TypeScript", tsx: "TypeScript",
   py: "Python", json: "JSON", css: "CSS", sh: "Shell", md: "Markdown", txt: "Text", rb: "Ruby", go: "Go", rs: "Rust",
   yml: "YAML", yaml: "YAML", sql: "SQL", swift: "Swift", ipynb: "Jupyter notebook",

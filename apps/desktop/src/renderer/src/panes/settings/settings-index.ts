@@ -73,6 +73,7 @@ export const CATEGORY_COPY: Record<NotificationCategory, { label: string; desc: 
   budget: { label: "Spend thresholds", desc: "This month's agent spend passed one of your budget thresholds." },
   pr_merged: { label: "Pull requests merging", desc: "A pull request you shipped or are watching merged." },
   pr_checks_failed: { label: "Failing checks", desc: "Checks failed on a pull request you shipped or are watching." },
+  agent_note: { label: "Agent notes", desc: "An agent asked to tell you something. Clicking one opens its session." },
 };
 
 /**
@@ -116,6 +117,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "prompter-layout", tab: "general", section: "Sessions", label: "Prompter layout", terms: "prompter composer one row classic model access computer context" },
   { id: "mid-turn", tab: "general", section: "Sessions", label: "A message typed while a turn is running", terms: "queue steer interrupt" },
   { id: "default-permission", tab: "general", section: "Sessions", label: "New sessions start in", terms: "permission mode default full access accept edits ask bypass" },
+  { id: "leads-answer", tab: "general", section: "Sub-agents", label: "Let leads answer their sub-agents", terms: "sub-agent delegate lead question approval card answer agent_reply" },
   { id: "quick-chat-model", tab: "general", section: "Sessions", label: "Quick chat model", terms: "quick chat popup fast model haiku engine option command n" },
   { id: "open-files-in", tab: "general", section: "Files", label: "Open files in", terms: "editor cursor vscode code zed xcode ide path" },
   { id: "open-links-in", tab: "general", section: "Links", label: "Open links in", terms: "web url browser default safari chrome realm click command" },
@@ -152,6 +154,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "reduce-motion", tab: "appearance", label: "Reduce motion", terms: "animation movement accessibility" },
   { id: "session-view", tab: "appearance", label: "Session view", terms: "terminal view chat native terminal tui claude codex cli mono" },
   { id: "terminal-prompter", tab: "appearance", label: "Terminal prompter", terms: "terminal view prompter compact raised input composer" },
+  { id: "chat-pictures", tab: "appearance", label: "Pictures in a chat", terms: "pictures images screenshots thumbnails cards files reply transcript" },
   { id: "app-icon", tab: "appearance", label: "App icon", terms: "dock logo alternate custom realm",
     available: () => capabilities().dockIcons && typeof window.realm?.appIcon?.set === "function" },
   { id: "background", tab: "appearance", section: "Background", label: "New sessions", terms: "background backdrop wallpaper picture image gallery dither halftone shuffle off" },

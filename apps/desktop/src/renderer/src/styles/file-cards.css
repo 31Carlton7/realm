@@ -120,6 +120,20 @@
 .fc-more { display: flex; color: var(--ink-2); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 .fc-more .sq { background: var(--fill-1); }
 .fc-more:hover { background: var(--hover); color: var(--ink); }
+/* The pictures a reply names (PictureStrip.tsx): the pictures themselves in one row at one height,
+   each at its own shape, with no card, name or frame round them. The row scrolls sideways past the
+   column and dissolves at the end it runs on (`data-dissolve-x`); it never wraps. A picture that has
+   not come yet holds a square of the quiet fill. Under the pointer it brightens a little. */
+/* off-ladder: the strip's height, the reference's pictures at the reading column's width. The
+   `card-top` thumbnail is minted at twice it, so a picture is sharp on a 2x screen. */
+.fc-strip { --strip-h: 180px; display: flex; gap: var(--sp-2); min-width: 0; margin: var(--sp-3) 0 var(--sp-4); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.fc-pic { flex: none; height: var(--strip-h); padding: 0; border: 0; background: none; border-radius: var(--r-sm); }
+.fc-pic:not([data-loaded]) { width: var(--strip-h); background: var(--fill-1); }
+/* Free of the transcript's own picture rule (`.md img`: its corner and outline); the corner is the
+   clip path the component cuts. */
+.fc-pic img { display: block; width: auto; height: 100%; max-width: none; border-radius: 0; outline: none; transition: filter var(--dur-hover) var(--ease-out); }
+.fc-pic:is(:hover, .hover) img { filter: brightness(1.08); }
+.fc-pic:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 /* A fence that stays code (still streaming, or nowhere to open it): its paths, as written. */
 .md-filecards:not([data-drawn]) { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--t-small); color: var(--ink-2); }
 .md-filecards:not([data-drawn]) { letter-spacing: normal; }

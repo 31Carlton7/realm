@@ -31,6 +31,7 @@ export const CUE_BY_CATEGORY: Partial<Record<NotificationCategory, CueName>> = {
   session_done: "ready",
   run_done: "ready",
   review_done: "ready",
+  agent_note: "ready",
   permission: "chime",
   run_blocked: "chime",
 };

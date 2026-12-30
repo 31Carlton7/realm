@@ -34,8 +34,11 @@ import { IdSchema } from "./ids";
  * - `pr_checks_failed`— a watched pull request's checks failed at a head. Born acted; `refId` is
  *                       `<prKey>@<headSha>`, so each push that fails is told once and a re-run that
  *                       fails again at the same head is not.
+ * - `agent_note`      — an agent asked to tell the person something (`notify_user`). Born acted; the
+ *                       row's title is the session it came from and its body is the agent's words.
+ *                       No `refId`: every note is its own row.
  */
-export const NOTIFICATION_CATEGORIES = ["permission", "session_done", "mcp_health", "agent_probe", "worktree_hazard", "review_done", "run_blocked", "run_done", "budget", "pr_merged", "pr_checks_failed"] as const;
+export const NOTIFICATION_CATEGORIES = ["permission", "session_done", "mcp_health", "agent_probe", "worktree_hazard", "review_done", "run_blocked", "run_done", "budget", "pr_merged", "pr_checks_failed", "agent_note"] as const;
 export const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORIES);
 export type NotificationCategory = z.infer<typeof NotificationCategorySchema>;
 

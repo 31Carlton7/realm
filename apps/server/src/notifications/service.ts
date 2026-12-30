@@ -448,6 +448,16 @@ export class NotificationsService {
       title: input.title, body: input.body, acted: true });
   }
 
+  /** An agent's own note to the person (`notify_user`), from the session it names. Born acted, and with
+   *  no `refId`, so no two notes collapse into one. Returns false when agent notes are switched off in
+   *  Settings ▸ Notifications, in which case nothing was written. */
+  agentNote(session: Session, message: string): boolean {
+    if (!this.enabled("agent_note")) return false;
+    this.notify({ category: "agent_note", spaceId: session.spaceId, sessionId: session.id, refId: null,
+      title: this.askerTitle(session), body: message, acted: true });
+    return true;
+  }
+
   /** The stale-ack refusal hook (EnvironmentService.removeWorktree / CheckpointService.restore): the
    *  tree moved under an open confirmation and the destructive action was refused. Born acted — the
    *  refusal is complete the moment it happens; what remains is for the user to look again. */

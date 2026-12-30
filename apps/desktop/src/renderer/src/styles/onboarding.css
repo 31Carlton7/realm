@@ -594,8 +594,10 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   padding: 0 var(--sp-3);
   height: 24px;
   border-radius: var(--r-pill);
-  background: var(--canvas);
 }
+/* A capsule of the canvas, except under One row, under, where the line stands on the picture as that
+   layout's row does. */
+.session-pane[data-onboarding-ready] .composer-understrip:not([data-place="ground"]) { background: var(--canvas); }
 @media (max-width: 900px) {
   .onboarding-shell .ob-sidebar { width: 196px; }
   .app.onboarding-ready-shell { --ob-sidebar-w: 196px; }

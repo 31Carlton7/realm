@@ -2,8 +2,9 @@ import { CloudAccountProviderSchema, type CloudAccountProvider, type CloudHostSp
 
 export type CloudAddProvider = CloudAccountProvider;
 
-/** Whether a driver id is one whose sign-in these helpers read. */
-export const isCloudAddProvider = (id: string): id is CloudAddProvider => CloudAccountProviderSchema.safeParse(id).success;
+/** Whether a driver id is one whose sign-in these helpers read. Azure is not yet: Add has no Azure
+ *  row until making an Azure machine is built. */
+export const isCloudAddProvider = (id: string): id is CloudAddProvider => id !== "azure" && CloudAccountProviderSchema.safeParse(id).success;
 
 export type StoredCloudAccount = CloudStatus["accounts"][number];
 
@@ -17,6 +18,7 @@ export const sizeWord = (spec: CloudHostSpec) => (spec.provider === "blaxel" ? `
 
 /** The account the provider's CLI is signed in to: a gcloud email, an AWS account id, a bl workspace. */
 export function cloudAccount(cloud: CloudStatus, provider: CloudAddProvider): string | null {
+  if (provider === "azure") return cloud.azure?.account ?? null;
   return provider === "gcp" ? cloud.gcp.account : provider === "aws" ? cloud.aws?.account ?? null : cloud.blaxel.workspace;
 }
 
@@ -30,6 +32,7 @@ export function isDisconnected(cloud: CloudStatus, provider: CloudAddProvider, a
  *  goes on; without it, the CLI sign-in. */
 export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider, stored?: StoredCloudAccount): CloudAddCopy | null {
   if (stored ? stored.disconnected : isDisconnected(cloud, provider)) return null;
+  if (provider === "azure") return null;
   if (provider === "gcp") {
     const g = cloud.gcp;
     const project = stored ? stored.project : g.project;
@@ -69,6 +72,7 @@ const LINE: Record<CloudAddProvider, string> = {
   gcp: "A VM in your own project, from your gcloud sign-in.",
   aws: "An EC2 instance, from your aws sign-in.",
   blaxel: "A sandbox in your own workspace that pauses by itself when idle.",
+  azure: "A virtual machine in your own subscription, from your az sign-in.",
 };
 
 /** What a provider's row in Add says and offers: Add once its sign-in is good, or the step that comes first. */
@@ -84,7 +88,7 @@ export function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAc
   if (isDisconnected(cloud, provider)) return { line: `Disconnected from ${cloudAccount(cloud, provider)}. Reconnect it in Settings.`, action: "settings" };
   if (cloudAddCopy(cloud, provider) !== null) return { line: LINE[provider], action: "add" };
   if (provider === "gcp" && cloud.gcp.account !== null) return { line: "Choose its billing account and project in Settings first.", action: "settings" };
-  const problem = provider === "gcp" ? cloud.gcp.problem : provider === "aws" ? cloud.aws?.problem : cloud.blaxel.problem;
+  const problem = provider === "gcp" ? cloud.gcp.problem : provider === "aws" ? cloud.aws?.problem : provider === "azure" ? cloud.azure?.problem : cloud.blaxel.problem;
   return { line: problem ?? LINE[provider], action: "check" };
 }
 

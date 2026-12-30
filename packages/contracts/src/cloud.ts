@@ -10,6 +10,8 @@ import { IdSchema } from "./ids";
  *
  *   - `gcp` — a Compute Engine VM with a persistent disk.
  *   - `aws` — an EC2 instance with an EBS volume. The same shape as `gcp`.
+ *   - `azure` — a virtual machine with a managed disk, the same shape again. Signed in and checked
+ *     only, behind REALM_AZURE_HOSTS=1, until making one is built.
  *   - `blaxel` — a sandbox: a micro-VM Blaxel puts on standby by itself when no request reaches it,
  *     and wakes on the next one. There is no "stop" to call and no tailnet to join; Realm reaches it
  *     through the sandbox's preview URL.
@@ -21,7 +23,7 @@ import { IdSchema } from "./ids";
 
 /** The providers whose accounts Realm can store and disconnect: account sign-in is still written
  *  per provider (`cloud/accounts.ts`). */
-export const CloudAccountProviderSchema = z.enum(["gcp", "aws", "blaxel"]);
+export const CloudAccountProviderSchema = z.enum(["gcp", "aws", "blaxel", "azure"]);
 export type CloudAccountProvider = z.infer<typeof CloudAccountProviderSchema>;
 
 /**
@@ -77,8 +79,20 @@ export const BLAXEL_IMAGES = [
 /** Ports a sandbox cannot declare: 80, 443 and 8080 are Blaxel's own, and realm serve listens on 8787. */
 export const BLAXEL_RESERVED_PORTS = [80, 443, 8080, 8787] as const;
 
-/** A Blaxel duration: a whole number of seconds, minutes, hours, days or weeks ("30m", "7d"). */
-const BlaxelDurationSchema = z.string().regex(/^[1-9]\d*[smhdw]$/, "a duration such as 30m, 24h or 7d");
+/** A Blaxel duration: a whole number of seconds, minutes, hours, days or weeks ("30m", "7d"), and at
+ *  least Blaxel's own minimum for the policy, which it refuses below (docs.blaxel.ai/Sandboxes/Expiration). */
+const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3_600, d: 86_400, w: 604_800 };
+const DURATION = /^[1-9]\d*[smhdw]$/;
+const blaxelDuration = (minSeconds: number, min: string) => z.string()
+  .regex(DURATION, "a duration such as 30m, 24h or 7d")
+  .refine((v) => !DURATION.test(v) || Number(v.slice(0, -1)) * UNIT_SECONDS[v.slice(-1)]! >= minSeconds, `at least ${min}`);
+
+/** Seconds a sandbox has after Blaxel's standby (SIGUSR2) and delete (SIGTERM) signals before it is
+ *  frozen or deleted. Blaxel sends neither signal at 0, its own default, and refuses over 300
+ *  (docs.blaxel.ai/Sandboxes/Lifecycle-signals). Realm's default is 0 too: realm serve handles neither
+ *  signal yet, so SIGUSR2 would end it, or the sandbox would bill the whole wait at every standby. */
+export const BLAXEL_GRACE_MAX_SECONDS = 300;
+const graceSeconds = z.number().int().min(0).max(BLAXEL_GRACE_MAX_SECONDS).default(0);
 
 /**
  * Everything about a Blaxel sandbox besides its region, memory and volume size, which are the spec's
@@ -106,13 +120,15 @@ export const BlaxelSandboxOptionsSchema = z.object({
     secret: z.boolean().default(false),
   })).default([]),
   /** Delete this long after it was made. */
-  maxAge: BlaxelDurationSchema.nullable().default(null),
+  maxAge: blaxelDuration(300, "5m").nullable().default(null),
   /** Delete after this long with no standby or wake. A sandbox busy the whole time counts as idle. */
-  idleDelete: BlaxelDurationSchema.nullable().default(null),
+  idleDelete: blaxelDuration(60, "1m").nullable().default(null),
   /** Delete at this moment, ISO 8601. */
   deleteAt: z.string().datetime({ offset: true }).nullable().default(null),
   /** Seconds the sandbox keeps running after Blaxel's standby signal before it is frozen. */
-  standbyGraceSeconds: z.number().int().nonnegative().default(0),
+  standbyGraceSeconds: graceSeconds,
+  /** Seconds the sandbox keeps running after Blaxel's delete signal before it is deleted. */
+  terminationGraceSeconds: graceSeconds,
 }).superRefine((o, ctx) => {
   const ports = o.ports.map((p) => p.target);
   ports.forEach((port, i) => {
@@ -148,6 +164,15 @@ export const CloudHostSpecSchema = z.object({
 });
 export type CloudHostSpec = z.infer<typeof CloudHostSpecSchema>;
 
+/** A spec as a row keeps it. A sandbox made before Realm gave sandboxes lifecycle graces was made with
+ *  neither, so a grace its row does not have is 0, never today's default: every change sends the whole
+ *  sandbox again from the row, and must not change what it was made with. */
+export const StoredCloudHostSpecSchema = z.preprocess((raw) => {
+  if (typeof raw !== "object" || raw === null || (raw as { provider?: unknown }).provider !== "blaxel") return raw;
+  const spec = raw as { blaxel?: Record<string, unknown> };
+  return { ...spec, blaxel: { standbyGraceSeconds: 0, terminationGraceSeconds: 0, ...spec.blaxel } };
+}, CloudHostSpecSchema);
+
 /** What a new host is made as unless the user picks otherwise: a 4 vCPU / 16 GB VM with a 100 GB disk
  *  that stops after 30 idle minutes, or an 8 GB Blaxel sandbox with a 50 GB volume, which pauses by
  *  itself. Spot is opt-in everywhere. */
@@ -155,6 +180,8 @@ export const DEFAULT_CLOUD_HOST_SPECS = {
   gcp: { provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false },
   aws: { provider: "aws", region: "us-east-1", size: "m7g.xlarge", diskGb: 100, idleStopMinutes: 30, spot: false },
   blaxel: { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false },
+  /** 64 GB, since a managed disk bills at its tier and 100 GB would bill as 128. */
+  azure: { provider: "azure", region: "eastus", size: "Standard_D4ps_v6", diskGb: 64, idleStopMinutes: 30, spot: false },
 } as const satisfies Record<CloudAccountProvider, CloudHostSpec>;
 
 /** Blaxel list prices, USD (blaxel.ai/pricing, Dec 4 2026). Compute is billed per GB of memory per
@@ -253,6 +280,10 @@ export type CloudEstimate = z.infer<typeof CloudEstimateSchema>;
 export const GcpBillingAccountSchema = z.object({ id: z.string(), name: z.string(), open: z.boolean() });
 export type GcpBillingAccount = z.infer<typeof GcpBillingAccountSchema>;
 
+/** An Azure subscription the az sign-in can make machines on, by its id and display name. */
+export const AzureSubscriptionSchema = z.object({ id: z.string(), name: z.string() });
+export type AzureSubscription = z.infer<typeof AzureSubscriptionSchema>;
+
 /** A CLI sign-in the user disconnected from Realm: the gcloud account email, the AWS account id or
  *  the Blaxel workspace. Realm lists no machine made on it, makes none, and reads nothing with it,
  *  until the user reconnects it. The CLI stays signed in; Realm only remembers not to use it. */
@@ -338,6 +369,19 @@ export const CloudStatusSchema = z.object({
     realmKey: z.boolean().default(false),
     keyName: z.string().nullable().default(null),
   }).nullable(),
+  /** Who the az CLI is signed in as (null with `problem` saying why), the enabled subscriptions it
+   *  can see and the one chosen for Realm's machines. No price until Realm has Azure's list prices.
+   *  Null unless the server runs with REALM_AZURE_HOSTS=1, and absent from an older server. */
+  azure: z.object({
+    account: z.string().nullable(),
+    problem: z.string().nullable(),
+    subscriptions: z.array(AzureSubscriptionSchema),
+    subscription: z.string().nullable(),
+    spec: CloudHostSpecSchema,
+    estimate: CloudEstimateSchema.nullable(),
+    realmKey: z.boolean().default(false),
+    keyName: z.string().nullable().default(null),
+  }).nullable().default(null),
   /** Machines made on a disconnected account are left out until it is reconnected. */
   hosts: z.array(CloudHostSchema),
   disconnectedAccounts: z.array(CloudDisconnectedAccountSchema).default([]),
@@ -345,7 +389,7 @@ export const CloudStatusSchema = z.object({
   accounts: z.array(CloudStoredAccountSchema.extend({ disconnected: z.boolean() })).default([]),
   /** The account a new machine goes on when none is picked, by provider: a stored account's id, or
    *  `cli` (the default) for the CLI sign-in. */
-  defaultAccounts: z.object({ gcp: z.string(), aws: z.string(), blaxel: z.string() })
-    .default({ gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT }),
+  defaultAccounts: z.object({ gcp: z.string(), aws: z.string(), blaxel: z.string(), azure: z.string().default(CLI_CLOUD_ACCOUNT) })
+    .default({ gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT, azure: CLI_CLOUD_ACCOUNT }),
 });
 export type CloudStatus = z.infer<typeof CloudStatusSchema>;
