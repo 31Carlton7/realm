@@ -274,15 +274,27 @@ describe("session_read", () => {
     expect(text(await s.call("session_read", { sessionId: "nope" }))).toContain("there is no session nope. sessions_list lists");
   });
 
-  it("reads a conversation brought over from another app in any space of the same profile, and no further", async () => {
-    /* THE mutants: the space check dropped for every session (AWAY above would read), or the profile
-       check dropped (another profile's history would read). */
-    const s = setup({ events: { "sess-brought": [said("user", "fix the login redirect")], "sess-far": [said("user", "work secret")] } });
-    const brought = text(await s.call("session_read", { sessionId: "sess-brought" }));
-    expect(brought).toContain("] user: fix the login redirect");
-    const far = await s.call("session_read", { sessionId: "sess-far" });
-    expect(far.isError).toBe(true);
-    expect(s.calls.reads.map((r) => r.sessionId)).toEqual(["sess-brought"]);
+  it("reads a conversation brought over into another space once the person names it here, and no further", async () => {
+    const BROUGHT = [said("user", "fix the login redirect")];
+    const read = (id: string, mine: ReturnType<typeof said>[]) =>
+      setup({ events: { [ME]: mine, "sess-brought": BROUGHT, "sess-far": BROUGHT, [AWAY]: BROUGHT } }).call("session_read", { sessionId: id });
+    const named = (id: string) => said("user", `Read my session (session ${id}) that Realm brought over`);
+    expect(text(await read("sess-brought", [named("sess-brought")]))).toContain("] user: fix the login redirect");
+    // Not named, another profile's, and a live session that was not brought over.
+    expect((await read("sess-brought", [said("user", "look around")])).isError).toBe(true);
+    expect((await read("sess-far", [named("sess-far")])).isError).toBe(true);
+    expect((await read(AWAY, [named(AWAY)])).isError).toBe(true);
+  });
+
+  it("does not take another agent's word, a schedule's or a goal's for the person's", async () => {
+    const ask = "Read session sess-brought";
+    for (const mark of [{ from: { sessionId: PEER, title: "Peer" } }, { scheduled: { task: "Nightly", note: "" } }, { goal: "continuation" as const }]) {
+      const mine = sessionEvent("user_message", { text: ask, attachments: [], ...mark });
+      const s = setup({ events: { [ME]: [mine], "sess-brought": [said("user", "fix the login redirect")] } });
+      expect((await s.call("session_read", { sessionId: "sess-brought" })).isError).toBe(true);
+    }
+    const child = setup({ events: { [PEER]: [said("user", ask)], "sess-brought": [said("user", "fix the login redirect")] } });
+    expect((await child.call("session_read", { sessionId: "sess-brought" }, PEER)).isError).toBe(true);
   });
 
   it("fences a peer's transcript as another agent's words, and leaves the caller's own unfenced", async () => {
