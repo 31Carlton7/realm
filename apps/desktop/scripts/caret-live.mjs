@@ -112,7 +112,7 @@ globalThis.__live ??= {
     const caret = document.querySelector('.caret-layer .caret');
     if (!layer || !caret) return null;
     const cs = getComputedStyle(caret);
-    return { shown: layer.hasAttribute('data-shown'), rect: __live.rect(caret), opacity: Number(cs.opacity), clip: cs.clipPath, glide: caret.hasAttribute('data-glide'), glyph: caret.textContent };
+    return { shown: layer.hasAttribute('data-shown'), rect: __live.rect(caret), opacity: Number(cs.opacity), clip: cs.clipPath, scale: cs.scale, glide: caret.hasAttribute('data-glide'), glyph: caret.textContent };
   },
   keepKey() {
     const root = document.documentElement;
@@ -490,7 +490,10 @@ async function main() {
   await until(() => evalIn(c, `!!document.querySelector('[data-setting=caret-preview]')`), 5000, "the Cursor section");
   await setCaret(c, { shape: "line", animation: "solid", glide: false, colour: "accent" });
   const section = async (tag) => {
-    await evalIn(c, `(() => { document.querySelector('[data-setting=caret-preview]').scrollIntoView({ block: 'start' }); document.activeElement?.blur?.(); return true; })()`);
+    // The Cursor rows are folded into a More row of Appearance: a folded row has a box and cannot be scrolled to.
+    await evalIn(c, `(() => { const row = document.querySelector('[data-setting=caret-preview]');
+      for (let d = row.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+      row.scrollIntoView({ block: 'start' }); document.activeElement?.blur?.(); return true; })()`);
     await sleep(500);
     const box = await evalIn(c, `(() => { const head = [...document.querySelectorAll('.settings-head')].find((h) => h.textContent === 'Cursor'); const last = document.querySelector('[data-setting=terminal-cursor-blink]');
       const a = head.getBoundingClientRect(), b = last.getBoundingClientRect(); return { x: Math.floor(Math.min(a.x, b.x)) - 16, y: Math.floor(a.y) - 12, width: Math.ceil(b.width) + 32, height: Math.ceil(b.bottom - a.y) + 24 }; })()`);
@@ -559,10 +562,10 @@ async function main() {
     fs.writeFileSync(path.join(SHOTS, `animations-${surface}-${face}.json`), JSON.stringify(traces, null, 1));
     return traces;
   };
-  const overlayState = `(() => { const d = __live.drawn(); return { opacity: d?.opacity ?? null, clip: d?.clip ?? null, shown: d?.shown ?? false }; })()`;
-  const overlayCaption = (s) => (s.clip && s.clip !== "none" ? s.clip.replace("inset", "") : `α${(s.opacity ?? 0).toFixed(2)}`);
+  const overlayState = `(() => { const d = __live.drawn(); return { opacity: d?.opacity ?? null, clip: d?.clip ?? null, scale: d?.scale ?? null, shown: d?.shown ?? false }; })()`;
+  const overlayCaption = (s) => (s.scale && s.scale !== "none" ? `×${s.scale}` : s.clip && s.clip !== "none" ? s.clip.replace("inset", "") : `α${(s.opacity ?? 0).toFixed(2)}`);
   const prompterTraces = await animationSheet("prompter", "dark", at(specimenAt), tightClip, overlayState, overlayCaption);
-  const varies = (t) => new Set(t.map((s) => `${s.opacity?.toFixed(2)}|${s.clip}`)).size > 1;
+  const varies = (t) => new Set(t.map((s) => `${s.opacity?.toFixed(2)}|${s.clip}|${s.scale}`)).size > 1;
   for (const a of ANIMATIONS) {
     const t = prompterTraces[a];
     if (a === "solid") check("Solid holds the prompter's caret still", !varies(t) && t.every((s) => s.opacity === 1), t.slice(0, 4));
