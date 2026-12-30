@@ -102,7 +102,8 @@ let api = null;
 const thrown = [];
 const ev = (expr) => limit(app.page.eval(expr), 30_000, `page: ${expr.slice(0, 80)}`);
 const input = (method, params) => limit(app.page.send(method, params), 10_000, method);
-const META = 4;
+/** The board's ⌘ on a Mac is Ctrl on Linux. */
+const MOD = process.platform === "darwin" ? 4 : 2;
 /** A window behind the person's own holds back timers, and the note saves on one. */
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const mouse = (type, p, extra = {}) => input("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...extra });
@@ -127,7 +128,7 @@ const enter = () => key("Enter", "Enter", 13, 0, { text: "\r" });
 const escape = () => key("Escape", "Escape", 27);
 const typeText = (text) => input("Input.insertText", { text });
 /** ⌘Z on the board: the ground takes the keyboard first, as a click on it would. */
-const undo = async () => { await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`); await key("z", "KeyZ", 90, META); };
+const undo = async () => { await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`); await key("z", "KeyZ", 90, MOD); };
 
 const centre = (sel) => ev(`(() => { const r = document.querySelector(${js(sel)})?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);
 const rectOf = (sel) => ev(`(() => { const r = document.querySelector(${js(sel)})?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; })()`);
@@ -280,9 +281,10 @@ try {
 
   /* ── section ── */
   at("section");
-  // The whole board in view, so the area under the second section is on the ground.
+  // The whole board in view and a step further out, so the area under the second section is on the ground.
   await focusBoard();
-  await key("1", "Digit1", 49, META);
+  await key("1", "Digit1", 49, MOD);
+  await key("-", "Minus", 189);
   await sleep(500);
   await key("s", "KeyS", 83, 0, { text: "s" });
   const p0 = await onWindow(-40, 860), p1 = await onWindow(500, 1000);
@@ -290,7 +292,7 @@ try {
   const nameField = await until(() => ev(`document.activeElement?.getAttribute('aria-label') === 'Section name' || null`), 5_000, "the name field").catch(() => false);
   await typeText("Settings");
   await enter();
-  const madeSection = await until(() => file().sections.find((s) => s.name === "Settings") ?? null, 8_000, "the new section in board.json").catch(() => null);
+  const madeSection = await until(async () => file().sections.find((s) => s.name === "Settings") ?? null, 8_000, "the new section in board.json").catch(() => null);
   row("the Section tool draws an area, and the name typed in place is written to board.json",
     nameField === true && !!madeSection && madeSection.w >= 530 && madeSection.h >= 130, madeSection);
 
@@ -299,7 +301,7 @@ try {
   await focusBoard();
   await key("a", "KeyA", 65, 0, { text: "a" });
   await dragTo(await onWindow(100, 150), await onWindow(100, 610));
-  const madeArrow = await until(() => file().arrows.find((a) => a.from === "f20001" && a.to === "f20004") ?? null, 8_000, "the new arrow").catch(() => null);
+  const madeArrow = await until(async () => file().arrows.find((a) => a.from === "f20001" && a.to === "f20004") ?? null, 8_000, "the new arrow").catch(() => null);
   row("the Arrow tool draws one from a card to another, written to board.json", !!madeArrow, file().arrows.length);
 
   /* ── move ── */
@@ -312,19 +314,19 @@ try {
     await dragTo(nameAt, { x: nameAt.x + 60, y: nameAt.y + 40 }, { hold: () => shot(`k6-drag-${theme === "dark" ? "atomize" : "one-light"}`) });
   };
   await shootDrag("light");
-  const moved = await until(() => { const d = file(); return cardIn(d, "f20001").x === 60 ? d : null; }, 8_000, "the moved cards").catch(file);
+  const moved = await until(async () => { const d = file(); return cardIn(d, "f20001").x === 60 ? d : null; }, 8_000, "the moved cards").catch(file);
   const sec = moved.sections.find((s) => s.id === "5ec001");
   row("dragging a section's name moves it and the cards in it, and no other card",
     sec.x === -40 + 60 && sec.y === -40 + 40 && ["f20001", "f20002", "f20003"].every((id) => cardIn(moved, id).x === cardIn(before, id).x + 60 && cardIn(moved, id).y === cardIn(before, id).y + 40)
       && ["f20004", "f20005", "f20006"].every((id) => cardIn(moved, id).x === cardIn(before, id).x && cardIn(moved, id).y === cardIn(before, id).y),
     { sec, f20001: cardIn(moved, "f20001"), f20004: cardIn(moved, "f20004") });
   await undo();
-  const back = await until(() => { const d = file(); return cardIn(d, "f20001").x === 0 ? d : null; }, 8_000, "the undo").catch(file);
+  const back = await until(async () => { const d = file(); return cardIn(d, "f20001").x === 0 ? d : null; }, 8_000, "the undo").catch(file);
   row("one ⌘Z puts the section and its cards back", back.sections.find((s) => s.id === "5ec001").x === -40 && ["f20001", "f20002", "f20003"].every((id) => cardIn(back, id).y === cardIn(before, id).y && cardIn(back, id).x === cardIn(before, id).x),
     { f20001: cardIn(back, "f20001") });
   await shootDrag("dark");
   await undo();
-  await until(() => cardIn(file(), "f20001").x === 0 || null, 8_000, "the second undo").catch(() => {});
+  await until(async () => cardIn(file(), "f20001").x === 0 || null, 8_000, "the second undo").catch(() => {});
   await look("light");
 
   /* ── bin ── */
@@ -332,21 +334,21 @@ try {
   await click(await centre('[data-card="f20002"] .board-card-label'));
   await focusBoard();
   await key("Backspace", "Backspace", 8);
-  const binned = await until(() => { const d = file(); return d.cards.some((c) => c.id === "f20002") ? null : d; }, 8_000, "the card in the bin").catch(file);
+  const binned = await until(async () => { const d = file(); return d.cards.some((c) => c.id === "f20002") ? null : d; }, 8_000, "the card in the bin").catch(file);
   const drawnAfter = await ev(`document.querySelectorAll('.board-arrows g[data-arrow]').length`);
   row("a card removed takes its arrows with it", !binned.arrows.some((a) => a.from === "f20002" || a.to === "f20002") && binned.removed.at(-1)?.arrows?.length === 2, { arrows: binned.arrows.length, drawnAfter });
   await undo();
-  const restored = await until(() => { const d = file(); return d.arrows.some((a) => a.id === "a20001") ? d : null; }, 8_000, "the arrows back").catch(file);
+  const restored = await until(async () => { const d = file(); return d.arrows.some((a) => a.id === "a20001") ? d : null; }, 8_000, "the arrows back").catch(file);
   row("⌘Z brings the card and its arrows back", restored.cards.some((c) => c.id === "f20002") && restored.arrows.some((a) => a.id === "a20002"), { arrows: restored.arrows.map((a) => a.id) });
 
   /* ── variant ── */
   at("variant");
   await click(await centre('[data-card="f20001"] .board-card-label'));
   const label = await centre('[data-card="f20001"] .board-card-label');
-  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: label.x, y: label.y + 60, button: "right", buttons: 2, clickCount: 1 });
-  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: label.x, y: label.y + 60, button: "right", buttons: 0, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: label.x, y: label.y, button: "right", buttons: 2, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: label.x, y: label.y, button: "right", buttons: 0, clickCount: 1 });
   await until(() => press("Duplicate as variant", "[role=menuitem]"), 5_000, "Duplicate as variant");
-  const variant = await until(() => file().cards.find((c) => c.title === "Sign in B") ?? null, 8_000, "the variant").catch(() => null);
+  const variant = await until(async () => file().cards.find((c) => c.title === "Sign in B") ?? null, 8_000, "the variant").catch(() => null);
   row("Duplicate as variant writes Sign in B beside the original, naming it", !!variant && variant.of === "f20001" && variant.y === 0, variant);
   await undo();
 
@@ -358,7 +360,7 @@ try {
     const was = file().sections.find((s) => s.id === "5ec002").x;
     await ev(`(() => { document.querySelector('.board-section[data-section="5ec002"]').focus(); return true; })()`);
     await key("ArrowRight", "ArrowRight", 39, 8);
-    const now = await until(() => { const x = file().sections.find((s) => s.id === "5ec002").x; return x !== was ? x : null; }, 6_000, "the nudge").catch(() => was);
+    const now = await until(async () => { const x = file().sections.find((s) => s.id === "5ec002").x; return x !== was ? x : null; }, 6_000, "the nudge").catch(() => was);
     row(`with Reduce Motion ${rm}, the arrow keys move a chosen section`, now === was + 10, { was, now });
   }
 
