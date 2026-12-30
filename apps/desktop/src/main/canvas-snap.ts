@@ -188,28 +188,27 @@ export function openSnapWindow(): SnapPage {
   wc.on("will-redirect", (e) => e.preventDefault());
   wc.on("will-frame-navigate", (e) => { if (e.url !== allowed && !e.url.startsWith("data:") && e.url !== "about:blank") e.preventDefault(); });
   wc.setAudioMuted(true);
-  wc.debugger.attach("1.3");
-  const cdp = (method: string, params: Record<string, unknown> = {}) => wc.debugger.sendCommand(method, params);
+  // No debugger here: another one may already hold every web contents (a live check's does), and a second
+  // attach throws. The scale is a zoom instead, in a window the card's size times the scale.
+  const sized = (job: SnapJob) => ({ width: Math.round(job.w * job.scale), height: Math.round(job.h * job.scale) });
 
   return {
     async frame(job) {
       allowed = job.url;
-      win.setContentSize(job.w, job.h);
-      await cdp("Emulation.setDeviceMetricsOverride", { width: job.w, height: job.h, deviceScaleFactor: job.scale, mobile: false });
+      const { width, height } = sized(job);
+      win.setContentSize(width, height);
       // Resolves on the page's load event, which waits for the card's frame to load.
       await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(snapHostPage(job.url, job.w, job.h))}`);
+      wc.setZoomFactor(job.scale);
       // Loaded is not yet drawn: wait for the next frame the window paints, or a moment if none comes.
       await Promise.race([new Promise<void>((r) => wc.once("paint", () => r())), sleep(250)]);
     },
     async capture(job) {
-      const shot = cdp("Page.captureScreenshot", { format: "png", fromSurface: true, clip: { x: 0, y: 0, width: job.w, height: job.h, scale: 1 } }) as Promise<{ data: string }>;
-      try {
-        return Buffer.from((await within(shot, 2_000, "the debugger took no picture")).data, "base64");
-      } catch (e) {
-        // An offscreen window can leave the debugger's screenshot unanswered; its own last frame is the same page.
-        console.error(`[card picture] ${e instanceof Error ? e.message : String(e)}; taking the window's frame`);
-        return (await wc.capturePage({ x: 0, y: 0, width: job.w, height: job.h })).toPNG();
-      }
+      const { width, height } = sized(job);
+      const image = await wc.capturePage({ x: 0, y: 0, width, height });
+      // An offscreen window paints at one device pixel to the point, so the frame is already `width` wide.
+      const shown = image.getSize();
+      return (shown.width === width ? image : image.resize({ width, height, quality: "best" })).toPNG();
     },
     async clear() {
       allowed = null;
