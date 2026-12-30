@@ -551,6 +551,9 @@ async function main() {
   check("the hovered chip's × takes it out of the draft", removed, { mark, md: await md() });
   await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 });
 
+  /** The fake agent takes no skills, so the @ list offers none: the window alone is told it is another. */
+  const agentShownAs = (kind) => ev(`(__rich.store().setState((s) => ({ sessions: { ...s.sessions, [${sid}]: { ...s.sessions[${sid}], agentKind: ${JSON.stringify(kind)} } } })), true)`);
+
   /** Every kind of chip, each formed the way a person forms it. */
   const composeChips = async () => {
     await clear();
@@ -573,6 +576,7 @@ async function main() {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await sleep(500);
     await setRich(true);
+    await agentShownAs("claude");
     const got = await composeChips();
     const typed = await md();
     const kinds = await chipsShown();
@@ -608,6 +612,7 @@ async function main() {
     check(`${theme}: the agent is sent the chips' markdown, byte for byte`, sent !== null && [typed, typed.replace("@[acme/realm#42]", "[acme/realm#42](https://github.com/acme/realm/pull/42)")].some((t) => sent === t || sent === t.trim()), { typed, sent });
     await ev(`(document.activeElement?.blur?.(), true)`);
     await shoot(`chips-${theme}-sent`, bubbleClip);
+    await agentShownAs("fake");
   }
 
   const errs = c.events.filter((e) => !/Autofill/.test(e));
