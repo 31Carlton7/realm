@@ -192,6 +192,57 @@ describe("the column's edits", () => {
     expect(applied.map((op) => op.op === "card.edit" && op.text)).toEqual([{ was: "Save", to: "Saved" }, { was: "Saved", to: "Saved!" }]);
   });
 
+  const restyled = (fill: string) => ({ ...inspection, styles: { ...inspection.styles, colour: { ...inspection.styles.colour, fill } } });
+  const again = (element: unknown) => { fromPage(0, { type: "realm-card:height", height: 300 }); fromPage(0, { type: "realm-card:found", element }); };
+
+  it("asks a page that loaded again for the picked element, and the outline and the column take what it has now", async () => {
+    await picked();
+    const told = vi.spyOn(frameOf(0)!.contentWindow!, "postMessage");
+    again({ selector: "#go", tag: "button", rect: { ...RECT, w: 200 }, text: "Save", inspection: restyled("rgb(255, 0, 0)") });
+    expect(told).toHaveBeenCalledWith({ type: "realm-card:find", selector: "#go" }, "*");
+    expect((screen.getByLabelText("Fill") as HTMLInputElement).value).toBe("FF0000");
+    expect(box(outline()!).width).toBe(200 * view().scale);
+  });
+
+  it("keeps what is being typed when the page loads again under it", async () => {
+    await picked();
+    const text = screen.getByLabelText("Text") as HTMLInputElement;
+    text.focus();
+    fireEvent.change(text, { target: { value: "Saved" } });
+    again({ selector: "#go", tag: "button", rect: RECT, text: "Save", inspection });
+    expect(document.activeElement).toBe(text);
+    fireEvent.change(text, { target: { value: "Saved!" } });
+    await waitFor(() => expect(applied).toHaveLength(2));
+    expect(applied[1]).toMatchObject({ text: { was: "Saved", to: "Saved!" } });
+  });
+
+  it("lets go of an element the page no longer has", async () => {
+    await picked();
+    again(null);
+    expect(column()).toBeNull();
+    expect(cardOf(0).dataset.using).toBeDefined();
+  });
+
+  it("takes the keyboard back from the page on a pick, where the card's own keys leave the screen alone", async () => {
+    await picked();
+    frameOf(0)!.focus();
+    expect(document.activeElement).toBe(frameOf(0));
+    fromPage(0, pickMessage(1));
+    expect(document.activeElement).toBe(ground());
+    for (const key of ["Backspace", "Delete", "ArrowLeft"]) fireEvent.keyDown(ground(), { key, code: key });
+    fireEvent.keyDown(ground(), { key: "d", code: "KeyD", metaKey: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(applied).toHaveLength(0);
+  });
+
+  it("a page cannot take the keyboard from elsewhere by saying it was clicked", async () => {
+    await picked();
+    const fill = screen.getByLabelText("Fill");
+    fill.focus();
+    fromPage(0, pickMessage(1));
+    expect(document.activeElement).not.toBe(ground());
+  });
+
   it("a refusal is one line in the column, and the page and the field go back to what the file has", async () => {
     answer = () => ({ refused: "This element is part of a library component; ask the agent to change it.", inverse: null, cards: [] });
     await picked();

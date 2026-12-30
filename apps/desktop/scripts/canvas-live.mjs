@@ -819,6 +819,8 @@ async function main() {
     const frameBox = () => evalIn(c, `(() => { const f = document.querySelector('[data-card="${first}"] iframe')?.getBoundingClientRect();
       return f ? { x: f.left, y: f.top, s: f.width / 240 } : null; })()`);
     const buttonMiddle = async () => { const f = await frameBox(); return { x: f.x + 120 * f.s, y: f.y + 150 * f.s }; };
+    // Beside its label, so a colour read there is the button's fill and never a letter's.
+    const buttonFill = async () => { const f = await frameBox(); return { x: f.x + 40 * f.s, y: f.y + 150 * f.s }; };
     /** How far the picked outline is from the button, in pixels, on its worst edge. */
     const outlineOff = () => evalIn(c, `(() => {
       const o = document.querySelector('.board-el[data-picked]')?.getBoundingClientRect(), f = document.querySelector('[data-card="${first}"] iframe')?.getBoundingClientRect();
@@ -890,14 +892,36 @@ async function main() {
     const startTag = saved?.match(/<button id="go"[^>]*>/)?.[0] ?? null;
     check("a change of fill in the column saves that one change into the card's file, and nothing else",
       saved !== null && saved.replace(/<button id="go"[^>]*>/, '<button id="go">') === unedited && /background-color:\s*#ff3b30/i.test(startTag ?? ""), { startTag });
-    const newFill = await until(async () => { const [r, g, b] = (await paintedAt(await buttonMiddle())) ?? [0, 0, 0]; return r > 220 && g < 100 && b < 90 ? [r, g, b] : null; }, 15000, "the new fill painted")
-      .catch(async () => paintedAt(await buttonMiddle()));
+    const newFill = await until(async () => { const [r, g, b] = (await paintedAt(await buttonFill())) ?? [0, 0, 0]; return r > 220 && g < 100 && b < 90 ? [r, g, b] : null; }, 15000, "the new fill painted")
+      .catch(async () => paintedAt(await buttonFill()));
     const showing = await evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]');
       return { frame: !!el.querySelector('iframe'), waking: !!el.querySelector('.board-screen[data-waking]'), picture: !!el.querySelector('img.board-screen-picture') }; })()`);
     check("the page shows the new fill", !!newFill && newFill[0] > 220 && newFill[1] < 100 && newFill[2] < 90, { painted: newFill, showing });
+    const swatch = await evalIn(c, `getComputedStyle(document.querySelector('.board-inspector input[aria-label="Fill"]').closest('.dm-field').querySelector('.dm-sw')).backgroundColor`);
+    check("…and so does the swatch beside its value", swatch === "rgb(255, 59, 48)", { swatch });
     await shot(c, "c5a-filled-one-light");
+    // Saving loaded the page again. It is asked for the element again, so the outline is still on it and the scroll still moves it.
+    const drawnAgain = () => until(() => evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15000, "the page drawn again");
+    await drawnAgain();
+    const offSaved = await outlineOff();
+    check("once the saved page has loaded again the element is still picked, its outline on it", (await inside()).picked === "Button" && offSaved !== null && offSaved <= 1, { off: offSaved });
+    // Picked again with the pointer, the board has the keyboard: ⌘Z and ⇧⌘Z are its own, and the column shows what the file has.
+    const fillField = () => evalIn(c, `document.querySelector('.board-inspector input[aria-label="Fill"]')?.value ?? null`);
+    await clickAt(c, await buttonMiddle());
+    await until(() => evalIn(c, `document.activeElement?.classList.contains('board-ground') || null`), 5000, "the board's keyboard").catch(() => {});
+    const inColumn = await fillField();
+    // Sent as it is, without giving the board the keyboard first: the pick has to have done that.
+    await sendKey(c, "z", "KeyZ", 90, 4);
+    const back = await until(async () => { const v = await fillField(); return fs.readFileSync(cardFile, "utf8") === unedited && v !== null && v !== inColumn ? v : null; }, 15000, "the undo in the column").catch(fillField);
+    await drawnAgain();
+    const plain = await paintedAt(await buttonFill());
+    check("⌘Z with the element picked puts the fill back in the file, the page and the column", fs.readFileSync(cardFile, "utf8") === unedited && back === "0A84FF" && !!plain && plain[2] > 200 && plain[0] < 90,
+      { inColumn, back, painted: plain });
+    await sendKey(c, "z", "KeyZ", 90, 12);
+    const refilled = await until(async () => ((await fillField()) === "FF3B30" ? "FF3B30" : null), 15000, "the redo in the column").catch(fillField);
+    check("⇧⌘Z changes it again", refilled === "FF3B30" && fs.readFileSync(cardFile, "utf8") === saved, { refilled });
     // Escape typed in the page: the keyboard is in the page after a click there, and Escape steps out of it.
-    await until(() => evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15000, "the page drawn again");
+    await drawnAgain();
     await clickAt(c, await buttonMiddle());
     // A click puts the keyboard in the page; where the runner's window manager keeps it out, the frame is focused as Tab would.
     const focused = await until(() => evalIn(c, `document.activeElement?.tagName === 'IFRAME' || null`), 3000, "the page's keyboard")

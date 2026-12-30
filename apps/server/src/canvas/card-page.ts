@@ -3,7 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import {
-  agentViewCsp, CARD_FRAME_ESCAPE, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_MODE, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_RETYPE, CARD_FRAME_STYLE, CARD_FRAME_TEXT,
+  agentViewCsp, CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_MODE, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_RETYPE, CARD_FRAME_STYLE, CARD_FRAME_TEXT,
   PICK_DETAIL_JS, PICK_SELECTOR_MAX, PICK_TEXT_MAX, type Board,
 } from "@realm/contracts";
 import { stripReachingTags, withNonce } from "../apps/agent-view";
@@ -334,6 +334,7 @@ async function assetData(ref: string, root: string): Promise<string | null> {
  *    text and the design inspection, read by the same code as the browser pane's picker), and the
  *    click is kept from the page. With ⌥ held, or pointer mode off, the page has its events;
  *  - a live edit from the inspector: inline style with `!important`, or text, put back on an empty value;
+ *  - the picked element again, asked for by its selector after the page has loaded again;
  *  - one element made editable for an in-place text edit, its result reported on Enter or blur;
  *  - the document's height, once loaded and as it changes;
  *  - a link that would leave the page does nothing.
@@ -367,11 +368,12 @@ const PRELUDE = `(() => {
   let over = null;
   let picked = null;
   addEventListener("keydown", (e) => { if (e.key === "Escape" && editing === null) post({ type: ${JSON.stringify(CARD_FRAME_ESCAPE)} }); }, true);
-  addEventListener("scroll", () => {
+  const place = () => {
     if (!picked || !picked.isConnected) return;
     const r = picked.getBoundingClientRect();
     post({ type: ${JSON.stringify(CARD_FRAME_RECT)}, rect: { x: r.x, y: r.y, w: r.width, h: r.height } });
-  }, true);
+  };
+  addEventListener("scroll", place, true);
   // The pointer back in from the board reports the element under it again, the same one included.
   document.documentElement.addEventListener("mouseleave", () => { over = null; });
   addEventListener("mousemove", (e) => {
@@ -440,8 +442,14 @@ const PRELUDE = `(() => {
     if (!m || typeof m !== "object") return;
     if (m.type === ${JSON.stringify(CARD_FRAME_MODE)}) { pointer = m.pointer === true; over = null; return; }
     const el = typeof m.selector === "string" ? find(m.selector) : null;
+    if (m.type === ${JSON.stringify(CARD_FRAME_FIND)}) {
+      const d = el && describe(el);
+      picked = d ? own(el) : null;
+      post({ type: ${JSON.stringify(CARD_FRAME_FOUND)}, element: d });
+      return;
+    }
     if (!el) return;
-    if (m.type === ${JSON.stringify(CARD_FRAME_STYLE)} && Array.isArray(m.edits)) restyle(el, m.edits);
+    if (m.type === ${JSON.stringify(CARD_FRAME_STYLE)} && Array.isArray(m.edits)) { restyle(el, m.edits); place(); }
     else if (m.type === ${JSON.stringify(CARD_FRAME_RETYPE)}) retype(el, m.selector);
   });
   const root = document.documentElement;

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { CARD_FRAME_ESCAPE, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
+import { CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -52,6 +52,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const { state, error, bodies, versions, want, restore, apply, refresh, revs, select } = useBoard(spaceId, board);
   const run = useApp((s) => s.run);
   const ground = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLElement>(null);
   const [box, setBox] = useState<Box | null>(null);
   const [view, setView] = useState<View | null>(() => views.get(board) ?? null);
   const [tool, setTool] = useState<Tool>("select");
@@ -64,7 +65,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /** Inside a screen: the element under the pointer, and the one picked, whose fields the column shows. */
   const [over, setOver] = useState<{ card: string; rect: Rect } | null>(null);
   const [picked, setPicked] = useState<{ card: string; element: DesignElement } | null>(null);
-  /** Why the last edit was not saved, in the service's own words; `reread` counts refusals, so the column reads the element again. */
+  /** Why the last edit was not saved, in the service's own words; `reread` counts the times the column has to read the element again. */
   const [refused, setRefused] = useState<string | null>(null);
   const [reread, setReread] = useState(0);
   /** Where the cards a gesture or the arrows are moving are drawn until the board holds them there. */
@@ -248,7 +249,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /* ⌘0, ⌘+ and ⌘− are the window's own zoom (View ▸ Actual Size, Zoom In, Zoom Out) and stay so. The
      board answers ⌘1 for fit, and the viewer's bare keys while the ground has the keyboard. ⌘D is no
      command of Realm's, so a copy takes it here. While the pointer or the keyboard is in a text
-     field, ⌘Z and the rest are the field's. */
+     field, ⌘Z and the rest are the field's. With an element picked, the keys that move, copy or
+     remove a card do nothing: it is the element that is chosen. */
   const onKeyDown = (e: ReactKeyboardEvent) => {
     // A menu's keys reach here through its portal; they are the menu's.
     if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || overField.current) return;
@@ -267,6 +269,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       : chord === "escape" && busy ? cancelGesture
       : chord === "escape" && (using || picked) ? stepOut
       : chord === "escape" && selected.length > 0 ? () => setSelected([])
+      : picked && (dir || chord === "backspace" || chord === "delete" || chord === "mod+d") ? null
       : dir && edits && selected.length > 0 ? () => arrow(dir, chord!.startsWith("shift+") ? 10 : 1)
       : (chord === "backspace" || chord === "delete") && edits ? remove
       : chord === "mod+d" && edits ? duplicate
@@ -405,18 +408,30 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (m.type === CARD_FRAME_ESCAPE) { if (using === id) stepOut(); return; }
     if (m.type === CARD_FRAME_HOVER) { if (using === id) setOver({ card: id, rect: m.rect }); return; }
     if (m.type === CARD_FRAME_RECT) { setPicked((p) => (p && p.card === id ? { ...p, element: { ...p.element, rect: m.rect } } : p)); return; }
+    if (m.type === CARD_FRAME_HEIGHT) { if (picked?.card === id) tellPage(id, { type: CARD_FRAME_FIND, selector: picked.element.selector }); return; }
+    if (m.type === CARD_FRAME_FOUND) { found(id, m.element); return; }
     if (m.type !== CARD_FRAME_PICK) return;
     setSelected([id]);
+    // The click put the keyboard in the page; the board takes it back, so ⌘Z is its undo.
+    if (document.activeElement === frameOf(id)) ground.current?.focus({ preventScroll: true });
     if (using !== id) { setUsing(m.clicks >= 2 ? id : null); return; }
     if (!m.inspection) return;
     setPicked({ card: id, element: { ...m.inspection, selector: m.selector, tag: m.tag, url: "", text: m.text, rect: m.rect } });
     setRefused(null);
   };
 
+  const frameOf = (card: string) => ground.current?.querySelector<HTMLIFrameElement>(`.board-card[data-card="${CSS.escape(card)}"] .board-screen-frame`);
   /** The picked element's page, told what the column changes so it shows at once. */
-  const tellPage = (card: string, command: CardFrameCommand) => {
-    const frame = ground.current?.querySelector<HTMLIFrameElement>(`.board-card[data-card="${CSS.escape(card)}"] .board-screen-frame`);
-    frame?.contentWindow?.postMessage(command, "*");
+  const tellPage = (card: string, command: CardFrameCommand) => frameOf(card)?.contentWindow?.postMessage(command, "*");
+
+  /** The picked element as its page has it after loading again: an edit saved, an undo, the agent's
+   *  change. The column reads it afresh, except under the keyboard, where what is typed stays. */
+  const found = (id: string, m: Extract<CardFrameMessage, { type: typeof CARD_FRAME_FOUND }>["element"]) => {
+    if (picked?.card !== id) return;
+    if (!m?.inspection) { setPicked(null); return; }
+    const typing = column.current?.contains(document.activeElement) ?? false;
+    setPicked({ card: id, element: { ...picked.element, ...m.inspection, rect: m.rect, text: typing ? picked.element.text : m.text } });
+    if (!typing) setReread((n) => n + 1);
   };
 
   /** The picked element's text as the file will hold it, so the next keystroke's edit says what it was. */
@@ -584,7 +599,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
         {picked && pickedName && using === picked.card && (
-          <aside className="board-inspector dm-insp" aria-label="Inspector">
+          <aside ref={column} className="board-inspector dm-insp" aria-label="Inspector">
             <div className="dm-head">
               <div className="dm-name">{pickedName.name}<span className="dm-tagchip">{pickedName.tag}</span></div>
               {pickedFile && <div className="dm-src"><Icon name="transcriptFileCode" size={12} />{pickedFile}</div>}
