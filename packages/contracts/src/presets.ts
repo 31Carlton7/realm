@@ -169,9 +169,10 @@ export const DEFAULT_MODEL_LABEL = {
  * `agent`/`plan`/`ask` are what-the-agent-is-doing modes, none of them a "how freely may it act" level,
  * so there is still nothing honest to map Ask/Accept edits/Full access onto.
  *
- * One case reaches past the table without being offered: a scheduled task's run is always Full
- * access, on every agent, and `AcpAdapter` honours that by allowing each permission request itself
- * rather than through a mode. It is not a picker option, so nothing here changes for it.
+ * One case reaches past the table without being offered: Full access (`AGENT_SUPPORTS_FULL_ACCESS`),
+ * which `AcpAdapter` honours on Realm's side by allowing each permission request as it arrives rather
+ * than through an agent mode. Scheduled tasks, team roles and a Full-access lead's sub-agents use it;
+ * it is not a session picker option, so nothing here changes for it.
  */
 export const AGENT_SUPPORTS_PERMISSION_MODES = {
   claude: true, codex: true, "acp:cursor": false, "acp:gemini": false,
@@ -185,6 +186,24 @@ export const AGENT_SUPPORTS_PERMISSION_MODES = {
   "acp:deepseek": false,
   "acp:openhands": false, "acp:hermes": false,
   "acp:antigravity": false,
+  fake: true,
+} as const satisfies Record<import("./entities").AgentKind, boolean>;
+
+/**
+ * Agent kinds where Realm can enforce Full access (`bypassPermissions`), either natively
+ * (`AGENT_SUPPORTS_PERMISSION_MODES`) or on Realm's side in the adapter (`AcpAdapter` auto-allows
+ * every `session/request_permission` when `permissionMode === "bypassPermissions"`).
+ *
+ * Kept apart from `AGENT_SUPPORTS_PERMISSION_MODES`, which governs the session mode chip and the
+ * intermediate rungs (`acceptEdits`, `plan`, `ask`): ACP harnesses still have no general permission
+ * mode to set, only Realm-side Full access when a Full-access lead, teammate or schedule runs them.
+ */
+export const AGENT_SUPPORTS_FULL_ACCESS = {
+  claude: true, codex: true, "acp:cursor": true, "acp:gemini": true,
+  "acp:opencode": true, "acp:copilot": true, "acp:goose": true,
+  "acp:qwen": true, "acp:grok": true, "acp:fx": true,
+  "acp:deepseek": true, "acp:openhands": true, "acp:hermes": true,
+  "acp:antigravity": true,
   fake: true,
 } as const satisfies Record<import("./entities").AgentKind, boolean>;
 
