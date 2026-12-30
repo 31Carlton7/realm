@@ -71,10 +71,6 @@ const sheet = (c) => c.eval(`(() => { const s = document.querySelector('.opening
     focused: document.activeElement === b, line: h?.textContent ?? null, mask: h ? getComputedStyle(h).webkitMaskImage : null,
     label: s.getAttribute('aria-labelledby'), hidden: [...s.querySelectorAll('canvas')].every((c) => c.getAttribute('aria-hidden') === 'true') }; })()`);
 
-/** Whether the page counts itself seen, and how many frames it draws in half a second: a covered window draws none. */
-const frames = (c) => c.eval(`new Promise((done) => { let n = 0; const tick = () => { n++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
-  setTimeout(() => done({ visible: document.visibilityState, focused: document.hasFocus(), frames: n }), 500); })`);
-
 /** Two PNGs compared in a page: how many pixels differ, and by how much at most, per channel. */
 async function compare(c, a, b) {
   return c.eval(`(async () => {
@@ -208,7 +204,9 @@ async function playedThrough() {
     const w2 = await windowPage(next);
     row("…and its window has no sheet", !(await w2.eval(`!!document.querySelector('.opening-sheet')`)));
 
-    // 6. Help ▸ Play the Intro, over that window.
+    // 6. Help ▸ Play the Intro, over that window. The held clock is cleared again here: the app was
+    // quit too soon after part 1 cleared it for that to be sure of reaching the disk.
+    await w2.eval(`localStorage.removeItem("realm.openingClock"), true`);
     const before = await w2.eval(`document.querySelector('#root').innerHTML.length`);
     await next.main.eval(`(() => { const { Menu } = require("electron"); const w = ${w2.inMain}; w.focus();
       const find = (items) => { for (const i of items) { if (i.label === "Play the Intro") return i; const s = i.submenu && find(i.submenu.items); if (s) return s; } return null; };
@@ -220,7 +218,7 @@ async function playedThrough() {
     await until(async () => (await sheet(w2))?.held === false, 20_000, "the replay's handover").catch(() => {});
     await until(async () => (await sheet(w2))?.button, 5000, "the replay's button").catch(() => {});
     const ended = await sheet(w2);
-    row("…and ends on Get started", ended?.button === true, ended?.button ? undefined : { ...ended, ...await frames(w2) });
+    row("…and ends on Get started", ended?.button === true, ended);
     const closed = await getStarted(w2);
     await sleep(300);
     const after = await w2.eval(`document.querySelector('#root').innerHTML.length`);
