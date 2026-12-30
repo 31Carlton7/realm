@@ -325,7 +325,8 @@ try {
   await until(async () => fs.readFileSync(chipFile, "utf8") === fromFigma || null, 30_000, "Figma's chip written back").then(
     () => row("Take Figma's writes Figma's over the one changed here", true, {}),
     () => row("Take Figma's writes Figma's over the one changed here", false, fs.readFileSync(chipFile, "utf8").slice(0, 200)));
-  await until(async () => (await view()) === "done", 30_000, "Done after Take Figma's");
+  // The first Done stays up until Take Figma's own job starts, so wait for a Done with nothing kept.
+  await until(async () => ev(`document.querySelector('.figma-sheet')?.dataset.view === 'done' && !document.querySelector('.figma-note button')`), 30_000, "Done after Take Figma's");
   await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].find((b) => b.textContent === 'Done').click(); return true; })()`);
 
   /* refused: a prototype link */
