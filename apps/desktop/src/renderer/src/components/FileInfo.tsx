@@ -1,12 +1,12 @@
 import { Icon } from "@realm/ui";
 import { basenameOf } from "@realm/contracts";
-import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
 import type { MenuItem } from "./Menu";
 import { Popover, usePopover } from "./Popover";
 import { FileManagerMark } from "./FileManagerMark";
 import { revealFile } from "./file-menu";
 import { capabilities } from "../platform";
-import { folderOf, formatDate, formatSize, hasPixels, typeLabel, type FileFacts, type Pixels } from "./file-info";
+import { folderOf, formatDate, formatSize, hasPixels, sizeIsExact, typeLabel, type FileFacts, type Pixels } from "./file-info";
 import { readPixels } from "./file-pixels";
 
 /** How often an open Get info asks the disk again, so a file deleted under it says so. */
@@ -49,19 +49,23 @@ export function FileInfo({ path, anchorRef, pixels: known = null, onClose }: {
       {gone && <p className="file-info-gone" role="status">No longer on disk. This is what was known.</p>}
       <dl className="file-info-rows">
         <Row label="Kind">{typeLabel(path)}</Row>
-        {last && <Row label="Size">{formatSize(last.size)}{last.size >= 1000 && ` (${last.size.toLocaleString()} bytes)`}</Row>}
+        {last && <Row label="Size">{formatSize(last.size)}{!sizeIsExact(last.size) && ` (${last.size.toLocaleString()} bytes)`}</Row>}
         {pixels && <Row label="Dimensions">{pixels.w} × {pixels.h}</Row>}
         <Row label="Where" action={!gone && (
           <button type="button" className="icon-btn" aria-label={showIn} title={showIn} onClick={() => revealFile(path)}>
             <FileManagerMark />
           </button>
-        )}>{folderOf(path)}</Row>
+        )}>{breakAfterSlashes(folderOf(path))}</Row>
         {last?.birthtimeMs != null && <Row label="Created">{formatDate(last.birthtimeMs)}</Row>}
         {last && <Row label="Modified">{formatDate(last.mtimeMs)}</Row>}
       </dl>
     </Popover>
   );
 }
+
+/** A path that wraps after a slash before it breaks inside a folder's name. */
+const breakAfterSlashes = (path: string): ReactNode =>
+  path.split(/(?<=[/\\])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
 
 function Row({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
   return (
@@ -84,7 +88,7 @@ function useLiveFacts(path: string): { last: FileFacts | null; gone: boolean } {
       void stat(path).catch(() => null).then((s) => {
         if (!live) return;
         setState((was) => s
-          ? { last: { size: s.size, mtimeMs: s.mtimeMs, birthtimeMs: s.birthtimeMs ?? null }, gone: false }
+          ? { last: { size: s.size, mtimeMs: s.mtimeMs, birthtimeMs: s.birthtimeMs || null }, gone: false }
           : { last: was.last, gone: true });
       });
     };
