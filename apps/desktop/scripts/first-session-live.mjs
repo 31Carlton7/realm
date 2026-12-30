@@ -139,6 +139,7 @@ async function picture(s, name) {
     }
   }
   await size(s.page, 1400, 900);
+  await sleep(700); // A Mac routes a click by the size before for a moment, and it lands on nothing.
 }
 
 /** Setup from Welcome to the first session, passing Bring your work with you with Start fresh. */
