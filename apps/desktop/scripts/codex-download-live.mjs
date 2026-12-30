@@ -10,7 +10,7 @@
  *   run       cli.run installs it: cli.output in plain words, cli.done ok, how long it took and its size.
  *   after     cli.status: installed, provenance "realm", the version the channel names, no restart.
  *   binary    <home>/tools/codex/current/bin/codex --version prints it; on a Mac, codesign's verdict.
- *   home      HOME has no shell profile, no ~/.codex and no ~/.local.
+ *   home      HOME has no shell profile, no ~/.codex/packages and no ~/.local.
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -115,8 +115,10 @@ try {
       check(`binary: ${f} signed by OpenAI's team`, verdict === "valid", verdict);
     }
   }
-  const written = [".zshrc", ".zprofile", ".bashrc", ".bash_profile", ".profile", ".codex", ".local"].filter((n) => fs.existsSync(path.join(userHome, n)));
-  check("home: no shell profile, no ~/.codex, no ~/.local written", written.length === 0, { written, all: fs.readdirSync(userHome) });
+  // ~/.codex itself is codex's own, made when the probe runs it; the vendor's installer would add packages.
+  const written = [".zshrc", ".zprofile", ".bashrc", ".bash_profile", ".profile", ".codex/packages", ".local"].filter((n) => fs.existsSync(path.join(userHome, n)));
+  const codexDir = fs.existsSync(path.join(userHome, ".codex")) ? fs.readdirSync(path.join(userHome, ".codex")) : [];
+  check("home: no shell profile, no ~/.codex/packages, no ~/.local written", written.length === 0, { written, all: fs.readdirSync(userHome), codex: codexDir });
 } catch (e) {
   check("ran to the end", false, String(e?.stack ?? e));
 } finally {
