@@ -149,6 +149,13 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
     const t = setTimeout(() => setAgentsLeaving(false), SWAP_MS);
     return () => clearTimeout(t);
   }, [agentsLeaving]);
+  // It folds to the queue's own height: folded to nothing, most of the fold would pass behind the queue
+  // and the sheet would drop in the first few frames.
+  useLayoutEffect(() => {
+    if (!agentsLeaving) return;
+    const queueHeight = queuedPanel.current?.firstElementChild?.getBoundingClientRect().height ?? 0;
+    agentsPanel.current?.style.setProperty("--fold-to", `${queueHeight}px`);
+  }, [agentsLeaving]);
 
   // Where the pointer opened the stack, until it leaves that spot. Null when a key or a request opened it.
   const openedAt = useRef<{ x: number; y: number } | null>(null);

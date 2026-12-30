@@ -222,13 +222,17 @@ describe("the sheet", () => {
   });
 
   it("keeps the sub-agents' list a moment after the last wait ends, so the sheet folds to the queue", async () => {
-    // THE MUTANT: the panel dropped in the render the waits end, and the sheet jumps to the queue's height.
+    // THE MUTANTS: the panel dropped in the render the waits end, and the sheet jumps to the queue's
+    // height; or folded to nothing, which passes that height in the first few frames.
     const { rerender } = mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
     fireEvent.click(line()!);
     fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
+    const list = stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")!.firstElementChild!;
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue({ height: 88 } as DOMRect);
     rerender({ queued: [queuedOne("a")], groups: [] });
-    const leaving = stack().querySelector(".stack-agents")!.closest(".prompter-stack-panel");
+    const leaving = stack().querySelector(".stack-agents")!.closest<HTMLElement>(".prompter-stack-panel")!;
     expect(leaving).toHaveAttribute("data-leaving");
+    expect(leaving.style.getPropertyValue("--fold-to")).toBe("88px");
     expect(leaving).toHaveAttribute("inert");
     await act(async () => { await new Promise((res) => setTimeout(res, 250)); });
     expect(stack().querySelector(".stack-agents")).toBeNull();

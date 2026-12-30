@@ -666,7 +666,7 @@ async function tabsCase(t, name, mix) {
   fs.writeFileSync(path.join(OUT, `${TAG}-tabs-${tag}-samples.json`), JSON.stringify(s));
   row(`${tag}: switching tabs moves the tray ${m.tray}px, the tabs ${m.tabs}px, the chat ${m.chat}px and its scroll ${m.scroll}px over ${m.frames} frames`,
     m.frames > 30 && m.row !== null && m.scrollable && m.tray <= 0.5 && m.tabs <= 0.5 && m.chat <= 0.5 && m.scroll <= 0.5, m);
-  row(`${tag}: the tray is never blank through a switch (least shown ${m.leastShown})`, m.leastShown >= 0.5, m);
+  row(`${tag}: the tray is never blank through a switch (least shown ${m.leastShown})`, m.leastShown >= 0.8, m);
   return m;
 }
 
@@ -702,14 +702,15 @@ async function agentsFinish(t) {
   const m = { frames: s.length, travel: spread(tops), step: r1(biggestStep(tops)), framesMoving: moving.length,
     ms: moving.length ? moving.at(-1).t - moving[0].t + Math.round((s.at(-1).t - s[0].t) / s.length) : 0 };
   fs.writeFileSync(path.join(OUT, `${TAG}-tabs-${tag}-samples.json`), JSON.stringify(s));
-  // Nothing to fold where the queue already set the height (before the fix); else never in one frame.
-  row(`${tag}: the tray folds ${m.travel}px over ${m.ms}ms in ${m.framesMoving} frames, the largest step ${m.step}px`, m.travel === 0 || (m.step < m.travel - 0.5 && m.ms >= 100), m);
+  // Nothing to fold where the queue already set the height (before the fix); else never most of it in one frame.
+  row(`${tag}: the tray folds ${m.travel}px over ${m.ms}ms in ${m.framesMoving} frames, the largest step ${m.step}px`, m.travel === 0 || (m.step < m.travel / 2 && m.ms >= 100), m);
 }
 
 /* The same clicks, filmed with a drawn pointer. The frames keep their times, to be joined at their true pace. */
 async function filmTabs(t) {
   const frames = [];
-  const on = (f) => { frames.push({ t: f.metadata.timestamp, data: f.data }); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); };
+  let filming = true;
+  const on = (f) => { if (!filming) return; frames.push({ t: f.metadata.timestamp, data: f.data }); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); };
   page.on("Page.screencastFrame", on);
   await seed({ queued: 3, agents: ["running", "waiting", "done", "running"] });
   await fold(); await unfold(); await pickTab("Sub-agents");
@@ -725,6 +726,7 @@ async function filmTabs(t) {
   for (const p of [queued, agents, queued, agents]) { await clickAt(p); await sleep(900); }
   for (const p of [queued, agents, queued, agents]) { await clickAt(p); await sleep(160); }
   await sleep(900);
+  filming = false;
   await page.send("Page.stopScreencast");
   page.off?.("Page.screencastFrame", on);
   await ev(`(() => { document.getElementById("film-pointer")?.remove(); document.documentElement.style.background = ""; return true; })()`);
