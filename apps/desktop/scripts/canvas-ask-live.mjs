@@ -310,7 +310,7 @@ try {
     await typeText("Make the plan two lines");
     await enter();
     const sent = await until(async () => { const g = await holding("Make the plan two lines"); return g.length ? g : null; }, 15_000, "the ask in a session").catch(() => []);
-    const after = await box();
+    const after = await until(async () => { const b = await box(); return b?.said ? b : null; }, 8_000, "the box to say it was sent").catch(box);
     row("the ask reaches one session, the one whose tab the board is in, and the box empties",
       sent.length === 1 && after?.field === "" && /^Sent to /.test(after?.said ?? ""), { sent, sessions: ids.length, after });
 
@@ -337,9 +337,9 @@ try {
     await until(async () => (await state()).using || null, 5_000, "inside the screen").catch(() => {});
     await screenDrawn();
     await pick(await inScreen("#title"));
-    const onEl = await until(async () => { const b = await box(); return b?.target === "H1" ? b : null; }, 6_000, "the box on the heading").catch(box);
+    const onEl = await until(async () => { const b = await box(); return b?.target === "Heading" ? b : null; }, 6_000, "the box on the heading").catch(box);
     const elRect = await rectOf(".board-el[data-picked]");
-    row("a picked element gets the box under it, named for the element", !!onEl && !!elRect && onEl.target === "H1" && onEl.y >= elRect.y + elRect.h, { onEl, elRect });
+    row("a picked element gets the box under it, named for the element", !!onEl && !!elRect && onEl.target === "Heading" && onEl.y >= elRect.y + elRect.h, { onEl, elRect });
     await pictures("c5c-element");
     await ev(`(() => { document.querySelector('.board-ask-in').focus(); return true; })()`);
     await typeText("Make the heading bolder");
