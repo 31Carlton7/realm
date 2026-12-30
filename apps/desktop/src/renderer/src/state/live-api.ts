@@ -59,6 +59,7 @@ export const liveApi = (): Api => ({
   reorderSpaces: async (ids) => { await rpc().call("spaces.reorder", { ids }); },
   deleteSpace: async (id) => { await rpc().call("spaces.delete", { id }); },
   createProject: (spaceId, name, rootPath) => rpc().call("projects.create", { spaceId, name, rootPath }),
+  projectCheckout: (projectId) => rpc().call("environments.forProject", { projectId }),
   createTerminal: (spaceId, cwd) => rpc().call("terminals.create", cwd ? { spaceId, cwd } : { spaceId }),
   createBrowser: (spaceId, url, opts) => rpc().call("browsers.create", { spaceId, ...(url ? { url } : {}), ...(opts?.incognito ? { incognito: true } : {}) }),
   createMachine: (spaceId, name) => rpc().call("machines.create", { spaceId, name }),

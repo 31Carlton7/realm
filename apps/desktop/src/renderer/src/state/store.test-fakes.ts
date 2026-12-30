@@ -1244,6 +1244,17 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const pr: Project = { id: `pr${++n}`, spaceId, name, rootPath, defaultBranch: "main", createdAt: 0, updatedAt: 0 };
       (data.projects[spaceId] ??= []).push(pr); return pr;
     },
+    projectCheckout: async (projectId) => {
+      calls.push(`projectCheckout:${projectId}`);
+      const project = Object.values(data.projects).flat().find((p) => p.id === projectId);
+      if (!project) throw new Error(`no project ${projectId}`);
+      const { spaceId, rootPath } = project;
+      const known = (data.environments[spaceId] ??= []);
+      const env = known.find((e) => e.path === rootPath)
+        ?? { id: `env${++n}`, spaceId, path: rootPath, branch: null, kind: "checkout" as const, portBlockStart: null, createdAt: 0, updatedAt: 0 };
+      if (!known.includes(env)) known.push(env);
+      return env;
+    },
     createTerminal: async (sid, cwd) => {
       calls.push(`createTerminal:${sid}${cwd ? `:${cwd}` : ""}`);
       const it = item(`i${++n}`, sid, { title: "Terminal" }); (data.items[sid] ??= []).push(it);

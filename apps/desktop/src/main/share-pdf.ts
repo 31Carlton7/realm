@@ -25,10 +25,10 @@ export function shareFolder(userData: string, tmp = tmpdir()): string {
 }
 
 /** A file name from a chat's title: no folder separators, nothing a Finder or a share target refuses,
- *  no leading dot, at most 120 characters, and "Session" when nothing is left. */
+ *  no leading dot, at most 80 characters (a file name holds 255 bytes and one can take three), and "Session" when nothing is left. */
 export function shareFileName(title: string): string {
   const cleaned = title.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "").trim();
-  return `${cleaned.slice(0, 120).trim() || "Session"}.pdf`;
+  return `${cleaned.slice(0, 80).trim() || "Session"}.pdf`;
 }
 
 /** The path the PDF is written to, or null when the name would land anywhere but in `folder`. */
