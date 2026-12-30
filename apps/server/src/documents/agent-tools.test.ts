@@ -201,14 +201,14 @@ describe("realm-docs provider", () => {
   it("docs_state tells an agent its own space's papers and errors, never another space's or where a PDF is", async () => {
     const latex = new CompileRecord();
     const result = (project: string, state: "ok" | "failed", errors: { file: string; line: number; plainMessage: string }[]) => ({
-      state, project, main: "main.tex", pdfPath: `/builds/${project.length}/main.pdf`, synctexPath: null, log: "",
+      state, project, main: `${project}/main.tex`, pdfPath: `/builds/${project.length}/main.pdf`, synctexPath: null, log: "",
       durationMs: 5, confined: true, errors: errors.map((e) => ({ ...e, texMessage: "! Undefined control sequence." })),
     });
     latex.note("s1", result("/spaces/s1/paper", "failed", [{ file: "sections/fit.tex", line: 3, plainMessage: "\\foo is not a command TeX knows." }]));
     latex.note("s2", result("/spaces/s2/secret-paper", "failed", [{ file: "secret.tex", line: 9, plainMessage: "Other space's error." }]));
     const h = harness({ panes: [{ title: "Documents", root: "/spaces/s1", openPaths: ["paper/main.tex"], activePath: "paper/main.tex" }], latex });
     const r = await h.call("docs_state", {});
-    expect(r.text).toContain("/spaces/s1/paper/main.tex: fails\n    sections/fit.tex:3: \\foo is not a command TeX knows.");
+    expect(r.text).toContain("  - /spaces/s1/paper/main.tex: fails\n    sections/fit.tex:3: \\foo is not a command TeX knows.");
     expect(r.text).not.toContain("secret");
     expect(r.text).not.toContain("Other space");
     expect(r.text).not.toContain("/builds/");

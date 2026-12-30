@@ -426,7 +426,7 @@ async function main() {
       const theirs = await stateIn(away);
       results.docsState = { mine, theirs };
       console.log("DOCS_STATE " + js(results.docsState));
-      check("docs_state in this space lists the paper as failing, with its error", /main\.tex: fails/.test(mine) && /nosuchcommand|Undefined control sequence/.test(mine), mine);
+      check("docs_state in this space lists the paper as failing, with its error", mine.includes(`\n  - ${fs.realpathSync(main)}: fails\n`) && /nosuchcommand|Undefined control sequence/.test(mine), mine);
       check("docs_state from the other space shows no paper, error or path of this one",
         !theirs.includes("main.tex") && !theirs.includes(dir) && !/nosuchcommand|Undefined control sequence|LaTeX papers/.test(theirs) && !/\.pdf\b/.test(theirs), theirs);
       check("docs_state gives no PDF path in either space", !/\.pdf\b/.test(mine) && !/\.pdf\b/.test(theirs));

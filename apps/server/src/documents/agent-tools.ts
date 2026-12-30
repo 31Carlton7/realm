@@ -259,7 +259,7 @@ const PAPER_ERRORS_SHOWN = 10;
 const COMPILE_WORDS: Record<PaperCompile["state"], string> = { ok: "compiles", failed: "fails", timeout: "ran out of time", superseded: "was stopped for a newer compile" };
 
 function paperLines(p: PaperCompile): string {
-  const title = `  - ${p.project}/${p.main}: ${COMPILE_WORDS[p.state]}`;
+  const title = `  - ${p.main}: ${COMPILE_WORDS[p.state]}`;
   const errors = p.errors.slice(0, PAPER_ERRORS_SHOWN).map((e) => `    ${e.file ?? p.main}${e.line ? `:${e.line}` : ""}: ${e.plainMessage}`);
   const more = p.errors.length > PAPER_ERRORS_SHOWN ? [`    and ${p.errors.length - PAPER_ERRORS_SHOWN} more`] : [];
   return [title, ...errors, ...more].join("\n");

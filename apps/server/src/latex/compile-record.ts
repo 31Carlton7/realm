@@ -1,6 +1,7 @@
 import type { LatexCompileResult, LatexCompileState, LatexError } from "@realm/contracts";
 
-/** What an agent may be told of one paper's last compile: never where its PDF is kept. */
+/** What an agent may be told of one paper's last compile: never where its PDF is kept. `main` is
+ *  absolute, as a compile answers with it. */
 export type PaperCompile = { project: string; main: string; state: LatexCompileState; errors: LatexError[]; at: number };
 
 const PAPERS_PER_SPACE = 20;

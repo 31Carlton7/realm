@@ -3,7 +3,7 @@ import type { LatexCompileResult } from "@realm/contracts";
 import { CompileRecord } from "./compile-record";
 
 const result = (project: string, state: LatexCompileResult["state"]): LatexCompileResult =>
-  ({ state, project, main: "main.tex", pdfPath: null, synctexPath: null, errors: [], log: "", durationMs: 1, confined: true });
+  ({ state, project, main: `${project}/main.tex`, pdfPath: null, synctexPath: null, errors: [], log: "", durationMs: 1, confined: true });
 
 describe("CompileRecord", () => {
   it("keeps each space's papers apart, latest first, one row per paper", () => {
