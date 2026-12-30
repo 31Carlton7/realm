@@ -46,6 +46,9 @@
 .board-ask-said { padding-top: var(--sp-1); }
 .board-ask-ctl { display: flex; align-items: center; gap: 2px; padding: var(--sp-1) 6px 6px; }
 .board-ask-gap { flex: 1; }
+/* Who the ask goes to, when the board is not that session's own tab: the name gives way first. */
+.board-ask-to { min-width: 0; max-width: 140px; padding-inline: 4px 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--t-small); color: var(--ink-2); }
 .board-ask-target { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 220px; padding: 0 12px 0 10px; margin-left: 2px;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-small); font-weight: var(--t-weight-medium);
   color: var(--accent-ink); background: var(--accent-tint); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }

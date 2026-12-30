@@ -18,7 +18,7 @@ vi.mock("../../rpc/client", () => ({
   }),
 }));
 /* Whose tab the board is in: the layout's business, read by `useBoardOwner`, stood in for here. */
-let owner: { id: string; title: string } | null = { id: "owner1", title: "Board work" };
+let owner: { id: string; title: string; own: boolean } | null = { id: "owner1", title: "Board work", own: true };
 vi.mock("./board-ask", async (real) => ({ ...(await real<typeof import("./board-ask")>()), useBoardOwner: () => owner }));
 
 import { BoardView } from "./BoardView";
@@ -38,7 +38,7 @@ let boards = 0;
 beforeEach(() => {
   asks.length = 0;
   held = null;
-  owner = { id: "owner1", title: "Board work" };
+  owner = { id: "owner1", title: "Board work", own: true };
   sized = [
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000),
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800),
@@ -79,7 +79,7 @@ describe("the Ask box on a board", () => {
     expect(field()!.value).toBe("");
   });
 
-  it("holds a second send while the first is still going, and sends nothing twice", async () => {
+  it("sends a second press by itself once the first lands, with the words typed meanwhile, and never the same words twice", async () => {
     await openWithNoteChosen();
     let let_go!: () => void;
     held = new Promise((r) => { let_go = r; });
@@ -87,11 +87,36 @@ describe("the Ask box on a board", () => {
     fireEvent.keyDown(field()!, { key: "Enter" });
     await waitFor(() => expect(asks).toHaveLength(1));
     fireEvent.keyDown(field()!, { key: "Enter" });
-    fireEvent.submit(box()!);
-    expect(screen.getByText("The last ask is still being sent. This one waits here.")).toBeTruthy();
+    expect(screen.getByText("Sends when the last ask lands.")).toBeTruthy();
     expect(asks).toHaveLength(1);
     await act(async () => { let_go(); await held; });
+    // The same words pressed twice went once: the field was emptied by the first.
     expect(asks).toHaveLength(1);
+    expect(field()!.value).toBe("");
+
+    held = new Promise((r) => { let_go = r; });
+    fireEvent.change(field()!, { target: { value: "Second" } });
+    fireEvent.keyDown(field()!, { key: "Enter" });
+    await waitFor(() => expect(asks).toHaveLength(2));
+    fireEvent.change(field()!, { target: { value: "Third" } });
+    fireEvent.submit(box()!);
+    expect(asks).toHaveLength(2);
+    held = null;
+    await act(async () => { let_go(); });
+    await waitFor(() => expect(asks.map((a) => a.prompt)).toEqual(["First", "Second", "Third"]));
+    await waitFor(() => expect(field()!.value).toBe(""));
+  });
+
+  it("names the session beside Send only when the board is not one of its tabs", async () => {
+    owner = { id: "owner1", title: "Board work", own: false };
+    await openWithNoteChosen();
+    expect(box()!.querySelector(".board-ask-to")!.textContent).toBe("to Board work");
+  });
+
+  it("says nothing beside Send when the board is the session's own tab", async () => {
+    owner = { id: "owner1", title: "Board work", own: true };
+    await openWithNoteChosen();
+    expect(box()!.querySelector(".board-ask-to")).toBeNull();
   });
 
   it("says so when no session is beside the board, and offers a new one instead of a field", async () => {
@@ -181,17 +206,17 @@ describe("the session a board is beside", () => {
     const { useBoardOwner } = await vi.importActual<typeof import("./board-ask")>("./board-ask");
     const store = createAppStore(fakeApi());
     store.setState({ items, layout });
-    const seen: ({ id: string; title: string } | null)[] = [];
+    const seen: ({ id: string; title: string; own: boolean } | null)[] = [];
     const Probe = () => { seen.push(useBoardOwner("docs1")); return null; };
     render(<StoreContext.Provider value={store}><Probe /></StoreContext.Provider>);
     return seen.at(-1);
   }
 
   it("is the one whose side panel holds the board's tab, whatever else is on screen", async () => {
-    expect(await ownerIn(row(pane("1", "a"), pane("2", "b"), panel("b")))).toEqual({ id: "sb", title: "Beta" });
+    expect(await ownerIn(row(pane("1", "a"), pane("2", "b"), panel("b")))).toEqual({ id: "sb", title: "Beta", own: true });
   });
   it("is the only session on screen when the board has a pane of its own", async () => {
-    expect(await ownerIn(row(pane("1", "a"), pane("2", "doc")))).toEqual({ id: "sa", title: "Alpha" });
+    expect(await ownerIn(row(pane("1", "a"), pane("2", "doc")))).toEqual({ id: "sa", title: "Alpha", own: false });
   });
   it("is nobody when the board stands alone, or two sessions are beside its pane", async () => {
     expect(await ownerIn(pane("1", "doc"))).toBeNull();

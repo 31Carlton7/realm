@@ -23,6 +23,7 @@ import { instanceAt } from "./library-panel";
 import { useLibraryCarry } from "./use-library-carry";
 import { useFlow, type FlowTool } from "./use-flow";
 import { useComments, type CommentTool } from "./use-comments";
+import { useBuild } from "./use-build";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
 const views = new Map<string, View>();
@@ -256,6 +257,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     picked: picked && using === picked.card ? { card: picked.card, selector: picked.element.selector, rect: picked.element.rect } : null,
     onList: () => setLibraryOpen(false),
   });
+
+  const build = useBuild({ spaceId, board, served, state, selected, owner, itemId });
 
   const typing = useTyping({
     bodies, apply, stack, send, run, refresh,
@@ -580,6 +583,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     await window.realm?.files?.saveImage?.(bytes, pictureName(pictured.title), note);
   };
   const cardItems: MenuItem[] = [
+    ...build.menuItems,
     ...(pictured ? [{ label: "Save picture…", onSelect: () => run(savePicture) }, { kind: "separator" as const }] : []),
     { label: "Duplicate", kbd: "⌘D", onSelect: duplicate },
     ...flow.cardItems,
@@ -778,6 +782,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             </div>
             {refused && <div className="board-refused" role="status"><Icon name="alert" size={12} /><span>{refused}</span></div>}
             <InspectorFields key={`${picked.card}\n${picked.element.selector}\n${reread}`} element={picked.element} onEdit={(_, change) => edit(change.edits)} />
+            {build.footButton}
           </aside>
         )}
       </div>

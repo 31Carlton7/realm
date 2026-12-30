@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { cardsInSection, sectionAround, shownArrows, type BoardApplyResult, type BoardCard, type BoardOp, type BoardSection, type BoardState } from "@realm/contracts";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { cardsInSection, sectionAround, shownArrows, shownSections, type BoardApplyResult, type BoardCard, type BoardOp, type BoardSection, type BoardState } from "@realm/contracts";
 import type { MenuItem } from "../../components/Menu";
 import { CLICK_SLOP, CORNERS, movedBy, placeOps, resizedBy, spanOf, type Corner } from "./board-arrange";
 import { isNear, toBoard, toScreen, type Box, type Point, type Rect, type View } from "./board-geometry";
@@ -65,7 +65,7 @@ export function useFlow(d: FlowDeps) {
   const pressed = useRef<{ kind: Kind; id: string } | null>(null);
 
   const { state, view, box, readOnly } = d;
-  const sections = state?.doc.sections ?? [];
+  const sections = useMemo(() => shownSections(state?.doc.sections ?? []), [state]);
   const byId = new Map(d.placed.map((c) => [c.id, c]));
   const arrows = state ? shownArrows(state.doc.arrows, d.placed) : [];
   const routes = arrowRoutes(arrows, byId);
@@ -323,11 +323,11 @@ export function useFlow(d: FlowDeps) {
 
   const titleOf = (id: string) => byId.get(id)?.title || "a card";
   const near = (r: Rect) => !!box && isNear(r, view, box);
-  const shownSections = sections.filter((s) => near(placeOf(s)));
+  const nearSections = sections.filter((s) => near(placeOf(s)));
 
   const under: ReactNode = (
     <div className="board-flow-under">
-      {shownSections.map((s) => {
+      {nearSections.map((s) => {
         const r = placeOf(s), at = toScreen(view, r);
         const isChosen = chosen?.kind === "section" && chosen.id === s.id;
         const count = cardsInSection(r, d.placed).length;

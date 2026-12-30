@@ -1,0 +1,10 @@
+{
+  "format": "realm-board/1",
+  "title": "Half a section",
+  "cards": [],
+  "sections": [
+    { "id": "5ec001", "name": "Sign in", "x": 0, "y": 0, "w": 600, "h": 400 },
+    { "id": "5ec002", "name": "No width", "x": 700, "y": 0, "h": 400 }
+  ],
+  "arrows": []
+}

@@ -2333,6 +2333,48 @@ state change.
   source reports it rather than of the thing it names — and where a figure genuinely cannot be
   stated, draw nothing at all rather than an empty meter, which is itself a claim.
 
+## Boards
+
+A board is for deciding what to make: screens, notes and pictures laid out side by side, and the one
+picked handed to the agent to build.
+
+- The board is an open ground, not a document in a frame (the owner, 12-29, picking look A of two:
+  "A makes the most sense to me"). The ground is the pane's canvas with a quiet grid of the ink, the
+  cards stand on it as their fills with nothing round them, and the tools float at its foot as one
+  pill. What is about one card or one element opens beside it on the ground; what is about the board
+  as a whole (the inspector, the comments, the library) takes a column at the pane's right.
+- The board's own marks are drawn at the screen's size, over the cards, never scaled with them: the
+  selection's ring and handles, a picked element's outline, a pin, an arrow's label, a card's name. At
+  a tenth of the zoom a ring drawn in the card's units was a hair nobody could find, and at four times
+  it was a bar across the page. The marks read the same at every zoom; only the cards move.
+- A card's name is never covered. It stands over the card, and whatever else needs the card's corner
+  (a pin, a count, the Ask box flipped above) keeps clear of it, pulled inside the card or set beside
+  it. A name is how a card is found across a board of forty; one hidden under a pin is a card lost.
+- A label is never on its line. An arrow's words stand beside the run they name, and give way to the
+  cards rather than reaching over them; laid across the line, the words and the stroke read as one
+  scribble (#1771).
+- One press never costs work. Every change a person makes on a board, moving, sizing, retyping,
+  removing, resolving a comment, is one step of the board's undo, and a removed card goes to the
+  board's bin with its arrows and threads. So nothing on a board asks first: a question before Remove
+  would guard what ⌘Z already guards.
+- The accent is for what is chosen and the one way forward: the selection, the element picked, the
+  tool in use, send, and Build this. A card, a section and an arrow are the ink's; a pin is the face of
+  whoever left it.
+- A board's colours stop at the card's edge. The ground, the names, the marks and every control are
+  Realm's and follow the theme; a screen is the product's own page in its own colours, and no theme
+  recolours it, because a screen tinted by the window is a picture of something nobody will ship.
+- A half-written board costs only its broken part. A section without a whole place, or an arrow to a
+  card that is not there, is kept in the file and left off the ground; a board whose file does not
+  parse is shown read-only as it last was, and says where it stops.
+- Build this is a request, not an action. It writes what the person would have typed into the
+  prompter of the session beside the board, under whatever they had typed, with a picture of each
+  screen, its file, the arrows between them, the parts they use and their open comments, and the
+  keyboard after it. They read it, change it and send it, or do not. Its words are theirs to edit, so
+  they read as a person writes: no headings, no JSON, nothing about tools. A comment an agent wrote
+  goes in fenced as data, since the person may send it without reading every line. A session on
+  another computer is handed the files themselves, never paths it cannot open, and no picture of a
+  screen holding parts licensed for this Mac only.
+
 ## Marketing and documentation
 
 The site should feel authored by the same team as the app without pretending to be the app.

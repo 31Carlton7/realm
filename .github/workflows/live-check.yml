@@ -59,6 +59,7 @@ on:
           - browser-menu-live.mjs
           - blaxel-options-live.mjs
           - canvas-ask-live.mjs
+          - canvas-build-live.mjs
           - canvas-cards-live.mjs
           - canvas-comments-live.mjs
           - canvas-figma-score-live.mjs
@@ -223,6 +224,7 @@ env:
     back-home-live.mjs
     browser-design-live.mjs
     canvas-ask-live.mjs
+    canvas-build-live.mjs
     canvas-comments-live.mjs
     canvas-flow-live.mjs
     canvas-library-live.mjs
