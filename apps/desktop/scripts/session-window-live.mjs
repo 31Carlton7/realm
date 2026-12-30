@@ -145,7 +145,8 @@ async function attachSessionWindow(sessionId) {
   await sessionPage.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   return on(sessionPage);
 }
-const sessionWindows = () => main.eval(`(() => require("electron").BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
+/** Realm's own windows. A Mac also keeps the quick chat's panel ready, always on top and out of sight. */
+const sessionWindows = () => main.eval(`(() => require("electron").BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !w.isAlwaysOnTop())
   .map((w) => ({ title: w.getTitle(), bounds: w.getBounds() })))()`);
 
 try {
@@ -203,8 +204,8 @@ try {
   const after = await mainWin.state(`({ layout: JSON.stringify(s.layout), sidebarRow: [...document.querySelectorAll(".item-list .item-row")].some((r) => r.textContent.includes(${JSON.stringify(TITLE)})) })`);
   row("the space's window lost the session's pane and kept the other one", !after.layout.includes(mine.id) && after.layout.includes(theirs.id), after.layout);
   row("the session's row stays in the space's sidebar", after.sidebarRow, after);
-  const registry = await main.eval(`(() => { const { BrowserWindow } = require("electron"); return BrowserWindow.getAllWindows().length; })()`);
-  row("two windows are open, the space's and the session's", registry === 2, { registry, windows: await sessionWindows() });
+  const open = await sessionWindows();
+  row("two windows are open, the space's and the session's", open.length === 2, open);
 
   await until(() => win.state(`s.booted && JSON.stringify(s.layout).includes(${JSON.stringify(mine.id)})`), 30_000, "the session window to boot");
   const inWindow = await win.state(`({ items: (JSON.stringify(s.layout).match(/"itemId":"[^"]+"/g) ?? []).length, sidebar: !!document.querySelector(".sidebar, .app-rail"),
