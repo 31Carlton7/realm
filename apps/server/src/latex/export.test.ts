@@ -140,6 +140,13 @@ describe("LatexService.exportPaper", () => {
     expect(out.files).not.toContain("diary.txt");
   });
 
+  it("passes over what the run made itself, which Tectonic lists as it lists the paper's files", async () => {
+    const latex = service();
+    built(latex, ["RUN/main.aux", "RUN/main.bbl", "RUN/pic.png"]);
+    const out = await latex.exportPaper({ spaceId: "s1", project: paper, main: "main.tex" });
+    expect(out.left).toEqual([{ name: "gone.png", why: "missing" }]);
+  });
+
   it("leaves out a listed file outside the folder, behind a symlink out of it, a named pipe and a secret", async () => {
     const latex = service();
     writeFileSync(join(space, "outside.txt"), "nope\n");

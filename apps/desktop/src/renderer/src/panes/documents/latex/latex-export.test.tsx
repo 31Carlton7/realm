@@ -127,6 +127,24 @@ describe("Export in the LaTeX editor", () => {
     await waitFor(() => expect(saveCopy).toHaveBeenCalledWith(BUILT));
   });
 
+  it("offers the last PDF that worked, rather than saving it, when the PDF made for the export fails", async () => {
+    const latex = fakeLatex();
+    renderPane();
+    await waitFor(() => expect(latex.asked).toHaveLength(1));
+    await latex.asked[0]!.answer(ok);
+    const el = await screen.findByLabelText("Edit main.tex");
+    act(() => { EditorView.findFromDOM(el.closest(".cm-editor") as HTMLElement)!.dispatch({ changes: { from: 0, insert: "\\broken\n" } }); });
+    await openExport();
+    fireEvent.click(row("PDF"));
+    await waitFor(() => expect(latex.asked).toHaveLength(2));
+    await latex.asked[1]!.answer(failed(BUILT));
+    await screen.findByRole("menu", { name: "Export" });
+    expect(row("Last PDF that worked")).toBeInTheDocument();
+    expect(saveCopy).not.toHaveBeenCalled();
+    fireEvent.click(row("Last PDF that worked"));
+    await waitFor(() => expect(saveCopy).toHaveBeenCalledWith(BUILT));
+  });
+
   it("says in words that there is no PDF when the paper never compiled", async () => {
     const latex = fakeLatex();
     const { store } = renderPane();

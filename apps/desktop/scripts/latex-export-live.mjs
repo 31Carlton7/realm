@@ -418,12 +418,21 @@ async function main() {
 
     // 7. The Source view, where the wiring puts the head's tools.
     if (WIRED) {
+      fs.writeFileSync(mainTex, PAPER["main.tex"]);
+      await pdfState("PDF up to date", "the mended paper");
       await pick(c, "Source");
       const there = await until(() => evalIn(c, `!!document.querySelector('.documents-head .latex-export')`), 10000, "Export in Source").catch(() => false);
       check("Export is there in the Source view", there);
       await menu();
       await paneShot(c, "export-menu-source-atomize");
       await shut();
+      // From the source alone, where no PDF is being made: the export makes it.
+      await focusEnd();
+      await typeText(c, "\\newpage Source ");
+      await menu();
+      const fromSource = await choose("PDF");
+      const sourcePages = pdfPages(fs.readFileSync(fromSource.file));
+      check("exporting from the Source view makes the PDF with the typing in it", sourcePages === pages0 + 1, { ...fromSource, pages: sourcePages });
     } else console.log("SKIP Export in the Source view: needs the wiring (LIVE_WIRED=1)");
 
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
