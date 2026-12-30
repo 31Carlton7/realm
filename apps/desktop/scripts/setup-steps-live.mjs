@@ -178,7 +178,7 @@ let scratch = null;
     await s.ev(`window.__washes = []; new MutationObserver(() => window.__washes.push(document.documentElement.dataset.wash ?? null))
       .observe(document.documentElement, { attributes: true, attributeFilter: ["data-wash"] }); true`);
     await click(s.page, `[...document.querySelectorAll('.theme-choice')].find((l) => l.textContent.includes('Dark'))`, "Dark");
-    await until(() => s.ev(`document.documentElement.dataset.mode === 'dark'`), 5_000, "dark");
+    await until(() => s.ev(`document.documentElement.dataset.mode === 'dark' && !document.documentElement.dataset.wash`), 5_000, "dark");
     await click(s.page, `document.querySelector('.look-choice input[aria-label="Aurora"]')?.parentElement`, "Aurora");
     const behind = await until(() => s.ev(`document.querySelector('.ob-backdrop .hero-backdrop:is([data-look="aurora"], [data-look^="aurora~"])')?.dataset.look ?? null`), 8_000, "aurora behind")
       .catch(() => s.ev(`({ checked: document.querySelector('.look-choice input:checked')?.getAttribute('aria-label'), behind: document.querySelector('.ob-backdrop')?.innerHTML.slice(0, 300) ?? null })`));
@@ -215,6 +215,7 @@ let scratch = null;
     await picture(s, "1-welcome");
     await click(s.page, button("Choose each step"), "Choose each step");
     await reach(s.ev, "import");
+    await until(() => s.ev(`!!document.querySelector('ul.import-found')`), 30_000, "what was found");
     row("Choose each step walks every step", js(await sidebar(s.ev)) === js(["Welcome", "Your work", "Agent", "Space", "Make it yours", "iPhone", "First session"]), await sidebar(s.ev));
     const found = await s.ev(`[...document.querySelectorAll('.import-found li strong')].map((e) => e.textContent)`);
     row("Bring your work with you lists what it found", js(found) === js(["Claude Code", "Codex"]), found);
@@ -282,6 +283,8 @@ let scratch = null;
     row("Found work puts Bring your work with you on Continue's path", js(await sidebar(s.ev)) === js(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
     await click(s.page, button("Continue"), "Continue");
     await reach(s.ev, "import");
+    await until(() => s.ev(`!!document.querySelector('ul.import-found')`), 30_000, "what was found");
+    await settled();
     await click(s.page, button("Start fresh"), "Start fresh");
     await reach(s.ev, "agent");
     for (const id of ["agent", "space", "appearance"]) {

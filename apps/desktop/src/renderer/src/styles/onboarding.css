@@ -681,6 +681,8 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 
 /* A look picked on Make it yours washes across the window from the choice (OnboardingLook.tsx): the
    new window opens out over the old as a circle, drawn in script. Under Reduce motion they cross-fade. */
+/* The wash is a picture over the window: a click while it runs goes through to the window under it. */
+:root[data-wash]::view-transition { pointer-events: none; }
 :root[data-wash]::view-transition-old(root),
 :root[data-wash]::view-transition-new(root) { mix-blend-mode: normal; }
 :root[data-wash="open"]::view-transition-old(root),
