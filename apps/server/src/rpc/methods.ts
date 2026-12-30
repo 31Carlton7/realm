@@ -9,7 +9,7 @@ import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clon
 import type { ServerOwner } from "./cli-methods";
 import type { ComputerEdits } from "../computers/edit";
 import type { HostKeyTrust } from "../computers/host-key";
-import { LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY, THEME_SETTINGS } from "@realm/contracts";
+import { boardAskContext, LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY, THEME_SETTINGS } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
 
 /** When this process came up, for `daemon.info`. A constant for the same reason `BOOT_ID` is one. */
@@ -1700,6 +1700,13 @@ export function registerMethods(d: Deps): void {
   reg("canvas.read", (p) => canvas().read(p.spaceId, p.board, p.bodies));
   reg("canvas.apply", (p) => canvas().apply(p.spaceId, p.board, p.op, p.by));
   reg("canvas.select", (p) => canvas().select(p.spaceId, p.board, p.cards));
+  reg("canvas.ask", async (p, ctx) => {
+    if (d.sessions.get(p.sessionId).spaceId !== p.spaceId) throw new RpcError("INVALID_PARAMS", "The board and the session must be in the same space.");
+    const card = (await canvas().read(p.spaceId, p.board)).doc.cards.find((c) => c.id === p.card);
+    if (!card) throw new RpcError("NOT_FOUND", "That card is no longer on the board.");
+    await d.sessions.send(p.sessionId, { text: p.prompt, ...senderOf(undefined, ctx), note: boardAskContext(p.board, card, p.element) }, "queue");
+    return { ok: true as const };
+  });
   reg("canvas.restore", (p) => canvas().restore(p.spaceId, p.board));
   reg("canvas.libraries", (p) => canvas().libraries(p.spaceId, p.board));
   reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card,
