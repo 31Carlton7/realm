@@ -6,6 +6,7 @@ import { useApp } from "../state/store";
 import { isUnread } from "../state/attention";
 import { Menu, type MenuItem } from "./Menu";
 import { sectionNames } from "./sidebar/model";
+import { listedSessionsOf, useSidebarState } from "./sidebar/use-sidebar-model";
 
 /**
  * What can be done to a session, as menu rows: the session title's menu and the sidebar row's
@@ -31,7 +32,7 @@ export type SessionActionsInput = {
 
 export type SessionActionRows = {
   pin: MenuItem; rename: MenuItem; share: MenuItem; copy: MenuItem; markUnread: MenuItem;
-  moveToProject: MenuItem; moveToSection: MenuItem; fork: MenuItem; archive: MenuItem; delete: MenuItem;
+  moveToProject: MenuItem; moveToSection: MenuItem | null; fork: MenuItem; archive: MenuItem; delete: MenuItem;
 };
 
 const PEEK_REASON = "Open the session to change it; a peek is for reading";
@@ -71,7 +72,6 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const projects = useApp((s) => s.projects);
   const environments = useApp((s) => s.environments);
   const spaces = useApp((s) => s.spaces);
-  const items = useApp((s) => s.items);
   const setItemSection = useApp((s) => s.setItemSection);
   const [sharing, setSharing] = useState(false);
   const [namingSection, setNamingSection] = useState(false);
@@ -156,10 +156,12 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   };
 
   /* The space's sections with the one it is in ticked, then a new one named in place, then the way
-     back to the plain list while it is in one. */
-  const sections = useMemo(() => sectionNames(items, item.spaceId), [items, item.spaceId]);
+     back to the plain list while it is in one. Only for a session the sidebar lists: a teammate's
+     is under the teammate and a sub-agent's under its lead, so neither has a section to be in. */
+  const listed = listedSessionsOf(useSidebarState());
+  const sections = useMemo(() => sectionNames(listed, item.spaceId), [listed, item.spaceId]);
   const fileUnder = (section: string | null) => write(() => setItemSection(item.id, section));
-  const moveToSection: MenuItem = {
+  const moveToSection: MenuItem | null = !listed.some((r) => r.id === id) ? null : {
     kind: "submenu", label: "Move to section", icon: <Icon name="section" size={16} />,
     items: [
       ...sections.map((name): MenuItem => ({
@@ -216,7 +218,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
 export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
   const groups: MenuItem[][] = [
     [rows.pin, rows.rename, rows.share, rows.copy],
-    [rows.markUnread, rows.moveToProject, rows.moveToSection],
+    [rows.markUnread, rows.moveToProject, ...(rows.moveToSection ? [rows.moveToSection] : [])],
     [rows.fork],
     [rows.archive, rows.delete],
   ];

@@ -5,7 +5,7 @@ import { Main } from "../../App";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, profile, session, space, type FakeData } from "../../state/store.test-fakes";
 import { exited } from "../popover-exit.test-fakes";
-import { sectionNames, splitBySection } from "./model";
+import { splitBySection } from "./model";
 import { Sidebar } from "./Sidebar";
 
 /**
@@ -50,15 +50,6 @@ describe("splitBySection", () => {
     const { sections, rest } = splitBySection([row("1", "Shipping"), row("2"), row("3", "Reviews"), row("4", "Shipping")]);
     expect(sections.map(([name, rows]) => [name, rows.map((r) => r.id)])).toEqual([["Reviews", ["3"]], ["Shipping", ["1", "4"]]]);
     expect(rest.map((r) => r.id)).toEqual(["2"]);
-  });
-
-  it("names a space's sections from its live sessions only", () => {
-    // THE MUTANT: an archived session keeping a section on screen that the sidebar does not draw.
-    const items = [
-      item("1", "s1", { kind: "session", section: "Reviews" }), item("2", "s1", { kind: "session", section: "Old", archived: true }),
-      item("3", "s2", { kind: "session", section: "Elsewhere" }), item("4", "s1", { kind: "session", section: "Reviews" }),
-    ];
-    expect(sectionNames(items, "s1")).toEqual(["Reviews"]);
   });
 });
 
@@ -203,6 +194,41 @@ describe("Move to section, from the row's right-click", () => {
     await waitFor(() => expect(titles(group("Later"))).toEqual(["Delta"]));
     await exited();
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("Move to section, for sessions the sidebar lists elsewhere", () => {
+  /** A teammate's task session, a sub-agent of Alpha and an archived session, each filed before it was hidden. */
+  const elsewhere = (): FakeData => {
+    const d = home();
+    return { ...d,
+      items: { s1: [...d.items!.s1!, sessionItem("m", "Mate", { section: "Ghost" }), sessionItem("k", "Kid", { section: "Nested" }),
+        sessionItem("o", "Old", { section: "Shelved", archived: true })] },
+      sessions: [...d.sessions!, session("m", "s1", { title: "Mate", teammateId: "t1" }),
+        session("k", "s1", { title: "Kid", dispatchedBy: { kind: "agent_run", sessionId: "a" } }), session("o", "s1", { title: "Old" })],
+    };
+  };
+  const titleMenu = async (id: string, title: string) => {
+    const store = createAppStore(fakeApi(elsewhere()));
+    await store.getState().boot();
+    await store.getState().openItem(`i-${id}`, store.getState().focusedLeafId);
+    render(<StoreContext.Provider value={store}><Main /></StoreContext.Provider>);
+    fireEvent.click(await screen.findByRole("button", { name: `Session menu for ${title}` }));
+    return screen.findByRole("menu", { name: `Actions for ${title}` });
+  };
+
+  it.each([["m", "Mate"], ["k", "Kid"]])("leaves the row out of %s's menu", async (id, title) => {
+    // THE MUTANT: the row offered to a session no section lists, so the move looks like it did nothing.
+    const menu = await titleMenu(id, title);
+    expect(within(menu).getByRole("menuitem", { name: /^Move to project/ })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: /^Move to section/ })).toBeNull();
+  });
+
+  it("offers only the sections the sidebar draws", async () => {
+    // THE MUTANT: names read from every item, which offers Ghost, Nested and Shelved: empty sections nobody can see.
+    fireEvent.click(within(await titleMenu("d", "Delta")).getByRole("menuitem", { name: /^Move to section/ }));
+    const sub = await screen.findByRole("menu", { name: "Move to section" });
+    expect([...sub.querySelectorAll("[role^=menuitem]")].map((r) => r.textContent)).toEqual(["Reviews", "Shipping", "New section…"]);
   });
 });
 
