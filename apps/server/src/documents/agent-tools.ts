@@ -5,6 +5,7 @@ import { clip, err, head, ok } from "../mcp/tool-result";
 import type { McpService } from "../mcp/service";
 import { searchDocs, SEARCH_MAX_LIMIT } from "./docs-search";
 import { namedFile } from "./paths";
+import type { PaperCompile } from "../latex/compile-record";
 import type { TextExtractor } from "./text-extract";
 
 export const DOCS_PROVIDER_NAME = "realm-docs";
@@ -66,6 +67,8 @@ export type DocsAgentToolsDeps = {
   readForSpace(spaceId: string, path: string): Promise<{ path: string; text: string | null }>;
   /** The space's Documents panes: their folder, the files open as tabs, and the one showing. */
   panesForSpace(spaceId: string): { title: string; root: string | null; openPaths: string[]; activePath: string | null }[];
+  /** The last compile of each LaTeX paper in the space (`LatexService.compilesForSpace`). */
+  latexForSpace?(spaceId: string): PaperCompile[];
 };
 
 export function createDocsAgentProvider(d: DocsAgentToolsDeps): RealmToolProvider {
@@ -134,7 +137,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "docs_state",
-    description: "What the user has open in this space's Documents pane: the files open as tabs and the one they are looking at. Use it to know which file \"this\" is. Read-only.",
+    description: "What the user has open in this space's Documents pane: the files open as tabs and the one they are looking at, and how each LaTeX paper's last compile went, with its errors by file and line. Use it to know which file \"this\" is, and whether a paper compiles. Read-only.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -235,6 +238,8 @@ const HANDLERS: Record<string, Handler> = {
       const tabs = p.openPaths.length === 0 ? "  no files open" : p.openPaths.map((t) => `  - ${t}${t === p.activePath ? " (showing)" : ""}`).join("\n");
       return `Documents pane "${p.title}"${p.root ? ` over ${p.root}` : ""}:\n${tabs}`;
     });
+    const papers = d.latexForSpace?.(ctx.spaceId) ?? [];
+    if (papers.length > 0) blocks.push(`LaTeX papers, as last compiled:\n${papers.map(paperLines).join("\n")}`);
     return ok(`${blocks.join("\n")}\nWhether a pane is on screen: workspace_state.`);
   },
   async docs_progress(d, ctx, a) {
@@ -249,3 +254,13 @@ const HANDLERS: Record<string, Handler> = {
     return ok(`${path}\n${lines.join("\n")}\nWeak topics (last < 80%): ${weak.length ? weak.join(", ") : "none"}`);
   },
 };
+
+const PAPER_ERRORS_SHOWN = 10;
+const COMPILE_WORDS: Record<PaperCompile["state"], string> = { ok: "compiles", failed: "fails", timeout: "ran out of time", superseded: "was stopped for a newer compile" };
+
+function paperLines(p: PaperCompile): string {
+  const title = `  - ${p.project}/${p.main}: ${COMPILE_WORDS[p.state]}`;
+  const errors = p.errors.slice(0, PAPER_ERRORS_SHOWN).map((e) => `    ${e.file ?? p.main}${e.line ? `:${e.line}` : ""}: ${e.plainMessage}`);
+  const more = p.errors.length > PAPER_ERRORS_SHOWN ? [`    and ${p.errors.length - PAPER_ERRORS_SHOWN} more`] : [];
+  return [title, ...errors, ...more].join("\n");
+}
