@@ -64,7 +64,8 @@ describe("CardPictures", () => {
     await Promise.all([ok.pictures.picture("sp", "b.board", "a.html", { w: 10, h: 10 }), ok.pictures.picture("sp", "b.board", "b.html", { w: 10, h: 10 })]);
     expect(ok.drawn).toHaveLength(2);
     expect(ok.live.size).toBe(0);
-    const bad = harness({ "a.html": "A" }, { fail: true });
+    // A page not drawn above, so the cache cannot answer for it.
+    const bad = harness({ "a.html": "never drawn" }, { fail: true });
     await expect(bad.pictures.picture("sp", "b.board", "a.html", { w: 10, h: 10 })).rejects.toThrow(/gone/);
     expect(bad.live.size).toBe(0);
   });
