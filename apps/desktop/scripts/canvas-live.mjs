@@ -9,7 +9,7 @@
  * version does not know. Rows:
  *   new        New ▸ Board makes boards/Untitled board.board through canvas and opens it, empty
  *   open       launch.board opens from the home's boards folder, each card labelled by its kind
- *   kinds      the screen placeholder and the unknown kind keep their places
+ *   kinds      the screen runs its page and the unknown kind keeps its place
  *   pan        two fingers move the layer, not its scale
  *   zoom       ⌘ with the wheel zooms, and the board point under the pointer stays under it
  *   fit        ⌘1 brings every card into view
@@ -22,11 +22,17 @@
  *              server hears it), a drag moves them, a corner sizes one, ⌘D copies, Backspace bins, the
  *              card menu opens, and ⌘Z takes every step back to the exact numbers in board.json;
  *              pictures of one and three cards chosen, a card mid-drag and the menu, in both themes
+ *   screens    slice C4c: screens.board, fourteen screens. Each live one is a frame sandboxed to scripts
+ *              alone; fewer than twelve run, and a hovered one wakes; a click chooses a screen and the
+ *              page does not get it, a double-click gives the page its clicks and Escape takes them
+ *              back; once the board closes, every address it was served on answers 404. Pictures of
+ *              the board in both themes
  *
  * Ports: LIVE_CDP_PORT (9481) and LIVE_SERVER_PORT (8999). Touches only its scratch dir. Pictures and
  * results.json go to LIVE_OUT.
  */
 import { connect } from "node:net";
+import { request } from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -92,6 +98,27 @@ const KINDS = [
   { id: "b20001", kind: "screen", file: "cards/home.html", title: "Home", x: 40, y: 60, w: 390, h: 844 },
   { id: "b20002", kind: "sketch", title: "Whiteboard sketch", x: 480, y: 60, w: 320, h: 200 },
 ];
+
+/** Fourteen small screens of a made-up app, seven to a row. The first one's button tells Realm's page it was pressed. */
+const SCREEN_NAMES = ["Sign in", "Home", "Search", "Item", "Cart", "Checkout", "Done", "Profile", "Settings", "Alerts", "Inbox", "Chat", "Empty", "Error"];
+const SCREEN_TINTS = ["#0a84ff", "#30d158", "#ff9f0a", "#bf5af2"];
+const SCREENS = SCREEN_NAMES.map((title, i) => ({
+  id: `c3${String(i).padStart(4, "0")}`, kind: "screen", file: `cards/screen-${i}.html`, title,
+  x: 40 + (i % 7) * 272, y: 60 + Math.floor(i / 7) * 340, w: 240, h: 300,
+  text: `<style>body { margin: 0; font: 15px system-ui, sans-serif; color: #1d1d1f; } header { padding: 20px 16px 8px; font-size: 20px; font-weight: 600; }
+.row { margin: 8px 16px; padding: 12px; border-radius: 10px; background: #f2f2f7; }
+#go { position: absolute; left: 16px; right: 16px; top: 120px; height: 60px; border: 0; border-radius: 12px; background: ${SCREEN_TINTS[i % 4]}; color: white; font: inherit; font-weight: 600; }</style>
+<header>${title}</header><div class="row">Screen ${i + 1} of 14</div><button id="go">Continue</button>
+<script>document.getElementById("go").addEventListener("click", () => parent.postMessage({ type: "live-check:pressed" }, "*"));</script>`,
+}));
+
+/** The status the views listener answers an address with, asked on its own host as a frame asks. */
+const status = (url) => new Promise((resolve) => {
+  const u = new URL(url);
+  const req = request({ host: "127.0.0.1", port: u.port, path: u.pathname, headers: { host: u.host } }, (res) => { res.resume(); resolve(res.statusCode); });
+  req.on("error", (e) => resolve(e.message));
+  req.end();
+});
 
 function writeBoard(dir, title, cards) {
   fs.mkdirSync(path.join(dir, "cards"), { recursive: true });
@@ -240,7 +267,7 @@ const board = (c) => evalIn(c, `(() => {
     mounted: layer ? +layer.dataset.mounted : null,
     cards: [...document.querySelectorAll('.board-card')].map((el) => ({ id: el.dataset.card, kind: el.dataset.kind,
       label: el.querySelector('.board-card-label')?.firstChild?.textContent ?? '', aside: el.querySelector('.board-card-aside')?.textContent ?? null,
-      text: el.textContent.slice(0, 200), drawn: !!el.querySelector('.md-table, .ui-diagram svg, .ui-chart .chart, .board-picture img') })),
+      text: el.textContent.slice(0, 200), frame: el.querySelector('iframe')?.getAttribute('sandbox') ?? null, using: el.dataset.using === 'true', drawn: !!el.querySelector('.md-table, .ui-diagram svg, .ui-chart .chart, .board-picture img') })),
     empty: q('.board-empty, .board-ground .empty-state')?.textContent ?? null,
     broken: q('.board-pane [role=alert]')?.textContent ?? null,
   };
@@ -303,6 +330,7 @@ async function main() {
   fs.writeFileSync(path.join(boards, "launch.board", "assets", "app-store-1.svg"), PICTURE);
   writeBoard(path.join(boards, "kinds.board"), "kinds", KINDS);
   fs.writeFileSync(path.join(boards, "kinds.board", "cards", "home.html"), "<p>Home</p>");
+  writeBoard(path.join(boards, "screens.board"), "screens", SCREENS);
   fs.writeFileSync(path.join(root, "launch-plan.md"), PLAN);
 
   const look = async (mode) => {
@@ -605,8 +633,70 @@ async function main() {
     await openOnHome("kinds.board");
     const k = await opened("kinds", 2);
     const screen = k.cards.find((x) => x.id === "b20001"), unknown = k.cards.find((x) => x.id === "b20002");
-    check("a screen card is a placeholder under its title and width, with its size", screen?.label === "Home" && screen.aside === "390" && /390 × 844/.test(screen.text), screen);
+    check("a screen card in view runs its page, under its title and width", screen?.label === "Home" && screen.aside === "390" && screen.frame === "allow-scripts", screen);
     check("a card of an unknown kind keeps its place, with its title and a plain line", unknown?.label === "Card" && /Whiteboard sketch/.test(unknown.text) && /does not show sketch cards/.test(unknown.text), unknown);
+
+    /* screens */
+    await look("light");
+    await home();
+    await openOnHome("boards");
+    await openOnHome("screens.board");
+    await opened("screens", 14);
+    await fit(c);
+    const frames = () => evalIn(c, `[...document.querySelectorAll('.board-screen-frame')].map((f) => ({ card: f.closest('.board-card').dataset.card, src: f.src, sandbox: f.getAttribute('sandbox'), allow: f.getAttribute('allow') }))`);
+    const seen = new Set();
+    const note = async () => { const f = await frames(); for (const x of f) seen.add(x.src); return f; };
+    const live = await until(async () => { const f = await note(); return f.length >= 11 ? f : null; }, 20000, "eleven screens running").catch(() => note());
+    await sleep(1500);
+    const sb = await board(c);
+    check("fourteen screens in view at 40% or more: fewer than twelve run, the rest show their title and size",
+      sb.view.scale >= 0.4 && live.length === 11 && sb.cards.filter((x) => x.kind === "screen" && !x.frame && /\d+ × \d+/.test(x.text)).length === 3,
+      { scale: sb.view.scale, live: live.length });
+    check("each runs sandboxed to scripts alone, with no permissions", live.every((f) => f.sandbox === "allow-scripts" && f.allow === "focus-without-user-activation 'none'"), live[0]);
+    check("each is served on a host of its own", new Set(live.map((f) => new URL(f.src).host)).size === live.length && live.every((f) => /\.agent-view\.localhost:/.test(f.src)));
+    await shot(c, "c4c-screens-one-light");
+    await look("dark");
+    await shot(c, "c4c-screens-atomize");
+    await look("light");
+
+    // The least shown sleep; hovering one wakes it, and another sleeps in its place.
+    const asleep = sb.cards.find((x) => x.kind === "screen" && !x.frame);
+    await mouse(c, "mouseMoved", await cardMiddle(c, asleep.id), { button: "none", buttons: 0 });
+    const woke = await until(async () => { const f = await note(); return f.some((x) => x.card === asleep.id) ? f : null; }, 10000, "the hovered screen").catch(() => note());
+    check("a hovered screen wakes, and still fewer than twelve run", woke.some((x) => x.card === asleep.id) && woke.length === 11, { woke: woke.some((x) => x.card === asleep.id), live: woke.length });
+
+    // A click chooses the screen and its page does not hear it; a double-click gives the page its clicks.
+    await evalIn(c, `(() => { window.__pressed = 0; addEventListener("message", (e) => { if (e.data?.type === "live-check:pressed") window.__pressed++; }); return true; })()`);
+    const first = SCREENS[0].id, spot = await cardMiddle(c, first);
+    await clickAt(c, spot);
+    await sleep(600);
+    const chosen = await evalIn(c, `[...document.querySelectorAll('.board-sel')].map((el) => el.dataset.sel)`);
+    check("a click on a screen chooses the card, and the page does not get it", js(chosen) === js([first]) && (await evalIn(c, "window.__pressed")) === 0, { chosen, pressed: await evalIn(c, "window.__pressed") });
+    await mouse(c, "mousePressed", spot, { clickCount: 1 }); await mouse(c, "mouseReleased", spot, { clickCount: 1 });
+    await mouse(c, "mousePressed", spot, { clickCount: 2 }); await mouse(c, "mouseReleased", spot, { clickCount: 2 });
+    await sleep(400);
+    const using = (await board(c)).cards.find((x) => x.id === first)?.using;
+    await clickAt(c, spot);
+    const pressed = await until(async () => ((await evalIn(c, "window.__pressed")) > 0 ? evalIn(c, "window.__pressed") : null), 5000, "the page's own click").catch(() => 0);
+    check("a double-click gives the page its clicks", using === true && pressed === 1, { using, pressed });
+    await shot(c, "c4c-in-use-one-light");
+    await key(c, "Escape", "Escape", 27);
+    await sleep(300);
+    const left = (await board(c)).cards.find((x) => x.id === first)?.using;
+    await clickAt(c, spot);
+    await sleep(600);
+    check("Escape takes the page's clicks back", left === false && (await evalIn(c, "window.__pressed")) === 1, { using: left, pressed: await evalIn(c, "window.__pressed") });
+
+    // The board closes: every address it was ever served on is given back.
+    await note();
+    const served = await Promise.all([...(await frames())].map((f) => status(f.src)));
+    await home();
+    await until(() => evalIn(c, `!document.querySelector('.board-ground')`), 10000, "the board closed").catch(() => {});
+    await sleep(1000);
+    const after = await Promise.all([...seen].map(async (u) => [u, await status(u)]));
+    check("once the board closes, every address it was served on answers 404",
+      served.every((s) => s === 200) && after.length >= 12 && after.every(([, s]) => s === 404),
+      { live: served, served: after.length, still: after.filter(([, s]) => s !== 404) });
 
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));
