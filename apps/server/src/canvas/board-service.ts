@@ -76,7 +76,7 @@ export class BoardService {
   private written = new Map<string, string>();
 
   constructor(private d: BoardServiceDeps) {
-    this.watcher = new DocumentWatcher((abs, hash) => void this.outsideChange(abs, hash), d.watchDebounceMs);
+    this.watcher = new DocumentWatcher((abs) => void this.outsideChange(abs), d.watchDebounceMs);
   }
 
   async read(spaceId: string, board: string, bodies: readonly string[] = []): Promise<BoardState> {
@@ -224,10 +224,11 @@ export class BoardService {
   }
 
   /** The watcher heard a file of an open board change: board.json, comments.json or a card's file. */
-  private async outsideChange(abs: string, hash: string | null): Promise<void> {
+  private async outsideChange(abs: string): Promise<void> {
     const b = [...this.boards.values()].find((o) => abs.startsWith(o.dir + sep));
-    // Asked under the lock, so a write still being made has been noted by the time this looks.
-    if (b && await this.locked(b, async () => this.isOwnWrite(abs, hash))) return;
+    // Asked under the lock, so a write still being made has been noted by the time this looks, and of the
+    // file as it is now: Realm may have saved again since the watcher read it.
+    if (b && await this.locked(b, async () => this.isOwnWrite(abs, (await readIfExists(abs).catch(() => null))?.hash ?? null))) return;
     // A component, a library's stylesheet or the tokens: only the screens drawn from it load again.
     for (const o of this.boards.values()) {
       const users = [...o.drawn].filter(([, files]) => files.has(abs)).map(([id]) => id);
