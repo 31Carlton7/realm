@@ -203,7 +203,7 @@ describe("filling in an instance", () => {
   });
 
   it("serves the page with the card's scripts given the nonce, and the component's given nothing", async () => {
-    const page = await servedCard(`<script>mine()</script><div data-rc="kit/Sneaky"></div>`, "abcdefghijklmnopqrstuv", boardDir, { format: "realm-board/1", title: "", cards: [], removed: [], variants: [], libraries: [], fonts: [] });
+    const page = await servedCard(`<script>mine()</script><div data-rc="kit/Sneaky"></div>`, "abcdefghijklmnopqrstuv", boardDir, { format: "realm-board/1", title: "", cards: [], sections: [], arrows: [], removed: [], variants: [], libraries: [], fonts: [] });
     expect(page.html).toContain(`<script nonce="abcdefghijklmnopqrstuv">mine()</script>`);
     expect(page.html.match(/<script/g)).toHaveLength(2);
   });
@@ -228,7 +228,7 @@ describe("what an instance holds", () => {
   });
 
   it("stays the card's own markup: its scripts keep the nonce, the component's still get none", async () => {
-    const page = await servedCard(`<div data-rc="kit/List"><script>mine()</script></div><div data-rc="kit/Sneaky"><script>also()</script></div>`, "abcdefghijklmnopqrstuv", boardDir, { format: "realm-board/1", title: "", cards: [], removed: [], variants: [], libraries: [], fonts: [] });
+    const page = await servedCard(`<div data-rc="kit/List"><script>mine()</script></div><div data-rc="kit/Sneaky"><script>also()</script></div>`, "abcdefghijklmnopqrstuv", boardDir, { format: "realm-board/1", title: "", cards: [], sections: [], arrows: [], removed: [], variants: [], libraries: [], fonts: [] });
     expect(page.html).toContain(`<script nonce="abcdefghijklmnopqrstuv" data-rc-nth="1">mine()</script>`);
     // Sneaky has no slot: what it holds is dropped, as before.
     expect(page.html).not.toContain("also()");
@@ -269,7 +269,7 @@ describe("glass", () => {
   const NONCE = "abcdefghijklmnopqrstuv";
   it("is drawn by a script of Realm's, given the nonce, on a page with a data-glass element in the card or a component", async () => {
     for (const source of [`<nav data-glass>x</nav>`, `<div data-rc="kit/Pane"><p>x</p></div>`]) {
-      const page = await servedCard(source, NONCE, boardDir, { format: "realm-board/1", title: "", cards: [], removed: [], variants: [], libraries: [], fonts: [] });
+      const page = await servedCard(source, NONCE, boardDir, { format: "realm-board/1", title: "", cards: [], sections: [], arrows: [], removed: [], variants: [], libraries: [], fonts: [] });
       expect(page.html).toContain(`<script nonce="${NONCE}">(() => {\n  const NS = "http://www.w3.org/2000/svg";`);
       expect(page.html).toContain("[data-glass]::before");
       expect(page.html).toContain("--glass-tint, 0.36");
@@ -313,7 +313,7 @@ describe("tokens", () => {
     const page = await servedCard(`<div data-rc="kit/Button"></div>`, "abcdefghijklmnopqrstuv", boardDir, null);
     // board.json unread, so the board's own library is not used; the tokens still are.
     expect(page.html).toContain("--radius-md: 8px");
-    const listed = await servedCard(`<div data-rc="kit/Button"></div>`, "abcdefghijklmnopqrstuv", boardDir, { format: "realm-board/1", title: "", cards: [], removed: [], variants: [], libraries: [], fonts: [] });
+    const listed = await servedCard(`<div data-rc="kit/Button"></div>`, "abcdefghijklmnopqrstuv", boardDir, { format: "realm-board/1", title: "", cards: [], sections: [], arrows: [], removed: [], variants: [], libraries: [], fonts: [] });
     expect(listed.html.indexOf("--radius-md: 4px")).toBeLessThan(listed.html.indexOf("--radius-md: 8px"));
     expect(listed.files.has(join(boardDir, "tokens.json"))).toBe(true);
   });

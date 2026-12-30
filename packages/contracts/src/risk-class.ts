@@ -234,10 +234,11 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
 
   // Each writes the board's files in the space's folder through its one writer. `card_remove` is a
   // delete classed as `memory_remove` and `schedule_delete` are: the card's file goes to the board's
-  // bin, from where the user brings it back.
+  // bin, from where the user brings it back. `board_flow` adds, changes and removes sections and arrows.
   "realm-canvas__card_add": internal,
   "realm-canvas__card_update": internal,
   "realm-canvas__card_remove": internal,
+  "realm-canvas__board_flow": internal,
   "realm-canvas__comment_reply": internal,
 };
 

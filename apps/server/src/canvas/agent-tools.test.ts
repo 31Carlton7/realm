@@ -51,7 +51,7 @@ afterEach(() => svc.close());
 describe("the provider", () => {
   it("lists its tools only where the space has them on, and refuses a call where it has them off", async () => {
     expect((await provider().tools({ sessionId: "s1", spaceId: SPACE })).map((t) => t.name))
-      .toEqual(["board_state", "board_read", "card_picture", "card_add", "card_update", "card_remove", "comment_reply"]);
+      .toEqual(["board_state", "board_read", "card_picture", "card_add", "card_update", "card_remove", "board_flow", "comment_reply"]);
     enabled = false;
     expect(await provider().tools({ sessionId: "s1", spaceId: SPACE })).toEqual([]);
     const r = await call("board_read", { board: "boards/settings.board" });
@@ -275,5 +275,56 @@ describe("place", () => {
     const anchor = { x: 0, y: 0, w: 100, h: 100 };
     const spots = place([anchor, { x: 0, y: 140, w: 100, h: 100 }], [{ w: 100, h: 100 }], { anchor, side: "below", layout: "row" });
     expect(spots).toEqual([{ x: 0, y: 280 }]);
+  });
+});
+
+describe("board_flow", () => {
+  const board = "boards/settings.board";
+
+  it("lays a section round cards and arrows between them in one call, and board_read lists both", async () => {
+    const r = await call("board_flow", {
+      board,
+      sections: [{ name: "Sign in", cards: ["c7f2a1", "9b03de"] }],
+      arrows: [{ from: "c7f2a1", to: "9b03de", label: "Why" }],
+    });
+    expect(r.isError).toBe(false);
+    const d = await doc();
+    expect(d.sections).toEqual([{ id: expect.stringMatching(/^[0-9a-f]{6}$/), name: "Sign in", x: -48, y: -48, w: 486, h: 1216 }]);
+    expect(d.arrows).toEqual([{ id: expect.stringMatching(/^[0-9a-f]{6}$/), from: "c7f2a1", to: "9b03de", label: "Why" }]);
+    expect(text(r)).toContain(`added section ${d.sections[0].id}`);
+    const read = text(await call("board_read", { board }));
+    expect(read).toContain(`section ${d.sections[0].id} "Sign in" at -48,-48 486×1216: cards c7f2a1, 9b03de`);
+    expect(read).toContain(`arrow ${d.arrows[0].id}: c7f2a1 → 9b03de "Why"`);
+  });
+
+  it("renames, relabels and removes by id, and removes an arrow by its two cards", async () => {
+    await call("board_flow", { board, sections: [{ name: "A", cards: ["c7f2a1"] }], arrows: [{ from: "c7f2a1", to: "9b03de" }, { from: "9b03de", to: "c7f2a1" }] });
+    let d = await doc();
+    const [s] = d.sections, [one] = d.arrows;
+    expect((await call("board_flow", { board, sections: [{ id: s.id, name: "B" }], arrows: [{ id: one.id, label: "Next" }, { from: "9b03de", to: "c7f2a1", remove: true }] })).isError).toBe(false);
+    d = await doc();
+    expect(d.sections[0].name).toBe("B");
+    expect(d.arrows).toEqual([{ ...one, label: "Next" }]);
+    await call("board_flow", { board, sections: [{ id: s.id, remove: true }] });
+    d = await doc();
+    expect(d.sections).toEqual([]);
+    expect(d.cards).toHaveLength(2);
+  });
+
+  it("refuses an arrow to itself, twice the same way, or to a card not there", async () => {
+    expect(text(await call("board_flow", { board, arrows: [{ from: "c7f2a1", to: "c7f2a1" }] }))).toContain("itself");
+    await call("board_flow", { board, arrows: [{ from: "c7f2a1", to: "9b03de" }] });
+    expect(text(await call("board_flow", { board, arrows: [{ from: "c7f2a1", to: "9b03de" }] }))).toContain("already");
+    expect((await call("board_flow", { board, arrows: [{ from: "c7f2a1", to: "abcdef" }] })).isError).toBe(true);
+    expect((await doc()).arrows).toHaveLength(1);
+  });
+
+  it("does not list an arrow whose card is not on the board", async () => {
+    const d = await doc();
+    d.arrows = [{ id: "a1", from: "c7f2a1", to: "ffffff" }];
+    await writeFile(join(root, "boards", "settings.board", "board.json"), JSON.stringify(d));
+    const read = await call("board_read", { board });
+    expect(read.isError).toBe(false);
+    expect(text(read)).not.toContain("## Arrows");
   });
 });
