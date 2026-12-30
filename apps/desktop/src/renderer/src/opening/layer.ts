@@ -4,7 +4,7 @@ import "../theme/tokens/index.css";
 import "./opening.css";
 import { readPalette } from "../panes/session/hero-backdrop";
 import { playOpeningSound, renderOpeningSound, wavBytes, type SoundHandle } from "./sound";
-import { createStage } from "./stage";
+import { createStage, type OpeningStage } from "./stage";
 import { OPENING, SKIP_TO, stillHandoverAt, timelineAt } from "./timeline";
 import type { OpeningPalette, OpeningRect } from "./types";
 
@@ -28,13 +28,18 @@ const api = window.realm?.opening;
 
 async function start() {
   const host = document.getElementById("opening")!;
-  const stage = await createStage(host, readPalette(root).accent);
   if (capture) {
+    // Made at the first `ready`, after the clip has set the page's size and pixel ratio.
+    let stage: OpeningStage | null = null;
     Object.assign(window, {
       __opening: {
-        ready: (rect: OpeningRect, palette: OpeningPalette) => { stage.setAccent(palette.accent); return stage.ready(rect, palette, 0); },
-        render: (t: number) => { stage.render(t, t); },
-        renderStill: (t: number, readyAt: number) => { stage.renderStill(t, readyAt); },
+        ready: async (rect: OpeningRect, palette: OpeningPalette) => {
+          stage ??= await createStage(host, palette.accent);
+          stage.setAccent(palette.accent);
+          return stage.ready(rect, palette, 0);
+        },
+        render: (t: number) => { stage!.render(t, t); },
+        renderStill: (t: number, readyAt: number) => { stage!.renderStill(t, readyAt); },
         palette: () => readPalette(root),
         sound: async (v: number) => {
           const bytes = wavBytes(await renderOpeningSound(v));
@@ -42,12 +47,13 @@ async function start() {
           for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
           return btoa(text);
         },
-        releasedAt: (alpha: number) => stage.releasedAt(alpha),
+        releasedAt: (alpha: number) => stage!.releasedAt(alpha),
       },
     });
     document.body.dataset.ready = "";
     return;
   }
+  const stage = await createStage(host, readPalette(root).accent);
 
   const t0 = performance.now();
   // A skip before Realm is ready lands the clock on the held mark.
