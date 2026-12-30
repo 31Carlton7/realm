@@ -62,6 +62,7 @@ on:
           - canvas-cards-live.mjs
           - canvas-iphone-kit-live.mjs
           - canvas-library-live.mjs
+          - canvas-symbols-live.mjs
           - canvas-web-kit-live.mjs
           - canvas-live.mjs
           - canvas-typing-live.mjs
@@ -220,6 +221,7 @@ env:
     browser-design-live.mjs
     canvas-ask-live.mjs
     canvas-library-live.mjs
+    canvas-symbols-live.mjs
     canvas-typing-live.mjs
     chip-computer-live.mjs
     clone-signin-live.mjs

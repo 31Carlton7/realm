@@ -171,7 +171,7 @@ export const BoardTokensSchema = z.object({
 /**
  * `library.json` in a library's folder, `<id>/library.json`:
  *
- *   <id>/library.json    this file: the library's id (the folder's name), name, source, license, components
+ *   <id>/library.json    this file: the library's id (the folder's name), name, source, license, platform, components
  *   <id>/styles.css      optional, named by `styles`: put in once on a page that uses the library
  *   <id>/tokens.json     optional: the library's own token values, the board's win
  *   <id>/c/<file>.html   one body of HTML and CSS per variant, named by the variant's `file`
@@ -196,6 +196,8 @@ export const LibraryComponentSchema = z.object({
 }).passthrough();
 export const LibraryFileSchema = BoardLibrarySchema.extend({
   styles: z.string().min(1).optional(),
+  /** `apple`: the library draws screens of Apple's platforms, so a page that uses it draws `data-symbol` from the Mac's own symbols. */
+  platform: z.string().optional(),
   components: z.array(LibraryComponentSchema).default([]),
 });
 export type LibraryFile = z.infer<typeof LibraryFileSchema>;

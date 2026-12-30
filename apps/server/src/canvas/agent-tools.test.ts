@@ -18,6 +18,7 @@ let enabled: boolean;
 let name: string;
 let windowOpen: boolean;
 let drawn: { spaceId: string; board: string; card: string; o: { w: number; h: number; scale?: number; urgent?: boolean } }[];
+let symbolNotice: CanvasAgentToolsDeps["symbolNotice"];
 
 const provider = () => createCanvasAgentProvider({
   mcp: { providerEnabled: () => enabled },
@@ -29,6 +30,7 @@ const provider = () => createCanvasAgentProvider({
     windowOpen: () => windowOpen,
     picture: async (spaceId, board, card, o) => { drawn.push({ spaceId, board, card, o }); return Buffer.from("png"); },
   },
+  symbolNotice,
 });
 const call = (tool: string, args: Record<string, unknown> = {}) => provider().call({ sessionId: "s1", spaceId: SPACE }, tool, args);
 const text = (r: CallToolResult) => (r.content as { text: string }[]).map((c) => c.text).join("\n");
@@ -45,6 +47,7 @@ beforeEach(async () => {
   name = "Claude";
   windowOpen = true;
   drawn = [];
+  symbolNotice = undefined;
 });
 afterEach(() => svc.close());
 
@@ -275,5 +278,33 @@ describe("place", () => {
     const anchor = { x: 0, y: 0, w: 100, h: 100 };
     const spots = place([anchor, { x: 0, y: 140, w: 100, h: 100 }], [{ w: 100, h: 100 }], { anchor, side: "below", layout: "row" });
     expect(spots).toEqual([{ x: 0, y: 280 }]);
+  });
+});
+
+describe("a screen's symbols", () => {
+  it("are named in card_add's and card_update's answer when the Mac has no such symbol, for screens only", async () => {
+    const asked: string[] = [];
+    symbolNotice = async (_space, board, card) => {
+      asked.push(`${board} ${card}`);
+      return `This Mac has no symbol named "not.real", so it is drawn as a stand-in.`;
+    };
+    const r = await call("card_add", { board: "boards/settings.board", cards: [{ kind: "note", body: "x" }, { kind: "screen", body: `<span data-symbol="not.real"></span>` }] });
+    const [, screen] = text(r).match(/: (\w+), (\w+)\./)!.slice(1);
+    expect(text(r)).toContain(`\nCard ${screen}: This Mac has no symbol named "not.real", so it is drawn as a stand-in.`);
+    expect(asked).toEqual([`boards/settings.board cards/${screen}.html`]);
+
+    const u = await call("card_update", { board: "boards/settings.board", id: screen, body: `<span data-symbol="not.real"></span>` });
+    expect(text(u)).toContain(`Card ${screen}: This Mac has no symbol`);
+    // A change of place writes no body, so there is nothing new to say about its symbols.
+    expect(text(await call("card_update", { board: "boards/settings.board", id: screen, x: 5 }))).not.toContain("symbol");
+    expect(asked).toHaveLength(2);
+  });
+
+  it("never fail the write they follow, and say nothing when all are drawn", async () => {
+    symbolNotice = async () => { throw new Error("no window"); };
+    const r = await call("card_add", { board: "boards/settings.board", cards: [{ kind: "screen", body: "<p>x</p>" }] });
+    expect(r.isError).toBe(false);
+    symbolNotice = async () => null;
+    expect(text(await call("card_add", { board: "boards/settings.board", cards: [{ kind: "screen", body: "<p>x</p>" }] }))).not.toContain("\n");
   });
 });

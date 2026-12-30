@@ -2248,6 +2248,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     }),
     authorOf: (sessionId) => { const kind = sessionsStore.get(sessionId)?.agentKind ?? "agent"; return kind.charAt(0).toUpperCase() + kind.slice(1); },
     pictures: { windowOpen: () => browserBridge.level === "window", picture: (spaceId, board, card, o) => cardPictures.picture(spaceId, board, card, o) },
+    symbolNotice: async (spaceId, board, card) => (await cardPage(documents.rootForSpace(spaceId), board, card, libraries)).notice,
   }));
   // Plan 25 W4, on the same terms: off until a space asks for it, a card per MACHINE rather than per
   // tool, and the card kept in bypassPermissions. Registered here and not conditionally — the
