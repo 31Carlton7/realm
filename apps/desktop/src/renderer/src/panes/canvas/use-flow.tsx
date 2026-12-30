@@ -3,7 +3,7 @@ import { cardsInSection, sectionAround, shownArrows, type BoardApplyResult, type
 import type { MenuItem } from "../../components/Menu";
 import { CLICK_SLOP, CORNERS, movedBy, placeOps, resizedBy, spanOf, type Corner } from "./board-arrange";
 import { isNear, toBoard, toScreen, type Box, type Point, type Rect, type View } from "./board-geometry";
-import { ARROW_REACH, arrowRoute, cardAt, distanceTo, flowId, headOf, midpoint, onScreen, pathOf, routeBounds, routeToPoint, sectionMoved, sectionOp, variantOp, type Route } from "./board-flow";
+import { ARROW_REACH, arrowRoute, arrowRoutes, cardAt, distanceTo, flowId, headOf, midpoint, onScreen, pathOf, routeBounds, routeToPoint, sectionMoved, sectionOp, variantOp } from "./board-flow";
 
 /** The two tools of the board's pill that lay a flow out. */
 export type FlowTool = "section" | "arrow";
@@ -70,7 +70,7 @@ export function useFlow(d: FlowDeps) {
   const sections = state?.doc.sections ?? [];
   const byId = new Map(d.placed.map((c) => [c.id, c]));
   const arrows = state ? shownArrows(state.doc.arrows, d.placed) : [];
-  const routes = new Map<string, Route>(arrows.map((a) => [a.id, arrowRoute(byId.get(a.from)!, byId.get(a.to)!)]));
+  const routes = arrowRoutes(arrows, byId);
   const placeOf = (s: BoardSection): Rect => (held?.id === s.id ? held.rect : s);
 
   /** The section or arrow chosen, while it is still on the board. */

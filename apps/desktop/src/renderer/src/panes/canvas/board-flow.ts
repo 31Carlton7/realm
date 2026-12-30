@@ -26,14 +26,18 @@ export type Route = {
 
 const centre = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-/** The middle of a card's side, `out` board units off it. */
-function sidePoint(r: Rect, side: Side, out: number): Point {
-  const c = centre(r);
+/** Where along each end's side an arrow leaves and meets: 0 is the side's top or left, 1 its bottom or right. */
+export type Along = { from: number; to: number };
+const MIDDLE: Along = { from: 0.5, to: 0.5 };
+
+/** A point `t` of the way along a card's side, `out` board units off it. */
+function sidePoint(r: Rect, side: Side, out: number, t = 0.5): Point {
+  const x = r.x + r.w * t, y = r.y + r.h * t;
   switch (side) {
-    case "left": return { x: r.x - out, y: c.y };
-    case "right": return { x: r.x + r.w + out, y: c.y };
-    case "top": return { x: c.x, y: r.y - out };
-    case "bottom": return { x: c.x, y: r.y + r.h + out };
+    case "left": return { x: r.x - out, y };
+    case "right": return { x: r.x + r.w + out, y };
+    case "top": return { x, y: r.y - out };
+    case "bottom": return { x, y: r.y + r.h + out };
   }
 }
 
@@ -43,7 +47,7 @@ function sidePoint(r: Rect, side: Side, out: number): Point {
  * clear enough, so the arrow goes out over both (side by side) or beside both (one over the other)
  * and comes back in, which keeps it off both cards.
  */
-export function arrowRoute(a: Rect, b: Rect): Route {
+export function arrowRoute(a: Rect, b: Rect, along: Along = MIDDLE): Route {
   const ca = centre(a), cb = centre(b);
   const hgap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
   const vgap = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
@@ -51,25 +55,51 @@ export function arrowRoute(a: Rect, b: Rect): Route {
   if (hgap >= vgap) {
     if (hgap >= clear) {
       const from: Side = cb.x >= ca.x ? "right" : "left", to: Side = from === "right" ? "left" : "right";
-      const p = sidePoint(a, from, ARROW_CLEAR), q = sidePoint(b, to, ARROW_CLEAR);
+      const p = sidePoint(a, from, ARROW_CLEAR, along.from), q = sidePoint(b, to, ARROW_CLEAR, along.to);
       const mx = (p.x + q.x) / 2;
       return { from, to, points: p.y === q.y ? [p, q] : [p, { x: mx, y: p.y }, { x: mx, y: q.y }, q] };
     }
     // Side by side and touching: over the top of both.
-    const p = sidePoint(a, "top", ARROW_CLEAR), q = sidePoint(b, "top", ARROW_CLEAR);
+    const p = sidePoint(a, "top", ARROW_CLEAR, along.from), q = sidePoint(b, "top", ARROW_CLEAR, along.to);
     const y = Math.min(a.y, b.y) - ARROW_STUB;
     return { from: "top", to: "top", points: [p, { x: p.x, y }, { x: q.x, y }, q] };
   }
   if (vgap >= clear) {
     const from: Side = cb.y >= ca.y ? "bottom" : "top", to: Side = from === "bottom" ? "top" : "bottom";
-    const p = sidePoint(a, from, ARROW_CLEAR), q = sidePoint(b, to, ARROW_CLEAR);
+    const p = sidePoint(a, from, ARROW_CLEAR, along.from), q = sidePoint(b, to, ARROW_CLEAR, along.to);
     const my = (p.y + q.y) / 2;
     return { from, to, points: p.x === q.x ? [p, q] : [p, { x: p.x, y: my }, { x: q.x, y: my }, q] };
   }
   // One over the other and touching: out beside both, on the right.
-  const p = sidePoint(a, "right", ARROW_CLEAR), q = sidePoint(b, "right", ARROW_CLEAR);
+  const p = sidePoint(a, "right", ARROW_CLEAR, along.from), q = sidePoint(b, "right", ARROW_CLEAR, along.to);
   const x = Math.max(a.x + a.w, b.x + b.w) + ARROW_STUB;
   return { from: "right", to: "right", points: [p, { x, y: p.y }, { x, y: q.y }, q] };
+}
+
+/**
+ * Every arrow's way at once. Arrows that leave or meet the same side of one card share it out evenly,
+ * in the order of the cards at their other ends, so two never meet at one point or cross there.
+ */
+export function arrowRoutes(arrows: readonly { id: string; from: string; to: string }[], cards: ReadonlyMap<string, Rect>): Map<string, Route> {
+  const first = new Map(arrows.map((a) => [a.id, arrowRoute(cards.get(a.from)!, cards.get(a.to)!)]));
+  const ends = new Map<string, { id: string; end: keyof Along; at: number }[]>();
+  for (const a of arrows) {
+    const r = first.get(a.id)!;
+    for (const [end, card, side, other] of [["from", a.from, r.from, a.to], ["to", a.to, r.to, a.from]] as const) {
+      const c = centre(cards.get(other)!);
+      const key = `${card} ${side}`;
+      ends.set(key, [...(ends.get(key) ?? []), { id: a.id, end, at: side === "left" || side === "right" ? c.y : c.x }]);
+    }
+  }
+  const along = new Map(arrows.map((a) => [a.id, { ...MIDDLE }]));
+  for (const shared of ends.values()) {
+    if (shared.length < 2) continue;
+    shared.sort((p, q) => p.at - q.at).forEach((e, i) => { along.get(e.id)![e.end] = (i + 1) / (shared.length + 1); });
+  }
+  return new Map(arrows.map((a) => {
+    const t = along.get(a.id)!;
+    return [a.id, t.from === 0.5 && t.to === 0.5 ? first.get(a.id)! : arrowRoute(cards.get(a.from)!, cards.get(a.to)!, t)];
+  }));
 }
 
 /** The way from a card's facing side to a point the pointer holds, while an arrow is being drawn. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardsInSection, sectionAround, shownArrows, variantTitle, type BoardCard } from "@realm/contracts";
-import { ARROW_CLEAR, ARROW_STUB, arrowRoute, cardAt, distanceTo, headOf, midpoint, pathOf, variantOp } from "./board-flow";
+import { ARROW_CLEAR, ARROW_STUB, arrowRoute, arrowRoutes, cardAt, distanceTo, headOf, midpoint, pathOf, variantOp } from "./board-flow";
 
 const card = (id: string, x: number, y: number, w = 100, h = 100, extra: Partial<BoardCard> = {}): BoardCard =>
   ({ id, kind: "screen", file: `cards/${id}.html`, title: "", x, y, w, h, z: 0, by: "you", rev: 1, ...extra });
@@ -34,6 +34,22 @@ describe("an arrow's route", () => {
     const r = arrowRoute(a, b);
     const inside = (p: { x: number; y: number }, c: BoardCard) => p.x > c.x && p.x < c.x + c.w && p.y > c.y && p.y < c.y + c.h;
     for (const p of r.points) expect(inside(p, a) || inside(p, b)).toBe(false);
+  });
+
+  it("shares a side out between the arrows on it, in the order of their other ends", () => {
+    // Two arrows into the left of `m`, one out of its right, and one each way between `m` and `n`.
+    const cards = new Map([["m", card("m", 300, 0)], ["up", card("up", 0, -200)], ["down", card("down", 0, 200)], ["n", card("n", 600, 0)]]);
+    const routes = arrowRoutes([
+      { id: "1", from: "down", to: "m" }, { id: "2", from: "up", to: "m" }, { id: "3", from: "m", to: "n" }, { id: "4", from: "n", to: "m" },
+    ], cards);
+    const tip = (id: string) => routes.get(id)!.points.at(-1)!, start = (id: string) => routes.get(id)!.points[0]!;
+    const third = 100 / 3;
+    expect(tip("2").y).toBeCloseTo(third);
+    expect(tip("1").y).toBeCloseTo(2 * third);
+    expect([start("3").x, tip("4").x]).toEqual([400 + ARROW_CLEAR, 400 + ARROW_CLEAR]);
+    expect(start("3").y).toBeCloseTo(third);
+    expect(tip("4").y).toBeCloseTo(2 * third);
+    expect(routes.get("3")!.points).toHaveLength(2);
   });
 
   it("draws soft bends, a head at the tip, and is reached near its line", () => {
