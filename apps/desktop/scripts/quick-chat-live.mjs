@@ -162,13 +162,13 @@ const keep = async (c, name) => {
  * the window's, and that strip is dark with the window's own boundary whatever the card does. The
  * two strips are the same x on the same edge — a ring on the prompter lifts the lower one only.
  * Both stop short of the window's rounded bottom corners, where the edge curves away from the x
- * being sampled. */
+ * being sampled: a 28px squircle starts to turn about 50px up. */
 const edgeBesideVsAbove = (b64) => `(async () => {
   const s = await __live.sampler(${JSON.stringify(b64)});
   const b = document.querySelector(".quick-chat .composer").getBoundingClientRect();
   const chat = document.querySelector(".quick-chat").getBoundingClientRect();
   return {
-    beside: s.band(b.left, b.top + 6, b.left + 1, b.bottom - 16),
+    beside: s.band(b.left, b.top + 6, b.left + 1, b.bottom - 52),
     above: s.band(chat.left, chat.top + 60, chat.left + 1, b.top - 8),
   };
 })()`;
