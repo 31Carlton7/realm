@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, stat, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
   BOARD_FORMAT, BoardCardSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT,
@@ -119,6 +119,27 @@ export class BoardService {
         this.changed(b, b.good.cards.map((c) => c.id));
       }
       return this.state(b, []);
+    });
+  }
+
+  /** The board's folder, links resolved. */
+  async folder(spaceId: string, board: string): Promise<string> {
+    return (await this.open(spaceId, board)).dir;
+  }
+
+  /**
+   * Files that are not cards, such as a screen's pictures, written into the board under its lock and
+   * by the same path rules as a card's file. One already there is left as it is: these are named by
+   * their content.
+   */
+  async writeAssets(spaceId: string, board: string, files: ReadonlyMap<string, Uint8Array | string>): Promise<void> {
+    const b = await this.open(spaceId, board);
+    await this.locked(b, async () => {
+      const ui = userImportIds(b.good ?? emptyBoard());
+      for (const [rel, content] of files) {
+        const abs = await cardPath(b.dir, rel, ui, { create: true });
+        await writeFile(abs, content, { flag: "wx" }).catch((e: NodeJS.ErrnoException) => { if (e.code !== "EEXIST") throw e; });
+      }
     });
   }
 

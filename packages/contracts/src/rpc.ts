@@ -60,6 +60,7 @@ import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
+import { FigmaConnectParamsSchema, FigmaImportParamsSchema, FigmaJobSchema, FigmaLookParamsSchema, FigmaLookResultSchema, FigmaStatusSchema } from "./figma-import";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexExportPaperParamsSchema, LatexExportPaperSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
@@ -2916,6 +2917,24 @@ export const Methods = {
     }),
     result: z.object({ png: z.string() }),
   },
+  /**
+   * Figma (Boards K4, `canvas/figma/`). `figmaStatus` says whether a token is kept and whose it is.
+   * `figmaConnect` checks the token with Figma before keeping it, and answers with what is wrong when
+   * Figma refuses it or it lacks `file_content:read` or `library_content:read`; nothing ever answers
+   * with the token again. `figmaDisconnect` forgets it. Only Realm's own window may call these three.
+   *
+   * `figmaLook` reads a link's file once (`files?depth=2`): its pages, and on each the component sets,
+   * components and frames a person can pick, the link's own node first. `figmaImport` starts a
+   * background job, one per board, and answers at once; `canvas.figma.progress` carries it, and
+   * `figmaJob` reads the board's latest. `figmaCancel` stops a job before anything is written.
+   */
+  "canvas.figmaStatus": { params: z.object({}), result: FigmaStatusSchema },
+  "canvas.figmaConnect": { params: FigmaConnectParamsSchema, result: FigmaStatusSchema },
+  "canvas.figmaDisconnect": { params: z.object({}), result: FigmaStatusSchema },
+  "canvas.figmaLook": { params: FigmaLookParamsSchema, result: FigmaLookResultSchema },
+  "canvas.figmaImport": { params: FigmaImportParamsSchema, result: z.object({ job: z.string() }) },
+  "canvas.figmaJob": { params: BoardRefSchema, result: FigmaJobSchema.nullable() },
+  "canvas.figmaCancel": { params: z.object({ job: z.string().min(1) }), result: z.object({ cancelled: z.boolean() }) },
 } as const;
 
 export type MethodName = keyof typeof Methods;
@@ -3232,6 +3251,8 @@ export const Events = {
   /** A board changed: through `canvas.apply`, or an outside edit the watcher saw. Names only the cards
    *  that changed, so a window re-reads those and nothing else. */
   "canvas.changed": CanvasChangedSchema,
+  /** A Figma import's progress, its result or its error (`canvas.figmaImport`). */
+  "canvas.figma.progress": FigmaJobSchema,
 } as const;
 export type EventName = keyof typeof Events;
 export type EventPayload<E extends EventName> = z.infer<(typeof Events)[E]>;

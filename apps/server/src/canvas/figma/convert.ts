@@ -41,7 +41,15 @@ export type ConvertInput = {
     fileKey?: string;
     version?: string;
   };
+  /**
+   * What an earlier import of the same file named each component, by Figma's key: its name, its
+   * variants' files by their keys, and its properties' slot names. A component found again keeps all
+   * three, so every instance on every board still finds it. Every name here is kept from new ones.
+   */
+  previous?: Readonly<Record<string, PreviousComponent>>;
 };
+
+export type PreviousComponent = { name: string; files: Readonly<Record<string, string>>; props: Readonly<Record<string, string>> };
 
 export type Island = { node: string; name: string; reason: string };
 
@@ -55,12 +63,17 @@ export type ConvertReport = {
   fontsMissing: string[];
   /** Instances of components outside the import, drawn in place. */
   drawnOut: string[];
+  /** Instances of a component in the import drawn in place, because a `data-rc` could not carry what they change. */
+  unlinked: { node: string; name: string; reason: string }[];
   leftOut: string[];
 };
 
 export type ConvertedScreen = {
   node: string;
   title: string;
+  /** Where the frame is in Figma, so screens can be laid out as they lie to each other there. */
+  x: number;
+  y: number;
   width: number;
   height: number;
   /** The card's HTML: its own `<style>`, then the frame. Pictures are named by a path in the board folder. */
@@ -152,15 +165,23 @@ export function convertFigma(input: ConvertInput): ConvertResult {
   const classes = new Names();
   const componentNames = new Names("");
   const files = new Names();
+  const previous = input.previous ?? {};
+  // An earlier import's names are taken first, so a new component never lands on one of them.
+  for (const p of Object.values(previous)) {
+    componentNames.take(p.name);
+    for (const f of Object.values(p.files)) if (FILE_NAME.test(f)) files.take(f.slice(2, -5));
+  }
   const components: Component[] = [];
   const registry: Shared["registry"] = new Map();
   for (const g of groups.values()) {
     if (!g.nodes.length) continue;
-    const name = componentNames.take(pascal(g.name, "Component"));
+    const before = g.key ? previous[g.key] : undefined;
+    const name = before?.name ?? componentNames.take(pascal(g.name, "Component"));
     const base = classes.take(`${prefix}-${slug(g.name, "component", 32)}`);
     const component: Component = {
       name, base, node: g.node, key: g.key, defs: g.defs, variants: [], properties: {}, props: new Map(), propNames: new Names(),
     };
+    for (const [key, prop] of Object.entries(before?.props ?? {})) component.props.set(key, component.propNames.take(prop));
     const axes = variantAxes(g.nodes, g.defs);
     const axisNames = new Names(" ");
     const safeAxis = new Map(axes.map((a) => [a, axisNames.take(variantText(a, "Variant"))]));
@@ -181,9 +202,11 @@ export function convertFigma(input: ConvertInput): ConvertResult {
         props[safeAxis.get(a)!] = known.get(value)!;
       }
       const tail = Object.values(props).map((v) => slug(v, "v", 24)).join("-");
-      const file = `c/${files.take(tail ? `${slug(g.name, "component", 32)}-${tail}` : slug(g.name, "component", 32))}.html`;
+      const key = meta[node.id]?.key;
+      const kept = key ? before?.files[key] : undefined;
+      const file = kept && FILE_NAME.test(kept) ? kept : `c/${files.take(tail ? `${slug(g.name, "component", 32)}-${tail}` : slug(g.name, "component", 32))}.html`;
       const cls = classes.take(`${base}--${tail || "default"}`);
-      const variant: Variant = { node, key: meta[node.id]?.key, raw, props, file, cls };
+      const variant: Variant = { node, key, raw, props, file, cls };
       component.variants.push(variant);
       registry.set(node.id, { component, variant });
     }
@@ -219,7 +242,7 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     const body = element(frame, null, ctx, false, [base], ` data-figma="${escapeAttribute(frame.id)}"`);
     const css = [...ctx.rules].map(([cls, rule]) => ruleText(`.${cls}`, rule)).concat(ctx.extra).filter(Boolean).join("\n");
     screenOut.push({
-      node: frame.id, title: frame.name ?? "", width: box.width, height: box.height,
+      node: frame.id, title: frame.name ?? "", x: box.x, y: box.y, width: box.width, height: box.height,
       html: `<style>\n${css}\n</style>\n${body}\n`, assets: ctx.assets,
     });
     reports.push(finishReport(report));
@@ -235,7 +258,7 @@ export function convertFigma(input: ConvertInput): ConvertResult {
       name: c.name,
       properties: c.properties,
       variants: c.variants.map((v) => ({ props: v.props, file: v.file, figma: figmaRef(v.node.id, v.key) })),
-      figma: figmaRef(c.node, c.key),
+      figma: { ...figmaRef(c.node, c.key), props: Object.fromEntries(c.props) },
     })),
   });
   out.set("library.json", `${JSON.stringify(library, null, 2)}\n`);
@@ -246,6 +269,9 @@ export function convertFigma(input: ConvertInput): ConvertResult {
 }
 
 const figmaRef = (node: string, key: string | undefined) => (key ? { node, key } : { node });
+
+/** A variant's file as the converter names it, which is all an earlier import's name may be. */
+const FILE_NAME = /^c\/[a-z0-9][a-z0-9-]*\.html$/;
 
 /** The variant axes, in the order the set defines them, else in the order the variants' names give them. */
 function variantAxes(nodes: FigmaNode[], defs: Record<string, FigmaComponentProperty>): string[] {
@@ -351,15 +377,15 @@ type Ctx = {
   turned: number;
 };
 
-type ReportDraft = Omit<ConvertReport, "fontsUsed" | "fontsMissing" | "leftOut" | "drawnOut"> & {
-  fontsUsed: Set<string>; fontsMissing: Set<string>; leftOut: Set<string>; drawnOut: Set<string>;
+type ReportDraft = Omit<ConvertReport, "fontsUsed" | "fontsMissing" | "leftOut" | "drawnOut" | "unlinked"> & {
+  fontsUsed: Set<string>; fontsMissing: Set<string>; leftOut: Set<string>; drawnOut: Set<string>; unlinked: Map<string, ConvertReport["unlinked"][number]>;
 };
 
 const newReport = (kind: ConvertReport["kind"], name: string, node: string): ReportDraft =>
-  ({ kind, name, node, islands: [], fontsUsed: new Set(), fontsMissing: new Set(), leftOut: new Set(), drawnOut: new Set() });
+  ({ kind, name, node, islands: [], fontsUsed: new Set(), fontsMissing: new Set(), leftOut: new Set(), drawnOut: new Set(), unlinked: new Map() });
 
 const finishReport = (r: ReportDraft): ConvertReport => ({
-  ...r, fontsUsed: [...r.fontsUsed].sort(), fontsMissing: [...r.fontsMissing].sort(), leftOut: [...r.leftOut], drawnOut: [...r.drawnOut],
+  ...r, fontsUsed: [...r.fontsUsed].sort(), fontsMissing: [...r.fontsMissing].sort(), leftOut: [...r.leftOut], drawnOut: [...r.drawnOut], unlinked: [...r.unlinked.values()],
 });
 
 const newCtx = (shared: Shared, component: Component | null, base: string, assetDir: string, report: ReportDraft): Ctx => ({
@@ -416,9 +442,12 @@ function element(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boole
   if (node.type === "TEXT") for (const f of textFamilies(node)) (ctx.shared.input.fonts.has(f) ? ctx.report.fontsUsed : ctx.report.fontsMissing).add(f);
 
   const reason = islandReason(node, ctx.shared.input.fonts, ctx.turned);
-  const target = node.type === "INSTANCE" && node.componentId ? ctx.shared.registry.get(node.componentId) : undefined;
+  const found = node.type === "INSTANCE" && node.componentId ? ctx.shared.registry.get(node.componentId) : undefined;
+  const target = found && found.component !== ctx.component ? found : undefined;
+  const unlinked = target ? uncarried(node) : null;
+  if (unlinked) ctx.report.unlinked.set(node.id, { node: node.id, name: node.name ?? target!.component.name, reason: unlinked });
   const html = reason ? island(node, parent, ctx, cls, attrs, reason, box)
-    : target && target.component !== ctx.component ? host(node, parent, ctx, cls, attrs, target, box)
+    : target && !unlinked ? host(node, parent, ctx, cls, attrs, target, box)
     : drawn(node, parent, ctx, own, cls, attrs, box);
   return refs.mainComponent && ctx.component ? `<slot name="${propName(ctx.component, refs.mainComponent)}">${html}</slot>` : html;
 }
@@ -469,7 +498,7 @@ function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean
   }
   const blend = node.blendMode ? CSS_BLEND[node.blendMode] : undefined;
   if (blend && blend !== "normal") css["mix-blend-mode"] = blend;
-  if (node.type === "INSTANCE") {
+  if (node.type === "INSTANCE" && !ctx.report.unlinked.has(node.id)) {
     const meta = node.componentId ? ctx.shared.meta[node.componentId] : undefined;
     const set = meta?.componentSetId ? ctx.shared.setMeta[meta.componentSetId] : undefined;
     ctx.report.drawnOut.add(set?.name ?? meta?.name ?? node.name ?? node.id);
@@ -654,14 +683,9 @@ function host(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, 
   let out = `<div ${attrs} data-rc="${escapeAttribute(ref)}"`;
   const pairs = Object.entries(variant.props).map(([a, v]) => `${a}=${v}`);
   if (pairs.length) out += ` data-variant="${escapeAttribute(pairs.join(", "))}"`;
-  const covered = new Set(["characters", "visible", "mainComponent", "componentProperties"]);
   for (const [key, prop] of Object.entries(node.componentProperties ?? {})) {
     if (prop.type === "TEXT" && typeof prop.value === "string") out += ` data-prop-${propName(component, key)}="${escapeAttribute(prop.value)}"`;
     else if (prop.type === "BOOLEAN") out += ` data-prop-${propName(component, key)}="${prop.value === true || prop.value === "true"}"`;
-  }
-  for (const o of node.overrides ?? []) {
-    const extra = (o.overriddenFields ?? []).filter((f) => !covered.has(f) && !f.startsWith("inherit"));
-    if (extra.length) ctx.report.leftOut.add(`${node.name ?? "An instance"}: changes to ${[...new Set(extra)].join(", ")} beyond its properties are left out.`);
   }
   const swaps = swapsIn(node, node).filter(({ key, child }) => {
     const value = node.componentProperties?.[key]?.value;
@@ -670,6 +694,29 @@ function host(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, 
   const kids = swaps.map(({ key, child, parent: p }) =>
     element(child, p, ctx, false).replace(/^<div /, `<div slot="${propName(component, key)}" `)).join("");
   return `${out}>${kids}</div>`;
+}
+
+/** What an instance's properties carry: its texts, variant, booleans and swaps. */
+const CARRIED = new Set(["characters", "visible", "mainComponent", "componentProperties", "name"]);
+/** What an instance may change on itself and still be drawn from its component: where it sits and how big it is. */
+const OWN_PLACE = new Set([
+  "width", "height", "size", "x", "y", "relativeTransform", "constraints", "layoutAlign", "layoutGrow", "layoutPositioning",
+  "layoutSizingHorizontal", "layoutSizingVertical", "minWidth", "maxWidth", "minHeight", "maxHeight",
+]);
+
+/**
+ * Why a `data-rc` could not draw this instance as Figma does, or null when it can: a child recoloured,
+ * resized or otherwise changed beyond the component's properties, or the instance's own paint changed.
+ */
+function uncarried(node: FigmaNode): string | null {
+  const changes = new Set<string>();
+  for (const o of node.overrides ?? []) {
+    for (const f of o.overriddenFields ?? []) {
+      if (CARRIED.has(f) || f.startsWith("inherit") || (o.id === node.id && OWN_PLACE.has(f))) continue;
+      changes.add(f);
+    }
+  }
+  return changes.size ? `It changes ${[...changes].join(", ")} beyond its properties, so it is drawn here and not linked to its component.` : null;
 }
 
 /** The nodes an instance's swap properties set, each with its parent, not looking inside nested instances. */
@@ -696,7 +743,7 @@ function defaultSwap(node: FigmaNode, key: string): string | undefined {
 
 /* ── Files ─────────────────────────────────────────────────────────────────────────────────────── */
 
-const PICTURE_TYPES: [string, (b: Uint8Array) => boolean][] = [
+export const PICTURE_TYPES: [string, (b: Uint8Array) => boolean][] = [
   ["png", (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47],
   ["jpg", (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
   ["gif", (b) => b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46],
