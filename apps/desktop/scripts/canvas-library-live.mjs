@@ -127,7 +127,7 @@ const rc = (ref, variant = "", inner = "", attrs = "") => `<div data-rc="iphone/
 const row1 = (title, value) => rc("ListRow", "Leading=None,Accessory=Value and chevron", `<span slot="title">${title}</span><span slot="value">${value}</span>`);
 const HABITS = `<style>html, body { margin: 0; } body { width: 390px; }</style>` + rc("Screen", "Background=Grouped,Mode=Light",
   rc("NavigationBar", "Style=Large title", `<span slot="title">Today</span>`) +
-  `<div style="margin: 4px 0 16px">${rc("Segmented", "Segments=3", `<span slot="s1">Today</span><span slot="s2">Week</span><span slot="s3">Month</span>`, `id="range"`)}</div>` +
+  `<div style="margin: 4px 0 16px">${rc("Segmented", "Segments=3", `<span slot="first">Today</span><span slot="second">Week</span><span slot="third">Month</span>`, `id="range"`)}</div>` +
   rc("List", "Style=Inset grouped", row1("Morning walk", "12 days") + row1("Read 20 pages", "5 days") + row1("Drink water", "30 days"), `id="habits"`) +
   rc("TabBar", "Items=4,Search=No", "", `slot="bottom"`));
 const KIT_CARDS = [{ id: "a20001", kind: "screen", file: "cards/today.html", title: "Today", x: 40, y: 60, w: 390, h: 844 }];
@@ -425,11 +425,12 @@ try {
   const fields = () => ev(`(() => { const p = document.querySelector('.board-library-instance'); if (!p) return null;
     return { name: p.querySelector('.dm-name')?.firstChild?.textContent, axis: p.querySelector('.dm-sec-t')?.textContent,
       chosen: p.querySelector('.seg-opt[data-selected]')?.textContent, text: p.querySelector('.board-library-text input')?.value,
-      textName: p.querySelector('.board-library-text .dm-quiet')?.textContent }; })()`);
+      textName: p.querySelector('.board-library-text .dm-quiet')?.textContent,
+      texts: [...p.querySelectorAll('.board-library-text')].map((l) => [l.querySelector('.dm-quiet').textContent, l.querySelector('input').value]) }; })()`);
   const picked = await pick();
   const shown = await fields();
   row("an instance chosen in a screen heads the column with its axis, its text and Detach",
-    picked === true && shown?.name === "Tag" && shown.axis === "Tone" && shown.chosen === "Blue" && shown.text === "New" && shown.textName === "label", shown);
+    picked === true && shown?.name === "Tag" && shown.axis === "Tone" && shown.chosen === "Blue" && shown.text === "New" && shown.textName === "Label", shown);
 
   await ev(`(() => { [...document.querySelectorAll('.board-library-instance .seg-opt')].find((l) => l.textContent === 'Green').click(); return true; })()`);
   const toned = await until(async () => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the axis written").catch(() => read(tagged));
@@ -528,7 +529,8 @@ try {
   await until(async () => { await hover({ x: seg.x + (n++ % 2 ? 3 : -3), y: seg.y }); return ev(`!!document.querySelector('.board-el')`); }, 5000, "the page's hover").catch(() => {});
   await clickAt(seg);
   const segShown = await until(async () => fields(), 5000, "the segmented control chosen").catch(() => null);
-  row("the kit's Segmented, chosen, shows its axis and its texts", segShown?.name === "Segmented" && segShown.axis === "Segments", segShown);
+  row("the kit's Segmented, chosen, shows its axis and the words the screen gives it, one field for each of its three", segShown?.name === "Segmented" && segShown.axis === "Segments" &&
+    js(segShown.texts) === js([["First", "Today"], ["Second", "Week"], ["Third", "Month"]]), segShown);
   await both("k2b-instance");
 
   const errs = errors.filter((e) => !e.includes("Autofill"));

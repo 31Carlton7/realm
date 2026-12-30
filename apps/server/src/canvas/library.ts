@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse, type DefaultTreeAdapterTypes } from "parse5";
+import { parse, parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import {
   BoardSlugSchema, BoardTokensSchema, CardUseSchema, LibraryFileSchema, USER_IMPORT,
   type Board, type LibraryFile, type LibraryListing,
@@ -115,21 +115,46 @@ export async function listLibraries(roots: LibraryRoots, listed: readonly string
     }
     libraries.push({
       id, name: lib.file.name, place: lib.place, source: lib.file.source, license: lib.file.license,
-      components: await Promise.all(lib.file.components.map(async (c) => ({ name: c.name, properties: c.properties, texts: await slotNames(lib.dir, c.variants.map((v) => v.file)) }))),
+      components: await Promise.all(lib.file.components.map(async (c) => ({ name: c.name, properties: c.properties, texts: await slotTexts(lib.dir, c.variants) }))),
     });
   }
   return { libraries, notices };
 }
 
-/** The named slots of a component's bodies, in the order first written: what `data-prop-<name>` fills. */
-async function slotNames(dir: string, files: readonly string[]): Promise<string[]> {
-  const names = new Set<string>();
-  for (const rel of new Set(files)) {
-    const abs = await insideFolder(dir, rel);
-    const text = abs ? await readFile(abs, "utf8").catch(() => "") : "";
-    for (const m of text.matchAll(/<slot\b[^>]*\bname\s*=\s*["']?([a-z0-9_-]+)/gi)) names.add(m[1]!.toLowerCase());
+/** The named slots a component's bodies hold words in, in the order first written, each with the words the component starts with. */
+async function slotTexts(dir: string, variants: LibraryFile["components"][number]["variants"]): Promise<LibraryListing["components"][number]["texts"]> {
+  const found = new Map<string, { words: string; when: Record<string, string>[] }>();
+  for (const { file, props } of variants) {
+    const abs = await insideFolder(dir, file);
+    const slots = new Map<string, string>();
+    wordSlots(parseFragment(abs ? await readFile(abs, "utf8").catch(() => "") : ""), slots);
+    for (const [name, words] of slots) {
+      const seen = found.get(name);
+      if (seen) seen.when.push(props);
+      else found.set(name, { words, when: [props] });
+    }
   }
-  return [...names];
+  return [...found].map(([name, { words, when }]) => ({ name, words, ...(when.length < variants.length ? { when } : {}) }));
+}
+
+function wordSlots(parent: DefaultTreeAdapterTypes.ParentNode, into: Map<string, string>): void {
+  for (const node of parent.childNodes) {
+    if (!("tagName" in node)) continue;
+    const name = node.tagName === "slot" ? attribute(node, "name")?.toLowerCase() : undefined;
+    const words = wordsOf(node);
+    if (name && words && !into.has(name)) into.set(name, words);
+    wordSlots(node, into);
+  }
+}
+
+/** What an element says when it holds words alone, or null when it holds an element. */
+export function wordsOf(el: DefaultTreeAdapterTypes.Element): string | null {
+  let words = "";
+  for (const c of el.childNodes) {
+    if ("tagName" in c) return null;
+    if (c.nodeName === "#text") words += (c as DefaultTreeAdapterTypes.TextNode).value;
+  }
+  return words.trim();
 }
 
 /* ── Instances in a card's HTML ────────────────────────────────────────────────────────────────── */

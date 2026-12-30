@@ -11,7 +11,8 @@
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
 .board-library-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-library-place { flex: none; font-size: var(--t-meta); font-weight: var(--t-weight-regular); color: var(--ink-2); }
-.board-library-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+/* A tile's hover fill reaches past its picture, so the pictures stand on the search field's edges. */
+.board-library-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) 0; margin: 0 calc(-1 * var(--sp-1-5)); }
 
 .board-library-tile { display: flex; flex-direction: column; gap: var(--sp-1-5); min-width: 0; padding: var(--sp-1-5); border: 0; text-align: left; cursor: grab;
   background: none; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
@@ -29,6 +30,7 @@
 .board-library-seg { --seg-h: var(--h-md); display: flex; flex-wrap: wrap; }
 .board-library-seg .seg-opt { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; font-size: var(--t-body); line-height: var(--t-body-line); }
 .board-library-text + .board-library-text { margin-top: var(--sp-1-5); }
+.board-library-text .dm-quiet { white-space: nowrap; }
 .board-library-text input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: var(--ink); }
 
 /* A carried component: its name at the pointer, and the line in the page where it would land. */

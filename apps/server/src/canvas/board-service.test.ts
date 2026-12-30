@@ -480,7 +480,7 @@ describe("component libraries", () => {
   it("lists the libraries the board can use", async () => {
     const { libraries } = await svc.libraries(SPACE, "boards/settings.board");
     expect(libraries).toEqual([{ id: "kit", name: "Test kit", place: "board", source: { kind: "file" }, license: { id: "test", scope: "board" },
-      components: [{ name: "Button", properties: {}, texts: ["label"] }, { name: "Icon", properties: {}, texts: [] }] }]);
+      components: [{ name: "Button", properties: {}, texts: [{ name: "label", words: "Button" }] }, { name: "Icon", properties: {}, texts: [] }] }]);
   });
 });
 
@@ -549,6 +549,12 @@ describe("components from the Library panel", () => {
     await apply("settings.board", { op: "card.component", id: "e2e2e2", instance: { selector: "#go", variant: { Style: "Plain" }, props: { label: "Save", hint: "" } } });
     expect(await readFile(path, "utf8")).toBe(`<div data-rc="kit/Button" id="go" data-variant="Style=Plain" data-prop-label="Save"></div>`);
     expect(JSON.parse(await text("settings.board", "board.json")).cards.find((c: { id: string }) => c.id === "e2e2e2").uses).toEqual([{ component: "kit/Button", variant: { Style: "Plain" } }]);
+  });
+
+  it("changes the words the card gave a slot as a child in that child, and an empty text takes the child out", async () => {
+    const path = await screen(`<div data-rc="kit/Button" id="go"><i slot="icon"><svg></svg></i><span slot="label">Save</span><b slot="hint">x</b></div>`);
+    await apply("settings.board", { op: "card.component", id: "e2e2e2", instance: { selector: "#go", variant: {}, props: { label: "Save <all>", hint: "", icon: "y" } } });
+    expect(await readFile(path, "utf8")).toBe(`<div data-rc="kit/Button" id="go" data-prop-icon="y"><i slot="icon"><svg></svg></i><span slot="label">Save &lt;all&gt;</span></div>`);
   });
 
   it("detaches an instance into its variant's markup, its slots filled and nothing that runs", async () => {

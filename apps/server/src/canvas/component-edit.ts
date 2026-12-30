@@ -1,6 +1,6 @@
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import { ELEMENT_BY_SCRIPT, findOne, type HtmlEditResult } from "./html-edit";
-import { INSTANCE_ATTRIBUTE, PROP_PREFIX, STYLES_ATTRIBUTE, VARIANT_ATTRIBUTE, attribute } from "./library";
+import { INSTANCE_ATTRIBUTE, PROP_PREFIX, STYLES_ATTRIBUTE, VARIANT_ATTRIBUTE, attribute, wordsOf } from "./library";
 
 /**
  * Components put into a screen's own HTML from the Library panel, and an instance changed there. Each
@@ -47,12 +47,26 @@ export function insertComponent(html: string, component: string, into: string | 
 
 /**
  * The instance's start tag with `data-variant` and every `data-prop-*` written anew from `variant` and
- * `props`; a prop left empty is taken out, so its slot shows the component's own text.
+ * `props`; a prop left empty is taken out, so its slot shows the component's own text. Words the card
+ * gave a slot as a child of the instance, which win over a prop, are changed in that child.
  */
 export function setInstance(html: string, selector: string, variant: Record<string, string>, props: Record<string, string>): HtmlEditResult {
   const el = findOne(html, selector);
   if (!el) return { ok: false, reason: ELEMENT_BY_SCRIPT };
   if (attribute(el, INSTANCE_ATTRIBUTE) === undefined) return { ok: false, reason: NOT_AN_INSTANCE };
+  const asProps = new Map(Object.entries(props));
+  const edits: { from: number; to: number; text: string }[] = [];
+  for (const [name, value] of Object.entries(props)) {
+    const [child, another] = el.childNodes.filter((c): c is Element => "tagName" in c && attribute(c, "slot")?.toLowerCase() === name);
+    const loc = child?.sourceCodeLocation;
+    const words = child && !another ? wordsOf(child) : null;
+    if (!loc?.startTag || words === null) continue;
+    asProps.delete(name);
+    if (value === "") edits.push({ from: loc.startOffset, to: loc.endOffset, text: "" });
+    else if (value !== words) edits.push({ from: loc.startTag.endOffset, to: loc.endTag?.startOffset ?? loc.endOffset, text: escapeText(value) });
+  }
+  let after = html;
+  for (const { from, to, text } of edits.sort((a, b) => b.from - a.from)) after = after.slice(0, from) + text + after.slice(to);
   const start = el.sourceCodeLocation!.startTag!;
   const locs = el.sourceCodeLocation!.attrs ?? {};
   const cut = el.attrs
@@ -69,11 +83,11 @@ export function setInstance(html: string, selector: string, variant: Record<stri
   const axes = Object.entries(variant).filter(([axis, value]) => axis && value);
   const written = [
     ...(axes.length ? [`${VARIANT_ATTRIBUTE}="${escapeAttribute(axes.map(([a, v]) => `${a}=${v}`).join(", "))}"`] : []),
-    ...Object.entries(props).filter(([name, value]) => /^[a-z0-9_-]+$/.test(name) && value !== "").map(([name, value]) => `${PROP_PREFIX}${name}="${escapeAttribute(value)}"`),
+    ...[...asProps].filter(([name, value]) => /^[a-z0-9_-]+$/.test(name) && value !== "").map(([name, value]) => `${PROP_PREFIX}${name}="${escapeAttribute(value)}"`),
   ];
   const close = tag.endsWith("/>") ? tag.length - 2 : tag.length - 1;
   tag = `${tag.slice(0, close).replace(/\s+$/, "")}${written.map((w) => ` ${w}`).join("")}${tag.slice(close)}`;
-  return { ok: true, html: html.slice(0, start.startOffset) + tag + html.slice(start.endOffset) };
+  return { ok: true, html: after.slice(0, start.startOffset) + tag + after.slice(start.endOffset) };
 }
 
 /** Elements and attributes a component's body may not bring into the card, where scripts run. */

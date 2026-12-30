@@ -122,13 +122,21 @@ describe("finding a library", () => {
     expect(await findLibrary("far", roots())).toBeNull();
   });
 
+  it("lists the slots that hold words, with the variants that have one where not all do, and no slot that holds more", async () => {
+    kit(shipped, "tabs", { name: "Tabs", components: [{ name: "Tabs", properties: { Count: ["1", "2"] }, variants: [
+      { props: { Count: "1" }, file: "c/one.html" }, { props: { Count: "2" }, file: "c/two.html" }] }],
+      files: { "c/one.html": `<b><slot name="first">Day</slot><slot name="icon"><svg></svg></slot><slot name="end"></slot></b>`, "c/two.html": `<b><slot name="first">Day</slot><i><slot name="second">A &amp; B</slot></i></b>` } });
+    const { libraries } = await listLibraries(roots());
+    expect(libraries.find((l) => l.id === "tabs")!.components[0]!.texts).toEqual([{ name: "first", words: "Day" }, { name: "second", words: "A & B", when: [{ Count: "2" }] }]);
+  });
+
   it("lists every library once, with its components and the values each axis takes", async () => {
     kit(shipped, "kit", { name: "Realm kit" });
     kit(shipped, "realm-web", { name: "Realm web" });
     const { libraries, notices } = await listLibraries(roots(), ["gone"]);
     expect(libraries.map((l) => [l.id, l.place])).toEqual([["kit", "board"], ["realm-web", "realm"]]);
-    expect(libraries[0]!.components[0]).toEqual({ name: "Button", properties: { Style: ["Filled", "Plain"], Size: ["Large", "Small"] }, texts: ["label"] });
-    expect(libraries[0]!.components.find((c) => c.name === "Bar")!.texts).toEqual(["title"]);
+    expect(libraries[0]!.components[0]).toEqual({ name: "Button", properties: { Style: ["Filled", "Plain"], Size: ["Large", "Small"] }, texts: [{ name: "label", words: "Button" }] });
+    expect(libraries[0]!.components.find((c) => c.name === "Bar")!.texts).toEqual([{ name: "title", words: "Title" }]);
     expect(notices).toEqual(["Library gone is named by the board but is not on this Mac."]);
   });
 });

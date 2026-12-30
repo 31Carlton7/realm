@@ -20,7 +20,7 @@ vi.mock("../../rpc/client", () => ({
       if (method === "canvas.libraries") {
         return { notices: [], libraries: [
           { id: "kit", name: "Test kit", place: "board", source: { kind: "file" }, license: { id: "t", scope: "board" },
-            components: [{ name: "Button", properties: { Style: ["Filled", "Plain"] }, texts: ["label"] }, { name: "List", properties: {}, texts: [] }] },
+            components: [{ name: "Button", properties: { Style: ["Filled", "Plain"] }, texts: [{ name: "label", words: "Button" }] }, { name: "List", properties: {}, texts: [] }] },
           { id: "apple", name: "Apple kit", place: "imported", source: { kind: "figma" }, license: { id: "apple", scope: "user-import" },
             components: [{ name: "Sheet", properties: {}, texts: [] }] },
         ] };

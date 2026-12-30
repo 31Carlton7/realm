@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryListing } from "@realm/contracts";
-import { cellBackground, instanceAt, searchLibraries } from "./library-panel";
+import { cellBackground, instanceAt, instanceTexts, searchLibraries } from "./library-panel";
 import { dropOps } from "./library-drop";
 
 const lib = (id: string, name: string, components: [string, Record<string, string[]>?][]): LibraryListing => ({
@@ -45,8 +45,21 @@ describe("where a press or a drop lands", () => {
 describe("the chosen instance", () => {
   it("reads its component, axes and texts from the screen's file", () => {
     const html = `<main><div data-rc="iphone/Button" id="go" data-variant="Style=Plain, Size=Large" data-prop-label="Save"></div><p id="p">x</p></main>`;
-    expect(instanceAt(html, "#go")).toEqual({ component: "iphone/Button", variant: { Style: "Plain", Size: "Large" }, props: { label: "Save" } });
+    expect(instanceAt(html, "#go")).toEqual({ component: "iphone/Button", variant: { Style: "Plain", Size: "Large" }, props: { label: "Save" }, held: [] });
     expect(instanceAt(html, "#p")).toBeNull();
     expect(instanceAt(html, "#gone")).toBeNull();
+  });
+
+  it("reads the words the card gives a slot as a child, over the prop, and leaves out a slot that holds more than words", () => {
+    const html = `<div data-rc="iphone/Row" id="r" data-prop-title="Prop"><span slot="title"> Walk </span><span slot="icon"><svg></svg></span><b slot="value">1</b><b slot="value">2</b><p>x</p></div>`;
+    expect(instanceAt(html, "#r")).toEqual({ component: "iphone/Row", variant: {}, props: { title: "Walk" }, held: ["icon", "value"] });
+  });
+
+  it("offers the chosen variant's words, the first of each axis when none is named, then any others the card gives", () => {
+    const listing = { name: "Segmented", properties: { Segments: ["2", "3"] },
+      texts: [{ name: "first", words: "Day" }, { name: "third", words: "Month", when: [{ Segments: "3" }] }, { name: "icon", words: "x" }] };
+    const instance = { component: "iphone/Segmented", variant: {}, props: { hint: "h" }, held: ["icon"] };
+    expect(instanceTexts(instance, listing).map((t) => t.name)).toEqual(["first", "hint"]);
+    expect(instanceTexts({ ...instance, variant: { Segments: "3" } }, listing)).toEqual([{ name: "first", words: "Day" }, { name: "third", words: "Month" }, { name: "hint", words: "" }]);
   });
 });

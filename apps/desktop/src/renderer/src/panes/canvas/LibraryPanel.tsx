@@ -3,7 +3,7 @@ import { USER_IMPORT, type LibraryListing } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 import { SearchField } from "../../components/SearchField";
 import { useDissolve } from "../../components/ScrollFades";
-import { PLACE_NAMES, cellBackground, searchLibraries, type Instance } from "./library-panel";
+import { PLACE_NAMES, cellBackground, instanceTexts, searchLibraries, type Instance } from "./library-panel";
 
 type Sheet = { url: string; names: string[]; columns: number };
 
@@ -112,7 +112,7 @@ function InstanceFields({ instance, onInstance, onDetach }: {
   onDetach: () => void;
 }) {
   const axes = Object.entries(instance.listing?.properties ?? {});
-  const texts = [...new Set([...(instance.listing?.texts ?? []), ...Object.keys(instance.props)])];
+  const texts = instanceTexts(instance, instance.listing);
   const [typed, setTyped] = useState(instance.props);
   const valueOf = (axis: string, values: string[]) => instance.variant[axis] ?? values[0]!;
   const commit = () => { if (JSON.stringify(typed) !== JSON.stringify(instance.props)) onInstance(instance.variant, typed); };
@@ -139,10 +139,10 @@ function InstanceFields({ instance, onInstance, onDetach }: {
       {texts.length > 0 && (
         <div className="dm-sec">
           <div className="dm-sec-t">Text</div>
-          {texts.map((t) => (
-            <label key={t} className="dm-field board-library-text">
-              <span className="dm-quiet">{t}</span>
-              <input value={typed[t] ?? ""} placeholder="Default" onChange={(e) => setTyped({ ...typed, [t]: e.target.value })}
+          {texts.map(({ name, words }) => (
+            <label key={name} className="dm-field board-library-text">
+              <span className="dm-quiet">{name.charAt(0).toUpperCase() + name.slice(1).replace(/[-_]+/g, " ")}</span>
+              <input value={typed[name] ?? ""} placeholder={words} onChange={(e) => setTyped({ ...typed, [name]: e.target.value })}
                 onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
             </label>
           ))}

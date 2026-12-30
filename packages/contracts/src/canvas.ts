@@ -208,8 +208,11 @@ export const LIBRARY_PLACES = ["board", "imported", "realm"] as const;
 export const LibraryListingSchema = z.object({
   id: BoardSlugSchema, name: z.string(), place: z.enum(LIBRARY_PLACES),
   source: LibrarySourceSchema, license: LicenseSchema,
-  /** `texts`: the names of the slots a component's bodies hold, which an instance fills with `data-prop-<name>`. */
-  components: z.array(z.object({ name: z.string(), properties: z.record(z.string(), z.array(z.string())), texts: z.array(z.string()).default([]) })),
+  /** `texts`: the slots a component's bodies hold words in, which an instance fills with `data-prop-<name>`; `when` names the variants that have one, where not all do. */
+  components: z.array(z.object({
+    name: z.string(), properties: z.record(z.string(), z.array(z.string())),
+    texts: z.array(z.object({ name: z.string(), words: z.string(), when: z.array(z.record(z.string(), z.string())).optional() })).default([]),
+  })),
 });
 export type LibraryListing = z.infer<typeof LibraryListingSchema>;
 export const CanvasLibrariesResultSchema = z.object({ libraries: z.array(LibraryListingSchema), notices: z.array(z.string()) });
