@@ -283,8 +283,6 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
         onMouseDownCapture={(e) => { if (heldPress.current) e.preventDefault(); }}
         onClickCapture={holdClick}>
         <div className="prompter-stack-sheet-in">
-          {/* Both lists stand in one cell, so the sheet is as tall as the taller and a switch moves
-              nothing; the one not shown is faded out and out of reach. */}
           <div className="prompter-stack-body">
             {(agents || agentsLeaving) && (
               <div ref={agentsPanel} id={ids.agents} role={both ? "tabpanel" : undefined} className="prompter-stack-panel"
