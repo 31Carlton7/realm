@@ -273,7 +273,8 @@ try {
   at("a session beside the board");
   // A second session in the space, so an ask sent to the wrong one would be seen.
   await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Another session", permissionMode: "default" });
-  await ev(`(() => { document.querySelector('.board-ask .btn-quiet').click(); return true; })()`);
+  // On the fake agent: the runner's Claude is signed out, and its session has a sign-in card and no prompter.
+  await ev(`(() => { ${STORE}.setState({ lastAgentKind: 'fake' }); document.querySelector('.board-ask .btn-quiet').click(); return true; })()`);
   await until(() => ev(`!!document.querySelector('.composer-input') && !!document.querySelector('.board-ground')`), 20_000, "the new session with the board beside it");
   await until(() => ev(`document.querySelectorAll('.board-card').length === 2 && !!document.querySelector('[data-card="f10001"] .md')`), 20_000, "the board in the session's side panel");
   await sleep(800);
