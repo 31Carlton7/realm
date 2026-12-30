@@ -2702,7 +2702,7 @@ export type AppState = TeammatesSlice & {
    *  on with that agent (`lastModels`, else the adapter's default) and the default permission mode;
    *  its prompter gets the keyboard. Everything else is changed on the prompter's chips afterwards. `spaceId`
    *  names the space (a space section's own +); omitted, the current space. */
-  newSessionInstant(targetLeafId?: string | null, edge?: DropEdge, spaceId?: string | null): Promise<void>;
+  newSessionInstant(targetLeafId?: string | null, edge?: DropEdge, spaceId?: string | null): Promise<string | null>;
   /** Make a fresh `git worktree` and open a session in it (W2), rather than in the space folder.
    *  Fails loudly when the space is not a git repository — there is no worktree to fall back to,
    *  and silently landing in the space folder would be the collision the user asked to avoid. */
@@ -7838,7 +7838,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return id;
       },
       async newSessionInstant(targetLeafId = null, edge, spaceId = null) {
-        await get().newSession({ ...instantPick(), spaceId }, targetLeafId, edge);
+        return get().newSession({ ...instantPick(), spaceId }, targetLeafId, edge);
       },
       async newSessionInWorktree(targetLeafId = null, spaceId = null, named) {
         const sid = spaceFor(spaceId); if (!sid) return;

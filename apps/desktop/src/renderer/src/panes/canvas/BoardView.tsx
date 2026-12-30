@@ -17,6 +17,7 @@ import { UndoStack } from "./undo";
 import { CARD_CHANGED_SINCE, ChangedBar, NoteEditor, useTyping } from "./board-typing";
 import { InspectorFields } from "../browser/design/InspectorFields";
 import { elementName } from "../browser/design/read-styles";
+import { BoardAsk, askKey, boardAsk, useBoardOwner, type AskTarget } from "./board-ask";
 import { LibraryPanel } from "./LibraryPanel";
 import { instanceAt } from "./library-panel";
 import { useLibraryCarry } from "./use-library-carry";
@@ -55,6 +56,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
 }) {
   const { state, error, bodies, versions, want, restore, apply, refresh, revs, select } = useBoard(spaceId, board);
   const run = useApp((s) => s.run);
+  const owner = useBoardOwner(documentsId);
+  const newSession = useApp((s) => s.newSessionInstant);
+  const openInSidePane = useApp((s) => s.openInSidePane);
+  const itemId = useApp((s) => s.items.find((i) => i.kind === "documents" && i.refId === documentsId)?.id ?? null);
+  /** The target whose Ask box Escape closed; it opens again for the next selection. */
+  const [askShut, setAskShut] = useState<string | null>(null);
   const ground = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLElement>(null);
   const [box, setBox] = useState<Box | null>(null);
@@ -326,7 +333,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
 
   const onPointerDown = (e: ReactPointerEvent) => {
     const target = e.target as Element;
-    if (target.closest(".board-tools, .board-minizoom, .board-typing")) return;
+    if (target.closest(".board-tools, .board-minizoom, .board-typing, .board-ask")) return;
     const hand = tool === "hand" || space || e.button === 1;
     if ((e.button !== 0 && e.button !== 1) || gesture.current) return;
     e.preventDefault();
@@ -420,7 +427,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /** A double-click on a live screen goes inside it, where a click picks an element of its page; on a note it opens its Markdown for typing. */
   const onDoubleClick = (e: ReactMouseEvent) => {
     const id = pressed.current;
-    if ((e.target as Element).closest(".board-typing")) return;
+    if ((e.target as Element).closest(".board-typing, .board-ask")) return;
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
     else if (id && !readOnly && tool === "select" && !space && cards.some((c) => c.id === id && c.kind === "note")) { setSelected([id]); typing.startNote(id); }
   };
@@ -568,6 +575,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const empty = state !== null && cards.length === 0;
   const chosen = near.filter((c) => selected.includes(c.id));
   const pickedName = picked && elementName(picked.element.selector, picked.element.tag);
+  /** An instance goes by its component's name, wherever the board names what is picked. */
+  const chosenName = chosenInstance ? chosenInstance.component.split("/").slice(1).join("/") : pickedName?.name;
   const pickedFile = picked && cards.find((c) => c.id === picked.card)?.file;
   /** A screen's frame address: the file's hash and its look's, held as it was while a text is typed in its page. */
   const screenHash = (id: string) => bodies[id] && `${bodies[id]!.hash}${bodies[id]!.look ?? ""}`;
@@ -581,6 +590,27 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const c = placed.find((k) => k.id === card), at = toScreen(shown, { x: (c?.x ?? 0) + rect.x, y: (c?.y ?? 0) + rect.y });
     return { left: at.x, top: at.y, width: rect.w * shown.scale, height: rect.h * shown.scale };
   };
+  /** What the Ask box is about: the picked element in the screen in use, else the one card chosen. */
+  const askAbout: (AskTarget & { at: Rect }) | null = (() => {
+    if (!box) return null;
+    if (picked && chosenName && using === picked.card) {
+      const b = elementBox({ card: picked.card, rect: picked.element.rect });
+      return { card: picked.card, name: chosenName, element: picked.element, at: { x: Number(b.left), y: Number(b.top), w: Number(b.width), h: Number(b.height) } };
+    }
+    const c = chosen.length === 1 && selected.length === 1 ? chosen[0]! : null;
+    if (!c) return null;
+    const at = toScreen(shown, c);
+    return { card: c.id, name: c.title || c.kind[0]!.toUpperCase() + c.kind.slice(1), at: { x: at.x, y: at.y, w: c.w * shown.scale, h: c.h * shown.scale } };
+  })();
+  const askNow = askAbout && askKey(askAbout);
+  /** Out of the way while a note or a page is typed in, a box is drawn, or a gesture holds the cards or a component. */
+  const askAside = typing.note?.open || typing.retyping || marquee || library.carrying || (placing && gesture.current);
+  const askOpen = askAside || askShut === askNow ? null : askAbout;
+  // A box closed by Escape opens again once the selection has been somewhere else.
+  useEffect(() => { if (askShut && askNow !== askShut) setAskShut(null); }, [askNow, askShut]);
+  // Typing in the element itself closes it too: it would come back over the next line of the page, often the next one to fix.
+  const askTyped = typing.retyping && askNow;
+  useEffect(() => { if (askTyped) setAskShut(askTyped); }, [askTyped]);
 
   return (
     <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
@@ -659,7 +689,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             {using && over && <div className="board-el" style={elementBox(over)} />}
             {picked && pickedName && using === picked.card && (
               <div className="board-el" data-picked="" style={elementBox({ card: picked.card, rect: picked.element.rect })}>
-                <span className="board-el-name">{chosenInstance ? chosenInstance.component.split("/").slice(1).join("/") : pickedName.name}</span>
+                <span className="board-el-name">{chosenName}</span>
               </div>
             )}
             {library.marks}
@@ -671,6 +701,15 @@ export function BoardView({ spaceId, documentsId, board, path }: {
               return <ChangedBar key={c.card} changed={c} style={{ left: at.x, top: at.y, width: k.w * shown.scale }}
                 onKeep={() => typing.keepMine(c.card)} onTake={() => typing.takeTheirs(c.card)} />;
             })}
+            {askOpen && state && (
+              <BoardAsk target={askOpen} anchor={askOpen.at} ground={box!} owner={owner}
+                onSend={async (prompt) => { await rpc().call("canvas.ask", boardAsk({ spaceId, board }, owner!, askOpen, prompt)); }}
+                onNewSession={() => run(async () => {
+                  const made = await newSession(null, undefined, spaceId);
+                  if (made && itemId) await openInSidePane(made, itemId, { show: true });
+                })}
+                onClose={() => { setAskShut(askKey(askOpen)); ground.current?.focus({ preventScroll: true }); }} />
+            )}
             {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
           {empty && (

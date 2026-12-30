@@ -158,6 +158,18 @@ describe("the Library column", () => {
     await waitFor(() => expect(applied).toEqual([{ op: "card.component", id: "e00000", insert: { component: "kit/List", into: "main", at: 0 } }]));
   });
 
+  it("the Ask box steps aside while a tile is carried, and is back once it is let go", async () => {
+    await open();
+    press(card(), "pointerdown", 40, 40);
+    await waitFor(() => expect(document.querySelector(".board-ask")).toBeTruthy());
+    press(tile("Button"), "pointerdown", 900, 100);
+    under = card();
+    act(() => { window.dispatchEvent(new MouseEvent("pointermove", { clientX: 60, clientY: 90 })); });
+    expect(document.querySelector(".board-ask")).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(document.querySelector(".board-ask")).toBeTruthy());
+  });
+
   it("dropped on the ground, it makes a new screen there; undo takes it away again", async () => {
     await open();
     answer = (op) => (op.op === "card.add" ? { cards: ["f00000"], inverse: { op: "card.remove", ids: ["f00000"] } } : {});
@@ -174,6 +186,7 @@ describe("the Library column", () => {
     pick(1);
     await waitFor(() => expect(screen.getByLabelText("Plain")).toBeTruthy());
     expect((screen.getByLabelText("Filled") as HTMLInputElement).checked).toBe(true);
+    expect(document.querySelector(".board-ask-target")!.textContent).toBe("Button");
     fireEvent.click(screen.getByLabelText("Plain"));
     await waitFor(() => expect(applied).toEqual([{ op: "card.component", id: "e00000", instance: { selector: "#go", variant: { Style: "Plain" }, props: {} } }]));
     const label = screen.getByLabelText("Label");

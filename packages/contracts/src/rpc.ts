@@ -60,6 +60,7 @@ import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasLibraryPictureResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
+import { CanvasAskParamsSchema } from "./board-ask";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexExportPaperParamsSchema, LatexExportPaperSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
@@ -2884,6 +2885,8 @@ export const Methods = {
   "canvas.read": { params: CanvasReadParamsSchema, result: BoardStateSchema },
   "canvas.apply": { params: CanvasApplyParamsSchema, result: BoardApplyResultSchema },
   "canvas.select": { params: CanvasSelectParamsSchema, result: z.object({ ok: z.literal(true) }) },
+  /** The Ask box on a board: the words into `sessionId` as a message, the card and its element attached (`boardAskContext`). Queued behind a turn under way. */
+  "canvas.ask": { params: CanvasAskParamsSchema, result: z.object({ ok: z.literal(true) }) },
   "canvas.restore": { params: CanvasRestoreParamsSchema, result: BoardStateSchema },
   /**
    * The component libraries a board's screens can use (`canvas/library.ts`): each id once, from the
