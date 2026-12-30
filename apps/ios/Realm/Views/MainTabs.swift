@@ -14,11 +14,21 @@ enum MainTab: String, Hashable, CaseIterable {
         case .files: "Files"
         }
     }
+
+    /// Its Hugeicons drawing in the asset catalogue.
+    var icon: String {
+        switch self {
+        case .home: "Icons/home"
+        case .spaces: "Icons/grid"
+        case .team: "Icons/team"
+        case .files: "Icons/folder"
+        }
+    }
 }
 
-/// The app's root in the 4.0 look: the system's tab bar, in Liquid Glass, with new chat floating above it
-/// at the right. A session or a page opened from any tab pushes over the bar, on the one stack RootView
-/// keeps, so every place that appends to `model.path` still works.
+/// The app's root in the 4.0 look: the tabs drawn on the blur of what scrolls under them, with new chat
+/// floating above them at the right. A session or a page opened from any tab pushes over the bar, on the
+/// one stack RootView keeps, so every place that appends to `model.path` still works.
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @State private var keyboardShown = false
@@ -28,28 +38,11 @@ struct MainTabs: View {
     /// more, so the last row's trailing words scroll clear of it.
     static let bottomInset: CGFloat = 88
 
-    init() {
-        // Home's badge counts what needs the person: the theme's Needs you, not the system's red. The
-        // bar's own appearance draws it; the item proxy's badge colour does not reach SwiftUI's tabs.
-        // Transparent, so the appearance lays no background of its own under the bar's glass.
-        let bar = UITabBarAppearance()
-        bar.configureWithTransparentBackground()
-        for item in [bar.stackedLayoutAppearance, bar.inlineLayoutAppearance, bar.compactInlineLayoutAppearance] {
-            for state in [item.normal, item.selected] {
-                state.badgeBackgroundColor = UIColor { ThemeStore.color(.needsYou, traits: $0) }
-                state.badgeTextAttributes = [.foregroundColor: UIColor { ThemeStore.color(.onNeedsYou, traits: $0) }]
-            }
-        }
-        UITabBar.appearance().standardAppearance = bar
-        UITabBar.appearance().scrollEdgeAppearance = bar
-    }
-
     /// Today, unless the person keeps the Home before it, or is searching from it.
     private var today: Bool { !classicHome && !model.todaySearching }
 
     var body: some View {
         @Bindable var model = model
-        // Icons only, as v4 draws the bar; each tab keeps its name for VoiceOver.
         TabView(selection: $model.tab) {
             Tab(value: MainTab.home) {
                 Group {
@@ -59,30 +52,17 @@ struct MainTabs: View {
                         HomeView()
                     }
                 }
-                .clearsNewChat()
-            } label: {
-                Image("Icons/home")
+                .inMainTab()
             }
-            .accessibilityLabel(MainTab.home.title)
-            .badge(model.store.home?.needsYou.count ?? 0)
             Tab(value: MainTab.spaces) {
-                SpacesView().clearsNewChat()
-            } label: {
-                Image("Icons/grid")
+                SpacesView().inMainTab()
             }
-            .accessibilityLabel(MainTab.spaces.title)
             Tab(value: MainTab.team) {
-                TeamView().clearsNewChat()
-            } label: {
-                Image("Icons/team")
+                TeamView().inMainTab()
             }
-            .accessibilityLabel(MainTab.team.title)
             Tab(value: MainTab.files) {
-                LibraryView().clearsNewChat()
-            } label: {
-                Image("Icons/folder")
+                LibraryView().inMainTab()
             }
-            .accessibilityLabel(MainTab.files.title)
         }
         // A title or toolbar set inside a tab does not reach the stack around the tab bar, so the bar
         // names the tab, and carries Today's subtitle and buttons.
@@ -146,10 +126,80 @@ struct MainTabs: View {
 }
 
 private extension View {
-    /// Room at the foot of a tab's list for new chat. Set inside the tab: a margin set on the tab view
-    /// does not reach the lists the tabs hold.
-    func clearsNewChat() -> some View {
+    /// A tab's content: `TabStrip` in place of the system's tab bar, and room at the foot of its list for
+    /// new chat. Set inside the tab: what is set on the tab view reaches neither. The strip is a bar of the
+    /// tab's own, as the list's scroll edge blur reaches up behind a bar but not behind an overlay.
+    func inMainTab() -> some View {
         contentMargins(.bottom, MainTabs.bottomInset, for: .scrollContent)
+            .safeAreaBar(edge: .bottom, spacing: 0) { TabStrip() }
+            .toolbarVisibility(.hidden, for: .tabBar)
+    }
+}
+
+/// The tabs, icons only, straight on the blur of what scrolls under them (the owner, 12-29: "we just want
+/// the blurred design, and then we just show which one is currently selected"). No platter: the selected
+/// tab alone sits in a glass lens. The system's bar draws a glass platter round all four.
+struct TabStrip: View {
+    @Environment(AppModel.self) private var model
+    @State private var keyboardShown = false
+    private var selection: MainTab { model.tab }
+    /// Home's badge: what needs the person, in the theme's Needs you rather than the system's red.
+    private var needsYou: Int { model.store.home?.needsYou.count ?? 0 }
+
+    private static let lensHeight: CGFloat = 54
+
+    var body: some View {
+        // A bar rides on a keyboard; the system's tab bar stays behind it, and so do these.
+        HStack(spacing: 0) {
+            if !keyboardShown {
+                tabs
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            ForEach(MainTab.allCases, id: \.self) { tab in
+                Button {
+                    model.tab = tab
+                } label: {
+                    Image(tab.icon)
+                        .foregroundStyle(Theme.label)
+                        .overlay(alignment: .topTrailing) {
+                            if tab == .home, needsYou > 0 {
+                                badge.offset(x: 14, y: -16)
+                            }
+                        }
+                        .frame(width: 80, height: Self.lensHeight)
+                        .background {
+                            if tab == selection {
+                                Color.clear.glassEffect(.regular.interactive(), in: .capsule)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityValue(tab == .home && needsYou > 0 ? "\(needsYou) \(needsYou == 1 ? "needs" : "need") you" : "")
+                .accessibilityAddTraits(tab == selection ? [.isSelected] : [])
+                .accessibilityIdentifier("tab-\(tab.rawValue)")
+            }
+        }
+        .padding(.horizontal, Spacing.sixteen)
+        .padding(.top, Spacing.eight)
+    }
+
+    private var badge: some View {
+        Text("\(needsYou)")
+            .typeScale(.footnote)
+            .monospacedDigit()
+            .foregroundStyle(Theme.onNeedsYou)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 20, minHeight: 20)
+            .background(Theme.needsYou, in: .capsule)
     }
 }
 
