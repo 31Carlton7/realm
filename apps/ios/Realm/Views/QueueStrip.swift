@@ -241,7 +241,6 @@ private struct QueueSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .presentationDetents([.medium, .large])
@@ -526,7 +525,6 @@ struct QueueEditSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         saved = true
@@ -535,7 +533,6 @@ struct QueueEditSheet: View {
                     }
                     .disabled(empty)
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .presentationDetents([.medium, .large])

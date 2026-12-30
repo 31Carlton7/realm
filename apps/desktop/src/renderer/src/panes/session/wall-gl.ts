@@ -8,6 +8,8 @@
  * The picture is sampled at the centre of each cell and the cell is flat, as effect.js draws a w×h
  * buffer and scales it up with nearest-neighbour. It draws on demand; only a drift redraws on a clock.
  */
+import type { EffectChoice } from "@realm/contracts";
+import { EFFECT_CODE, EFFECT_GLSL, effectSize } from "./backdrop-effects";
 import type { Rgb } from "./hero-backdrop";
 
 /** What `treatWallpaper` is given, less the picture: effect.js's DEFAULTS where the mockup does not set it. */
@@ -102,10 +104,39 @@ uniform sampler2D u_img;
 uniform vec2 u_res, u_origin, u_grid, u_imgSize;
 uniform float u_time, u_lo, u_hi, u_contrast, u_invert, u_density, u_period;
 uniform vec3 u_bg, u_far;
+uniform int u_fx;
+uniform float u_fxSize, u_fxReach, u_fxDpr;
 out vec4 o;
 const float BAYER4[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+
+// The picture at a device px of the box, laid as the dither below samples it (in grid units).
+vec3 pic(vec2 f) {
+  vec2 at = f * u_grid / u_res;
+  float turn = u_time / u_period * 6.28318530718;
+  float breathe = u_time > 0.0 ? 1.02 + 0.02 * sin(turn) : 1.0;
+  float scale = max(u_grid.x / u_imgSize.x, u_grid.y / u_imgSize.y) * breathe;
+  vec2 pan = u_time > 0.0 ? vec2(sin(turn + 1.0) * u_grid.x * 0.006, cos(turn) * u_grid.y * 0.004) : vec2(0.0);
+  return texture(u_img, (at - (u_grid - u_imgSize * scale) * 0.5 - pan) / (u_imgSize * scale)).rgb;
+}
+${EFFECT_GLSL}
+
+// An effect other than the dither, in the same two tones: the tone a dither cell would have, laid by
+// the effect (a halftone dot as large as the tone, a pixel's or a rib's tone, the smoke's) and never
+// past the dither's own density.
+vec4 effected(vec2 frag) {
+  float L = dot(fxColor(u_fx, frag, u_fxSize, u_fxReach), vec3(0.2126, 0.7152, 0.0722));
+  float v = clamp((L * 255.0 - u_lo) / (u_hi - u_lo), 0.0, 1.0);
+  v = v < 0.5 ? 0.5 * pow(2.0 * v, u_contrast) : 1.0 - 0.5 * pow(2.0 * (1.0 - v), u_contrast);
+  if (u_invert > 0.5) v = 1.0 - v;
+  float on = min(v, u_density);
+  if (u_fx == 1) on = fxDot(frag, u_fxSize, on);
+  if (u_fx == 4) on *= 1.0 - fxRibShade(frag, u_fxSize, u_fxDpr);
+  return vec4((u_bg + (u_far - u_bg) * on) / 255.0, 1.0);
+}
+
 void main() {
   vec2 frag = vec2(gl_FragCoord.x - u_origin.x, u_res.y - (gl_FragCoord.y - u_origin.y));
+  if (u_fx > 0) { o = effected(frag); return; }
   vec2 cell = floor(frag * u_grid / u_res);
   vec2 at = cell + 0.5;
   // effect.js sampleLuma: cover-fit into the grid, a 2 % breathing zoom and a few cells of pan.
@@ -192,9 +223,9 @@ export class WallRenderer {
   }
 
   /** One frame in the canvas's bottom-right `size` (the whole canvas by default). `dpr` maps the look's CSS cell
-   *  onto it; `time` is seconds of drift, 0 for still. */
+   *  onto it; `time` is seconds of drift, 0 for still. `fx` is the effect chosen, Dither by default. */
   draw(look: WallLook, tones: ReturnType<typeof wallTones>, levels: [number, number], dpr: number, time: number,
-    size: { w: number; h: number } = { w: this.canvas.width, h: this.canvas.height }) {
+    size: { w: number; h: number } = { w: this.canvas.width, h: this.canvas.height }, fx: EffectChoice = "dither") {
     if (!this.ready) return;
     const gl = this.gl;
     const { w: W, h: H } = size;
@@ -213,6 +244,11 @@ export class WallRenderer {
     gl.uniform1f(this.u("u_density"), DENSITY_CAP);
     gl.uniform3fv(this.u("u_bg"), tones.bg);
     gl.uniform3fv(this.u("u_far"), tones.far);
+    const fxSize = effectSize(fx, dpr);
+    gl.uniform1i(this.u("u_fx"), EFFECT_CODE[fx]);
+    gl.uniform1f(this.u("u_fxSize"), fxSize.size);
+    gl.uniform1f(this.u("u_fxReach"), fxSize.reach);
+    gl.uniform1f(this.u("u_fxDpr"), dpr);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

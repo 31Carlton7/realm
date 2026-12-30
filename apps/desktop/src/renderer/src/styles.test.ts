@@ -4792,6 +4792,7 @@ describe("light mode", () => {
     [".sf-btn.danger", "white on the danger fill"],
     // …and the paper itself, white in both modes: the file is the file, never inverted for dark.
     [".pdf-page[data-painted]", "a page of the file is white paper on both faces"],
+    [".latex-new-thumb", "a template's little page is white paper on both faces, as a PDF's page is"],
     [".pdf-thumb-page[data-painted]", "a page of the file is white paper on both faces"],
     // An agent's cursor on a machine's screen: white with its colour outside, on both faces, as the
     // injected one is on a page, and white words on a palette colour that does not flip either.

@@ -103,6 +103,16 @@ export const DAEMON_PROTOCOL_MIN = 1;
 export const DAEMON_PROTOCOL_MAX = 3;
 
 /**
+ * Fields this server honours that another Realm must know of before it relies on them, answered in
+ * `system.info.features`. For a field a Mac can do without, so an older computer is told about rather
+ * than refused, which bumping `DAEMON_PROTOCOL` would do (`realmFit` says "update-mac").
+ *
+ * `spoken`: `sessions.send` marks the message as said aloud and tells the agent its reply is read
+ * aloud. A server from before drops the field and answers ok.
+ */
+export const HOST_FEATURES = ["spoken"] as const;
+
+/**
  * Identity of a server bundle, as "is the daemon running the code this app ships?".
  *
  * Not the version string: `SERVER_VERSION` is the release a build was cut for, and two builds of one

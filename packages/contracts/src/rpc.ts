@@ -1,5 +1,5 @@
 import { DrivenBySchema, RelayedSenderSchema } from "./app-drive";
-import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
+import { DesignDirectionSchema, DesignElementSchema, DesignFrameRefSchema, DesignFrameSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
@@ -61,6 +61,7 @@ import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema 
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { BoardApplyResultSchema, BoardStateSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
+import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
 import { StorageCleanResultSchema, StorageKindSchema, StorageReportSchema } from "./storage";
@@ -975,10 +976,19 @@ export const Methods = {
   "browsers.update": { params: z.object({ browserId: IdSchema, url: z.string().optional(), title: z.string().optional(), favicon: z.string().optional(),
     failed: z.boolean().optional() }), result: z.object({ ok: z.literal(true) }) },
   "browsers.designAsk": {
-    /** `others` are the rest of the elements one ask covers (several selected, or Apply's change list), after `element`. */
-    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema, others: z.array(DesignElementSchema).max(MAX_ELEMENT_CHIPS - 1).optional(),
-      prompt: DesignPromptSchema, drivenBy: DrivenBySchema.optional() }),
+    /** `others` are the rest of the elements one ask covers (several selected, or Apply's change list), after `element`.
+     *  `frame` is the design frame to match (Match this frame), or, with no element, to build (Build it). */
+    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema.optional(), others: z.array(DesignElementSchema).max(MAX_ELEMENT_CHIPS - 1).optional(),
+      prompt: DesignPromptSchema, drivenBy: DrivenBySchema.optional(), frame: DesignFrameRefSchema.optional() })
+      .refine((p) => p.element !== undefined || p.frame !== undefined, { message: "a design ask needs an element or a frame" })
+      .refine((p) => p.element !== undefined || p.others === undefined, { message: "others come after an element" }),
     result: z.object({ ok: z.literal(true) }),
+  },
+  /** A Figma frame read through the space's Figma desktop server (`get_screenshot`, `get_design_context`):
+   *  by its link, or the selection in the Figma app. A failure is a sentence the Design tab shows as it is. */
+  "browsers.designFrame": {
+    params: z.union([z.object({ spaceId: IdSchema, link: z.string().min(1).max(2048) }), z.object({ spaceId: IdSchema, selection: z.literal(true) })]),
+    result: DesignFrameSchema,
   },
   "browsers.designVersions": { params: z.object({ sessionId: IdSchema }), result: z.array(DesignVersionSchema) },
   "browsers.designRestore": {
@@ -1824,7 +1834,10 @@ export const Methods = {
     remoteUrl: z.string().nullable().optional(),
     /** Who started this server: `app` is Realm's window, `terminal` is `realm serve`. The CLI's token
      *  may accept a phone only on a `terminal` one. Optional: a server from before does not say. */
-    owner: z.enum(["app", "terminal"]).optional() }) },
+    owner: z.enum(["app", "terminal"]).optional(),
+    /** What this server honours that a Mac must know of before it relies on it (`HOST_FEATURES`).
+     *  Optional: a server from before does not say, and has none of them. */
+    features: z.array(z.string()).optional() }) },
 
   /**
    * What the daemon is doing, for the app that is attached to it.
@@ -2466,6 +2479,17 @@ export const Methods = {
   "latex.mainFile": { params: LatexMainFileParamsSchema, result: LatexMainFileSchema.nullable() },
   "latex.syncToPdf": { params: LatexSyncToPdfParamsSchema, result: LatexPdfPlaceSchema.nullable() },
   "latex.syncToSource": { params: LatexSyncToSourceParamsSchema, result: LatexSourcePlaceSchema.nullable() },
+  /**
+   * The paper's files and outline as on disk (`latex/paper-files.ts`), for the files and outline column.
+   * Each file is cut at 512 KB; at most 200 `.tex` files and 200 pictures and bibliographies are listed.
+   */
+  "latex.paperFiles": { params: LatexPaperFilesParamsSchema, result: LatexPaperFilesSchema },
+  /**
+   * A new paper from one of Realm's templates, in a new folder at the top of the workspace's folder
+   * (the first free name from `name`), then opened in that workspace. Answers with main.tex's path,
+   * relative to the workspace's folder. Never writes over a file.
+   */
+  "latex.newDocument": { params: LatexNewDocumentParamsSchema, result: z.object({ path: z.string() }) },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },

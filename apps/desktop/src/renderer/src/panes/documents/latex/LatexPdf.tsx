@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Icon } from "@realm/ui";
 import type { LatexCompileResult, LatexEngineStatus, LatexError } from "@realm/contracts";
 import { rpc } from "../../../rpc/client";
@@ -10,6 +10,9 @@ import { jumpMade, useJumpHint } from "./hints";
 import type { PdfJumps } from "../PdfView";
 import { askToFix, logRuns, texNear } from "./errors";
 import type { LatexView } from "./view";
+import { FilesColumn } from "./FilesColumn";
+import { FILES_DOCKED_MIN, setFilesDocked, useFilesColumn } from "./files-open";
+import { NewLatexDialog } from "./NewLatexDialog";
 
 const PdfView = lazy(() => import("../PdfView").then((m) => ({ default: m.PdfView })));
 
@@ -115,8 +118,9 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   }, []);
   const unmadeRef = useRef(unmade);
   unmadeRef.current = unmade;
+  const column = useFilesColumn();
   useEffect(() => {
-    if (!ready || !pdfWanted || paperKnown) return;
+    if (!((ready && pdfWanted) || column.open) || paperKnown) return;
     let live = true;
     void findLatexMain({ spaceId, path: file }).then(
       (found) => { if (live) setPaper(found ? { asked, lost: false, ...found, folder: folderHere(found, file) ?? found.project } : { asked, lost: false, project, main, files: [], folder: project }); },
@@ -127,7 +131,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
       },
     );
     return () => { live = false; };
-  }, [ready, pdfWanted, paperKnown, asked, spaceId, file, project, main]);
+  }, [ready, pdfWanted, column.open, paperKnown, asked, spaceId, file, project, main]);
 
   const lost = paper?.lost ?? false;
   useEffect(() => {
@@ -352,9 +356,42 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
       </Offer>
     ) : null;
 
+  /* The files and outline column. It reads the open file's text only after a pause in typing, so a
+     keystroke costs it one timer; another file comes in at once. */
+  const [outlineText, setOutlineText] = useState({ file, text });
+  useEffect(() => {
+    if (!column.open) return;
+    if (outlineText.file !== file) { setOutlineText({ file, text }); return; }
+    if (outlineText.text === text) return;
+    const t = setTimeout(() => setOutlineText({ file, text }), OUTLINE_PAUSE_MS);
+    return () => clearTimeout(t);
+  }, [column.open, file, text, outlineText]);
+  const [viewEl, setViewEl] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!viewEl || typeof ResizeObserver === "undefined") { setFilesDocked(false); return; }
+    const observer = new ResizeObserver(() => setFilesDocked(viewEl.clientWidth >= FILES_DOCKED_MIN));
+    observer.observe(viewEl);
+    return () => observer.disconnect();
+  }, [viewEl]);
+  const caretAt = useCallback(() => {
+    const v = marks.current?.editorIn(sourceSide.current);
+    return v ? v.state.doc.lineAt(v.state.selection.main.head).number : null;
+  }, []);
+  const goToRef = useRef(onGoTo);
+  goToRef.current = onGoTo;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const openFromColumn = useCallback((path: string, line: number) => {
+    // In the PDF alone, the source comes up for the trip, as it does for an error's line.
+    if (viewRef.current === "pdf") setMending(true);
+    goToRef.current(path, line);
+  }, []);
+  const [making, setMaking] = useState(false);
+  const openNew = useCallback(() => setMaking(true), []);
+
   const where = placeOf(failure?.error ?? null);
   return (
-    <div className="latex-view" data-view={sides}>
+    <div className="latex-view" data-view={sides} ref={setViewEl}>
       {failure ? (
         <ErrorRow error={failure.error} place={where ? (where.path === file ? `Line ${where.line}` : `${failure.error!.file}, line ${where.line}`) : null}
           timedOut={failure.result?.state === "timeout"} hasLog={failedLog !== ""} logOpen={logOpen} logButton={logButton}
@@ -362,6 +399,12 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
           onAsk={sessionId ? () => fillFromView(sessionId, askToFix(failure.error, paperMain)) : null} />
       ) : null}
       <div className="latex-split">
+        {column.open ? (
+          <FilesColumn spaceId={spaceId} project={paper ? paperProject : null} main={paper ? paperMain : null}
+            folder={paperFolder} file={file} text={outlineText.file === file ? outlineText.text : text} version={version} touched={touched}
+            caretAt={caretAt} onOpen={openFromColumn} onNew={openNew} />
+        ) : null}
+        {making ? <NewLatexDialog spaceId={spaceId} documentsId={documentsId} onClose={() => setMaking(false)} /> : null}
         <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined} onKeyDown={onSourceKey}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMending(false); }}>{source}</div>
         <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>
@@ -398,6 +441,9 @@ function folderHere(paper: { project: string; files: string[] }, file: string): 
 type Made = { doc: string; path: string; seq: number; sent: { file: string; text: string } };
 
 const IS_MAC = /Mac/.test(globalThis.navigator?.platform ?? "");
+
+/** How long typing pauses before the outline reads the open file again. */
+const OUTLINE_PAUSE_MS = 400;
 
 /** How long the line a jump from the PDF landed on is shown. */
 const JUMPED_LINE_MS = 1600;

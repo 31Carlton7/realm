@@ -899,7 +899,6 @@ private struct OutputSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
     }
@@ -1248,8 +1247,8 @@ private struct FileTile: View {
                         }
                         .transition(.opacity)
                 } else {
-                    Hugeicon(FileKind.symbol(file.path), .title3)
-                        .foregroundStyle(Theme.secondary)
+                    Hugeicon(FileKind.symbol(file.path), .title2)
+                        .foregroundStyle(Theme.label)
                 }
             }
             .frame(width: side, height: side)

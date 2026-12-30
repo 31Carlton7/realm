@@ -40,7 +40,6 @@ struct MoveSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
             // On a ground of their own, so the list ends above the buttons rather than running under them.
             .safeAreaInset(edge: .bottom, spacing: 0) {

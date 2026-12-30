@@ -56,6 +56,7 @@ import { TerminalHead, TerminalLines } from "./TerminalTranscript";
 import { useLeavingRequests } from "./leaving-requests";
 import { skipRowsWhileWidthMoves, type WidthSkip } from "./width-skip";
 import { isPermissionCard } from "./PendingRequest";
+import { followHold } from "./follow-hold";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
 const permKey = (requestId: string) => `perm:${requestId}`;
@@ -817,6 +818,18 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
     else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });
   };
+  /* The end is not followed while the pointer is over a view's head or a press is held (follow-hold.ts),
+     and is caught up with when that ends. A send still goes to the end at once (`scrollToBottom`). */
+  const hold = useRef<ReturnType<typeof followHold> | null>(null);
+  const follow = (el: HTMLElement) => { if (!hold.current?.held()) stick(el); };
+  useLayoutEffect(() => {
+    const scroller = ref.current;
+    if (!scroller) return;
+    hold.current = followHold(scroller, () => {
+      if (atBottom.current && visibleRef.current && restore.current === null && !stopLanding.current) stick(scroller);
+    });
+    return () => { hold.current?.stop(); hold.current = null; };
+  }, []);
   const leavingCount = requests.filter((r) => r.leaving).length;
   useLayoutEffect(() => {
     if (leavingCount === 0) { holdUnder(false); return; }
@@ -1013,7 +1026,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     }
     const top = restore.current;
     if (top !== null) { if (!el || applyScrollTop(el, top)) restore.current = null; return; }
-    if (atBottom.current) { if (el) stick(el); }
+    if (atBottom.current) { if (el) follow(el); }
     else if (count > 0 && !stopLanding.current && (!landedPrompt.current || (el && !markOf(el).atEnd))) setPill(true);
   }, [count, lastLen, permissions.length, landingSettled, visible]);
   const lastSend = useRef(sends);
@@ -1061,7 +1074,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
       // the media that was missing at mount lands, which is the frame the offset finally fits in.
       const top = restore.current;
       if (top !== null) { if (applyScrollTop(el, top)) restore.current = null; return; }
-      if (atBottom.current) stick(el);
+      if (atBottom.current) follow(el);
       // The layout itself carried the reader to the end (a shorter column clamped their offset); the
       // scroll it caused was ignored above, so pin here.
       else if (widthMoved && !stopLanding.current && !hasLandingRoom()) pin(markOf(el));

@@ -209,7 +209,7 @@ struct NewSessionSheet: View {
                             .accessibilityShowsLargeContentViewer { Label("Start", hugeicon: "arrowUp") }
                             .layoutValue(key: ComposerPart.self, value: .primary)
                         }
-                        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
                         if let note = state.note {
                             Label(note, hugeicon: state == .away ? "laptop" : "info")
                                 .font(.footnote)
@@ -266,7 +266,6 @@ struct NewSessionSheet: View {
         ToolbarItem(placement: .cancellationAction) {
             Button("Cancel", hugeicon: "close") { dismiss() }
         }
-        .sharedBackgroundVisibility(.hidden)
     }
 
     private func spacePicker(_ spaces: [Space], space: Space?) -> some View {

@@ -1,7 +1,8 @@
+import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type SessionHeld, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DAEMON_PROTOCOL, HOST_FEATURES, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type SessionHeld, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
@@ -45,6 +46,7 @@ import type { McpHub } from "../mcp/hub";
 import type { McpGateway } from "../mcp/gateway";
 import { oauthSecretBox, type McpOauth } from "../mcp/oauth";
 import { spaceDownloadDir, spaceScreenshotDir } from "../browsers/agent-tools";
+import { readDesignFrame } from "../browsers/design-frame";
 import type { McpCallLogStore } from "../store/mcp";
 import type { MemoryService } from "../memory/service";
 import type { MemoryLibrary } from "../memory/library";
@@ -104,6 +106,7 @@ import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
 import type { LatexService } from "../latex/service";
+import { newLatexDocument } from "../latex/new-document";
 import type { BoardService } from "../canvas/board-service";
 import type { CloudService } from "../cloud/service";
 import type { ResourceControls } from "../resources/controls";
@@ -242,7 +245,7 @@ export function registerMethods(d: Deps): void {
   }, drivenBy, ctx.principal);
 
   reg("hosts.list", () => ({ hosts: d.hosts?.list() ?? [] }));
-  reg("system.info", () => ({ realmHome: d.home, version: d.version, machineName: d.machineName, userName: d.userName, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, detachedSince: d.browserBridge.detachedSince, remoteUrl: d.access?.()?.url ?? null, owner: d.owner }));
+  reg("system.info", () => ({ realmHome: d.home, version: d.version, machineName: d.machineName, userName: d.userName, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, detachedSince: d.browserBridge.detachedSince, remoteUrl: d.access?.()?.url ?? null, owner: d.owner, features: [...HOST_FEATURES] }));
 
   /* The daemon, as seen by the app attached to it. `daemon.stop` signals THIS process rather than
      reaching for a close handle, because that is the same path an external `pnpm daemon:stop`, the
@@ -1030,8 +1033,17 @@ export function registerMethods(d: Deps): void {
   reg("browsers.profile", (p) => d.browsers.profileOf(p.browserId, d.profiles));
   reg("browsers.update", (p) => { d.browsers.update(p.browserId, p); return { ok: true as const }; });
   reg("browsers.designAsk", async (p, ctx) => {
-    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element, p.prompt, senderOf(p.drivenBy, ctx), p.others);
+    // A frame's screenshot is attached only if it is one `browsers.designFrame` wrote and it is still
+    // there: the path comes from the renderer, and the attachments folder is swept after a day.
+    const shot = p.frame?.image;
+    const frame = p.frame && { ...p.frame, image: shot && dirname(shot.path) === tempAttachmentDir(d.home) && existsSync(shot.path) ? shot : null };
+    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element ?? null, p.prompt, senderOf(p.drivenBy, ctx), p.others, frame);
     return { ok: true as const };
+  });
+  reg("browsers.designFrame", (p) => {
+    if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    return readDesignFrame({ servers: d.mcp.list(p.spaceId).servers, call: (id, tool, args) => d.hub.call(id, tool, args), home: d.home },
+      "link" in p ? { link: p.link } : { selection: true });
   });
   reg("browsers.designVersions", (p) => d.checkpoints.designVersions(d.sessions.get(p.sessionId)));
   reg("browsers.designRestore", async (p) => ({ restored: await d.sessions.restoreDesign(p.sessionId, p.direction) }));
@@ -1616,6 +1628,15 @@ export function registerMethods(d: Deps): void {
   reg("latex.mainFile", (p) => latex().mainFile(p));
   reg("latex.syncToPdf", (p) => latex().syncToPdf(p));
   reg("latex.syncToSource", (p) => latex().syncToSource(p));
+  reg("latex.paperFiles", (p) => latex().paperFiles(p));
+  reg("latex.newDocument", async (p) => {
+    const ws = d.documents.get(p.documentsId);
+    const root = d.documents.rootOfWorkspace(p.documentsId);
+    if (!root) throw new RpcError("NOT_FOUND", `no such workspace: ${p.documentsId}`);
+    const path = await newLatexDocument(root, p.template, p.name);
+    await d.documents.openPath({ spaceId: ws.spaceId, environmentId: ws.environmentId, path: join(root, path) });
+    return { path };
+  });
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

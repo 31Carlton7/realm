@@ -38,6 +38,8 @@
  *             fill and send after a real press do nothing, live values tell it nothing
  *   librarypictures  the head unsaved and saved, the Library as a list and a grid, the view opened from it, in
  *             the default, Rosé Pine, One and Atomize palettes, dark and light where a palette has both
+ *   headgrow  a press on a view's head made at the moment the view below it takes its height: it lands on the
+ *             head, and the transcript follows the end again once the pointer leaves
  *   nav       only the navigation probes, one view each, with main asked after each whether the window
  *             still runs script and the hit listener as the judge (navigationOneAtATime)
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
@@ -60,7 +62,11 @@ const OUT = outs[0];
 const js = (v) => JSON.stringify(v);
 const rows = [];
 const write = () => { for (const dir of outs) fs.writeFileSync(path.join(dir, "results.json"), JSON.stringify(rows, null, 2)); };
+/** A press `clickPage` gave up on, until the next judged row reads it: no row passes on a press that was never made. */
+let unpressed = null;
 const row = (name, pass, observed) => {
+  if (pass === true && unpressed) { pass = false; observed = { unpressed, observed }; }
+  if (pass !== null) unpressed = null;
   rows.push({ name, pass, observed });
   if (pass === false) process.exitCode = 1;
   console.log(`${pass === null ? "NOTE" : pass ? "PASS" : "FAIL"} ${name} ${js(observed)}`);
@@ -328,6 +334,9 @@ const HOLDS = CLICKS + String.raw`<p id="hmstill">Holds the mouse</p><button id=
 <script>window.__keys = []; addEventListener("keydown", (e) => __keys.push(e.key), true); addEventListener("mousedown", (e) => e.preventDefault(), true); setInterval(() => hm.focus(), 50);</script>`;
 /** A still line, then one button that sends: Tab from Realm lands on the button. */
 const TAB_IN = CLICKS + String.raw`<p id="tstill">Tab in</p><button id="tb" onclick="realm.send('tabbed in')">Send</button>`;
+/** Short when it loads; the check makes it a good deal taller once the pointer is on its head, as a page that
+ *  takes its height a while after it is drawn. */
+const GROWS_LATE = CLICKS + String.raw`<div id="late" style="height:60px">Grows late</div>`;
 const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
 const SCRIPT = [
   { on: "plan budget", emit: [{ kind: "text", text: "Here is a budget to play with.\n\n" + fence("Trip budget", BUDGET) + "\n\nMove the sliders to see the total." }] },
@@ -344,6 +353,7 @@ const SCRIPT = [
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
   ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
   { on: "grabs focus", emit: [{ kind: "text", text: fence("Grabs focus", GRABS) }] },
+  { on: "grows late", emit: [{ kind: "text", text: fence("Grows late", GROWS_LATE) }] },
   { on: "tab in", emit: [{ kind: "text", text: fence("Tab in", TAB_IN) }] },
   { on: "holds the mouse", emit: [{ kind: "text", text: fence("Holds the mouse", HOLDS) }] },
   { on: "trip actions", emit: [{ kind: "text", text: "Pick one.\n\n" + fence("Trip actions", CONTROLS) }] },
@@ -1187,6 +1197,7 @@ async function clickPage(selector, what) {
   }, 8000, `${what} under the pointer`).catch(() => false);
   if (!heardMove) {
     lastPress = { what, at, heardMove, pressed: false, under: await ev(`(() => { const at = document.elementFromPoint(${at.x}, ${at.y}); return at?.closest("button")?.getAttribute("aria-label") ?? at?.tagName ?? null; })()`).catch(() => null) };
+    unpressed = lastPress;
     return;
   }
   // What a missed press leaves to read: what lay under the pointer, whether the element was still the same
@@ -1692,6 +1703,71 @@ async function typeKeys(text) {
 /** Where focus is: Realm's page's element, and in which view frame, if any. */
 const focusNow = async () => ({ page: await ev(`(document.activeElement?.tagName ?? "") + "." + String(document.activeElement?.className ?? "").slice(0, 40)`),
   inView: (await frames(`document.hasFocus() ? (document.activeElement?.id || document.activeElement?.tagName || "?") : null`)).map((f) => f.data).filter(Boolean) });
+
+/** A person's press on a view's head at the moment the view takes its height: the pointer is put on the head's
+ *  Show its code while the view is short, and pressed where it is the moment the frame changes height, as a
+ *  person who aimed a moment earlier would. Not `clickPage`, which waits for the button to be under the pointer. */
+async function headWhileGrowing() {
+  // A transcript taller than the pane, at its end and following it.
+  await drawnView("packing list", "Packing list");
+  await drawnView("plan budget", "Trip budget");
+  // Revealing a view scrolled the reader up to it; back at the end, as a person reading along would be.
+  await ev(`(() => { const t = document.querySelector(".transcript"); t.scrollTop = t.scrollHeight; return true; })()`);
+  await sleep(300);
+  await send("grows late");
+  await until(() => loadedWith("late"), 20_000, "Grows late loaded");
+  // Its frame at the height the page asked for, holding still.
+  let last = null;
+  await until(async () => {
+    const h = await ev(`(${sectionOf("Grows late")}).querySelector("iframe").getBoundingClientRect().height`);
+    const still = h !== 160 && h === last; last = h; await sleep(200); return still || null;
+  }, 10_000, "Grows late at its own height");
+  const code = `(${sectionOf("Grows late")}).querySelector('[aria-label$="its code"]')`;
+  const at = await ev(`(() => { const b = ${code}.getBoundingClientRect(); const f = (${sectionOf("Grows late")}).querySelector("iframe").getBoundingClientRect();
+    window.__aim = { heard: false }; ${code}.addEventListener("pointermove", () => { window.__aim.heard = true; });
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2, frame: f.height }; })()`);
+  const heard = await until(async () => {
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    return (await ev(`window.__aim.heard`)) || null;
+  }, 5000, "the pointer on Show its code").catch(() => false);
+  // What moves the transcript from here on: every write of its offset with where it came from, and its scrolls.
+  await ev(`(() => { const t = document.querySelector(".transcript"); const d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"); window.__writes = [];
+    Object.defineProperty(t, "scrollTop", { configurable: true, get() { return d.get.call(this); },
+      set(v) { window.__writes.push({ to: Math.round(v), stack: String(new Error().stack).split("\\n").slice(2, 7).map((l) => l.trim()).join(" < ") }); d.set.call(this, v); } });
+    t.addEventListener("scroll", () => window.__writes.push({ scrolled: Math.round(t.scrollTop), landing: t.hasAttribute("data-landing") }));
+    const name = (el) => el ? (el.tagName + "." + String(el.className?.baseVal ?? el.className ?? "").slice(0, 40) + (el.isConnected ? "" : " (gone)")) : null;
+    for (const type of ["pointerover", "pointerout"]) document.addEventListener(type, (e) => window.__writes.push({ [type]: name(e.target), related: name(e.relatedTarget), x: e.clientX, y: e.clientY }), true);
+    return true; })()`);
+  // The rows of the transcript with their heights, to tell which one moved the head when the transcript did not scroll.
+  const layout = () => ev(`(() => { const t = document.querySelector(".transcript"); return { top: Math.round(t.scrollTop), height: t.scrollHeight, box: Math.round(t.getBoundingClientRect().top),
+    rows: [...t.querySelectorAll(".transcript-col > *")].slice(-8).map((r) => (r.className.split(" ")[0] || r.tagName) + ":" + Math.round(r.getBoundingClientRect().height) + (r.querySelector(".app-view-name") ? "[" + [...r.querySelectorAll(".app-view-name")].map((n) => n.textContent).join(",") + "]" : "")) }; })()`);
+  const layoutAtAim = await layout();
+  await frames(`document.getElementById("late") ? (document.getElementById("late").style.height = "340px", "grown") : null`);
+  const grown = await until(async () => {
+    const r = await ev(`(() => { const s = ${sectionOf("Grows late")}; const f = s.querySelector("iframe").getBoundingClientRect().height; const b = ${code}.getBoundingClientRect();
+      const under = document.elementFromPoint(${at.x}, ${at.y}); return { frame: f, headY: b.y + b.height / 2, under: under?.closest("button")?.getAttribute("aria-label") ?? under?.tagName ?? null }; })()`);
+    return r.frame !== at.frame ? { ...r, layout: await layout() } : null;
+  }, 8000, "the view to take its height").catch(() => null);
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300);
+  const after = await ev(`(() => { const b = ${code}; return { pressed: b.getAttribute("aria-pressed"), headY: b.getBoundingClientRect().y + b.getBoundingClientRect().height / 2 }; })()`);
+  const inFrame = (await frames(`document.getElementById("late") ? String(window.__clicks) : null`)).map((f) => f.data).find(Boolean) ?? null;
+  row("a press on a view's head as the view takes its height lands on the head", heard === true ? grown !== null && after.pressed === "true" && inFrame === "0" : false,
+    { aimedAt: at, heard, grown, after, clicksInFrame: inFrame, layoutAtAim, moves: await ev(`window.__writes.slice(0, 30)`) });
+  // The pointer leaves the head: the transcript catches up with the end and keeps following it.
+  const end = `(() => { const t = document.querySelector(".transcript"); return Math.round(t.scrollHeight - t.scrollTop - t.clientHeight); })()`;
+  const held = await ev(end);
+  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: Math.round(at.y) });
+  const atEnd = async () => { const d = await ev(end); return d <= 2 ? d : null; };
+  const left = await until(atEnd, 3000, "the transcript at its end").catch(async () => ev(end));
+  const before = await ev(`document.querySelectorAll(".md-block-reason").length`);
+  await send("broken view");
+  await until(async () => (await ev(`document.querySelectorAll(".md-block-reason").length`)) > before, 20_000, "the next reply");
+  const next = await until(atEnd, 3000, "the transcript at its end").catch(async () => ev(end));
+  row("the pointer off the head, the transcript follows the end again", left <= 2 && next <= 2, { fromEndWhileHeld: held, fromEndAfterLeaving: left, fromEndAfterNextReply: next });
+  await shot("headgrow-pressed", sectionOf("Grows late"));
+}
 
 /** A real click in the prompter with its draft cleared, then `text` typed with real keys: what reached the
  *  draft, what the view `id` heard, how often focus went into a view's frame in Realm's page, and the
@@ -2320,6 +2396,10 @@ const PARTS = {
   librarypictures: async () => {
     await bootAndListen();
     await section("views saved to the Library, pictures", libraryPictures);
+  },
+  headgrow: async () => {
+    await bootAndListen();
+    await section("a press on a view's head while it grows", headWhileGrowing);
   },
   hostile: async () => {
     await bootAndListen();

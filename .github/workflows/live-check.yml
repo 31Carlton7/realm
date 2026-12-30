@@ -50,6 +50,7 @@ on:
           - assistant-model-live.mjs
           - aws-gate-off-live.mjs
           - back-home-live.mjs
+          - background-effects-live.mjs
           - home-approve-live.mjs
           - home-plain-words-live.mjs
           - home-dark-veil-live.mjs

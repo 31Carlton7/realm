@@ -133,7 +133,6 @@ struct AttachmentGallery: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close", hugeicon: "close") { dismiss() }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if pages.files.count > 1 {
                         Button(showsAll ? "Show one" : "Show all", hugeicon: showsAll ? "image" : "grid") {
@@ -151,7 +150,6 @@ struct AttachmentGallery: View {
                         }
                     }
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
     }

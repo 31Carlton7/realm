@@ -169,7 +169,7 @@ struct LibraryView: View {
         .listSectionSpacing(HomeView.sectionSpacing)
         .scrollContentBackground(.hidden)
         .background { HomeDither() }
-        .scrollEdgeEffectStyle(.soft, for: .all)
+        .tabEdges()
         .overlay {
             if let problem, saved == nil, shelves.isEmpty {
                 EmptyState("Library", icon: "libraryBook", description: problem)
@@ -189,7 +189,7 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .searchFieldOver {
             GlassSearchBar(prompt: "Search files", query: $query) {
                 SearchFilterButton(active: origin != nil) {
                     SearchFilterSection(title: "Where it came from", first: true) {

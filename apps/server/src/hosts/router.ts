@@ -143,6 +143,10 @@ export class HostRouter {
   private retries = new Map<string, { timer: ReturnType<typeof setTimeout> | null; ms: number }>();
   /** Each host's `system.info.protocol`, read on every connect. */
   private protocols = new Map<string, number>();
+  /** Each host's `system.info.features`, read with its protocol. */
+  private features = new Map<string, ReadonlySet<string>>();
+  /** Per `sessionId\nhostId`, told that its computer drops voice mode's mark (`unspokenNote`). */
+  private toldUnspoken = new Set<string>();
   /** Per session, the drain running now; the next waits for it. */
   private draining = new Map<string, Promise<void>>();
   /** Per host, delivery ids whose replies this Mac has, for the host to forget. */
@@ -378,6 +382,11 @@ export class HostRouter {
       const confirmed = dedupes ? [...this.confirms.get(row.hostId) ?? []] : [];
       const { local, ...wire } = held.params;
       if (stop === "too" || stop === "only") wire.subAgents = stop;
+      if (wire.spoken && !this.features.get(row.hostId)?.has("spoken")) {
+        delete wire.spoken;
+        const key = `${sessionId}\n${row.hostId}`;
+        if (!this.toldUnspoken.has(key)) { this.toldUnspoken.add(key); this.note(sessionId, this.unspokenNote(row.hostId)); }
+      }
       // A Stop with no turn to stop is for the sub-agents at work when it was pressed. Sent as an age,
       // since the computer's clock is not this Mac's.
       const pressedAt = (local as { pressedAt?: number } | undefined)?.pressedAt;
@@ -533,6 +542,12 @@ export class HostRouter {
     return `${this.d.hostName?.(hostId) ?? "The computer"} refused it: ${why}`;
   }
 
+  /** Said once per session and computer: a Realm from before `spoken` sends the words on unmarked. */
+  private unspokenNote(hostId: string): string {
+    const name = this.d.hostName?.(hostId) ?? this.names.get(hostId) ?? "the computer";
+    return `Realm on ${name} is older, so its agent is not told you spoke or that its reply is read aloud. Update Realm on ${name} to fix that.`;
+  }
+
   private note(sessionId: string, message: string): void {
     this.d.emit(sessionId, sessionEvent("error", { message }));
   }
@@ -551,7 +566,7 @@ export class HostRouter {
     return {
       hostId,
       stopped: held.length > 0 && this.stopped.has(hostId),
-      sends: down ? held.filter((h) => h.method === "sessions.send").map((h) => ({ id: h.id, text: String(h.params.text ?? ""), createdAt: h.createdAt })) : [],
+      sends: down ? held.filter((h) => h.method === "sessions.send").map((h) => ({ id: h.id, text: String(h.params.text ?? ""), createdAt: h.createdAt, ...(h.params.spoken ? { spoken: true as const } : {}) })) : [],
     };
   }
 
@@ -658,8 +673,9 @@ export class HostRouter {
     });
     c.onClose(() => this.dropped(hostId, c));
     try {
-      const info = await c.call<{ protocol?: unknown }>("system.info");
+      const info = await c.call<{ protocol?: unknown; features?: unknown }>("system.info");
       this.protocols.set(hostId, typeof info?.protocol === "number" ? info.protocol : 1);
+      this.features.set(hostId, new Set(Array.isArray(info?.features) ? info.features.filter((f): f is string => typeof f === "string") : []));
       // Before the catch-up, so a card a sub-agent raised while the link was down shows now.
       const adopts = rows.length > 0 && this.protocols.get(hostId)! >= ADOPTS_FROM;
       if (adopts) await this.adoptChildren(c, hostId, rows.map((r) => r.remoteSessionId));

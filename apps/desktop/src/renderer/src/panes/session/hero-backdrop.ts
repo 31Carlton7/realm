@@ -8,6 +8,8 @@
  * the dither thins out over a measured rect (the calm zone), so the words keep their contrast. The
  * picture fills the pane to its bottom edge.
  */
+import type { EffectChoice } from "@realm/contracts";
+import { EFFECT_CODE, EFFECT_GLSL, effectSize } from "./backdrop-effects";
 
 /** How one face prints the image. Coverage is the share of cells inked, mapped from luminance. */
 type Face = {
@@ -66,6 +68,8 @@ uniform vec3 u_ground, u_ink, u_hi;
 uniform float u_lo, u_hiCov, u_gamma, u_invert, u_inkAmt, u_tint, u_hiAmt, u_calmAmt, u_photo, u_photoGain;
 uniform vec4 u_calm;
 uniform float u_feather;
+uniform int u_fx;
+uniform float u_fxSize, u_fxReach, u_fxDpr;
 out vec4 o;
 
 float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
@@ -78,8 +82,41 @@ float vnoise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
 }
 
+// The picture at a pixel, cover-fit and flowing as the print below samples it.
+vec3 pic(vec2 at) {
+  float scale = max(u_res.x / u_imgSize.x, u_res.y / u_imgSize.y) * 1.08;
+  vec2 uv = (at - 0.5 * u_res) / (u_imgSize * scale) + 0.5;
+  if (u_flow > 0.0) {
+    vec2 q = uv * 1.6;
+    uv += (vec2(vnoise(q + vec2(u_time, 0.0)), vnoise(q + vec2(3.7, -u_time))) - 0.5) * u_flow;
+  }
+  return texture(u_img, uv).rgb;
+}
+${EFFECT_GLSL}
+
+// An effect other than the dither (pixel, smoke or ribbed glass; a two-tone halftone is the halftone
+// look): the same tones, laid continuously by the effect's own picture rather than by a screen of cells.
+vec4 effected(vec2 frag) {
+  vec3 c = fxColor(u_fx, frag, u_fxSize, u_fxReach);
+  float l = pow(dot(c, vec3(0.2126, 0.7152, 0.0722)), u_gamma);
+  if (u_invert > 0.5) l = 1.0 - l;
+  vec2 half_ = 0.5 * u_calm.zw;
+  float rad = min(half_.x, half_.y);
+  vec2 dq = abs(frag - (u_calm.xy + half_)) - half_ + rad;
+  float dist = length(max(dq, 0.0)) + min(max(dq.x, dq.y), 0.0) - rad;
+  float calm = (1.0 - smoothstep(0.0, u_feather, dist)) * u_calmAmt;
+  float cov = mix(u_lo, u_hiCov, l) * (1.0 - calm);
+  vec3 chroma = (c - vec3(dot(c, vec3(0.2126, 0.7152, 0.0722)))) * u_tint * (1.0 - calm);
+  vec3 ground = mix(u_ground, c * u_photoGain, u_photo * (1.0 - calm)) + chroma;
+  vec3 ink = mix(ground, u_ink, u_inkAmt);
+  float on = cov;
+  if (u_fx == 4) on *= 1.0 - fxRibShade(frag, u_fxSize, u_fxDpr);
+  return vec4(mix(ground, ink, on), 1.0);
+}
+
 void main() {
   vec2 frag = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y);
+  if (u_fx > 0) { o = effected(frag); return; }
   // The cell this pixel belongs to, and where in it the pixel sits. The halftone screen is turned 45°.
   vec2 p = frag;
   mat2 turn = mat2(0.7071, -0.7071, 0.7071, 0.7071);
@@ -219,8 +256,9 @@ export class BackdropRenderer {
   }
 
   /** One frame. `dpr` maps the look's CSS cell and the calm rect onto the canvas's pixels; `time` is
-   *  in the look's own units, 0 for a look held still. */
-  draw(look: Look, pal: Palette, calm: Rect, dpr: number, time: number) {
+   *  in the look's own units, 0 for a look held still. `fx` is the effect chosen; Dither and
+   *  Halftone are the look's own print. */
+  draw(look: Look, pal: Palette, calm: Rect, dpr: number, time: number, fx: EffectChoice = "dither") {
     if (!this.ready) return;
     const gl = this.gl;
     const face = pal.dark ? look.dark : look.light;
@@ -247,6 +285,11 @@ export class BackdropRenderer {
     gl.uniform1f(this.u("u_calmAmt"), face.calm);
     gl.uniform4f(this.u("u_calm"), calm.x * dpr, calm.y * dpr, calm.w * dpr, calm.h * dpr);
     gl.uniform1f(this.u("u_feather"), 220 * dpr);
+    const { size, reach } = effectSize(fx, dpr);
+    gl.uniform1i(this.u("u_fx"), fx === "halftone" ? 0 : EFFECT_CODE[fx]);
+    gl.uniform1f(this.u("u_fxSize"), size);
+    gl.uniform1f(this.u("u_fxReach"), reach);
+    gl.uniform1f(this.u("u_fxDpr"), dpr);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
@@ -268,8 +311,8 @@ const thumbCache = new Map<string, Promise<string | null>>();
  * source would not show the look. One small WebGL canvas draws every tile in turn, rather than a
  * context per tile, which Chromium caps at sixteen.
  */
-export function lookThumbnail(look: Look, url: string, pal: Palette): Promise<string | null> {
-  const key = `${url}|${JSON.stringify(pal)}|${look.shape}`;
+export function lookThumbnail(look: Look, url: string, pal: Palette, fx: EffectChoice = "dither", dpr = 1): Promise<string | null> {
+  const key = `${url}|${JSON.stringify(pal)}|${look.shape}|${fx}|${dpr}`;
   let hit = thumbCache.get(key);
   if (hit) return hit;
   hit = thumbs.then(async () => {
@@ -283,7 +326,7 @@ export function lookThumbnail(look: Look, url: string, pal: Palette): Promise<st
       const { canvas, r } = thumbRenderer;
       await r.load(url);
       // No calm zone in a tile: it is put far off the canvas.
-      r.draw(look, pal, { x: -1e5, y: -1e5, w: 1, h: 1 }, 1, 0);
+      r.draw(look, pal, { x: -1e5, y: -1e5, w: 1, h: 1 }, dpr, 0, fx);
       return canvas.toDataURL("image/png");
     } catch {
       return null;

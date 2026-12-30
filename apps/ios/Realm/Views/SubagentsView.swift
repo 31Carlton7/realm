@@ -302,7 +302,6 @@ struct SubagentsSheet: View {
                     Button(role: .close) { dismiss() }
                         .accessibilityLabel("Close")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         // At the accessibility sizes half the screen holds less than a row.

@@ -253,7 +253,6 @@ struct BrowserViewer: View {
                     Button(role: .close) { dismiss() }
                         .accessibilityLabel("Close")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .task(id: PaneWatch(connected: model.isConnected, active: scenePhase == .active)) {
@@ -404,7 +403,6 @@ struct TerminalViewer: View {
                     Button(role: .close) { dismiss() }
                         .accessibilityLabel("Close")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .task(id: PaneWatch(connected: model.isConnected, active: scenePhase == .active)) {
