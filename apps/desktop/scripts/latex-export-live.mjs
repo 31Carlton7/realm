@@ -14,7 +14,7 @@
  *   4. typing then exporting at once gives a PDF with the typing in it
  *   5. a broken paper offers the last PDF that worked, in those words, and saves that one
  *   6. another space cannot export this paper
- *   7. with LIVE_WIRED=1 (the wiring branch), Export is there in the Source view too
+ *   7. Export is there in the Source view too
  *
  * The save dialog stays the real one, which quiet mode answers as cancelled and prints with the name it
  * offered. What would have been saved is the window's call to files.saveCopy, recorded in the page
@@ -37,7 +37,6 @@ import { latexStall, traceLatexRpc } from "./lib/latex-stall.mjs";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9487), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 9005);
 const OUT = process.env.LIVE_OUT ?? path.join(os.homedir(), ".cache", "realm-latex-export-live");
-const WIRED = process.env.LIVE_WIRED === "1";
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const js = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -421,24 +420,22 @@ async function main() {
     const refused = await api.call("latex.exportPaper", { spaceId: other.id, project: paper, main: "main.tex" }).then(() => null, (e) => e.message);
     check("another space cannot export this paper", refused !== null && /not in this space's folders/.test(refused), refused);
 
-    // 7. The Source view, where the wiring puts the head's tools.
-    if (WIRED) {
-      fs.writeFileSync(mainTex, PAPER["main.tex"]);
-      await pdfState("PDF up to date", "the mended paper");
-      await pick(c, "Source");
-      const there = await until(() => evalIn(c, `!!document.querySelector('.documents-head .latex-export')`), 10000, "Export in Source").catch(() => false);
-      check("Export is there in the Source view", there);
-      await menu();
-      await paneShot(c, "export-menu-source-atomize");
-      await shut();
-      // From the source alone, where no PDF is being made: the export makes it.
-      await focusEnd();
-      await typeText(c, "\\newpage Source ");
-      await menu();
-      const fromSource = await choose("PDF");
-      const sourcePages = pdfPages(fs.readFileSync(fromSource.file));
-      check("exporting from the Source view makes the PDF with the typing in it", sourcePages === pages0 + 1, { ...fromSource, pages: sourcePages });
-    } else console.log("SKIP Export in the Source view: needs the wiring (LIVE_WIRED=1)");
+    // 7. The Source view, where the head's tools stay for Export.
+    fs.writeFileSync(mainTex, PAPER["main.tex"]);
+    await pdfState("PDF up to date", "the mended paper");
+    await pick(c, "Source");
+    const there = await until(() => evalIn(c, `!!document.querySelector('.documents-head .latex-export')`), 10000, "Export in Source").catch(() => false);
+    check("Export is there in the Source view", there);
+    await menu();
+    await paneShot(c, "export-menu-source-atomize");
+    await shut();
+    // From the source alone, where no PDF is being made: the export makes it.
+    await focusEnd();
+    await typeText(c, "\\newpage Source ");
+    await menu();
+    const fromSource = await choose("PDF");
+    const sourcePages = pdfPages(fs.readFileSync(fromSource.file));
+    check("exporting from the Source view makes the PDF with the typing in it", sourcePages === pages0 + 1, { ...fromSource, pages: sourcePages });
 
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));
