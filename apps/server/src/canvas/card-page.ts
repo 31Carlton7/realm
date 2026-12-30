@@ -72,13 +72,15 @@ async function boardFolder(spaceRoot: string, board: string): Promise<string> {
   return real;
 }
 
-/** The page: the light default, Realm's first script, then the card with its own scripts given the nonce. */
+/** The page: light unless it or a part of it is marked dark, Realm's first script, then the card with its own scripts given the nonce. */
 export function cardDocument(source: string, nonce: string): string {
   return pageAround(withNonce(stripReachingTags(source), nonce), nonce, "");
 }
 
+const MODES = `:root, [data-mode="light"] { color-scheme: light; } [data-mode="dark"] { color-scheme: dark; }`;
+
 const pageAround = (body: string, nonce: string, head: string): string =>
-  `<!doctype html><meta charset="utf-8"><style>:root { color-scheme: light; }</style>` +
+  `<!doctype html><meta charset="utf-8"><style>${MODES}</style>` +
   `<script nonce="${nonce}">${PRELUDE}</script>${head}${body}`;
 
 /**
