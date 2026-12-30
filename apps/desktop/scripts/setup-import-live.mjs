@@ -219,7 +219,7 @@ const engines = (s) => {
   // Enough Claude Code history that the look and the import take a moment, as a real one does.
   for (let i = 0; i < 2500; i++) claudeSession(h, `Fix the build, take ${i}`);
   // And some long ones, so the look and the import last long enough to be seen.
-  for (let i = 0; i < 40; i++) claudeSession(h, `Port the scheduler, part ${i}`, "Ported.", 4000);
+  for (let i = 0; i < 100; i++) claudeSession(h, `Port the scheduler, part ${i}`, "Ported.", 4000);
   codexSession(h, "Read the notes", { resumed: true });
   for (let i = 0; i < 12; i++) cursorSession(h, `Tidy the styles, pass ${i}`);
   const disk = onDisk(h);

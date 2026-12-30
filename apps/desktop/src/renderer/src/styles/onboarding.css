@@ -673,11 +673,10 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .onboarding-shell .import-card small { font-variant-numeric: tabular-nums; }
 
 /* The import's row in the sidebar of steps: its count and a quiet ring while it runs, the tick once
-   done, and the sentence on two lines when it failed. */
-:is(.onboarding-shell, .onboarding-ready-shell) .import-progress .t { font-variant-numeric: tabular-nums; }
-:is(.onboarding-shell, .onboarding-ready-shell) .import-progress[data-failed] { height: auto; align-items: flex-start; padding-block: var(--sp-2); }
-:is(.onboarding-shell, .onboarding-ready-shell) .import-progress[data-failed] .t { white-space: normal; }
-:is(.onboarding-shell, .onboarding-ready-shell) .import-progress[data-failed] > .hi { margin-top: 2px; }
+   done, and the sentence when it failed, each wrapping rather than cut short in a narrow window. */
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress { height: auto; align-items: flex-start; padding-block: var(--sp-1-5); }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress .t { white-space: normal; font-variant-numeric: tabular-nums; }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress > :first-child { margin-top: 2px; }
 :is(.onboarding-shell, .onboarding-ready-shell) .import-progress .failed { color: var(--red); }
 .import-ring { flex: none; rotate: -90deg; }
 .import-ring circle { fill: none; stroke: var(--fill-3); stroke-width: 2; }
