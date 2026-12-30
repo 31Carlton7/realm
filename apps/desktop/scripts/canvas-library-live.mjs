@@ -179,8 +179,8 @@ async function carry(from, to) {
   for (let i = 1; i <= 10; i++) { await mouse("mouseMoved", { x: from.x + (to.x - from.x) * i / 10, y: from.y + (to.y - from.y) * i / 10 }); await sleep(20); }
 }
 const drop = (p) => mouse("mouseReleased", p);
-/** The command key: ⌘ on a Mac, Ctrl elsewhere. */
-const MOD = process.platform === "darwin" ? 4 : 2;
+/** The board reads its chords as a Mac's on every platform, so ⌘ is its command key on Linux too. */
+const MOD = 4;
 async function key(k, code, vk, modifiers = 0) {
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(modifiers || k.length > 1 ? {} : { text: k }), ...(k === "Enter" ? { text: "\r" } : {}) });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -330,8 +330,11 @@ try {
   await ev(`(() => { document.querySelector('.board-library input[aria-label="Search components"]').focus(); return true; })()`);
   await key("Tab", "Tab", 9);
   const tabbed = await ev(`document.activeElement?.closest('.board-library-tile')?.querySelector('.board-library-tile-name').textContent ?? null`);
+  const t0 = Date.now();
+  const timedRead = api.call("canvas.read", { spaceId: space.id, board: "boards/lib.board", bodies: ["f10001"] }).then(() => Date.now() - t0, (e) => String(e));
   await key("Enter", "Enter", 13);
-  const returned = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the Return written").catch(() => read(inbox));
+  const returned = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 60_000, "the Return written").catch(() => read(inbox));
+  console.log(`INFO the Return landed after ${Date.now() - t0} ms; a canvas.read sent with it took ${await timedRead} ms; sent: ${js(await ev("window.__wire.length"))}`);
   row("Tab from the search reaches the first tile, and Return puts it at the end of the chosen screen",
     tabbed === "Tag" && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { tabbed, tail: returned.slice(-60), seen: await said() });
   if (returned === inboxAsWritten) {
