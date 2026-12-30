@@ -762,6 +762,7 @@ async function main() {
     check("a sleeping screen woken by the pointer swaps picture for page with no blank frame between",
       caught.some((f) => f.shown === "picture") && caught.at(-1).shown === "page" && caught.every((f) => f.tint > 0.02),
       { frames: caught.length, kinds, least: Math.min(...caught.map((f) => f.tint)).toFixed(3) });
+    // The least shown sleep; hovering one wakes it, and another sleeps in its place.
     const asleep = { id: asleepId };
     const woke = await until(async () => { const f = await note(); return f.some((x) => x.card === asleep.id) ? f : null; }, 10000, "the hovered screen").catch(() => note());
     check("a hovered screen wakes, and still fewer than twelve run", woke.some((x) => x.card === asleep.id) && woke.length === 11, { woke: woke.some((x) => x.card === asleep.id), live: woke.length });
