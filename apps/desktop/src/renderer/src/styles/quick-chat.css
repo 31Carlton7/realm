@@ -242,6 +242,9 @@
    the window. The bottom margin goes with it for the same reason. */
 .quick-chat .composer-dock { width: 100%; margin: 0; padding: 0; }
 .quick-chat .composer { margin: 0; border-radius: 0; }
+/* And its fill is the window's: a prompter is a step off a pane's canvas, and with no edge and no
+   corners of its own that step read as a band across the foot of the window. */
+:root:not([data-surface="quick-chat"]) .quick-chat { --prompter-ground: var(--canvas); }
 :root[data-squircle] .quick-chat .composer { --sq-radius-top: 0px; --sq-radius-bottom: 0px; }
 /* The prompter draws NO edge of its own here — no ring, no seam, focused or not.
  *
