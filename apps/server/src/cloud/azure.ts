@@ -547,7 +547,8 @@ export class AzureProvider implements CloudProvider {
       return { kind: "machine", name, ref: vmRef(subscription, group, name), of: null, perHour: price?.runningPerHour ?? null, perMonth: price?.pausedPerMonth ?? null, consoleUrl: null };
     });
     if (machines.length > 0) return made;
-    // A disk's or address's price alone is not in azure-prices.ts, so these are listed unpriced.
+    // Only a disk is listed, unpriced: MadeByRealm has no kind for an address, and azure-prices.ts has
+    // no price for a disk alone.
     return things.filter((t) => t.id && t.name && same(t.type, DISK_TYPE) && realms(t))
       .map((t) => ({ kind: "disk", name: t.name!, ref: t.id!, of: null, perHour: null, perMonth: null, consoleUrl: null }));
   }
