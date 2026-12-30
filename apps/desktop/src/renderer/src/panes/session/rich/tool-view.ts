@@ -1,4 +1,4 @@
-import { isPlayablePath } from "@realm/contracts";
+import { toolMediaPath } from "@realm/contracts";
 import { parseTodos, type Todo } from "@realm/view";
 import { fileDiffsFor, isUnifiedDiff, parseUnifiedDiff, type FileDiff } from "./diff";
 import { mcpParts, statedExit } from "../tool-summary";
@@ -17,7 +17,7 @@ import { mcpParts, statedExit } from "../tool-summary";
  *    codes, no "probably a file list".
  */
 
-export { parseTodos, type Todo };
+export { parseTodos, toolMediaPath, type Todo };
 export type Match = { line: number | null; text: string };
 export type MatchGroup = { path: string; matches: Match[] };
 
@@ -193,18 +193,6 @@ export function toolResultView(name: string, input: Record<string, unknown>, con
   return null;
 }
 
-const MEDIA_PATH_TOOLS = new Set(["Read", "Write", "view_image", "read_file"]);
-
-/** A file a tool call names that Realm can actually SHOW. `Read`-ing a screenshot and then seeing
- *  the raw well say `file_path: "/tmp/s1.png"` is the transcript at its least useful: the agent
- *  looked at a picture, and the reader is told its name. Only the input is used — a `Read` result
- *  for an image is a base64 block or a stub, never something worth drawing twice. */
-export function toolMediaPath(name: string, input: Record<string, unknown>): string | null {
-  if (!MEDIA_PATH_TOOLS.has(name)) return null;
-  const path = str(input, "file_path") ?? str(input, "path") ?? str(input, "notebook_path");
-  return path && isPlayablePath(path) ? path : null;
-}
-
 /** What a tool call is in the middle of MAKING, while it is still running.
  *
  *  This drives the generating canvas: a quiet box of roughly the right shape, wearing the kind's
@@ -255,13 +243,13 @@ export type ToolPanel =
   | { kind: "run"; command: string; cwd: string | null; output: string | null; diff: FileDiff[] | null; exitCode: number | null; error: boolean }
   | { kind: "diff"; files: FileDiff[]; error: string | null }
   | { kind: "read"; path: string; text: string; firstLine: number | null; error: string | null }
-  | { kind: "media"; path: string; error: string | null }
+  | { kind: "media"; paths: string[]; error: string | null }
   | { kind: "search"; pattern: string; where: string | null; groups: MatchGroup[]; note: string | null }
   | { kind: "fetch"; url: string | null; query: string | null; prompt: string | null; result: string | null; error: boolean }
   | { kind: "mcp"; server: string; tool: string; args: ToolArg[]; argsText: string; result: string | null; json: boolean; error: boolean }
   | { kind: "todos"; todos: Todo[] };
 
-type PanelCall = { name: string; input: Record<string, unknown>; toolKind?: string; result: { content: string; isError: boolean; patch?: string } | null };
+type PanelCall = { name: string; input: Record<string, unknown>; toolKind?: string; result: { content: string; isError: boolean; patch?: string; images?: { path: string }[] } | null };
 
 const IDENT = /^[\w.:/@#~+-]+$/;
 
@@ -283,7 +271,10 @@ export function toolPanel(b: PanelCall): ToolPanel | null {
   if (content !== null && content.length >= DRAW_LIMIT) return null;
   const error = b.result?.isError ? content || "(empty)" : null;
   const media = toolMediaPath(b.name, b.input);
-  if (media) return { kind: "media", path: media, error };
+  if (media) return { kind: "media", paths: [media], error };
+  // A screenshot tool's result: the pictures it returned, saved by the server.
+  const shots = b.result?.images?.map((i) => i.path) ?? [];
+  if (shots.length) return { kind: "media", paths: shots, error };
   if (COMMAND_TOOLS.has(b.name) || b.toolKind === "execute") {
     const command = str(b.input, "command") ?? (Array.isArray(b.input["command"]) ? (b.input["command"] as unknown[]).join(" ") : null);
     if (!command) return null;

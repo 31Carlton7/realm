@@ -50,7 +50,7 @@ export type Block =
   /** `ranUnasked`: the agent's CLI asked about this call and Full access said Allow without a card
    *   (`permission_response.fullAccess`). Absent on every call nobody was asked about, and on every
    *   call a person answered. */
-  | { kind: "tool"; toolUseId: string; name: string; input: Record<string, unknown>; parentToolUseId?: string; result: { content: string; isError: boolean; patch?: string } | null; background?: "running" | "stopped"; cutOff?: true;
+  | { kind: "tool"; toolUseId: string; name: string; input: Record<string, unknown>; parentToolUseId?: string; result: { content: string; isError: boolean; patch?: string; images?: { path: string; mime: string }[] } | null; background?: "running" | "stopped"; cutOff?: true;
       /** When the call stopped working: its result landing, or — for a background agent — the stop
        *  notification, which comes minutes after the result. What a finished sub-agent's elapsed
        *  time is measured to. */
@@ -443,7 +443,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return ahead ? { ...t, blocks, allowedAhead: t.allowedAhead!.filter((id) => id !== e.payload.toolUseId) } : { ...t, blocks };
     }
     case "tool_result": {
-      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: agentReportOf(b.name, e.payload.content), isError: e.payload.isError, ...(e.payload.patch ? { patch: e.payload.patch } : {}) }, ...(e.payload.view ? { view: e.payload.view } : {}),
+      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: agentReportOf(b.name, e.payload.content), isError: e.payload.isError, ...(e.payload.patch ? { patch: e.payload.patch } : {}), ...(e.payload.images?.length ? { images: e.payload.images } : {}) }, ...(e.payload.view ? { view: e.payload.view } : {}),
         // Never over a background agent's stop, which can land first: that is when it really ended.
         ...(b.endedAt === undefined ? { endedAt: e.ts } : {}) });
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);

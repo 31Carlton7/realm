@@ -43,3 +43,12 @@ describe("design_edit", () => {
     expect(SessionEventSchema.safeParse({ ...base, payload: { ...payload, changes: [{ prop: "Radius" }] } }).success).toBe(false);
   });
 });
+
+describe("tool_result images", () => {
+  it("still parses a result stored before results carried pictures, and one that carries them", () => {
+    const old = { type: "tool_result", ts: 1, payload: { toolUseId: "t1", content: "[image]", isError: false } };
+    expect(SessionEventSchema.parse(old)).toEqual(old);
+    const now = { ...old, payload: { ...old.payload, images: [{ path: "/h/tool-images/s/t1-0.png", mime: "image/png" }] } };
+    expect(SessionEventSchema.parse(now)).toEqual(now);
+  });
+});

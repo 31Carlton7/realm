@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 import {
-  AGENT_META, AGENT_SKILL_SUPPORT, parsePrRef, AgentKindSchema, DEFAULT_PERMISSION_MODE_KEY, defaultAccountId, documentKindFor, hasAccounts, isSecretPath, keepLiveRefs, LIBRARY_QUERY_MAX, MAC_SKILL_ID, mentionIds, mimeForPath, MID_TURN_MODE_KEY, MODEL_CATALOG_KEY, MODEL_EFFORTS_KEY, parseSpaceIcon, PERMISSION_MODES, readEffortSupport,
+  AGENT_META, AGENT_SKILL_SUPPORT, parsePrRef, AgentKindSchema, DEFAULT_PERMISSION_MODE_KEY, defaultAccountId, documentKindFor, hasAccounts, isImageMime, isSecretPath, keepLiveRefs, LIBRARY_QUERY_MAX, MAC_SKILL_ID, mentionIds, mimeForPath, MID_TURN_MODE_KEY, MODEL_CATALOG_KEY, MODEL_EFFORTS_KEY, parseSpaceIcon, PERMISSION_MODES, readEffortSupport,
   nextFireOf, resolveMidTurnMode, runnableCommands, SEARCH_GROUP_LIMIT_MAX, SELECTABLE_AGENT_KINDS, TEAMMATE_CLOCK_PROMPT, TeammateIconSchema, withStreamed, type AgentKind, type DelegatedChild, type DelegatedRun, type IconAsset, type Item, type Machine, type MethodParams, type MethodResult, type ModelInfo,
   type Goal, type Host, hostLine, LOCAL_HOST, type PendingMove, type QueuedPrompt, type Schedule, type Session, type Skill, type Space, type StoredSessionEvent, type Teammate, type TeammateIcon, type TurnChanges,
 } from "@realm/contracts";
@@ -23,7 +23,8 @@ import { memoryCreate, memoryFile, memoryList, memoryOverview, MemoryRefused, me
 import { agentOptions, changesFor, ChoiceRefused, probeList, sessionModelLabel, type InitFacts, type OptionsInput, type ProbeRow } from "./options";
 import { fileData, filePreview, PreviewRefused, sipsDownscale, type Downscale } from "./preview";
 import { BROWSER_FRAME_EVERY_MS, browserPane, openPanes, paneOrder, terminalOutput, terminalPane } from "./panes";
-import { doingWords, pendingMove, phoneTabCard, queuedMessage, sessionComputer, SessionProjector, tilde } from "./rows";
+import { doingWords, pendingMove, phoneTabCard, queuedMessage, sessionComputer, SessionProjector, tilde, toolCallPicture } from "./rows";
+import { toolImagesDir } from "../sessions/tool-images";
 import { RpcCallError, type RpcPort } from "./rpc-port";
 import { FRAME_MAX_BYTES, FRAME_QUALITY, frameSide, jpegSize, machineScreen, phoneMayWatch, SCREEN_DEADLINE_MS, screenFrame, screenOrder, simulatorScreen } from "./screens";
 import { macTheme, readThemeSettings } from "./theme";
@@ -1312,7 +1313,7 @@ export class MobileApi {
   }
 
   /** Every event of one kind the session has, oldest first. */
-  private async eventsOf(rpc: RpcPort, id: string, type: "turn_changes" | "files_made" | "turn_deliverables" | "user_message" | "init"): Promise<StoredSessionEvent[]> {
+  private async eventsOf(rpc: RpcPort, id: string, type: "turn_changes" | "files_made" | "turn_deliverables" | "user_message" | "init" | "tool_call" | "tool_result"): Promise<StoredSessionEvent[]> {
     const out: StoredSessionEvent[] = [];
     for (let after = 0; ;) {
       const page = await rpc.call("sessions.events", { id, afterSeq: after, limit: HISTORY_PAGE, types: [type] });
@@ -1464,7 +1465,8 @@ export class MobileApi {
     return { ...await this.read(() => fileData(path, from)), name: givenAttachmentName(path, tempAttachmentDir(this.o.realmHome)) };
   }
 
-  /** Refuses a path no `files_made`, `turn_deliverables` or `user_message` of the session listed, nor its queue holds. */
+  /** Refuses a path no `files_made`, `turn_deliverables` or `user_message` of the session listed, nor its
+   *  queue holds, unless it is a picture one of the session's own tool rows shows (`toolPicture`). */
   private async mayRead(rpc: RpcPort, id: string, path: string): Promise<void> {
     const [made, sent, { queued }] = await Promise.all([
       this.madeEvents(rpc, id), this.eventsOf(rpc, id, "user_message"), rpc.call("sessions.queued", { id }),
@@ -1473,9 +1475,24 @@ export class MobileApi {
     for (const ev of made) if (ev.event.type === "files_made" || ev.event.type === "turn_deliverables") for (const f of ev.event.payload.files) listed.add(f.path);
     for (const ev of sent) if (ev.event.type === "user_message") for (const a of ev.event.payload.attachments) listed.add(a.path);
     for (const q of queued) for (const a of q.attachments) listed.add(a.path);
-    if (!listed.has(path)) throw new MobileError("FORBIDDEN", "That file is not one this session made or was sent.");
+    if (!listed.has(path) && !await this.toolPicture(rpc, id, path)) throw new MobileError("FORBIDDEN", "That file is not one this session made or was sent.");
     // A message on the Mac can carry any file someone picked, a key among them; a phone is never sent one.
     if (isSecretPath(path)) throw new MobileError("FORBIDDEN", SECRET_REFUSAL);
+  }
+
+  /** Whether `path` is a picture a tool row of THIS session shows: one a call named by path
+   *  (`toolCallPicture`), or one its result returned, saved in this session's own `tool-images` folder.
+   *  Only pictures: a `Read` of a source file or a key is not something a tool row draws. */
+  private async toolPicture(rpc: RpcPort, id: string, path: string): Promise<boolean> {
+    if (!isImageMime(mimeForPath(path))) return false;
+    const own = join(toolImagesDir(this.o.realmHome), id) + sep;
+    const kind = path.startsWith(own) ? "tool_result" : "tool_call";
+    for (const ev of await this.eventsOf(rpc, id, kind)) {
+      const e = ev.event;
+      if (e.type === "tool_call" && toolCallPicture(e.payload.name, e.payload.input)?.path === path) return true;
+      if (e.type === "tool_result" && e.payload.images?.some((i) => i.path === path)) return true;
+    }
+    return false;
   }
 
   /** `filePreview`, its refusals and a file gone since it was listed said as mobile.v1 says them;

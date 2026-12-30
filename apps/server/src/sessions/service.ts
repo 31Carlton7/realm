@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { setImmediate } from "node:timers/promises";
 import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_CHANGES_MAX_FILES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
-import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SkillMention, type UserMessage } from "@realm/adapters";
+import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SaveToolImage, type SkillMention, type UserMessage } from "@realm/adapters";
 import type { Db } from "../db/database";
 import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAccessLogLine, isReadOnlyMode } from "@realm/contracts";
 import type { RpcServer } from "../rpc/server";
@@ -482,6 +482,9 @@ export class SessionService {
       claim(sessionId: string, toolUseId: string): AppViewRef | null;
       forget(sessionId: string): void;
     };
+    /** Where the pictures tool results carry are kept (`tool-images.ts`). Absent, a screenshot
+     *  result is only its `[image]` text, as it always was. */
+    toolImages?: { saver(sessionId: string): SaveToolImage; forget(sessionId: string): void };
     /** Whether something other than a turn is counting on this session's engine staying up — an
      *  active goal, a durable run, a delegation either end of it. The idle
      *  reaper never stops an engine this answers true for. */
@@ -2513,6 +2516,8 @@ export class SessionService {
     this.d.computerGrants?.release(id);
     // Its views are stored rows that go with it; what was still waiting for a result goes now.
     this.d.views?.forget(id);
+    // And the pictures its tool results carried.
+    this.d.toolImages?.forget(id);
     // Its masked answers have nothing left to be kept out of, and its questions nobody left to answer.
     this.secrets.forget(id);
     for (const [requestId, a] of this.asked) if (a.sessionId === id) this.asked.delete(requestId);
@@ -3421,6 +3426,7 @@ export class SessionService {
       ...(wrap ? { wrap } : {}),
       ...(fork ? { resumeAt: fork.at, resumeDropsTurn: fork.dropsTurn } : {}),
       onLog: (line) => console.error(`[session ${id.slice(-6)}] ${line}`),
+      ...(this.d.toolImages ? { saveToolImage: this.d.toolImages.saver(id) } : {}),
     };
     let handle: AgentHandle;
     try {

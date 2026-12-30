@@ -158,6 +158,7 @@ import { ChildRequests } from "./delegation/requests";
 import { SessionsStore, SessionEventsStore } from "./store/sessions";
 import { EnvironmentsStore } from "./store/environments";
 import { QueueStore } from "./sessions/queue-store";
+import { ToolImages, toolImagesDir } from "./sessions/tool-images";
 import { SessionService, resolveDefaultPermissionMode } from "./sessions/service";
 import { QuickChatEngines } from "./sessions/quick-chat";
 import { LiveAnswers } from "./meetings/live-answers";
@@ -2012,7 +2013,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         environments.delete(env.id);
         rpc.broadcast("environments.changed", { spaceId: env.spaceId });
       },
-    }, documents, goals, views: appViews,
+    }, documents, goals, views: appViews, toolImages: new ToolImages(toolImagesDir(opts.home)),
     // What the idle reaper must leave running between turns. Read at sweep time, long after every
     // service named here exists.
     keepEngine: (sessionId) => goals.get(sessionId)?.status === "active"
