@@ -2,7 +2,7 @@
    The sheet is Realm's own, solid; no step is shorter than Connect with a refusal in it, so
    the short ones share one height, and a long list scrolls in the sheet's body. */
 
-.figma-sheet { min-height: min(240px, calc(100vh - 220px)); display: flex; flex-direction: column; gap: var(--sp-3); }
+.figma-sheet { min-height: min(264px, calc(100vh - 220px)); display: flex; flex-direction: column; gap: var(--sp-3); }
 .figma-sheet-wait { flex: 1; }
 .figma-connect, .figma-pick, .figma-working, .figma-done { display: flex; flex-direction: column; gap: var(--sp-3); }
 .figma-connect > .btn { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--sp-1-5); }

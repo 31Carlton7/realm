@@ -353,7 +353,7 @@ try {
   const groups = await ev(`[...document.querySelectorAll('.figma-group h4')].map((h) => h.textContent)`);
   row("a component changed here comes back as Kept as you changed it", groups.includes("Kept as you changed it"), groups);
   const pictured = await ev(`[...document.querySelectorAll('.figma-group')].filter((g) => g.querySelector('h4').textContent === 'Came in as a picture').flatMap((g) => [...g.querySelectorAll('.figma-note-text')].map((n) => n.textContent))`);
-  row("a component that no longer looks like Figma's is under Came in as a picture, with why", pictured.length === 1 && pictured[0].startsWith("Push Button"), pictured);
+  row("a component that no longer looks like Figma's is under Came in as a picture, with why", pictured.length === 1 && pictured[0].startsWith("PushButtonPressed does not match Figma when Realm draws it"), pictured);
   await both("k4c-done-notes");
   await width(900, 640);
   await both("k4c-done-narrow");
