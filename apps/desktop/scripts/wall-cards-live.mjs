@@ -12,6 +12,13 @@
  * chevron, when a picture rewritten on disk changes the viewer by itself, when no "Refresh for latest"
  * pill comes, when its press does not show the new picture, or when its × does not put it away. Run on a
  * build from before the change, the same rows say what that build drew.
+ *
+ * The part "messages" reads your own messages in a session, over Ridges, Sky Canyon and no wallpaper: it
+ * fails when a bubble has no hairline, when the hairline changes the bubble's size, when dark over a
+ * picture wears the card's fainter line, or when a message another session delivered loses its accent
+ * ring. Each ground is captured with the hairline and with it taken off.
+ *
+ * LIVE_PARTS: "cards", "messages" narrow what runs (default both).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -22,6 +29,7 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-wall-cards-live");
 const TAG = process.env.LIVE_TAG ?? "run";
+const PARTS = (process.env.LIVE_PARTS || "cards,messages").split(",").map((p) => p.trim());
 fs.mkdirSync(OUT, { recursive: true });
 const REPO = path.resolve(import.meta.dirname, "../../..");
 
@@ -29,7 +37,13 @@ const FIRST = ["why-jesus-christ-is-real.pdf", "wide.png", "square.png"];
 const SECOND = ["why-mary-is-the-mother-of-god.pdf"];
 const fence = (names) => `\`\`\`realm-file\n${names.join("\n")}\n\`\`\`\n`;
 const write = (name) => ({ kind: "tool", name: "Write", input: { file_path: name, content: "" }, result: "ok" });
+const NOTES = [
+  ["Move the trip to the second week", "Done. The trip now starts on the 11th, and the two bookings that moved with it are listed under Changes."],
+  ["Can you check the train times too? We land at 9:40 and I'd rather not wait at the station for an hour, so anything that leaves between 10:30 and 11:15 is good.", "The 10:52 fits. It gets in at 12:20, with one change."],
+  ["Book it", "Booked, two seats together."],
+];
 const SCRIPT = [
+  ...NOTES.map(([on, text]) => ({ on, emit: [{ kind: "text", text }] })),
   { on: "WC files", emit: [...[...FIRST, ...SECOND].map(write), { kind: "text",
     text: `The first guide now has two pages on the resurrection, and the pictures are its covers.\n\n${fence(FIRST)}\nThe second guide is new.\n\n${fence(SECOND)}` }] },
 ];
@@ -102,11 +116,15 @@ async function emulate() {
     new MutationObserver(() => root.hasAttribute("data-window-inactive") && root.removeAttribute("data-window-inactive")).observe(root, { attributes: true }); return true; })()`);
 }
 
-async function openSession(title) {
+async function pickSession(title) {
   await ev(`(() => { ${STORE}.setState({ pageOverlay: null }); return true; })()`);
   await until(() => ev(`(() => { const r = [...document.querySelectorAll(".item-list .item-row")].find((x) => x.textContent.includes(${JSON.stringify(title)}));
     r?.click(); return !!r; })()`), 10_000, `${title} row`);
   await sleep(800);
+}
+
+async function openSession(title) {
+  await pickSession(title);
   await until(() => ev(`!!(${LOG})?.querySelector(".md-filecards[data-drawn]")`), 20_000, `${title} files`);
   await ev(`(() => { ${REPLY}?.scrollIntoView({ block: "center" }); return true; })()`);
   await sleep(600);
@@ -157,6 +175,32 @@ async function checkUsage(look) {
   row(`${look}: every Usage card wears a hairline in --card-edge`, edges.length > 0 && edges.every(hasEdge), edges);
   await ev(`(() => { ${STORE}.setState({ pageOverlay: null }); return true; })()`);
   await sleep(500);
+}
+
+const PLAIN = `document.getElementById("wc-plain")`;
+async function checkMessages(look, wall) {
+  const at = `${look}-messages-${wall}`;
+  await pickSession("Trip notes");
+  await until(() => ev(`(${LOG})?.querySelectorAll(".msg-user-row .msg-user").length === ${NOTES.length}`), 20_000, `${at} messages`);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: H - 5 });
+  await sleep(1200);
+  const read = () => ev(`[...(${LOG}).querySelectorAll(".msg-user-row .msg-user")].map((el) => { const r = el.getBoundingClientRect();
+    return { shadow: getComputedStyle(el).boxShadow, w: r.width, h: r.height }; })`);
+  const edged = await read();
+  await shot(at, null);
+  await ev(`(() => { const s = document.createElement("style"); s.id = "wc-plain"; s.textContent = ".msg-user { box-shadow: none !important; }"; document.head.append(s); return true; })()`);
+  await sleep(200);
+  const plain = await read();
+  await shot(`${at}-without`, null);
+  await ev(`(() => { ${PLAIN}?.remove(); return true; })()`);
+  const alphas = edged.map((e) => Number(/(?:\/ |, )(0?\.\d+)\)/.exec(e.shadow)?.[1] ?? NaN));
+  row(`${at}: every message wears an inset hairline`, edged.every((e) => /inset/.test(e.shadow) && / 0\.5px/.test(e.shadow)), edged);
+  row(`${at}: the hairline changes no size`, edged.every((e, i) => e.w === plain[i].w && e.h === plain[i].h), { edged, plain });
+  const want = look === "atomize" ? (wall === "off" ? 0.16 : 0.32) : 0.14;
+  row(`${at}: its ink is ${want}`, alphas.every((a) => Math.abs(a - want) < 0.005), { alphas });
+  const delivered = await ev(`(() => { const r = (${LOG}).querySelector(".msg-user-row"); const el = r.querySelector(".msg-user");
+    const own = getComputedStyle(el).boxShadow; r.setAttribute("data-from", ""); const from = getComputedStyle(el).boxShadow; r.removeAttribute("data-from"); return { own, from }; })()`);
+  row(`${at}: a message another session delivered keeps its accent ring`, delivered.from !== delivered.own && / 1px inset|inset.* 1px/.test(delivered.from), delivered);
 }
 
 /** Recut `to` from the painting with another crop, so its bytes and size change. */
@@ -224,6 +268,12 @@ try {
   }
   await api.call("sessions.send", { id: session.id, text: "WC files", attachments: [], mentions: [] });
   await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, "reply");
+  const { session: notes } = await api.call("sessions.create", { spaceId: atlas.id, agentKind: "claude", model: "claude-opus-5-5", permissionMode: "default", title: "Trip notes" });
+  for (const [text] of NOTES) {
+    await api.call("sessions.send", { id: notes.id, text, attachments: [], mentions: [] });
+    await sleep(300);
+    await until(async () => (await api.call("sessions.get", { id: notes.id })).status === "idle", 30_000, "note reply");
+  }
 
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.app') && !document.querySelector(".onboarding")`), 30_000, "app after reload");
@@ -234,10 +284,19 @@ try {
     await emulate();
     await sleep(800);
     row(`${look}: the look is on`, true, { theme: await ev(`document.documentElement.dataset.theme ?? null`), wall: await ev(`!!document.querySelector(".hero-backdrop")`) });
-    await checkReply(look);
-    await checkUsage(look);
-    await openSession("Two guides");
-    await checkRefresh(look, cwd, session.id);
+    if (PARTS.includes("cards")) {
+      await checkReply(look);
+      await checkUsage(look);
+      await openSession("Two guides");
+      await checkRefresh(look, cwd, session.id);
+    }
+    if (PARTS.includes("messages")) {
+      for (const wall of ["ridges", "sky-canyon", "off"]) {
+        await api.call("settings.set", { key: "ui.background", value: wall });
+        await sleep(600);
+        await checkMessages(look, wall);
+      }
+    }
   }
   api.close();
 } catch (err) {
