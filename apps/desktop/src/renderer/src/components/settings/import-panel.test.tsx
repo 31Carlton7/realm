@@ -16,7 +16,7 @@ const session = (over: Partial<ImportScan["sessions"][number]> = {}): ImportScan
 
 const scanWith = (over: Partial<ImportScan> = {}): ImportScan => ({
   sessions: [], memories: [], skills: [],
-  sources: [{ source: "claude", root: "/Users/me/.claude", available: true, sessions: 0, unreadable: 0, note: null }],
+  sources: [{ source: "claude", root: "/Users/me/.claude", available: true, sessions: 0, pending: 0, unreadable: 0, note: null }],
   ...over,
 });
 
@@ -63,8 +63,8 @@ describe("the Import panel", () => {
 
   it("gives each source's card what the scan found there", async () => {
     await mount({ importScan: scanWith({ sources: [
-      { source: "claude", root: "/Users/me/.claude", available: true, sessions: 12, unreadable: 2, note: null },
-      { source: "cursor", root: "/Users/me/.cursor", available: false, sessions: 0, unreadable: 0, note: null },
+      { source: "claude", root: "/Users/me/.claude", available: true, sessions: 12, pending: 12, unreadable: 2, note: null },
+      { source: "cursor", root: "/Users/me/.cursor", available: false, sessions: 0, pending: 0, unreadable: 0, note: null },
     ] }) });
     expect(await screen.findByRole("listitem", { name: "Claude: 12 sessions · 2 unreadable" })).toBeInTheDocument();
     expect(screen.getByRole("listitem", { name: "Cursor: Not installed" })).toBeInTheDocument();

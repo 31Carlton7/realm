@@ -9,7 +9,7 @@ import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clon
 import type { ServerOwner } from "./cli-methods";
 import type { ComputerEdits } from "../computers/edit";
 import type { HostKeyTrust } from "../computers/host-key";
-import { boardAskContext, LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY, THEME_SETTINGS } from "@realm/contracts";
+import { boardAskContext, LIBRARY_SHEET_CELL, LIBRARY_SHEET_COLUMNS, LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY, THEME_SETTINGS } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
 
 /** When this process came up, for `daemon.info`. A constant for the same reason `BOOT_ID` is one. */
@@ -120,7 +120,7 @@ import { AppDriveLedger, windowSender } from "../app-ui/drive-ledger";
 import type { HostDeliveries } from "../hosts/deliveries";
 import type { Hosts } from "../hosts/hosts";
 import { relayedSender } from "../hosts/router";
-import { cardPage } from "../canvas/card-page";
+import { cardPage, libraryPage } from "../canvas/card-page";
 import type { CardPictures } from "../canvas/card-picture";
 import { importedLibrariesDir, shippedLibrariesDir } from "../canvas/library";
 
@@ -982,7 +982,7 @@ export function registerMethods(d: Deps): void {
   reg("import.refile.apply", (p) => d.imports.refileApply(p));
   reg("import.sessions.start", (p) => {
     refuseWhileDraining("import past sessions");
-    return d.imports.startSessionImport(p.profileId);
+    return d.imports.startSessionImport(p.profileId, p.sources);
   });
   reg("import.sessions.status", () => d.imports.sessionImportStatus());
   reg("import.sessions.cancel", (p) => ({ ok: d.imports.cancelSessionImport(p.jobId) }));
@@ -1711,6 +1711,14 @@ export function registerMethods(d: Deps): void {
   reg("canvas.libraries", (p) => canvas().libraries(p.spaceId, p.board));
   reg("canvas.cardPage", async (p) => d.appViews.serveCard(await cardPage(d.documents.rootForSpace(p.spaceId), p.board, p.card,
     { imported: importedLibrariesDir(d.home), shipped: shippedLibrariesDir() })));
+  reg("canvas.libraryPicture", async (p) => {
+    if (!d.cardPictures) throw new RpcError("UNAVAILABLE", "this server has no boards");
+    if (d.browserBridge.level !== "window") throw new RpcError("UNAVAILABLE", "No Realm window is open to draw the picture in.");
+    const { names, ...page } = await libraryPage(d.documents.rootForSpace(p.spaceId), p.board, p.library, { imported: importedLibrariesDir(d.home), shipped: shippedLibrariesDir() });
+    const rows = Math.max(1, Math.ceil(names.length / LIBRARY_SHEET_COLUMNS));
+    const png = await d.cardPictures.pictureOf(page, { w: LIBRARY_SHEET_COLUMNS * LIBRARY_SHEET_CELL.w, h: rows * LIBRARY_SHEET_CELL.h });
+    return { png: png.toString("base64"), names, columns: LIBRARY_SHEET_COLUMNS, cell: { ...LIBRARY_SHEET_CELL } };
+  });
   reg("canvas.cardPicture", async (p) => {
     if (!d.cardPictures) throw new RpcError("UNAVAILABLE", "this server has no boards");
     if (d.browserBridge.level !== "window") throw new RpcError("UNAVAILABLE", "No Realm window is open to draw the picture in.");
