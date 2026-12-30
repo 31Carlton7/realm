@@ -39,11 +39,17 @@ describe("a strip watching its pins", () => {
     el.style.columnGap = "4px";
     let width = 1000;
     vi.spyOn(el, "clientWidth", "get").mockImplementation(() => width);
-    const styles = vi.spyOn(window, "getComputedStyle");
+    // A computed style is live: each property read off it is a style pass too, so those are counted.
+    let reads = 0;
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((e: Element) => new Proxy(real(e), {
+      get: (t, k) => { reads++; const v = Reflect.get(t, k); return typeof v === "function" ? v.bind(t) : v; },
+    }));
     const { result } = renderHook(() => usePinsCrowd({ current: el }, 3));
     expect(result.current).toBe(false);
+    const once = reads;
     for (let i = 0; i < 10; i++) act(() => { width = 1000 - i; resized(); });
-    expect(styles).toHaveBeenCalledTimes(1);
+    expect(reads).toBe(once);
     act(() => { width = 600; resized(); });
     expect(result.current).toBe(true);
   });
