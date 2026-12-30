@@ -102,6 +102,8 @@ const picture = async (name, file, w, h) => {
     for (const dir of outs) fs.writeFileSync(path.join(dir, `${file}${h > PART ? `-${n}` : ""}.png`), Buffer.from(shot.data, "base64"));
   }
   await zoom(1);
+  // A click sent before the card is drawn at its own size again lands where it was at twice that.
+  await sleep(600);
 };
 
 /* ── The cards: made-up content of a generic habit tracker ── */
@@ -187,7 +189,7 @@ try {
     const seen = await until(async () => {
       const r = await inCard(g.origin, `(() => {
         const items = document.querySelectorAll(".g-item");
-        if (!items.length) return null;
+        if (document.readyState !== "complete" || !items.length) return null;
         const missing = [...document.querySelectorAll("[data-rc-missing]")].map((e) => e.textContent);
         const wide = [...document.querySelectorAll(".g-item > [data-rc]")].filter((e) => e.scrollWidth > 390 || e.getBoundingClientRect().width > 390).map((e) => e.dataset.rc + " " + (e.dataset.variant || ""));
         const small = [...document.querySelectorAll("[data-rc] button, [data-rc] .ip-switch, [data-rc] .ip-checkmark, [data-rc] .ip-slider input")]
