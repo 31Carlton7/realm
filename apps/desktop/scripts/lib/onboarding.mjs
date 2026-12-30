@@ -24,7 +24,7 @@ export async function advanceSetup(page, step) {
   await page.eval(`document.querySelector('.onboarding[data-step="${step}"]').requestSubmit()`);
 }
 
-/** Welcome's second way on: every step, Your work and iPhone included, where Continue skips them. */
+/** Welcome's second way on: every step, Your work included, where Continue skips it. */
 export async function setUpMyself(page) {
   await waitForSetup(page, "welcome");
   await page.eval(`[...document.querySelectorAll('.onboarding .ob-controls button')].find((b) => b.textContent.trim() === "Choose each step").click()`);

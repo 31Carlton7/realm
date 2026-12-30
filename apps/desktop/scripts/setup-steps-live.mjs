@@ -219,7 +219,7 @@ let scratch = null;
     await click(s.page, button("Choose each step"), "Choose each step");
     await reach(s.ev, "import");
     await until(() => s.ev(`!!document.querySelector('ul.import-found')`), 30_000, "what was found");
-    row("Choose each step walks every step", js(await sidebar(s.ev)) === js(["Welcome", "Your work", "Agent", "Space", "Make it yours", "iPhone", "First session"]), await sidebar(s.ev));
+    row("Choose each step walks every step", js(await sidebar(s.ev)) === js(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
     const found = await s.ev(`[...document.querySelectorAll('.import-found li strong')].map((e) => e.textContent)`);
     row("Bring your work with you lists what it found", js(found) === js(["Claude Code", "Codex"]), found);
     row("Start fresh sits beside Continue", await s.ev(`!!${button("Start fresh")}`), true);
@@ -263,12 +263,9 @@ let scratch = null;
     row("The repaint is recorded", n > 0 || !s.page.on, { frames: n });
 
     await click(s.page, button("Continue"), "Continue");
-    await reach(s.ev, "extras");
-    await picture(s, "6-iphone");
-    await click(s.page, button("Continue"), "Continue");
     await until(() => s.ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer");
     await sleep(1500);
-    await picture(s, "7-first-session");
+    await picture(s, "6-first-session");
     row("Choose each step ends in the first session", true, "ready");
   } finally {
     await s.app.stop().catch(() => {});

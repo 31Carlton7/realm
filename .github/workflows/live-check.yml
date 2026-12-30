@@ -83,6 +83,7 @@ on:
           - empty-pane-ground-live.mjs
           - fast-bolt-live.mjs
           - file-cards-live.mjs
+          - first-session-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
           - floating-pane-live.mjs
@@ -215,6 +216,7 @@ env:
     computers-section-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
+    first-session-live.mjs
     host-key-live.mjs
     idle-stop-live.mjs
     incognito-live.mjs

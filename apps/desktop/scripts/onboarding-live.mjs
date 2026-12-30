@@ -38,7 +38,7 @@ async function checkLayout(size, step) {
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  for (const step of ["welcome", "import", "agent", "space", "appearance", "extras"]) {
+  for (const step of ["welcome", "import", "agent", "space", "appearance"]) {
     await waitForSetup(page, step);
     for (const [size, width, height] of sizes) {
       await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
