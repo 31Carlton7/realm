@@ -13,6 +13,7 @@ import type { LatexView } from "./view";
 import { FilesColumn } from "./FilesColumn";
 import { FILES_DOCKED_MIN, setFilesDocked, useFilesColumn } from "./files-open";
 import { NewLatexDialog } from "./NewLatexDialog";
+import { useAgentEdits } from "./AgentEdits";
 
 const PdfView = lazy(() => import("../PdfView").then((m) => ({ default: m.PdfView })));
 
@@ -286,6 +287,16 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
     jumpMade("toPdf");
     setRing({ page: place.page, box: place, seq: ++ringSeq.current });
   };
+  const { pill: agentPill } = useAgentEdits({
+    side: sourceSide, file, version, pdfSeq: lastGood?.seq ?? null,
+    ringLine: (line) => {
+      if (line === null) { setRing((r) => (r?.tone ? null : r)); return; }
+      const current = asking();
+      void latexToPdf({ spaceId, project: paperProject, main: paperMain, file, line }).then((place) => {
+        if (place && current()) setRing({ page: place.page, box: place, seq: ++ringSeq.current, tone: "added" });
+      });
+    },
+  });
   /* ⌘J in the source. The window's keymap has ⌘J for the terminal (keybindings.ts), and the chord
      reaches it only when nothing nearer took it: here the source takes it, as the editor takes ⌘F. */
   const onSourceKey = (e: ReactKeyboardEvent) => {
@@ -406,7 +417,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
         ) : null}
         {making ? <NewLatexDialog spaceId={spaceId} documentsId={documentsId} onClose={() => setMaking(false)} /> : null}
         <div className="latex-side" ref={sourceSide} data-hidden={!sourceShown || undefined} inert={!sourceShown || undefined} onKeyDown={onSourceKey}
-          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMending(false); }}>{source}</div>
+          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMending(false); }}>{source}{agentPill}</div>
         <div className="latex-side latex-pdf-side" data-hidden={!pdfShown || undefined} inert={!pdfShown || undefined}>
           {pdf}
           {doubleClickHint ? <div className="latex-hint latex-pdf-hint" aria-hidden="true">Double-click any spot to find its line</div> : null}
