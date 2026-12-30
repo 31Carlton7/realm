@@ -30,7 +30,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
 const LIVE_DIR = process.env.LIVE_DIR ?? path.join(repoRoot, "../.verify/platform-chrome-live");
 const shots = process.env.LIVE_OUT_DIR ?? path.join(LIVE_DIR, "shots");
-fs.mkdirSync(shots, { recursive: true });
+for (const dir of [LIVE_DIR, shots]) fs.mkdirSync(dir, { recursive: true });
 const scratch = fs.mkdtempSync(path.join(LIVE_DIR, "run-"));
 const home = path.join(scratch, "home");
 const WINDOW = { width: 1400, height: 900 };
