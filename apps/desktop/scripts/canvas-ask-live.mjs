@@ -208,20 +208,23 @@ try {
 
   at("open the board");
   fs.writeFileSync(path.join(root, "readme.md"), "# Asking\n");
-  await api.call("documents.openPath", { spaceId: space.id, path: path.join(root, "readme.md") });
-  await until(() => ev(`!!document.querySelector('.documents-pane')`), 20_000, "the documents pane");
-  // The side panel as wide as the room allows.
-  await ev(`(() => { document.querySelector('[aria-label="Side panel width"]')?.focus(); return true; })()`);
-  await key("Home", "Home", 36);
-  await sleep(500);
   const press = (label, scope) => ev(`(() => {
     const b = [...document.querySelectorAll(${js(scope)})].find((x) => (x.getAttribute('aria-label') ?? x.textContent.trim()) === ${js(label)} || x.textContent.trim().startsWith(${js(label)}));
     if (!b) return false; b.click(); return true; })()`);
-  await ev(`(() => { document.querySelector('.documents-home-tab button')?.click(); return true; })()`);
-  await until(() => ev(`!!document.querySelector('.documents-pane section[aria-label="Folders"]')`), 15_000, "the home's folders");
-  await until(() => press("boards", ".documents-pane [role=listitem] button"), 15_000, "the boards folder");
-  await until(() => press("ask.board", ".documents-pane [role=listitem] button"), 15_000, "ask.board");
-  await until(() => ev(`document.querySelectorAll('.board-card').length === 2 && !!document.querySelector('[data-card="f10001"] .md')`), 20_000, "the board's two cards");
+  const openBoard = async () => {
+    await api.call("documents.openPath", { spaceId: space.id, path: path.join(root, "readme.md") });
+    await until(() => ev(`!!document.querySelector('.documents-pane')`), 20_000, "the documents pane");
+    // The side panel as wide as the room allows.
+    await ev(`(() => { document.querySelector('[aria-label="Side panel width"]')?.focus(); return true; })()`);
+    await key("Home", "Home", 36);
+    await sleep(500);
+    await ev(`(() => { document.querySelector('.documents-home-tab button')?.click(); return true; })()`);
+    await until(() => ev(`!!document.querySelector('.documents-pane section[aria-label="Folders"]')`), 15_000, "the home's folders");
+    await until(() => press("boards", ".documents-pane [role=listitem] button"), 15_000, "the boards folder");
+    await until(() => press("ask.board", ".documents-pane [role=listitem] button"), 15_000, "ask.board");
+    await until(() => ev(`document.querySelectorAll('.board-card').length === 2 && !!document.querySelector('[data-card="f10001"] .md')`), 20_000, "the board's two cards");
+  };
+  await openBoard();
   /** The board at 100%, its cards down the pane's left, and the keyboard on it. */
   const settle = async () => {
     // At 100%, where a board point is a window point.
@@ -252,12 +255,14 @@ try {
   const under = await until(box, 5_000, "the box").catch(() => null);
   const noteFace = await rectOf('[data-card="f10001"] .board-face');
   row("a click on a card opens the box under it, inside the pane", !!under && under.y >= noteFace.y + noteFace.h && !under.above && under.target === "Plan", { under, noteFace });
-  row("a board in a pane of its own asks the only session on screen with it", /^Send to /.test(under?.to ?? "") && under.none === null, under);
+  row("beside the only session on screen, the box names it", /^Send to /.test(under?.to ?? "") && under.none === null, under);
 
   at("no session beside the board");
-  await ev(`(() => { for (const p of document.querySelectorAll('.panel')) if (!p.querySelector('.documents-pane')) p.querySelector('.panel-bar button[aria-label^="Close"]')?.click(); return true; })()`);
-  await until(() => ev(`!document.querySelector('.composer-input') && !!document.querySelector('.board-ground')`), 10_000, "the board alone");
-  await sleep(500);
+  await ev(`(async () => { const s = ${STORE}; const { items, closeFromLayout } = s.getState();
+    for (const i of items) if (i.kind === 'session') await closeFromLayout(i.id); return true; })()`);
+  await sleep(800);
+  // A board in the session's own side panel goes with it: it is opened again, in a pane of its own.
+  if (!(await ev(`!!document.querySelector('.board-ground')`))) await openBoard();
   await settle();
   await click(await centre('[data-card="f10001"] .board-face'));
   const alone = await until(async () => { const b = await box(); return b?.none ? b : null; }, 5_000, "the box with nobody to ask").catch(box);
