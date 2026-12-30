@@ -134,7 +134,7 @@ function DifferencesList({ part }: { part: DifferencesPart }) {
           return <div key={row.key} className="dm-diff" role="group" aria-label={`${part.element} ${row.label}: ${row.page} on the page, ${row.frame} in the frame`}>
             <span className="dm-diff-v"><b>{part.element}</b><span className="was">{row.field} {row.page}</span><span className="dm-diff-to">{row.frame}</span></span>
             {used ? <span className="dm-diff-done" role="img" aria-label="Used" title="Used. Undo it in the Changes tab."><Icon name="check" size={14} /></span>
-              : <button type="button" className="btn sm ghost dm-diff-use" title={`Use ${row.frame} on the page`} onClick={() => part.onUse(row)}>Use</button>}
+              : <button type="button" className="btn sm dm-diff-use" title={`Use ${row.frame} on the page`} onClick={() => part.onUse(row)}>Use</button>}
           </div>;
         })}
   </div>;

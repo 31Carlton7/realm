@@ -394,5 +394,6 @@
 .dm-diff .was { color: var(--ink-2); text-decoration: line-through; }
 .dm-diff-to { color: var(--ink); }
 .dm-diff-use, .dm-diff-done { flex: none; margin-left: auto; }
+.btn.dm-diff-use { --btn-h: 22px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-meta); line-height: var(--t-meta-line); }
 .dm-diff-done { display: inline-grid; place-items: center; width: var(--h-sm); height: var(--h-sm); color: var(--green); }
 .dm-diff-note { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
