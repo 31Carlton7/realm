@@ -338,7 +338,7 @@
 .ip-tip-close { display: inline-flex; align-items: center; justify-content: center; width: var(--spacing-touch); height: var(--spacing-touch); margin: -12px -12px 0 0;
   color: var(--color-tertiary-label); font-size: 16px; }
 
-/* Icons: written by the kit's generator from the Phosphor files in assets/icons. */
+/* Icons: a class for each Phosphor file in assets/icons. */
 .ip-i-arrow-fat-up { --ip-icon: url(assets/icons/arrow-fat-up.svg); }
 .ip-i-backspace { --ip-icon: url(assets/icons/backspace.svg); }
 .ip-i-smiley { --ip-icon: url(assets/icons/smiley.svg); }
