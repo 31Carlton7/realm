@@ -60,7 +60,7 @@ describe("the caption lines", () => {
     let c = nextCaptions(empty, at({ phase: "working", heard: "What changed?" }));
     c = nextCaptions(c, at({ phase: "speaking", heard: "What changed?", said: "Two things." }));
     // THE MUTANT: no check against the last seen text. Every tick of the clock adds the line again.
-    c = nextCaptions(c, at({ phase: "speaking", heard: "What changed?", said: "Two things." }));
+    expect(nextCaptions(c, at({ phase: "speaking", heard: "What changed?", said: "Two things." }))).toBe(c);
     c = nextCaptions(c, at({ phase: "speaking", heard: "What changed?", said: "Search is faster." }));
     c = nextCaptions(c, at({ phase: "speaking", heard: "What changed?", said: "And the rebuild." }));
     expect(c.lines).toEqual([

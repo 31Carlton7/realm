@@ -295,6 +295,11 @@ describe("the keyboard in the card", () => {
       sessionHeld: { a: { hostId: "h1", stopped: true, sends: [{ id: "m1", text: "What changed?", createdAt: 1, spoken: true }] } },
     }));
     await waitFor(() => expect(card().dataset.state).toBe("waiting"));
+    // THE MUTANT: any held message waits. A typed one is the prompter's to show, and the call listens on.
+    act(() => store.setState({ sessionHeld: { a: { hostId: "h1", stopped: true, sends: [{ id: "m2", text: "typed", createdAt: 1 }] } } }));
+    await waitFor(() => expect(card().dataset.state).toBe("listening"));
+    act(() => store.setState({ sessionHeld: { a: { hostId: "h1", stopped: true, sends: [{ id: "m1", text: "What changed?", createdAt: 1, spoken: true }] } } }));
+    await waitFor(() => expect(card().dataset.state).toBe("waiting"));
     expect(screen.getByRole("status").textContent).toBe("Waiting for Studio Mac");
     expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
   });
