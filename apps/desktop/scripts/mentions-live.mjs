@@ -292,6 +292,8 @@ async function main() {
   await api.ready;
   const [space] = await api.call("spaces.list", {});
   seedWorkspace(space.folderPath);
+  // study-guide is a course space's starter skill; this space is not a course, so it is switched on here.
+  await api.call("skills.setEnabled", { spaceId: space.id, id: "study-guide", enabled: true });
 
   // The Library: two files a session was given, indexed by the server the way any attachment is.
   const library = path.join(scratch, "library");
