@@ -80,6 +80,12 @@ function decodePng(buf) {
   }
   return { w, h, bpp, px };
 }
+/** How much of a box of a picture is ink on its white page. */
+function inkedIn(img, x0, y0, w, h) {
+  let n = 0;
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const o = (y * img.w + x) * img.bpp; if (Math.min(img.px[o], img.px[o + 1], img.px[o + 2]) < 225) n++; }
+  return n / (w * h);
+}
 /** How much of a picture is ink on its white page: a component drawn is some, a blank cell none. */
 function inked(img) {
   let n = 0;
@@ -153,11 +159,11 @@ let api = null;
 const errors = [];
 const ev = (expr) => limit(app.page.eval(expr), 30_000, `page: ${expr.slice(0, 80)}`);
 const send = (method, params) => limit(app.page.send(method, params), 10_000, method);
-const inCard = (origin, expr) => limit(app.main.eval(`(async () => {
+const inCard = (src, expr) => limit(app.main.eval(`(async () => {
   const { webContents } = require("electron");
   for (const wc of webContents.getAllWebContents()) for (const f of wc.mainFrame.framesInSubtree) {
     let url = ""; try { url = f.url; } catch { continue; }
-    if (!url.startsWith(${js(origin)})) continue;
+    if (url !== ${js(src)}) continue;
     return await Promise.race([f.executeJavaScript(${js(expr)}), new Promise((r) => setTimeout(() => r("timeout"), 5000))]);
   }
   return "no such frame";
@@ -173,6 +179,8 @@ async function carry(from, to) {
   for (let i = 1; i <= 10; i++) { await mouse("mouseMoved", { x: from.x + (to.x - from.x) * i / 10, y: from.y + (to.y - from.y) * i / 10 }); await sleep(20); }
 }
 const drop = (p) => mouse("mouseReleased", p);
+/** The command key: ⌘ on a Mac, Ctrl elsewhere. */
+const MOD = process.platform === "darwin" ? 4 : 2;
 async function key(k, code, vk, modifiers = 0) {
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(modifiers || k.length > 1 ? {} : { text: k }), ...(k === "Enter" ? { text: "\r" } : {}) });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -180,18 +188,24 @@ async function key(k, code, vk, modifiers = 0) {
 /** ⌘Z with the board's keyboard. */
 async function undo() {
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
-  await key("z", "KeyZ", 90, 4);
+  await key("z", "KeyZ", 90, MOD);
 }
 const press = (label, scope) => ev(`(() => {
   const b = [...document.querySelectorAll(${js(scope)} + ' button, [role=menuitem]')].find((x) => (x.getAttribute('aria-label') ?? x.textContent.trim()) === ${js(label)} || x.textContent.trim().startsWith(${js(label)}));
   if (!b) return false; b.click(); return true; })()`);
 const rect = (sel) => ev(`(() => { const r = document.querySelector(${js(sel)})?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; })()`);
 const middle = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-const tileSel = (lib, name) => `.board-library section[aria-label="${lib}"] .board-library-tile[title^="${name}:"]`;
+/** A tile's middle, found by its library and name and scrolled into the column's view. */
 const tileAt = async (lib, name) => {
-  await ev(`(() => { document.querySelector(${js(tileSel(lib, name))})?.scrollIntoView({ block: "nearest" }); return true; })()`);
+  const r = await ev(`(() => {
+    const t = [...document.querySelectorAll('.board-library section[aria-label=${js(lib)}] .board-library-tile')].find((x) => x.querySelector('.board-library-tile-name').textContent === ${js(name)});
+    if (!t) return null;
+    t.scrollIntoView({ block: "nearest" });
+    const r = t.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height };
+  })()`);
+  if (!r) throw new Error(`no tile ${lib}/${name}`);
   await sleep(150);
-  return middle(await rect(tileSel(lib, name)));
+  return middle(await ev(`(() => { const t = document.elementFromPoint(${r.x + r.w / 2}, ${r.y + r.h / 2})?.closest('.board-library-tile')?.getBoundingClientRect(); return t ? { x: t.left, y: t.top, w: t.width, h: t.height } : null; })()`) ?? r);
 };
 
 async function shot(name) {
@@ -259,7 +273,10 @@ try {
       cards: [...document.querySelectorAll('.board-card')].map((el) => el.dataset.card + ':' + (el.querySelector('iframe') ? 'page' : el.querySelector('.board-screen[data-waking]') ? 'waking' : 'asleep')) })`))}`); });
   const frameOf = (id) => ev(`(() => { const f = document.querySelector('[data-card="${id}"] iframe'), r = f?.getBoundingClientRect();
     return r ? { x: r.left, y: r.top, w: r.width, h: r.height, src: f.src } : null; })()`);
-  const fit = async () => { await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`); await key("1", "Digit1", 49, 4); await sleep(500); };
+  /** What the board says of itself: the chosen cards, its state word, and any notice up. */
+  const said = () => ev(`({ chosen: [...document.querySelectorAll('.board-sel')].map((e) => e.dataset.sel), state: document.querySelector('.board-state')?.textContent ?? null,
+    focus: document.activeElement?.className ?? null, notices: [...document.querySelectorAll('[role=status], [role=alert], .toast')].map((e) => e.textContent.slice(0, 160)).filter(Boolean) })`);
+  const fit = async () => { await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`); await key("1", "Digit1", 49, MOD); await sleep(500); };
 
   /* open */
   at("open");
@@ -271,6 +288,16 @@ try {
   const pressed = await ev(`document.querySelector('.board-bar [aria-label="Library"]').getAttribute('aria-pressed')`);
   row("Library in the bar opens the column: this board's library first, then Realm's iPhone kit, each saying where it is from",
     !openedBefore && pressed === "true" && groups[0] === "Live kitThis board:3" && groups.some((g) => /^Realm iPhoneRealm:\d{2}$/.test(g)), { groups, pressed });
+  for (const library of ["live", "iphone"]) {
+    const sheet = await api.call("canvas.libraryPicture", { spaceId: space.id, board: "boards/lib.board", library }).catch((e) => ({ error: String(e) }));
+    if (sheet.error) { row(`${library}'s sheet is drawn`, false, sheet.error); continue; }
+    const png = Buffer.from(sheet.png, "base64");
+    for (const dir of outs) fs.writeFileSync(path.join(dir, `sheet-${library}.png`), png);
+    const img = decodePng(png), rowsOf = Math.ceil(sheet.names.length / sheet.columns), cw = Math.floor(img.w / sheet.columns), ch = Math.floor(img.h / rowsOf);
+    const cells = sheet.names.map((name, i) => [name, Number(inkedIn(img, (i % sheet.columns) * cw, Math.floor(i / sheet.columns) * ch, cw, ch).toFixed(3))]);
+    const blank = cells.filter(([, ink]) => ink < 0.002).map(([name]) => name);
+    row(`${library}'s sheet draws its components, one to a cell`, blank.length <= Math.floor(cells.length / 10), { size: [img.w, img.h], columns: sheet.columns, blank, cells: cells.slice(0, 8) });
+  }
   await fit();
   const ids = LIB_CARDS.map((x) => x.id);
   await pagesUp(ids);
@@ -284,8 +311,8 @@ try {
     return ev(`({ tiles: [...document.querySelectorAll('.board-library-tile')].map((t) => t.closest('section').getAttribute('aria-label') + '/' + t.querySelector('.board-library-tile-name').textContent),
       line: document.querySelector('.board-library-scroll > .board-library-line')?.textContent ?? null })`);
   };
-  const narrowed = await search("stack");
-  row("a word narrows the tiles to the components it names", js(narrowed.tiles) === js(["Live kit/Stack"]) && narrowed.line === null, narrowed);
+  const narrowed = await search("banner");
+  row("a word narrows the tiles to the components it names", js(narrowed.tiles) === js(["Live kit/Banner"]) && narrowed.line === null, narrowed);
   const none = await search("zzqx");
   row("a word that matches nothing says so in one line", none.tiles.length === 0 && none.line === "No components match “zzqx”.", none);
   const all = await search("");
@@ -298,11 +325,11 @@ try {
   const inboxAsWritten = read(inbox);
   await ev(`(() => { document.querySelector('.board-library input[aria-label="Search components"]').focus(); return true; })()`);
   await key("Tab", "Tab", 9);
-  const tabbed = await ev(`document.activeElement?.closest('.board-library-tile')?.title ?? null`);
+  const tabbed = await ev(`document.activeElement?.closest('.board-library-tile')?.querySelector('.board-library-tile-name').textContent ?? null`);
   await key("Enter", "Enter", 13);
   const returned = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the Return written").catch(() => read(inbox));
   row("Tab from the search reaches the first tile, and Return puts it at the end of the chosen screen",
-    /^Tag:/.test(tabbed ?? "") && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { tabbed, tail: returned.slice(-60) });
+    tabbed === "Tag" && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { tabbed, tail: returned.slice(-60), seen: await said() });
   await undo();
   const keysUndone = await until(() => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false);
   row("one ⌘Z takes it out again, to the byte", keysUndone === true, { tail: read(inbox).slice(-60) });
@@ -314,9 +341,9 @@ try {
   await clickAt(await tileAt("Live kit", "Banner"));
   const pressedIn = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the press written").catch(() => read(inbox));
   row("a tile pressed with a screen chosen goes at the end of that screen's file, in one write",
-    pressedIn === `${inboxAsWritten}<div data-rc="live/Banner"></div>\n`, { tail: pressedIn.slice(-60) });
+    pressedIn === `${inboxAsWritten}<div data-rc="live/Banner"></div>\n`, { tail: pressedIn.slice(-60), seen: await said() });
   await pagesUp(ids);
-  const drawnIn = await inCard((await frameOf("f10001")).src.split("/").slice(0, 3).join("/"), `(() => { const b = document.querySelector('[data-rc="live/Banner"]'); return b ? { h: Math.round(b.getBoundingClientRect().height), text: b.textContent } : null; })()`);
+  const drawnIn = await inCard((await frameOf("f10001")).src, `(() => { const b = document.querySelector('[data-rc="live/Banner"]'); return b ? { h: Math.round(b.getBoundingClientRect().height), text: b.textContent } : null; })()`);
   row("the screen's page draws the component", drawnIn?.h > 20 && drawnIn.text === "Banner", drawnIn);
   await undo();
   row("one ⌘Z takes the press back, to the byte", await until(() => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false), { tail: read(inbox).slice(-60) });
@@ -325,8 +352,7 @@ try {
   at("drag");
   await pagesUp(ids);
   const frame = await frameOf("f10001");
-  const origin = frame.src.split("/").slice(0, 3).join("/");
-  const two = await inCard(origin, `(() => { const r = [...document.querySelectorAll('#rows p')][1].getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  const two = await inCard(frame.src, `(() => { const r = [...document.querySelectorAll('#rows p')][1].getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   const s = frame.w / 300;
   const target = { x: frame.x + (two.x + two.w / 2) * s, y: frame.y + (two.y + two.h * 0.3) * s };
   await carry(await tileAt("Live kit", "Stack"), target);
@@ -339,7 +365,7 @@ try {
   await drop(target);
   const dragged = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the drop written").catch(() => read(inbox));
   row("dropped, it lands in the element under the pointer, before the row there",
-    dragged === inboxAsWritten.replace("<p>One</p><p>Two</p>", `<p>One</p><div data-rc="live/Stack"></div><p>Two</p>`), { rows: dragged.match(/<section[^]*<\/section>/)?.[0] });
+    dragged === inboxAsWritten.replace("<p>One</p><p>Two</p>", `<p>One</p><div data-rc="live/Stack"></div><p>Two</p>`), { rows: dragged.match(/<section[^]*<\/section>/)?.[0], seen: await said() });
   await undo();
   row("one ⌘Z takes the drop back, to the byte", await until(() => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false), {});
 
@@ -356,7 +382,7 @@ try {
   const made = grown.find((x) => !ids.includes(x.id));
   const madeText = made?.file ? read(path.join(libDir, made.file)) : "";
   row("dropped on the ground it makes a new screen holding it, drawn first as an outline where it will go",
-    !!outline && made?.kind === "screen" && /<div data-rc="live\/Tag"><\/div>/.test(madeText), { under, outline, made, madeText });
+    !!outline && made?.kind === "screen" && /<div data-rc="live\/Tag"><\/div>/.test(madeText), { under, outline, made, madeText, seen: await said() });
   await undo();
   const shrunk = await until(() => (js(cardsOnDisk()) === js(cardsBefore) ? true : null), 10_000, "the undo").catch(() => false);
   row("one ⌘Z takes the new screen away again", shrunk === true, { cards: cardsOnDisk().map((x) => x.id) });
@@ -391,7 +417,7 @@ try {
   await ev(`(() => { [...document.querySelectorAll('.board-library-instance .seg-opt')].find((l) => l.textContent === 'Green').click(); return true; })()`);
   const toned = await until(() => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the axis written").catch(() => read(tagged));
   row("an axis changed in the column rewrites the instance's variant and keeps its text",
-    toned === taggedAsWritten.replace(`data-variant="Tone=Blue"`, `data-variant="Tone=Green"`), { tag: toned.match(/<div data-rc[^>]*>/)?.[0] });
+    toned === taggedAsWritten.replace(`data-variant="Tone=Blue"`, `data-variant="Tone=Green"`), { tag: toned.match(/<div data-rc[^>]*>/)?.[0], seen: await said() });
   await undo();
   row("one ⌘Z puts the axis back, to the byte", await until(() => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
 
@@ -436,7 +462,7 @@ try {
   const kitIn = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the kit press written").catch(() => read(inbox));
   await pagesUp(ids);
   const kitDrawn = await until(async () => {
-    const r = await inCard((await frameOf("f10001")).src.split("/").slice(0, 3).join("/"), `(() => { const b = document.querySelector('[data-rc="iphone/Button"]');
+    const r = await inCard((await frameOf("f10001")).src, `(() => { const b = document.querySelector('[data-rc="iphone/Button"]');
       return b && b.getBoundingClientRect().height > 20 ? { h: Math.round(b.getBoundingClientRect().height), missing: document.querySelectorAll('[data-rc-missing]').length } : null; })()`);
     return r && typeof r === "object" ? r : null;
   }, 10_000, "the kit's button drawn").catch(() => null);
@@ -473,7 +499,7 @@ try {
   const kitFile = path.join(boards, "kit.board", "cards/today.html");
   row("Escape mid-drag puts nothing in", read(kitFile) === HABITS, {});
   // The segmented control, chosen: double-click in, then a click on it.
-  const segAt = await inCard(kf.src.split("/").slice(0, 3).join("/"), `(() => { const r = document.querySelector('#range').getBoundingClientRect(); return { x: r.x + 12, y: r.y + r.height / 2 }; })()`);
+  const segAt = await inCard(kf.src, `(() => { const r = document.querySelector('#range').getBoundingClientRect(); return { x: r.x + 12, y: r.y + r.height / 2 }; })()`);
   const seg = { x: kf.x + segAt.x * ks, y: kf.y + segAt.y * ks };
   await hover(seg);
   await mouse("mousePressed", seg); await mouse("mouseReleased", seg);
