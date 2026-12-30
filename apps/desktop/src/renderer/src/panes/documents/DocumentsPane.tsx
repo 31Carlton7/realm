@@ -880,7 +880,7 @@ function DocumentMore({ kind, filePath, readOnly, onRename }: {
       <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open || info} title="More"
         onClick={() => { setInfo(false); setOpen(true); }}><Icon name="more" size={16} /></button>
       {open && <Menu anchorRef={anchor} align="right" label="More" items={items} onClose={() => setOpen(false)} />}
-      {info && filePath && <FileInfo path={filePath} anchorRef={anchor} onClose={() => setInfo(false)} />}
+      {info && filePath && <FileInfo key={filePath} path={filePath} anchorRef={anchor} onClose={() => setInfo(false)} />}
     </>
   );
 }
