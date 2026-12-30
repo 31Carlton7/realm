@@ -123,12 +123,24 @@ export const AgentViewHeightSchema = z.object({
   loaded: z.literal(true).optional(),
 }).strict();
 
+/** Which ends of a page taller than its frame have more past them, in `data-dissolve`'s own words. */
+export const AgentViewEdgeSchema = z.object({
+  type: z.literal("realm-view:edge"),
+  more: z.enum(["", "start", "end", "start end"]),
+}).strict();
+export type AgentViewEdge = z.infer<typeof AgentViewEdgeSchema>["more"];
+
 /** The names a view paints with, and the Realm token each is read from. Few, and the same in every
- *  theme, so an agent learns them once (the preamble lists them). */
+ *  theme, so an agent learns them once (the preamble lists them).
+ *
+ *  The view's page is see-through and stands on its card, so `--bg` is the card's own ground laid solid
+ *  on the canvas: a box a view paints with it disappears into the card rather than drawing a slab. The
+ *  two surfaces keep their meaning, one and two steps up from that ground. The `--realm-` names are the
+ *  base stylesheet's (`agent-view.ts`), for the controls Realm draws; a view need not know them. */
 export const AGENT_VIEW_VARIABLES = {
-  "--bg": "--canvas",
-  "--surface": "--fill-1",
-  "--surface-2": "--fill-2",
+  "--bg": "--fill-1-solid",
+  "--surface": "--fill-2",
+  "--surface-2": "--fill-3",
   "--text": "--ink",
   "--text-2": "--ink-2",
   "--text-3": "--ink-3",
@@ -139,9 +151,18 @@ export const AGENT_VIEW_VARIABLES = {
   "--red": "--red",
   "--green": "--green",
   "--orange": "--orange",
-  "--font": "--font-sans",
+  "--font": "--font-ui",
   "--mono": "--font-mono",
+  "--realm-line-strong": "--line-strong",
+  "--realm-accent-fill": "--accent-fill",
+  "--realm-accent-fill-hover": "--accent-fill-hover",
+  "--realm-accent-fill-press": "--accent-fill-press",
+  "--realm-accent-tint": "--accent-tint",
 } as const;
+
+/** A font a view is handed with its theme: Realm's own faces, and a family the person downloaded and
+ *  chose, as bytes. The frame adds them as `FontFace`s, which fetch nothing, so its policy stays shut. */
+export type AgentViewFont = { family: string; weight: string; style: "normal" | "italic"; data: ArrayBuffer };
 
 /** The messages Realm sends a view, and the one a view sends Realm. */
 export const AGENT_VIEW_THEME_MESSAGE = "realm-view:theme";

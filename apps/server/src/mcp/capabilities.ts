@@ -281,9 +281,10 @@ const TOOLS =
  */
 /** The preamble's example view: short, and correct against the rules it states. */
 export const VIEW_EXAMPLE =
-  '```realm-view title="Tip"\n<label>Bill <input id="b" type="number" value="40"></label> ' +
-  '<input id="p" type="range" min="0" max="30" value="18"> <p id="o"></p>\n' +
-  "<script>const f=()=>o.textContent=`Tip ${(b.value*p.value/100).toFixed(2)} at ${p.value}%`;b.oninput=p.oninput=f;f()</script>\n```";
+  '```realm-view title="Tip"\n<div class="row"><label for="b">Bill</label><input id="b" type="number" value="40"></div>\n' +
+  '<div class="row"><label for="p">Tip</label><input id="p" type="range" min="0" max="30" value="18"><output id="pc"></output></div>\n' +
+  '<div class="stat"><b id="o"></b><span>Tip</span></div>\n' +
+  "<script>const f=()=>{pc.textContent=p.value+'%';o.textContent='$'+(b.value*p.value/100).toFixed(2)};b.oninput=p.oninput=f;f()</script>\n```";
 
 const DRAWN =
   `${SCREEN}\n\n` +
@@ -303,7 +304,11 @@ const DRAWN =
   "- ```realm-view title=\"…\" — a small interactive view, in replies only: an HTML fragment with inline <style> and " +
   "<script>, drawn in a sandbox in the user's theme. Only when trying values beats reading them (a calculator, a " +
   "slider to play with); prose, a table or a chart block are better for anything else. No network, no libraries, no " +
-  "external files; paint with var(--bg), --surface, --text, --text-2, --line, --accent, --red, --green and --font. " +
+  "external files. Plain elements already look like Realm (headings, buttons, button.primary, fields, checkboxes, " +
+  "switches as input[type=checkbox][role=switch], sliders, tables), so write little CSS, and these classes: " +
+  ".row (label, control, then an <output> right-aligned), .stack (a column), .actions (a row of buttons), " +
+  ".stat (a big figure, then a quiet caption), .quiet (secondary text), .card (a well). Colours, if you need them: " +
+  "var(--surface), --text, --text-2, --line, --accent, --red, --green; the view's ground is the card's, so paint none. " +
   "Inputs with an id keep their values; for other state, realm.save(value) keeps up to 16 KB of JSON and realm.state reads it back. " +
   "In a button's click handler, realm.fill(text) puts text in the user's prompter and realm.send(text) sends it as their message (plain text, up to 4,000 characters). " +
   "realm.live(name, fn) calls fn with this session's value now and on each change, and returns a stop function: \"tests\" {state (running, passed, failed, unknown or none), passed, failed, skipped, command, failing}, " +

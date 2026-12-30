@@ -124,7 +124,13 @@ export type StartOptions = {
   wrap?: (command: string, args: string[]) => { command: string; args: string[] };
   /** Diagnostic sink for provider stderr / log lines. */
   onLog?: (line: string) => void;
+  /** Keeps a picture a tool result carried (a screenshot tool's base64 block) and answers with the
+   *  path it was saved at, or null when it could not be. The server owns where; an adapter only hands
+   *  over the bytes, so a picture never reaches the session's log as base64. */
+  saveToolImage?: SaveToolImage;
 };
+
+export type SaveToolImage = (image: { toolUseId: string; index: number; mime: string; data: string }) => string | null;
 
 /**
  * A skill the server resolved from an `@`-mention for THIS message (Plan 8 W4). By the time it is

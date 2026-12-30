@@ -10,6 +10,7 @@ const EMPTY_COMMANDS: readonly UserCommand[] = Object.freeze([]);
 const NO_LINKS: LinkChip[] = [];
 import { sessionCounts, spaceCheckoutPath, useApp, useAppStore, type AppState, type DraftTab, type PickedAttachment, type TranscriptEntry } from "../../state/store";
 import { desktopDictation } from "../../voice/use-dictation";
+import { anchorVoice } from "../../voice/voice-anchor";
 import { agentAvailability, isBlocked } from "../../state/agent-availability";
 import type { PaneProps } from "../registry";
 import type { MenuItem } from "../../components/Menu";
@@ -518,6 +519,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const paneRef = useRef<HTMLDivElement | null>(null);
   const [paneEl, setPaneEl] = useState<HTMLDivElement | null>(null);
   const setPane = useCallback((el: HTMLDivElement | null) => { paneRef.current = el; setPaneEl(el); }, []);
+  useEffect(() => (paneEl && !peek ? anchorVoice(id, paneEl) : undefined), [id, paneEl, peek]);
   /* Opened from a list of sessions — the Active rows, another room's list, a notification — so the
      keyboard lands here, in the prompter, and the hand that clicked can type. Unless something in the
      pane already has it: a permission card takes the keyboard for itself the moment it is on screen

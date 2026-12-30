@@ -8,14 +8,13 @@
  * naming the paper by its real path. The agent's Edit is a real tool_call event, then the file changing
  * on disk, as a real agent's is. Checks:
  *   1. a change on disk with no agent call marks nothing
- *   2. the agent's Edit: its line green with a "+" by the number, the pill's words and Undo, and once
+ *   2. the agent's Edit: its line green with a "+" by the number, the pill's words and Undo, the head's "Edited by the agent", and once
  *      the next PDF is in, a green ring on the passage; with the PDF alone, a green tick on the page map
  *   3. Undo puts the file on disk back byte for byte, keeping what was typed elsewhere
  *   4. typed inside the agent's lines, Undo changes nothing and says why
  *   5. an Edit naming the file by a path relative to the session's folder is the agent's too
  *   6. docs_state from the other space shows no paper, error or path of this one
  *   7. pictures: Realm dark and light, and Atomize
- * With LIVE_WIRED=1 (the head line applied) it also checks the head reads "Edited by the agent".
  *
  * Ports: LIVE_CDP_PORT (9487) and LIVE_SERVER_PORT (9005). Touches only its scratch dir. Pictures and
  * results go to LIVE_OUT.
@@ -33,7 +32,6 @@ import { latexStall, traceLatexRpc } from "./lib/latex-stall.mjs";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9487), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 9005);
 const OUT = process.env.LIVE_OUT ?? path.join(os.homedir(), ".cache", "realm-latex-agent-edits-live");
-const WIRED = process.env.LIVE_WIRED === "1";
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const js = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -351,7 +349,7 @@ async function main() {
       check("the agent's line, and only it, is on the green ground", js(edited.lines) === js([ADDED]) && edited.lineGround === edited.tint, { lines: edited.lines, ground: edited.lineGround, tint: edited.tint });
       check("its number carries a green \"+\"", edited.gutter.length === 1 && edited.gutter[0].plus === '"+"' && edited.gutter[0].color === edited.green && Number(edited.gutter[0].n) === ADDED_LINE, edited.gutter);
       check("the pill says \"1 line added by the agent\" with Undo", edited.pill.text === "1 line added by the agent" && edited.pill.undo, edited.pill);
-      if (WIRED) check("the head reads \"Edited by the agent\"", edited.head?.startsWith("Edited by the agent · "), edited.head);
+      check("the head reads \"Edited by the agent\"", edited.head?.startsWith("Edited by the agent · "), edited.head);
       const ringed = await until(async () => { const m = await marks(c); return m.ring ? m : null; }, 60000, "the green ring").catch(stalled);
       const box = await api.call("latex.syncToPdf", { spaceId: space.id, project: dir, main: "main.tex", file: main, line: ADDED_LINE });
       const mid = box && { x: (box.x + box.w / 2) / 612, y: (box.y + box.h / 2) / 792 };

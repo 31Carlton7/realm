@@ -39,6 +39,22 @@ export function mediaKindFor(mime: string): MediaKind | null {
  *  or a movie and can do nothing else with one. A `.ts` or a `.env` is not media and never resolves. */
 export const isPlayablePath = (path: string): boolean => mediaKindFor(mimeForPath(path)) !== null;
 
+const MEDIA_PATH_TOOLS = new Set(["Read", "Write", "view_image", "read_file", "image_generation"]);
+
+/** A file a tool call names that Realm can actually SHOW. `Read`-ing a screenshot and then seeing
+ *  the raw well say `file_path: "/tmp/s1.png"` is the transcript at its least useful: the agent
+ *  looked at a picture, and the reader is told its name. Only the input is used — a `Read` result
+ *  for an image is a base64 block or a stub, never something worth drawing twice. Shared because the
+ *  desktop draws it and the phone is allowed to fetch it, and the two must agree on which file. */
+export function toolMediaPath(name: string, input: Record<string, unknown>): string | null {
+  if (!MEDIA_PATH_TOOLS.has(name)) return null;
+  for (const key of ["file_path", "path", "notebook_path"]) {
+    const v = input[key];
+    if (typeof v === "string" && v !== "") return isPlayablePath(v) ? v : null;
+  }
+  return null;
+}
+
 /**
  * `realm-media://f/<the whole path, percent-encoded>`.
  *

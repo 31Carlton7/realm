@@ -34,7 +34,6 @@ export function setStyles(html: string, selector: string, edits: DesignEdit[]): 
   if (styles.some((e) => !EDITABLE.has(e.prop) || /[;{}<>\n\r]/.test(e.value))) return { ok: false, reason: NOT_A_STYLE };
   const el = findOne(html, selector);
   if (!el) return { ok: false, reason: ELEMENT_BY_SCRIPT };
-  if (insideInstance(el)) return { ok: false, reason: IN_COMPONENT };
   const start = el.sourceCodeLocation!.startTag!;
   const attr = el.attrs.find((a) => a.name === "style" && !a.prefix);
   const loc = attr ? el.sourceCodeLocation!.attrs?.style : undefined;
@@ -67,7 +66,7 @@ export function setStyles(html: string, selector: string, edits: DesignEdit[]): 
 export function setText(html: string, selector: string, was: string, text: string): HtmlEditResult {
   const el = findOne(html, selector);
   if (!el) return { ok: false, reason: MADE_BY_SCRIPT };
-  if (isInstance(el) || insideInstance(el)) return { ok: false, reason: IN_COMPONENT };
+  if (isInstance(el)) return { ok: false, reason: IN_COMPONENT };
   if (NOT_TEXT.has(el.tagName) || el.childNodes.some((c) => "tagName" in c)) return { ok: false, reason: MORE_THAN_TEXT };
   const runs = el.childNodes.filter((c): c is DefaultTreeAdapterTypes.TextNode => c.nodeName === "#text");
   if (el.childNodes.length > runs.length || runs.length > 1) return { ok: false, reason: MORE_THAN_TEXT };
@@ -96,12 +95,12 @@ export function partOf(html: string, selector: string, part: "tag" | "inner"): {
   return loc.endTag ? { from: loc.startTag.endOffset, to: loc.endTag.startOffset } : null;
 }
 
-/** An instance's element (`data-rc`): its own style is the card's, and what it holds is the component's. */
+/**
+ * An instance's element (`data-rc`): its own style is the card's, and its text is what the component
+ * draws. What it holds in the file is the card's markup, which the component's slots show, so that is
+ * edited like any other.
+ */
 const isInstance = (el: Element): boolean => el.attrs.some((a) => a.name === INSTANCE_ATTRIBUTE && !a.prefix);
-function insideInstance(el: Element): boolean {
-  for (let up = el.parentNode; up && "tagName" in up; up = up.parentNode) if (isInstance(up)) return true;
-  return false;
-}
 
 const collapse = (s: string): string => s.replace(/\s+/g, " ").trim();
 const escapeText = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

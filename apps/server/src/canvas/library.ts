@@ -144,13 +144,19 @@ export function parseVariant(text: string): Record<string, string> {
 
 export const attribute = (el: Element, name: string): string | undefined => el.attrs.find((a) => a.name === name && !a.prefix)?.value;
 
-/** The instances a document draws: elements with `data-rc` that are not inside another one. */
-export function instancesIn(root: ParentNode): Element[] {
+/**
+ * The instances a document draws: elements with `data-rc`. With `nested` false, only those not inside
+ * another one, which in turn holds the rest.
+ */
+export function instancesIn(root: ParentNode, nested = false): Element[] {
   const out: Element[] = [];
   const visit = (node: ParentNode) => {
     for (const child of node.childNodes) {
       if (!("tagName" in child)) continue;
-      if (attribute(child, INSTANCE_ATTRIBUTE) !== undefined) { out.push(child); continue; }
+      if (attribute(child, INSTANCE_ATTRIBUTE) !== undefined) {
+        out.push(child);
+        if (!nested) continue;
+      }
       visit(child.tagName === "template" ? (child as DefaultTreeAdapterTypes.Template).content : child);
     }
   };
@@ -158,11 +164,11 @@ export function instancesIn(root: ParentNode): Element[] {
   return out;
 }
 
-/** The components a card's HTML uses, each component and variant once, in the order they appear. */
+/** The components a card's HTML uses, each component and variant once, in the order they appear, those an instance holds too. */
 export function usesOf(html: string): CardUse[] {
   const seen = new Set<string>();
   const out: CardUse[] = [];
-  for (const el of instancesIn(parse(html))) {
+  for (const el of instancesIn(parse(html), true)) {
     const use = CardUseSchema.safeParse({ component: attribute(el, INSTANCE_ATTRIBUTE)!.trim(), variant: parseVariant(attribute(el, VARIANT_ATTRIBUTE) ?? "") });
     if (!use.success) continue;
     const key = JSON.stringify(use.data);

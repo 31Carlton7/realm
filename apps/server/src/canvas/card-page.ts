@@ -11,6 +11,7 @@ import { hashText } from "../documents/files";
 import { resolveInRoot } from "../documents/paths";
 import { RpcError } from "../store/rows";
 import { BOARD_JSON, TOKENS_JSON, parseBoard, readOwn, safeJson } from "./board-files";
+import { GLASS_CSS, GLASS_JS, hasGlass } from "./glass";
 import {
   INSTANCE_ATTRIBUTE, PROP_PREFIX, VARIANT_ATTRIBUTE, attribute, findLibrary, insideFolder, instancesIn, parseVariant, tokensCss, userImportOf, within,
   type FoundLibrary, type LibraryRoots,
@@ -30,6 +31,7 @@ import {
  *    saved state.
  *  - Component instances (`<div data-rc="lib/Name">`) are filled in from their library, with the
  *    board's tokens as custom properties (`fillInstances`, `library.ts`).
+ *  - An element with `data-glass` is drawn as glass (`glass.ts`).
  */
 
 /** What may be inlined, by extension: the kinds the policy takes as `data:` (img, font and media). */
@@ -94,7 +96,10 @@ export async function servedCard(source: string, nonce: string, boardDir: string
     // A page that names no custom property is not drawn from the tokens, and need not load again when they change.
     if (/var\(\s*--/.test(filled.html + filled.css)) filled.files.set(join(boardDir, TOKENS_JSON), tokens.hash);
   }
-  const head = css.trim() ? `<style>${css.replace(/<\/style/gi, "<\\/style")}</style>` : "";
+  const glass = hasGlass(filled.html);
+  if (glass) css += GLASS_CSS;
+  let head = css.trim() ? `<style>${css.replace(/<\/style/gi, "<\\/style")}</style>` : "";
+  if (glass) head += `<script nonce="${nonce}">${GLASS_JS}</script>`;
   return { html: pageAround(filled.html, nonce, head), files: filled.files };
 }
 
@@ -102,6 +107,11 @@ export async function servedCard(source: string, nonce: string, boardDir: string
 
 /** Marks every element a component put in, so a pick reports the instance in the card's file instead. */
 export const FROM_COMPONENT = "data-rc-in";
+/**
+ * On each element of the card that an instance holds: its place among the instance's children of its
+ * name in the card's file, which a slot may have moved. A pick on it names it by the file's path.
+ */
+export const CARD_PLACE = "data-rc-nth";
 /** How many instances one page may fill in, nested ones included, so a library cannot blow a page up. */
 const MOST_INSTANCES = 2000;
 /** Elements a component may not bring: they run, load, or reach outside the page. */
@@ -115,6 +125,11 @@ type Fragment = DefaultTreeAdapterTypes.DocumentFragment;
  * The card's HTML with each instance it holds filled with its component's body, the stylesheets and
  * tokens of the libraries used, and the files read. Only the bytes inside each instance's element
  * change, so everything else of the card is as written.
+ *
+ * What an instance holds in the card goes into its component as a web component's children do: one
+ * with `slot="name"` into `<slot name="name">`, the rest into the unnamed `<slot>`. They stay the
+ * card's own markup, so they are not cleaned and keep their scripts; instances among them are filled
+ * in the same way.
  */
 export async function fillInstances(html: string, roots: LibraryRoots): Promise<{ html: string; css: string; files: Map<string, string> }> {
   const libraries = new Map<string, Promise<FoundLibrary | null>>();
@@ -143,14 +158,18 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
     return text;
   };
 
+  /** What an instance's slots are given: the text of its `data-prop-*`, and the nodes it holds, by slot name. */
+  type Given = { props: Map<string, string>; children: Map<string, Node[]> };
+
   /** One instance's content: its component's variant, sanitized, its slots filled and its own instances in. */
-  const instance = async (ref: string, variantText: string, props: Map<string, string>, stack: readonly string[]): Promise<Fragment> => {
+  const instance = async (host: DefaultTreeAdapterTypes.Element, children: Node[], stack: readonly string[]): Promise<Fragment> => {
+    const ref = attribute(host, INSTANCE_ATTRIBUTE)!.trim();
     if (++count > MOST_INSTANCES) return placeholder(`${ref}: more than ${MOST_INSTANCES} components on one page`);
     const slash = ref.indexOf("/");
     const lib = slash > 0 ? await library(ref.slice(0, slash)) : null;
     const component = lib?.file.components.find((c) => c.name === ref.slice(slash + 1));
     if (!lib || !component) return placeholder(`Missing component ${ref}`);
-    const asked = parseVariant(variantText);
+    const asked = parseVariant(attribute(host, VARIANT_ATTRIBUTE) ?? "");
     const wanted = Object.fromEntries(Object.entries(component.properties).map(([axis, values]) => [axis, asked[axis] ?? values[0]]));
     const variant = component.variants.find((v) => Object.entries(wanted).every(([axis, value]) => v.props[axis] === value));
     const named = Object.entries(wanted).map(([a, v]) => `${a}=${v}`).join(", ");
@@ -161,11 +180,12 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
     if (body === null) return placeholder(`Missing file ${variant.file} of ${ref}`);
     used.add(lib);
     const fragment = parseFragment(await inlineAssets(body, lib.dir));
-    await clean(fragment, props, [...stack, key]);
+    await clean(fragment, { props: propsOf(host), children: bySlot(children) }, [...stack, key]);
     return fragment;
   };
 
-  const clean = async (parent: DefaultTreeAdapterTypes.ParentNode, props: Map<string, string>, stack: readonly string[]): Promise<void> => {
+  /** The component's own markup: what may not run or reach out is dropped, the rest marked as the component's. */
+  const clean = async (parent: DefaultTreeAdapterTypes.ParentNode, given: Given, stack: readonly string[]): Promise<void> => {
     const kept: Node[] = [];
     for (const node of parent.childNodes) {
       if (!("tagName" in node)) { if (node.nodeName !== "#comment") kept.push(node); continue; }
@@ -173,35 +193,59 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
       if (DROPPED_ELEMENTS.has(tag)) continue;
       if (tag === "slot") {
         const name = (attribute(node, "name") ?? "").toLowerCase();
-        const given = props.get(name);
-        if (given !== undefined) { kept.push(textNode(given, parent)); continue; }
-        await clean(node, props, stack);
-        for (const child of node.childNodes) { child.parentNode = parent; kept.push(child); }
+        const nodes = given.children.get(name);
+        const text = name ? given.props.get(name) : undefined;
+        if (nodes) {
+          // Only the first slot of a name is filled, as in a web component.
+          given.children.delete(name);
+          for (const child of nodes) { child.parentNode = parent; kept.push(child); }
+        } else if (text !== undefined) {
+          kept.push(textNode(text, parent));
+        } else {
+          await clean(node, given, stack);
+          for (const child of node.childNodes) { child.parentNode = parent; kept.push(child); }
+        }
         continue;
       }
       node.attrs = node.attrs.filter((a) => {
         const name = (a.prefix ? `${a.prefix}:${a.name}` : a.name).toLowerCase();
-        if (name.startsWith("on") || name === "srcdoc" || name === FROM_COMPONENT) return false;
+        if (name.startsWith("on") || name === "srcdoc" || name === FROM_COMPONENT || name === CARD_PLACE) return false;
         return !(URL_ATTRIBUTES.has(name) && /^[\s\0-\x1f]*(javascript|vbscript|data:text\/html)/i.test(a.value));
       });
       node.attrs.push({ name: FROM_COMPONENT, value: "" });
-      const ref = attribute(node, INSTANCE_ATTRIBUTE);
-      if (ref !== undefined) {
-        const inner = await instance(ref.trim(), attribute(node, VARIANT_ATTRIBUTE) ?? "", propsOf(node), stack);
-        adopt(node, inner);
-      } else {
-        await clean(node, props, stack);
-      }
+      // What an instance in the component holds is the component's too, its own slots filled from this one's.
+      await clean(node, given, stack);
+      if (attribute(node, INSTANCE_ATTRIBUTE) !== undefined) adopt(node, await instance(node, node.childNodes, stack));
       kept.push(node);
     }
     parent.childNodes = kept;
+  };
+
+  /** The card's own markup an instance holds: each instance in it filled in, and each top element told its place in the file. */
+  const fromCard = async (host: DefaultTreeAdapterTypes.Element): Promise<Fragment> => {
+    const children = host.childNodes;
+    const seen = new Map<string, number>();
+    for (const child of children) {
+      if (!("tagName" in child)) continue;
+      const place = (seen.get(child.tagName) ?? 0) + 1;
+      seen.set(child.tagName, place);
+      child.attrs = child.attrs.filter((a) => a.name !== CARD_PLACE);
+      child.attrs.push({ name: CARD_PLACE, value: String(place) });
+    }
+    const fill = async (node: Node): Promise<void> => {
+      if (!("tagName" in node)) return;
+      if (attribute(node, INSTANCE_ATTRIBUTE) !== undefined) { adopt(node, await fromCard(node)); return; }
+      for (const child of (node.tagName === "template" ? (node as DefaultTreeAdapterTypes.Template).content : node).childNodes) await fill(child);
+    };
+    for (const child of children) await fill(child);
+    return instance(host, children, []);
   };
 
   const splices: { start: number; end: number; text: string }[] = [];
   for (const host of instancesIn(parse(html, { sourceCodeLocationInfo: true }))) {
     const at = host.sourceCodeLocation;
     if (!at?.startTag) continue;
-    const inner = await instance(attribute(host, INSTANCE_ATTRIBUTE)!.trim(), attribute(host, VARIANT_ATTRIBUTE) ?? "", propsOf(host), []);
+    const inner = await fromCard(host);
     // An element closed by the parser rather than the card keeps what follows it: only its own content changes.
     const end = at.endTag ? at.endTag.startOffset : at.startTag.endOffset;
     splices.push({ start: at.startTag.endOffset, end, text: serialize(inner) });
@@ -224,6 +268,21 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
 /** An instance's `data-prop-*` values, by the name after the prefix. */
 const propsOf = (el: DefaultTreeAdapterTypes.Element): Map<string, string> =>
   new Map(el.attrs.filter((a) => !a.prefix && a.name.startsWith(PROP_PREFIX)).map((a) => [a.name.slice(PROP_PREFIX.length), a.value]));
+
+/** What an instance holds, by the slot it goes to: `slot="name"` to that one, the rest to the unnamed slot (""). */
+function bySlot(children: Node[]): Map<string, Node[]> {
+  const out = new Map<string, Node[]>();
+  for (const child of children) {
+    if (child.nodeName === "#comment") continue;
+    const name = "tagName" in child ? (attribute(child, "slot") ?? "").toLowerCase() : "";
+    if (!out.has(name)) out.set(name, []);
+    out.get(name)!.push(child);
+  }
+  // Only space left for the unnamed slot is no child at all: the slot keeps its own content.
+  const rest = out.get("");
+  if (rest && rest.every((n) => n.nodeName === "#text" && !(n as DefaultTreeAdapterTypes.TextNode).value.trim())) out.delete("");
+  return out;
+}
 
 /** A slot's text, as a text node: the serializer escapes it, so a value is never read as markup. */
 const textNode = (value: string, parentNode: DefaultTreeAdapterTypes.ParentNode): DefaultTreeAdapterTypes.TextNode =>
@@ -346,18 +405,51 @@ async function assetData(ref: string, root: string): Promise<string | null> {
 const PRELUDE = `(() => {
   const read = ${PICK_DETAIL_JS};
   const post = (m) => parent.postMessage(m, "*");
+  const IN = ${JSON.stringify(FROM_COMPONENT)};
+  const PLACE = ${JSON.stringify(CARD_PLACE)};
   // What a component put in is not in the card's file: a pick there names the instance that holds it.
-  const own = (el) => { while (el && el.hasAttribute(${JSON.stringify(FROM_COMPONENT)})) el = el.parentElement; return el; };
+  const own = (el) => { while (el && el.hasAttribute(IN)) el = el.parentElement; return el; };
+  // Markup of the card's that a component's slot shows, with the component's elements around it.
+  const slotted = (el) => { for (let up = el.parentElement; up; up = up.parentElement) if (up.hasAttribute(IN)) return true; return false; };
+  // Such an element named by its path in the card's file, where the component's elements are not:
+  // the page's own selector for the first element above that is in no component, then one step per
+  // element of the card's, each at its place in the file.
+  const fileSelector = (el, head) => {
+    const steps = [];
+    let node = el;
+    while (node && slotted(node)) {
+      const place = node.getAttribute(PLACE);
+      if (place === null && node.parentElement.hasAttribute(IN)) return null;
+      let n = Number(place);
+      if (place === null) for (const sib of node.parentElement.children) { if (sib.localName === node.localName) n++; if (sib === node) break; }
+      steps.unshift(node.localName + ":nth-of-type(" + n + ")");
+      node = own(node.parentElement);
+    }
+    const top = node && head(node);
+    return top ? [top, ...steps].join(" > ") : null;
+  };
+  const pageSelector = (el) => read.call(el).selector;
   const describe = (el) => {
     el = own(el);
     if (!el) return null;
     try {
       const d = read.call(el);
-      if (!d.selector || d.selector.length > ${PICK_SELECTOR_MAX}) return null;
-      return { selector: d.selector, tag: el.tagName.toLowerCase(), rect: d.rect, text: String(d.text).slice(0, ${PICK_TEXT_MAX}), inspection: d.inspection };
+      const selector = slotted(el) ? fileSelector(el, pageSelector) : d.selector;
+      if (!selector || selector.length > ${PICK_SELECTOR_MAX}) return null;
+      return { selector, tag: el.tagName.toLowerCase(), rect: d.rect, text: String(d.text).slice(0, ${PICK_TEXT_MAX}), inspection: d.inspection };
     } catch (e) { return null; }
   };
-  const find = (selector) => { try { return document.querySelector(selector); } catch (e) { return null; } };
+  const find = (selector) => {
+    try {
+      const heads = new Map();
+      const head = (el) => { if (!heads.has(el)) heads.set(el, pageSelector(el)); return heads.get(el); };
+      for (const el of document.querySelectorAll("[" + PLACE + "], [" + PLACE + "] *")) {
+        if (!el.hasAttribute(IN) && slotted(el) && fileSelector(el, head) === selector) return el;
+      }
+      const el = document.querySelector(selector);
+      return el && !el.hasAttribute(IN) && !slotted(el) ? el : null;
+    } catch (e) { return null; }
+  };
   let pointer = true;
   let editing = null;
   const theirs = (e) => !pointer || e.altKey || (editing !== null && e.target instanceof Node && editing.contains(e.target));

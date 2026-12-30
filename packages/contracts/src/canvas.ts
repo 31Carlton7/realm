@@ -179,8 +179,10 @@ export const BoardTokensSchema = z.object({
  *
  * Every path is relative to the library's folder and is read from inside it only. A body is markup and
  * style: its scripts and event handlers are dropped. `<slot name="label">Save</slot>` is where an
- * instance's `data-prop-label` goes, as text; without one the slot's own content stays. A body may hold
- * other instances (`<div data-rc="<lib>/<Component>">`), of its own library or another.
+ * instance's `data-prop-label` goes, as text, and an element the instance holds with `slot="label"`,
+ * which wins over the text; `<slot>` without a name is where the rest of what it holds goes. A slot
+ * nobody fills keeps its own content. What an instance holds is the card's markup, not the component's.
+ * A body may hold other instances (`<div data-rc="<lib>/<Component>">`), of its own library or another.
  *
  * An instance, in a screen's HTML:
  *   <div data-rc="ios27/Button" data-variant="Style=Filled,Size=Large" data-prop-label="Save"></div>

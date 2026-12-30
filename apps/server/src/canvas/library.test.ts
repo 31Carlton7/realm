@@ -3,6 +3,7 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { fillInstances, servedCard } from "./card-page";
+import { GLASS_CSS } from "./glass";
 import { IN_COMPONENT, setStyles, setText } from "./html-edit";
 import { findLibrary, listLibraries, tokensCss, usesOf, type LibraryRoots } from "./library";
 
@@ -52,6 +53,11 @@ beforeEach(() => {
       { name: "Loop", variants: [{ file: "c/loop.html" }] },
       { name: "Sneaky", variants: [{ file: "c/sneaky.html" }] },
       { name: "Pictures", variants: [{ file: "c/pictures.html" }] },
+      { name: "Sheet", variants: [{ file: "c/sheet.html" }] },
+      { name: "List", variants: [{ file: "c/list.html" }] },
+      { name: "Forward", variants: [{ file: "c/forward.html" }] },
+      { name: "Fallback", variants: [{ file: "c/fallback.html" }] },
+      { name: "Pane", variants: [{ file: "c/pane.html" }] },
     ],
     files: {
       "styles.css": ".kit-button { border-radius: var(--radius-md); background: url(assets/dot.png) }",
@@ -60,6 +66,11 @@ beforeEach(() => {
       "c/button-filled-small.html": `<button class="kit-button small"><slot name="label">Button</slot></button>`,
       "c/button-plain-large.html": `<button class="kit-button plain"><slot name="label">Button</slot></button>`,
       "c/bar.html": `<nav class="bar"><slot name="title">Title</slot><div data-rc="kit/Button" data-variant="Size=Small" data-prop-label="Done"></div></nav>`,
+      "c/sheet.html": `<div class="sheet"><header><slot name="title">Sheet</slot></header><div class="body"><slot></slot></div></div>`,
+      "c/pane.html": `<div class="pane" data-glass><slot></slot></div>`,
+      "c/list.html": `<ul class="list"><slot></slot></ul>`,
+      "c/forward.html": `<section class="fw"><div data-rc="kit/List"><slot></slot></div></section>`,
+      "c/fallback.html": `<div class="fallback"><slot><script>bad()</script><i onclick="bad()">empty</i></slot></div>`,
       "c/loop.html": `<div class="loop"><div data-rc="kit/Loop"></div></div>`,
       "c/sneaky.html": [
         `<div class="sneaky" onclick="parent.postMessage('x','*')" onmouseover="fetch('https://x.example')">`,
@@ -198,6 +209,86 @@ describe("filling in an instance", () => {
   });
 });
 
+describe("what an instance holds", () => {
+  const SHEET = [
+    `<div data-rc="kit/Sheet" data-prop-title="From prop"><h2 slot="title">Mine</h2>`,
+    `<div data-rc="kit/List"><button onclick="go()">A</button><button>B</button></div>`,
+    `</div>`,
+  ].join("");
+
+  it("goes into the component's slots, by name and otherwise into the unnamed one, the child winning over a prop", async () => {
+    const { html } = await fillInstances(SHEET, roots());
+    expect(html).toBe([
+      `<div data-rc="kit/Sheet" data-prop-title="From prop"><div class="sheet" data-rc-in="">`,
+      `<header data-rc-in=""><h2 slot="title" data-rc-nth="1">Mine</h2></header>`,
+      `<div class="body" data-rc-in=""><div data-rc="kit/List" data-rc-nth="1"><ul class="list" data-rc-in="">`,
+      `<button onclick="go()" data-rc-nth="1">A</button><button data-rc-nth="2">B</button>`,
+      `</ul></div></div></div></div>`,
+    ].join(""));
+  });
+
+  it("stays the card's own markup: its scripts keep the nonce, the component's still get none", async () => {
+    const page = await servedCard(`<div data-rc="kit/List"><script>mine()</script></div><div data-rc="kit/Sneaky"><script>also()</script></div>`, "abcdefghijklmnopqrstuv", boardDir, { format: "realm-board/1", title: "", cards: [], removed: [], variants: [], libraries: [], fonts: [] });
+    expect(page.html).toContain(`<script nonce="abcdefghijklmnopqrstuv" data-rc-nth="1">mine()</script>`);
+    // Sneaky has no slot: what it holds is dropped, as before.
+    expect(page.html).not.toContain("also()");
+    expect(page.html).not.toContain("parent.document");
+  });
+
+  it("leaves a slot nobody fills with its own content, cleaned, and a prop's text when one is given", async () => {
+    const { html } = await fillInstances(`<div data-rc="kit/Fallback">  </div><div data-rc="kit/Sheet" data-prop-title="Title"></div>`, roots());
+    expect(html).toContain(`<div class="fallback" data-rc-in=""><i data-rc-in="">empty</i></div>`);
+    expect(html).not.toContain("bad()");
+    expect(html).toContain(`<header data-rc-in="">Title</header><div class="body" data-rc-in=""></div>`);
+  });
+
+  it("is dropped by a component with no unnamed slot", async () => {
+    const { html } = await fillInstances(`<div data-rc="kit/Button" data-prop-label="Go"><b>lost</b></div>`, roots());
+    expect(html).toBe(`<div data-rc="kit/Button" data-prop-label="Go"><button class="kit-button big" data-rc-in="">Go</button></div>`);
+  });
+
+  it("passes on through a component that hands its slot to an instance of its own", async () => {
+    const { html } = await fillInstances(`<div data-rc="kit/Forward"><li>x</li></div>`, roots());
+    expect(html).toContain(`<section class="fw" data-rc-in=""><div data-rc="kit/List" data-rc-in=""><ul class="list" data-rc-in=""><li data-rc-nth="1">x</li></ul></div></section>`);
+  });
+
+  it("is counted among the components the card uses", () => {
+    expect(usesOf(SHEET)).toEqual([{ component: "kit/Sheet", variant: {} }, { component: "kit/List", variant: {} }]);
+  });
+
+  it("is edited in the file, by the path the file has", () => {
+    const html = `<main>${SHEET}</main>`;
+    const button = "main > div > div > button:nth-of-type(2)";
+    expect(setText(html, button, "B", "Two")).toEqual({ ok: true, html: html.replace(">B<", ">Two<") });
+    expect(setStyles(html, button, [{ prop: "color", value: "red" }])).toEqual({ ok: true, html: html.replace("<button>B", `<button style="color: red">B`) });
+    expect(setStyles(html, "main > div > h2", [{ prop: "color", value: "red" }])).toMatchObject({ ok: true });
+  });
+});
+
+describe("glass", () => {
+  const NONCE = "abcdefghijklmnopqrstuv";
+  it("is drawn by a script of Realm's, given the nonce, on a page with a data-glass element in the card or a component", async () => {
+    for (const source of [`<nav data-glass>x</nav>`, `<div data-rc="kit/Pane"><p>x</p></div>`]) {
+      const page = await servedCard(source, NONCE, boardDir, { format: "realm-board/1", title: "", cards: [], removed: [], variants: [], libraries: [], fonts: [] });
+      expect(page.html).toContain(`<script nonce="${NONCE}">(() => {\n  const NS = "http://www.w3.org/2000/svg";`);
+      expect(page.html).toContain("[data-glass]::before");
+      expect(page.html).toContain("--glass-tint, 0.36");
+    }
+  });
+
+  it("gives way to the element's own rules, so a component's bar stays where it was placed", () => {
+    const outside = GLASS_CSS.replace(/@media[\s\S]*$/, "").replace(/:where\([^{]*\) \{[^}]*\}/g, "");
+    expect(GLASS_CSS).toMatch(/:where\(\[data-glass\]\) \{ position: relative/);
+    for (const [rule] of outside.matchAll(/[^}]+\{/g)) expect(rule).toContain("::before");
+  });
+
+  it("is left off a page without one", async () => {
+    const page = await servedCard(`<p data-glassy="no">data-glass</p>`, NONCE, boardDir, null);
+    expect(page.html).not.toContain("feDisplacementMap");
+    expect(page.html).not.toContain("[data-glass]");
+  });
+});
+
 describe("tokens", () => {
   it("become custom properties by group and name, with their modes", () => {
     const css = tokensCss({
@@ -234,11 +325,9 @@ describe("what an edit sees", () => {
       .toEqual([{ component: "kit/Button", variant: { Style: "Plain" } }, { component: "kit/Bar", variant: {} }]);
   });
 
-  it("refuses to edit inside an instance, and its text, with a plain sentence", () => {
-    const html = `<div><div data-rc="kit/Button" data-prop-label="Save"><button>Save</button></div></div>`;
+  it("refuses to retype an instance's text, with a plain sentence", () => {
+    const html = `<div><div data-rc="kit/Button" data-prop-label="Save"></div></div>`;
     expect(setText(html, "div > div", "", "Go")).toEqual({ ok: false, reason: IN_COMPONENT });
-    expect(setText(html, "div > div > button", "Save", "Go")).toEqual({ ok: false, reason: IN_COMPONENT });
-    expect(setStyles(html, "div > div > button", [{ prop: "color", value: "red" }])).toEqual({ ok: false, reason: IN_COMPONENT });
     // The instance's own element is the card's: its style may change.
     expect(setStyles(html, "div > div", [{ prop: "padding-top", value: "8px" }])).toMatchObject({ ok: true });
   });

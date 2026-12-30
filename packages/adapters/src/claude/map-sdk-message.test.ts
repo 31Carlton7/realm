@@ -3,6 +3,35 @@ import { createSdkMapper } from "./map-sdk-message";
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = JSON.parse(readFileSync(join(here, "fixtures", "turn.json"), "utf8")) as unknown[];
 const asst = (content: unknown[], parent: string | null = null, id = "msg_x") => ({ type: "assistant", session_id: "s", parent_tool_use_id: parent, uuid: "u", message: { id, type: "message", role: "assistant", model: "m", content, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } } });
+describe("map-sdk-message: pictures in a tool result", () => {
+  const result = (content: unknown[]) => ({ type: "user", session_id: "s", parent_tool_use_id: null, uuid: "u",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_7", content }] } });
+  const shot = { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0K" } };
+
+  it("hands each picture to saveToolImage and lists it on the result by the path it was saved at", () => {
+    const saved: unknown[] = [];
+    const m = createSdkMapper({ saveToolImage: (img) => { saved.push(img); return `/home/tool-images/s/${img.toolUseId}-${img.index}.png`; } });
+    const [ev] = m.map(result([{ type: "text", text: "Captured" }, shot, { type: "image", mimeType: "image/jpeg", data: "/9j/" }]) as never);
+    expect(saved).toEqual([
+      { toolUseId: "toolu_7", index: 0, mime: "image/png", data: "iVBORw0K" },
+      { toolUseId: "toolu_7", index: 1, mime: "image/jpeg", data: "/9j/" },
+    ]);
+    // The text still says where a picture was, for every reader that does not draw one.
+    expect(ev).toMatchObject({ type: "tool_result", payload: { content: "Captured\n[image]\n[image]", images: [
+      { path: "/home/tool-images/s/toolu_7-0.png", mime: "image/png" }, { path: "/home/tool-images/s/toolu_7-1.png", mime: "image/jpeg" },
+    ] } });
+  });
+
+  it("leaves `images` off when nothing was saved, so the event is the shape it always was", () => {
+    expect(createSdkMapper().map(result([shot]) as never)[0]!.payload).toEqual({ toolUseId: "toolu_7", content: "[image]", isError: false });
+    expect(createSdkMapper({ saveToolImage: () => null }).map(result([shot]) as never)[0]!.payload).not.toHaveProperty("images");
+    // Not a picture, whatever the block calls itself: nothing is written.
+    const saved: unknown[] = [];
+    createSdkMapper({ saveToolImage: (img) => { saved.push(img); return "/x"; } }).map(result([{ type: "image", source: { media_type: "text/html", data: "PGgx" } }]) as never);
+    expect(saved).toEqual([]);
+  });
+});
+
 describe("map-sdk-message", () => {
   it("maps a recorded turn to normalized events", () => {
     const m = createSdkMapper(); const out = fixture.flatMap((msg) => m.map(msg as never));

@@ -5,6 +5,8 @@ import { AgentView } from "./AgentView";
 
 const call = vi.hoisted(() => vi.fn(async (method: string) => (method === "apps.agentView" ? { url: "http://0123456789abcdef.agent-view.localhost:1/v/x" } : {})));
 vi.mock("../../rpc/client", () => ({ rpc: () => ({ call }) }));
+const fonts = vi.hoisted(() => ({ key: "Inter", list: [{ family: "Inter", weight: "100 900", style: "normal", data: new ArrayBuffer(4) }] }));
+vi.mock("./agent-view-fonts", () => ({ agentViewFontsKey: () => fonts.key, agentViewFonts: async () => fonts.list }));
 // Without an IntersectionObserver the view counts as near the screen and starts at once.
 vi.stubGlobal("IntersectionObserver", undefined);
 afterEach(() => { cleanup(); vi.useRealTimers(); document.documentElement.removeAttribute("data-mode"); });
@@ -21,6 +23,28 @@ describe("an agent view's theme", () => {
     post.mockClear();
     fireEvent.load(frame);
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: AGENT_VIEW_THEME_MESSAGE, mode: "light" }), "*");
+  });
+});
+
+describe("an agent view's fonts", () => {
+  it("are handed to the page when it first speaks, once, and again when the person picks another family", async () => {
+    const { container } = render(<AgentView title="Budget" source="<p>hi</p>" onFailed={() => {}} />);
+    const frame = await waitFor(() => { const f = container.querySelector("iframe"); expect(f).not.toBeNull(); return f!; });
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    const withFonts = () => post.mock.calls.filter(([m]) => (m as { fonts?: unknown }).fonts);
+    // Its first height comes before its load: the faces go then, so it is never drawn in the fallback.
+    window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data: { type: "realm-view:height", height: 80 } }));
+    await waitFor(() => expect(withFonts()).toHaveLength(1));
+    expect(withFonts()[0]![0]).toEqual(expect.objectContaining({ type: AGENT_VIEW_THEME_MESSAGE, fonts: fonts.list }));
+    fireEvent.load(frame);
+    window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data: { type: "realm-view:height", height: 90 } }));
+    await new Promise((r) => setTimeout(r, 0));
+    // THE MUTANT: send the faces with every theme message and each resize copies a megabyte into every view.
+    expect(withFonts()).toHaveLength(1);
+    fonts.key = "Lora";
+    document.documentElement.setAttribute("data-mode", "light");
+    await waitFor(() => expect(withFonts()).toHaveLength(2));
+    fonts.key = "Inter";
   });
 });
 
