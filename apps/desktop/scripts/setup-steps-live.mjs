@@ -180,7 +180,9 @@ let scratch = null;
     await click(s.page, `[...document.querySelectorAll('.theme-choice')].find((l) => l.textContent.includes('Dark'))`, "Dark");
     await until(() => s.ev(`document.documentElement.dataset.mode === 'dark'`), 5_000, "dark");
     await click(s.page, `document.querySelector('.look-choice input[aria-label="Aurora"]')?.parentElement`, "Aurora");
-    await until(() => s.ev(`!!document.querySelector('.ob-backdrop .hero-backdrop:is([data-look="aurora"], [data-look^="aurora~"])')`), 5_000, "aurora behind");
+    const behind = await until(() => s.ev(`document.querySelector('.ob-backdrop .hero-backdrop:is([data-look="aurora"], [data-look^="aurora~"])')?.dataset.look ?? null`), 8_000, "aurora behind")
+      .catch(() => s.ev(`({ checked: document.querySelector('.look-choice input:checked')?.getAttribute('aria-label'), behind: document.querySelector('.ob-backdrop')?.innerHTML.slice(0, 300) ?? null })`));
+    row("The background picked is printed behind the panel", typeof behind === "string", behind);
     await sleep(900);
     const settings = await Promise.all(["ui.theme", "ui.background"].map((k) => s.api.call("settings.get", { key: k }).then((r) => r.value, (e) => e.message)));
     row("Picks write the theme and background settings", js(settings) === js(["dark", "aurora"]), settings);
