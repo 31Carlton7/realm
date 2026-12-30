@@ -178,11 +178,11 @@ async function worst(within, lines) {
     const r = document.createRange(); r.selectNodeContents(el); const rs = [...r.getClientRects()].filter((x) => x.width >= 1);
     if (!rs.length) return null; const x0 = Math.min(...rs.map((x) => x.left)), y0 = Math.min(...rs.map((x) => x.top));
     const s = document.getElementById('fx-probe'); s.disabled = true; const ink = getComputedStyle(el).color; s.disabled = false;
-    return { name: el.textContent.slice(0, 40), greeting: el.classList.contains('hero-greeting'), ink, clip: { x: x0, y: y0, width: Math.max(...rs.map((x) => x.right)) - x0, height: Math.max(...rs.map((x) => x.bottom)) - y0, scale: 1 } }; }).filter(Boolean); })()`);
+    return { name: el.textContent.slice(0, 40), greeting: el.classList.contains('hero-greeting'), flipped: el.hasAttribute('data-ink-flip'), ink, clip: { x: x0, y: y0, width: Math.max(...rs.map((x) => x.right)) - x0, height: Math.max(...rs.map((x) => x.bottom)) - y0, scale: 1 } }; }).filter(Boolean); })()`);
   const out = [];
   for (const b of boxes) {
     const { data: png } = await app.page.send("Page.captureScreenshot", { format: "png", clip: b.clip });
-    out.push({ name: b.name, greeting: b.greeting, ratio: await ev(`(async () => { const img = new Image(); img.src = 'data:image/png;base64,' + ${js(png)}; await img.decode();
+    out.push({ name: b.name, greeting: b.greeting, flipped: b.flipped, ink: b.ink, ratio: await ev(`(async () => { const img = new Image(); img.src = 'data:image/png;base64,' + ${js(png)}; await img.decode();
       const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight); const g = c.getContext('2d'); g.drawImage(img, 0, 0);
       const px = g.getImageData(0, 0, c.width, c.height).data;
       const rgba = (css) => { const k = new OffscreenCanvas(1, 1).getContext('2d'); k.fillStyle = css; k.fillRect(0, 0, 1, 1); const d = k.getImageData(0, 0, 1, 1).data; return [d[0] / 255, d[1] / 255, d[2] / 255, d[3] / 255]; };
@@ -309,7 +309,10 @@ try {
         // The greeting is held to 3:1, every other run to 4.5:1, as the guard holds them.
         const c = compare("hero", reads, dither.hero, (r) => (r.greeting ? 3 : 4.5));
         lows[fx] = Math.min(lows[fx] ?? Infinity, c.low);
-        if (!c.pass) row(`${mode}: ${g.id} under ${fx}, a new session's text reads as well as under Dither`, false, c);
+        if (c.pass) continue;
+        await shot(`failed-${g.id}-${mode}-${fx}.png`, HERO);
+        const guard = await ev(`(() => { const d = window.__heroBackdrop?.renders?.at(-1); return d ? { flipped: d.flipped, opacity: d.opacity, hushes: d.hushes, reads: d.reads } : null; })()`);
+        row(`${mode}: ${g.id} under ${fx}, a new session's text reads as well as under Dither`, false, { ...c, guard });
       }
     }
     // Behind a chat and a page the wall is in the theme's two tones, the same whatever the picture:
