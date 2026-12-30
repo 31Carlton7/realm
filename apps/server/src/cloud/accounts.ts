@@ -104,7 +104,7 @@ export class CloudAccounts {
       const id = saved?.[provider];
       return typeof id === "string" && this.get(id)?.provider === provider ? id : CLI_CLOUD_ACCOUNT;
     };
-    return { gcp: pick("gcp"), aws: pick("aws"), blaxel: pick("blaxel") };
+    return { gcp: pick("gcp"), aws: pick("aws"), blaxel: pick("blaxel"), azure: pick("azure") };
   }
 
   setDefault(provider: Provider, id: string): void {
@@ -169,6 +169,7 @@ export class CloudAccounts {
    * sign-in that fails left behind, its Keychain item and its folder, is deleted again.
    */
   async add(input: CloudAccountAdd): Promise<CloudStoredAccount> {
+    if (input.provider === "azure") throw new CtlError("CLOUD_ACCOUNT_METHOD", "Realm uses the az CLI's own sign-in for Azure. Run az login.");
     if (input.method === "browser" && input.provider === "aws") throw new CtlError("CLOUD_ACCOUNT_METHOD", "Add an AWS account with an access key");
     if (input.method === "key" && (!input.secret || (input.provider !== "gcp" && !input.keyId))) throw new CtlError("CLOUD_ACCOUNT_KEY", "The key is missing");
     // Checked before anything is made: the key id and the email go into a `security -i` command.

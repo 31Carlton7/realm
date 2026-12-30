@@ -8,6 +8,10 @@ import type { MachineDriverFactory } from "./driver";
 /** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
 export const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
 
+/** Azure stays behind REALM_AZURE_HOSTS=1 until making, stopping and removing a machine are built and
+ *  have run against real Azure. Without it Realm never runs az. */
+export const azureHostsOn = () => process.env.REALM_AZURE_HOSTS === "1";
+
 /** Another Mac stays behind REALM_MAC_HOSTS=1 until Realm can be installed on one: with it on, checking a
  *  computer the person has and its Connect step read a Mac instead of refusing it. */
 export const macHostsOn = () => process.env.REALM_MAC_HOSTS === "1";
@@ -22,6 +26,7 @@ export const OFFERED_IN_ADD: Record<string, () => boolean> = {
   existing: () => true,
   gcp: () => true,
   aws: awsHostsOn,
+  azure: azureHostsOn,
   blaxel: () => false,
 };
 
@@ -126,6 +131,14 @@ export const AWS_DRIVER: DriverMeta = {
   capabilities: VM_CAPABILITIES,
 };
 
+/** Signed in and checked only: its sizes, prices and regions come with making a machine. */
+export const AZURE_DRIVER: DriverMeta = {
+  id: "azure", kind: "machine", name: "Azure", logo: "linux",
+  options: vmOptions("Size"),
+  presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.azure, 4, 16)],
+  capabilities: VM_CAPABILITIES,
+};
+
 /** Today's sandbox sheet: memory restarts the sandbox, the expiry fields, labels and display name
  *  apply at once, and the rest is fixed at create (`CloudHostService.update`). */
 export const BLAXEL_DRIVER: DriverMeta = {
@@ -171,7 +184,7 @@ export const ATTACH_DRIVERS: DriverMeta[] = [EXISTING_DRIVER];
  * itself to this list and nothing else.
  */
 export function cloudDrivers(
-  cli: Partial<Record<"gcp" | "aws" | "blaxel", CloudProvider>>,
+  cli: Partial<Record<"gcp" | "aws" | "blaxel" | "azure", CloudProvider>>,
   stored: (accountId: string) => CloudProvider | undefined = () => undefined,
 ): MachineDriverFactory[] {
   const factory = (meta: DriverMeta, own: CloudProvider | undefined): MachineDriverFactory =>
@@ -180,5 +193,6 @@ export function cloudDrivers(
     factory(GCP_DRIVER, cli.gcp),
     { ...factory(AWS_DRIVER, cli.aws), offered: awsHostsOn },
     factory(BLAXEL_DRIVER, cli.blaxel),
+    { ...factory(AZURE_DRIVER, cli.azure), offered: azureHostsOn },
   ];
 }

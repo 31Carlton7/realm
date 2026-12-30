@@ -25,7 +25,7 @@ const ACCOUNTS = [
 ];
 
 type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[];
-  keyName?: (provider: "gcp" | "aws" | "blaxel") => string; db?: string };
+  keyName?: (provider: "gcp" | "aws" | "blaxel" | "azure") => string; db?: string };
 
 /** Each answer is read when the CLI is asked, so a test can sign a CLI in to another account midway. */
 function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
@@ -71,7 +71,7 @@ function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
   const keyDeletes: string[] = [];
   const store = new CloudHostsStore(db);
   const cloud = new CloudService({
-    gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, keyName: answers.keyName, disconnected: new DisconnectedAccounts(settings),
+    gcloud, aws, az: async () => { throw new Error("unexpected az"); }, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, keyName: answers.keyName, disconnected: new DisconnectedAccounts(settings),
     deleteRealmKey: async (p) => { keyDeletes.push(p); },
     hosts: new CloudHostService(store, new CloudProviders([...cloudDrivers({ gcp, aws: ec2, blaxel }), ...more])),
   });
@@ -396,6 +396,6 @@ describe("computers.drivers", () => {
   });
 
   it("refuses a driver this build does not have, by name", async () => {
-    await expect(setup().cloud.add("azure", null)).rejects.toThrow(/cannot run hosts on azure/);
+    await expect(setup().cloud.add("hetzner", null)).rejects.toThrow(/cannot run hosts on hetzner/);
   });
 });
