@@ -849,6 +849,35 @@ describe("BrowserPane", () => {
     expect(f.radii.at(-1)).toEqual({ id: "b1", radius: 0 });
   });
 
+  it("reads the corner once through a run of size changes, and again when the panel's place changes", async () => {
+    /* A divider drag syncs the view on every frame. THE MUTANTS: the corner read on every sync (a
+       style pass per frame), or never read again, so a page whose panel goes to full view keeps the
+       floating panel's corner. */
+    let corner = "7px";
+    let reads = 0;
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => new Proxy(real(el), {
+      get: (t, k) => k === "getPropertyValue"
+        ? (n: string) => { if (n !== "--pane-view-radius") return t.getPropertyValue(n); reads++; return corner; }
+        : Reflect.get(t, k),
+    }));
+    const f = fakeBridges({ url: "https://example.com" });
+    setBrowserBridgesForTests(f.bridges);
+    const { container } = render(<div className="view-panel"><BrowserPane item={browserItem()} visible /></div>);
+    await settle();
+    expect(f.radii.at(-1)).toEqual({ id: "b1", radius: 7 });
+    const before = reads;
+    for (let i = 0; i < 10; i++) {
+      window.dispatchEvent(new Event("resize"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    }
+    expect(reads).toBe(before);
+    corner = "0px";
+    container.querySelector(".view-panel")!.setAttribute("data-full", "");
+    await settle();
+    expect(f.radii.at(-1)).toEqual({ id: "b1", radius: 0 });
+  });
+
   it("a StrictMode-style remount within the same tick cancels the release outright", async () => {
     const f = fakeBridges({ url: "https://example.com" });
     setBrowserBridgesForTests(f.bridges);
