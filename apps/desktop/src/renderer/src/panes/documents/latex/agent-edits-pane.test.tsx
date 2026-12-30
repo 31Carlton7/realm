@@ -61,15 +61,16 @@ describe("the agent's edit in the pane", () => {
     await watching();
     fire("session.event", editCall(FILE));
     reload(AFTER);
-    at("2", 1);
+    // A PDF that lands with the new version was made before it.
+    at("2", 2);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 line added by the agent"));
     expect(ringLine).not.toHaveBeenCalled();
-    at("2", 2);
+    at("2", 3);
     expect(ringLine).toHaveBeenCalledWith(4);
     ringLine.mockClear();
     act(() => { view!.dispatch({ changes: { from: 0, insert: "% note\n" }, userEvent: "input.type" }); });
-    at("3", 2);
     at("3", 3);
+    at("3", 4);
     expect(ringLine).not.toHaveBeenCalled();
     expect(screen.getByRole("status")).toHaveTextContent("1 line added by the agent");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));

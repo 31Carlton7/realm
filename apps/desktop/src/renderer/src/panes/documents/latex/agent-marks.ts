@@ -83,10 +83,8 @@ const marksField = StateField.define<Marks>({
     for (const e of tr.effects) {
       if (e.is(clear)) return { hunks: [], pending: null, lines: Decoration.none, gutter: RangeSet.empty };
       if (e.is(claim)) {
-        // No reload since the last claim: the new version is the editor's own save, and changes no mark.
-        if (m.pending === null) return m;
         // An outside write leaves no marks, as the earlier ones no longer say what is whose.
-        const hunks = e.value ? m.pending : [];
+        const hunks = e.value ? m.pending ?? m.hunks : [];
         return { hunks, pending: null, ...drawn(tr.state.doc, hunks) };
       }
     }
