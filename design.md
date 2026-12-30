@@ -2137,6 +2137,10 @@ state change.
   and the picture is held under it as under a link: a star the hush left at the quiet ink's brightness
   read as part of the words beside it (the release captain, 12-05).
 - Tabs identify open work; the active document also has a clear title and save state.
+- A document's head keeps its save state whole. When the head's controls outgrow a narrow pane,
+  the path gives way first and all the way, since four letters of a folder say nothing, and an
+  action that is a word rather than a glyph (a paper's Export) becomes a row of the head's More,
+  opening the same menu from there. Nothing leaves the head; the state never ends in an ellipsis.
 - Rich and source modes preserve the same document identity.
 - Diffs use color plus signs, line structure, and labels. Color alone never carries add/delete state.
 - Tables use their full evidence width. Headers align with representative cells.
