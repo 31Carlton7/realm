@@ -59,7 +59,8 @@
 .board-thread-foot { flex: none; display: flex; justify-content: flex-end; padding: 0 6px 6px; }
 
 /* The bar's control: the glyph, the open count, and the unread dot. */
-.board-comments-count { width: auto; gap: var(--sp-1); padding: 0 var(--sp-1-5); position: relative; }
+/* Beside the board's other bar buttons, which are square: this one holds its count on the same line. */
+.icon-btn.board-comments-count { display: inline-flex; width: auto; gap: var(--sp-1); padding: 0 var(--sp-1-5); position: relative; }
 .board-comments-n { font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .board-dot { flex: none; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); }
 

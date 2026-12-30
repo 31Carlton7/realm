@@ -297,6 +297,10 @@ try {
   await escape();
   await escape();
   await settle();
+  // Nothing chosen, so the Ask box from the pick is closed: a press on empty ground below the cards.
+  const empty = await rectOf(".board-ground");
+  await click({ x: empty.x + 200, y: empty.y + empty.h - 160 });
+  await until(async () => !(await ev(`!!document.querySelector('.board-ask')`)) || null, 5_000, "the Ask box to close").catch(() => {});
   await pictures("c7-at-rest");
 
   /* ── agent ── */
