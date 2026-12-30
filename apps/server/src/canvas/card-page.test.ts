@@ -83,10 +83,10 @@ describe("a screen card's local files", () => {
 });
 
 describe("a screen card's page", () => {
-  it("starts with Realm's script and the light default, and gives each of the card's scripts the nonce", () => {
+  it("starts with Realm's script and the light and dark schemes, and gives each of the card's scripts the nonce", () => {
     const html = cardDocument(`<link rel="preconnect" href="https://x.example"><meta http-equiv="refresh" content="0;url=https://x.example"><base href="https://x.example/">` +
       `<p>Plans</p><script nonce="theirs">go()</script>`, "abcdefghijklmnopqrstuv");
-    expect(html.startsWith(`<!doctype html><meta charset="utf-8"><style>:root { color-scheme: light; }</style><script nonce="abcdefghijklmnopqrstuv">(() => {`)).toBe(true);
+    expect(html.startsWith(`<!doctype html><meta charset="utf-8"><style>:root, [data-mode="light"] { color-scheme: light; } [data-mode="dark"] { color-scheme: dark; }</style><script nonce="abcdefghijklmnopqrstuv">(() => {`)).toBe(true);
     expect(html).toContain(`<script nonce="abcdefghijklmnopqrstuv" nonce="theirs">go()</script>`);
     expect(html).not.toMatch(/<link|<meta http-equiv|<base/);
     // No Realm theme or base styles: a screen is the person's product, not a Realm surface.

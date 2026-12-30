@@ -196,9 +196,11 @@ try {
         const r = await measure(s.origin);
         return r && typeof r === "object" ? r : null;
       }, 20_000, name);
-      const fills = await inCard(s.origin, `(() => { const b = document.body.getBoundingClientRect(); const bg = getComputedStyle(document.body).backgroundColor; return { bodyWidth: Math.round(b.width), bodyHeight: Math.round(b.height), bg }; })()`);
+      const fills = await inCard(s.origin, `(() => { const b = document.body.getBoundingClientRect(); const bg = getComputedStyle(document.body).backgroundColor; return { bodyWidth: Math.round(b.width), bodyHeight: Math.round(b.height), bg, scheme: getComputedStyle(document.documentElement).colorScheme, scrolls: document.documentElement.scrollHeight > document.documentElement.clientHeight }; })()`);
       row(`${name} ${mode}: the screen fills its card, nothing past its width`,
         seen.missing.length === 0 && seen.over.length === 0 && seen.scrollWidth <= seen.W && seen.W >= 1080 && fills.bodyWidth === seen.W && fills.bg !== "rgba(0, 0, 0, 0)", { ...seen, ...fills });
+      row(`${name} ${mode}: its scrollbars and fields are drawn ${mode}`, fills.scheme === mode, { scheme: fills.scheme });
+      if (name === "sign-in") row(`${name} ${mode}: a screen that fits does not scroll`, !fills.scrolls, { height: seen.height, scrolls: fills.scrolls });
       await sleep(600);
       await ev(`(() => { const f = document.querySelector(${js(`iframe[data-card="${name}"]`)}); f.style.height = "${Math.min(seen.height, 1600)}px"; return true; })()`);
       await sleep(400);
