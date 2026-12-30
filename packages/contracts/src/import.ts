@@ -189,6 +189,9 @@ export const ImportSourceReportSchema = z.object({
   root: z.string(),
   available: z.boolean(),
   sessions: z.number().int(),
+  /** The sessions an import would bring over now: readable, not imported yet, and not a shorter copy
+   *  of a thread. The same rule picks what `import.sessions.start` brings, so the two never differ. */
+  pending: z.number().int(),
   /** Transcripts found but unreadable — a truncated file, a store this build cannot decode. Counted
    *  rather than hidden: "we found 200 and could read 180" is the only honest way to report a
    *  best-effort parser. */
@@ -225,6 +228,9 @@ export const SessionImportProgressSchema = z.object({
   imported: ImportSessionCount,
   projectsImported: ImportSessionCount,
   error: z.string().nullable(),
+  /** The newest conversation brought over so far, by when it last happened rather than when it came
+   *  over: what setup's first session offers to pick up, as soon as the first ones land. */
+  latest: z.object({ sessionId: IdSchema, spaceId: IdSchema, title: z.string(), at: z.number() }).nullable().optional(),
 });
 export type SessionImportProgress = z.infer<typeof SessionImportProgressSchema>;
 

@@ -647,6 +647,81 @@ describe("inspector edits", () => {
     expect(await readFile(path, "utf8")).toBe(theirs);
   });
 
+  it("a card.body answers the file's new hash, which the next save names as its base", async () => {
+    const s = await read("settings.board", ["9b03de"]);
+    const first = await apply("settings.board", { op: "card.body", id: "9b03de", text: "# One\n", baseHash: s.bodies[0]!.hash });
+    expect(first.hash).toBe(hashText("# One\n"));
+    const second = await apply("settings.board", { op: "card.body", id: "9b03de", text: "# Two\n", baseHash: first.hash! });
+    expect(second.conflict).toBeNull();
+    expect(await text("settings.board", "cards", "9b03de.md")).toBe("# Two\n");
+  });
+
+  describe("a text typed in place since a hash", () => {
+    const typed = (was: string, to: string, base: string) => ({ op: "card.edit" as const, id: "e1e1e1", selector: "main > h1", text: { was, to, base } });
+
+    it("is written as before while the file is as it was", async () => {
+      const path = await screen();
+      const r = await apply("settings.board", typed("Settings", "Preferences", hashText(PAGE)));
+      expect(r.conflict).toBeNull();
+      expect(await readFile(path, "utf8")).toBe(PAGE.replace(">Settings<", ">Preferences<"));
+    });
+
+    it("keeps the agent's edit to another element and writes only this one", async () => {
+      const path = await screen();
+      await put(path, PAGE.replace("Last saved today", "Saved by the agent"));
+      const r = await apply("settings.board", typed("Settings", "Preferences", hashText(PAGE)));
+      expect(r.conflict).toBeNull();
+      expect(await readFile(path, "utf8")).toBe(PAGE.replace("Last saved today", "Saved by the agent").replace(">Settings<", ">Preferences<"));
+    });
+
+    it("writes nothing when the agent changed the same element, and answers their text and hash", async () => {
+      const path = await screen();
+      const theirs = PAGE.replace(">Settings<", ">Account<");
+      await put(path, theirs);
+      const before = events.length;
+      const r = await apply("settings.board", typed("Settings", "Preferences", hashText(PAGE)));
+      expect(r.conflict).toEqual({ id: "e1e1e1", currentText: theirs, currentHash: hashText(theirs), theirs: "Account" });
+      expect(r.inverse).toBeNull();
+      expect(r.refused).toBeUndefined();
+      expect(events.length).toBe(before);
+      expect(await readFile(path, "utf8")).toBe(theirs);
+    });
+
+    it("Keep mine writes over the agent's text by its newer hash, and its undo puts theirs back", async () => {
+      const path = await screen();
+      const theirs = PAGE.replace(">Settings<", ">Account<");
+      await put(path, theirs);
+      const { conflict } = await apply("settings.board", typed("Settings", "Preferences", hashText(PAGE)));
+      const mine = await apply("settings.board", typed(conflict!.theirs!, "Preferences", conflict!.currentHash));
+      expect(mine.conflict).toBeNull();
+      expect(await readFile(path, "utf8")).toBe(PAGE.replace(">Settings<", ">Preferences<"));
+      await apply("settings.board", mine.inverse!);
+      expect(await readFile(path, "utf8")).toBe(theirs);
+    });
+
+    it("an element the agent took apart answers the conflict without a text to keep", async () => {
+      const path = await screen();
+      await put(path, PAGE.replace(`<h1 class="title">Settings</h1>`, `<h1 class="title"><b>Settings</b></h1>`));
+      const r = await apply("settings.board", typed("Settings", "Preferences", hashText(PAGE)));
+      expect(r.conflict).toMatchObject({ id: "e1e1e1" });
+      expect(r.conflict!.theirs).toBeUndefined();
+    });
+  });
+
+  it("a check answers whether the element can be retyped, and writes nothing", async () => {
+    const path = await screen();
+    const before = events.length;
+    const ok = await apply("settings.board", { op: "card.edit", id: "e1e1e1", selector: "main > h1", text: { was: "Settings", to: "Settings", check: true } });
+    expect(ok).toMatchObject({ conflict: null, inverse: null, cards: [] });
+    expect(ok.refused).toBeUndefined();
+    const made = await apply("settings.board", { op: "card.edit", id: "e1e1e1", selector: "main > p", text: { was: "Saved 2 min ago", to: "Saved 2 min ago", check: true } });
+    expect(made.refused).toBe("This text is made by the page's script; ask the agent to change it.");
+    const more = await apply("settings.board", { op: "card.edit", id: "e1e1e1", selector: "main", text: { was: "Settings", to: "Settings", check: true } });
+    expect(more.refused).toBe("This element holds more than text; ask the agent to change it.");
+    expect(events.length).toBe(before);
+    expect(await readFile(path, "utf8")).toBe(PAGE);
+  });
+
   it("takes exactly one of styles, text or undo, and only on a screen", async () => {
     await screen();
     await expect(apply("settings.board", { ...fill("#ff0000"), text: { was: "Save", to: "Go" } })).rejects.toThrow(/one of styles, text or undo/);

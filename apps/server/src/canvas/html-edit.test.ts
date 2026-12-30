@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ELEMENT_BY_SCRIPT, MADE_BY_SCRIPT, MORE_THAN_TEXT, NOT_A_STYLE, findOne, parseSelector, partOf, setStyles, setText } from "./html-edit";
+import { ELEMENT_BY_SCRIPT, MADE_BY_SCRIPT, MORE_THAN_TEXT, NOT_A_STYLE, findOne, parseSelector, partOf, setStyles, setText, textOf } from "./html-edit";
 
 const CARD = `<!doctype html>
 <html>
@@ -135,5 +135,14 @@ describe("partOf", () => {
     expect(html.slice(tag.from, tag.to)).toBe(`<b id="x" class="y">`);
     expect(html.slice(inner.from, inner.to)).toBe("Hi");
     expect(partOf(html, "#nope", "tag")).toBeNull();
+  });
+});
+
+describe("an element's text as the source has it", () => {
+  it("is its one run of text, its spaces collapsed, and null for anything else", () => {
+    expect(textOf(CARD, "[data-testid=\"save\"]")).toBe("Save");
+    expect(textOf(CARD, "#filled")).toBe("");
+    expect(textOf(CARD, "#top")).toBeNull();
+    expect(textOf(CARD, "body > aside")).toBeNull();
   });
 });

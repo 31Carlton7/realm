@@ -1,4 +1,5 @@
 import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGlyph";
+import { FirstAsks } from "../../components/FirstAsks";
 import { LINK_SERVICE_META, LOCAL_HOST, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup, type Host, type HostProject, type CloneSource } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
@@ -509,14 +510,6 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
     </>
   );
 }
-
-/** What first run offers to send first, for someone who has never asked an agent anything. Each fills
- *  the prompter rather than sending, so it can still be changed. */
-const FIRST_ASKS = [
-  "Look around this folder and tell me what's in it.",
-  "Help me plan the first thing to build here.",
-  "Make a simple web page that says hello, and show it to me.",
-];
 
 /** The prompter (design-language §4): one floating card, two states. `hero` centers it at ~38%
  *  viewport height with the greeting above and suggestion chips below (both absolutely positioned
@@ -2090,12 +2083,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           <div className="composer-understrip">
             <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
           </div>
-          {!onboardingInstall && <div className="onboarding-asks" role="group" aria-label="First asks">
-            {FIRST_ASKS.map((ask) => (
-              <button key={ask} type="button" className="ob-btn lg ghost" aria-pressed={draft === ask}
-                onClick={() => { onDraftChange(ask); ta.current?.focus(); }}>{ask}</button>
-            ))}
-          </div>}
+          {!onboardingInstall && <FirstAsks draft={draft} onPick={(ask) => { onDraftChange(ask); ta.current?.focus(); }} />}
         </>
       ) : !compact && (
       <div className="composer-understrip">

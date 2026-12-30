@@ -577,6 +577,28 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 }
 .session-pane[data-onboarding-ready] .onboarding-asks .ob-btn { justify-content: flex-start; border-radius: var(--r-md); corner-shape: var(--corner-md); height: auto; min-height: var(--h-md); padding-block: var(--sp-2); color: var(--ink); text-align: start; white-space: normal; }
 .session-pane[data-onboarding-ready] .onboarding-asks .ob-btn[aria-pressed="true"] { background: var(--fill-2); }
+/* "Pick up where I left off" names the session on its own line's end, in the quiet ink, so joining the
+   row late never makes it taller and the prompter above holds still. */
+.session-pane[data-onboarding-ready] .onboarding-asks .ob-btn[data-ask="pick-up"] { white-space: nowrap; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ask-label { flex: none; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ob-btn[data-ask="pick-up"] .ask-label { flex: none; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ob-btn:not([data-ask="pick-up"]) .ask-label { flex: 0 1 auto; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ask-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+
+/* Under Reduce motion OnboardingFold draws nothing, so this never runs there. */
+@keyframes ob-fold-out { to { opacity: 0; translate: calc(-16px * var(--travel)) 0; } }
+.ob-fold {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--sidebar-w);
+  z-index: var(--z-local-overlay);
+  display: flex;
+  background: var(--page);
+  pointer-events: none;
+  animation: ob-fold-out var(--dur-enter) var(--ease-out) forwards;
+}
+.ob-fold > .ob-sidebar { flex: 1; width: auto; }
 .onboarding-ready .install-card { padding: 10px; margin-block-start: var(--sp-1); }
 .onboarding-ready .onboarding-signin { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); margin-block-start: var(--sp-4); }
 .onboarding-ready .onboarding-signin .account-signin { align-self: stretch; text-align: start; }
@@ -665,6 +687,28 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   background: color-mix(in srgb, var(--canvas) 94%, var(--ink));
 }
 .import-row > .hi, .import-row > svg { color: var(--ink-2); }
+/* A found source is an agent card with a checkbox where the radio stands: the whole card is its label,
+   so its ring is the label's focus ring and the box draws none of its own. Under way, the box holds
+   still at full strength, since the tick is what says the source is coming. */
+.onboarding-shell .import-card { padding-left: var(--sp-4); }
+.onboarding-shell .import-card .checkbox { order: -1; margin-right: var(--sp-1); }
+.onboarding-shell .import-card .checkbox:focus-visible { outline: none; }
+.onboarding-shell .import-found:disabled .checkbox { opacity: 1; }
+.onboarding-shell .import-card small { font-variant-numeric: tabular-nums; }
+
+/* The import's row in the sidebar of steps: its count and a quiet ring while it runs, the tick once
+   done, and the sentence when it failed, each wrapping rather than cut short in a narrow window. */
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress { height: auto; align-items: flex-start; padding-block: var(--sp-1-5); }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress .t { white-space: normal; font-variant-numeric: tabular-nums; }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress > :first-child { margin-top: 2px; }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress > .spinner { margin-inline: 0.5px; color: var(--accent); }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress .failed { color: var(--red); }
+.import-ring { flex: none; rotate: -90deg; }
+.import-ring circle { fill: none; stroke: var(--fill-3); stroke-width: 2; }
+.import-ring .fill {
+  stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100;
+  transition: stroke-dashoffset var(--dur-move) var(--ease-out);
+}
 
 /* Make it yours: the backgrounds, a short row of the gallery's pictures. */
 .onboarding-shell .look-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-1); }

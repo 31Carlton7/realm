@@ -152,6 +152,17 @@ describe("picking an element inside a screen", () => {
     expect(document.querySelector(".board-sel")).toBeNull();
   });
 
+  it("a press on the page while it loads again stays in the screen, and one beside it leaves", async () => {
+    await picked();
+    // jsdom implements no PointerEvent; a MouseEvent under its name carries the button React reads.
+    const press = (el: Element) => { for (const type of ["pointerdown", "pointerup"]) fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })); };
+    press(cardOf(0).querySelector(".board-screen")!);
+    expect(cardOf(0).dataset.using).toBe("true");
+    expect(column()).not.toBeNull();
+    press(ground());
+    expect(cardOf(0).dataset.using).toBeUndefined();
+  });
+
   it("hears nothing from a window that is not the screen's own frame", async () => {
     await picked();
     const stray = document.createElement("iframe");

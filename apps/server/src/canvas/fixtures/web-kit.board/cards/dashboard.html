@@ -16,13 +16,18 @@
   .amount { font: 500 14px/20px var(--font-sans); color: var(--color-ink); font-variant-numeric: tabular-nums; }
   .wide { display: block; }
   .narrow { display: none; }
+  @media (max-width: 1160px) {
+    .split { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 960px) {
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   @media (max-width: 700px) {
     .side { display: none; }
     .wide { display: none; }
     .narrow { display: block; }
     .content { padding: 20px 16px; gap: 16px; }
     .stats { grid-template-columns: 1fr; gap: 12px; }
-    .split { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
 <div class="app">

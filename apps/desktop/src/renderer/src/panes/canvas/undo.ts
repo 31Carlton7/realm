@@ -36,6 +36,15 @@ export class UndoStack {
     return results;
   }
 
+  /**
+   * Keep a step whose op was sent another way, or never sent: what takes back a note typed over several
+   * saves, or the text a person let go of for the agent's. ⌘Z sends `op`.
+   */
+  record(op: BoardOp): void {
+    this.done.push([{ op, base: null, rev: null }]);
+    this.undone = [];
+  }
+
   get canUndo(): boolean { return this.done.length > 0; }
   get canRedo(): boolean { return this.undone.length > 0; }
 

@@ -54,8 +54,8 @@ export const CardFrameMessageSchema = z.discriminatedUnion("type", [
   CardElementSchema.extend({ type: z.literal(CARD_FRAME_HOVER) }),
   /** `clicks`: the click's count, 2 on the second click of a double-click. */
   CardElementSchema.extend({ type: z.literal(CARD_FRAME_PICK), clicks: z.number().int().nonnegative() }),
-  /** An in-place text edit, ended: the element's text as it was and as it is now. */
-  z.object({ type: z.literal(CARD_FRAME_TEXT), selector: SelectorSchema, was: z.string(), text: z.string() }),
+  /** An in-place text edit, ended: the element's text as it was and as it is now. Not `kept` (Escape), the page shows `was` again. */
+  z.object({ type: z.literal(CARD_FRAME_TEXT), selector: SelectorSchema, was: z.string(), text: z.string(), kept: z.boolean() }),
   z.object({ type: z.literal(CARD_FRAME_HEIGHT), height: z.number().nonnegative() }),
   z.object({ type: z.literal(CARD_FRAME_ESCAPE) }),
   z.object({ type: z.literal(CARD_FRAME_RECT), rect: RectSchema }),

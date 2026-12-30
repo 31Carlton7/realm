@@ -86,6 +86,13 @@ export function setText(html: string, selector: string, was: string, text: strin
   return { ok: true, html: html.slice(0, startOffset) + lead + typed + trail + html.slice(endOffset) };
 }
 
+/** The element's text as the source has it, when it holds one run of text and nothing else; null otherwise. */
+export function textOf(html: string, selector: string): string | null {
+  const el = findOne(html, selector);
+  if (!el || NOT_TEXT.has(el.tagName) || el.childNodes.some((c) => c.nodeName !== "#text") || el.childNodes.length > 1) return null;
+  return collapse((el.childNodes[0] as DefaultTreeAdapterTypes.TextNode | undefined)?.value ?? "");
+}
+
 /** Where the named element's start tag (`tag`) or content (`inner`) lies in the source: what an edit
  *  changed, and where its undo puts the earlier bytes back. Null when the selector names no one element. */
 export function partOf(html: string, selector: string, part: "tag" | "inner"): { from: number; to: number } | null {

@@ -245,6 +245,11 @@ export const NewCardSchema = z.object({
  * (`inner`) as the edit left it, and as it was before; it is put back only while the element still
  * reads as the edit left it.
  *
+ * A text typed in place names `base`, the file's hash when the typing began. When the file moved on
+ * since and the agent changed that element too, nothing is written and the answer is a `conflict`.
+ * `check` asks only whether the element can be retyped: the answer is a refusal or nothing, and the
+ * file is not written.
+ *
  * `card.component` puts a library's component into a screen's file, or changes an instance in it:
  * `insert` adds `<div data-rc="<component>"></div>` as the `at`th element child of the element `into`
  * names (at its end when `at` is null; at the end of the page when `into` is null); `instance` changes
@@ -259,7 +264,7 @@ export const BoardOpSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("card.edit"), id: CardIdSchema, selector: z.string().min(1),
     styles: z.array(z.object({ prop: z.enum(DESIGN_EDIT_PROPS), value: z.string() })).min(1).optional(),
-    text: z.object({ was: z.string(), to: z.string() }).optional(),
+    text: z.object({ was: z.string(), to: z.string(), base: z.string().optional(), check: z.boolean().optional() }).optional(),
     undo: z.object({ part: z.enum(["tag", "inner"]), was: z.string(), put: z.string() }).optional(),
   }),
   z.object({
@@ -307,15 +312,20 @@ export type BoardState = z.infer<typeof BoardStateSchema>;
 /**
  * What an op did. `inverse` is the op that takes it back (null when there is none, as for a new
  * comment). `conflict` is set when `card.body` found the file changed since `baseHash`: nothing was
- * written, and the caller chooses Keep mine (send again with `currentHash`) or Take theirs.
+ * written, and the caller chooses Keep mine (send again with `currentHash`) or Take theirs. A text typed
+ * in a screen (`card.edit` with a `base`) answers one too when the agent changed that element meanwhile.
  * `refused`, for `card.edit`, is the sentence saying why nothing was written; `hash` is the card file's
- * hash after an edit that was.
+ * hash after a `card.body` or `card.edit` that was.
  */
 export const BoardApplyResultSchema = z.object({
   rev: z.number().int(),
   cards: z.array(CardIdSchema),
   inverse: BoardOpSchema.nullable(),
-  conflict: z.object({ id: CardIdSchema, currentText: z.string(), currentHash: z.string() }).nullable(),
+  conflict: z.object({
+    id: CardIdSchema, currentText: z.string(), currentHash: z.string(),
+    /** For a text typed in a screen: the element's text as the file has it now, which Keep mine names as `was`. */
+    theirs: z.string().optional(),
+  }).nullable(),
   refused: z.string().optional(),
   hash: z.string().optional(),
 });

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { CARD_FRAME_DROP, CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_SPOT, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
+import { CARD_FRAME_DROP, CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_SPOT, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, CARD_FRAME_TEXT, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -14,6 +14,7 @@ import { LICENSED_HERE_ONLY, licensedHereOnly, liveScreens, pictureName } from "
 import { ScreenFace } from "./ScreenFrame";
 import { useBoard } from "./use-board";
 import { UndoStack } from "./undo";
+import { CARD_CHANGED_SINCE, ChangedBar, NoteEditor, useTyping } from "./board-typing";
 import { InspectorFields } from "../browser/design/InspectorFields";
 import { elementName } from "../browser/design/read-styles";
 import { LibraryPanel } from "./LibraryPanel";
@@ -87,8 +88,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const gesture = useRef<Gesture | null>(null);
   /** The card under the last press: a double-click's own target is the ground, which holds the pointer. */
   const pressed = useRef<string | null>(null);
-  /** Whether the pointer rests on a text field inside the board, which keeps ⌘Z and the arrows for itself. */
-  const overField = useRef(false);
+  /** The text field the pointer rests on inside the board, which keeps ⌘Z and the arrows for itself;
+   *  one taken off the page under a still pointer no longer does. */
+  const overField = useRef<Element | null>(null);
   const nudge = useRef<Point | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -214,7 +216,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
 
   /** An undone edit the agent has changed since is refused in a sentence, which the toast says. */
-  const applyOrRefuse = async (op: BoardOp) => { const r = await apply(op); if (r.refused) throw new Error(r.refused); return r; };
+  const applyOrRefuse = async (op: BoardOp) => {
+    const r = await apply(op);
+    if (r.refused) throw new Error(r.refused);
+    if (r.conflict) throw new Error(CARD_CHANGED_SINCE);
+    return r;
+  };
   const undo = () => serial(() => stack.undo({ apply: applyOrRefuse, revs }));
   const redo = () => serial(() => stack.redo({ apply: applyOrRefuse, revs }));
   const remove = () => { if (selected.length) send([{ op: "card.remove", ids: selected }], () => setSelected([])); };
@@ -229,6 +236,19 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       if (op) setSelected((await stack.run([op], { apply, revs }))[0]!.cards);
     });
   };
+
+  const typing = useTyping({
+    bodies, apply, stack, send, run, refresh,
+    page: {
+      mayFocus: (card) => { const a = document.activeElement; return a === ground.current || a === frameOf(card) || a === document.body; },
+      focusFrame: (card) => frameOf(card)?.focus({ preventScroll: true }),
+      focusBoard: (card) => { if (document.activeElement === frameOf(card)) ground.current?.focus({ preventScroll: true }); },
+      tell: (card, command) => tellPage(card, command),
+      refuse: (sentence) => setRefused(sentence),
+      // Typed in the page, so the column's fields are read again: none of them has the keyboard.
+      retext: (card, selector, text) => { retext(card, selector, text); setReread((n) => n + 1); },
+    },
+  });
 
   /** The arrows move the selection by a point, or ten with ⇧; held, they are one step when let go. */
   const arrow = (d: Point, by: number) => {
@@ -257,7 +277,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
      remove a card do nothing: it is the element that is chosen. */
   const onKeyDown = (e: ReactKeyboardEvent) => {
     // A menu's keys reach here through its portal; they are the menu's.
-    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || overField.current) return;
+    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || overField.current?.isConnected) return;
     const chord = chordFromEvent(e.nativeEvent);
     const busy = gesture.current !== null && gesture.current.kind !== "pan";
     const edits = !readOnly && !busy;
@@ -306,12 +326,14 @@ export function BoardView({ spaceId, documentsId, board, path }: {
 
   const onPointerDown = (e: ReactPointerEvent) => {
     const target = e.target as Element;
-    if (target.closest(".board-tools, .board-minizoom")) return;
+    if (target.closest(".board-tools, .board-minizoom, .board-typing")) return;
     const hand = tool === "hand" || space || e.button === 1;
     if ((e.button !== 0 && e.button !== 1) || gesture.current) return;
     e.preventDefault();
     endNudge();
-    // A press that reaches the board is outside the page in use.
+    // The page in use has no frame for a moment while it loads again, so a press on it lands here: it stays in use.
+    if (!hand && using && target.closest(".board-screen") && target.closest<HTMLElement>(".board-card")?.dataset.card === using) return;
+    // Any other press that reaches the board is outside that page.
     setUsing(null);
     ground.current?.focus({ preventScroll: true });
     if (hand) {
@@ -395,10 +417,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (gesture.current?.pointer === e.pointerId) dropGesture();
   };
 
-  /** A double-click on a live screen goes inside it, where a click picks an element of its page. */
-  const onDoubleClick = () => {
+  /** A double-click on a live screen goes inside it, where a click picks an element of its page; on a note it opens its Markdown for typing. */
+  const onDoubleClick = (e: ReactMouseEvent) => {
     const id = pressed.current;
+    if ((e.target as Element).closest(".board-typing")) return;
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
+    else if (id && !readOnly && tool === "select" && !space && cards.some((c) => c.id === id && c.kind === "note")) { setSelected([id]); typing.startNote(id); }
   };
 
   /** Escape, on the board or typed in the page: the element first, then the screen. */
@@ -415,11 +439,17 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (m.type === CARD_FRAME_HEIGHT) { if (picked?.card === id) tellPage(id, { type: CARD_FRAME_FIND, selector: picked.element.selector }); return; }
     if (m.type === CARD_FRAME_FOUND) { found(id, m.element); return; }
     if (m.type === CARD_FRAME_SPOT) { library.spotted(id, m.spot); return; }
+    if (m.type === CARD_FRAME_TEXT) { typing.endScreen(id, m); return; }
     if (m.type !== CARD_FRAME_PICK) return;
     setSelected([id]);
     // The click put the keyboard in the page; the board takes it back, so ⌘Z is its undo.
     if (document.activeElement === frameOf(id)) ground.current?.focus({ preventScroll: true });
     if (using !== id) { setUsing(m.clicks >= 2 ? id : null); return; }
+    // The second click of a double-click on the element just picked: its text is typed in place.
+    if (m.clicks >= 2 && picked?.card === id && picked.element.selector === m.selector) {
+      typing.startScreen(id, { selector: m.selector, text: m.text }, screenHash(id));
+      return;
+    }
     if (!m.inspection) return;
     setPicked({ card: id, element: { ...m.inspection, selector: m.selector, tag: m.tag, url: "", text: m.text, rect: m.rect } });
     setRefused(null);
@@ -497,6 +527,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
 
   const onContextMenu = (e: ReactMouseEvent) => {
+    // A note being typed in keeps the text field's own menu.
+    if ((e.target as Element).closest(".board-note-edit")) return;
     e.preventDefault();
     const id = (e.target as Element).closest<HTMLElement>(".board-card")?.dataset.card;
     if (!id || readOnly || gesture.current) return;
@@ -537,6 +569,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const chosen = near.filter((c) => selected.includes(c.id));
   const pickedName = picked && elementName(picked.element.selector, picked.element.tag);
   const pickedFile = picked && cards.find((c) => c.id === picked.card)?.file;
+  /** A screen's frame address: the file's hash and its look's, held as it was while a text is typed in its page. */
+  const screenHash = (id: string) => bodies[id] && `${bodies[id]!.hash}${bodies[id]!.look ?? ""}`;
+  const frameHash = (id: string) => (typing.retyping?.card === id ? typing.retyping.shown : screenHash(id));
+  const leaveNote = () => {
+    if (document.activeElement instanceof HTMLTextAreaElement && document.activeElement.closest(".board-note-edit")) ground.current?.focus({ preventScroll: true });
+    typing.leaveNote();
+  };
   /** Where an element of a screen's page is drawn over the ground: its rect is in the page's own pixels, from the card's corner. */
   const elementBox = ({ card, rect }: { card: string; rect: Rect }): CSSProperties => {
     const c = placed.find((k) => k.id === card), at = toScreen(shown, { x: (c?.x ?? 0) + rect.x, y: (c?.y ?? 0) + rect.y });
@@ -546,13 +585,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   return (
     <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
       onPointerOver={(e) => {
-        overField.current = isEditableTarget(e.target);
+        overField.current = isEditableTarget(e.target) ? (e.target as Element) : null;
         const card = (e.target as Element).closest<HTMLElement>(".board-card[data-kind='screen']")?.dataset.card ?? null;
         setHovered(card);
         // Back on the board from the page in use: its element is no longer under the pointer.
         if (card !== using) setOver(null);
       }}
-      onPointerLeave={() => { overField.current = false; setHovered(null); }}>
+      onPointerLeave={() => { overField.current = null; setHovered(null); }}>
       <div className="board-bar">
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
@@ -590,11 +629,15 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           <div className="board-layer" data-mounted={near.length}
             style={{ transform: `translate(${shown.left}px, ${shown.top}px) scale(${shown.scale})` }}>
             {near.map((card: BoardCard) => (
-              <BoardCardView key={card.id} card={card} text={card.kind === "note" ? bodies[card.id]?.text : undefined} selected={selected.includes(card.id)}
+              <BoardCardView key={card.id} card={card} selected={selected.includes(card.id)}
+                text={card.kind !== "note" ? undefined : typing.note?.card === card.id ? typing.note.text : bodies[card.id]?.text}
+                editor={typing.note?.card === card.id && typing.note.open
+                  ? <NoteEditor text={typing.note.text} label={`${card.title || "Note"}, Markdown`} onType={typing.typeNote} onLeave={leaveNote} />
+                  : null}
                 using={using === card.id}
                 frame={served && card.kind === "screen" && card.file
                   ? <ScreenFace spaceId={spaceId} board={served} file={card.file} title={card.title} size={kept.get(card.id) ?? card}
-                      version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={bodies[card.id] && `${bodies[card.id]!.hash}${bodies[card.id]!.look ?? ""}`}
+                      version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={frameHash(card.id)}
                       using={using === card.id} onMessage={(m) => heard(card.id, m)} />
                   : null}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />
@@ -620,6 +663,14 @@ export function BoardView({ spaceId, documentsId, board, path }: {
               </div>
             )}
             {library.marks}
+            {Object.values(typing.changed).map((c) => {
+              const k = placed.find((x) => x.id === c.card);
+              if (!k) return null;
+              // Under the card, never over the text the choice is about.
+              const at = toScreen(shown, { x: k.x, y: k.y + k.h });
+              return <ChangedBar key={c.card} changed={c} style={{ left: at.x, top: at.y, width: k.w * shown.scale }}
+                onKeep={() => typing.keepMine(c.card)} onTake={() => typing.takeTheirs(c.card)} />;
+            })}
             {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
           {empty && (
