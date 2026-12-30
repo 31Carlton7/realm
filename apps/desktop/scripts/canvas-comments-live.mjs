@@ -139,9 +139,9 @@ async function inPage(expr) {
 async function inScreen(selector) {
   const frame = await rectOf('[data-card="f20002"] iframe');
   const width = await ev(`document.querySelector('[data-card="f20002"] iframe').offsetWidth`);
-  const el = await inPage(`(() => { const r = document.querySelector(${js(selector)}).getBoundingClientRect(); return { x: r.left + Math.min(24, r.width / 2), y: r.top + r.height / 2 }; })()`);
+  const el = await inPage(`(() => { const r = document.querySelector(${js(selector)}).getBoundingClientRect(); return { x: r.left + Math.min(24, r.width / 2), y: r.top + r.height / 2, top: r.top, right: r.right }; })()`);
   const k = frame.w / width;
-  return { x: frame.x + el.x * k, y: frame.y + el.y * k };
+  return { x: frame.x + el.x * k, y: frame.y + el.y * k, top: frame.y + el.top * k, right: frame.x + el.right * k };
 }
 /** The page has drawn, and answers the pointer: a click into a frame just drawn can miss. */
 const screenDrawn = () => until(() => ev(`(() => { const el = document.querySelector('[data-card="f20002"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15_000, "the screen's page");
@@ -245,7 +245,7 @@ try {
   await screenDrawn();
   const seededPin = await until(() => pinOn("c0ffee01"), 10_000, "the seeded pin").catch(() => null);
   const button = await inScreen("#record").catch(() => null);
-  row("the seeded thread's pin sits at its button's corner, on the screen", !!seededPin && !!button && Math.abs(seededPin.y - button.y) < 40, { seededPin, button });
+  row("the seeded thread's pin sits at its button's corner, on the screen", !!seededPin && !!button && Math.abs(seededPin.y + seededPin.h / 2 - button.top) < 32, { seededPin, button });
 
   /* ── card ── */
   at("card");
@@ -260,7 +260,7 @@ try {
   await key("Enter", "Enter", 13, 8, { text: "\r" });
   const shifted = await ev(`document.querySelector('.board-comment-new .board-comment-in')?.value ?? null`);
   await enter();
-  const onCard = await until(() => comments().threads.find((t) => t.card === "f20001") ?? null, 8_000, "the note's thread").catch(() => null);
+  const onCard = await until(async () => comments().threads.find((t) => t.card === "f20001") ?? null, 8_000, "the note's thread").catch(() => null);
   const cardPin = onCard ? await until(() => pinOn(onCard.id), 5_000, "the note's pin").catch(() => null) : null;
   const name = await rectOf('[data-card="f20001"] .board-card-label');
   row("C, then a press on the note, opens the box; Shift+Return is a new line, Return leaves a pin",
@@ -289,11 +289,11 @@ try {
   await until(() => ev(`document.activeElement?.classList.contains('board-comment-in') || null`), 5_000, "the element's box").catch(() => {});
   await typeText("Bigger, and in the brand colour");
   await enter();
-  const onEl = await until(() => comments().threads.find((t) => t.at?.selector && t.id !== "c0ffee01") ?? null, 8_000, "the heading's thread").catch(() => null);
+  const onEl = await until(async () => comments().threads.find((t) => t.at?.selector && t.id !== "c0ffee01") ?? null, 8_000, "the heading's thread").catch(() => null);
   const title = await inScreen("#title").catch(() => null);
   const elPin = onEl ? await until(() => pinOn(onEl.id), 5_000, "the heading's pin").catch(() => null) : null;
   row("a picked heading, then C, leaves a thread on that element, its pin beside the heading", !!onEl && /title|h1/.test(onEl.at.selector) && !!elPin && !!title
-    && Math.abs(elPin.y - title.y) < 40, { at: onEl?.at, elPin, title });
+    && Math.abs(elPin.y + elPin.h / 2 - title.top) < 32, { at: onEl?.at, elPin, title });
   await escape();
   await escape();
   await settle();
@@ -302,7 +302,7 @@ try {
   /* ── agent ── */
   at("agent");
   await api.call("sessions.send", { id: session.id, text: "answer the board comment" });
-  const answered = await until(() => { const t = comments().threads.find((x) => x.id === "c0ffee01"); return t?.messages.length === 2 ? t : null; }, 20_000, "the agent's answer").catch(() => null);
+  const answered = await until(async () => { const t = comments().threads.find((x) => x.id === "c0ffee01"); return t?.messages.length === 2 ? t : null; }, 20_000, "the agent's answer").catch(() => null);
   const dotted = await until(async () => { const p = await pinOn("c0ffee01"); return p?.unread ? p : null; }, 8_000, "the dot").catch(() => pinOn("c0ffee01"));
   const bar = await listButton();
   row("the agent answers through comment_reply, signed by the server as the agent", answered?.messages[1]?.by === "Fake agent", answered?.messages);
@@ -362,7 +362,7 @@ try {
   await click({ x: p0.x + p0.w / 2, y: p0.y + p0.h / 2 });
   await until(thread, 5_000, "the thread to resolve");
   await ev(`(() => { document.querySelector('.board-thread [aria-label="Resolve"]').click(); return true; })()`);
-  const resolved = await until(() => comments().threads.find((t) => t.id === "c0ffee01")?.resolved || null, 5_000, "resolved on disk").catch(() => false);
+  const resolved = await until(async () => comments().threads.find((t) => t.id === "c0ffee01")?.resolved || null, 5_000, "resolved on disk").catch(() => false);
   const offBoard = !(await pinOn("c0ffee01"));
   await ev(`(() => { document.querySelector('.board-comments-count').click(); return true; })()`);
   const under = await until(() => ev(`document.querySelector('section[aria-label="Resolved"]')?.textContent ?? null`), 5_000, "the Resolved section").catch(() => null);

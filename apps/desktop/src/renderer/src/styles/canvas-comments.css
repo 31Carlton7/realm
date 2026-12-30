@@ -20,9 +20,9 @@
 .board-pin[data-unread]::after { content: ""; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px;
   background: var(--accent); border: 2px solid var(--canvas); border-radius: var(--r-pill); }
 
-.board-face { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r-pill);
+.board-avatar { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r-pill);
   background: var(--fill-2); color: var(--ink); font: var(--t-weight-semibold) var(--t-micro)/1 var(--font-ui); }
-.board-face[data-size="28"] { width: 28px; height: 28px; }
+.board-avatar[data-size="28"] { width: 28px; height: 28px; }
 
 /* The new comment's box and the thread: the Ask box's surface. */
 .board-comment-new, .board-thread { position: absolute; z-index: var(--z-local-floating); box-sizing: border-box; pointer-events: auto;
@@ -47,7 +47,7 @@
 .board-thread-gone > svg { flex: none; color: var(--orange); }
 .board-thread .dm-scroll { gap: var(--sp-3); padding: var(--sp-2) 14px var(--sp-1); }
 .board-thread-message { display: flex; align-items: flex-start; gap: var(--sp-2); }
-.board-thread-message > .avatar, .board-thread-message > .board-face { margin-top: 1px; }
+.board-thread-message > .avatar, .board-thread-message > .board-avatar { margin-top: 1px; }
 .board-thread-body { min-width: 0; }
 .board-thread-who { display: flex; align-items: baseline; gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
 .board-thread-who > b { font-weight: var(--t-weight-medium); color: var(--ink); }
@@ -69,7 +69,7 @@
 .board-comment-row:hover { background: var(--hover); }
 .board-comment-row[data-open] { background: var(--fill-3); }
 .board-comment-row:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
-.board-comment-row > .avatar, .board-comment-row > .board-face { margin-top: 1px; }
+.board-comment-row > .avatar, .board-comment-row > .board-avatar { margin-top: 1px; }
 .board-comment-row > .board-dot { margin-top: 6px; }
 .board-comment-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .board-comment-row-card { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }

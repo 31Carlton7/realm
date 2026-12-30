@@ -56,7 +56,7 @@ function Face({ by, size }: { by: string; size: 16 | 28 }) {
   if (by === "you") return <Avatar size={size === 28 ? 28 : 16} />;
   const meta = Object.values(AGENT_META).find((m) => m.label === by);
   return (
-    <span className="board-face" data-size={size} aria-hidden="true">
+    <span className="board-avatar" data-size={size} aria-hidden="true">
       {meta ? <Icon name={meta.icon} size={size === 28 ? 16 : 12} colored /> : by.slice(0, 1).toUpperCase()}
     </span>
   );
