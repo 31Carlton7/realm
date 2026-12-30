@@ -1,12 +1,11 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { tempDir } from "@realm/test-utils";
 import { CardPictures, pictureKey, type CardPageServed } from "./card-picture";
 
 let dir: string;
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "card-pictures-")); });
-afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+beforeEach(() => { dir = tempDir("card-pictures-"); });
 
 let n = 0;
 /** The page as card-page.ts serves it: a fresh nonce on every serving. */

@@ -230,11 +230,12 @@ describe("a screen's picture", () => {
   });
 
   it("shows the title and size until a picture comes", async () => {
-    cards = Array.from({ length: 14 }, (_, i) => screen(i, 100 + i));
+    // A size no other test draws, so no picture of it is kept from before.
+    cards = Array.from({ length: 14 }, (_, i) => screen(i, 120 + i));
     open();
     await waitFor(() => expect(frames()).toHaveLength(11));
     expect(pictureOf(0)).toBeNull();
-    expect(document.querySelector(`[data-card="${id(0)}"] .board-placeholder`)?.textContent).toBe("Screen 0100 × 100");
+    expect(document.querySelector(`[data-card="${id(0)}"] .board-placeholder`)?.textContent).toBe("Screen 0120 × 100");
   });
 });
 
