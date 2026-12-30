@@ -268,8 +268,7 @@ try {
           else if (e.isFile() && fs.statSync(p).size < 64 * 1024 * 1024 && fs.readFileSync(p).includes(seen.mask)) holders.push(p);
         }
       };
-      walk(boardDir);
-      walk(app.home);
+      if (seen.mask.length === 64) { walk(boardDir); walk(app.home); }
       row(`${mode}: no file in the board or Realm's home holds a mask`, seen.mask.length === 64 && holders.length === 0, { slice: seen.mask.slice(0, 16), holders });
       row(`${mode}: the card's file is as written`, fs.readFileSync(path.join(boardDir, "cards", file), "utf8") === source, {});
     }

@@ -94,6 +94,7 @@ describe("Apple's symbols on a screen", () => {
     expect(page.html).toContain(`<i title="nor.this" aria-hidden="true" data-symbol="nor.this"></i>`);
     // The stand-in is drawn whatever the page: a box the symbol's size, never a gap.
     expect(page.html).toContain("[data-symbol] { display: inline-block; box-sizing: border-box; width: 1em; height: 1em;");
+    expect(page.html).toContain("flex: none; }");
     expect(page.notice).toBe(`This Mac has no symbol named "not.a.symbol", "nor.this", so they are drawn as a stand-in.`);
   });
 

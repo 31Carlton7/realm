@@ -141,9 +141,9 @@ const looksLikeName = (name: string): boolean => name.length <= NAME_MAX && NAME
 
 const escapeAttribute = (text: string): string => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Every element named, unless the page is drawn somewhere else: one in-flow box, a stand-in until a mask is laid over it. */
+/** Every element named: one in-flow box that a flex row never squeezes, a stand-in until a mask is laid over it. */
 const BASE_CSS = `[${SYMBOL_ATTRIBUTE}] { display: inline-block; box-sizing: border-box; width: 1em; height: 1em; vertical-align: -0.125em; ` +
-  `border-radius: 0.25em; background-color: color-mix(in srgb, currentColor 18%, transparent); }`;
+  `border-radius: 0.25em; background-color: color-mix(in srgb, currentColor 18%, transparent); flex: none; }`;
 
 const em = (n: number): string => `${Number(n.toFixed(4))}em`;
 
