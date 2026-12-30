@@ -157,28 +157,28 @@ export const stepOver = (dir: -1 | 1, extend: boolean): Command => (state, dispa
 export function chipPlugin(options: ChipOptions): Plugin<ChipState> {
   let view: EditorView | null = null;
   return new Plugin<ChipState>({
-      key: chipKey,
-      state: {
-        init: () => ({ formed: null, declined: [] }),
-        apply(tr, prev) {
-          const meta = tr.getMeta(chipKey) as Partial<ChipState> | undefined;
-          const declined = [...prev.declined.flatMap((d) => {
-            const from = tr.mapping.map(d.from, 1), to = tr.mapping.map(d.to, -1);
-            return to > from ? [{ from, to }] : [];
-          }), ...(meta?.declined ?? [])];
-          const formed = meta?.formed !== undefined ? meta.formed : tr.docChanged || tr.selectionSet ? null : prev.formed;
-          return { formed, declined };
-        },
+    key: chipKey,
+    state: {
+      init: () => ({ formed: null, declined: [] }),
+      apply(tr, prev) {
+        const meta = tr.getMeta(chipKey) as Partial<ChipState> | undefined;
+        const declined = [...prev.declined.flatMap((d) => {
+          const from = tr.mapping.map(d.from, 1), to = tr.mapping.map(d.to, -1);
+          return to > from ? [{ from, to }] : [];
+        }), ...(meta?.declined ?? [])];
+        const formed = meta?.formed !== undefined ? meta.formed : tr.docChanged || tr.selectionSet ? null : prev.formed;
+        return { formed, declined };
       },
-      view(v) { view = v; return { destroy: () => { view = null; } }; },
-      appendTransaction(trs, _old, state) {
-        if (view?.composing || trs.every((tr) => tr.getMeta(chipKey) !== undefined)) return null;
-        const outside = trs.some((tr) => tr.getMeta(FORM_ALL) || tr.getMeta("paste") || tr.getMeta("uiEvent") === "drop");
-        const done = syncChips(state, options.chipsIn, outside, chipKey.getState(state)!.declined);
-        if (!done) return null;
-        /* Only runs a person typed are given back by ⌘Z alone; a pick or a paste is one step. */
-        return done.tr.setMeta(chipKey, { formed: outside || !done.formed.ranges.length ? null : done.formed });
-      },
+    },
+    view(v) { view = v; return { destroy: () => { view = null; } }; },
+    appendTransaction(trs, _old, state) {
+      if (view?.composing || trs.every((tr) => tr.getMeta(chipKey) !== undefined)) return null;
+      const outside = trs.some((tr) => tr.getMeta(FORM_ALL) || tr.getMeta("paste") || tr.getMeta("uiEvent") === "drop");
+      const done = syncChips(state, options.chipsIn, outside, chipKey.getState(state)!.declined);
+      if (!done) return null;
+      /* Only runs a person typed are given back by ⌘Z alone; a pick or a paste is one step. */
+      return done.tr.setMeta(chipKey, { formed: outside || !done.formed.ranges.length ? null : done.formed });
+    },
   });
 }
 
