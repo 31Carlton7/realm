@@ -64,7 +64,7 @@ return box.textContent;`),
     /** Replaces the whole draft with \`text\` and leaves the caret after it. */
     setDraft: (text) => expr(scope, `
 const text = ${JSON.stringify(text)};
-if (!rich) { ${WRITE_TEXTAREA("text")} box.setSelectionRange(text.length, text.length); return true; }
+if (!rich) { ${WRITE_TEXTAREA("text")} box.setSelectionRange(text.length, text.length); box.dispatchEvent(new Event("select", { bubbles: true })); return true; }
 box.focus();
 getSelection().selectAllChildren(box);
 if (text === "") return document.execCommand("delete");

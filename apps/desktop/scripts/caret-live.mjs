@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -368,7 +369,7 @@ async function main() {
   await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
   // A runner's Mac can have Reduce motion on, which holds every caret still. Section 11 turns it on for its own rows.
   await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-  await until(() => evalIn(c, `!!document.querySelector('.composer-input')`), 30_000, "composer");
+  await until(() => evalIn(c, `${prompter().present()}`), 30_000, "composer");
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
   const [space] = await api.call("spaces.list", {});
@@ -386,7 +387,7 @@ async function main() {
     // Electron 45 (Chromium 156) has both: a block or a still thin line is then the platform's caret.
     for (const shape of ["line-thin", ...(env.supports.shape ? ["block"] : [])]) {
       await setCaret(c, { shape, animation: "solid", glide: false });
-      await evalIn(c, `(() => { document.querySelector('.composer-input').focus(); return true; })()`);
+      await evalIn(c, `${prompter().focus()}`);
       await sleep(120);
       const native = await evalIn(c, `({ caretShape: document.documentElement.style.getPropertyValue('caret-shape'), caretAnimation: document.documentElement.style.getPropertyValue('caret-animation'),
         marked: !!document.querySelector('[data-rl-caret]'), drawn: !!__live.drawn()?.shown })`);
@@ -401,7 +402,7 @@ async function main() {
   /* ── 1. The prompter: the drawn caret on the platform's pixel ─────────────────────────────────── */
   await magenta(c, true);
   const draft = "The quick brown fox jumps over the lazy dog, and the caret has to find its way along a line that wraps before it ends, past a soft wrap and on.";
-  await evalIn(c, `(() => { document.querySelector('.composer-input').focus(); return true; })()`);
+  await evalIn(c, `${prompter().focus()}`);
   await c.send("Input.insertText", { text: draft });
   await sleep(300);
   const wrapAt = await evalIn(c, `(() => {
@@ -510,7 +511,7 @@ async function main() {
   const ANIMATIONS = ["blink", "smooth", "phase", "expand", "pulse", "rest", "solid"];
   const backToSession = async () => {
     await evalIn(c, `(async () => { const st = __live.st(); st.closePageOverlay(); await st.revealSession(${JSON.stringify(sess.id)}, ${JSON.stringify(space.id)}); return true; })()`);
-    await until(() => evalIn(c, `!!document.querySelector('.composer-input') && !document.querySelector('.settings-page-pane')`), 10_000, "back to the session").catch(() => {});
+    await until(() => evalIn(c, `${prompter().present()} && !document.querySelector('.settings-page-pane')`), 10_000, "back to the session").catch(() => {});
   };
   await backToSession();
   await evalIn(c, `(() => { const ta = document.querySelector('.composer-input');

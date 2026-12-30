@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { daemonState, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9262);
@@ -208,9 +209,9 @@ async function main() {
   const { session } = await api1.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Reconnect check" });
   await until(() => evalIn(c, `[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("Reconnect check"))`), 20_000, "the session's row");
   await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("Reconnect check")).click(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer-input')`), 10_000, "its composer");
+  await until(() => evalIn(c, `${prompter().present()}`), 10_000, "its composer");
   await sleep(600);
-  await evalIn(c, `(() => { document.querySelector('.composer-input').focus(); return true; })()`);
+  await evalIn(c, `${prompter().focus()}`);
   await setInput(c, ".composer-input", DRAFT);
   // A reload would lose this; reconnecting must not.
   await evalIn(c, `(() => { window.__beforeTheCrash = ${Date.now()}; window.__banners = []; window.__errors = new Set(); let last = null;

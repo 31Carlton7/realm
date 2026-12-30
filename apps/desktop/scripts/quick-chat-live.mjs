@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "quick-chat-live");
@@ -241,7 +242,7 @@ async function main() {
 
   for (const state of ["rest", "focused"]) {
     if (state === "focused") {
-      await evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").focus(); return true; })()`);
+      await evalIn(c, `${prompter(".quick-chat").focus()}`);
       await sleep(300);
     }
     const shot = await shotOf(c);
@@ -322,10 +323,8 @@ async function main() {
      prompter. A mask paints nothing, so there is no tone to get wrong — what is left to check is
      that the strip above the card reads the same as the window beside it, which is the same symptom
      the old wash produced and the reason the mutant below is a painted band. */
-  await evalIn(c, `(() => {
-    __live.setInput(document.querySelector(".quick-chat .composer-input"), "say something long enough to scroll");
-    document.querySelector(".quick-chat .composer-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    return true; })()`);
+  await evalIn(c, prompter(".quick-chat").setDraft("say something long enough to scroll"));
+  await evalIn(c, prompter(".quick-chat").send());
   await until(() => evalIn(c, `!!document.querySelector(".quick-chat .transcript[data-dissolve]")`), 20000, "transcript");
   await sleep(900);
   const fade = await evalIn(c, `(() => {
@@ -356,7 +355,7 @@ async function main() {
   await sleep(300);
 
   // ── the drop glow ────────────────────────────────────────────────────────
-  await evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").blur(); return true; })()`);
+  await evalIn(c, `${prompter(".quick-chat").blur()}`);
   check("nothing is drawn before a file is dragged in", await evalIn(c, `!document.querySelector(".quick-chat .session-drop")`));
 
   /* The card's sharpness BEFORE the drag, for the comparison below. Taken here rather than after the
@@ -375,7 +374,7 @@ async function main() {
   })()`;
   /* Caret out of the field first, and for both samples: it is an accent bar on the very row being
      measured, and whether a blink caught it changes the energy by more than a blur would. */
-  const blurField = () => evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").blur(); return true; })()`);
+  const blurField = () => evalIn(c, `${prompter(".quick-chat").blur()}`);
   await blurField();
   await sleep(200);
   const sharpRest = await evalIn(c, cardSharpness(await shotOf(c)));
@@ -462,10 +461,10 @@ async function main() {
 
   /* Focus draws nothing. The card is the window's bottom, the caret is its own affordance, and the
      border-brighten it inherits from the pane's prompter is the box this window kept growing back. */
-  await evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").blur(); return true; })()`);
+  await evalIn(c, `${prompter(".quick-chat").blur()}`);
   await sleep(300);
   const edgeRest = await evalIn(c, topEdge(await shotOf(c)));
-  await evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").focus(); return true; })()`);
+  await evalIn(c, `${prompter(".quick-chat").focus()}`);
   await sleep(300);
   const edgeFocus = await evalIn(c, topEdge(await shotOf(c)));
   check("focus draws no edge either — the card's top reads identically with the caret in it",
