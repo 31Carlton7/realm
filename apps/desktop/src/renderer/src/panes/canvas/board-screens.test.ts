@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIVE_SCREEN_SCALE, MAX_LIVE_SCREENS, liveScreens } from "./board-screens";
+import { LIVE_SCREEN_SCALE, MAX_LIVE_SCREENS, licensedHereOnly, liveScreens, pictureName } from "./board-screens";
 
 const box = { w: 1000, h: 800 };
 const at1 = { left: 0, top: 0, scale: 1 };
@@ -33,5 +33,21 @@ describe("liveScreens", () => {
     expect(live.size).toBe(MAX_LIVE_SCREENS);
     expect(live.has("s00000")).toBe(true);
     expect(live.has("s00003")).toBe(false);
+  });
+});
+
+describe("a screen's picture", () => {
+  const lib = (id: string, scope: string) => ({ id, name: id, source: { kind: "file" }, license: { id: "x", scope } });
+  it("is licensed for this Mac only when the screen uses a component of a user-import library", () => {
+    const libraries = [lib("ios27", "user-import"), lib("realm", "mit")];
+    expect(licensedHereOnly({ uses: [{ component: "realm/Card", variant: {} }, { component: "ios27/Button", variant: {} }] }, libraries)).toBe(true);
+    expect(licensedHereOnly({ uses: [{ component: "realm/Card", variant: {} }] }, libraries)).toBe(false);
+    expect(licensedHereOnly({}, libraries)).toBe(false);
+  });
+
+  it("is named after the card, with nothing in the name that names a folder", () => {
+    expect(pictureName("Settings: A")).toBe("Settings- A.png");
+    expect(pictureName("../a/b")).toBe("..-a-b.png");
+    expect(pictureName("  ")).toBe("Screen.png");
   });
 });

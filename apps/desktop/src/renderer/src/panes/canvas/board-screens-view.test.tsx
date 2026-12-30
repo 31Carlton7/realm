@@ -9,6 +9,9 @@ let served = 0;
 const out = new Set<string>();
 const released: string[] = [];
 let hold: Promise<void> | null = null;
+/** Whether the server has pictures to give, and the libraries board.json names. */
+let pictures = false;
+let libraries: Record<string, unknown>[] = [];
 const calls: { method: string; params: any }[] = [];
 const listeners = new Map<string, (p: any) => void>();
 
@@ -25,6 +28,10 @@ vi.mock("../../rpc/client", () => ({
         out.add(url);
         return { url, origin: new URL(url).origin };
       }
+      if (method === "canvas.cardPicture") {
+        if (!pictures) throw new Error("no window");
+        return { png: PNG };
+      }
       if (method === "apps.release") { released.push(params.url); out.delete(params.url); return { ok: true }; }
       throw new Error(`unexpected ${method}`);
     },
@@ -38,7 +45,7 @@ import { fakeApi } from "../../state/store.test-fakes";
 function state(bodies: string[]): BoardState {
   return {
     board: "boards/b.board", rev: 1, comments: { threads: [] }, tokens: null, broken: null, notices: [], selection: [],
-    doc: BoardSchema.parse({ format: "realm-board/1", cards }),
+    doc: BoardSchema.parse({ format: "realm-board/1", cards, libraries }),
     bodies: bodies.map((id) => ({ id, text: "<p>hi</p>", hash: hashes[id] ?? "h1" })),
   };
 }
@@ -49,7 +56,7 @@ const screen = (i: number, w = 100) => ({ id: id(i), kind: "screen", file: `card
 let sized: { mockRestore: () => void }[] = [];
 let boards = 0;
 beforeEach(() => {
-  cards = [screen(0)]; hashes = {}; served = 0; out.clear(); released.length = 0; hold = null; calls.length = 0; listeners.clear();
+  cards = [screen(0)]; hashes = {}; pictures = false; libraries = []; served = 0; out.clear(); released.length = 0; hold = null; calls.length = 0; listeners.clear();
   sized = [
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000),
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800),
@@ -69,6 +76,10 @@ function open() {
   );
 }
 
+/** The eight bytes a PNG starts with, as the server sends a picture. */
+const PNG = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0));
+const pictureOf = (i: number) => document.querySelector<HTMLImageElement>(`[data-card="${id(i)}"] img.board-screen-picture`);
+const faceOf = (i: number) => document.querySelector<HTMLElement>(`[data-card="${id(i)}"] .board-screen`);
 const frames = () => [...document.querySelectorAll<HTMLIFrameElement>("iframe.board-screen-frame")];
 const frameOf = (i: number) => document.querySelector<HTMLIFrameElement>(`[data-card="${id(i)}"] iframe`);
 const ground = () => document.querySelector<HTMLElement>(".board-ground")!;
@@ -185,5 +196,76 @@ describe("using a screen's page", () => {
     at("pointermove", 60);
     expect(ground().dataset.moving).toBe("true");
     at("pointerup", 60);
+  });
+});
+
+describe("a screen's picture", () => {
+  it("shows a sleeping screen's picture, drawn off screen at the card's size", async () => {
+    pictures = true;
+    cards = Array.from({ length: 14 }, (_, i) => screen(i, 100 + i));
+    open();
+    await waitFor(() => expect(pictureOf(0)).not.toBeNull());
+    expect(frameOf(0)).toBeNull();
+    expect(pictureOf(0)!.getAttribute("src")).toBe(`data:image/png;base64,${PNG}`);
+    expect(document.querySelector(`[data-card="${id(0)}"] .board-placeholder`)).toBeNull();
+    expect(calls.find((c) => c.method === "canvas.cardPicture" && c.params.card === `cards/${id(0)}.html`)!.params)
+      .toEqual({ spaceId: "s1", board: "boards/b.board", card: `cards/${id(0)}.html`, w: 100, h: 100 });
+  });
+
+  it("stays over a waking page until the page has loaded and drawn, and then goes", async () => {
+    pictures = true;
+    cards = Array.from({ length: 14 }, (_, i) => screen(i, 100 + i));
+    open();
+    await waitFor(() => expect(pictureOf(0)).not.toBeNull());
+    fireEvent.pointerOver(faceOf(0)!);
+    await waitFor(() => expect(frameOf(0)).not.toBeNull());
+    // Served but not yet loaded: the picture is what shows, and the page is kept from view.
+    expect(pictureOf(0)).not.toBeNull();
+    expect(faceOf(0)!.hasAttribute("data-waking")).toBe(true);
+    fireEvent.load(frameOf(0)!);
+    expect(pictureOf(0)).not.toBeNull();
+    expect(faceOf(0)!.hasAttribute("data-waking")).toBe(true);
+    await waitFor(() => expect(pictureOf(0)).toBeNull());
+    expect(faceOf(0)!.hasAttribute("data-waking")).toBe(false);
+  });
+
+  it("shows the title and size until a picture comes", async () => {
+    // A size no other test draws, so no picture of it is kept from before.
+    cards = Array.from({ length: 14 }, (_, i) => screen(i, 120 + i));
+    open();
+    await waitFor(() => expect(frames()).toHaveLength(11));
+    expect(pictureOf(0)).toBeNull();
+    expect(document.querySelector(`[data-card="${id(0)}"] .board-placeholder`)?.textContent).toBe("Screen 0120 × 100");
+  });
+});
+
+describe("Save picture", () => {
+  const saveFrom = async () => {
+    const saved: unknown[][] = [];
+    (window as { realm?: unknown }).realm = { files: { saveImage: async (...a: unknown[]) => { saved.push(a); return "/Downloads/x.png"; } } };
+    open();
+    await waitFor(() => expect(faceOf(0)).not.toBeNull());
+    fireEvent.contextMenu(faceOf(0)!);
+    fireEvent.click(await waitFor(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((el) => el.textContent?.includes("Save picture"))!));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    delete (window as { realm?: unknown }).realm;
+    return saved[0]!;
+  };
+
+  it("saves the screen's picture through the Mac's panel, named after the card, ahead of the board's own", async () => {
+    pictures = true;
+    const [bytes, name, note] = await saveFrom();
+    expect([...(bytes as Uint8Array).slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect(name).toBe("Screen 0.png");
+    expect(note).toBeUndefined();
+    expect(calls.filter((c) => c.method === "canvas.cardPicture").some((c) => c.params.urgent === true)).toBe(true);
+  });
+
+  it("says the picture holds parts licensed for this Mac only when the screen uses such a library", async () => {
+    pictures = true;
+    libraries = [{ id: "ios27", name: "iOS 27", source: { kind: "file" }, license: { id: "apple", scope: "user-import" } }];
+    cards = [{ ...screen(0), uses: [{ component: "ios27/Button" }] }];
+    const [, , note] = await saveFrom();
+    expect(note).toBe("This picture holds parts licensed for use on this Mac only.");
   });
 });

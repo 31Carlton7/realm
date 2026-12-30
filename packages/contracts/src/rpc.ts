@@ -60,7 +60,7 @@ import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
-import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
+import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexExportPaperParamsSchema, LatexExportPaperSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
 import { FreeActionSchema, ResourcePoliciesSchema, ResourcePolicyKeySchema, ResourceReportSchema } from "./resources";
@@ -2485,6 +2485,13 @@ export const Methods = {
    */
   "latex.paperFiles": { params: LatexPaperFilesParamsSchema, result: LatexPaperFilesSchema },
   /**
+   * The paper as a ZIP, written into its own build folder for the person to save (`files.saveCopy`):
+   * the files its last good compile read, as Tectonic listed them, and what its sources name, only
+   * plain files inside the paper's folder and the space's folders, never one that holds secrets.
+   * Same checks as a compile. What the paper names and the ZIP lacks comes back in `left`.
+   */
+  "latex.exportPaper": { params: LatexExportPaperParamsSchema, result: LatexExportPaperSchema },
+  /**
    * A new paper from one of Realm's templates, in a new folder at the top of the workspace's folder
    * (the first free name from `name`), then opened in that workspace. Answers with main.tex's path,
    * relative to the workspace's folder. Never writes over a file.
@@ -2894,6 +2901,20 @@ export const Methods = {
   "canvas.cardPage": {
     params: z.object({ spaceId: IdSchema, board: z.string().min(1), card: z.string().min(1) }),
     result: z.object({ url: z.string(), origin: z.string() }),
+  },
+  /**
+   * A picture of a screen card at its size `w` by `h`, as base64 PNG at twice that, or less for a card
+   * whose picture would pass the server's cap on its longest side (Boards C6): drawn
+   * in main's hidden window from the page as served, and kept in Realm's cache by what was served.
+   * `urgent` (a Save) goes ahead of the pictures the board asks for itself. UNAVAILABLE while no
+   * Realm window is open.
+   */
+  "canvas.cardPicture": {
+    params: z.object({
+      spaceId: IdSchema, board: z.string().min(1), card: z.string().min(1),
+      w: z.number().finite().positive(), h: z.number().finite().positive(), urgent: z.boolean().optional(),
+    }),
+    result: z.object({ png: z.string() }),
   },
 } as const;
 

@@ -1,6 +1,6 @@
 import { logUncaught } from "./uncaught";
 import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
-import { BrowserCredentialInputSchema, DesignThemeSchema, type DesignEdit, MAX_ELEMENT_CHIPS, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
+import { BrowserCredentialInputSchema, DesignCompareSchema, DesignThemeSchema, type DesignEdit, MAX_ELEMENT_CHIPS, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { spawn, execFileSync } from "node:child_process";
@@ -49,6 +49,7 @@ import { sameOriginSimulatorInput } from "./simulator-origin";
 import { installedVoices, TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { guardViewFrames } from "./view-frame-guards";
 import { guardAgentViewRequests } from "./agent-view-requests";
+import { CardSnapper, openSnapWindow, SNAP_SCALE } from "./canvas-snap";
 import { blinkSettingsWithoutDnsPrefetch } from "./dns-prefetch";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
 import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
@@ -671,6 +672,8 @@ const appDriveHost = new AppDriveHost({
   },
 });
 let agentBridge: { stop(): void } | null = null;
+/** Pictures of board screens. A picture nobody waits on waits for a second without a press or a key. */
+const cardSnapper = new CardSnapper({ open: openSnapWindow, idle: () => powerMonitor.getSystemIdleTime() >= 1 });
 /**
  * Computer use (the `realm-computer` tools): the native accessibility helper and the executor over
  * it. App-scoped and window-independent — unlike the browser executor there are no views involved,
@@ -1560,6 +1563,8 @@ ipcMain.handle("browser:design-inspect", (_e, id: string, selector: unknown) =>
   typeof selector === "string" ? agentHost.designInspect(String(id), selector.slice(0, 4096)) : null);
 ipcMain.handle("browser:design-edit", (_e, id: string, selector: unknown, edits: unknown) =>
   typeof selector === "string" && Array.isArray(edits) ? agentHost.designEdit(String(id), selector.slice(0, 4096), edits as DesignEdit[]) : false);
+ipcMain.handle("browser:design-compare", (_e, id: string, compare: unknown) => agentHost.setDesignCompare(String(id), compare === null ? null : DesignCompareSchema.parse(compare)));
+ipcMain.handle("browser:design-wait-compare", (_e, id: string) => agentHost.waitDesignCompare(String(id)));
 ipcMain.handle("browser:cancel-pick", (_e, id: string) => { agentHost.cancelPick(String(id)); });
 
 /**
@@ -2882,9 +2887,12 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const isPng = (bytes: Uint8Array) => bytes.length > PNG_SIGNATURE.length && PNG_SIGNATURE.every((b, i) => bytes[i] === b);
 /** The renderer's own PNG under a name it suggests: only the basename is taken, the destination is
  *  the dialog's, and the bytes must be a PNG, which is all the viewer's marked copy ever is. */
-ipcMain.handle("files:save-image", async (_e, bytes: unknown, name: unknown): Promise<string | null> => {
+ipcMain.handle("files:save-image", async (_e, bytes: unknown, name: unknown, note: unknown): Promise<string | null> => {
   if (!(bytes instanceof Uint8Array) || typeof name !== "string" || !isPng(bytes)) return null;
-  const r = await dialog.showSaveDialog({ defaultPath: join(app.getPath("downloads"), basename(name) || "marked.png"), filters: [{ name: "PNG", extensions: ["png"] }] });
+  const r = await dialog.showSaveDialog({
+    defaultPath: join(app.getPath("downloads"), basename(name) || "marked.png"), filters: [{ name: "PNG", extensions: ["png"] }],
+    ...(typeof note === "string" && note ? { message: note } : {}),
+  });
   if (r.canceled || !r.filePath) return null;
   await writeFile(r.filePath, bytes);
   return r.filePath;
@@ -3242,6 +3250,15 @@ app.whenReady().then(async () => {
         // for a window that might open: a CDP click executed four minutes late against a page that
         // moved on is worse than a refusal.
         if (windows.size === 0) return Promise.reject(new Error("Realm's window is closed — open it from the menu bar, then try again"));
+        // A picture of a board's screen, drawn in the hidden window (canvas-snap.ts) between the person's presses.
+        if (op === "cardPicture") {
+          const { url, w, h, scale, urgent } = params as { url: string; w: number; h: number; scale?: number; urgent?: boolean };
+          return cardSnapper.snap({ url, w, h, scale: scale ?? SNAP_SCALE, urgent: urgent === true, deadline })
+            .then((png) => ({ png: png.toString("base64") }), (e: unknown) => {
+              console.error(`[card picture] ${e instanceof Error ? e.message : String(e)}`);
+              throw e;
+            });
+        }
         // A phone watching a pane: the views of every window, and a picture of one with its secret
         // fields covered (phone-frame.ts). Neither loads a page or attaches to one.
         // An incognito tab's page never leaves the Mac.

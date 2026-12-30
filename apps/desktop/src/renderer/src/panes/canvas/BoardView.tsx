@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Icon } from "@realm/ui";
 import { CARD_FRAME_PICK, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameMessage } from "@realm/contracts";
 import { useApp } from "../../state/store";
+import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { EmptyState } from "../../components/EmptyState";
 import { wheelFactor, zoomLabel } from "../../components/viewer/zoom";
@@ -9,8 +10,8 @@ import { isEditableTarget } from "../../keys/commands";
 import { BoardCardView } from "./BoardCard";
 import { fitView, groundDots, nearCards, panView, stepView, toBoard, toScreen, zoomAround, type Box, type Point, type Rect, type View } from "./board-geometry";
 import { CLICK_SLOP, CORNERS, cardsInBox, duplicateOp, movedBy, orderOps, placeOps, resizedBy, spanOf, toggled, type Corner } from "./board-arrange";
-import { liveScreens } from "./board-screens";
-import { ScreenFrame } from "./ScreenFrame";
+import { LICENSED_HERE_ONLY, licensedHereOnly, liveScreens, pictureName } from "./board-screens";
+import { ScreenFace } from "./ScreenFrame";
 import { useBoard } from "./use-board";
 import { UndoStack } from "./undo";
 
@@ -85,6 +86,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   }, [board]);
 
   const cards = useMemo(() => [...(state?.doc.cards ?? [])].sort((a, b) => a.z - b.z), [state]);
+  /** Each card's size as the board holds it, which a screen's picture is drawn at while a resize is under way. */
+  const kept = useMemo(() => new Map(cards.map((c) => [c.id, { w: c.w, h: c.h }])), [cards]);
   const placed = useMemo(() => (placing ? cards.map((c) => { const r = placing.get(c.id); return r ? { ...c, ...r } : c; }) : cards), [cards, placing]);
   const readOnly = !!state?.broken;
 
@@ -400,7 +403,17 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     { label: "Zoom to 100%", kbd: "0", onSelect: actual },
     { label: "Zoom to fit", kbd: "⌘1", onSelect: fit },
   ];
+  /** Save picture: the screen drawn at twice its size, through the Mac's save panel, named after the card. */
+  const pictured = selected.length === 1 && served && window.realm?.files?.saveImage ? cards.find((c) => c.id === selected[0] && c.kind === "screen" && c.file) : undefined;
+  const savePicture = async () => {
+    if (!pictured?.file || !served || !state) return;
+    const r = await rpc().call("canvas.cardPicture", { spaceId, board: served, card: pictured.file, w: pictured.w, h: pictured.h, urgent: true });
+    const bytes = Uint8Array.from(atob(r.png), (c) => c.charCodeAt(0));
+    const note = licensedHereOnly(pictured, state.doc.libraries) ? LICENSED_HERE_ONLY : undefined;
+    await window.realm?.files?.saveImage?.(bytes, pictureName(pictured.title), note);
+  };
   const cardItems: MenuItem[] = [
+    ...(pictured ? [{ label: "Save picture…", onSelect: () => run(savePicture) }, { kind: "separator" as const }] : []),
     { label: "Duplicate", kbd: "⌘D", onSelect: duplicate },
     { kind: "separator" },
     { label: "Bring to front", onSelect: () => order("front") },
@@ -458,8 +471,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             {near.map((card: BoardCard) => (
               <BoardCardView key={card.id} card={card} text={card.kind === "note" ? bodies[card.id]?.text : undefined} selected={selected.includes(card.id)}
                 using={using === card.id}
-                frame={served && card.file && live.has(card.id)
-                  ? <ScreenFrame spaceId={spaceId} board={served} file={card.file} title={card.title || "Screen"} version={bodies[card.id] && `${bodies[card.id]!.hash}${bodies[card.id]!.look ?? ""}`}
+                frame={served && card.kind === "screen" && card.file
+                  ? <ScreenFace spaceId={spaceId} board={served} file={card.file} title={card.title} size={kept.get(card.id) ?? card}
+                      version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={bodies[card.id] && `${bodies[card.id]!.hash}${bodies[card.id]!.look ?? ""}`}
                       using={using === card.id} onMessage={(m) => heard(card.id, m)} />
                   : null}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />

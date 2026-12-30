@@ -100,7 +100,7 @@ const BLOCKS: Record<string, string> = {
   "realm-canvas":
     "- **Boards.** A board is a `.board` folder of cards (HTML screens, Markdown notes, pictures) the user " +
     "arranges and comments on. `board_state` lists the space's boards and what the user has selected; " +
-    "`board_read` reads one, cards and open comments. `card_add` puts new cards on a board (making it) without " +
+    "`board_read` reads one, cards and open comments, and `card_picture` shows a screen card as it draws. `card_add` puts new cards on a board (making it) without " +
     "covering others, `card_update` changes a card's body, title or place, `card_remove` moves cards to the " +
     "board's bin and `comment_reply` answers or opens a comment thread. Change a board only through these: " +
     "the user may be moving cards on it while you work. `docs_open` on the folder shows the board. Use a board " +

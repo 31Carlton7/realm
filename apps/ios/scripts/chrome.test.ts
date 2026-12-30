@@ -18,7 +18,7 @@ describe("the iPhone's chrome", () => {
       "Views/GlassSearchBar.swift",
       "Views/HomeChips.swift",
       "Views/HomeWork.swift",
-      // New chat floats over the tab bar as a glass circle: chrome, as the tab bar it sits above.
+      // New chat floats over the tabs as a glass circle, and the selected tab sits in a glass lens.
       "Views/MainTabs.swift",
       "Views/NewSessionSheet.swift",
     ]);
@@ -68,11 +68,24 @@ describe("the iPhone's chrome", () => {
     expect(sources.filter(({ text }) => /\.toolbarBackground\(/.test(text)).map(({ path }) => path)).toEqual([]);
   });
 
-  it("draws the tab bar as its glass and the selected tab, with no ground under it", () => {
-    // The owner, 12-29: "I see there's a background on it. We should remove that."
+  it("draws the tabs on the blur with only the selected one marked, and no platter under them", () => {
+    // The owner, 12-29: "I see there's a background on it. We should remove that." and "We just want the
+    // blurred design, and then we just show which one is currently selected". The system's tab bar draws
+    // a glass platter round all four tabs, appearance or not, so it stays hidden and `TabStrip` draws them.
     const tabs = sources.find(({ path }) => path === "Views/MainTabs.swift")!.text;
-    expect(tabs).toContain("configureWithTransparentBackground()");
-    expect(tabs).not.toMatch(/configureWith(Default|Opaque)Background\(\)/);
+    expect(sources.filter(({ text }) => /UITabBar(Appearance|\.appearance)|UITabBarItem\.appearance/.test(text)).map(({ path }) => path)).toEqual([]);
+    const content = tabs.match(/func inMainTab\(\) -> some View \{[\s\S]*?\n    }\n/)![0];
+    expect(content).toContain(".toolbarVisibility(.hidden, for: .tabBar)");
+    // A bar of the tab's own: the list's scroll edge blur reaches up behind a bar, not behind an overlay.
+    expect(content).toMatch(/\.safeAreaBar\(edge: \.bottom[^{]*\{\s*TabStrip\(\)\s*\}/);
+    expect(tabs.match(/\.inMainTab\(\)/g)).toHaveLength(4);
+    const strip = tabs.match(/struct TabStrip: View \{[\s\S]*?\n}\n/)![0];
+    // Glass on the selected tab alone, and no fill or material under the row.
+    expect(strip).toMatch(/if tab == selection \{\s*Color\.clear\.glassEffect\(/);
+    expect(strip.match(/glassEffect\(/g)).toHaveLength(1);
+    expect(strip).not.toMatch(/Material\b|\.toolbarBackground\(/);
+    expect(strip.match(/\.background\(/g)).toHaveLength(1);
+    expect(strip).toContain(".background(Theme.needsYou, in: .capsule)");
     const text = (name: string) => sources.find(({ path }) => path === name)!.text;
     const roots = [
       text("Views/TodayView.swift").match(/struct TodayView: View \{[\s\S]*?\n}\n/)![0],
@@ -92,7 +105,8 @@ describe("the iPhone's chrome", () => {
     const button = tabs.match(/struct NewChatButton: View \{[\s\S]*?\n}\n/)![0];
     expect(button).toMatch(/Image\("Icons\/edit"\)\s*\.foregroundStyle/);
     expect(button).not.toContain("Hugeicon(");
-    expect(tabs).toMatch(/label: \{\s*Image\("Icons\/home"\)\s*\}/);
+    expect(tabs).toMatch(/Image\(tab\.icon\)\s*\.foregroundStyle/);
+    expect(tabs).toContain('case .home: "Icons/home"');
   });
 
   it("sets the search field and the ask field on the cards' edges", () => {

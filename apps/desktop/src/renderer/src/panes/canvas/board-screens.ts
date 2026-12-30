@@ -1,8 +1,9 @@
+import { USER_IMPORT, type BoardCard, type BoardLibrary } from "@realm/contracts";
 import type { Box, Rect, View } from "./board-geometry";
 
 /** Each live screen is a page of its own, 85 to 95 MB, so a board runs fewer than twelve at once. */
 export const MAX_LIVE_SCREENS = 11;
-/** Under this zoom a screen is too small to use, and shows its title and size. */
+/** Under this zoom a screen is too small to use, and shows its picture. */
 export const LIVE_SCREEN_SCALE = 0.4;
 
 type Screen = Rect & { id: string };
@@ -24,4 +25,18 @@ export function liveScreens(screens: readonly Screen[], v: View, box: Box, wante
   const first = wanted.filter((id) => shown.some((s) => s.id === id));
   const rest = v.scale < LIVE_SCREEN_SCALE ? [] : shown.filter((s) => !first.includes(s.id)).sort((a, b) => b.area - a.area).map((s) => s.id);
   return new Set([...new Set(first), ...rest].slice(0, MAX_LIVE_SCREENS));
+}
+
+/** What the save panel says over a picture of a screen that uses a library brought in for this Mac only. */
+export const LICENSED_HERE_ONLY = "This picture holds parts licensed for use on this Mac only.";
+
+/** Whether the screen uses a component of a library marked `user-import`. */
+export function licensedHereOnly(card: Pick<BoardCard, "uses">, libraries: readonly BoardLibrary[]): boolean {
+  return (card.uses ?? []).some((u) => libraries.some((l) => l.id === u.component.split("/")[0] && l.license.scope === USER_IMPORT));
+}
+
+/** A screen's picture's file name: its title, with nothing in it that names a folder. */
+export function pictureName(title: string): string {
+  const name = title.replace(/[/:\\]/g, "-").trim();
+  return `${name || "Screen"}.png`;
 }

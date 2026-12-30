@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, DesignAsk, DesignReread, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
+import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, DesignAsk, DesignCompare, DesignReread, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
 const rpcCalls = vi.hoisted(() => [] as { method: string; params: unknown }[]);
 /** A refusal the next designAsk throws, as the server's is when a turn is already running. */
 const designAskRefusal = vi.hoisted(() => ({ message: null as string | null }));
@@ -13,6 +13,7 @@ import { BrowserPane, SUGGEST_DEBOUNCE_MS } from "./BrowserPane";
 import { Toasts } from "../../components/Toasts";
 import { setBrowserBridgesForTests, type BrowserBridges, type BrowserHostBridge, type BrowserServerBridge } from "./browser-client";
 import { persistBrowserPages } from "./persist-pages";
+import { framesKey, linkFrame, resetFrames } from "./design/design-frames";
 import { forgetIncognitoForTests, openedIncognito } from "./incognito";
 
 /** Savers started by the tests that check what a page saves; stopped after each test. */
@@ -65,6 +66,8 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   /** The armed pick's resolver — the real bridge stays pending until the user clicks in the view. */
   let pickResolve: ((el: BrowserPickedElement | null) => void) | null = null;
   let askResolve: ((a: DesignAsk | null) => void) | null = null;
+  let compareResolve: ((left: boolean) => void) | null = null;
+  const compares: (DesignCompare | null)[] = [];
   /** What the page reads for an element again after a dropped edit (`designInspect`). */
   let reread: DesignReread | null = null;
   /** The armed annotation's resolver — pending until the user presses Send in the page's toolbar. */
@@ -92,6 +95,8 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     waitDesignAsk: (id) => { calls.push(`wait-ask:${id}`); return new Promise((resolve) => { askResolve = resolve; }); },
     designEdit: async (id, selector, edits) => { calls.push(`design-edit:${id}:${selector}:${JSON.stringify(edits)}`); return true; },
     designInspect: async (id, selector) => { calls.push(`design-inspect:${id}:${selector}`); return reread; },
+    setDesignCompare: async (_id, compare) => { compares.push(compare); },
+    waitDesignCompare: () => new Promise((resolve) => { compareResolve = resolve; }),
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
     cancelAnnotate: async (id) => { calls.push(`cancel-annotate:${id}`); annotateResolve?.({ outcome: "closed" }); annotateResolve = null; },
     setAccent: (accent) => { calls.push(`set-accent:${accent}`); },
@@ -154,6 +159,9 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     setSaveResult: (r: BrowserDownloadResult) => { saveResult = r; },
     settlePick: (el: BrowserPickedElement | null) => { pickResolve?.(el); pickResolve = null; },
     ask: (a: DesignAsk | null) => { askResolve?.(a); askResolve = null; },
+    compares,
+    /** Escape in the page took Compare away (true), or the page went (false). */
+    compareLeft: (left: boolean) => { compareResolve?.(left); compareResolve = null; },
     setReread: (r: DesignReread | null) => { reread = r; },
     settleAnnotate: (r: BrowserAnnotateResult) => { annotateResolve?.(r); annotateResolve = null; },
     setMenuState: (m: Partial<BrowserMenuState>) => { menuState = { ...menuState, ...m }; },
@@ -1254,6 +1262,30 @@ describe("BrowserPane — design mode", () => {
     expect(screen.getByRole("radio", { name: "Changes 1" })).toBeTruthy();
     act(() => f.emit(state({ url: "http://localhost:3000/", loading: true })));
     expect(screen.queryByRole("radio", { name: "Changes 1" })).toBeNull();
+  });
+
+  it("lists where the Figma frame differs from the selection; Use is an edit in Changes, and its × undoes it", async () => {
+    const { f } = await mount();
+    await toggle();
+    await pick(f);
+    // The frame's own node, as Figma's code marks it: a pill in another blue with more room each side.
+    const context = '<a data-node-id="12:408" className="rounded-full bg-[var(--brand\\/600,#3b5bdb)] text-[15px] px-[24px] py-[12px] rounded-2xl">Start free trial</a>';
+    act(() => { linkFrame(framesKey("se1", "http://localhost:3000/"), { link: null, name: "Hero / Desktop", file: "Fieldnote", nodeId: "12:408", image: null, thumbnail: null, context }); });
+    await act(async () => { fireEvent.click(screen.getByRole("radio", { name: "Design" })); });
+    const rows = () => [...document.querySelectorAll(".dm-diff")].map((r) => r.textContent);
+    expect(rows()).toEqual(["Linkfill 2F6BDF3B5BDBUse", "Linkradius 10FullUse", "Linkpadding x 2024Use"]);
+    f.calls.length = 0;
+    fireEvent.click(within(screen.getByRole("group", { name: /Link Radius/ })).getByRole("button", { name: "Use" }));
+    expect(f.calls).toContain('design-edit:b1:main > div > a:[{"prop":"border-radius","value":"9999px"}]');
+    expect(within(screen.getByRole("group", { name: /Link Radius/ })).getByRole("img", { name: "Used" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Changes 1" }));
+    expect(document.querySelector(".dm-change")!.textContent).toBe("Radius10Full");
+    f.calls.length = 0;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Drop the radius edit" })); });
+    expect(f.calls).toContain('design-edit:b1:main > div > a:[{"prop":"border-radius","value":""}]');
+    fireEvent.click(screen.getByRole("radio", { name: "Design" }));
+    expect(within(screen.getByRole("group", { name: /Link Radius/ })).getByRole("button", { name: "Use" })).toBeTruthy();
+    act(() => resetFrames());
   });
 
   it("drops one edit with its × and puts the page's own value back", async () => {

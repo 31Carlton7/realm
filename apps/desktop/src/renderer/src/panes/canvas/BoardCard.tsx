@@ -7,8 +7,9 @@ import { cardLabel, noteKind } from "./board-cards";
 /**
  * One card on the ground, at its place in board units. A card is its fill and nothing else; its name
  * sits over it, as a frame's label does. Notes go through the same Markdown as documents and the chat,
- * a picture is its file, and a screen is its page while it is live, else its title and size. A kind
- * this version does not draw keeps its place, with its title and a plain line.
+ * a picture is its file, and a screen is its face (`ScreenFace`): its page while it is live, else its
+ * last picture, else its title and size. A kind this version does not draw keeps its place, with its
+ * title and a plain line.
  */
 export const BoardCardView = memo(function BoardCardView({ card, text, picture, selected, frame = null, using = false }: {
   card: BoardCard;
@@ -18,7 +19,7 @@ export const BoardCardView = memo(function BoardCardView({ card, text, picture, 
   picture: string | null;
   /** Chosen: its label turns the accent. The outline and corners are the board's, drawn over the layer. */
   selected: boolean;
-  /** A live screen's page; a screen without one is asleep. */
+  /** A screen's face, its page or its picture; a screen on a board that serves none shows its title and size. */
   frame?: ReactNode;
   /** The screen's page has the pointer: a double-click or ⌥ gave it, and Escape takes it back. */
   using?: boolean;
@@ -39,13 +40,8 @@ export const BoardCardView = memo(function BoardCardView({ card, text, picture, 
         </div>
       ) : card.kind === "image" ? (
         <div className="board-picture">{picture && <img src={picture} alt={card.title || label.aside} draggable={false} />}</div>
-      ) : card.kind === "screen" && frame ? (
-        <div className="board-face board-screen">{frame}</div>
       ) : card.kind === "screen" ? (
-        <div className="board-face board-placeholder">
-          <span className="board-placeholder-title">{card.title || "Screen"}</span>
-          <span className="board-placeholder-line">{Math.round(card.w)} × {Math.round(card.h)}</span>
-        </div>
+        frame ?? <div className="board-face"><ScreenPlaceholder title={card.title} w={card.w} h={card.h} /></div>
       ) : (
         <div className="board-face board-placeholder">
           <span className="board-placeholder-title">{card.title || "Untitled card"}</span>
@@ -55,3 +51,13 @@ export const BoardCardView = memo(function BoardCardView({ card, text, picture, 
     </div>
   );
 });
+
+/** A screen with nothing to show yet: its title and its size. */
+export function ScreenPlaceholder({ title, w, h }: { title: string; w: number; h: number }) {
+  return (
+    <div className="board-placeholder">
+      <span className="board-placeholder-title">{title || "Screen"}</span>
+      <span className="board-placeholder-line">{Math.round(w)} × {Math.round(h)}</span>
+    </div>
+  );
+}

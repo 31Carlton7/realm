@@ -17,7 +17,7 @@ vi.mock("../../../rpc/client", () => ({
     },
   }),
 }));
-import { DesignConnections, DesignFiles } from "./DesignFiles";
+import { DesignConnections, DesignFiles, type ComparePart } from "./DesignFiles";
 import { designSources } from "./design-sources";
 import { framesKey, framesOf, resetFrames } from "./design-frames";
 import { Inspector } from "./Inspector";
@@ -283,5 +283,36 @@ describe("the Design tab's foot with a frame", () => {
     render(<Inspector element={null} tab="design" frame={null} />);
     expect(screen.queryByRole("button", { name: "Build it" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Match this frame" })).toBeNull();
+  });
+});
+
+describe("Compare in the Design tab", () => {
+  const frames = (compare: ComparePart | undefined) => ({
+    page: { frames: [{ id: "node:12:408", link: null, name: "Hero / Desktop", file: "Fieldnote", nodeId: "12:408", image: null, thumbnail: "data:image/png;base64,iVBORw0KGgo=", context: null }], current: "node:12:408" },
+    reading: null, error: null, readable: true, onLink: noop, onSelection: noop, onChoose: noop, onRemove: noop, compare,
+  });
+
+  it("offers the four ways by their words, Overlay's opacity only under Overlay, and Escape goes back to Off", () => {
+    const onMode = vi.fn(), onOpacity = vi.fn();
+    const { rerender } = render(<DesignFiles sources={designSources([], { agentKind: "codex" })} frames={frames({ mode: "off", opacity: 0.5, onMode, onOpacity })} onConnect={noop} onRetry={noop} onMarket={noop} />);
+    const group = screen.getByRole("group", { name: "Compare" });
+    expect(within(group).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Off", "Overlay", "Swipe", "Side by side"]);
+    expect(within(group).getByRole("radio", { name: "Off" })).toBeChecked();
+    expect(screen.queryByRole("slider", { name: "Frame opacity" })).toBeNull();
+    fireEvent.click(within(group).getByRole("radio", { name: "Swipe" }));
+    expect(onMode).toHaveBeenLastCalledWith("swipe");
+
+    rerender(<DesignFiles sources={designSources([], { agentKind: "codex" })} frames={frames({ mode: "overlay", opacity: 0.5, onMode, onOpacity })} onConnect={noop} onRetry={noop} onMarket={noop} />);
+    const slider = screen.getByRole("slider", { name: "Frame opacity" });
+    expect(slider).toHaveValue("50");
+    fireEvent.change(slider, { target: { value: "80" } });
+    expect(onOpacity).toHaveBeenLastCalledWith(0.8);
+    fireEvent.keyDown(within(group).getByRole("radio", { name: "Overlay" }), { key: "Escape" });
+    expect(onMode).toHaveBeenLastCalledWith("off");
+  });
+
+  it("is not drawn for a frame with nothing to compare", () => {
+    render(<DesignFiles sources={designSources([], { agentKind: "codex" })} frames={frames(undefined)} onConnect={noop} onRetry={noop} onMarket={noop} />);
+    expect(screen.queryByRole("group", { name: "Compare" })).toBeNull();
   });
 });

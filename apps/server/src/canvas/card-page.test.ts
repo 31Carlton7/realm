@@ -102,7 +102,7 @@ describe("a screen card's page", () => {
 
   it("is served on an agent view's host under the fixed policy", async () => {
     writeFileSync(join(board, "cards", "a.html"), `<p>One column</p><img src="assets/hero.png">`);
-    const page = await cardPage(space, "boards/options.board", "cards/a.html");
+    const page = await cardPage(space, "boards/options.board", "cards/a.html", { imported: null, shipped: null });
     const nonce = /<script nonce="([^"]+)">/.exec(page.html)![1]!;
     expect(page.csp).toBe(agentViewCsp(nonce));
     expect(page.html).toContain(`<img src="${dataPng}">`);
@@ -139,7 +139,7 @@ describe("a screen card's page", () => {
       ["boards/away.board", "a.html"],
       ["../outside", "card.html"],
     ] as const) {
-      await expect(cardPage(space, b, c), `${b} ${c}`).rejects.toMatchObject({ code: "BAD_PATH" });
+      await expect(cardPage(space, b, c, { imported: null, shipped: null }), `${b} ${c}`).rejects.toMatchObject({ code: "BAD_PATH" });
     }
   });
 });

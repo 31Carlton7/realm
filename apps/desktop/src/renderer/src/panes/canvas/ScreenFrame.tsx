@@ -1,6 +1,66 @@
 import { useEffect, useRef, useState } from "react";
 import { AGENT_VIEW_ALLOW, AGENT_VIEW_SANDBOX, CARD_FRAME_MODE, CardFrameMessageSchema, type CardFrameCommand, type CardFrameMessage } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
+import { ScreenPlaceholder } from "./BoardCard";
+
+type Screen = { spaceId: string; board: string; file: string; title: string };
+
+/**
+ * A screen card's face: its picture while it sleeps, its page while it is live. A live page is drawn
+ * over its picture and shown only once it has drawn, and the picture goes then, so waking swaps one
+ * for the other with nothing moving or blinking. A card with no picture yet shows its title and size.
+ *
+ * `size` is the card's size as the board holds it, and `version` changes when the card or its file
+ * does; together they say which picture to ask for. `hash` is the file's own, known while it is live.
+ */
+export function ScreenFace({ spaceId, board, file, title, size, version, live, hash, using, onMessage }: Screen & {
+  size: { w: number; h: number }; version: string; live: boolean; hash: string | undefined; using: boolean;
+  onMessage: (message: CardFrameMessage) => void;
+}) {
+  const picture = useScreenPicture({ spaceId, board, file, title }, size, version);
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => { if (!live) setDrawn(false); }, [live]);
+  const showing = live && drawn;
+  return (
+    <div className="board-face board-screen" data-waking={live && !drawn ? "" : undefined}>
+      {!showing && (picture
+        ? <img className="board-screen-picture" src={picture} alt="" draggable={false} />
+        : <ScreenPlaceholder title={title} w={size.w} h={size.h} />)}
+      {live && <ScreenFrame spaceId={spaceId} board={board} file={file} title={title} version={hash} using={using} onMessage={onMessage} onDrawn={setDrawn} />}
+    </div>
+  );
+}
+
+/** The last picture asked for of each card, so a card that sleeps again or comes back near the view shows it at once. */
+const kept = new Map<string, { version: string; url: string }>();
+const asking = new Map<string, Promise<string | null>>();
+
+/**
+ * The card's picture as a `data:` URL, drawn off screen from the page as served (`canvas.cardPicture`),
+ * or null until it has come. A picture of another version is never shown for this one.
+ */
+export function useScreenPicture(s: Screen, size: { w: number; h: number }, version: string): string | null {
+  const card = `${s.spaceId}\n${s.board}\n${s.file}`;
+  const key = `${card}\n${size.w}x${size.h}\n${version}`;
+  const current = () => { const k = kept.get(card); return k && k.version === key ? k.url : null; };
+  const [url, setUrl] = useState(current);
+  useEffect(() => {
+    setUrl(current());
+    if (current()) return;
+    let live = true;
+    let asked = asking.get(key);
+    if (!asked) {
+      asked = rpc().call("canvas.cardPicture", { spaceId: s.spaceId, board: s.board, card: s.file, w: size.w, h: size.h })
+        .then((r) => { const made = `data:image/png;base64,${r.png}`; kept.set(card, { version: key, url: made }); return made; }, () => null)
+        .finally(() => asking.delete(key));
+      asking.set(key, asked);
+    }
+    void asked.then((made) => { if (live && made) setUrl(made); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds every input the picture depends on
+  }, [key]);
+  return url;
+}
 
 /**
  * A screen card's page, framed: served by `canvas.cardPage` on a host of its own, sandboxed to scripts
@@ -12,11 +72,13 @@ import { rpc } from "../../rpc/client";
  * this frame's own window and only when it parses as one of the card's messages. Nothing in one is run.
  *
  * `version` is the card file's hash: the page is asked for once it is known, and again when it changes.
- * `using` gives the page its own clicks; otherwise Realm's first script keeps them.
+ * `using` gives the page its own clicks; otherwise Realm's first script keeps them. `onDrawn` hears
+ * true once the page has loaded and a frame has been painted after it, and false when it loads again.
  */
-export function ScreenFrame({ spaceId, board, file, title, version, using, onMessage }: {
-  spaceId: string; board: string; file: string; title: string; version: string | undefined; using: boolean;
+export function ScreenFrame({ spaceId, board, file, title, version, using, onMessage, onDrawn }: Screen & {
+  version: string | undefined; using: boolean;
   onMessage: (message: CardFrameMessage) => void;
+  onDrawn?: (drawn: boolean) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -24,6 +86,8 @@ export function ScreenFrame({ spaceId, board, file, title, version, using, onMes
   heard.current = onMessage;
   const use = useRef(using);
   use.current = using;
+  const drawn = useRef(onDrawn);
+  drawn.current = onDrawn;
 
   useEffect(() => {
     if (version === undefined) return;
@@ -38,6 +102,7 @@ export function ScreenFrame({ spaceId, board, file, title, version, using, onMes
       gone = true;
       if (mounted) void rpc().call("apps.release", { url: mounted }).catch(() => {});
       setUrl(null);
+      drawn.current?.(false);
     };
   }, [spaceId, board, file, version]);
 
@@ -59,9 +124,16 @@ export function ScreenFrame({ spaceId, board, file, title, version, using, onMes
   };
   useEffect(tell, [using]);
 
+  const loaded = () => {
+    tell();
+    // Loaded is not yet drawn: the page shows from the frame painted after the one its load landed in.
+    const at = url;
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (frame.current?.src === at) drawn.current?.(true); }));
+  };
+
   if (!url) return null;
   return (
     <iframe ref={frame} key={url} className="board-screen-frame" data-no-agent="screen on a board" src={url} sandbox={AGENT_VIEW_SANDBOX} allow={AGENT_VIEW_ALLOW}
-      referrerPolicy="no-referrer" title={title} tabIndex={using ? 0 : -1} onLoad={tell} />
+      referrerPolicy="no-referrer" title={title} tabIndex={using ? 0 : -1} onLoad={loaded} />
   );
 }

@@ -252,6 +252,8 @@ import { latexBuildsDir } from "./latex/engine";
 import { BoardService } from "./canvas/board-service";
 import { importedLibrariesDir, shippedLibrariesDir } from "./canvas/library";
 import { createCanvasAgentProvider } from "./canvas/agent-tools";
+import { cardPage } from "./canvas/card-page";
+import { CardPictures } from "./canvas/card-picture";
 import { BOARD_SUFFIX } from "@realm/contracts";
 import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
@@ -1513,11 +1515,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     recorded: (abs) => artifacts.records(abs),
     guideProgressChanged: (abs) => { if (artifacts.records(abs)) libraryDetails.enqueue(abs); },
   });
+  const libraries = { imported: importedLibrariesDir(opts.home), shipped: shippedLibrariesDir() };
   // Boards: the one writer of every board's board.json and comments.json, in any of a space's folders.
   const canvas = new BoardService({
     folders: (spaceId) => ({ primary: documents.rootForSpace(spaceId), all: environments.list(spaceId).map((e) => e.path) }),
     publish: (event) => rpc.broadcast("canvas.changed", event),
-    libraries: { imported: importedLibrariesDir(opts.home), shipped: shippedLibrariesDir() },
+    libraries,
   });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.
@@ -2220,7 +2223,16 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return [{ title: i.title, root: documents.rootOfWorkspace(i.refId), openPaths: ws.openPaths, activePath: ws.activePath }];
       } catch { return []; }
     }),
+    latexForSpace: (spaceId) => latex.compilesForSpace(spaceId),
   }));
+  // Boards: pictures of screen cards, drawn by main's hidden window and kept in Realm's cache.
+  const cardPictures = new CardPictures({
+    dir: join(opts.home, "cache", "card-pictures"),
+    page: (spaceId, board, card) => cardPage(documents.rootForSpace(spaceId), board, card, libraries),
+    serve: (page) => appViewServer.serveAgentView(page),
+    release: (url) => appViewServer.release(url),
+    snap: async (job) => Buffer.from(((await browserBridge.call("cardPicture", job)) as { png: string }).png, "base64"),
+  });
   // Boards: the agent's side of BoardService, which stays the one writer of every board.
   mcpGateway.registerProvider(createCanvasAgentProvider({
     mcp, boards: canvas,
@@ -2233,6 +2245,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       } catch { return []; }
     }),
     authorOf: (sessionId) => { const kind = sessionsStore.get(sessionId)?.agentKind ?? "agent"; return kind.charAt(0).toUpperCase() + kind.slice(1); },
+    pictures: { windowOpen: () => browserBridge.level === "window", picture: (spaceId, board, card, o) => cardPictures.picture(spaceId, board, card, o) },
   }));
   // Plan 25 W4, on the same terms: off until a space asks for it, a card per MACHINE rather than per
   // tool, and the card kept in bypassPermissions. Registered here and not conditionally — the
@@ -2602,7 +2615,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state, identityRefused),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren, requests: childRequests }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, latex, canvas, cloud, hostProjects: (id) => hostRouter.projects(id),
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, latex, canvas, cardPictures, cloud, hostProjects: (id) => hostRouter.projects(id),
     held: { of: (id) => hostRouter.heldOf(id), started: (id) => hostRouter.started(id), removed: (id) => hostRouter.removed(id) },
     computerWork: { clone: (id, spaceId, url, branch) => hostRouter.clone(id, spaceId, url, branch), agents: (id) => hostRouter.agents(id), signIn: signInTerminal }, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");

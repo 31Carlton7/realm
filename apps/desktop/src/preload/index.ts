@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent } from "electron";
 import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, QuickChatShortcutState, SecurityCodesStatus, AgentSigninsStatus, PasswordFillAllow, PasswordImportResult, PasswordPaneEvent, PasswordRevealResult, PasswordSaveAnswer } from "@realm/contracts";
-import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignReread, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
+import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignCompare, DesignEdit, DesignPending, DesignReread, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
 import { SUB_FRAME_REMOVED_GLOBALS, isAgentViewUrl } from "@realm/contracts/src/agent-views";
 import { reportGestures } from "./agent-view-gestures";
@@ -315,9 +315,10 @@ else contextBridge.exposeInMainWorld("realm", {
     fileManagerIcon: (): Promise<string | null> => ipcRenderer.invoke("files:file-manager-icon"),
     /** Copy it where the user points; the saved path, or null when they cancelled. */
     saveCopy: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-copy", path),
-    /** A PNG the renderer drew (the media viewer's marked copy), saved where the user points under
-     *  `name`; the saved path, or null when they cancelled. */
-    saveImage: (bytes: Uint8Array, name: string): Promise<string | null> => ipcRenderer.invoke("files:save-image", bytes, name),
+    /** A PNG the renderer drew (the media viewer's marked copy, a board screen's picture), saved where
+     *  the user points under `name`, with `note` as the panel's message; the saved path, or null when
+     *  they cancelled. */
+    saveImage: (bytes: Uint8Array, name: string, note?: string): Promise<string | null> => ipcRenderer.invoke("files:save-image", bytes, name, note),
     /** Typeset a text file the documents pane opens as a PDF, and save it where the user points; the
      *  saved path, or null when nothing was saved (main/print-pdf.ts). */
     savePdf: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-pdf", path),
@@ -690,6 +691,9 @@ else contextBridge.exposeInMainWorld("realm", {
     waitDesignAsk: (id: string): Promise<DesignAsk | null> => ipcRenderer.invoke("browser:design-wait-ask", id),
     designInspect: (id: string, selector: string): Promise<DesignReread | null> => ipcRenderer.invoke("browser:design-inspect", id, selector),
     designEdit: (id: string, selector: string, edits: DesignEdit[]): Promise<boolean> => ipcRenderer.invoke("browser:design-edit", id, selector, edits),
+    setDesignCompare: (id: string, compare: DesignCompare | null): Promise<void> => ipcRenderer.invoke("browser:design-compare", id, compare),
+    /** Pending until Escape takes Compare off the page (true), or the page goes (false). */
+    waitDesignCompare: (id: string): Promise<boolean> => ipcRenderer.invoke("browser:design-wait-compare", id),
     /** Plan 26 W7d — the picker kept armed. Pending until the user presses Send in the page's toolbar,
      *  or ends it; `dir` is where Send's screenshot of the pins goes (`browsers.screenshotDir`). */
     annotate: (id: string, accent?: string, dir?: string | null): Promise<BrowserAnnotateResult> => ipcRenderer.invoke("browser:annotate", id, accent, dir),

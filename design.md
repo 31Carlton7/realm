@@ -1428,6 +1428,13 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   person's ("6 from teammates"), quieter than the person's words and opening to who sent each, however
   many there are. A message that outlived a restart says "From before the restart" and waits to be sent
   or removed: words the person has stopped expecting never go by themselves.
+- Voice mode is a call, not a place: a card in the top right of the session's pane, over the
+  transcript and clear of the prompter, never a window over everything (the owner, 12-29: "a combo of
+  this, not a full window"). It holds who the call is with, its state in a word, its clock, the voice
+  as a dithered wave in the accent drawn on the card's own solid fill, the last three lines said
+  (each speaker in their tone, older ones fading back), and Mute, Stop and Hang up. Like a file's card
+  it is picked up rather than read past, so it keeps a hairline edge, and no lift. Escape stops Realm
+  talking and never hangs up: the red key is the only way out of a call.
 - A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
   as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
   glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,

@@ -52,7 +52,7 @@ export type OutsideLibraries = { imported: string | null; shipped: string | null
 const NO_LIBRARIES: OutsideLibraries = { imported: null, shipped: null };
 
 /** The served page of one card and the policy it is served under, with a nonce of their own. */
-export async function cardPage(spaceRoot: string, board: string, card: string, libraries: OutsideLibraries = NO_LIBRARIES): Promise<{ html: string; csp: string }> {
+export async function cardPage(spaceRoot: string, board: string, card: string, libraries: OutsideLibraries): Promise<{ html: string; csp: string }> {
   const boardDir = await boardFolder(spaceRoot, board);
   const file = await insideFolder(boardDir, card);
   if (!file) throw new RpcError("BAD_PATH", `not a card of this board: ${card}`);
