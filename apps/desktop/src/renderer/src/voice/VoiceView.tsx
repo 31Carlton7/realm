@@ -1,23 +1,35 @@
-import { AGENT_META } from "@realm/contracts";
+import { AGENT_META, LOCAL_HOST } from "@realm/contracts";
 import { Icon, TeammateIcon } from "@realm/ui";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { modelLabel } from "@realm/view";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import type { StoreApi } from "zustand";
-import { SpaceTile } from "../components/SpaceIcon";
 import { prefersReducedMotion } from "../reduced-motion";
 import { useApp, useAppStore, type AppState } from "../state/store";
 import { WebConversationAudio, type ConversationAudio } from "./audio-io";
 import { desktopSpeechHelper } from "./protocol";
+import { useVoiceAnchor } from "./voice-anchor";
+import { cardState, formatElapsed, nextCaptions, shownCaptions, type CaptionLine, type CardState, type WaitingOn } from "./voice-card";
 import { VoiceSession, type VoiceSessionPort, type VoiceSnapshot } from "./voice-session";
+
+/** A spoken message held for a computer that has not taken it yet. */
+const heldSpoken = (s: AppState, id: string) => {
+  const session = s.sessions[id];
+  if (!session || (session.host ?? LOCAL_HOST) === LOCAL_HOST) return null;
+  const held = s.sessionHeld[id];
+  return held && held.sends.some((m) => m.spoken) ? held : null;
+};
 
 /** The session voice mode talks to, read from the store as it changes. */
 function sessionPort(store: StoreApi<AppState>, id: string): VoiceSessionPort {
   const get = () => store.getState();
   return {
     transcript: () => get().transcripts[id]?.t ?? null,
+    // A spoken message held for a computer is a turn still to come: listening again would answer
+    // over it.
     busy: () => {
       const status = get().sessionStatus[id] ?? get().sessions[id]?.status;
-      return status === "running" || status === "waiting_permission";
+      return status === "running" || status === "waiting_permission" || !!heldSpoken(get(), id);
     },
     subscribe: (cb) => {
       let last = get().transcripts[id];
@@ -31,55 +43,43 @@ function sessionPort(store: StoreApi<AppState>, id: string): VoiceSessionPort {
 
 export const STARTING: VoiceSnapshot = { phase: "starting", partial: "", heard: null, said: null, muted: false, held: false, problem: null, microphoneDenied: false, downloading: null };
 
-/** What the line under the bars says, by phase. */
-function stateLine(s: VoiceSnapshot, handsFree: boolean, name: string): string {
-  switch (s.phase) {
-    case "starting":
-      if (!s.downloading) return "Starting…";
-      return `Getting this Mac's speech model…${s.downloading.progress === null ? "" : ` ${Math.round(s.downloading.progress * 100)}%`}`;
-    case "hearing": return "Listening";
-    case "listening": return s.muted ? "Muted. Hold Space to talk" : handsFree ? "Listening" : "Hold Space to talk";
-    case "speaking": return `${name} is speaking`;
-    case "working": return `${name} is working`;
-    case "unavailable": return "Voice mode is off";
-  }
-}
-
 /**
- * Voice mode: a conversation with one session (a teammate's chat is its session) over the whole
- * window. Its words go into the session as the person's own messages, marked as spoken, and its
- * replies are read back; the transcript under it keeps all of it.
+ * Voice mode: a call with one session (a teammate's chat is its session), on a card in the top
+ * right of that session's pane, over the transcript and clear of the prompter. Its words go into the
+ * session as the person's own messages, marked as spoken, and its replies are read back; the
+ * transcript under it keeps all of it, and the card shows the last few lines as they are said.
  *
- * It replaces what it covers rather than sitting on it (design.md): the browser views step aside and
- * the window's chords stand down. Escape stops Realm talking or the agent working, and leaves only
- * when there is nothing to stop.
+ * The call lives here, at the window's level, so a pane rebuilt under it (a space switch) moves the
+ * card rather than ending the call. Try again starts a fresh one.
  */
 export function VoiceView() {
   const voice = useApp((s) => s.voice);
+  const [attempt, setAttempt] = useState(0);
   if (!voice) return null;
-  return <VoiceWindow key={voice.sessionId} sessionId={voice.sessionId} held={voice.held} />;
+  return <VoiceCall key={`${voice.sessionId}:${attempt}`} sessionId={voice.sessionId} held={voice.held && attempt === 0} onRetry={() => setAttempt((n) => n + 1)} />;
 }
 
-/** Once the view has faded in over it, the window under it stops painting. */
-const hideWindow = () => { document.body.dataset["voiceMode"] = ""; };
-
-function VoiceWindow({ sessionId, held }: { sessionId: string; held: boolean }) {
+function VoiceCall({ sessionId, held, onRetry }: { sessionId: string; held: boolean; onRetry: () => void }) {
   const store = useAppStore();
   const session = useApp((s) => s.sessions[sessionId]);
   const teammate = useApp((s) => (session ? s.teammates[session.spaceId]?.find((t) => t.homeSessionId === sessionId) ?? null : null));
-  const space = useApp((s) => (session ? s.spaces.find((sp) => sp.id === session.spaceId) : undefined));
+  const model = useApp((s) => (session ? modelLabel(session.agentKind, session.model ?? null, s.agentProbe ?? []) : ""));
   const handsFree = useApp((s) => s.voicePrefs.handsFree);
   const closeVoice = useApp((s) => s.closeVoice);
-  // Who answers, in the line under the bars, and what the conversation is, in the head: a teammate is
-  // both; a session is its title, answered by its agent.
-  const name = teammate?.name ?? (session ? AGENT_META[session.agentKind].label : "The agent");
-  const title = teammate?.name ?? (session?.title.trim() || name);
+  const powerComputer = useApp((s) => s.powerComputer);
+  const waitingHeld = useApp((s) => heldSpoken(s, sessionId));
+  const hostName = useApp((s) => (waitingHeld ? s.hosts.find((h) => h.id === waitingHeld.hostId)?.name ?? "the computer" : ""));
+  const waiting: WaitingOn | null = waitingHeld ? { name: hostName, hostId: waitingHeld.hostId, stopped: waitingHeld.stopped } : null;
+  const agentName = teammate?.name ?? (session ? AGENT_META[session.agentKind].label : "The agent");
+  const title = teammate?.name ?? (session?.title.trim() || agentName);
   const [snap, setSnap] = useState<VoiceSnapshot>(STARTING);
+  const [captions, setCaptions] = useState<{ lines: CaptionLine[]; heard: string | null; said: string | null }>({ lines: [], heard: null, said: null });
   const ctl = useRef<VoiceSession | null>(null);
   const audio = useRef<ConversationAudio | null>(null);
-  const root = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   /* The press on the prompter's button is still down, and its release ends the turn. */
   const stillHeld = useRef(held);
+  const startedAt = useRef(Date.now());
 
   useEffect(() => {
     const helper = desktopSpeechHelper();
@@ -91,14 +91,17 @@ function VoiceWindow({ sessionId, held }: { sessionId: string; held: boolean }) 
     // before is not read aloud.
     if (!store.getState().transcripts[sessionId]) void store.getState().run(() => store.getState().openSession(sessionId));
     const io = new WebConversationAudio(store.getState().voicePrefs.microphone);
-    const talk = new VoiceSession({ helper, audio: io, session: sessionPort(store, sessionId), agentName: name, prefs: () => store.getState().voicePrefs });
+    const talk = new VoiceSession({ helper, audio: io, session: sessionPort(store, sessionId), agentName, prefs: () => store.getState().voicePrefs });
     audio.current = io;
     ctl.current = talk;
-    const off = talk.subscribe(() => setSnap(talk.state));
+    const off = talk.subscribe(() => {
+      setSnap(talk.state);
+      setCaptions((c) => nextCaptions(c, talk.state));
+    });
     void talk.start().then(() => { if (stillHeld.current) talk.press(); });
     return () => { off(); talk.stop(); ctl.current = null; audio.current = null; };
-    // The conversation is this session's for as long as the view is up: a teammate renamed under it
-    // does not restart the microphone.
+    // The call is this session's for as long as it is up: a teammate renamed under it does not
+    // restart the microphone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, sessionId]);
 
@@ -109,216 +112,245 @@ function VoiceWindow({ sessionId, held }: { sessionId: string; held: boolean }) 
     return () => window.removeEventListener("pointerup", up);
   }, [held]);
 
+  // A key let go in another app never reports its keyup here.
   useEffect(() => {
-    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    root.current?.focus();
-    for (const v of Array.from(document.querySelectorAll<HTMLVideoElement>(".app video"))) v.pause();
-    return () => {
-      // The window under it is hidden, and takes no focus, until the mark goes.
-      delete document.body.dataset["voiceMode"];
-      if (back?.isConnected) back.focus();
-    };
-  }, []);
-  useEffect(() => { if (prefersReducedMotion()) hideWindow(); }, []);
-
-  /* A surface opened over the window (⌘K, a sheet, a page) would open under this one, unseen. It is
-     the newer thing asked for, so voice mode ends, as the media viewer does. */
-  const others = useApp((s) => [s.paletteOpen, s.spacesOpen, s.sheet?.kind ?? "", s.pageOverlay?.kind ?? "", s.quickChat?.sessionId ?? "", s.viewer?.look ?? ""].join("|"));
-  const opened = useRef(others);
-  useEffect(() => { if (others !== opened.current) closeVoice(); }, [others, closeVoice]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const vs = ctl.current;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        // One press is one step: its keyup must not close what its keydown stopped.
-        if (e.type === "keyup") return;
-        if (vs && (vs.speaking() || store.getState().sessionStatus[sessionId] === "running" || store.getState().sessionStatus[sessionId] === "waiting_permission")) void vs.interrupt();
-        else closeVoice();
-        return;
-      }
-      if (e.key === " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        // Tabbed to, a button is what Space presses. Talk is held, by either.
-        if (e.target instanceof HTMLButtonElement && !e.target.matches("[data-hold]")) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.type === "keydown" && !e.repeat) vs?.press();
-        else if (e.type === "keyup") { stillHeld.current = false; vs?.release(); }
-        return;
-      }
-      if (e.type === "keydown" && e.key.toLowerCase() === "m" && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        if (!e.repeat) vs?.setMuted(!vs.state.muted);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("keyup", onKey, true);
-    // A key let go in another app never reports its keyup here.
     const letGo = () => { stillHeld.current = false; ctl.current?.release(); };
     window.addEventListener("blur", letGo);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("keyup", onKey, true);
-      window.removeEventListener("blur", letGo);
-    };
-  }, [store, sessionId, closeVoice]);
+    return () => window.removeEventListener("blur", letGo);
+  }, []);
 
+  // The keyboard goes to the card as it opens, so Space talks and M mutes, and back where it was
+  // when the call ends.
+  useEffect(() => {
+    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    card.current?.focus();
+    return () => { if (back?.isConnected) back.focus(); };
+  }, []);
+
+  /* The keys work while the keyboard is in the card, never over the prompter or the transcript.
+     Escape stops Realm talking or the agent working and never ends the call: hanging up is the red
+     button alone. */
+  const onKey = (e: KeyboardEvent) => {
+    const vs = ctl.current;
+    if (e.key === "Escape") {
+      if (e.type === "keyup") return;
+      const status = store.getState().sessionStatus[sessionId];
+      if (vs && (vs.speaking() || status === "running" || status === "waiting_permission")) {
+        e.preventDefault();
+        e.stopPropagation();
+        void vs.interrupt();
+      }
+      return;
+    }
+    if (e.key === " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // Tabbed to, a button is what Space presses. Talk is held, by either.
+      if (e.target instanceof HTMLButtonElement && !e.target.matches("[data-hold]")) return;
+      e.preventDefault();
+      if (e.type === "keydown" && !e.repeat) vs?.press();
+      else if (e.type === "keyup") { stillHeld.current = false; vs?.release(); }
+      return;
+    }
+    if (e.type === "keydown" && e.key.toLowerCase() === "m" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (!e.repeat) vs?.setMuted(!vs.state.muted);
+    }
+  };
+
+  const anchor = useVoiceAnchor(sessionId);
+  const state = cardState(snap, { handsFree, waiting });
   const vs = ctl.current;
-  // Whose voice the bars follow: Realm's while it talks, the person's the rest of the time.
-  const side = snap.phase === "speaking" ? "realm" : "mine";
-  const caption = captionOf(snap);
+  const mark = teammate
+    ? <TeammateIcon icon={teammate.icon} size={20} lead={teammate.lead} />
+    : session ? <Icon name={AGENT_META[session.agentKind].icon} size={20} colored /> : <Icon name="bot" size={20} />;
+  // What the card says in place of the captions, with its one action: why the call stopped, or that
+  // the computer the words wait for is stopped.
+  const note: { reason: string; action: ReactNode } | null = state.kind === "error"
+    ? { reason: state.reason, action: snap.microphoneDenied
+      ? <button type="button" className="btn" onClick={() => void window.realm?.permissions?.openSettings("microphone")}>Open settings</button>
+      : <button type="button" className="btn" onClick={onRetry}>Try again</button> }
+    : state.kind === "waiting" && waiting?.stopped
+      ? { reason: `${waiting.name} is stopped.`, action: <button type="button" className="btn" onClick={() => void store.getState().run(() => powerComputer(waiting.hostId, "start"))}>Start</button> }
+      : null;
   return createPortal(
-    <div ref={root} className="voice-view" role="dialog" aria-modal="true" aria-label={`Voice with ${title}`} tabIndex={-1} data-phase={snap.phase}
-      onAnimationEnd={(e) => { if (e.target === e.currentTarget) hideWindow(); }}>
-      <div className="voice-head">
-        {teammate ? (
-          <span className="voice-who"><TeammateIcon icon={teammate.icon} size={20} lead={teammate.lead} /><span className="voice-name">{title}</span></span>
-        ) : (
-          <span className="voice-who">
-            {space && (
-              <>
-                <SpaceTile icon={space.icon} color={space.color} size={18} glyph={12} />
-                <span className="voice-space-name">{space.name}</span>
-                <Icon name="chevronRight" size={14} className="voice-crumb-sep" />
-              </>
-            )}
-            <span className="voice-name">{title}</span>
-          </span>
-        )}
-      </div>
-      <div className="voice-stage">
-        <Bars audio={audio} side={side} live={snap.phase !== "starting" && snap.phase !== "unavailable" && !(side === "mine" && snap.muted && !snap.held)} />
-        <Caption text={caption.text} tone={caption.tone} fromEnd={snap.phase === "hearing"} />
-        <p className="voice-state" role={snap.problem ? "alert" : "status"}>
-          {snap.problem ?? stateLine(snap, handsFree, name)}
-        </p>
-        {snap.microphoneDenied && (
-          <button type="button" className="btn" onClick={() => void window.realm?.permissions?.openSettings("microphone")}>Open Microphone settings</button>
-        )}
-      </div>
-      <VoiceControls snap={snap} ready={!!vs} onMute={() => vs?.setMuted(!snap.muted)} onStop={() => void vs?.interrupt()}
-        onPress={() => vs?.press()} onRelease={() => vs?.release()} onEnd={closeVoice} />
-    </div>,
-    document.body,
+    <VoiceCard ref={card} name={teammate?.name ?? (model || agentName)} title={title} mark={mark} state={state} snap={snap}
+      lines={shownCaptions(captions.lines, snap)} startedAt={startedAt.current} audio={audio} handsFree={handsFree}
+      floating={!anchor} note={note} ready={!!vs}
+      onKey={onKey} onMute={() => vs?.setMuted(!snap.muted)} onStop={() => void vs?.interrupt()}
+      onPress={() => vs?.press()} onRelease={() => { stillHeld.current = false; vs?.release(); }} onEnd={closeVoice} />,
+    anchor ?? document.body,
   );
 }
 
-/**
- * The foot: Mute, Talk (Stop while Realm speaks or works) and End, each a disc with its word under
- * it. Mute's glyph is the microphone's state now: a mic while it hears, a struck mic on a filled disc
- * while it does not. End is the one disc in the danger fill, as a call's way out is.
- */
-export function VoiceControls({ snap, ready, onMute, onStop, onPress, onRelease, onEnd }: {
-  snap: VoiceSnapshot; ready: boolean;
+type CardProps = {
+  ref?: Ref<HTMLDivElement>;
+  name: string; title: string; mark: ReactNode; state: CardState; snap: VoiceSnapshot;
+  lines: ReturnType<typeof shownCaptions>; startedAt: number; audio: { current: ConversationAudio | null };
+  handsFree: boolean; floating: boolean; note: { reason: string; action: ReactNode } | null; ready: boolean;
+  onKey: (e: KeyboardEvent) => void;
   onMute: () => void; onStop: () => void; onPress: () => void; onRelease: () => void; onEnd: () => void;
-}) {
-  const off = !ready || snap.phase === "unavailable";
+};
+
+/**
+ * The call card: who it is with and how it stands, the call's clock, the voice as a dithered wave,
+ * the last few lines of the conversation, and the controls. A region, not a dialog: the session
+ * under it stays usable.
+ */
+export function VoiceCard({ ref, name, title, mark, state, snap, lines, startedAt, audio, handsFree, floating, note, ready, onKey, onMute, onStop, onPress, onRelease, onEnd }: CardProps) {
+  const side = snap.phase === "speaking" ? "realm" : "mine";
+  const live = ready && (snap.phase === "speaking" || snap.phase === "hearing" || (snap.phase === "listening" && !snap.muted));
+  const off = !ready || state.kind === "error";
   const canStop = snap.phase === "speaking" || snap.phase === "working";
   return (
-    // A click leaves the focus where it was, so Space goes on being Talk.
-    <div className="voice-controls" onMouseDown={(e) => e.preventDefault()}>
-      <button type="button" className="voice-key" data-on={snap.muted || undefined} disabled={off}
-        title={snap.muted ? "Unmute (M)" : "Mute (M)"} onClick={onMute}>
-        <span className="voice-disc"><Icon name={snap.muted ? "micOff" : "mic"} size={20} /></span>
-        <span className="voice-key-label">{snap.muted ? "Unmute" : "Mute"}</span>
-      </button>
-      {canStop ? (
-        <button type="button" className="voice-key" data-key="talk" title="Stop (Esc)" onClick={onStop}>
-          {/* off-ladder: sized by its 64px disc. */}
-          <span className="voice-disc"><Icon name="stop" size={24} /></span>
-          <span className="voice-key-label">Stop</span>
-        </button>
+    <div ref={ref} className="voice-card" role="region" aria-label={`Voice with ${title}`} tabIndex={-1} data-state={state.kind} data-phase={snap.phase}
+      data-floating={floating || undefined} onKeyDown={onKey} onKeyUp={onKey}>
+      <div className="voice-card-head">
+        <span className="voice-card-mark" aria-hidden="true">{mark}</span>
+        <span className="voice-card-who">
+          <span className="voice-card-name">{name}</span>
+          <span className="voice-card-state" role={state.kind === "error" ? "alert" : "status"}>
+            <span className="voice-card-dot" aria-hidden="true" />{state.label}
+          </span>
+        </span>
+        <Clock startedAt={startedAt} />
+      </div>
+      <Wave audio={audio} side={side} live={live} />
+      {note ? (
+        <div className="voice-card-note">
+          <p className="voice-card-reason">{note.reason}</p>
+          {note.action}
+        </div>
       ) : (
-        <button type="button" className="voice-key" data-key="talk" data-hold data-held={snap.held || undefined} disabled={off}
-          title="Hold to talk (hold Space)"
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onPress(); }}
-          onPointerUp={onRelease} onPointerCancel={onRelease}
-          onKeyDown={(e) => { if (e.key === "Enter") onPress(); }} onKeyUp={(e) => { if (e.key === "Enter") onRelease(); }}>
-          {/* off-ladder: sized by its 64px disc. */}
-          <span className="voice-disc"><Icon name="voiceWave" size={24} /></span>
-          <span className="voice-key-label">Talk</span>
-        </button>
+        <Captions lines={lines} />
       )}
-      <button type="button" className="voice-key" data-key="end" aria-label="End voice mode" title="End voice mode" onClick={onEnd}>
-        <span className="voice-disc"><Icon name="callEnd" size={20} /></span>
-        <span className="voice-key-label">End</span>
-      </button>
+      {/* A click leaves the focus where it was, so Space goes on being Talk. */}
+      <div className="voice-card-foot" onMouseDown={(e) => e.preventDefault()}>
+        <button type="button" className="voice-card-key" aria-pressed={snap.muted} aria-label="Mute" disabled={off}
+          title={snap.muted ? "Unmute (M)" : "Mute (M)"} onClick={onMute}>
+          <Icon name={snap.muted ? "micOff" : "mic"} size={18} />
+        </button>
+        {canStop ? (
+          <button type="button" className="voice-card-key" title="Stop (Esc)" aria-label="Stop" onClick={onStop}>
+            <Icon name="stop" size={18} />
+          </button>
+        ) : !handsFree && (
+          <button type="button" className="voice-card-key" data-hold data-held={snap.held || undefined} disabled={off}
+            aria-label="Talk" title="Hold to talk (hold Space)"
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onPress(); }}
+            onPointerUp={onRelease} onPointerCancel={onRelease}
+            onKeyDown={(e) => { if (e.key === "Enter") onPress(); }} onKeyUp={(e) => { if (e.key === "Enter") onRelease(); }}>
+            <Icon name="voiceWave" size={18} />
+          </button>
+        )}
+        <button type="button" className="voice-card-key" data-key="end" aria-label="Hang up" title="Hang up" onClick={onEnd}>
+          <Icon name="callEnd" size={18} />
+        </button>
+      </div>
     </div>
   );
 }
 
-/** The words under the bars: what is being heard as it is heard, what was asked while the agent works
- *  on it, then the sentence Realm is saying as the speakers say it. Nothing while it only listens. */
-export function captionOf(s: VoiceSnapshot): { text: string; tone: "live" | "quiet" } {
-  if (s.phase === "hearing") return { text: s.partial, tone: "live" };
-  if (s.phase === "speaking" && s.said) return { text: s.said, tone: "live" };
-  if (s.phase === "working" || s.phase === "speaking") return { text: s.heard ?? "", tone: "quiet" };
-  return { text: "", tone: "quiet" };
+/** The call's clock, from the moment the card opened. */
+function Clock({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  return <span className="voice-card-clock" aria-hidden="true">{formatElapsed(now - startedAt)}</span>;
 }
 
 /**
- * The caption, held to three lines. Words being heard keep their newest line in view and lose the
- * oldest off the top; a sentence being said keeps its start and runs off the foot. Either way the
- * clipped edge dissolves rather than cutting a line in half, and only when something is clipped.
+ * The last few lines, the newest at the foot: the person's in the secondary ink, Realm's in the
+ * accent, older ones fading back. The line being said now leads with a small speaking mark, and the
+ * last word being heard stays quiet until the recogniser settles it.
  */
-function Caption({ text, tone, fromEnd }: { text: string; tone: "live" | "quiet"; fromEnd: boolean }) {
-  const box = useRef<HTMLParagraphElement>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (el) el.toggleAttribute("data-clipped", el.scrollHeight > el.clientHeight + 1);
-  }, [text, fromEnd]);
+function Captions({ lines }: { lines: ReturnType<typeof shownCaptions> }) {
   return (
-    <p ref={box} className="voice-caption" data-selectable data-tone={tone} data-from-end={fromEnd || undefined} hidden={!text} aria-live="polite">
-      <span>{text}</span>
-    </p>
+    <div className="voice-card-captions" data-selectable aria-live="off">
+      {lines.map((l, i) => {
+        const heardNow = l.live && l.who === "you";
+        const cut = heardNow ? l.text.lastIndexOf(" ") + 1 : l.text.length;
+        return (
+          <p key={`${i}:${l.who}:${l.text.slice(0, 24)}`} className="voice-card-line" data-who={l.who} data-age={l.age} data-live={l.live || undefined}>
+            {l.live && <span className="voice-card-speaking" aria-hidden="true"><i /><i /><i /></span>}
+            <span>{l.text.slice(0, cut)}{cut < l.text.length && <span className="voice-card-settling">{l.text.slice(cut)}</span>}</span>
+          </p>
+        );
+      })}
+    </div>
   );
 }
 
-/** How many bars, and how far a bar's height follows a new reading each frame (the rest is the last
- *  frame's): enough to move with each syllable without flickering. */
-const BAR_COUNT = 5;
-const FOLLOW = 0.35;
+const BAND_COUNT = 5;
+/** How far a band follows a new reading each frame (the rest is the last frame's). */
+const FOLLOW = 0.3;
+/** The analyser's quietest third is the room; the wave starts to rise above it. */
 const ROOM = 0.3;
+/** One dot every CELL css px, each DOT across, ordered by a 4×4 Bayer matrix. */
+const CELL = 3;
+const DOT = 2;
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+/** The wave's resting height, as a share of the half-height: a thin line, so a quiet call still reads as one. */
+const REST = 0.08;
 
 /**
- * The voice that is talking, as a few bars across the speech range: the person's in ink while Realm
- * listens, Realm's in the accent while it talks. A frame loop is outside the stylesheet's motion
- * rules, so it re-applies them itself: under Reduce motion, Low power or an unfocused window it stops
- * and holds the bars at rest, and the line under it still says everything the motion did. It keeps
- * drawing in a window idle for input, because in voice mode the microphone is the input.
+ * The voice that is talking, as a dithered wave in the accent: a field of dots whose height across
+ * the card follows the speech bands, tapering at both ends. A frame loop is outside the stylesheet's
+ * motion rules, so it re-applies them itself: under Reduce motion, Low power, an unfocused window or
+ * when nobody is talking it stops on its last frame, and the state line still says everything the
+ * motion did.
  */
-function Bars({ audio, side, live }: { audio: { current: ConversationAudio | null }; side: "mine" | "realm"; live: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
+function Wave({ audio, side, live }: { audio: { current: ConversationAudio | null }; side: "mine" | "realm"; live: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const bars = Array.from(box.current?.children ?? []) as HTMLElement[];
-    const levels = new Float32Array(BAR_COUNT);
-    const shown = new Float32Array(BAR_COUNT);
+    const el = canvas.current;
+    const g = el?.getContext("2d");
+    if (!el || !g) return;
+    const levels = new Float32Array(BAND_COUNT);
+    const shown = new Float32Array(BAND_COUNT);
     let frame = 0;
+    let colour = "";
     const still = () => prefersReducedMotion() || ["always", "unfocused"].includes(document.documentElement.getAttribute("data-quiet") ?? "");
-    const draw = () => {
+    const draw = (n: number) => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (w === 0 || h === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (el.width !== Math.round(w * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr); }
+      if (!colour || n % 30 === 0) colour = getComputedStyle(el).color;
       const have = live && !still() && !!audio.current?.bands(side, levels);
-      for (let i = 0; i < BAR_COUNT; i++) {
-        // The middle bars carry the voice's body; the outer ones its edges. Order the bands from the
-        // centre out so the shape stays a voice's rather than a spectrum's slope.
-        const band = [2, 1, 0, 3, 4][i]!;
-        // The analyser's quietest third is the room; a bar starts to rise above it.
-        const target = have ? Math.max(0, Math.min(1, (levels[band]! - ROOM) / (1 - ROOM))) : 0;
+      // Held still, the wave rests at its line rather than on whatever frame it stopped at.
+      if (!live || still()) shown.fill(0);
+      for (let i = 0; i < BAND_COUNT; i++) {
+        const target = have ? Math.max(0, Math.min(1, (levels[i]! - ROOM) / (1 - ROOM))) : 0;
         shown[i] = shown[i]! + (target - shown[i]!) * FOLLOW;
-        bars[i]?.style.setProperty("--level", shown[i]!.toFixed(3));
       }
-      if (!still()) frame = requestAnimationFrame(draw);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = colour;
+      const cols = Math.floor(w / CELL), rows = Math.floor(h / CELL);
+      const mid = rows / 2;
+      for (let x = 0; x < cols; x++) {
+        const t = x / (cols - 1);
+        // The low bands carry the voice's body, so they sit in the middle and the highs at the ends.
+        const pos = Math.abs(t - 0.5) * 2 * (BAND_COUNT - 1);
+        const lo = Math.floor(pos), f = pos - lo;
+        const band = shown[lo]! * (1 - f) + (shown[Math.min(lo + 1, BAND_COUNT - 1)] ?? 0) * f;
+        const taper = Math.sin(Math.PI * t);
+        // A square root lifts quiet speech off the line, so a voice at a normal level fills the card.
+        const amp = (REST + Math.sqrt(band) * (1 - REST)) * taper;
+        for (let y = 0; y < rows; y++) {
+          const d = Math.abs(y + 0.5 - mid) / mid;
+          if (d >= amp) continue;
+          if (1 - d / amp > BAYER[(y % 4) * 4 + (x % 4)]!) g.fillRect(x * CELL, y * CELL, DOT, DOT);
+        }
+      }
+      if (!still() && live) frame = requestAnimationFrame(() => draw(n + 1));
     };
-    draw();
-    const resume = () => { cancelAnimationFrame(frame); draw(); };
+    draw(0);
+    const resume = () => { cancelAnimationFrame(frame); draw(0); };
     const quiet = new MutationObserver(resume);
-    quiet.observe(document.documentElement, { attributes: true, attributeFilter: ["data-quiet"] });
+    quiet.observe(document.documentElement, { attributes: true, attributeFilter: ["data-quiet", "data-mode", "style"] });
     return () => { cancelAnimationFrame(frame); quiet.disconnect(); };
   }, [audio, side, live]);
-  return (
-    <div ref={box} className="voice-bars" data-side={side} aria-hidden="true">
-      {Array.from({ length: BAR_COUNT }, (_, i) => <span key={i} />)}
-    </div>
-  );
+  return <canvas ref={canvas} className="voice-card-wave" data-side={side} aria-hidden="true" />;
 }
