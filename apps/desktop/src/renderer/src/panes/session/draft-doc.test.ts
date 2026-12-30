@@ -288,4 +288,15 @@ describe("chips in the draft", () => {
     expect(map.offsetAt(3)).toBe(8);
     expect(map.posAt(8)).toBe(3);
   });
+
+  it("put the end of a draft that closes on a chip and a marker right after the chip", () => {
+    const text = "**@review**";
+    const doc = parseDraft(text, namedIn(text));
+    const map = new DraftMap(doc);
+    let at = -1;
+    doc.descendants((node, pos) => { if (node.type.name === "chip") at = pos; });
+    expect(at).toBeGreaterThan(0);
+    expect(map.posAt(text.length)).toBe(at + 1);
+    expect(map.offsetAt(at + 1)).toBe(text.length);
+  });
 });
