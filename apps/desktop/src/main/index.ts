@@ -782,7 +782,7 @@ async function createWindow(info: { port: number; home: string; token: string },
   // A session window keeps its own place, and opens the first time as a chat column beside the
   // window it came from (`sessionWindowPlace`).
   const windowStateFile = join(app.getPath("userData"), windowStateFileName(session ? `session${session}` : spaceId ?? profileId));
-  const savedWindow = readWindowState(windowStateFile) ?? (session ? sessionWindowPlace(windows.primary()?.getNormalBounds() ?? null)
+  const savedWindow: SavedWindow | null = readWindowState(windowStateFile) ?? (session ? sessionWindowPlace(windows.primary()?.getNormalBounds() ?? null)
     : profileId !== null ? cascadeFrom(windows.primary()?.getNormalBounds() ?? null) : null);
   const primary = screen.getPrimaryDisplay();
   const size = session ? SESSION_WINDOW_SIZE : { width: 1400, height: 900, minWidth: 900, minHeight: 600 };
