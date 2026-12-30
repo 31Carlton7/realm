@@ -8,6 +8,8 @@
  * glass and are the defaults; a screen changes them with custom properties on the element or above it:
  * `--glass-bend` (36), `--glass-bezel` (22, at most 0.45 of the height) and `--glass-tint` (0.36).
  *
+ * What the element is given here loses to the screen's own rules, so a bar can still be `position: fixed`.
+ *
  * The face is flat until the script runs, and stays flat under Reduce Transparency. `data-mode="dark"`
  * on the element or above it makes it dark glass. Everything is drawn inside the page: no network.
  */
@@ -21,14 +23,14 @@ export const hasGlass = (html: string): boolean => /<[^>]*\sdata-glass(?=[\s=/>]
 const DARK = `:is([data-mode="dark"] [data-glass], [data-glass][data-mode="dark"])`;
 
 export const GLASS_CSS = `
-[data-glass] { position: relative; isolation: isolate; box-shadow: 0 8px 15px rgb(0 0 0 / 0.035), 0 1px 2px rgb(0 0 0 / 0.03); }
+:where([data-glass]) { position: relative; isolation: isolate; box-shadow: 0 8px 15px rgb(0 0 0 / 0.035), 0 1px 2px rgb(0 0 0 / 0.03); }
 [data-glass]::before { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
   background: linear-gradient(to bottom, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.08) 50%, rgb(0 0 0 / 0.015)), rgb(247 247 247 / 0.94);
   box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.17), inset 0 1px 0.5px rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(255 255 255 / 0.6),
     inset 1.25px 0 1px -0.75px rgb(255 255 255 / 0.9), inset -1.25px 0 1px -0.75px rgb(255 255 255 / 0.9), inset 0 -14px 16px -14px rgb(0 0 0 / 0.07); }
 [${GLASS_ON}] [data-glass]::before {
   background: linear-gradient(to bottom, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.08) 50%, rgb(0 0 0 / 0.015)), rgb(242 242 242 / var(--glass-tint, 0.36)); }
-${DARK} { box-shadow: 0 8px 18px rgb(0 0 0 / 0.22), 0 1px 2px rgb(0 0 0 / 0.2); }
+:where(${DARK}) { box-shadow: 0 8px 18px rgb(0 0 0 / 0.22), 0 1px 2px rgb(0 0 0 / 0.2); }
 ${DARK}::before {
   background: linear-gradient(to bottom, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.02) 50%, rgb(0 0 0 / 0.06)), rgb(34 34 36 / 0.94);
   box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.16), inset 0 1px 0.5px rgb(255 255 255 / 0.3), inset 0 -1px 1px rgb(255 255 255 / 0.08),
@@ -43,7 +45,7 @@ ${DARK}::before {
 
 /**
  * Draws and keeps the maps: one SVG filter for each size, corner and setting in use, redrawn as an
- * element changes size, and made for one that arrives later.
+ * element changes size, setting or mode, and made for one that arrives later.
  */
 export const GLASS_JS = `(() => {
   if (matchMedia("(prefers-reduced-transparency: reduce)").matches) return;
@@ -91,6 +93,7 @@ export const GLASS_JS = `(() => {
     filters.set(key, id);
     return id;
   };
+  const drawn = new WeakMap();
   const draw = (el) => {
     const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
     if (w < 1 || h < 1) return;
@@ -99,7 +102,11 @@ export const GLASS_JS = `(() => {
     const bend = number(style, "--glass-bend", 36);
     const bezel = Math.min(number(style, "--glass-bezel", 22), h * 0.45);
     const dark = el.closest("[data-mode]")?.getAttribute("data-mode") === "dark";
-    el.style.setProperty("backdrop-filter", "url(#" + filterFor(w, h, radius, bend, Math.round(bezel * 10) / 10) + ") brightness(" + (dark ? "0.92" : "1.06") + ")");
+    const filter = "url(#" + filterFor(w, h, radius, bend, Math.round(bezel * 10) / 10) + ") brightness(" + (dark ? "0.92" : "1.06") + ")";
+    // Written only when it differs: the write is itself a change of style, which is watched below.
+    if (drawn.get(el) === filter && el.style.backdropFilter) return;
+    drawn.set(el, filter);
+    el.style.setProperty("backdrop-filter", filter);
   };
   const sizes = new ResizeObserver((entries) => { for (const e of entries) draw(e.target); });
   const seen = new WeakSet();
@@ -111,15 +118,17 @@ export const GLASS_JS = `(() => {
       sizes.observe(el);
     }
   };
+  let frame = 0;
+  const redraw = () => { frame ||= requestAnimationFrame(() => { frame = 0; document.querySelectorAll("[data-glass]").forEach(draw); }); };
   const start = () => {
     document.documentElement.setAttribute(${JSON.stringify(GLASS_ON)}, "");
     watch(document);
     new MutationObserver((records) => {
       for (const r of records) {
-        if (r.type === "attributes") watch(r.target);
+        if (r.type === "attributes") { watch(r.target); redraw(); }
         else for (const n of r.addedNodes) if (n.nodeType === 1) watch(n);
       }
-    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-glass"] });
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-glass", "data-mode", "class", "style"] });
   };
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", start, { once: true });
   else start();
