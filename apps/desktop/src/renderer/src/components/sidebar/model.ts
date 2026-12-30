@@ -341,12 +341,9 @@ export function splitBySection<R extends { item: Pick<Item, "section"> }>(rows: 
   return { sections: [...sections].sort(([a], [b]) => a.localeCompare(b)), rest };
 }
 
-/** The sections of a space that the sidebar shows, by name: the ones a live session's row is in. */
-export function sectionNames(items: readonly Pick<Item, "spaceId" | "kind" | "archived" | "section">[], spaceId: string): string[] {
-  const names = new Set<string>();
-  for (const i of items) if (i.spaceId === spaceId && i.kind === "session" && !i.archived && i.section) names.add(i.section);
-  return [...names].sort((a, b) => a.localeCompare(b));
-}
+/** The names of a space's sections, from the rows the sidebar lists (`listedSessions`). */
+export const sectionNames = (listed: readonly SessionRow[], spaceId: string): string[] =>
+  splitBySection(listed.filter((r) => r.spaceId === spaceId)).sections.map(([name]) => name);
 
 /** The two sides of a space's Sessions | Scheduled switch. */
 export type SessionSide = "sessions" | "scheduled";
