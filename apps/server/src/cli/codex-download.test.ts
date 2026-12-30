@@ -96,6 +96,7 @@ function runner(o: { signed?: boolean; prints?: (version: string) => string } = 
       if (o.signed === false) throw new Error("code object is not signed at all");
       return { stdout: "" };
     }
+    if (file.endsWith("/bin/codex") && !existsSync(file)) throw new Error("ENOENT");
     if (file.endsWith("/bin/codex") && args[0] === "--version") return { stdout: o.prints ? o.prints(version) : `codex-cli ${version}\n` };
     throw new Error(`unexpected ${file}`);
   };
@@ -202,6 +203,15 @@ describe("CodexDownloader", () => {
       disk.full = false;
     }
     expect(readdirSync(t.root)).toEqual([]);
+  });
+
+  it("leaves a working copy of the same version where it is, since a running Codex may be using it", async () => {
+    const t = setup({ body: pack() });
+    await t.go();
+    writeFileSync(join(t.root, `0.2.0-${TARGET}`, "in-use"), "x");
+    await expect(t.go()).resolves.toBe("0.2.0");
+    expect(existsSync(join(t.root, "current", "in-use"))).toBe(true);
+    expect(readdirSync(t.root).sort()).toEqual([`0.2.0-${TARGET}`, "current"]);
   });
 
   it("replaces a damaged folder of the same version", async () => {
