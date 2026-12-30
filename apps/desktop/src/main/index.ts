@@ -2901,7 +2901,6 @@ const opening = new Opening({
     });
     openingLayer = layer;
     layer.setAlwaysOnTop(true, "floating");
-    layer.setVisibleOnAllWorkspaces(false);
     layer.webContents.on("render-process-gone", () => opening.close("the layer's page went away"));
     layer.webContents.on("did-fail-load", () => opening.close("the layer's page did not load"));
     layer.on("closed", () => { if (openingLayer === layer) openingLayer = null; opening.close("the layer was closed"); });
@@ -3217,9 +3216,10 @@ app.whenReady().then(async () => {
     // that cannot be see-through (Linux) leaves it to the window.
     if (openingPlays && process.platform !== "linux") {
       opening.start();
-      for (const change of ["display-added", "display-removed", "display-metrics-changed"] as const) {
-        screen.on(change as "display-added", () => opening.close("the displays changed"));
-      }
+      const displaysChanged = () => opening.close("the displays changed");
+      screen.on("display-added", displaysChanged);
+      screen.on("display-removed", displaysChanged);
+      screen.on("display-metrics-changed", displaysChanged);
     }
     startBackdropState();
     // Before the first window, so the chosen icon is the one the Dock bounces.
