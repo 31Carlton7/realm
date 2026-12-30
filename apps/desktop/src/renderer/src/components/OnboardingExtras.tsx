@@ -33,7 +33,7 @@ function PairProgress({ step }: { step: number }) {
   </ol>;
 }
 
-function PairPhone({ onClose, paired, onPaired }: { onClose: () => void; paired: boolean; onPaired: () => void }) {
+export function PairPhone({ onClose, paired, onPaired }: { onClose: () => void; paired: boolean; onPaired: () => void }) {
   const remote = useApp((s) => s.remote);
   const refreshRemote = useApp((s) => s.refreshRemote);
   const request = useApp((s) => s.pairRequest);

@@ -252,3 +252,26 @@ it("started again after a failure, brings only the sessions still missing", asyn
   expect(retried.sources[0]).toMatchObject({ total: 1, imported: 1, failed: 0 });
   expect(db.prepare("SELECT provider_session_id AS id FROM sessions ORDER BY id").all()).toEqual([{ id: "kept" }, { id: "refused" }]);
 }, 15_000);
+
+it("names the newest conversation brought over in its progress, as soon as it lands", async () => {
+  /* THE mutants: `latest` follows the import's order rather than when each conversation happened, or
+     arrives only with the last report, after the first session had nothing to offer. */
+  const { rpc, home, start, finish, codexPath } = await fixtureApp();
+  const folder = join(home, "real", "app");
+  mkdirSync(folder, { recursive: true });
+  write(codexPath("newer"), codex("newer", folder).replaceAll("2026-12-01", "2026-12-20"));
+  write(codexPath("older"), codex("older", folder));
+  const progress: SessionImportProgress[] = [];
+  const off = rpc.onBroadcast((event, payload) => {
+    if (event === "import.sessions.progress") progress.push(SessionImportProgressSchema.parse(payload));
+  });
+  await start();
+  await finish();
+  off();
+  const first = progress.find((p) => p.imported === 1)!;
+  expect(first.latest).toMatchObject({ title: expect.any(String) });
+  const last = progress.at(-1)!.latest!;
+  const events = await rpc.call("sessions.events", { id: last.sessionId }) as { event: { type: string; payload: { providerSessionId?: string } } }[];
+  expect(events[0]!.event.payload.providerSessionId).toBe("newer");
+  expect(last.at).toBe(Date.parse("2026-12-20T00:00:02Z"));
+}, 20_000);

@@ -228,6 +228,9 @@ export const SessionImportProgressSchema = z.object({
   imported: ImportSessionCount,
   projectsImported: ImportSessionCount,
   error: z.string().nullable(),
+  /** The newest conversation brought over so far, by when it last happened rather than when it came
+   *  over: what setup's first session offers to pick up, as soon as the first ones land. */
+  latest: z.object({ sessionId: IdSchema, spaceId: IdSchema, title: z.string(), at: z.number() }).nullable().optional(),
 });
 export type SessionImportProgress = z.infer<typeof SessionImportProgressSchema>;
 

@@ -1,6 +1,8 @@
 import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedProgress, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
-import { SETTING_THEME_NAME, newId, mediaKindFor, type EditorTheme } from "@realm/contracts";
+import { SETTING_THEME_NAME, newId, mediaKindFor, type EditorTheme, type SessionImportProgress } from "@realm/contracts";
+import { parsePhoneCard, type PhoneCard } from "../components/home/phone-card";
+import type { BroughtOver } from "../components/first-asks";
 import { prKey, prName, type PrRef } from "@realm/contracts";
 import { prKeyOfItem } from "../panes/pull-request/pr-item";
 import { destinationTarget } from "./page-item";
@@ -1029,6 +1031,8 @@ export { SETTING_THEME };
 const SETTING_ONBOARDING_PENDING = "ui.onboardingPending";
 /** The setup step a first run was on when Realm last closed, so it opens there again. */
 const SETTING_ONBOARDING_STEP = "ui.onboardingStep";
+/** Home's iPhone card (`components/home/phone-card.ts`): app-wide, so one put away stays away in every space. */
+const SETTING_PHONE_CARD = "ui.phoneCard";
 export type OnboardingStep = { step: string; every: boolean };
 const parseOnboardingStep = (v: unknown): OnboardingStep | null =>
   v && typeof v === "object" && typeof (v as OnboardingStep).step === "string" ? { step: (v as OnboardingStep).step, every: (v as OnboardingStep).every === true } : null;
@@ -1244,6 +1248,14 @@ export type AppState = TeammatesSlice & {
   onboardingSteps: readonly string[] | null;
   /** Where an unfinished setup was left, read at boot: the step, and whether "Choose each step" took it there. */
   onboardingStep: OnboardingStep | null;
+  /** Whether setup's space works in a folder the person chose, rather than one Realm made. */
+  onboardingFolderPicked: boolean;
+  /** Set once the setup sidebar has given way to the space's own: on the first send, or on going
+   *  anywhere else. It does not come back in this window. */
+  onboardingFolded: boolean;
+  /** The newest conversation setup's import has brought over so far, for "Pick up where I left off". */
+  importLatest: BroughtOver | null;
+  phoneCard: PhoneCard | null;
   profiles: Profile[];
   /** The profile this window shows (Plan 27). Every space of it is loaded at once — its items,
    *  sessions, checkouts and projects — and nothing unloads as the focus moves between them. Switching
@@ -2357,6 +2369,10 @@ export type AppState = TeammatesSlice & {
   keepOnboardingPending(): Promise<void>;
   /** Remembers the setup step on screen, so a first run quit halfway opens on it again. */
   saveOnboardingStep(at: OnboardingStep): Promise<void>;
+  setPhoneCard(card: PhoneCard): Promise<void>;
+  foldOnboarding(): void;
+  /** `import.sessions.progress`: keeps the newest conversation brought over for the first asks. */
+  applyImportProgress(progress: SessionImportProgress): void;
   /** A terminal in `spaceId` — the current space when none is named — opened into the target or
    *  focused pane. */
   newTerminal(targetLeafId?: string | null, spaceId?: string | null): Promise<void>;
@@ -4550,9 +4566,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     /** `also` is folded into the SAME write. A transcript move and a session's activity line are two
      *  facts about one event, and two `set` calls for them is two notifications — a render of every
      *  subscribed pane — per event, per streaming session. */
-    const setTranscript = (id: string, entry: TranscriptEntry, also?: Partial<AppState>) =>
+    const setTranscript = (id: string, entry: TranscriptEntry, also?: Partial<AppState>) => {
       set({ ...also, transcripts: { ...get().transcripts, [id]: entry },
         ...(get().onboardingSessionId === id && entry.t.blocks.length > 0 ? { onboardingSessionId: null } : {}) });
+      const card = get().phoneCard;
+      if (card?.at === "waiting" && card.sessionId === id && entry.t.blocks.some((b) => b.kind === "assistant" && !b.streaming)) {
+        void get().run(() => get().setPhoneCard({ at: "due" }));
+      }
+    };
     const dropTranscript = (id: string) => { pendingDeltas.delete(id); tails.delete(id); const { [id]: _gone, ...rest } = get().transcripts; set({ transcripts: rest }); };
     /** What holds each transcript, and the sweep that drops the ones nothing has held for a while. */
     const retention = new TranscriptRetention(TRANSCRIPT_GRACE_MS, TRANSCRIPTS_LET_GO);
@@ -5651,7 +5672,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     let contrastTimer: ReturnType<typeof setTimeout> | null = null;
 
     return {
-      booted: false, onboardingPending: false, onboardingSessionId: null, onboardingGuided: false, onboardingSteps: null, onboardingStep: null,
+      booted: false, onboardingPending: false, onboardingSessionId: null, onboardingGuided: false, onboardingSteps: null, onboardingStep: null, onboardingFolderPicked: false, onboardingFolded: false, importLatest: null, phoneCard: null,
       sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundEffect: "dither", themeBubble: false, prompterLayout: "classic", home: "plain", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
@@ -5680,7 +5701,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, backgroundEffect, themeBubble, onboardingPending, prompterLayout, home] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, backgroundEffect, themeBubble, onboardingPending, prompterLayout, home, phoneCard] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5702,6 +5723,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(SETTING_ONBOARDING_PENDING),
           api.getSetting(SETTING_PROMPTER_LAYOUT),
           api.getSetting(SETTING_HOME),
+          api.getSetting(SETTING_PHONE_CARD),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5733,7 +5755,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           backgroundEffect: effectChoice(backgroundEffect),
           themeBubble: themeBubble === true,
           prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : "classic",
-          home: isHomeChoice(home) ? home : "plain",
+          home: isHomeChoice(home) ? home : "plain", phoneCard: parsePhoneCard(phoneCard),
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
@@ -6479,12 +6501,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async keepOnboardingPending() {
         await api.setSetting(SETTING_ONBOARDING_PENDING, true);
       },
+      async setPhoneCard(card) {
+        set({ phoneCard: card });
+        await api.setSetting(SETTING_PHONE_CARD, card);
+      },
+      foldOnboarding() {
+        if (!get().onboardingFolded) set({ onboardingFolded: true });
+      },
+      applyImportProgress(progress) {
+        const latest = progress.latest ?? null;
+        if (latest && latest.sessionId !== get().importLatest?.sessionId) set({ importLatest: { sessionId: latest.sessionId, title: latest.title } });
+      },
       async saveOnboardingStep(at) {
         set({ onboardingStep: at });
         await api.setSetting(SETTING_ONBOARDING_STEP, at);
       },
       async completeOnboarding({ name, agentKind, folder, icon, color, guided = false, steps }) {
-        set({ onboardingGuided: guided, onboardingSteps: steps ?? null });
+        set({ onboardingGuided: guided, onboardingSteps: steps ?? null, onboardingFolderPicked: folder !== null, onboardingFolded: false });
         // app.ts seeds a "Personal" profile on first boot; creating one here is belt-and-braces so
         // the very first screen can never be a dead end.
         const profileId = get().activeProfileId ?? get().profiles[0]?.id ?? (await get().createProfile("Personal")).id;
@@ -6492,6 +6525,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await get().keepOnboardingPending();
         const firstDraft = folder ? "Read the README and tell me how to run the tests." : "Help me plan the first task for this project.";
         await openNewSpace({ name, icon, color, profileId, folder, agentKind, firstDraft }, onboardingSpace);
+        const first = get().onboardingSessionId;
+        if (first) await get().setPhoneCard({ at: "waiting", sessionId: first });
         if (get().sidebarCollapsed) await get().toggleSidebar();
         await api.setSetting(SETTING_ONBOARDING_PENDING, false);
         await api.setSetting(SETTING_ONBOARDING_STEP, null);

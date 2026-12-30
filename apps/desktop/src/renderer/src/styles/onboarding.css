@@ -577,6 +577,28 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 }
 .session-pane[data-onboarding-ready] .onboarding-asks .ob-btn { justify-content: flex-start; border-radius: var(--r-md); corner-shape: var(--corner-md); height: auto; min-height: var(--h-md); padding-block: var(--sp-2); color: var(--ink); text-align: start; white-space: normal; }
 .session-pane[data-onboarding-ready] .onboarding-asks .ob-btn[aria-pressed="true"] { background: var(--fill-2); }
+/* "Pick up where I left off" names the session on its own line's end, in the quiet ink, so joining the
+   row late never makes it taller and the prompter above holds still. */
+.session-pane[data-onboarding-ready] .onboarding-asks .ob-btn[data-ask="pick-up"] { white-space: nowrap; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ask-label { flex: none; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ob-btn[data-ask="pick-up"] .ask-label { flex: none; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ob-btn:not([data-ask="pick-up"]) .ask-label { flex: 0 1 auto; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ask-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+
+/* Under Reduce motion OnboardingFold draws nothing, so this never runs there. */
+@keyframes ob-fold-out { to { opacity: 0; translate: calc(-16px * var(--travel)) 0; } }
+.ob-fold {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--sidebar-w);
+  z-index: var(--z-local-overlay);
+  display: flex;
+  background: var(--page);
+  pointer-events: none;
+  animation: ob-fold-out var(--dur-enter) var(--ease-out) forwards;
+}
+.ob-fold > .ob-sidebar { flex: 1; width: auto; }
 .onboarding-ready .install-card { padding: 10px; margin-block-start: var(--sp-1); }
 .onboarding-ready .onboarding-signin { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); margin-block-start: var(--sp-4); }
 .onboarding-ready .onboarding-signin .account-signin { align-self: stretch; text-align: start; }

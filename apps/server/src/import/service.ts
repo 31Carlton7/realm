@@ -135,7 +135,7 @@ export class ImportService {
         source, available: existsSync(this.roots[source]), total: 0, done: 0, imported: 0,
         unreadable: 0, skipped: 0, failed: 0,
       })),
-      projects: [], imported: 0, projectsImported: 0, error: null,
+      projects: [], imported: 0, projectsImported: 0, error: null, latest: null,
     };
     const abort = new AbortController();
     const asked = new Set(sources ?? ImportSourceSchema.options);
@@ -207,6 +207,8 @@ export class ImportService {
           if (outcome.state === "imported") {
             createdSpace ||= createdFolder !== undefined;
             status.imported++;
+            const latest = outcome.refId ? this.newer(status.latest ?? null, outcome.refId) : null;
+            if (latest) status.latest = latest;
             if (cwd !== null) importedProjects.add(cwd);
             status.projectsImported = importedProjects.size;
           } else if (createdFolder !== undefined) {
@@ -227,6 +229,15 @@ export class ImportService {
       this.broadcastSessionChanges(createdSpace, touchedSpaces);
       publish();
     }
+  }
+
+  /** The session just brought over, when its conversation happened after `than`'s; else null. */
+  private newer(than: SessionImportProgress["latest"], sessionId: string): NonNullable<SessionImportProgress["latest"]> | null {
+    const session = this.d.sessions.get(sessionId);
+    if (!session) return null;
+    const at = this.d.events.lastTs(sessionId) ?? session.updatedAt;
+    if (than && than.at >= at) return null;
+    return { sessionId, spaceId: session.spaceId, title: session.title, at };
   }
 
   private sessionImportSpace(profileId: string, cwd: string | null, matchedId: string | null) {
