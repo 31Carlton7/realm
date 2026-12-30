@@ -270,7 +270,7 @@ describe("glass", () => {
   it("is drawn by a script of Realm's, given the nonce, on a page with a data-glass element in the card or a component", async () => {
     for (const source of [`<nav data-glass>x</nav>`, `<div data-rc="kit/Pane"><p>x</p></div>`]) {
       const page = await servedCard(source, NONCE, boardDir, { format: "realm-board/1", title: "", cards: [], removed: [], variants: [], libraries: [], fonts: [] });
-      expect(page.html).toContain(`<script nonce="${NONCE}">(() => {\n  if (matchMedia("(prefers-reduced-transparency: reduce)")`);
+      expect(page.html).toContain(`<script nonce="${NONCE}">(() => {\n  const NS = "http://www.w3.org/2000/svg";`);
       expect(page.html).toContain("[data-glass]::before");
       expect(page.html).toContain("--glass-tint, 0.36");
     }

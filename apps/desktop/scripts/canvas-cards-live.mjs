@@ -545,19 +545,24 @@ try {
     return { left: mean(diff.slice(0, 16)), middle: mean(diff.slice(half - 8, half + 8)), right: mean(diff.slice(-16)) };
   };
   const bends = (b) => b.left > 60 && b.right > 60 && b.middle < 30;
-  // GitHub's machines may have Reduce Transparency on, which is the flat face.
-  const seeThrough = (value, to = app.page) => to.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value }] });
-  await seeThrough("no-preference");
-  /** The card's frame runs in a process of its own, which a setting given to the page does not reach. */
+  /**
+   * The card's own debug connection, with Reduce Transparency off: GitHub's Macs have it on. The card
+   * runs in a process of its own, which a setting given to the page does not reach.
+   */
   const frameOf = async (origin) => {
     const t = await until(async () => (await app.targets()).find((x) => x.type === "iframe" && x.url.startsWith(origin)) ?? null, 10_000, "the card's own target");
-    return cdp(t.webSocketDebuggerUrl);
+    const frame = await cdp(t.webSocketDebuggerUrl);
+    await reduceTransparency(frame, false);
+    return frame;
   };
+  const reduceTransparency = (frame, on) =>
+    frame.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: on ? "reduce" : "no-preference" }] });
   const zoomTo = (name, zoom) => ev(`(() => { const f = document.querySelector(${js(`iframe[data-card="${name}"]`)}); f.style.transformOrigin = "0 0"; f.style.transform = "scale(${zoom})"; return true; })()`);
   for (const mode of ["light", "dark"]) {
     fs.writeFileSync(path.join(boardDir, "cards", `glass-${mode}.html`), glassCard(mode));
     const g = await card(`glass-${mode}.html`);
     await mount(`glass-${mode}`, g.url, { h: 300 });
+    const frame = await frameOf(g.origin);
     const filter = await until(async () => { const f = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent")).backdropFilter`); return typeof f === "string" && f.includes("url(") ? f : null; }, 15_000, "the glass filter").catch(() => null);
     if (!filter) {
       const why = await inCard(g.origin, `({ on: document.documentElement.hasAttribute("data-glass-on"), inline: document.querySelector("#bent").getAttribute("style"),
@@ -565,6 +570,7 @@ try {
         supports: CSS.supports("backdrop-filter", "url(#x) brightness(1.06)"), reduced: matchMedia("(prefers-reduced-transparency: reduce)").matches,
         scripts: document.scripts.length, glassScript: [...document.scripts].some((s) => s.textContent.includes("feDisplacementMap")) })`);
       row(`glass (${mode}): the filter is set`, false, why);
+      frame.close();
       await unmount(`glass-${mode}`);
       continue;
     }
@@ -593,8 +599,7 @@ try {
       const face = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent"), "::before").backgroundColor`);
       row("glass (dark): the face is dark glass", /rgba\(28, 28, 30/.test(face), face);
     }
-    const frame = await frameOf(g.origin);
-    await seeThrough("reduce", frame);
+    await reduceTransparency(frame, true);
     await sleep(500);
     const reduced = await inCard(g.origin, `({ filter: getComputedStyle(document.querySelector("#bent")).backdropFilter, face: getComputedStyle(document.querySelector("#bent"), "::before").backgroundColor })`);
     const flatRow = await bending(120);
@@ -618,11 +623,13 @@ try {
     fs.writeFileSync(path.join(boardDir, "cards", `sizes-${mode}.html`), html);
     const g = await card(`sizes-${mode}.html`);
     await mount(`sizes-${mode}`, g.url, { h: 300 });
+    const frame = await frameOf(g.origin);
     await until(async () => { const f = await inCard(g.origin, `getComputedStyle(document.querySelector(".panel")).backdropFilter`); return typeof f === "string" && f.includes("url(") ? f : null; }, 15_000, "the glass sizes");
     await zoomTo(`sizes-${mode}`, 2);
     await sleep(800);
     const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 780, height: 600, scale: 1 } });
     for (const dir of outs) fs.writeFileSync(path.join(dir, `glass-sizes-${mode}.png`), Buffer.from(shot.data, "base64"));
+    frame.close();
     await unmount(`sizes-${mode}`);
     await api.call("apps.release", { url: g.url });
   }

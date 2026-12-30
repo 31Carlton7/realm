@@ -10,7 +10,7 @@
  *
  * What the element is given here loses to the screen's own rules, so a bar can still be `position: fixed`.
  *
- * The face is flat until the script runs, and stays flat under Reduce Transparency. `data-mode="dark"`
+ * The face is flat until the script runs, and flat for as long as Reduce Transparency is on. `data-mode="dark"`
  * on the element or above it makes it dark glass. Everything is drawn inside the page: no network.
  */
 
@@ -48,7 +48,6 @@ ${DARK}::before {
  * element changes size, setting or mode, and made for one that arrives later.
  */
 export const GLASS_JS = `(() => {
-  if (matchMedia("(prefers-reduced-transparency: reduce)").matches) return;
   const NS = "http://www.w3.org/2000/svg";
   const number = (style, name, fallback) => { const v = parseFloat(style.getPropertyValue(name)); return Number.isFinite(v) ? v : fallback; };
   // Which way each pixel of the edge pulls what is behind it: red is x, green is y, 128 is no pull.
@@ -130,6 +129,12 @@ export const GLASS_JS = `(() => {
       }
     }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-glass", "data-mode", "class", "style"] });
   };
-  if (document.readyState === "loading") addEventListener("DOMContentLoaded", start, { once: true });
-  else start();
+  const begin = () => {
+    if (document.readyState === "loading") addEventListener("DOMContentLoaded", start, { once: true });
+    else start();
+  };
+  // On at load, nothing is drawn until it is turned off. Turned on later, the style sheet flattens what is drawn.
+  const flat = matchMedia("(prefers-reduced-transparency: reduce)");
+  if (flat.matches) flat.addEventListener("change", begin, { once: true });
+  else begin();
 })();`;
