@@ -65,9 +65,8 @@
    (`.msg-token`, session.css), so its mark, name, weight and gap are the message's. The box takes its
    kind's tone from the `.ch-*` rules the mirror's runs wear, and their pill when it is selected. Its
    weight is the token's own face rather than a stroke, since nothing under it has to keep a caret. */
-.composer-rich .cr-chip { --chip-dx: 0px; -webkit-text-stroke: 0; text-indent: 0; }
+.composer-rich .cr-chip { --chip-dx: 0px; -webkit-text-stroke: 0; }
 .composer-rich .cr-chip > .msg-token { color: inherit; }
-.composer-rich .cr-chip > .msg-token[data-warn] { color: var(--orange); }
 .composer-rich .ch-link {
   --chip-ink: var(--accent); --chip-tone: var(--accent); --chip-tint: var(--accent-tint); --chip-fill: transparent;
   color: var(--chip-ink); background: var(--chip-fill); box-shadow: var(--shadow-inline-chip);
@@ -78,7 +77,7 @@
 .composer-editor:focus-within .composer-rich .cr-chip[data-selected] > .msg-token { color: var(--ink); }
 /* A long name or URL ends in an ellipsis inside the box at every width, the mark and its gap kept. */
 .composer-rich .cr-chip .msg-token-name {
-  display: inline-block; max-width: calc(100% - var(--sp-6)); vertical-align: top;
+  display: inline-block; max-width: calc(100% - var(--sp-6)); vertical-align: top; text-indent: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A selection running across a chip lights it whole, in the selection's own colour and the line's
    height, so the highlight has no seam where the chip is; one that is exactly the chip draws its pill. */

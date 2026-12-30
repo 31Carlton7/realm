@@ -203,3 +203,89 @@ describe("offsets between the markdown and the document", () => {
     expect(map.offsetAt(map.posAt(b + 2))).toBe(b + 2);
   });
 });
+
+/* ── Chips ─────────────────────────────────────────────────────────────────────────────────── */
+
+/** The chip ranges a prompter would name in `text`: each `@[…]`, `@word` and URL, the way its runs
+ *  are read, standing in for `highlightSegments` here. */
+function namedIn(text: string) {
+  const out: { start: number; end: number; kind: string }[] = [];
+  for (const m of text.matchAll(/@\[[^\]\n]+\]|@[a-z][a-z0-9-]*|https?:\/\/[^\s)]+/g)) {
+    out.push({ start: m.index, end: m.index + m[0].length, kind: m[0].startsWith("@[") ? "element" : m[0].startsWith("@") ? "mention" : "link" });
+  }
+  return out;
+}
+
+const chipTexts = (doc: PMNode) => {
+  const out: string[] = [];
+  doc.descendants((n) => { if (n.type.name === "chip") out.push(n.attrs.text as string); });
+  return out;
+};
+
+const CHIP_CASES = [
+  "@review starts",
+  "ends with @review",
+  "@[Thread 10:42]@review side by side",
+  "two @mac @[button \"Sign in\"] in one line",
+  "> quoted @review and https://github.com/acme/realm/pull/42",
+  "- a list @[notes.md]\n- and https://example.com/x",
+  "**bold @review** and *it @mac*",
+  "`code @review` stays and @mac goes",
+  "```\n@review in a block\n```\n@mac after",
+  "@review",
+];
+
+describe("chips in the draft", () => {
+  it("come back as the exact markdown, at the start, the end, side by side, in a quote, a list and marks", () => {
+    for (const text of CHIP_CASES) {
+      const doc = parseDraft(text, namedIn(text));
+      expect(serializeDraft(doc), text).toBe(text);
+      expect(new DraftMap(doc).text, text).toBe(text);
+    }
+    expect(chipTexts(parseDraft(CHIP_CASES[2]!, namedIn(CHIP_CASES[2]!)))).toEqual(["@[Thread 10:42]", "@review"]);
+    expect(chipTexts(parseDraft(CHIP_CASES[4]!, namedIn(CHIP_CASES[4]!)))).toEqual(["@review", "https://github.com/acme/realm/pull/42"]);
+  });
+
+  it("never form in inline code or a code block", () => {
+    expect(chipTexts(parseDraft(CHIP_CASES[7]!, namedIn(CHIP_CASES[7]!)))).toEqual(["@mac"]);
+    expect(chipTexts(parseDraft(CHIP_CASES[8]!, namedIn(CHIP_CASES[8]!)))).toEqual(["@mac"]);
+  });
+
+  it("keep the marks round them, and read no marker inside them", () => {
+    const doc = parseDraft("**bold @review**", namedIn("**bold @review**"));
+    const chip = doc.firstChild!.lastChild!;
+    expect(chip.type.name).toBe("chip");
+    expect(chip.marks.map((m) => m.type.name)).toEqual(["bold"]);
+    const inner = "@[a *b* c] *d*";
+    expect(serializeDraft(parseDraft(inner, namedIn(inner)))).toBe(inner);
+    expect(chipTexts(parseDraft(inner, namedIn(inner)))).toEqual(["@[a *b* c]"]);
+  });
+
+  it("are one place in the document: offsets either side map to it, and any offset inside goes to the nearer side", () => {
+    for (const text of CHIP_CASES) {
+      const doc = parseDraft(text, namedIn(text));
+      const map = new DraftMap(doc);
+      doc.descendants((node, pos) => {
+        if (node.type.name !== "chip") return true;
+        /* The place after a chip that ends a bold run reads as past its closing marker, so its end is
+           counted from its start. */
+        const start = map.offsetAt(pos), end = start + (node.attrs.text as string).length;
+        expect(text.slice(start, end), text).toBe(node.attrs.text);
+        expect(map.posAt(start), text).toBe(pos);
+        expect(map.posAt(end), text).toBe(pos + 1);
+        for (let k = start + 1; k < end; k++) expect(map.posAt(k), `${text} @${k}`).toBe(k - start <= end - k ? pos : pos + 1);
+        return false;
+      });
+      for (const p of caretPlaces(doc)) expect(map.posAt(map.offsetAt(p)), `${text} pos ${p}`).toBe(p);
+    }
+  });
+
+  it("put the character after a chip at its own offset", () => {
+    const text = "@review x";
+    const doc = parseDraft(text, namedIn(text));
+    const map = new DraftMap(doc);
+    expect(map.offsetAt(2)).toBe(7);
+    expect(map.offsetAt(3)).toBe(8);
+    expect(map.posAt(8)).toBe(3);
+  });
+});

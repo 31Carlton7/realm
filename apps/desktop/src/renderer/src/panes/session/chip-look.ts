@@ -65,6 +65,8 @@ export function chipToken(doc: Document, text: string, kind: string, cx: ChipLoo
   el.removeAttribute("role");
   el.removeAttribute("tabindex");
   el.querySelector(".msg-token-sigil")?.setAttribute("aria-hidden", "true");
-  el.querySelector(".msg-token-mark, .msg-token-sigil")?.classList.add("chip-mark");
+  const mark = el.querySelector(".msg-token-mark, .msg-token-sigil");
+  mark?.classList.add("chip-mark");
+  if (mark instanceof HTMLImageElement) mark.classList.add("chip-app");
   return el;
 }

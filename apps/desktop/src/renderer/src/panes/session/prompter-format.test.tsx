@@ -5,7 +5,7 @@ import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session, skillRow } from "../../state/store.test-fakes";
 import { GeneralTab } from "../settings/GeneralTab";
 import { formatCommandFor } from "./draft-keys";
-import { box, boxValue, selectIn, selection, typeAt } from "./prompter-box.test-helpers";
+import { box, boxValue, clickAt, selectIn, selection, typeAt } from "./prompter-box.test-helpers";
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
 
@@ -222,10 +222,58 @@ describe("what the rich box paints", () => {
   it("selects the chip a click lands in, and lights it", async () => {
     await mount();
     typeAt('make @[button "Sign in"] blue');
-    selectIn(12);
-    fireEvent.click(box());
+    clickAt(12);
     expect(selection()).toEqual([5, 24]);
     expect(box().querySelector('[data-chip="5"]')).toHaveAttribute("data-selected");
     expect(box()).toHaveAttribute("data-chip-selected");
+  });
+});
+
+describe("chips in the rich box", () => {
+  it("makes a pick from the @ list one chip, and ⌘Z gives back what was typed", async () => {
+    await mount();
+    typeAt("ask @ma");
+    await waitFor(() => expect(document.getElementById("mention-list")).not.toBeNull());
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(boxValue()).toBe("ask @mac ");
+    const chip = box().querySelector<HTMLElement>(".cr-chip")!;
+    expect(chip.dataset.chip).toBe("4");
+    expect(selection()).toEqual([9, 9]);
+    fireEvent.keyDown(box(), { key: "z", ...MOD });
+    expect(boxValue()).toBe("ask @ma");
+    expect(box().querySelector(".cr-chip")).toBeNull();
+  });
+
+  it("is a line on Enter in a code block, even with the @ list open over it", async () => {
+    await mount();
+    typeAt("```\n@ma");
+    await waitFor(() => expect(document.getElementById("mention-list")).not.toBeNull());
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(boxValue()).toBe("```\n@ma\n");
+    expect(box().querySelector(".cr-chip")).toBeNull();
+  });
+
+  it("brings a restored draft back with its chips, and never one in code", async () => {
+    const { store } = await mount();
+    act(() => store.setState({ drafts: { ...store.getState().drafts, se1: "ask @mac about `@mac` and https://example.com/x" } }));
+    expect([...box().querySelectorAll<HTMLElement>(".cr-chip")].map((c) => c.dataset.chip)).toEqual(["4", "26"]);
+  });
+
+  it("sends the markdown as typed, byte for byte, whatever chips it holds", async () => {
+    const { api } = await mount();
+    const text = "> quoted, *with* marks\n- ask @mac about https://github.com/acme/realm/pull/42 and @[notes.md]\n`@mac`";
+    typeAt(text, 0);
+    expect([...box().querySelectorAll<HTMLElement>(".cr-chip")].map((c) => c.className)).toEqual(["ch-mention cr-chip", "ch-link cr-chip", "ch-element cr-chip"]);
+    fireEvent.keyDown(box(), { key: "Enter", ...MOD });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.text).toBe(text);
+  });
+
+  it("says a chip's name to a screen reader, not its token", async () => {
+    await mount();
+    typeAt("see https://github.com/acme/realm/pull/42 now", 0);
+    const chip = box().querySelector<HTMLElement>(".cr-chip")!;
+    expect(chip.textContent).toBe("acme/realm#42");
+    expect(chip.getAttribute("contenteditable")).toBe("false");
   });
 });

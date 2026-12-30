@@ -204,7 +204,7 @@ export class ChipView implements NodeView {
 
   constructor(private node: PMNode, private look: () => ChipLook, private version: () => number) {
     this.dom = document.createElement("span");
-    this.dom.contentEditable = "false";
+    this.dom.setAttribute("contenteditable", "false");
     this.draw();
   }
 
@@ -213,8 +213,15 @@ export class ChipView implements NodeView {
     if (key === this.drawn) return;
     this.drawn = key;
     const { text, kind } = this.node.attrs as { text: string; kind: string };
+    const token = this.look()(text, kind);
     this.dom.className = `ch-${kind} cr-chip`;
-    this.dom.replaceChildren(this.look()(text, kind));
+    /* What the token says about itself the box says too, where the tones read it (`.ch-element[data-warn]`). */
+    for (const name of ["data-ref", "data-warn", "data-service"]) {
+      const value = token.getAttribute(name);
+      if (value === null) this.dom.removeAttribute(name);
+      else this.dom.setAttribute(name, value);
+    }
+    this.dom.replaceChildren(token);
   }
 
   update(node: PMNode): boolean {
