@@ -237,11 +237,16 @@
 
 .ip-slider { display: flex; align-items: center; gap: var(--spacing-m); height: var(--spacing-touch); padding: 0 var(--spacing-l); color: var(--color-secondary-label); }
 .ip-slider-icon { font-size: 20px; }
-.ip-slider input { flex: 1; min-width: 0; height: var(--spacing-touch); margin: 0; background: none; -webkit-appearance: none; appearance: none; --ip-value: 50%; }
+/* The thumb's place in the input drives the fill, so it follows a drag without a script. The input
+   clips to do that, so it is 12px wider on each side for the thumb's shadow. */
+@property --ip-fill { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@keyframes ip-fill { from { --ip-fill: 100%; } to { --ip-fill: 0%; } }
+.ip-slider input { flex: 1; min-width: 0; height: var(--spacing-touch); margin: 0 -12px; padding: 0 12px; overflow: hidden; background: none; -webkit-appearance: none; appearance: none;
+  timeline-scope: --ip-thumb; animation: ip-fill linear both; animation-timeline: --ip-thumb; animation-range: entry 100% exit 0%; }
 .ip-slider input::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius-capsule);
-  background: linear-gradient(to right, var(--color-tint) var(--ip-value), var(--color-fill) var(--ip-value)); }
+  background: linear-gradient(to right, var(--color-tint) var(--ip-fill), var(--color-fill) var(--ip-fill)); }
 .ip-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 38px; height: 24px; margin-top: -9px; border-radius: var(--radius-capsule);
-  background: var(--color-thumb); box-shadow: var(--shadow-thumb); }
+  background: var(--color-thumb); box-shadow: var(--shadow-thumb); view-timeline: --ip-thumb inline; view-timeline-inset: 12px; }
 
 .ip-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: var(--radius-capsule); background: var(--color-tertiary-fill); color: var(--color-label); }
 .ip-stepper button { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: var(--spacing-touch); font-size: 17px; }
