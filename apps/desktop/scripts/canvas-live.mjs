@@ -908,7 +908,9 @@ async function main() {
     const twice = await inside();
     check("Escape typed in the page lets go of the element, and the next leaves the screen",
       focused === true && once.column === null && once.using && !twice.using, { focused, once, twice });
-    // Out of the screen the keyboard is the board's, so ⌘Z is the board's undo rather than the Fill field's own.
+    // A click on the bare ground gives the board the keyboard, so ⌘Z is the board's undo and not the page's or the Fill field's.
+    const ground = (await board(c)).ground;
+    await clickAt(c, { x: ground.x + 8, y: ground.y + 8 });
     await key(c, "z", "KeyZ", 90, MOD);
     const putBack = await until(() => fs.readFileSync(cardFile, "utf8") === unedited || null, 10000, "the undo").catch(() => false);
     check("⌘Z puts the card's file back byte for byte", putBack === true, { now: putBack ? "as unedited" : fs.readFileSync(cardFile, "utf8").match(/<button id="go"[^>]*>/)?.[0] });
