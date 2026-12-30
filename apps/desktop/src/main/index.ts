@@ -49,7 +49,7 @@ import { sameOriginSimulatorInput } from "./simulator-origin";
 import { installedVoices, TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { guardViewFrames } from "./view-frame-guards";
 import { guardAgentViewRequests } from "./agent-view-requests";
-import { CardSnapper, openSnapWindow, SNAP_SCALE } from "./canvas-snap";
+import { CardSnapper, openSnapWindow, SNAP_SCALE, type SnapBounds } from "./canvas-snap";
 import { blinkSettingsWithoutDnsPrefetch } from "./dns-prefetch";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
 import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
@@ -3380,8 +3380,8 @@ app.whenReady().then(async () => {
         if (windows.size === 0) return Promise.reject(new Error("Realm's window is closed — open it from the menu bar, then try again"));
         // A picture of a board's screen, drawn in the hidden window (canvas-snap.ts) between the person's presses.
         if (op === "cardPicture") {
-          const { url, w, h, scale, urgent } = params as { url: string; w: number; h: number; scale?: number; urgent?: boolean };
-          return cardSnapper.snap({ url, w, h, scale: scale ?? SNAP_SCALE, urgent: urgent === true, deadline })
+          const { url, w, h, scale, urgent, bounds } = params as { url: string; w: number; h: number; scale?: number; urgent?: boolean; bounds?: SnapBounds };
+          return cardSnapper.snap({ url, w, h, scale: scale ?? SNAP_SCALE, urgent: urgent === true, deadline, ...(bounds ? { bounds } : {}) })
             .then((png) => ({ png: png.toString("base64") }), (e: unknown) => {
               console.error(`[card picture] ${e instanceof Error ? e.message : String(e)}`);
               throw e;

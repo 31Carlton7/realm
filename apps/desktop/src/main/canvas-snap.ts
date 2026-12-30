@@ -12,12 +12,19 @@ import { agentViewRequestAllowed } from "./agent-view-requests";
  * The window has no preload, its own in-memory session, every permission refused, no navigation,
  * popup or download, and one request allowed: the card's own page. The server serves the page before
  * a job and releases its address after it.
+ *
+ * A picture's colours are the page's own sRGB values on any display. The window is offscreen, and
+ * Electron's offscreen view reports a screen with the default colour space, sRGB, whatever profile
+ * the Mac's display has; a shown window would follow the display (Display P3 turned X5's
+ * rgb(22 179 100) into (83 176 107)). The page's fonts have loaded before it is captured.
  */
 
 /** Device pixels per board unit unless the caller asks for another. */
 export const SNAP_SCALE = 2;
 /** How long a page has to load before it is captured as far as it got. */
 export const SNAP_GIVE_UP_MS = 4_000;
+/** How long a card's fonts have to load after the page has. */
+const SNAP_FONTS_MS = 2_000;
 /** How long the window is kept with nothing to do. */
 export const SNAP_CLOSE_AFTER_MS = 30_000;
 /** How often a waiting picture asks whether the person has stopped using the Mac. */
@@ -25,7 +32,13 @@ const IDLE_POLL_MS = 500;
 /** No "persist:" prefix, so it is held in memory and gone with the app. */
 export const SNAP_PARTITION = "realm-card-snap";
 
-export type SnapJob = { url: string; w: number; h: number; scale: number; urgent: boolean; deadline?: number };
+/**
+ * Where the card sits in a picture bigger than it, in board units: the picture is `w` × `h` with the
+ * card at `x`, `y`. Figma's picture of a node takes in its shadows, so ours is drawn the same size.
+ */
+export type SnapBounds = { w: number; h: number; x: number; y: number };
+
+export type SnapJob = { url: string; w: number; h: number; scale: number; urgent: boolean; deadline?: number; bounds?: SnapBounds };
 
 /** The hidden window, as the queue uses it. `frame` resolves once the card's page has loaded. */
 export type SnapPage = {
@@ -120,13 +133,16 @@ const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").rep
 /**
  * The window's own page: the card in a frame at its size, with the board's sandbox and permissions,
  * on white as a live screen is. It runs no script of its own, and may frame only the card's origin.
+ * With `bounds` the page is their size and the card sits inside it where they say.
  */
-export function snapHostPage(url: string, w: number, h: number, scale = 1): string {
+export function snapHostPage(url: string, w: number, h: number, scale = 1, bounds?: SnapBounds): string {
   const origin = new URL(url).origin;
+  const page = bounds ?? { w, h, x: 0, y: 0 };
+  const at = bounds ? ` position: absolute; left: ${bounds.x * scale}px; top: ${bounds.y * scale}px;` : "";
   return `<!doctype html><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${attr(origin)}">` +
-    `<style>html, body { margin: 0; width: ${w * scale}px; height: ${h * scale}px; overflow: hidden; background: #fff; }` +
-    ` iframe { display: block; border: 0; width: ${w}px; height: ${h}px; color-scheme: light;` +
+    `<style>html, body { margin: 0; width: ${page.w * scale}px; height: ${page.h * scale}px; overflow: hidden; background: #fff; }` +
+    ` iframe { display: block; border: 0; width: ${w}px; height: ${h}px; color-scheme: light;${at}` +
     ` transform: scale(${scale}); transform-origin: 0 0; }</style>` +
     `<iframe src="${attr(url)}" sandbox="${AGENT_VIEW_SANDBOX}" allow="${attr(AGENT_VIEW_ALLOW)}" referrerpolicy="no-referrer"></iframe>`;
 }
@@ -192,7 +208,10 @@ export function openSnapWindow(): SnapPage {
   // No debugger here: another one may already hold every web contents (a live check's does), and a second
   // attach throws. The host page scales the card itself, and the picture is the window's own last paint:
   // capturePage on an offscreen window can answer with an empty frame.
-  const sized = (job: SnapJob) => ({ width: Math.max(1, Math.round(job.w * job.scale)), height: Math.max(1, Math.round(job.h * job.scale)) });
+  const sized = (job: SnapJob) => {
+    const { w, h } = job.bounds ?? job;
+    return { width: Math.max(1, Math.round(w * job.scale)), height: Math.max(1, Math.round(h * job.scale)) };
+  };
   let painted: NativeImage | null = null;
   const nextPaint = (ms: number) => new Promise<void>((r) => {
     const done = () => { clearTimeout(t); wc.off("paint", done); r(); };
@@ -208,7 +227,11 @@ export function openSnapWindow(): SnapPage {
       win.setContentSize(width, height);
       painted = null;
       // Resolves on the page's load event, which waits for the card's frame to load.
-      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(snapHostPage(job.url, job.w, job.h, job.scale))}`);
+      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(snapHostPage(job.url, job.w, job.h, job.scale, job.bounds))}`);
+      // A font is fetched once text asks for it, which can be after the load event. The card's own
+      // script could hold this forever, so it is given a while and no more.
+      const card = wc.mainFrame.frames[0];
+      if (card) await within(card.executeJavaScript("document.fonts.ready.then(() => true)"), SNAP_FONTS_MS, "").catch(() => {});
       // Loaded is not yet drawn: ask for a fresh frame and wait for it, then once more for what the
       // card's own script drew after its load.
       wc.invalidate();
