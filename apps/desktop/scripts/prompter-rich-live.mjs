@@ -147,6 +147,8 @@ async function main() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   fs.mkdirSync(path.join(home, "themes"), { recursive: true });
   fs.writeFileSync(path.join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+  fs.mkdirSync(path.join(home, "skills", "release-check"), { recursive: true });
+  fs.writeFileSync(path.join(home, "skills", "release-check", "SKILL.md"), "---\nname: release-check\ndescription: A made-up skill for the live check.\n---\n\n# release-check\n");
 
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, ['import { app } from "electron";', 'app.setPath("userData", process.env.LIVE_USER_DATA);', "await import(process.env.LIVE_MAIN);"].join("\n"));
@@ -186,8 +188,9 @@ async function main() {
   await api.call("teammates.create", { spaceId: session.spaceId, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
   const lead = await api.call("teammates.create", { spaceId: session.spaceId, agentKind: "fake", name: "Harbor", handle: "harbor", brief: "" });
   await api.call("teammates.setLead", { spaceId: session.spaceId, id: lead.id });
-  const space = (await api.call("spaces.list", {})).find((x) => x.id === session.spaceId);
-  if (space?.rootPath) fs.writeFileSync(path.join(space.rootPath, "release-notes.md"), "# Release notes\n");
+  fs.writeFileSync(path.join(session.cwd, "release-notes.md"), "# Release notes\n");
+  const madeSkill = (await api.call("skills.list", { spaceId: session.spaceId })).skills.find((x) => x.id.endsWith("release-check"));
+  if (madeSkill) await api.call("skills.setEnabled", { spaceId: session.spaceId, id: madeSkill.id, enabled: true });
   for (const [key, value] of Object.entries({ "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.theme": "light" })) {
     await api.call("settings.set", { key, value });
   }
@@ -204,9 +207,11 @@ async function main() {
     await c.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, ...(text ? { text, unmodifiedText: text } : {}) });
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
   };
-  const CODES = { " ": "Space", "`": "Backquote", "*": "Digit8", ">": "Period", "@": "Digit2", "/": "Slash", ".": "Period" };
+  const CODES = { " ": "Space", "`": "Backquote", "*": "Digit8", ">": "Period", "@": "Digit2", "/": "Slash", ".": "Period", "-": "Minus" };
+  /* A character's own code is a different key's virtual key code for these (46 is Delete, 45 Insert). */
+  const VKS = { ".": 190, "-": 189, "/": 191 };
   const type = async (s) => {
-    for (const ch of s) await key(ch, { code: CODES[ch] ?? (/[a-z]/i.test(ch) ? `Key${ch.toUpperCase()}` : /\d/.test(ch) ? `Digit${ch}` : ch), text: ch });
+    for (const ch of s) await key(ch, { code: CODES[ch] ?? (/[a-z]/i.test(ch) ? `Key${ch.toUpperCase()}` : /\d/.test(ch) ? `Digit${ch}` : ch), text: ch, vk: VKS[ch] });
     await sleep(60);
   };
   const enter = (modifiers = 0) => key("Enter", { code: "Enter", modifiers, vk: 13, text: modifiers ? undefined : "\r" });
@@ -489,13 +494,13 @@ async function main() {
     pastedUrl.chips.length === 1 && /github\.com\/acme\/realm\/pull\/42|@\[/.test(pastedUrl.md) && (await md()) === "", { pastedUrl, after: await md() });
 
   await clear();
-  await putDraft("a @ground b");
+  await putDraft("a @[ground] b");
   await left(); await left(); await left();
   await type("X");
-  check("← steps over a chip in one press", (await md()) === "a X@ground b", await md());
+  check("← steps over a chip in one press", (await md()) === "a X@[ground] b", await md());
 
   await clear();
-  await putDraft("a @ground b");
+  await putDraft("a @[ground] b");
   await left(); await left();
   await left(SHIFT);
   await sleep(120);
@@ -505,7 +510,7 @@ async function main() {
   await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "c", code: "KeyC", modifiers: MOD, windowsVirtualKeyCode: 67 });
   await sleep(150);
   const copied = await ev(`window.__copiedText ?? null`);
-  check("⇧← takes the chip whole, drawn selected, and ⌘C gives its markdown", selected && copied === "@ground", { selected, copied });
+  check("⇧← takes the chip whole, drawn selected, and ⌘C gives its markdown", selected && copied === "@[ground]", { selected, copied });
   await key("ArrowRight", { code: "ArrowRight", vk: 39 });
   await key("Backspace", { code: "Backspace", vk: 8 });
   await sleep(120);
@@ -513,10 +518,10 @@ async function main() {
   await undo();
   await sleep(120);
   check("⌫ after a chip takes it whole, and ⌘Z brings it back as a chip",
-    backspaced === "a  b" && (await md()) === "a @ground b" && (await chipsShown()).join() === "ch-mention", { backspaced, after: await md() });
+    backspaced === "a  b" && (await md()) === "a @[ground] b" && (await chipsShown()).join() === "ch-element", { backspaced, after: await md() });
 
   await clear();
-  await putDraft("a @ground b");
+  await putDraft("a @[ground] b");
   const mark = await ev(`(() => { const m = __rich.box().querySelector('.cr-chip .chip-mark'); if (!m) return null; const r = m.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   let removed = false;
   if (mark) {
@@ -527,7 +532,7 @@ async function main() {
       await c.send("Input.dispatchMouseEvent", { type: "mousePressed", x: x.x, y: x.y, button: "left", clickCount: 1 });
       await c.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x.x, y: x.y, button: "left", clickCount: 1 });
       await sleep(150);
-      removed = !(await md()).includes("@ground");
+      removed = !(await md()).includes("@[ground]");
     }
   }
   check("the hovered chip's × takes it out of the draft", removed, { mark, md: await md() });
@@ -542,9 +547,9 @@ async function main() {
     await type("and ");
     got.lead = await pick("@harb", "#mention-list [data-kind=role]", "the Lead");
     await type("with ");
-    got.skill = await pick("@", "#mention-list [data-kind=skill]", "a skill");
+    got.skill = await pick("@release-ch", "#mention-list [data-kind=skill]", "a skill");
     await type("on ");
-    got.file = await pick("@release", "#mention-list [data-kind=file]", "a file");
+    got.file = await pick("@release-no", "#mention-list [data-kind=file]", "a file");
     await type("and @[Design review] about ");
     await pasteText("https://github.com/acme/realm/pull/42");
     await sleep(150);
@@ -558,7 +563,7 @@ async function main() {
     const got = await composeChips();
     const typed = await md();
     const kinds = await chipsShown();
-    check(`${theme}: every kind of chip formed in the rich box`, Object.values(got).every(Boolean) && kinds.length >= 7, { got, kinds, typed });
+    check(`${theme}: every kind of chip formed in the rich box`, Object.values(got).every(Boolean) && kinds.length >= 7 && kinds.includes("ch-mention"), { got, kinds, typed });
     await still();
     await shoot(`chips-${theme}-new`, cardClip);
     await focus();
@@ -587,7 +592,7 @@ async function main() {
     const sent = await until(async () => (await userMessages()).slice(before)[0] ?? null, 15000, "the chips sent").catch(() => null);
     console.log(`TYPED ${JSON.stringify(typed)}`);
     console.log(`SENT ${JSON.stringify(sent)}`);
-    check(`${theme}: the agent is sent the chips' markdown, byte for byte`, sent !== null && [typed, typed.replace("@[acme/realm#42]", "https://github.com/acme/realm/pull/42")].some((t) => sent === t || sent === t.trim()), { typed, sent });
+    check(`${theme}: the agent is sent the chips' markdown, byte for byte`, sent !== null && [typed, typed.replace("@[acme/realm#42]", "[acme/realm#42](https://github.com/acme/realm/pull/42)")].some((t) => sent === t || sent === t.trim()), { typed, sent });
     await ev(`(document.activeElement?.blur?.(), true)`);
     await shoot(`chips-${theme}-sent`, bubbleClip);
   }
