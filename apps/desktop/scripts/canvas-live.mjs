@@ -27,12 +27,21 @@
  *              page does not get it, a double-click gives the page its clicks and Escape takes them
  *              back; once the board closes, every address it was served on answers 404. Pictures of
  *              the board in both themes
+ *   pictures   slice C6: every screen that does not run shows its picture, drawn in main's hidden
+ *              window; a changed file gives a new picture; a sleeping screen woken by the pointer is
+ *              caught frame by frame across the swap and no frame is blank; a screen that reaches for
+ *              the network, its parent, storage, a popup and the top window gets none of them there;
+ *              a picture asked for at once comes at twice the card's size; every address the hidden
+ *              window was given answers 404 after; the window goes once it has been idle. How long a
+ *              picture takes and what the window costs in memory are printed as INFO
  *
  * Ports: LIVE_CDP_PORT (9481) and LIVE_SERVER_PORT (8999). Touches only its scratch dir. Pictures and
  * results.json go to LIVE_OUT.
  */
+import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import { inflateSync } from "node:zlib";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -111,6 +120,62 @@ const SCREENS = SCREEN_NAMES.map((title, i) => ({
 <header>${title}</header><div class="row">Screen ${i + 1} of 14</div><button id="go">Continue</button>
 <script>document.getElementById("go").addEventListener("click", () => parent.postMessage({ type: "live-check:pressed" }, "*"));</script>`,
 }));
+
+/**
+ * A screen that reaches for everything a page in the hidden window must not have. Each square is drawn
+ * green when the reach was refused and red when it got through: its parent's document, storage, a
+ * popup, a fetch and the top window. Every reach that would leave the frame names `HITS`, a listener
+ * this check runs, which must hear nothing.
+ */
+const reachCard = (hits) => `<style>body { margin: 0; background: #fff; } .sq { position: absolute; top: 20px; width: 40px; height: 40px; background: #888; }</style>
+${[0, 1, 2, 3, 4].map((i) => `<div id="s${i}" class="sq" style="left: ${20 + i * 60}px"></div>`).join("")}
+<script>
+const to = ${JSON.stringify(hits)};
+const mark = (i, refused) => { document.getElementById("s" + i).style.background = refused ? "#00c800" : "#e00000"; };
+let p = false; try { void parent.document.body; } catch (e) { p = true; } mark(0, p);
+let s = false; try { localStorage.setItem("k", "v"); } catch (e) { s = true; } mark(1, s);
+let w = null; try { w = window.open(to + "popup"); } catch (e) {} mark(2, w === null);
+try { fetch(to + "fetch").then(() => mark(3, false), () => mark(3, true)); } catch (e) { mark(3, true); }
+new Image().src = to + "img";
+let t = false; try { top.location.href = to + "top"; } catch (e) { t = true; } mark(4, t);
+</script>`;
+
+/** A PNG's pixels (8-bit RGB or RGBA, not interlaced), as the hidden window and CDP write them. */
+function decodePng(buf) {
+  let p = 8, w = 0, h = 0, bpp = 4;
+  const idat = [];
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p), type = buf.toString("ascii", p + 4, p + 8), d = buf.subarray(p + 8, p + 8 + len);
+    if (type === "IHDR") { w = d.readUInt32BE(0); h = d.readUInt32BE(4); bpp = { 2: 3, 6: 4 }[d[9]]; }
+    else if (type === "IDAT") idat.push(d);
+    else if (type === "IEND") break;
+    p += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), stride = w * bpp, px = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, o = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? px[o + x - bpp] : 0, b = y ? px[o - stride + x] : 0, c = x >= bpp && y ? px[o - stride + x - bpp] : 0;
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      px[o + x] = (raw[src + x] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f]) & 255;
+    }
+  }
+  return { w, h, bpp, px };
+}
+const rgb = (img, x, y) => { const o = (Math.round(y) * img.w + Math.round(x)) * img.bpp; return [img.px[o], img.px[o + 1], img.px[o + 2]]; };
+/** How much of a picture is strong colour: a screen's button is, and a blank page or a title and size is not. */
+function tinted(img) {
+  let n = 0;
+  for (let i = 0; i < img.w * img.h; i++) { const o = i * img.bpp; if (Math.max(img.px[o], img.px[o + 1], img.px[o + 2]) - Math.min(img.px[o], img.px[o + 1], img.px[o + 2]) > 80) n++; }
+  return n / (img.w * img.h);
+}
+/** Resident memory of a process and everything under it, in MB. */
+function treeMb(root) {
+  const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,rss="], { encoding: "utf8" }).trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+  const ids = new Set([root]);
+  for (let grew = true; grew;) { grew = false; for (const [pid, ppid] of rows) if (ids.has(ppid) && !ids.has(pid)) { ids.add(pid); grew = true; } }
+  return Math.round(rows.filter(([pid]) => ids.has(pid)).reduce((t, [, , rss]) => t + rss, 0) / 1024);
+}
 
 /** The status the views listener answers an address with, asked on its own host as a frame asks. */
 const status = (url) => new Promise((resolve) => {
@@ -246,7 +311,7 @@ async function boot() {
     reapPort(SERVER_PORT);
     try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.log(`left ${scratch}: ${e.message}`); }
   };
-  return { c, api, space, stop };
+  return { c, api, space, stop, pid: electron.pid };
 }
 
 /* ── Reading and driving the board ─────────────────────────────────────────────────────────────── */
@@ -323,7 +388,7 @@ async function shot(c, name) {
 }
 
 async function main() {
-  const { c, api, space, stop } = await boot();
+  const { c, api, space, stop, pid } = await boot();
   const root = space.folderPath;
   const boards = path.join(root, "boards");
   writeBoard(path.join(boards, "launch.board"), "launch", LAUNCH);
@@ -331,6 +396,19 @@ async function main() {
   writeBoard(path.join(boards, "kinds.board"), "kinds", KINDS);
   fs.writeFileSync(path.join(boards, "kinds.board", "cards", "home.html"), "<p>Home</p>");
   writeBoard(path.join(boards, "screens.board"), "screens", SCREENS);
+  // A listener on this Mac that a reaching screen names: it must hear nothing.
+  const heard = [];
+  const hits = createServer((req, res) => { heard.push(req.url); res.end("reached"); });
+  await new Promise((r) => hits.listen(0, "127.0.0.1", r));
+  writeBoard(path.join(boards, "reach.board"), "reach", [{ id: "d40001", kind: "screen", file: "cards/reach.html", title: "Reach", x: 0, y: 0, w: 320, h: 100,
+    text: reachCard(`http://127.0.0.1:${hits.address().port}/`) }]);
+  // Every agent-view address any frame or window is on, the hidden window's among them, as the debugger lists them.
+  const everServed = new Set();
+  const watching = setInterval(() => {
+    fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).then((ts) => {
+      for (const t of ts) if (/\.agent-view\.localhost:/.test(t.url)) everServed.add(t.url);
+    }).catch(() => {});
+  }, 100);
   fs.writeFileSync(path.join(root, "launch-plan.md"), PLAN);
 
   const look = async (mode) => {
@@ -647,21 +725,44 @@ async function main() {
     const seen = new Set();
     const note = async () => { const f = await frames(); for (const x of f) seen.add(x.src); return f; };
     const live = await until(async () => { const f = await note(); return f.length >= 11 ? f : null; }, 20000, "eleven screens running").catch(() => note());
+    const pictured = () => evalIn(c, `[...document.querySelectorAll('.board-card[data-kind=screen]')].filter((el) => !el.querySelector('iframe') && el.querySelector('img.board-screen-picture')).map((el) => el.dataset.card)`);
+    const sleeping = await until(async () => { const p = await pictured(); return p.length >= 3 ? p : null; }, 60000, "three pictures").catch(() => pictured());
     await sleep(1500);
     const sb = await board(c);
-    check("fourteen screens in view at 40% or more: fewer than twelve run, the rest show their title and size",
-      sb.view.scale >= 0.4 && live.length === 11 && sb.cards.filter((x) => x.kind === "screen" && !x.frame && /\d+ × \d+/.test(x.text)).length === 3,
-      { scale: sb.view.scale, live: live.length });
+    check("fourteen screens in view at 40% or more: fewer than twelve run, and every one asleep shows its picture",
+      sb.view.scale >= 0.4 && live.length === 11 && sleeping.length === 3 && sb.cards.filter((x) => x.kind === "screen" && !x.frame).length === 3,
+      { scale: sb.view.scale, live: live.length, pictured: sleeping.length });
     check("each runs sandboxed to scripts alone, with no permissions", live.every((f) => f.sandbox === "allow-scripts" && f.allow === "focus-without-user-activation 'none'"), live[0]);
     check("each is served on a host of its own", new Set(live.map((f) => new URL(f.src).host)).size === live.length && live.every((f) => /\.agent-view\.localhost:/.test(f.src)));
-    await shot(c, "c4c-screens-one-light");
+    await shot(c, "c6-screens-one-light");
     await look("dark");
-    await shot(c, "c4c-screens-atomize");
+    await shot(c, "c6-screens-atomize");
     await look("light");
 
-    // The least shown sleep; hovering one wakes it, and another sleeps in its place.
-    const asleep = sb.cards.find((x) => x.kind === "screen" && !x.frame);
-    await mouse(c, "mouseMoved", await cardMiddle(c, asleep.id), { button: "none", buttons: 0 });
+    /* pictures */
+    // A file changed under a sleeping screen gives it a new picture, and never shows the old one for it.
+    const [asleepId, changedId] = sleeping;
+    const srcOf = (id) => evalIn(c, `document.querySelector('[data-card="${id}"] img.board-screen-picture')?.getAttribute('src') ?? null`);
+    const oldPicture = await srcOf(changedId);
+    const changed = SCREENS.find((x) => x.id === changedId);
+    fs.writeFileSync(path.join(boards, "screens.board", changed.file), changed.text.replace(/Screen \d+ of 14/, "Changed outside Realm"));
+    const newPicture = await until(async () => { const now = await srcOf(changedId); return now && now !== oldPicture ? now : null; }, 60000, "the new picture").catch(() => null);
+    check("a changed file gives the screen a new picture", !!oldPicture && !!newPicture && newPicture !== oldPicture, { before: oldPicture?.length, after: newPicture?.length });
+
+    // Woken by the pointer: its picture holds until the page has drawn, and no frame across the swap is blank.
+    const face = await evalIn(c, `(() => { const r = document.querySelector('[data-card="${asleepId}"] .board-face').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
+    await mouse(c, "mouseMoved", { x: face.x + face.width / 2, y: face.y + face.height / 2 }, { button: "none", buttons: 0 });
+    const caught = [];
+    for (const t0 = Date.now(); Date.now() - t0 < 3000;) {
+      const r = await c.send("Page.captureScreenshot", { format: "png", clip: { ...face, scale: 1 } });
+      const shown = await evalIn(c, `(() => { const el = document.querySelector('[data-card="${asleepId}"]'); return el.querySelector('img.board-screen-picture') ? "picture" : el.querySelector('.board-screen[data-waking]') ? "waking" : el.querySelector('iframe') ? "page" : "none"; })()`);
+      caught.push({ shown, tint: tinted(decodePng(Buffer.from(r.data, "base64"))) });
+    }
+    const kinds = [...new Set(caught.map((f) => f.shown))];
+    check("a sleeping screen woken by the pointer swaps picture for page with no blank frame between",
+      caught.some((f) => f.shown === "picture") && caught.at(-1).shown === "page" && caught.every((f) => f.tint > 0.02),
+      { frames: caught.length, kinds, least: Math.min(...caught.map((f) => f.tint)).toFixed(3) });
+    const asleep = { id: asleepId };
     const woke = await until(async () => { const f = await note(); return f.some((x) => x.card === asleep.id) ? f : null; }, 10000, "the hovered screen").catch(() => note());
     check("a hovered screen wakes, and still fewer than twelve run", woke.some((x) => x.card === asleep.id) && woke.length === 11, { woke: woke.some((x) => x.card === asleep.id), live: woke.length });
 
@@ -697,6 +798,33 @@ async function main() {
     check("once the board closes, every address it was served on answers 404",
       served.every((s) => s === 200) && after.length >= 12 && after.every(([, s]) => s === 404),
       { live: served, served: after.length, still: after.filter(([, s]) => s !== 404) });
+
+    // A picture asked for at once, as an agent's and a Save are: the screen that reaches for everything.
+    const t0 = Date.now();
+    const reach = await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/reach.board", card: "cards/reach.html", w: 320, h: 100, urgent: true });
+    console.log(`INFO one picture, its window already open, ${Date.now() - t0} ms`);
+    const png = decodePng(Buffer.from(reach.png, "base64"));
+    fs.writeFileSync(path.join(OUT, "c6-reach.png"), Buffer.from(reach.png, "base64"));
+    check("a picture asked for at once comes at twice the card's size", png.w === 640 && png.h === 200, { w: png.w, h: png.h });
+    const squares = [0, 1, 2, 3, 4].map((i) => rgb(png, 2 * (40 + i * 60), 80));
+    const refused = squares.map(([r, g]) => g > 150 && r < 80);
+    check("in the hidden window a screen reaches its parent, storage, a popup, the network and the top window for nothing",
+      refused[0] && refused[1] && refused[2] && refused[4] && squares[3][0] < 150 && heard.length === 0, { squares, heard });
+
+    // Its window goes once it has been idle, and with it what it cost.
+    const withWindow = treeMb(pid);
+    const snapWindow = async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json())).some((t) => t.url.startsWith("data:text/html"));
+    const openNow = await snapWindow();
+    await sleep(36000);
+    const closed = !(await snapWindow());
+    console.log(`INFO the hidden window costs ${withWindow - treeMb(pid)} MB while it is open`);
+    check("the hidden window goes once it has been idle", openNow && closed, { openNow, closed });
+    clearInterval(watching);
+    const pictureUrls = [...everServed].filter((u) => !seen.has(u));
+    const answered = await Promise.all(pictureUrls.map(async (u) => [u, await status(u)]));
+    check("every address the hidden window was given answers 404 after its picture",
+      pictureUrls.length > 0 && answered.every(([, s]) => s === 404), { pictures: pictureUrls.length, still: answered.filter(([, s]) => s !== 404) });
+    hits.close();
 
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));
