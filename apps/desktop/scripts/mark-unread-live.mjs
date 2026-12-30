@@ -91,6 +91,8 @@ try {
   const serverSeen = async (id) => { const s = await api.call("sessions.get", { id }); return { seen: s.seenSeq, last: s.lastEventSeq }; };
   check("on screen, the session reads itself: the dot is out and the server's mark is at the end", !(await unreadOnRow(alpha.id)) && (await serverSeen(alpha.id)).seen === first.lastEventSeq, await serverSeen(alpha.id));
 
+  // The menu reads the window's own copy of the row, which can trail the server on a slow runner.
+  await until(() => ev(`(() => { const s = ${STORE}.getState().sessions[${js(alpha.id)}]; return s.seenSeq >= s.lastEventSeq; })()`), 15_000, "the window's row to read as seen");
   const menuLabels = () => ev(`[...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent.trim())`);
   const openRowMenu = async (id) => {
     await ev(`(() => { const r = ${rowOf(id)}.getBoundingClientRect(); ${rowOf(id)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 })); return true; })()`);
