@@ -30,7 +30,7 @@
 
 /* A thing to pick: the tick box, its kind's glyph, its name taking the slack, then its size. */
 .figma-row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-md); padding: 0 var(--sp-2); margin: 0 calc(-1 * var(--sp-2));
-  font-size: var(--t-body); color: var(--ink); cursor: pointer;
+  font-size: var(--t-body); color: var(--ink);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   transition: background-color var(--dur-hover) var(--ease-out); }
 .figma-row:hover { background-color: var(--hover); }
@@ -41,7 +41,7 @@
 
 .figma-keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; border: 0; }
 .figma-keep legend { float: left; margin-right: var(--sp-2); padding: 0; font-size: var(--t-body); color: var(--ink-2); }
-.figma-keep label { display: inline-flex; align-items: center; gap: var(--sp-1-5); font-size: var(--t-body); color: var(--ink); cursor: pointer; }
+.figma-keep label { display: inline-flex; align-items: center; gap: var(--sp-1-5); font-size: var(--t-body); color: var(--ink); }
 
 .figma-meter { height: 6px; border-radius: var(--r-pill); background: var(--fill-3); overflow: hidden; }
 .figma-meter > span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
@@ -60,11 +60,11 @@
 .figma-account { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--t-small); color: var(--ink-2); }
 .figma-account > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .figma-account[data-asking] > span { color: var(--ink); white-space: normal; }
-.figma-disconnect { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.figma-disconnect { padding: 0; border: 0; background: none; font: inherit; }
 
 /* The Library column's way in: a quiet row under the search, Figma's mark and its words. */
 .board-figma-row { display: flex; align-items: center; gap: var(--sp-2); width: calc(100% + 2 * var(--sp-1-5)); height: var(--h-md); margin: var(--sp-1-5) calc(-1 * var(--sp-1-5)) 0;
-  padding: 0 var(--sp-1-5); border: 0; background: none; text-align: left; color: var(--ink); font-size: var(--t-body); cursor: pointer;
+  padding: 0 var(--sp-1-5); border: 0; background: none; text-align: left; color: var(--ink); font-size: var(--t-body);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   transition: background-color var(--dur-hover) var(--ease-out); }
 .board-figma-row:hover { background-color: var(--hover); }

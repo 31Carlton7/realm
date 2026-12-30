@@ -77,7 +77,7 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
   const takeFigmas = (node: string) => {
     const link = job?.result ? libraryLink(libraries ?? [], job.result.library.id) ?? (draft.look ? draft.link : null) : null;
     if (!link || !job?.result) return;
-    setSeen(job.job);
+    // Done stays up until the new job's first step arrives, so the sheet goes straight to Working.
     void api.start({ link, nodes: [node], keep: job.result.library.keep, replace: [node] });
   };
 

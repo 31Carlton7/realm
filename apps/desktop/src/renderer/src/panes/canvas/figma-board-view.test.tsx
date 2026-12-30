@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BoardSchema, type BoardOp, type BoardState, type FigmaJob } from "@realm/contracts";
 
 /* The server in miniature: an empty board, a connected Figma, and the progress events a test sends. */
@@ -91,10 +91,10 @@ describe("bringing a Figma file onto a board", () => {
     await open();
     expect(row().textContent).toBe("Bring in from Figma");
     fireEvent.click(row());
-    await screen.findByRole("dialog", { name: "Bring in from Figma" });
+    const dialog = await screen.findByRole("dialog", { name: "Bring in from Figma" });
 
     progress(job({ step: "Drawing pictures", done: 2, total: 5 }));
-    expect(await screen.findByText("2 of 5")).toBeTruthy();
+    expect(await within(dialog).findByText("2 of 5")).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(row().textContent).toBe("Bringing in from Figma2 of 5");

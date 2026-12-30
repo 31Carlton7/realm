@@ -171,7 +171,8 @@ function Pick({ api, draft, onDraft, ended }: { api: FigmaApi; draft: PickDraft;
   const [looking, setLooking] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const asked = useRef("");
+  /** The link the file shown was read from; a link typed since is read before anything is brought in. */
+  const asked = useRef(draft.look ? draft.link : "");
   const set = (change: Partial<PickDraft>) => onDraft({ ...draft, ...change });
 
   const look = async (link: string) => {

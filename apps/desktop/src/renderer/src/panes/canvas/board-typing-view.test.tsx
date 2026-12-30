@@ -18,7 +18,7 @@ let held: Promise<void> | null = null;
 
 vi.mock("../../rpc/client", () => ({
   rpc: () => ({
-    on: (_: string, fn: typeof changed) => { changed = fn; return () => {}; },
+    on: (event: string, fn: typeof changed) => { if (event === "canvas.changed") changed = fn; return () => {}; },
     call: async (method: string, params: any) => {
       if (method === "canvas.read") return state(params.bodies);
       if (method === "canvas.select") return { ok: true };
