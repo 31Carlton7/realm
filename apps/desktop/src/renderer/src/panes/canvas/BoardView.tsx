@@ -593,7 +593,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /** What the Ask box is about: the picked element in the screen in use, else the one card chosen. Never
    *  while a note or a page is typed in, a box is drawn, or a gesture holds the cards or a component. */
   const askAbout: (AskTarget & { at: Rect }) | null = (() => {
-    if (typing.note?.open || typing.retyping || marquee || library.carrying || !box) return null;
+    if (typing.note?.open || typing.retyping || marquee || library.carrying || (placing && gesture.current) || !box) return null;
     if (picked && chosenName && using === picked.card) {
       const b = elementBox({ card: picked.card, rect: picked.element.rect });
       return { card: picked.card, name: chosenName, element: picked.element, at: { x: Number(b.left), y: Number(b.top), w: Number(b.width), h: Number(b.height) } };

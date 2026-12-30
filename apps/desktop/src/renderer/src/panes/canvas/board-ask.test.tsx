@@ -126,6 +126,18 @@ describe("the Ask box on a board", () => {
     await waitFor(() => expect(field()!.value).toBe("Half a thought"));
   });
 
+  it("steps aside while its card is dragged, and stays put while the arrows move it", async () => {
+    await openWithNoteChosen();
+    const face = document.querySelector<HTMLElement>('[data-card="a00001"] .board-face')!;
+    fireEvent(face, new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: 10, clientY: 60 }));
+    fireEvent(ground(), new MouseEvent("pointermove", { bubbles: true, cancelable: true, button: 0, clientX: 80, clientY: 120 }));
+    expect(box()).toBeNull();
+    fireEvent(ground(), new MouseEvent("pointerup", { bubbles: true, cancelable: true, button: 0, clientX: 80, clientY: 120 }));
+    await waitFor(() => expect(box()).not.toBeNull());
+    fireEvent.keyDown(ground(), { key: "ArrowRight", code: "ArrowRight" });
+    expect(box()).not.toBeNull();
+  });
+
   it("gives no box while a note is typed in, so the keyboard stays in the note", async () => {
     await openWithNoteChosen();
     fireEvent.doubleClick(ground());
