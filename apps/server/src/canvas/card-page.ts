@@ -385,7 +385,7 @@ const PRELUDE = `(() => {
       e.preventDefault();
       e.stopImmediatePropagation();
       const d = e.target instanceof Element ? describe(e.target) : null;
-      if (d) { picked = e.target; post({ type: ${JSON.stringify(CARD_FRAME_PICK)}, clicks: e.detail, ...d }); }
+      if (d) { picked = own(e.target); post({ type: ${JSON.stringify(CARD_FRAME_PICK)}, clicks: e.detail, ...d }); }
       return;
     }
     const a = e.target instanceof Element ? e.target.closest("a, area") : null;
