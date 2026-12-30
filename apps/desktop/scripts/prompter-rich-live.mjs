@@ -390,6 +390,11 @@ async function main() {
   const cardClip = `(() => { const r = document.querySelector('.session-pane .composer').getBoundingClientRect(); return { x: Math.floor(r.x) - 8, y: Math.floor(r.y) - 8, width: Math.ceil(r.width) + 16, height: Math.ceil(r.height) + 16, scale: 1 }; })()`;
   const bubbleClip = `(() => { const m = [...document.querySelectorAll('.msg-user')].pop(); m.scrollIntoView({ block: 'center' }); const r = m.getBoundingClientRect();
     return { x: Math.floor(r.x) - 16, y: Math.floor(r.y) - 16, width: Math.ceil(r.width) + 32, height: Math.ceil(r.height) + 32, scale: 1 }; })()`;
+  /* The draft is taller than the prompter's 186px cap, which would scroll its top out of the picture:
+     the cap comes off for the box pictures alone, in both boxes alike. */
+  const uncap = (on) => ev(`(() => { document.getElementById('prompter-rich-uncap')?.remove(); if (${on}) {
+    const s = document.createElement('style'); s.id = 'prompter-rich-uncap';
+    s.textContent = '.session-pane .composer-input { max-height: none !important; }'; document.head.append(s); } return true; })()`);
   let expected = null;
   for (const [theme, mode] of [["one", "light"], ["atomize", "dark"]]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
@@ -398,12 +403,14 @@ async function main() {
     await compose();
     const typed = await md();
     expected ??= typed;
+    await uncap(true);
     await still();
     await shoot(`${theme}-new`, cardClip);
     await setRich(false);
     check(`${theme}: turning the setting off keeps the draft`, (await md()) === typed, await md());
     await still();
     await shoot(`${theme}-old`, cardClip);
+    await uncap(false);
     await setRich(true);
     await focus();
     const before = (await userMessages()).length;
