@@ -616,6 +616,97 @@ try {
     await page.eval(`document.querySelectorAll('.toast-close').forEach((b) => b.click())`);
     await sleep(300);
     await composite(`23-design-frame-${mode}`);
+
+    // Compare. Its four words, the link's hint and the foot's buttons are measured inside the 300px column at
+    // the smallest, usual and largest text sizes (12, 14 and 18px, the column's widest to narrowest for its
+    // words), in Realm's face and the system's.
+    step(`compare, ${mode}`);
+    const fit = () => page.eval(`(() => {
+      const seg = document.querySelector('.dm-insp fieldset.dm-compare-seg');
+      const field = document.querySelector('.dm-insp input[aria-label="Figma link"]');
+      const foot = document.querySelector('.dm-insp .dm-foot');
+      if (!seg || !field || !foot) return null;
+      const box = seg.getBoundingClientRect();
+      const segments = [...seg.querySelectorAll('.seg-opt')].map((o) => {
+        const r = o.getBoundingClientRect();
+        const ink = o.querySelector('svg') ?? [...o.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+        let lines = 1, w;
+        if (ink.nodeType === 3) { const range = document.createRange(); range.selectNodeContents(ink); const rs = [...range.getClientRects()].filter((x) => x.width > 0); lines = new Set(rs.map((x) => Math.round(x.top))).size; w = range.getBoundingClientRect(); }
+        else w = ink.getBoundingClientRect();
+        return { word: o.querySelector('input').getAttribute('aria-label'), left: +(w.left - r.left).toFixed(1), right: +(r.right - w.right).toFixed(1), lines,
+          inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && w.left >= r.left - 0.5 && w.right <= r.right + 0.5 };
+      });
+      const style = getComputedStyle(field);
+      const measure = document.createElement('canvas').getContext('2d');
+      measure.font = style.font;
+      const hint = { text: field.placeholder, width: Math.ceil(measure.measureText(field.placeholder).width), room: field.clientWidth, ellipsis: style.textOverflow, nowrap: style.whiteSpace };
+      const f = foot.getBoundingClientRect(), fs = getComputedStyle(foot);
+      const buttons = [...foot.querySelectorAll('.btn')].map((b) => {
+        const r = b.getBoundingClientRect(), label = b.querySelector('span');
+        return { text: b.textContent, inside: r.left >= f.left + parseFloat(fs.paddingLeft) - 0.5 && r.right <= f.right - parseFloat(fs.paddingRight) + 0.5,
+          whole: !label || label.scrollWidth <= label.clientWidth };
+      });
+      return { glyphs: seg.hasAttribute('data-glyphs'), column: Math.round(document.querySelector('.dm-insp').getBoundingClientRect().width), segments, hint, buttons, face: getComputedStyle(seg).fontFamily };
+    })()`);
+    const measured = [];
+    for (const face of ["realm", "system"]) {
+      for (const [size, scale] of [[12, 12 / 14], [14, 1], [18, 18 / 14]]) {
+        await page.eval(`(() => { const s = document.documentElement.style; s.setProperty("--ui-text-scale", "${scale}"); ${face === "system" ? 's.setProperty("--font-ui", "system-ui, -apple-system, sans-serif")' : 's.removeProperty("--font-ui")'}; })()`);
+        await sleep(250);
+        const got = await until(fit, 10_000, "Compare, the hint and the foot");
+        measured.push({ mode, face, size, ...got });
+        console.log(`MEASURE ${mode} ${face} ${size}px ${JSON.stringify(got)}`);
+        for (const sgm of got.segments) {
+          assert.ok(sgm.inside, `${face} ${size}px: ${sgm.word} sits inside its segment and the control`);
+          assert.equal(sgm.lines, 1, `${face} ${size}px: ${sgm.word} is one line`);
+        }
+        if (!got.glyphs) {
+          const sides = got.segments.flatMap((sgm) => [sgm.left, sgm.right]);
+          assert.ok(Math.max(...sides) - Math.min(...sides) <= 1.5, `${face} ${size}px: the same room round every word (${sides.join(", ")})`);
+        }
+        assert.equal(got.hint.text, "Paste a Figma link");
+        assert.deepEqual([got.hint.ellipsis, got.hint.nowrap], ["ellipsis", "nowrap"], "the hint is one line, cut with an ellipsis if it must be");
+        for (const b of got.buttons) assert.ok(b.inside, `${face} ${size}px: ${b.text} stays inside the foot's padding`);
+        const r = await page.eval(`(() => { const r = document.querySelector('.dm-insp').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+        const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...r, scale: 1 } });
+        writeFileSync(join(out, `24-compare-control-${face}-${size}px-${mode}.png`), Buffer.from(data, "base64"));
+      }
+    }
+    writeFileSync(join(out, `compare-measures-${mode}.json`), JSON.stringify(measured, null, 2) + "\n");
+    await page.eval(`(() => { const s = document.documentElement.style; s.removeProperty("--ui-text-scale"); s.removeProperty("--font-ui"); })()`);
+    await sleep(250);
+    const chooseCompare = (word) => page.eval(`document.querySelector('.dm-insp fieldset.dm-compare-seg input[aria-label=${JSON.stringify(word)}]').click()`);
+    const inPage = () => browser.eval(`(() => { const h = document.querySelector("realm-design-compare"); const img = h?.shadowRoot.querySelector(".frame img"); return h ? { mode: h.dataset.mode, ready: !!img?.complete && img.naturalWidth > 0, opacity: h.shadowRoot.querySelector(".frame").style.opacity, clip: h.shadowRoot.querySelector(".frame").style.clipPath, w: h.getBoundingClientRect().width } : null; })()`);
+    await chooseCompare("Overlay");
+    await until(async () => (await inPage())?.ready && (await inPage()).mode === "overlay", 10_000, "the frame over the page");
+    assert.equal((await inPage()).opacity, "0.5");
+    assert.ok(await page.eval(`!!document.querySelector('.dm-insp input[aria-label="Frame opacity"]')`), "Overlay's opacity under the control");
+    await composite(`25-compare-overlay-${mode}`);
+    await chooseCompare("Swipe");
+    await until(async () => (await inPage())?.mode === "swipe", 10_000, "Swipe on the page");
+    assert.match((await inPage()).clip, /^inset\(0(px)? 50% 0(px)? 0(px)?\)$/, "the frame left of the line, at half");
+    await composite(`26-compare-swipe-${mode}`);
+    // The line has the keyboard once it is pressed; the arrows move it.
+    const knob = await browser.eval(`(() => { const r = document.querySelector("realm-design-compare").shadowRoot.querySelector(".knob").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await clickAt(knob);
+    await sleep(100);
+    for (const type of ["rawKeyDown", "keyUp"]) await browser.send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39, modifiers: 8 });
+    const at = () => browser.eval(`Number(document.querySelector("realm-design-compare")?.shadowRoot.querySelector(".knob").getAttribute("aria-valuenow"))`);
+    const pressed = await at();
+    await until(async () => (await at()) === Math.min(100, pressed + 10), 5_000, "Shift-Right moves the line a tenth");
+    await chooseCompare("Side by side");
+    await until(() => page.eval(`document.querySelector('.browser-compare-side img')?.complete === true && !!document.querySelector('.browser-stage[data-compare]')`), 10_000, "the frame beside the page");
+    assert.equal(await inPage(), null, "Side by side draws nothing in the page");
+    const halves = await page.eval(`[document.querySelector('.browser-compare-side').getBoundingClientRect().width, document.querySelector('.browser-view-host').getBoundingClientRect().width].map(Math.round)`);
+    assert.ok(Math.abs(halves[0] - halves[1]) <= 1, `the frame's column is as wide as the page (${halves})`);
+    await sleep(300);
+    await composite(`27-compare-side-${mode}`);
+    // Escape in the page takes Compare away, and design mode stays on.
+    await chooseCompare("Overlay");
+    await until(async () => (await inPage())?.ready, 10_000, "the frame over the page again");
+    for (const type of ["rawKeyDown", "keyUp"]) await browser.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await until(async () => (await inPage()) === null && await page.eval(`document.querySelector('.dm-insp fieldset.dm-compare-seg input[aria-label="Off"]').checked`), 5_000, "Escape took Compare away");
+    assert.equal(await page.eval(`document.querySelector('button[aria-label="Design mode"]').getAttribute("aria-pressed")`), "true", "the first Escape is Compare's alone");
     if (mode === "dark") {
       step("match this frame");
       const before = (await asked()).length;
@@ -667,7 +758,7 @@ try {
     await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded remote page");
   }
   writeFileSync(join(out, "rects.json"), JSON.stringify(rects, null, 2) + "\n");
-  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, shift-click and Comment, × reading the page again, Apply with one ask, the in-page Ask, apply and undo, the Design tab's cards, a Figma frame's row and Match this frame, and the can't-save notice off localhost. Proof: ${out}`);
+  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, the change list across elements with its dot, × and one Send, Send to prompter, shift-click and Comment, × reading the page again, Apply with one ask, the in-page Ask, apply and undo, the Design tab's cards, a Figma frame's row, Compare (its words, the hint and the foot measured, the four states, the line's keys, Escape) and Match this frame, and the can't-save notice off localhost. Proof: ${out}`);
 } finally {
   browser?.close();
   ws?.close();
