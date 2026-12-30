@@ -142,7 +142,7 @@ function InstanceFields({ instance, onInstance, onDetach }: {
           {texts.map((t) => (
             <label key={t} className="dm-field board-library-text">
               <span className="dm-quiet">{t}</span>
-              <input value={typed[t] ?? ""} placeholder="Component's own" onChange={(e) => setTyped({ ...typed, [t]: e.target.value })}
+              <input value={typed[t] ?? ""} placeholder="Default" onChange={(e) => setTyped({ ...typed, [t]: e.target.value })}
                 onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
             </label>
           ))}

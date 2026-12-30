@@ -209,6 +209,21 @@ const tileAt = async (lib, name) => {
   return middle(await ev(`(() => { const t = document.elementFromPoint(${r.x + r.w / 2}, ${r.y + r.h / 2})?.closest('.board-library-tile')?.getBoundingClientRect(); return t ? { x: t.left, y: t.top, w: t.width, h: t.height } : null; })()`) ?? r);
 };
 
+/**
+ * A picture from the compositor's own frames, for a drag held under the pointer: on Linux a screenshot
+ * makes Chromium play the machine's own pointer again, which ends the carry.
+ */
+async function frameShot(name) {
+  const got = [];
+  app.page.on("Page.screencastFrame", (f) => { got.push(f.data); app.page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+  await send("Page.startScreencast", { format: "png", maxWidth: 3360, maxHeight: 2000, everyNthFrame: 1 });
+  await until(async () => got.length > 0 || null, 5000, "a frame").catch(() => {});
+  await sleep(300);
+  await send("Page.stopScreencast", {});
+  if (got.length) for (const dir of outs) fs.writeFileSync(path.join(dir, `${name}.png`), Buffer.from(got.at(-1), "base64"));
+  console.log(`SCREENSHOT ${name}`);
+}
+
 async function shot(name) {
   await ev(`(() => { if (document.activeElement?.matches('.board-library-tile, .board-library-seg input')) document.activeElement.blur(); return true; })()`);
   await sleep(500);
@@ -492,9 +507,9 @@ try {
   await carry(await tileAt("Realm iPhone", "Button"), into);
   for (let i = 0; i < 4; i++) { await mouse("mouseMoved", { x: into.x + (i % 2 ? 3 : -3), y: into.y }); await sleep(120); }
   await until(async () => rect(".board-drop-line"), 5000, "the drop line").catch(() => {});
-  await shot("k2b-drag-one-light");
+  await frameShot("k2b-drag-one-light");
   await look("dark");
-  await shot("k2b-drag-atomize");
+  await frameShot("k2b-drag-atomize");
   await key("Escape", "Escape", 27);
   await drop(into);
   await look("light");

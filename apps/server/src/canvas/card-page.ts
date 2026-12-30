@@ -118,8 +118,22 @@ export async function componentBody(roots: LibraryRoots, ref: string, asked: Rec
 }
 
 /**
+ * Each component zoomed to its cell, and one narrower than the box that holds it (a button's disc at the
+ * left of a box 120 wide) moved to the cell's middle by what it draws: its innermost elements.
+ */
+const FIT_CELLS = `for (const f of document.querySelectorAll(".rc-fit")) {
+  const c = f.parentElement;
+  const zoom = Math.min(2, (c.clientWidth - 24) / f.scrollWidth, (c.clientHeight - 24) / f.scrollHeight);
+  f.style.zoom = String(zoom);
+  const drawn = [...f.querySelectorAll("*")].filter((e) => !e.firstElementChild).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+  if (!drawn.length) continue;
+  const left = Math.min(...drawn.map((r) => r.left)), right = Math.max(...drawn.map((r) => r.right)), cell = c.getBoundingClientRect();
+  if (right - left < f.getBoundingClientRect().width * 0.6) f.style.translate = (cell.left + cell.width / 2 - (left + right) / 2) / zoom + "px 0";
+}`;
+
+/**
  * One page drawing every component of a library in its first variant, a cell each, `columns` to a row,
- * each shrunk to fit its cell: the Library panel's tiles are pictures of its cells. Served and drawn as
+ * each fitted to its cell, a small one drawn up to twice its size so it reads as a tile: the Library panel's tiles are pictures of its cells. Served and drawn as
  * a screen is, with the board's tokens.
  */
 export async function libraryPage(spaceRoot: string, board: string, library: string, libraries: OutsideLibraries): Promise<{ html: string; csp: string; names: string[] }> {
@@ -134,7 +148,7 @@ export async function libraryPage(spaceRoot: string, board: string, library: str
   const source = `<style>html, body { margin: 0; background: #fff; } .rc-sheet { display: grid; grid-template-columns: repeat(${LIBRARY_SHEET_COLUMNS}, ${w}px); grid-auto-rows: ${h}px; }` +
     ` .rc-cell { display: flex; align-items: center; justify-content: center; overflow: hidden; contain: layout paint; } .rc-fit { flex: none; width: max-content; min-width: 120px; max-width: 390px; }</style>` +
     `<div class="rc-sheet">${cells}</div>` +
-    `<script>for (const f of document.querySelectorAll(".rc-fit")) { const c = f.parentElement; f.style.zoom = String(Math.min(1, (c.clientWidth - 24) / f.scrollWidth, (c.clientHeight - 24) / f.scrollHeight)); }</script>`;
+    `<script>${FIT_CELLS}</script>`;
   const nonce = randomBytes(18).toString("base64url");
   const page = await servedCard(source, nonce, boardDir, board_, libraries);
   return { html: page.html, csp: agentViewCsp(nonce), names };

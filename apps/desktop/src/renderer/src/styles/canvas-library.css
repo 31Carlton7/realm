@@ -27,7 +27,7 @@
 /* The chosen instance heads the column in the inspector's own sections. */
 .board-library-instance { flex: none; border-bottom: var(--hairline-w) solid var(--line); }
 .board-library-seg { --seg-h: var(--h-md); display: flex; flex-wrap: wrap; }
-.board-library-seg .seg-opt { flex: 1; justify-content: center; font-size: var(--t-small); }
+.board-library-seg .seg-opt { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; font-size: var(--t-body); line-height: var(--t-body-line); }
 .board-library-text + .board-library-text { margin-top: var(--sp-1-5); }
 .board-library-text input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: var(--ink); }
 
