@@ -225,6 +225,12 @@ try {
     args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"] });
   app.page.on("Runtime.exceptionThrown", (p) => errors.push("EXC " + (p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).slice(0, 300)));
   app.page.on("Runtime.consoleAPICalled", (p) => { if (p.type === "error") errors.push("ERROR " + p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300)); });
+  // What the window says to the server about the board, so a change that never lands says why.
+  const wire = [];
+  app.page.on("Network.webSocketFrameSent", (p) => { if (/canvas\.(apply|read)/.test(p.response.payloadData)) wire.push("SENT " + p.response.payloadData.slice(0, 400)); });
+  app.page.on("Network.webSocketFrameReceived", (p) => { if (/"refused"|"error"|inverse/.test(p.response.payloadData)) wire.push("GOT " + p.response.payloadData.slice(0, 300)); });
+  await send("Network.enable", {});
+  globalThis.wire = wire;
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await send("Emulation.setDeviceMetricsOverride", { width: 1680, height: 1000, deviceScaleFactor: 2, mobile: false });
   await ev(`(() => { const r = document.documentElement; r.removeAttribute('data-window-inactive');
@@ -331,6 +337,7 @@ try {
   row("Tab from the search reaches the first tile, and Return puts it at the end of the chosen screen",
     tabbed === "Tag" && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { tabbed, tail: returned.slice(-60), seen: await said() });
   if (returned === inboxAsWritten) {
+    row("(why) what the window sent", false, wire.filter((w) => /canvas\.apply|refused|error/.test(w)).slice(-8));
     // The same op straight to the server, so a failure says whether the window or the board refused it.
     const direct = await api.call("canvas.apply", { spaceId: space.id, board: "boards/lib.board", op: { op: "card.component", id: "f10001", insert: { component: "live/Tag", into: null, at: null } } })
       .then((r) => ({ refused: r.refused ?? null, cards: r.cards }), (e) => ({ error: String(e) }));
