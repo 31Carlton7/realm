@@ -106,6 +106,15 @@ describe("card_picture", () => {
     expect(text({ content: r.content.slice(1) } as CallToolResult)).toContain("drawn at 195×422 pixels");
   });
 
+  it("draws a very tall screen smaller, and says the size it came out at", async () => {
+    const tall = await doc();
+    tall.cards.find((c: { id: string }) => c.id === "c7f2a1").h = 16_384;
+    await writeFile(join(root, "boards", "settings.board", "board.json"), JSON.stringify(tall));
+    const r = await call("card_picture", { board: "boards/settings.board", id: "c7f2a1" });
+    expect(drawn[0]!.o.scale).toBe(0.5);
+    expect(text({ content: r.content.slice(1) } as CallToolResult)).toContain("390×16384 drawn at 195×8192 pixels");
+  });
+
   it("says so plainly when Realm's window is not there to draw it, and draws only screens", async () => {
     windowOpen = false;
     const closed = await call("card_picture", { board: "boards/settings.board", id: "c7f2a1" });

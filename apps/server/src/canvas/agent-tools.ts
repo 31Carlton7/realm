@@ -8,6 +8,7 @@ import type { McpService } from "../mcp/service";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
 import { RpcError } from "../store/rows";
 import type { BoardService } from "./board-service";
+import { PICTURE_MAX_SIDE, pictureScale } from "./card-picture";
 
 export const CANVAS_PROVIDER_NAME = "realm-canvas";
 
@@ -87,7 +88,8 @@ const TOOLS: Tool[] = [
   },
   {
     name: "card_picture",
-    description: "A PNG of one screen card as it draws at its size, its page run in the same sandbox as on the board, for checking a screen you made. Twice the card's size unless `width` asks for another width in pixels. Read-only.",
+    description: "A PNG of one screen card as it draws at its size, its page run in the same sandbox as on the board, for checking a screen you made. Twice the card's size unless `width` asks for another width in pixels, and never over " +
+      `${PICTURE_MAX_SIDE} pixels on its longest side. Read-only.`,
     inputSchema: {
       type: "object",
       properties: { board: BOARD_ARG, id: { type: "string" }, width: { type: "number", description: "the picture's width in pixels" } },
@@ -170,7 +172,7 @@ const UpdateArgs = z.object({
   body: z.string().optional(), find: z.string().min(1).optional(), replace: z.string().optional(), replace_all: z.boolean().default(false),
   ...Fields, rev: z.number().int().optional(),
 }).strict();
-const PictureArgs = z.object({ board: Board, id: CardIdSchema, width: z.number().int().min(16).max(8192).optional() }).strict();
+const PictureArgs = z.object({ board: Board, id: CardIdSchema, width: z.number().int().min(16).max(PICTURE_MAX_SIDE).optional() }).strict();
 const RemoveArgs = z.object({ board: Board, ids: z.array(CardIdSchema).min(1) }).strict();
 const CommentArgs = z.object({
   board: Board, text: z.string().min(1),
@@ -247,7 +249,7 @@ const HANDLERS: Record<string, Handler> = {
     if (!card) return err(`no card ${a.id} on this board`);
     if (card.kind !== "screen" || !card.file) return err(`card ${a.id} is a ${card.kind}; card_picture draws screens. board_read has a note's text, and an image card is its file.`);
     if (s.board.startsWith("/")) return err(`${s.board} is outside the space's own folder, so its screens are not served and cannot be drawn.`);
-    const scale = a.width ? a.width / card.w : 2;
+    const scale = pictureScale(card.w, card.h, a.width ? a.width / card.w : undefined);
     const png = await d.pictures.picture(ctx.spaceId, s.board, card.file, { w: card.w, h: card.h, scale, urgent: true });
     const size = `${Math.round(card.w * scale)}×${Math.round(card.h * scale)}`;
     return {

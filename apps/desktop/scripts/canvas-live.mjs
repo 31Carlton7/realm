@@ -819,6 +819,14 @@ async function main() {
     check("in the hidden window a screen reaches its parent, storage, a popup, the network and the top window for nothing",
       refused[0] && refused[1] && refused[2] && refused[4] && squares[3][0] < 150 && heard.length === 0, { squares, heard });
 
+    // A card can be any height: its picture is drawn smaller, whole, and never past the cap.
+    fs.writeFileSync(path.join(boards, "reach.board", "cards", "tall.html"),
+      `<style>body{margin:0}div{height:10000px;background:rgb(200,40,40)}div+div{background:rgb(40,90,200)}</style><div></div><div></div>`);
+    const tall = decodePng(Buffer.from((await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/reach.board", card: "cards/tall.html", w: 500, h: 20000, urgent: true })).png, "base64"));
+    const halves = [rgb(tall, tall.w / 2, 100), rgb(tall, tall.w / 2, tall.h - 100)];
+    check("a very tall card is drawn whole in a picture 8192 pixels high",
+      tall.w === 205 && tall.h === 8192 && halves[0][0] > 150 && halves[1][2] > 150, { w: tall.w, h: tall.h, halves });
+
     // Its window goes once it has been idle, and with it what it cost.
     const withWindow = treeMb(pid);
     const snapWindow = async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json())).some((t) => t.url.startsWith("data:text/html"));

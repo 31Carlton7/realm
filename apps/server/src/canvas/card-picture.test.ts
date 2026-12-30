@@ -2,7 +2,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
-import { CardPictures, pictureKey, type CardPageServed } from "./card-picture";
+import { CardPictures, PICTURE_MAX_SIDE, pictureKey, type CardPageServed } from "./card-picture";
 
 let dir: string;
 beforeEach(() => { dir = tempDir("card-pictures-"); });
@@ -57,6 +57,13 @@ describe("CardPictures", () => {
     await h.pictures.picture("sp", "b.board", "cards/a.html", { w: 400, h: 844 });
     await h.pictures.picture("sp", "b.board", "cards/a.html", { w: 400, h: 844, scale: 1 });
     expect(h.drawn).toHaveLength(3);
+  });
+
+  it("draws a tall or a wide card smaller rather than past the cap", async () => {
+    const h = harness({ "cards/a.html": "<h1>A</h1>" });
+    await h.pictures.picture("sp", "b.board", "cards/a.html", { w: 390, h: 20_000 });
+    await h.pictures.picture("sp", "b.board", "cards/a.html", { w: 40_000, h: 300, scale: 4 });
+    expect(h.drawn.map((j) => Math.max(j.w, j.h) * j.scale)).toEqual([PICTURE_MAX_SIDE, PICTURE_MAX_SIDE]);
   });
 
   it("gives back every address it served, when the picture is taken and when it fails", async () => {

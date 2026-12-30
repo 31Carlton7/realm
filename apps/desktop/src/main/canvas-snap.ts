@@ -192,7 +192,7 @@ export function openSnapWindow(): SnapPage {
   // No debugger here: another one may already hold every web contents (a live check's does), and a second
   // attach throws. The host page scales the card itself, and the picture is the window's own last paint:
   // capturePage on an offscreen window can answer with an empty frame.
-  const sized = (job: SnapJob) => ({ width: Math.round(job.w * job.scale), height: Math.round(job.h * job.scale) });
+  const sized = (job: SnapJob) => ({ width: Math.max(1, Math.round(job.w * job.scale)), height: Math.max(1, Math.round(job.h * job.scale)) });
   let painted: NativeImage | null = null;
   const nextPaint = (ms: number) => new Promise<void>((r) => {
     const done = () => { clearTimeout(t); wc.off("paint", done); r(); };

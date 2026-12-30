@@ -4,6 +4,11 @@ import { join } from "node:path";
 
 /** Device pixels per board unit in a picture the board shows. */
 export const PICTURE_SCALE = 2;
+/** The longest side a picture may have, in pixels. A card can be any height, and its picture is a window's paint. */
+export const PICTURE_MAX_SIDE = 8192;
+
+/** The scale a card is drawn at: the one asked for, or less where its longest side would pass the cap. */
+export const pictureScale = (w: number, h: number, asked = PICTURE_SCALE): number => Math.min(asked, PICTURE_MAX_SIDE / Math.max(w, h));
 
 export type CardPageServed = { html: string; csp: string };
 
@@ -33,7 +38,7 @@ export class CardPictures {
   async picture(spaceId: string, board: string, card: string, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer> {
     const page = await this.d.page(spaceId, board, card);
     const w = Math.max(1, Math.round(o.w)), h = Math.max(1, Math.round(o.h));
-    const scale = o.scale ?? PICTURE_SCALE;
+    const scale = pictureScale(w, h, o.scale);
     const key = pictureKey(page, w, h, scale);
     const file = join(this.d.dir, `${key}.png`);
     const kept = await readFile(file).catch(() => null);
