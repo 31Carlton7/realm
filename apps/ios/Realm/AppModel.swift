@@ -908,6 +908,14 @@ final class AppModel {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? whole.write(to: url)
     }
+
+    /// A picture the demo's tool row shows, already drawn, and already on this phone for the gallery.
+    func stageDemo(picture: UIImage, path: String, in sessionId: String) {
+        thumbnails[Self.previewKey(path, sessionId)] = picture
+        let whole = Self.wholeFile(path, name: (path as NSString).lastPathComponent, in: .session(sessionId))
+        try? FileManager.default.createDirectory(at: whole.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? picture.pngData()?.write(to: whole)
+    }
     #endif
 
     /// The session again with as many of its rows as the Mac sends, for a find that has reached the
@@ -1731,6 +1739,18 @@ final class AppModel {
 
     /// A picture a turn made, small enough for its tile.
     func loadThumbnail(_ path: String, in sessionId: String, side: CGFloat) async {
+        await loadPicture(path, in: sessionId) { _ in CGSize(width: side, height: side) }
+    }
+
+    /// A picture a tool call showed, as wide as the column and its own shape.
+    func loadToolPicture(_ path: String, in sessionId: String, width: CGFloat) async {
+        await loadPicture(path, in: sessionId) { image in
+            let scale = min(1, width / max(image.size.width, 1))
+            return CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        }
+    }
+
+    private func loadPicture(_ path: String, in sessionId: String, size: (UIImage) -> CGSize) async {
         let key = Self.previewKey(path, sessionId)
         guard thumbnails[key] == nil, !askedThumbnails.contains(key), isConnected else { return }
         askedThumbnails.insert(key)
@@ -1739,7 +1759,7 @@ final class AppModel {
             askedThumbnails.remove(key)
             return
         }
-        thumbnails[key] = await image.byPreparingThumbnail(ofSize: CGSize(width: side, height: side)) ?? image
+        thumbnails[key] = await image.byPreparingThumbnail(ofSize: size(image)) ?? image
     }
 
     /// A photo sent with a message, small enough for its tile; once the Mac has swept it, the tile kept

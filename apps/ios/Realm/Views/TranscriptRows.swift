@@ -249,9 +249,10 @@ struct WorkRun: View {
 }
 
 private extension TranscriptRow {
-    /// A tool call's kind when its calls can be counted under one line.
+    /// A tool call's kind when its calls can be counted under one line. One that shows a picture stands
+    /// on its own, so the picture is in the transcript rather than folded under a count.
     var groupableKind: ToolWords.Kind? {
-        guard case .tool(let name, _, _, _) = content else { return nil }
+        guard case .tool(let name, _, _, _) = content, toolMedia?.isEmpty ?? true else { return nil }
         let kind = ToolWords.kind(name)
         return ToolWords.group(kind, count: 2, running: false) == nil ? nil : kind
     }
@@ -267,8 +268,14 @@ private struct WorkLine: View {
     var body: some View {
         switch row.content {
         case .tool(let name, let summary, let state, let detail):
-            ToolLine(name: name, summary: summary, state: state, detail: detail, sessionId: sessionId,
-                     checkpointId: Edits.changes(name) ? checkpointAfter : nil, waiting: waitingTools.contains(row.key))
+            VStack(alignment: .leading, spacing: 0) {
+                ToolLine(name: name, summary: summary, state: state, detail: detail, sessionId: sessionId,
+                         checkpointId: Edits.changes(name) ? checkpointAfter : nil, waiting: waitingTools.contains(row.key))
+                if let pictures = row.toolMedia, !pictures.isEmpty {
+                    ToolPictures(pictures: pictures, sessionId: sessionId)
+                        .padding(.vertical, LedgerButtonStyle.reach)
+                }
+            }
         case .thinking(let text):
             ThinkingLine(text: text)
         default:
@@ -1267,6 +1274,78 @@ private struct FileTile: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(file.name)
+        .accessibilityHint("Opens it")
+    }
+}
+
+/// The pictures a tool call showed, under its line and as wide as the column, each its own shape.
+/// One opens in the gallery, to zoom and share.
+private struct ToolPictures: View {
+    let pictures: [ToolPicture]
+    let sessionId: String
+    @Environment(AppModel.self) private var model
+    @State private var gallery: GalleryShown?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
+            ForEach(pictures, id: \.path) { picture in
+                Button {
+                    openFile(picture, among: pictures, from: .session(sessionId), model: model, gallery: &gallery)
+                } label: {
+                    ToolPictureView(picture: picture, sessionId: sessionId)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .fullScreenCover(item: $gallery) { shown in
+            AttachmentGallery(pages: shown.pages, source: shown.source, page: shown.page)
+        }
+    }
+}
+
+private struct ToolPictureView: View {
+    let picture: ToolPicture
+    let sessionId: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.displayScale) private var displayScale
+    /// Before the picture arrives, a quiet box this tall holds its place.
+    @ScaledMetric(relativeTo: .body) private var waitingHeight: CGFloat = 160
+    /// A phone's own screenshot is twice as tall as the column is wide; this keeps it to a glance.
+    @ScaledMetric(relativeTo: .body) private var tallest: CGFloat = 420
+    /// The column is never wider than this on a phone; the Mac's copy is at most 1024 pixels anyway.
+    private static let widest: CGFloat = 440
+
+    var body: some View {
+        let image = model.thumbnail(picture.path, in: sessionId)
+        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(image.size, contentMode: .fit)
+                    .clipShape(shape)
+                    .overlay {
+                        // A picture's edge, so a dark one does not bleed into the ground.
+                        shape.strokeBorder(Theme.separator, lineWidth: 1 / displayScale)
+                    }
+                    .transition(.opacity)
+            } else {
+                shape.fill(Fill.card)
+                    .frame(height: waitingHeight)
+                    .overlay {
+                        Hugeicon("image", .title2)
+                            .foregroundStyle(Theme.tertiary)
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: tallest, alignment: .leading)
+        .animation(.easeOut(duration: 0.2), value: image != nil)
+        .task(id: picture.path) {
+            await model.loadToolPicture(picture.path, in: sessionId, width: Self.widest * displayScale)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(picture.name)
+        .accessibilityAddTraits(.isImage)
         .accessibilityHint("Opens it")
     }
 }
