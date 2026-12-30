@@ -103,9 +103,11 @@ const NOTE_TEXT = (i) => {
 const rc = (ref, variant = "", inner = "", attrs = "") => `<div data-rc="iphone/${ref}"${variant ? ` data-variant="${variant}"` : ""}${attrs ? ` ${attrs}` : ""}>${inner}</div>`;
 const KIT_BODY = `<style>html, body { margin: 0; } body { width: 390px; }</style>`;
 const row = (title, accessory) => rc("ListRow", `Leading=None,Accessory=${accessory}`, `<span slot="title">${title}</span>`);
-/** A screen from the kit. `glass` adds the tab bar, the kit's glass part. */
+/** A screen from the kit. Only `glass` ones take the navigation bar and the tab bar, the kit's parts drawn as glass;
+ *  the rest carry their title as plain text, so three screens on the board are glass and no more. */
 const kitScreen = (i, glass) => KIT_BODY + rc("Screen", `Background=Grouped,Mode=${i % 2 ? "Dark" : "Light"}`,
-  rc("NavigationBar", "Style=Large title", `<span slot="title">${["Today", "Settings", "Habits", "Inbox"][i % 4]} ${i}</span>`) +
+  (glass ? rc("NavigationBar", "Style=Large title", `<span slot="title">Today ${i}</span>`)
+    : `<div style="padding: 8px 16px 12px; font: 700 34px/41px system-ui; color: var(--color-label)">${["Settings", "Habits", "Inbox"][i % 3]} ${i}</div>`) +
   `<div style="margin: 4px 0 16px">${rc("SearchField", "Place=Content")}</div>` +
   `<div style="margin: 0 0 16px">${rc("Segmented", "Segments=3", `<span slot="first">Day</span><span slot="second">Week</span><span slot="third">Month</span>`)}</div>` +
   rc("List", "Style=Inset grouped", ["Reminders", "Week starts on", "iCloud sync", "Export"].map((t, k) => row(t, ["Switch", "Chevron", "Switch", "Chevron"][k])).join("")) +
@@ -348,6 +350,10 @@ async function gesturePass(span) {
 async function waitDrawn(ms = 60_000) {
   return until(async () => { const v = await look(); return v && v.inView > 0 && v.missing === 0 ? v : null; }, ms, "every card in view drawn");
 }
+/** The screens whose whole card is on the ground, clear of the tools at its foot, in the board's order. */
+const screensInView = () => ev(`(() => { const g = document.querySelector('.board-ground').getBoundingClientRect();
+  return [...document.querySelectorAll('.board-card[data-kind="screen"]')].filter((c) => { const r = c.getBoundingClientRect();
+    return r.left >= g.left && r.right <= g.right && r.top >= g.top + 30 && r.bottom <= g.bottom - 80; }).map((c) => c.dataset.card); })()`);
 /** A click on a card's face; `shift` adds it to the chosen. */
 async function clickCard(id, shift = false) {
   const at = await ev(`(() => { const r = document.querySelector('.board-card[data-card="${id}"] :is(.board-face, .board-picture)').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 20) }; })()`);
@@ -535,9 +541,7 @@ async function partPan() {
   const drag = [];
   await goTo(0.4, { x: 3 * (SCREEN_W + SCREEN_GAP), y: 2.5 * (SCREEN_H + SCREEN_GAP + 40) });
   await sleep(2500);
-  const chosen = await ev(`(() => { const g = document.querySelector('.board-ground').getBoundingClientRect();
-    return [...document.querySelectorAll('.board-card[data-kind="screen"]')].filter((c) => { const r = c.getBoundingClientRect();
-      return r.left >= g.left && r.right <= g.right && r.top >= g.top + 30 && r.bottom <= g.bottom - 80; }).map((c) => c.dataset.card).slice(0, 12); })()`);
+  const chosen = (await screensInView()).slice(0, 12);
   for (let i = 0; i < RUNS; i++) {
     await clearChoice();
     for (const [k, id] of chosen.entries()) await clickCard(id, k > 0);
@@ -567,6 +571,7 @@ async function partPan() {
 
 async function partMemory() {
   writeBoard(path.join(boardsDir(), "perf.board"), "perf", CARDS, `memory ${Date.now()}`);
+  await sleep(10_000);
   const idle = await processes();
   log("memory board closed", js(idle));
   await openMain();
@@ -575,7 +580,7 @@ async function partMemory() {
   const extra = [];
   for (const n of [0, 1, 6, 11, 16]) {
     await clearChoice();
-    const board = SCREENS.slice(20, 20 + Math.min(n, 11)).map((s) => s.id);
+    const board = (await screensInView()).filter((id) => SCREENS.findIndex((s) => s.id === id) >= 20).slice(0, Math.min(n, 11));
     for (const [k, id] of board.entries()) await clickCard(id, k > 0);
     await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
     // Past the budget the board runs no more, so the five over eleven are framed beside it the way the board frames a screen.
@@ -589,14 +594,12 @@ async function partMemory() {
         f.style.cssText = 'position: fixed; right: ${8 + k * 60}px; bottom: 8px; width: 390px; height: 844px; border: 0; transform: scale(0.12); transform-origin: 100% 100%;';
         document.body.append(f); return true; })()`);
     }
-    const live = await until(async () => {
-      const v = await look();
-      const frames = await ev(`document.querySelectorAll('.board-layer iframe').length + document.querySelectorAll('iframe.perf-extra').length`);
-      return frames === n && v.live === Math.min(n, 11) ? { frames } : null;
-    }, 30_000, `${n} live`).catch(() => null);
+    const framed = () => ev(`({ board: document.querySelectorAll('.board-layer iframe').length, beside: document.querySelectorAll('iframe.perf-extra').length })`);
+    await until(async () => { const f = await framed(); return f.board + f.beside === n ? f : null; }, 30_000, `${n} live`).catch(() => null);
+    // Chromium shuts a frame's process down some seconds after the frame goes: read once the last step's have gone.
     await sleep(4000);
-    const p = await processes();
-    out.live[n] = { framed: live?.frames ?? null, ...p };
+    const p = await until(async () => { const q = await processes(); return q.byKind.renderer ? null : q; }, 60_000, "the last step's renderers gone").catch(() => processes());
+    out.live[n] = { chosen: await ev(`document.querySelectorAll('.board-sel').length`), framed: await framed(), ...p };
     log(`memory ${n} live`, js(out.live[n]));
   }
   await ev(`document.querySelectorAll('iframe.perf-extra').forEach((f) => f.remove()); true`);
@@ -623,7 +626,7 @@ async function partPictures() {
   // Panning while they are made: one pass after another until the last picture is in.
   const during = [];
   const at = await middleOf();
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     const n = await ev(`Object.keys(window.__pics.at).length`);
     if (n >= 60) break;
     await record();
