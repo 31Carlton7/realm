@@ -92,15 +92,20 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("Azure behind REALM_AZURE_HOSTS", () => {
   it("is not a kind Add offers, and az is never run, without the switch", async () => {
-    const { cloud, calls } = setup();
+    const { cloud, hosts, calls } = setup();
     expect(cloud.drivers().map((d) => d.id)).not.toContain("azure");
+    // The registry's own switch, which Made by Realm and Add's RPC read besides the Add list.
+    expect(hosts.providers.offers("azure")).toBe(false);
+    expect(hosts.providers.offered().map((d) => d.id)).not.toContain("azure");
     expect((await cloud.status()).azure).toBeNull();
     expect(calls).toEqual([]);
   });
 
   it("is offered with the switch on", () => {
     vi.stubEnv("REALM_AZURE_HOSTS", "1");
-    expect(setup().cloud.drivers().map((d) => d.id)).toContain("azure");
+    const { cloud, hosts } = setup();
+    expect(cloud.drivers().map((d) => d.id)).toContain("azure");
+    expect(hosts.providers.offers("azure")).toBe(true);
   });
 
   it("refuses every Azure call over RPC without the switch, before asking az", async () => {
