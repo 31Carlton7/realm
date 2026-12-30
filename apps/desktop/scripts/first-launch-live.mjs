@@ -45,7 +45,8 @@ const windowTarget = async (app) => {
   }
   return null;
 };
-const realmWindow = `require("electron").BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("/index.html") && !w.isAlwaysOnTop())`;
+/** A page's window, as main holds it. By the page's own id: a quiet run floats every window, so the level cannot tell the panel apart. */
+const windowOf = (t) => `(({ BrowserWindow, webContents }) => BrowserWindow.fromWebContents(webContents.fromDevToolsTargetId(${JSON.stringify(t.id)})))(require("electron"))`;
 
 async function launch(name, env = {}, scratch = null) {
   return launchLiveApp({
@@ -61,7 +62,7 @@ async function windowPage(app, motion = "no-preference") {
   const c = await attach(t);
   await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
   await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  return c;
+  return Object.assign(c, { inMain: windowOf(t) });
 }
 
 const sheet = (c) => c.eval(`(() => { const s = document.querySelector('.opening-sheet'); if (!s) return null;
@@ -110,8 +111,8 @@ async function playedThrough() {
     row("a first launch opens the layer", !!lt);
     if (!lt) return;
     const layer = await attach(lt);
-    const heldEarly = await app.main.eval(`(() => { const w = ${realmWindow}; return w ? w.isVisible() : null; })()`);
-    row("Realm's window is not on screen while the layer plays", heldEarly !== true, heldEarly);
+    const heldEarly = await app.main.eval(`require("electron").BrowserWindow.getAllWindows().some((w) => w.webContents.getURL().includes("/index.html") && w.isVisible())`);
+    row("Realm's window is not on screen while the layer plays", heldEarly === false, heldEarly);
     const over = await app.main.eval(`(() => { const { BrowserWindow, screen } = require("electron");
       const l = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("/opening.html")); const d = screen.getPrimaryDisplay();
       return { layer: l.getBounds(), display: d.bounds, workArea: d.workArea, level: l.isAlwaysOnTop() }; })()`);
@@ -127,13 +128,13 @@ async function playedThrough() {
     // The line is stepped by hand from here, so the window's first frame is the wall alone.
     await win.eval(`localStorage.setItem("realm.openingClock", "1"), window.__openingAt = 0, true`);
     // The handover: the window shows, told it was not skipped.
-    const early = await app.main.eval(`${realmWindow}.isVisible()`);
+    const early = await app.main.eval(`${win.inMain}.isVisible()`);
     const state = await until(() => layer.eval(`window.__openingState.handedAt === null ? null : { ...window.__openingState }`), 30_000, "the handover");
-    const visible = await until(() => app.main.eval(`${realmWindow}.isVisible()`), 2000, "the window to show").catch(() => false);
+    const visible = await until(() => app.main.eval(`${win.inMain}.isVisible()`), 2000, "the window to show").catch(() => false);
     row("the window shows at the handover, and not before it", !early && visible, { early, visible });
     row("the layer hands over when the burst ends, at 4.5 s or once Realm was ready", state.handedAt >= 4500 && !state.skipped,
       state && { handedAt: Math.round(state.handedAt), readyAt: Math.round(state.readyAt), rect: state.rect });
-    const centred = await app.main.eval(`(() => { const a = require("electron").screen.getPrimaryDisplay().workArea; const b = ${realmWindow}.getBounds();
+    const centred = await app.main.eval(`(() => { const a = require("electron").screen.getPrimaryDisplay().workArea; const b = ${win.inMain}.getBounds();
       return { x: Math.abs(2 * b.x + b.width - 2 * a.x - a.width), y: Math.abs(2 * b.y + b.height - 2 * a.y - a.height), window: b }; })()`);
     row("the window is centred where the mark gathered", centred.x <= 2 && centred.y <= 2, centred);
     const played = fs.existsSync(path.join(app.scratch, "userData", "opening-played"));
@@ -200,13 +201,14 @@ async function playedThrough() {
     await until(() => windowTarget(next), 45_000, "the window on the second launch");
     await sleep(3000);
     row("the second launch does not play it", !(await layerTarget(next)));
-    const w2 = await attach(await windowTarget(next));
+    const second = await windowTarget(next);
+    const w2 = await attach(second);
     row("…and its window has no sheet", !(await w2.eval(`!!document.querySelector('.opening-sheet')`)));
 
     // 6. Help ▸ Play the Intro, over that window.
     await w2.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     const before = await w2.eval(`document.querySelector('#root').innerHTML.length`);
-    await next.main.eval(`(() => { const { Menu, BrowserWindow } = require("electron"); const w = ${realmWindow}; w.focus();
+    await next.main.eval(`(() => { const { Menu } = require("electron"); const w = ${windowOf(second)}; w.focus();
       const find = (items) => { for (const i of items) { if (i.label === "Play the Intro") return i; const s = i.submenu && find(i.submenu.items); if (s) return s; } return null; };
       find(Menu.getApplicationMenu().items).click(undefined, w); return true; })()`);
     const replayLayer = await until(() => layerTarget(next), 10_000, "the replay's layer").catch(() => null);
