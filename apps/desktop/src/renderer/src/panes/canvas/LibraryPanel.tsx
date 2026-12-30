@@ -1,0 +1,156 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { USER_IMPORT, type LibraryListing } from "@realm/contracts";
+import { rpc } from "../../rpc/client";
+import { SearchField } from "../../components/SearchField";
+import { useDissolve } from "../../components/ScrollFades";
+import { PLACE_NAMES, cellBackground, searchLibraries, type Instance } from "./library-panel";
+
+type Sheet = { url: string; names: string[]; columns: number };
+
+/** Each library's sheet as last drawn, by board and library, so the column opened again shows its tiles at once. */
+const sheets = new Map<string, Promise<Sheet | null>>();
+
+/**
+ * The board's Library column: a search, then a group per library this board can use with where it is
+ * from, and a tile per component drawn small from its library's one sheet. A tile pressed goes into
+ * the chosen screen, or onto a new one; carried, it goes where it is dropped (`carry`, BoardView's).
+ * With an instance chosen in a screen, the column heads with its axes, its texts and Detach.
+ *
+ * `served` is the board as the screens' pages name it; without it the tiles are names alone.
+ */
+export function LibraryPanel({ spaceId, served, listing, instance, onPut, onCarry, onInstance, onDetach }: {
+  spaceId: string; served: string | null;
+  /** `canvas.libraries` as read, or null while it is on its way. */
+  listing: { libraries: LibraryListing[]; notices: string[] } | null;
+  instance: (Instance & { listing: LibraryListing["components"][number] | null }) | null;
+  onPut: (component: string) => void;
+  onCarry: (component: string, e: ReactPointerEvent) => void;
+  onInstance: (variant: Record<string, string>, props: Record<string, string>) => void;
+  onDetach: () => void;
+}) {
+  const libraries = listing?.libraries ?? null;
+  const notices = listing?.notices ?? [];
+  const [query, setQuery] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
+  useDissolve(scroller);
+  const groups = useMemo(() => searchLibraries(libraries ?? [], query), [libraries, query]);
+
+  return (
+    <aside className="board-library" aria-label="Library">
+      {instance && <InstanceFields key={JSON.stringify(instance)} instance={instance} onInstance={onInstance} onDetach={onDetach} />}
+      <div className="board-library-head">
+        <SearchField aria-label="Search components" placeholder="Search components" value={query} onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />
+      </div>
+      <div ref={scroller} className="board-library-scroll">
+        {notices.map((n) => <p key={n} className="board-library-line">{n}</p>)}
+        {libraries && groups.length === 0 && (
+          <p className="board-library-line">{query.trim() ? `No components match “${query.trim()}”.` : "This board has no component libraries yet."}</p>
+        )}
+        {groups.map(({ library, components }) => (
+          <section key={library.id} className="board-library-group" aria-label={library.name}>
+            <div className="board-library-name"><span>{library.name}</span><span className="board-library-place">{PLACE_NAMES[library.place]}</span></div>
+            {library.license.scope === USER_IMPORT && <p className="board-library-line">Licensed for use on this Mac only.</p>}
+            <div className="board-library-tiles">
+              {components.map((c) => (
+                <Tile key={c.name} spaceId={spaceId} served={served} library={library} name={c.name}
+                  onPut={() => onPut(`${library.id}/${c.name}`)} onCarry={(e) => onCarry(`${library.id}/${c.name}`, e)} />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+/** A component's tile: its cell of the library's sheet, asked for only once the tile comes into view. */
+function Tile({ spaceId, served, library, name, onPut, onCarry }: {
+  spaceId: string; served: string | null; library: LibraryListing; name: string;
+  onPut: () => void; onCarry: (e: ReactPointerEvent) => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [seen, setSeen] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    if (typeof IntersectionObserver === "undefined") { setSeen(true); return; }
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setSeen(true); });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  useEffect(() => {
+    if (!seen || !served) return;
+    const key = `${spaceId}\n${served}\n${library.id}`;
+    let asked = sheets.get(key);
+    if (!asked) {
+      asked = rpc().call("canvas.libraryPicture", { spaceId, board: served, library: library.id })
+        .then((r) => ({ url: `data:image/png;base64,${r.png}`, names: r.names, columns: r.columns }), () => { sheets.delete(key); return null; });
+      sheets.set(key, asked);
+    }
+    let live = true;
+    void asked.then((s) => { if (live) setSheet(s); });
+    return () => { live = false; };
+  }, [seen, served, spaceId, library.id]);
+  const index = sheet ? sheet.names.indexOf(name) : -1;
+  const cell = sheet && index >= 0 ? cellBackground(index, sheet.columns, sheet.names.length) : null;
+  return (
+    <button ref={ref} type="button" className="board-library-tile" title={`${name}: press to put it in, or drag it onto a screen`}
+      onPointerDown={onCarry} onClick={(e) => { if (e.detail === 0) onPut(); }}>
+      <span className="board-library-picture" data-drawn={cell ? "" : undefined}
+        style={cell ? { backgroundImage: `url("${sheet!.url}")`, backgroundSize: cell.size, backgroundPosition: cell.position } : undefined} />
+      <span className="board-library-tile-name">{name}</span>
+    </button>
+  );
+}
+
+/** The chosen instance: a picker per axis, a field per text, and Detach. */
+function InstanceFields({ instance, onInstance, onDetach }: {
+  instance: Instance & { listing: LibraryListing["components"][number] | null };
+  onInstance: (variant: Record<string, string>, props: Record<string, string>) => void;
+  onDetach: () => void;
+}) {
+  const axes = Object.entries(instance.listing?.properties ?? {});
+  const texts = [...new Set([...(instance.listing?.texts ?? []), ...Object.keys(instance.props)])];
+  const [typed, setTyped] = useState(instance.props);
+  const valueOf = (axis: string, values: string[]) => instance.variant[axis] ?? values[0]!;
+  const commit = () => { if (JSON.stringify(typed) !== JSON.stringify(instance.props)) onInstance(instance.variant, typed); };
+  return (
+    <div className="board-library-instance" aria-label="Component">
+      <div className="dm-head">
+        <div className="dm-name">{instance.component.split("/").slice(1).join("/")}<span className="dm-tagchip">Component</span></div>
+      </div>
+      {axes.map(([axis, values]) => (
+        <div key={axis} className="dm-sec">
+          <div className="dm-sec-t">{axis}</div>
+          <fieldset className="seg board-library-seg">
+            <legend className="visually-hidden">{axis}</legend>
+            {values.map((v) => (
+              <label key={v} className="seg-opt" data-selected={valueOf(axis, values) === v || undefined}>
+                <input type="radio" name={`axis-${axis}`} value={v} checked={valueOf(axis, values) === v}
+                  onChange={() => onInstance({ ...instance.variant, [axis]: v }, typed)} />
+                {v}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+      ))}
+      {texts.length > 0 && (
+        <div className="dm-sec">
+          <div className="dm-sec-t">Text</div>
+          {texts.map((t) => (
+            <label key={t} className="dm-field board-library-text">
+              <span className="dm-quiet">{t}</span>
+              <input value={typed[t] ?? ""} placeholder="Component's own" onChange={(e) => setTyped({ ...typed, [t]: e.target.value })}
+                onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="dm-sec">
+        <button type="button" className="btn" title="Write the component's own markup in its place" onClick={onDetach}>Detach</button>
+      </div>
+    </div>
+  );
+}

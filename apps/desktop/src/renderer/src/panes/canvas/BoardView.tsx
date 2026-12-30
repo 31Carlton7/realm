@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
+import { CARD_FRAME_DROP, CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_SPOT, CARD_FRAME_FOUND, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -16,6 +16,9 @@ import { useBoard } from "./use-board";
 import { UndoStack } from "./undo";
 import { InspectorFields } from "../browser/design/InspectorFields";
 import { elementName } from "../browser/design/read-styles";
+import { LibraryPanel } from "./LibraryPanel";
+import { instanceAt } from "./library-panel";
+import { useLibraryCarry } from "./use-library-carry";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
 const views = new Map<string, View>();
@@ -88,6 +91,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const overField = useRef(false);
   const nudge = useRef<Point | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const stack = useMemo(() => {
     let s = stacks.get(board);
     if (!s) stacks.set(board, (s = new UndoStack()));
@@ -410,6 +414,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (m.type === CARD_FRAME_RECT) { setPicked((p) => (p && p.card === id ? { ...p, element: { ...p.element, rect: m.rect } } : p)); return; }
     if (m.type === CARD_FRAME_HEIGHT) { if (picked?.card === id) tellPage(id, { type: CARD_FRAME_FIND, selector: picked.element.selector }); return; }
     if (m.type === CARD_FRAME_FOUND) { found(id, m.element); return; }
+    if (m.type === CARD_FRAME_SPOT) { library.spotted(id, m.spot); return; }
     if (m.type !== CARD_FRAME_PICK) return;
     setSelected([id]);
     // The click put the keyboard in the page; the board takes it back, so ⌘Z is its undo.
@@ -456,6 +461,38 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       setReread((n) => n + 1);
       if (text) retext(card, element.selector, element.text);
       tellPage(card, { type: CARD_FRAME_STYLE, selector: element.selector, edits: edits.map((e) => (e.prop === "text" ? { prop: "text", value: element.text } : { prop: e.prop, value: "" })) });
+    });
+  };
+
+  /** Components from the Library column: pressed into the chosen screen, carried onto a screen or the ground. */
+  const library = useLibraryCarry({
+    open: libraryOpen, spaceId, board, ground, view: shown, cards: placed, live, selected, readOnly,
+    tellPage: (card, x, y) => tellPage(card, { type: CARD_FRAME_DROP, x, y }),
+    send: (ops, then) => send(ops, (results) => {
+      const refusal = results.find((r) => r.refused)?.refused;
+      if (refusal) throw new Error(refusal);
+      then?.(results);
+    }),
+    select: setSelected,
+  });
+
+  /** The picked element as an instance of a component, read from the screen's file, with what its library says of it. */
+  const pickedText = picked ? bodies[picked.card]?.text : undefined;
+  const chosenInstance = useMemo(() => {
+    if (!picked || pickedText === undefined) return null;
+    const found = instanceAt(pickedText, picked.element.selector);
+    return found && { ...found, listing: library.component(found.component) };
+  }, [picked, pickedText, library]);
+  const changeInstance = (variant: Record<string, string>, props: Record<string, string>) => {
+    if (!picked) return;
+    send([{ op: "card.component", id: picked.card, instance: { selector: picked.element.selector, variant, props } }], ([r]) => { if (r?.refused) throw new Error(r.refused); });
+  };
+  const detach = () => {
+    if (!picked) return;
+    const { card, element } = picked;
+    send([{ op: "card.component", id: card, detach: { selector: element.selector } }], ([r]) => {
+      if (r?.refused) throw new Error(r.refused);
+      setPicked(null);
     });
   };
 
@@ -520,6 +557,10 @@ export function BoardView({ spaceId, documentsId, board, path }: {
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
         <span className="board-bar-gap" />
+        <button type="button" className="icon-btn" aria-pressed={libraryOpen} title="Library: components to put on a screen" aria-label="Library"
+          disabled={readOnly} onClick={() => setLibraryOpen((o) => !o)}>
+          <Icon name="libraryBook" size={16} />
+        </button>
         <button ref={zoomButton} type="button" className="board-zoom" aria-haspopup="menu" aria-expanded={zoomMenu}
           aria-label={`Zoom, ${zoomLabel(shown.scale)}`} title="Zoom" onClick={() => setZoomMenu((o) => !o)}>
           {zoomLabel(shown.scale)}<Icon name="chevronDown" size={12} />
@@ -541,7 +582,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       <div className="board-body">
         <div ref={ground} className="board-ground" tabIndex={0} role="application" aria-label={`Board ${name}`}
           data-tool={tool === "hand" || space ? "hand" : "select"} data-panning={panning || undefined}
-          data-moving={panning || wheeling || placing !== null || marquee !== null || undefined} data-alt={alt || undefined}
+          data-moving={panning || wheeling || placing !== null || marquee !== null || library.carrying || undefined} data-alt={alt || undefined}
           style={{ backgroundSize: `${dots.size}px ${dots.size}px`, backgroundPosition: `${dots.x}px ${dots.y}px` }}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
           onLostPointerCapture={onPointerCancel} onDoubleClick={onDoubleClick}
@@ -578,6 +619,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                 <span className="board-el-name">{pickedName.name}</span>
               </div>
             )}
+            {library.marks}
             {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
           {empty && (
@@ -598,7 +640,11 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           </div>
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
-        {picked && pickedName && using === picked.card && (
+        {libraryOpen && state && (
+          <LibraryPanel spaceId={spaceId} served={served} listing={library.libraries} instance={chosenInstance}
+            onPut={library.put} onCarry={library.carry} onInstance={changeInstance} onDetach={detach} />
+        )}
+        {!libraryOpen && picked && pickedName && using === picked.card && (
           <aside ref={column} className="board-inspector dm-insp" aria-label="Inspector">
             <div className="dm-head">
               <div className="dm-name">{pickedName.name}<span className="dm-tagchip">{pickedName.tag}</span></div>
@@ -609,6 +655,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           </aside>
         )}
       </div>
+      {library.ghost}
       {cardMenu && <Menu items={cardItems} at={cardMenu} label={selected.length > 1 ? `${selected.length} cards` : "Card"} onClose={() => setCardMenu(null)} />}
     </div>
   );

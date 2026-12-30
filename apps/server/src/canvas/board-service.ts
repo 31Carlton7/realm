@@ -312,8 +312,9 @@ export class BoardService {
     if (op.instance) return setInstance(html, op.instance.selector, op.instance.variant, op.instance.props);
     if (op.detach) {
       const el = findOne(html, op.detach.selector);
-      const ref = el && attribute(el, INSTANCE_ATTRIBUTE);
-      if (!el || ref === undefined) return { ok: false, reason: el ? NOT_AN_INSTANCE : ELEMENT_BY_SCRIPT };
+      if (!el) return { ok: false, reason: ELEMENT_BY_SCRIPT };
+      const ref = attribute(el, INSTANCE_ATTRIBUTE);
+      if (ref === undefined) return { ok: false, reason: NOT_AN_INSTANCE };
       const roots = { board: b.dir, userImport: userImportOf(doc), imported: this.d.libraries?.imported ?? null, shipped: this.d.libraries?.shipped ?? null };
       const body = await componentBody(roots, ref.trim(), parseVariant(attribute(el, VARIANT_ATTRIBUTE) ?? ""));
       if (body === null) return { ok: false, reason: MISSING_COMPONENT };
