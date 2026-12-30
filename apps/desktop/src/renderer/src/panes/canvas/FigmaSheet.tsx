@@ -92,6 +92,11 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, on
   );
 }
 
+/** Where the server keeps the token: the Keychain on a Mac, a file only you can read elsewhere. */
+const KEPT = (window.realm?.platform ?? "darwin") === "darwin"
+  ? "It stays on this Mac, in your Keychain."
+  : "It stays on this computer, in a file only you can read.";
+
 /** A refusal or a failure: a glyph and Realm's sentence, never red words. */
 function StatusRow({ children, tone = "alert" }: { children: ReactNode; tone?: "alert" | "info" }) {
   return (
@@ -124,7 +129,7 @@ function Connect({ api, trouble, onConnected }: { api: FigmaApi; trouble: string
   };
   return (
     <form id="figma-connect" className="figma-connect" onSubmit={submit} aria-busy={busy || undefined}>
-      <p className="figma-lede">Realm reads your file with a token you make in Figma. It stays on this Mac, in your Keychain.</p>
+      <p className="figma-lede">Realm reads your file with a token you make in Figma. {KEPT}</p>
       <button type="button" className="btn" onClick={() => window.open(FIGMA_TOKENS_PAGE, SYSTEM_BROWSER_FRAME)}>
         Open Figma’s settings<Icon name="external" size={14} />
       </button>
