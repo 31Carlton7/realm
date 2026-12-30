@@ -212,7 +212,7 @@ try {
   app.page.on("Runtime.exceptionThrown", (p) => errors.push("EXC " + (p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).slice(0, 300)));
   app.page.on("Runtime.consoleAPICalled", (p) => { if (p.type === "error") errors.push("ERROR " + p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300)); });
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1680, height: 1000, deviceScaleFactor: 2, mobile: false });
   await ev(`(() => { const r = document.documentElement; r.removeAttribute('data-window-inactive');
     new MutationObserver(() => r.removeAttribute('data-window-inactive')).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] }); return true; })()`);
   await setupLiveSpace(app.page, "Boards");
@@ -254,7 +254,9 @@ try {
     await until(() => ev(`document.querySelector('.board-name')?.textContent === ${js(name)} && document.querySelectorAll('.board-card').length > 0`), 20_000, `${name} open`);
   };
   /** Every screen's page drawn and answering. */
-  const pagesUp = (ids) => until(() => ev(`${js(ids)}.every((id) => { const el = document.querySelector('[data-card="' + id + '"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })`), 20_000, "the screens' pages");
+  const pagesUp = (ids) => until(() => ev(`${js(ids)}.every((id) => { const el = document.querySelector('[data-card="' + id + '"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })`), 20_000, "the screens' pages")
+    .catch(async (e) => { throw new Error(`${e.message}: ${js(await ev(`({ view: document.querySelector('.board-layer')?.style.transform, ground: document.querySelector('.board-ground')?.getBoundingClientRect().width,
+      cards: [...document.querySelectorAll('.board-card')].map((el) => el.dataset.card + ':' + (el.querySelector('iframe') ? 'page' : el.querySelector('.board-screen[data-waking]') ? 'waking' : 'asleep')) })`))}`); });
   const frameOf = (id) => ev(`(() => { const f = document.querySelector('[data-card="${id}"] iframe'), r = f?.getBoundingClientRect();
     return r ? { x: r.left, y: r.top, w: r.width, h: r.height, src: f.src } : null; })()`);
   const fit = async () => { await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`); await key("1", "Digit1", 49, 4); await sleep(500); };
@@ -449,6 +451,8 @@ try {
   if (!(await ev(`!!document.querySelector('.board-library')`))) await press("Library", ".board-bar");
   await until(() => ev(`document.querySelectorAll('.board-library-tile [data-drawn]').length >= 8`), 30_000, "the kit's tiles").catch(() => {});
   await fit();
+  // A screen this tall is under the zoom where screens run by themselves; chosen, it runs.
+  await clickAt(middle(await rect(`[data-card="a20001"] .board-face`)));
   await pagesUp(["a20001"]);
   const both = async (name) => { await shot(`${name}-one-light`); await look("dark"); await shot(`${name}-atomize`); await look("light"); };
   await both("k2b-rest");
