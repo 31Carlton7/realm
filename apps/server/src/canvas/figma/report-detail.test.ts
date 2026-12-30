@@ -24,7 +24,7 @@ const NODES: FigmaNodes = {
 };
 
 describe("hidden layers", () => {
-  it("names an empty box a property can turn on as hidden in Figma, once, and drops its no-picture line", () => {
+  it("names the hidden layer a property turns on, once, for an empty box inside it, and drops its no-picture line", () => {
     const [r] = withHidden([report({
       node: "1:1",
       islands: [
@@ -33,7 +33,8 @@ describe("hidden layers", () => {
       ],
       leftOut: ["No picture of Glyph was given, so it is an empty box.", "No picture of Dot was given, so it is an empty box.", "A dashed stroke is drawn solid."],
     })], NODES, {});
-    expect(r!.hidden).toEqual([{ node: "1:3", name: "Glyph" }]);
+    // Named by the layer a person turns on, not the glyph inside it.
+    expect(r!.hidden).toEqual([{ node: "1:2", name: "Icon" }]);
     // The badge nothing can turn on never shows, so it is not said at all.
     expect(r!.leftOut).toEqual(["A dashed stroke is drawn solid."]);
   });

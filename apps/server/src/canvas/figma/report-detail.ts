@@ -7,18 +7,23 @@ import type { FigmaNode, FigmaNodes } from "./types";
  * match and which differed most, and the name Figma gives each part.
  */
 
-type Placed = { hidden: boolean; toggles: boolean };
+type Layer = { node: string; name: string };
+type Placed = { hidden: boolean; toggled: Layer | null };
 
-/** Every layer of the nodes' trees by id: whether it or a layer round it is hidden, and whether a boolean property shows it. */
+/**
+ * Every layer of the nodes' trees by id: whether it or a layer round it is hidden, and the hidden
+ * layer a boolean property turns on, when there is one: that is the layer a person knows by name.
+ */
 function placesOf(nodes: FigmaNodes): Map<string, Placed> {
   const out = new Map<string, Placed>();
   const visit = (n: FigmaNode, above: Placed) => {
     const off = n.visible === false;
-    const here = { hidden: above.hidden || off, toggles: above.toggles || (off && !!n.componentPropertyReferences?.visible) };
+    const toggles = off && !!n.componentPropertyReferences?.visible;
+    const here = { hidden: above.hidden || off, toggled: above.toggled ?? (toggles ? { node: n.id, name: n.name ?? "" } : null) };
     if (!out.has(n.id)) out.set(n.id, here);
     for (const c of n.children ?? []) visit(c, here);
   };
-  for (const entry of Object.values(nodes)) if (entry?.document) visit(entry.document, { hidden: false, toggles: false });
+  for (const entry of Object.values(nodes)) if (entry?.document) visit(entry.document, { hidden: false, toggled: null });
   return out;
 }
 
@@ -26,8 +31,8 @@ const emptyBox = (name: string) => `No picture of ${name} was given, so it is an
 
 /**
  * The layers of each report that came in as empty boxes because they are hidden in Figma, which draws
- * no picture of a hidden layer. One a property can turn on is kept in `hidden`; one nothing can turn on
- * never shows, so it is not reported at all. Either way its "no picture" line goes.
+ * no picture of a hidden layer. The hidden layer a property turns on is kept in `hidden`, once; one
+ * nothing can turn on never shows, so it is not reported at all. Either way the "no picture" line goes.
  */
 export function withHidden(reports: readonly FigmaReport[], nodes: FigmaNodes, svgs: Readonly<Record<string, string>>): FigmaReport[] {
   const places = placesOf(nodes);
@@ -37,8 +42,11 @@ export function withHidden(reports: readonly FigmaReport[], nodes: FigmaNodes, s
     if (!hidden.length) return r;
     const shown = new Set(empty.filter((i) => !places.get(i.node)?.hidden).map((i) => i.name || i.node));
     const gone = new Set(hidden.map((i) => i.name || i.node).filter((n) => !shown.has(n)).map(emptyBox));
-    const toggled = new Map<string, { node: string; name: string }>();
-    for (const i of hidden) if (places.get(i.node)!.toggles && !toggled.has(i.name)) toggled.set(i.name, { node: i.node, name: i.name });
+    const toggled = new Map<string, Layer>();
+    for (const i of hidden) {
+      const layer = places.get(i.node)!.toggled;
+      if (layer && !toggled.has(layer.node)) toggled.set(layer.node, layer);
+    }
     return {
       ...r,
       leftOut: r.leftOut.filter((line) => !gone.has(line)),
