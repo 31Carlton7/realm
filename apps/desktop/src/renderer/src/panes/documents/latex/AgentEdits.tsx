@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import { Icon } from "@realm/ui";
 import { summaryWords, type AgentEditSummary } from "./agent-change";
 import { watchAgentWrites } from "./agent-writes";
+import { useAppStoreMaybe } from "../../../state/store";
 
 type AgentMarks = typeof import("./agent-marks");
 
@@ -44,12 +45,13 @@ export function useAgentEdits({ side, file, version, pdfSeq, ringLine }: {
   const ringRef = useRef(ringLine);
   ringRef.current = ringLine;
 
+  const store = useAppStoreMaybe();
   const writes = useRef<ReturnType<typeof watchAgentWrites> | null>(null);
   useEffect(() => {
-    const w = watchAgentWrites(file);
+    const w = watchAgentWrites(file, (id) => store?.getState().sessions[id]?.cwd);
     writes.current = w;
     return () => { w.stop(); setEdited(file, false); };
-  }, [file]);
+  }, [file, store]);
 
   const editor = () => mod.current?.editorIn(side.current) ?? null;
 
@@ -79,7 +81,7 @@ export function useAgentEdits({ side, file, version, pdfSeq, ringLine }: {
     const v = editor();
     if (!v) return;
     const agent = writes.current?.wroteLately() ?? false;
-    mod.current!.claimReload(v, agent);
+    if (!mod.current!.claimReload(v, agent)) return;
     const now = mod.current!.agentSummary(v);
     setSummary(now);
     setRefused(false);

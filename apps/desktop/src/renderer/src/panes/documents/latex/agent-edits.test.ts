@@ -87,6 +87,16 @@ describe("agent marks", () => {
     expect(marked(view)).toEqual([]);
   });
 
+  it("keeps the marks when the new version is the editor's own save, however long after the agent's write", () => {
+    const view = editor(BEFORE);
+    reload(view, AFTER);
+    expect(claimReload(view, true)).toBe(true);
+    type(view, 0, "% note\n");
+    expect(claimReload(view, false)).toBe(false);
+    expect(marked(view)).toEqual([ADDED.trimEnd()]);
+    expect(agentSummary(view)).toEqual({ lines: 1, kind: "added" });
+  });
+
   it("folds edits in a row into one Undo back to the text before the first", () => {
     const view = editor(BEFORE);
     reload(view, AFTER);
@@ -112,5 +122,21 @@ describe("writesFile", () => {
     expect(writesFile(call("Read", { file_path: "/p/fit.tex" }), "/p/fit.tex")).toBe(false);
     expect(writesFile(call("Edit", { file_path: "/p/other.tex" }), "/p/fit.tex")).toBe(false);
     expect(writesFile(call("Bash", { command: "git checkout fit.tex" }), "/p/fit.tex")).toBe(false);
+  });
+  it("reads a relative path under the session's folder, and takes none when the folder is not known", () => {
+    expect(writesFile(call("Edit", { file_path: "sections/fit.tex" }), "/p/sections/fit.tex", "/p")).toBe(true);
+    expect(writesFile(call("Edit", { file_path: "./sections/../sections/fit.tex" }), "/p/sections/fit.tex", "/p/")).toBe(true);
+    expect(writesFile(call("Edit", { file_path: "fit.tex" }), "/p/sections/fit.tex", "/p")).toBe(false);
+    expect(writesFile(call("Edit", { file_path: "sections/fit.tex" }), "/p/sections/fit.tex")).toBe(false);
+    expect(writesFile(call("edit", {}, { kind: "edit", paths: ["sections/fit.tex"] }), "/p/sections/fit.tex", "/p")).toBe(true);
+  });
+  it("takes a Codex apply_patch that changes or moves onto the file, by the paths its changes name", () => {
+    const patch = (changes: unknown[]) => call("apply_patch", { changes });
+    expect(writesFile(patch([{ path: "/p/fit.tex", kind: { type: "update", move_path: null }, diff: "" }]), "/p/fit.tex")).toBe(true);
+    expect(writesFile(patch([{ path: "/p/a.tex", kind: { type: "update" }, diff: "" }, { path: "/p/fit.tex", kind: { type: "add" }, diff: "" }]), "/p/fit.tex")).toBe(true);
+    expect(writesFile(patch([{ path: "/p/old.tex", kind: { type: "update", move_path: "/p/fit.tex" }, diff: "" }]), "/p/fit.tex")).toBe(true);
+    expect(writesFile(patch([{ path: "/p/other.tex", kind: { type: "update" }, diff: "" }]), "/p/fit.tex")).toBe(false);
+    expect(writesFile(call("apply_patch", {}), "/p/fit.tex")).toBe(false);
+    expect(writesFile(call("exec_command", { command: "sed -i '' s/a/b/ /p/fit.tex", cwd: "/p" }), "/p/fit.tex")).toBe(false);
   });
 });

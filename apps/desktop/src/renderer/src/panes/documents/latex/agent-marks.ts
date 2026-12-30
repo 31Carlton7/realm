@@ -83,8 +83,10 @@ const marksField = StateField.define<Marks>({
     for (const e of tr.effects) {
       if (e.is(clear)) return { hunks: [], pending: null, lines: Decoration.none, gutter: RangeSet.empty };
       if (e.is(claim)) {
-        // Not the agent's, or nothing reloaded: an outside write leaves no marks, as the earlier ones no longer say what is whose.
-        const hunks = e.value && m.pending ? m.pending : e.value ? m.hunks : [];
+        // No reload since the last claim: the new version is the editor's own save, and changes no mark.
+        if (m.pending === null) return m;
+        // An outside write leaves no marks, as the earlier ones no longer say what is whose.
+        const hunks = e.value ? m.pending : [];
         return { hunks, pending: null, ...drawn(tr.state.doc, hunks) };
       }
     }
@@ -113,10 +115,14 @@ export function watchAgentEdits(view: EditorView): void {
   if (view.state.field(marksField, false) === undefined) view.dispatch({ effects: StateEffect.appendConfig.of(marksField as Extension) });
 }
 
-/** Says whether the reload just applied was the agent's: its lines are marked, or every mark goes. */
-export function claimReload(view: EditorView, agent: boolean): void {
-  if (view.state.field(marksField, false) === undefined) return;
+/**
+ * Says whether the reload just applied was the agent's: its lines are marked, or every mark goes.
+ * False when no reload came before it, as after the editor's own save, and nothing changes.
+ */
+export function claimReload(view: EditorView, agent: boolean): boolean {
+  if (view.state.field(marksField, false)?.pending == null) return false;
   view.dispatch({ effects: claim.of(agent) });
+  return true;
 }
 
 export function agentHunks(view: EditorView): readonly AgentHunk[] {
