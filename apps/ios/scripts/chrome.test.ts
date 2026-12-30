@@ -132,6 +132,22 @@ describe("the iPhone's chrome", () => {
     expect(foot).toMatch(/WaitingDock\([^\n]*\)\n(\s*\.[^\n]*\n)*?\s*\.softFoot\(/);
   });
 
+  it("says nothing of whether a session is working, and heads no reply with its agent", () => {
+    // The owner, 12-29: "we don't need an indicator saying if it's working or not", and "just show the text".
+    const text = (name: string) => sources.find(({ path }) => path === name)!.text;
+    expect(text("Views/TodayView.swift")).not.toContain("progress.indicator");
+    const dock = text("Views/CurrentStep.swift").match(/struct WorkDock: View \{[\s\S]*?\n}\n/)![0];
+    expect(dock).not.toContain("progress.indicator");
+    expect(dock).toContain("[.working, .thinking].contains($0) && plan?.activeWords == nil ? nil : $0");
+    expect(text("Views/TeamViews.swift")).not.toContain("restingPulse");
+    const tile = text("Views/HomeView.swift").match(/private struct RowTile: View \{[\s\S]*?\n}\n/)![0];
+    expect(tile).not.toContain("restingPulse");
+    const session = text("Views/SessionView.swift");
+    expect(session).not.toContain(`"Working"`);
+    expect(session).toContain("[.waiting, .error, .ended].contains(status)");
+    expect(sources.filter(({ text }) => /\b(SpeakerLabel|TeammateSpeaker)\b/.test(text)).map(({ path }) => path)).toEqual([]);
+  });
+
   it("keeps what is pinned over the list on the ground, so no row reads through it", () => {
     const text = (name: string) => sources.find(({ path }) => path.endsWith(name))!.text;
     expect(text("HomeChips.swift")).toMatch(/\.background\(Ground\.transcript\)/);

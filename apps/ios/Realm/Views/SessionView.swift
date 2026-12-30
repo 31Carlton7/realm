@@ -46,7 +46,7 @@ struct SessionView: View {
         let finds = find.isOpen ? transcript.keys(saying: find.query) : []
         let place = FindPlace(keys: finds, current: find.current, macHasEarlier: transcript.hasMore, asking: find.asking)
         let found = find.current.flatMap { TranscriptLayout.itemId(holding: $0, in: items) }
-        // A teammate's chat is headed by the teammate, and its replies are the teammate's.
+        // A teammate's chat is headed by the teammate.
         let teammate = model.work.teammate(chat: sessionId)
         // Held in two parts: as one chain, Xcode 26.6's type checker gives up on this body.
         let scroller = ScrollView {
@@ -77,20 +77,12 @@ struct SessionView: View {
                 if transcript.rows.isEmpty && outgoing.isEmpty {
                     EmptyTranscript(isLoaded: transcript.session != nil)
                 }
-                let replies = TranscriptLayout.replyStarts(Array(drawn))
                 ForEach(drawn) { item in
-                    VStack(alignment: .leading, spacing: Spacing.eight) {
-                        if replies.contains(item.id), let teammate {
-                            TeammateSpeaker(teammate: teammate)
-                        } else if replies.contains(item.id), let row {
-                            SpeakerLabel(session: row)
-                        }
-                        TranscriptItemView(item: item, sessionId: sessionId)
-                            .environment(\.findMark, findMark(on: item.id, found: found))
-                    }
-                    .keepsToOfferedWidth()
-                    .freshEntrance(born: item.firstKey.flatMap { model.rowBirths[$0] })
-                    .id(item.id)
+                    TranscriptItemView(item: item, sessionId: sessionId)
+                        .environment(\.findMark, findMark(on: item.id, found: found))
+                        .keepsToOfferedWidth()
+                        .freshEntrance(born: item.firstKey.flatMap { model.rowBirths[$0] })
+                        .id(item.id)
                 }
                 .environment(\.newestTeammateCalls, TeammateCallState.newest(in: transcript.rows))
                 .environment(\.waitingTools, ToolWords.waiting(in: transcript.rows))
@@ -232,11 +224,13 @@ struct SessionView: View {
         }
     }
 
-    /// The session's status and space while the Mac is there; the Mac's state when it is not, since
-    /// a status from before the connection went is not news.
+    /// The session's space, after its status where that asks for something, while the Mac is there; the
+    /// Mac's state when it is not, since a status from before the connection went is not news.
     private func subtitle(_ transcript: Transcript) -> String {
         guard model.isConnected, let status = transcript.status ?? transcript.session?.status else { return model.macLine }
-        return [status == .running ? "Working" : status.word, transcript.session?.spaceName]
+        // Working or idle goes unsaid; a state that asks something of the person, or ends the session, is said.
+        let word = [.waiting, .error, .ended].contains(status) ? status.word : nil
+        return [word, transcript.session?.spaceName]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -693,12 +687,6 @@ enum TranscriptItem: Identifiable, Equatable {
         }
     }
 
-    /// Something the person said.
-    var isSaid: Bool {
-        if case .row(let row) = self, case .user = row.content { return true }
-        return false
-    }
-
     /// The key of the row it starts with, which says how long ago it arrived.
     var firstKey: String? {
         switch self {
@@ -762,16 +750,6 @@ enum TranscriptLayout {
             case .work(let rows, _), .folded(let rows, _): rows.contains { $0.key == rowKey }
             }
         }?.id
-    }
-
-    /// The items a reply opens with — the first after something the person said — which Manus heads
-    /// with who is answering.
-    static func replyStarts(_ items: [TranscriptItem]) -> Set<String> {
-        var starts: Set<String> = []
-        for (previous, item) in zip(items, items.dropFirst()) where previous.isSaid && !item.isSaid {
-            starts.insert(item.id)
-        }
-        return starts
     }
 
     /// The transcript's turns: each runs from something the person said to the next.

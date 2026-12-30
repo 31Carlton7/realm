@@ -64,7 +64,7 @@ struct TodayView: View {
     private func workingRow(_ row: SessionRow, home: Home) -> some View {
         let progress = TodaySections.progress(row, todos: model.store.transcript(row.id).todos)
         return TodayRow(row: row, space: home.space(of: row), detail: [row.spaceName, progress].compactMap { $0 }.joined(separator: " · "),
-                        doing: row.doing, trailing: .working) { EmptyView() }
+                        doing: row.doing, trailing: .none) { EmptyView() }
     }
 
     private func readyRow(_ row: SessionRow, home: Home) -> some View {
@@ -237,7 +237,7 @@ enum TodayAnswer: Equatable {
 }
 
 enum TodayTrailing {
-    case none, chevron, working
+    case none, chevron
     case time(Date)
 }
 
@@ -291,11 +291,6 @@ private struct TodayRow<Answers: View>: View {
             EmptyView()
         case .chevron:
             Hugeicon("chevronRight", .footnote).foregroundStyle(Theme.tertiary)
-        case .working:
-            Hugeicon("progress.indicator", .body)
-                .foregroundStyle(Theme.secondary)
-                .symbolEffect(.variableColor.iterative, options: .repeating)
-                .accessibilityLabel("Working")
         case .time(let date):
             HStack(spacing: Spacing.eight) {
                 Text(TodayTrailing.when(date, now: .now, calendar: .current))

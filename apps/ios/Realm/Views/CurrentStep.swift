@@ -2,32 +2,13 @@ import RealmKit
 import SwiftUI
 import UIKit
 
-/// Who answers, at the head of each reply, as Manus names itself over its own: the agent's mark and
-/// name, and the model it runs on in the quiet ink after it.
-struct SpeakerLabel: View {
-    let session: SessionRow
-
-    var body: some View {
-        HStack(spacing: 8) {
-            AgentMark(kind: session.agent, mark: session.agentMark, colored: true, size: 18, relativeTo: .body)
-            Text(session.agentDisplayName)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.label)
-            if let model = session.modelDisplayName, !model.isEmpty {
-                Text(model)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// What the session is doing now, as its current step's card says it.
 struct CurrentStep: Equatable {
     let words: String
+
+    /// A turn under way that has not yet named a step.
+    static let working = CurrentStep(words: "Working")
+    static let thinking = CurrentStep(words: "Thinking")
 
     /// From the transcript, while a turn runs: its newest step, as Manus's card names the step under
     /// way — the tool running, in the present tense; thinking; else the turn's last tool, done. The
@@ -35,11 +16,11 @@ struct CurrentStep: Equatable {
     /// turn is over.
     static func of(_ transcript: Transcript) -> CurrentStep? {
         guard transcript.isLive, (transcript.status ?? transcript.session?.status) == .running else { return nil }
-        if case .thinking = transcript.rows.last?.content { return CurrentStep(words: "Thinking") }
+        if case .thinking = transcript.rows.last?.content { return .thinking }
         let turn = transcript.rows.reversed().prefix { if case .user = $0.content { false } else { true } }
         guard let step = turn.first(where: { if case .tool = $0.content { true } else { false } }),
               case .tool(let name, let summary, let state, _) = step.content else {
-            return CurrentStep(words: "Working")
+            return .working
         }
         let line = ToolWords.line(tool: name, summary: summary, running: state == .running)
         let object = line.object.map { ToolWords.shown($0, kind: ToolWords.kind(name)) }
@@ -76,16 +57,18 @@ struct WorkDock: View {
 
     var body: some View {
         let transcript = model.store.transcript(sessionId)
-        let step = CurrentStep.of(transcript)
+        let plan = transcript.todos.isEmpty ? nil : TodoProgress(transcript.todos)
+        // A step that only says the turn runs is not drawn, since the Stop button says that; the plan's item
+        // under way still is.
+        let step = CurrentStep.of(transcript).flatMap { [.working, .thinking].contains($0) && plan?.activeWords == nil ? nil : $0 }
         let screens = model.sessionScreens[sessionId] ?? []
         let live = screens.first(where: \.live)
         let goal = transcript.goal
-        let plan = transcript.todos.isEmpty ? nil : TodoProgress(transcript.todos)
         let now = step != nil || !screens.isEmpty
         if now || goal != nil || plan != nil {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: Spacing.eight) {
-                    if now { tile(step: step, screens: screens, live: live) }
+                    if !screens.isEmpty { tile(screens: screens, live: live) }
                     VStack(alignment: .leading, spacing: Spacing.four) {
                         if now { headline(step: step, plan: plan, screens: screens, live: live) }
                         if goal != nil || plan != nil { context(goal: goal, plan: plan, alone: !now) }
@@ -187,7 +170,7 @@ struct WorkDock: View {
                     HStack(alignment: .firstTextBaseline, spacing: Spacing.four) {
                         Hugeicon(goal.status.symbol)
                             .foregroundStyle(goal.status.tone.agentColor)
-                        // Pursuing goes without saying while the turn's spinner says it.
+                        // Pursuing goes without saying over the step the turn is on.
                         if goal.status != .active || alone {
                             Text(goal.status.label)
                                 .fontWeight(.semibold)
@@ -244,11 +227,11 @@ struct WorkDock: View {
         .font(alone ? .subheadline : .footnote)
     }
 
-    /// The thumbnail of the live screen, or the mark of what there is: the turn's spinner while it has
-    /// no picture, the screen's kind once the turn is over. The tile takes the picture's way up — a phone
-    /// stands, a Mac's window lies down — so neither is cropped to a sliver.
+    /// The thumbnail of the live screen, or the mark of the screen's kind while it has no picture. The
+    /// tile takes the picture's way up — a phone stands, a Mac's window lies down — so neither is cropped
+    /// to a sliver.
     @ViewBuilder
-    private func tile(step: CurrentStep?, screens: [SessionScreen], live: SessionScreen?) -> some View {
+    private func tile(screens: [SessionScreen], live: SessionScreen?) -> some View {
         if live != nil, let thumbnail {
             let size = Self.tileSize(thumbnail.size)
             Image(uiImage: thumbnail)
@@ -259,9 +242,8 @@ struct WorkDock: View {
                 .transition(.opacity)
                 .accessibilityHidden(true)
         } else {
-            Hugeicon(step != nil ? "progress.indicator" : ScreenWords.glyph(screens), .subheadline)
-                .foregroundStyle(step != nil ? Tone.working.agentColor : Theme.secondary)
-                .restingPulse(when: step != nil)
+            Hugeicon(ScreenWords.glyph(screens), .subheadline)
+                .foregroundStyle(Theme.secondary)
                 .frame(width: 20)
                 .accessibilityHidden(true)
         }
