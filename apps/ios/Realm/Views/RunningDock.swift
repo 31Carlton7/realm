@@ -95,6 +95,9 @@ struct RunningDock: View {
             .sheet(item: $opened) { tab in
                 RunningSheet(sessionId: sessionId, tab: tab)
             }
+            #if DEBUG
+            .onAppear { if let tab = Demo.runningTab { opened = tab } }
+            #endif
             .transition(.opacity)
         }
     }

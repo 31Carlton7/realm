@@ -97,6 +97,11 @@ enum Demo {
     /// dev server running in its space.
     static var work: Bool { on && UserDefaults.standard.bool(forKey: "demoWork") }
 
+    /// `-demoRunning agents|running`: the running card's popup, open on that tab.
+    static var runningTab: RunningTab? {
+        on ? UserDefaults.standard.string(forKey: "demoRunning").flatMap { RunningTab(rawValue: $0.capitalized) } : nil
+    }
+
     static var showsInfo: Bool { on && UserDefaults.standard.bool(forKey: "demoInfo") }
 
     static let priceQuestion = Question(question: "Price per night for the hotel?", header: "Price", multiSelect: false,
