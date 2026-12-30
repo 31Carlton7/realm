@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { cardsInSection, sectionAround, shownArrows, type BoardApplyResult, type BoardCard, type BoardOp, type BoardSection, type BoardState } from "@realm/contracts";
 import type { MenuItem } from "../../components/Menu";
 import { CLICK_SLOP, CORNERS, movedBy, placeOps, resizedBy, spanOf, type Corner } from "./board-arrange";
@@ -53,7 +53,7 @@ export type FlowDeps = {
  * line. Each gesture, rename or removal is one step of the board's undo.
  */
 export function useFlow(d: FlowDeps) {
-  const [chosen, setChosen] = useState<{ kind: Kind; id: string } | null>(null);
+  const [picked, setChosen] = useState<{ kind: Kind; id: string } | null>(null);
   const [naming, setNaming] = useState<{ kind: Kind; id: string; value: string; was: string } | null>(null);
   /** Where a section being moved, sized or nudged is drawn until the board holds it there. */
   const [held, setHeld] = useState<{ id: string; rect: Rect } | null>(null);
@@ -71,13 +71,10 @@ export function useFlow(d: FlowDeps) {
   const routes = new Map<string, Route>(arrows.map((a) => [a.id, arrowRoute(byId.get(a.from)!, byId.get(a.to)!)]));
   const placeOf = (s: BoardSection): Rect => (held?.id === s.id ? held.rect : s);
 
-  // A card chosen lets go of the section or arrow, and one that left the board is no longer chosen.
+  /** The section or arrow chosen, while it is still on the board. */
+  const chosen = picked && (picked.kind === "section" ? sections.some((s) => s.id === picked.id) : routes.has(picked.id)) ? picked : null;
+  // A card chosen lets go of the section or arrow.
   useEffect(() => { if (d.selected.length) setChosen(null); }, [d.selected]);
-  useEffect(() => {
-    if (!chosen || !state) return;
-    const there = chosen.kind === "section" ? state.doc.sections.some((s) => s.id === chosen.id) : routes.has(chosen.id);
-    if (!there) setChosen(null);
-  });
   // The board read after a write holds the section where it was drawn.
   useEffect(() => { if (!gesture.current && !nudge.current) setHeld(null); }, [state]);
 
@@ -239,7 +236,7 @@ export function useFlow(d: FlowDeps) {
   };
 
   /** A double-click on a section's name renames it; on an arrow, it gives the arrow a label. */
-  const doubleClick = (_e: ReactMouseEvent): boolean => {
+  const doubleClick = (): boolean => {
     const p = pressed.current;
     if (!p || readOnly) return false;
     startNaming(p.kind, p.id);
@@ -388,5 +385,5 @@ export function useFlow(d: FlowDeps) {
     </div>
   );
 
-  return { down, move, up, cancel, doubleClick, key, keyUp, cardItems, under, over, busy: () => gesture.current !== null };
+  return { down, move, up, cancel, doubleClick, key, keyUp, cardItems, under, over };
 }

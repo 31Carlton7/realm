@@ -436,7 +436,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /** A double-click on a live screen goes inside it, where a click picks an element of its page; on a note it opens its Markdown for typing. */
   const onDoubleClick = (e: ReactMouseEvent) => {
     const id = pressed.current;
-    if ((e.target as Element).closest(".board-typing, .board-ask") || flow.doubleClick(e)) return;
+    if ((e.target as Element).closest(".board-typing, .board-ask") || flow.doubleClick()) return;
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
     else if (id && !readOnly && tool === "select" && !space && cards.some((c) => c.id === id && c.kind === "note")) { setSelected([id]); typing.startNote(id); }
   };
