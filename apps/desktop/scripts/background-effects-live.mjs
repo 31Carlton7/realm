@@ -93,7 +93,9 @@ const scriptFile = path.join(fakeHome, "fake-script.json");
 fs.writeFileSync(scriptFile, JSON.stringify(SCRIPT));
 const launch = (scratch = null) => launchLiveApp({
   name: "background-effects", inspect: true, timeoutMs: 60_000, keep: true, scratch,
-  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  // The wallpaper is WebGL, and a Linux runner has no GPU: Chromium draws it in software only when told to.
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+    ...(process.platform === "linux" ? ["--enable-unsafe-swiftshader"] : [])],
   env: { HOME: fakeHome, REALM_FAKE_SCRIPT: scriptFile, REALM_HTML_MENUS: "1" },
 });
 let app = await launch();
@@ -127,7 +129,7 @@ async function drawn(pane, sel, key) {
   let last = "", same = 0;
   await until(async () => {
     const now = await ev(`(() => { const c = ${pane}?.querySelector(${js(sel)}); const h = window.__heroBackdrop;
-      return c && c.dataset.look === ${js(key)} ? JSON.stringify([c.dataset.look, c.width, h?.renders?.length ?? h?.frames ?? 0, window.__wall?.stats?.frames ?? 0, document.documentElement.dataset.mode]) : ""; })()`);
+      return c && !c.hidden && c.dataset.look === ${js(key)} && (!c.matches('[data-wall]') || c.hasAttribute('data-drawn')) ? JSON.stringify([c.dataset.look, c.width, h?.renders?.length ?? h?.frames ?? 0, window.__wall?.stats?.frames ?? 0, document.documentElement.dataset.mode]) : ""; })()`);
     same = now && now === last ? same + 1 : 0;
     last = now;
     return same >= 3;
