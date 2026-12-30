@@ -163,11 +163,12 @@ function decodePng(buf) {
   return { w, h, bpp, px };
 }
 const rgb = (img, x, y) => { const o = (Math.round(y) * img.w + Math.round(x)) * img.bpp; return [img.px[o], img.px[o + 1], img.px[o + 2]]; };
-/** How much of a picture is strong colour: a screen's button is, and a blank page or a title and size is not. */
-function tinted(img) {
+/** How much of a box in a picture is strong colour: a screen's button is, and a blank page or a title and size is not. */
+function tinted(img, box) {
+  const [x0, y0, x1, y1] = [box.x, box.y, box.x + box.width, box.y + box.height].map(Math.round);
   let n = 0;
-  for (let i = 0; i < img.w * img.h; i++) { const o = i * img.bpp; if (Math.max(img.px[o], img.px[o + 1], img.px[o + 2]) - Math.min(img.px[o], img.px[o + 1], img.px[o + 2]) > 80) n++; }
-  return n / (img.w * img.h);
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const c = rgb(img, x, y); if (Math.max(...c) - Math.min(...c) > 80) n++; }
+  return n / ((x1 - x0) * (y1 - y0));
 }
 /** Resident memory of a process and everything under it, in MB. */
 function treeMb(root) {
@@ -758,19 +759,24 @@ async function main() {
 
     // Woken by the pointer: its picture holds until the page has drawn, and no frame across the swap is blank.
     const face = await evalIn(c, `(() => { const r = document.querySelector('[data-card="${asleepId}"] .board-face').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
-    await evalIn(c, `(() => { window.__heard = []; for (const t of ["pointerover", "pointermove", "pointerleave"]) addEventListener(t, (e) => window.__heard.push([t, Math.round(e.clientX), Math.round(e.clientY), e.target?.closest?.('.board-card')?.dataset.card ?? e.target?.className ?? e.target?.nodeName, Math.round(performance.now())]), true); return true; })()`);
     await mouse(c, "mouseMoved", { x: face.x + face.width / 2, y: face.y + face.height / 2 }, { button: "none", buttons: 0 });
-    const caught = [];
+    // Whole windows, cut to the card afterwards: on Linux a clipped shot makes Chromium play the machine's
+    // own pointer again, which takes the hover off the card.
+    const caught = [], wide = await evalIn(c, "innerWidth");
     for (const t0 = Date.now(); Date.now() - t0 < 3000;) {
-      const r = await c.send("Page.captureScreenshot", { format: "png", clip: { ...face, scale: 1 } });
+      const r = await c.send("Page.captureScreenshot", { format: "png" });
       const shown = await evalIn(c, `(() => { const el = document.querySelector('[data-card="${asleepId}"]'); return el.querySelector('img.board-screen-picture') ? "picture" : el.querySelector('.board-screen[data-waking]') ? "waking" : el.querySelector('iframe') ? "page" : "none"; })()`);
-      caught.push({ shown, tint: tinted(decodePng(Buffer.from(r.data, "base64"))) });
+      caught.push({ shown, png: r.data });
+    }
+    const over = await evalIn(c, `document.querySelector('.board-card:hover')?.dataset.card ?? null`);
+    for (const f of caught) {
+      const img = decodePng(Buffer.from(f.png, "base64")), k = img.w / wide;
+      f.tint = tinted(img, { x: face.x * k, y: face.y * k, width: face.width * k, height: face.height * k });
     }
     const kinds = [...new Set(caught.map((f) => f.shown))];
-    console.log(`INFO the pointer over ${asleepId} at ${js(face)}: ${js(await evalIn(c, "window.__heard.slice(0, 40)"))}`);
     check("a sleeping screen woken by the pointer swaps picture for page with no blank frame between",
       caught.some((f) => f.shown === "picture") && caught.at(-1).shown === "page" && caught.every((f) => f.tint > 0.02),
-      { frames: caught.length, kinds, least: Math.min(...caught.map((f) => f.tint)).toFixed(3) });
+      { frames: caught.length, kinds, over, asked: asleepId, least: Math.min(...caught.map((f) => f.tint)).toFixed(3) });
     // The least shown sleep; hovering one wakes it, and another sleeps in its place.
     const asleep = { id: asleepId };
     const woke = await until(async () => { const f = await note(); return f.some((x) => x.card === asleep.id) ? f : null; }, 10000, "the hovered screen").catch(() => note());
