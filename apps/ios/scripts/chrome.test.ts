@@ -96,6 +96,10 @@ describe("the iPhone's chrome", () => {
     expect(strip).toContain("@Environment(\\.accessibilityReduceMotion) private var reduceMotion");
     const motion = sources.find(({ path }) => path === "Theme/Motion.swift")!.text;
     expect(motion).toMatch(/static func animation\(_ reduceMotion: Bool\) -> Animation\? \{\s*reduceMotion \? nil : spring\s*\}/);
+    // The keyboard covers the tabs, as it covers the system's tab bar: the strip folds away while it is up.
+    expect(strip).toMatch(/if !keyboardShown \{\s*tabs\s*\}/);
+    expect(strip).toContain("keyboardWillShowNotification)) { _ in keyboardShown = true }");
+    expect(strip).toContain("keyboardWillHideNotification)) { _ in keyboardShown = false }");
     // VoiceOver reads each tab as "tab, 1 of 4".
     expect(strip).toMatch(/\.accessibilityElement\(children: \.contain\)\s*\.accessibilityAddTraits\(\.isTabBar\)/);
     expect(strip).not.toMatch(/Material\b|\.toolbarBackground\(/);
