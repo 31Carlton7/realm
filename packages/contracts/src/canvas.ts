@@ -247,9 +247,9 @@ export const NewCardSchema = z.object({
  *
  * `card.component` puts a library's component into a screen's file, or changes an instance in it:
  * `insert` adds `<div data-rc="<component>"></div>` as the `at`th element child of the element `into`
- * names (at its end when `at` is null; at the end of the page when `into` is null); `instance` rewrites
- * an instance's `data-variant` and `data-prop-*` (an empty text takes the prop out); `detach` writes the
- * component's own markup in the instance's place. Its inverse carries `undo`: the whole file as the
+ * names (at its end when `at` is null; at the end of the page when `into` is null); `instance` changes
+ * the axes and texts it names on an instance, and leaves the rest as the file has them (an empty text takes
+ * the prop out); `detach` writes the component's own markup in the instance's place. Its inverse carries `undo`: the whole file as the
  * change left it (`was`) and as it was (`put`), put back only while the file still reads as `was`.
  */
 export const BoardOpSchema = z.discriminatedUnion("op", [

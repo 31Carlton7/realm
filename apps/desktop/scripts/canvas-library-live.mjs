@@ -306,14 +306,16 @@ try {
   row("Library in the bar opens the column: this board's library first, then Realm's iPhone kit, each saying where it is from",
     !openedBefore && pressed === "true" && groups[0] === "Live kitThis board:3" && groups.some((g) => /^Realm iPhoneRealm:\d{2}$/.test(g)), { groups, pressed });
   for (const library of ["live", "iphone"]) {
+    const from = Date.now();
     const sheet = await api.call("canvas.libraryPicture", { spaceId: space.id, board: "boards/lib.board", library }).catch((e) => ({ error: String(e) }));
     if (sheet.error) { row(`${library}'s sheet is drawn`, false, sheet.error); continue; }
+    const took = Date.now() - from;
     const png = Buffer.from(sheet.png, "base64");
     for (const dir of outs) fs.writeFileSync(path.join(dir, `sheet-${library}.png`), png);
     const img = decodePng(png), rowsOf = Math.ceil(sheet.names.length / sheet.columns), cw = Math.floor(img.w / sheet.columns), ch = Math.floor(img.h / rowsOf);
     const cells = sheet.names.map((name, i) => [name, Number(inkedIn(img, (i % sheet.columns) * cw, Math.floor(i / sheet.columns) * ch, cw, ch).toFixed(3))]);
     const blank = cells.filter(([, ink]) => ink < 0.002).map(([name]) => name);
-    row(`${library}'s sheet draws its components, one to a cell`, blank.length <= Math.floor(cells.length / 10), { size: [img.w, img.h], columns: sheet.columns, blank, cells: cells.slice(0, 8) });
+    row(`${library}'s sheet draws its components, one to a cell`, blank.length <= Math.floor(cells.length / 10), { ms: took, size: [img.w, img.h], columns: sheet.columns, blank, cells: cells.slice(0, 8) });
   }
   await fit();
   const ids = LIB_CARDS.map((x) => x.id);
@@ -440,6 +442,8 @@ try {
   row("one ⌘Z puts the axis back, to the byte", await until(async () => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
 
   if (!(await ev(`!!document.querySelector('.board-library-instance')`))) await pick();
+  // The column reads the file again a moment after the undo.
+  await until(async () => (await fields())?.chosen === "Blue" || null, 5_000, "the column after the undo").catch(() => {});
   await ev(`(() => { const i = document.querySelector('.board-library-text input'); i.focus(); i.select(); return true; })()`);
   await send("Input.insertText", { text: "Done" });
   await key("Enter", "Enter", 13);
@@ -450,6 +454,7 @@ try {
   row("one ⌘Z puts the text back, to the byte", await until(async () => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
 
   if (!(await ev(`!!document.querySelector('.board-library-instance')`))) await pick();
+  await until(async () => (await fields())?.text === "New" || null, 5_000, "the column after the undo").catch(() => {});
   await ev(`(() => { [...document.querySelectorAll('.board-library-instance button')].find((b) => b.textContent === 'Detach').click(); return true; })()`);
   const detached = await until(async () => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the detach written").catch(() => read(tagged));
   row("Detach writes the component's own markup in its place, its text filled in and its library's styles kept",

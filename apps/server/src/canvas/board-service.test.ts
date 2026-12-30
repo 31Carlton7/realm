@@ -546,9 +546,15 @@ describe("components from the Library panel", () => {
 
   it("changes an axis and keeps the instance's texts, and an empty text takes its prop out", async () => {
     const path = await screen(`<div data-rc="kit/Button" id="go" data-variant="Style=Filled" data-prop-label="Save" data-prop-hint="x"></div>`);
-    await apply("settings.board", { op: "card.component", id: "e2e2e2", instance: { selector: "#go", variant: { Style: "Plain" }, props: { label: "Save", hint: "" } } });
+    await apply("settings.board", { op: "card.component", id: "e2e2e2", instance: { selector: "#go", variant: { Style: "Plain" }, props: { hint: "" } } });
     expect(await readFile(path, "utf8")).toBe(`<div data-rc="kit/Button" id="go" data-variant="Style=Plain" data-prop-label="Save"></div>`);
     expect(JSON.parse(await text("settings.board", "board.json")).cards.find((c: { id: string }) => c.id === "e2e2e2").uses).toEqual([{ component: "kit/Button", variant: { Style: "Plain" } }]);
+  });
+
+  it("changes a text and keeps the axis the file has now", async () => {
+    const path = await screen(`<div data-rc="kit/Button" id="go" data-variant="Style=Plain" data-prop-label="Save"></div>`);
+    await apply("settings.board", { op: "card.component", id: "e2e2e2", instance: { selector: "#go", variant: {}, props: { label: "Done" } } });
+    expect(await readFile(path, "utf8")).toBe(`<div data-rc="kit/Button" id="go" data-variant="Style=Plain" data-prop-label="Done"></div>`);
   });
 
   it("changes the words the card gave a slot as a child in that child, and an empty text takes the child out", async () => {

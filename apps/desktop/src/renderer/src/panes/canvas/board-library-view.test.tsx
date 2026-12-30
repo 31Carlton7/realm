@@ -167,7 +167,7 @@ describe("the Library column", () => {
     await waitFor(() => expect(applied[1]).toEqual({ op: "card.remove", ids: ["f00000"] }));
   });
 
-  it("with an instance chosen, a changed axis keeps its texts, and Detach writes its markup in its place", async () => {
+  it("with an instance chosen, a changed axis and a changed text each send only that change, and Detach writes its markup in its place", async () => {
     await open();
     const pick = (clicks: number) => fromPage({ type: "realm-card:pick", clicks, selector: "#go", tag: "div", rect: { x: 0, y: 0, w: 100, h: 40 }, text: "Save", inspection });
     pick(2);
@@ -175,8 +175,12 @@ describe("the Library column", () => {
     await waitFor(() => expect(screen.getByLabelText("Plain")).toBeTruthy());
     expect((screen.getByLabelText("Filled") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText("Plain"));
-    await waitFor(() => expect(applied).toEqual([{ op: "card.component", id: "e00000", instance: { selector: "#go", variant: { Style: "Plain" }, props: { label: "Save" } } }]));
+    await waitFor(() => expect(applied).toEqual([{ op: "card.component", id: "e00000", instance: { selector: "#go", variant: { Style: "Plain" }, props: {} } }]));
+    const label = screen.getByLabelText("Label");
+    fireEvent.change(label, { target: { value: "Done" } });
+    fireEvent.blur(label);
+    await waitFor(() => expect(applied[1]).toEqual({ op: "card.component", id: "e00000", instance: { selector: "#go", variant: {}, props: { label: "Done" } } }));
     fireEvent.click(screen.getByRole("button", { name: "Detach" }));
-    await waitFor(() => expect(applied[1]).toEqual({ op: "card.component", id: "e00000", detach: { selector: "#go" } }));
+    await waitFor(() => expect(applied[2]).toEqual({ op: "card.component", id: "e00000", detach: { selector: "#go" } }));
   });
 });

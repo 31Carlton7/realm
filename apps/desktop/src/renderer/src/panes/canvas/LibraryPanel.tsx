@@ -115,7 +115,9 @@ function InstanceFields({ instance, onInstance, onDetach }: {
   const texts = instanceTexts(instance, instance.listing);
   const [typed, setTyped] = useState(instance.props);
   const valueOf = (axis: string, values: string[]) => instance.variant[axis] ?? values[0]!;
-  const commit = () => { if (JSON.stringify(typed) !== JSON.stringify(instance.props)) onInstance(instance.variant, typed); };
+  // Only what was changed here is sent, so an agent's change to the same instance is not written over.
+  const retyped = Object.fromEntries(Object.entries(typed).filter(([name, words]) => words !== (instance.props[name] ?? "")));
+  const commit = () => { if (Object.keys(retyped).length) onInstance({}, retyped); };
   return (
     <div className="board-library-instance" aria-label="Component">
       <div className="dm-head">
@@ -129,7 +131,7 @@ function InstanceFields({ instance, onInstance, onDetach }: {
             {values.map((v) => (
               <label key={v} className="seg-opt" data-selected={valueOf(axis, values) === v || undefined}>
                 <input type="radio" name={`axis-${axis}`} value={v} checked={valueOf(axis, values) === v}
-                  onChange={() => onInstance({ ...instance.variant, [axis]: v }, typed)} />
+                  onChange={() => onInstance({ [axis]: v }, retyped)} />
                 {v}
               </label>
             ))}

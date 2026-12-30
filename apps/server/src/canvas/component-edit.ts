@@ -1,6 +1,6 @@
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import { ELEMENT_BY_SCRIPT, findOne, type HtmlEditResult } from "./html-edit";
-import { INSTANCE_ATTRIBUTE, PROP_PREFIX, STYLES_ATTRIBUTE, VARIANT_ATTRIBUTE, attribute, wordsOf } from "./library";
+import { INSTANCE_ATTRIBUTE, PROP_PREFIX, STYLES_ATTRIBUTE, VARIANT_ATTRIBUTE, attribute, parseVariant, wordsOf } from "./library";
 
 /**
  * Components put into a screen's own HTML from the Library panel, and an instance changed there. Each
@@ -46,15 +46,16 @@ export function insertComponent(html: string, component: string, into: string | 
 }
 
 /**
- * The instance's start tag with `data-variant` and every `data-prop-*` written anew from `variant` and
- * `props`; a prop left empty is taken out, so its slot shows the component's own text. Words the card
+ * The axes in `variant` and the texts in `props` changed on the instance; an axis or a text not named
+ * stays as the file has it. A prop left empty is taken out, so its slot shows the component's own text. Words the card
  * gave a slot as a child of the instance, which win over a prop, are changed in that child.
  */
 export function setInstance(html: string, selector: string, variant: Record<string, string>, props: Record<string, string>): HtmlEditResult {
   const el = findOne(html, selector);
   if (!el) return { ok: false, reason: ELEMENT_BY_SCRIPT };
   if (attribute(el, INSTANCE_ATTRIBUTE) === undefined) return { ok: false, reason: NOT_AN_INSTANCE };
-  const asProps = new Map(Object.entries(props));
+  const held = el.attrs.filter((a) => !a.prefix && a.name.startsWith(PROP_PREFIX)).map((a) => [a.name.slice(PROP_PREFIX.length), a.value] as const);
+  const asProps = new Map([...held, ...Object.entries(props)]);
   const edits: { from: number; to: number; text: string }[] = [];
   for (const [name, value] of Object.entries(props)) {
     const [child, another] = el.childNodes.filter((c): c is Element => "tagName" in c && attribute(c, "slot")?.toLowerCase() === name);
@@ -80,7 +81,7 @@ export function setInstance(html: string, selector: string, variant: Record<stri
     while (from > 0 && /\s/.test(tag[from - 1]!)) from--;
     tag = tag.slice(0, from) + tag.slice(l.endOffset - start.startOffset);
   }
-  const axes = Object.entries(variant).filter(([axis, value]) => axis && value);
+  const axes = Object.entries({ ...parseVariant(attribute(el, VARIANT_ATTRIBUTE) ?? ""), ...variant }).filter(([axis, value]) => axis && value);
   const written = [
     ...(axes.length ? [`${VARIANT_ATTRIBUTE}="${escapeAttribute(axes.map(([a, v]) => `${a}=${v}`).join(", "))}"`] : []),
     ...[...asProps].filter(([name, value]) => /^[a-z0-9_-]+$/.test(name) && value !== "").map(([name, value]) => `${PROP_PREFIX}${name}="${escapeAttribute(value)}"`),
