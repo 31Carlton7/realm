@@ -267,6 +267,15 @@ describe("DocumentsPane — making a document", () => {
     expect(api.calls.some((c) => c.startsWith("createDocumentFile"))).toBe(false);
   });
 
+  it("asks the same from the home's More", async () => {
+    const { api } = renderPane({});
+    await exited();
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "LaTeX" }));
+    expect(await screen.findByRole("dialog", { name: "New LaTeX document" })).toBeTruthy();
+    expect(api.calls.some((c) => c.startsWith("createDocumentFile"))).toBe(false);
+  });
+
   it("numbers the second untitled document instead of failing on the name that is taken", async () => {
     const { api } = renderPane({ "Untitled document.md": "# one" });
     await addMenu();
