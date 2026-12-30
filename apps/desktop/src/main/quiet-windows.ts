@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { publishChildViews } from "./quiet-child-views";
-import { app, BrowserWindow, dialog, globalShortcut, Menu, Notification, shell, systemPreferences, webContents, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, Menu, Notification, ShareMenu, shell, systemPreferences, webContents, type WebContents } from "electron";
 
 /**
  * Quiet windows: a live check's app that the person at the Mac never sees or hears.
@@ -282,6 +282,8 @@ export function installQuietWindows(): void {
   dialog.showErrorBox = (title: string, content: string) => note("error box", { title, content });
   // A native context menu opens at the pointer, on whatever screen the person is using.
   Menu.prototype.popup = function () { note("context menu"); };
+  // So is the share sheet, and a check of what was shared reads the file it was handed.
+  ShareMenu.prototype.popup = function () { note("share menu"); };
 }
 
 /** A dialog's options: its last argument, after the window it may be a sheet on. */
