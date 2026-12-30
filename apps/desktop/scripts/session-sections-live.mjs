@@ -91,6 +91,22 @@ const sidebarRow = (title) => `[...document.querySelectorAll('.sidebar .sb-row:n
   .find((b) => b.querySelector('.item-title')?.textContent === ${JSON.stringify(title)})`;
 const caption = (name) => `[...document.querySelectorAll('.sidebar .sb-session-section .sb-caption')]
   .find((b) => b.querySelector('.item-title')?.textContent === ${JSON.stringify(name)})`;
+/** How a section, the plain list and a team group are headed: type, ink, height, and the gap from the words to the first row. */
+const HEADINGS = `(() => {
+  const head = (list, words, box, first) => {
+    const el = document.querySelector('.sidebar ' + list + ' ' + words), cs = getComputedStyle(el);
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const at = text.getBoundingClientRect();
+    return [cs.fontWeight, cs.fontSize, cs.lineHeight, cs.color, el.closest(box).getBoundingClientRect().height,
+      Math.round(at.left), Math.round(document.querySelector('.sidebar ' + list + ' ' + first).getBoundingClientRect().top - at.bottom)].join(" ");
+  };
+  return {
+    section: head('.sb-session-section', '.sb-caption .item-title', '.sb-team-group', '.item-list .sb-row'),
+    sessions: head('.sb-sessions:not(.sb-session-section)', '.sb-section-head .group-label', '.sb-section-head', '.item-list .sb-row'),
+    group: head('.sb-team', '.sb-caption .item-title', '.sb-team-group', '.sb-team-members .sb-row'),
+  };
+})()`;
 /** The sidebar's sections and plain list as drawn: each caption with its rows, and whether it is open. */
 const drawn = () => ev(`(() => ({
   sections: [...document.querySelectorAll('.sidebar .sb-session-section')].map((s) => ({
@@ -204,6 +220,9 @@ try {
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${look} mode`);
     await sleep(800);
     await shot(`sections-sidebar-${look}`);
+    const heads = await ev(HEADINGS);
+    row(`${look}: a section's caption is drawn as the Sessions heading is, and a team group's is not`,
+      heads.section === heads.sessions && heads.group !== heads.sessions, heads);
     await click(`document.querySelector('button[aria-label="Session menu for Release notes"]')`);
     await pickIn("Actions for Release notes", "Move to section");
     await until(() => ev(`!!document.querySelector('[role="menu"][aria-label="Move to section"]')`), 5_000, "the submenu");
