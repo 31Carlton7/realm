@@ -137,14 +137,14 @@ async function inPage(expr) {
   }
   return limit(pageTarget.conn.eval(expr), 10_000, `in the page: ${expr.slice(0, 60)}`);
 }
-/** Where an element of the screen's page is on the window, at whatever zoom the board is at. */
-async function inScreen(selector) {
+/** Where an element of the screen's page is on the window, at whatever zoom the board is at. A page reloading after a save has no answer yet. */
+const inScreen = (selector) => until(async () => {
+  const el = await inPage(`(() => { const r = document.querySelector(${js(selector)})?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);
   const frame = await rectOf('[data-card="f10002"] iframe');
-  const width = await ev(`document.querySelector('[data-card="f10002"] iframe').offsetWidth`);
-  const el = await inPage(`(() => { const r = document.querySelector(${js(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  const k = frame.w / width;
+  if (!el || !frame) return null;
+  const k = frame.w / await ev(`document.querySelector('[data-card="f10002"] iframe').offsetWidth`);
   return { x: frame.x + el.x * k, y: frame.y + el.y * k };
-}
+}, 15_000, `${selector} in the screen's page`);
 /** The page has drawn, and answers the pointer: a click into a frame just drawn can miss. */
 const screenDrawn = () => until(() => ev(`(() => { const el = document.querySelector('[data-card="f10002"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15_000, "the screen's page");
 
