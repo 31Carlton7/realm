@@ -8,6 +8,8 @@ vi.mock("./ToolCard", async (load) => {
   return { ...real, groupLabel: (...args: Parameters<typeof real.groupLabel>) => { label.calls++; return real.groupLabel(...args); } };
 });
 
+import { StoreContext, createAppStore } from "../../state/store";
+import { fakeApi } from "../../state/store.test-fakes";
 import { Transcript, windowStart } from "./Transcript";
 import { thoughtTitle } from "./ThoughtBlock";
 import type { Block, Transcript as TranscriptModel } from "./transcript-model";
@@ -32,7 +34,7 @@ describe("a thought followed by calls", () => {
   it("is one block: its words are the title, the run's line is under them, and one click opens the calls", () => {
     draw([user, think("The height is set twice."), bash("a", "ls", 2), bash("b", "cat notes", 3), say("Found it.", 4)]);
     expect(document.querySelectorAll(".thought")).toHaveLength(1);
-    expect(thought().querySelector(".thought-title")!.textContent).toBe("The height is set twice.");
+    expect(thought().querySelector(".thought-title p")!.textContent).toBe("The height is set twice.");
     expect(thought().querySelector(".thought-sub")!.textContent).toBe("Ran 2 commands");
     // THE MUTANT: the run drawn as its own row under the thought, as today.
     expect(document.querySelector(".tool-group-row")).toBeNull();
@@ -50,7 +52,7 @@ describe("a thought followed by calls", () => {
     const sub = thought().querySelector(".thought-sub")!;
     expect(sub.querySelector(".tool-failed")!.textContent).toBe("1 failed");
     expect(sub.querySelector('.tool-meta[data-tone="quiet"]')!.textContent).toBe("1 ran without asking");
-    expect(thought().querySelector(".thought-title")!.textContent).toBe("Run the tests.");
+    expect(thought().querySelector(".thought-title p")!.textContent).toBe("Run the tests.");
   });
 
   it("opens itself while its run works and on a turn that stopped on its failure, and a toggle wins for good", () => {
@@ -78,7 +80,11 @@ describe("a thought followed by calls", () => {
   });
 
   it("keeps a call that stands alone on its own line", () => {
-    draw([user, think("Ask the team."), { kind: "tool", toolUseId: "s", name: "agent_start", input: { task: "look" }, ts: 2 } as Block]);
+    // A sub-agent's line reads the store for the session it started.
+    const start: Block = { kind: "tool", toolUseId: "s", name: "agent_start", input: { task: "look" }, result: null, ts: 2 };
+    render(<StoreContext.Provider value={createAppStore(fakeApi())}>
+      <Transcript transcript={model([user, think("Ask the team."), start])} sessionStatus="idle" onDecide={() => {}} />
+    </StoreContext.Provider>);
     expect(thought().querySelector(".thought-sub")).toBeNull();
     expect(toggle()).toBeNull();
     expect(thought().querySelector('[data-tool-use-id="s"]')).toBeNull();
@@ -111,7 +117,7 @@ describe("a thought's words", () => {
     expect(thoughtTitle("**Inspecting**\n\nThen more.")).toBe("Inspecting\n\nThen more.");
     expect(thoughtTitle("Keep **this** bold")).toBe("Keep **this** bold");
     draw([user, think("**Inspecting the sidebar**"), bash("a", "ls", 2), say("ok", 3)]);
-    expect(thought().querySelector(".thought-title")!.textContent).toBe("Inspecting the sidebar");
+    expect(thought().querySelector(".thought-title p")!.textContent).toBe("Inspecting the sidebar");
     expect(thought().querySelector(".thought-title strong")).toBeNull();
     cleanup();
     draw([user, think("Read `setHeight` **twice**"), bash("a", "ls", 2), say("ok", 3)]);

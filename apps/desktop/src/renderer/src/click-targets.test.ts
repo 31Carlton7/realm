@@ -65,6 +65,7 @@ const NOT_A_CONTROL: Record<string, string> = {
   "transcript": "a transcript scroller, where a press stops the prompt landing scroll so the reader can take over",
   "pdf-view": "a PDF's scroller, where a press on its own scroll bar only ends an arrow's page jump; its pages are content and its arrows point",
   "panes/session/Markdown.tsx:div": "a message's prose, which takes its links' clicks for them; each link wears its own role",
+  "thought-head": "a thought's words, which stay selectable as prose; a press there opens what its chevron opens, and the chevron is a button that points",
 };
 
 type Found = { file: string; line: number; tag: string; role: string | null; key: string };

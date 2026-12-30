@@ -7,7 +7,6 @@
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); color: var(--ink);
   transition: background-color var(--dur-hover) var(--ease-out);
 }
-.thought[data-opens] > .thought-head { cursor: pointer; }
 .thought[data-opens] > .thought-head:hover, .thought[data-open] > .thought-head { background: var(--hover); }
 .thought-mark { margin-top: 2px; color: var(--ink-3); }
 
@@ -28,6 +27,7 @@
 .thought-sub .tool-summary { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .thought-sub .tool-summary[data-form="code"] { color: var(--ink); }
 .thought-sub :is(.tool-file, .tool-file-path) { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); }
+.thought-sub :is(.tool-file, .tool-file-path) { letter-spacing: normal; }
 .thought-sub :is(.tool-meta, .tool-failed) { flex: none; }
 .thought-sub .tool-failed { height: var(--t-meta-line); }
 

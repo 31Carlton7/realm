@@ -39,7 +39,6 @@ export const ThoughtBlock = memo(function ThoughtBlock({ text, steps, sessionSta
   const run = useToolRun(steps, sessionStatus, endsTurn, !one || !!one.result?.isError);
   const { open, setManual, summary, working } = run;
   const toggle = () => setManual(!open);
-  const head = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
   /* Cut: the first paragraph runs past three lines, or there is more than one block. Measured, since
@@ -79,7 +78,7 @@ export const ThoughtBlock = memo(function ThoughtBlock({ text, steps, sessionSta
   const calls = one ? "the call" : steps.length > 0 ? `${run.blocks.length} tool calls` : "the whole thought";
   return (
     <div className="thought" data-open={open || undefined} data-opens={opens || undefined} data-working={working || undefined} data-enter={enter || undefined}>
-      <div className="thought-head" ref={head} onClick={onHead}>
+      <div className="thought-head" onClick={onHead}>
         <Icon name="idea" size={16} className="thought-mark" />
         <div className="thought-text">
           <div className="thought-title" ref={titleRef} data-folded={(cut && !open) || undefined}>
