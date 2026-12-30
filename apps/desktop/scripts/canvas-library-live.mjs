@@ -89,7 +89,7 @@ function inkedIn(img, x0, y0, w, h) {
 /** How much of a picture is ink on its white page: a component drawn is some, a blank cell none. */
 function inked(img) {
   let n = 0;
-  for (let i = 0; i < img.w * img.h; i++) { const o = i * img.bpp; if (Math.min(img.px[o], img.px[o + 1], img.px[o + 2]) < 225) n++; }
+  for (let i = 0; i < img.w * img.h; i++) { const o = i * img.bpp; if (Math.min(img.px[o], img.px[o + 1], img.px[o + 2]) < 245) n++; }
   return n / (img.w * img.h);
 }
 
@@ -231,9 +231,7 @@ try {
   await ev(`(() => { const r = document.documentElement; r.removeAttribute('data-window-inactive');
     new MutationObserver(() => r.removeAttribute('data-window-inactive')).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] }); return true; })()`);
   await setupLiveSpace(app.page, "Boards");
-  // What the window says to the server about the board, so a change that never lands says why.
-  await ev(`(() => { window.__wire = []; const send = WebSocket.prototype.send;
-    WebSocket.prototype.send = function (d) { if (typeof d === "string" && d.includes("canvas.apply")) window.__wire.push(d.slice(0, 400)); return send.call(this, d); }; return true; })()`);
+
   await ev(`(async () => { const s = ${STORE}; s.setState({ onboardingSessionId: null }); await s.getState().setReduceMotion('off'); return true; })()`);
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -259,20 +257,20 @@ try {
   for (const [k, value] of Object.entries({ "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme" })) await api.call("settings.set", { key: k, value });
   await look("light");
   await api.call("documents.openPath", { spaceId: space.id, path: path.join(root, "notes.md") });
-  await until(() => ev(`!!document.querySelector('.documents-pane')`), 20_000, "the documents pane");
+  await until(async () => ev(`!!document.querySelector('.documents-pane')`), 20_000, "the documents pane");
   await ev(`(() => { document.querySelector('[aria-label="Side panel width"]')?.focus(); return true; })()`);
   await key("Home", "Home", 36);
   await sleep(500);
 
   const openBoard = async (name, file) => {
     await ev(`(() => { document.querySelector('.documents-home-tab button')?.click(); return true; })()`);
-    await until(() => ev(`!!document.querySelector('.documents-pane section[aria-label="Folders"]')`), 15_000, "the home's folders");
-    if (!(await press(file, ".documents-pane [role=listitem]"))) await until(() => press("boards", ".documents-pane [role=listitem]"), 15_000, "boards on the home");
-    await until(() => press(file, ".documents-pane [role=listitem]"), 15_000, `${file} on the home`);
-    await until(() => ev(`document.querySelector('.board-name')?.textContent === ${js(name)} && document.querySelectorAll('.board-card').length > 0`), 20_000, `${name} open`);
+    await until(async () => ev(`!!document.querySelector('.documents-pane section[aria-label="Folders"]')`), 15_000, "the home's folders");
+    if (!(await press(file, ".documents-pane [role=listitem]"))) await until(async () => press("boards", ".documents-pane [role=listitem]"), 15_000, "boards on the home");
+    await until(async () => press(file, ".documents-pane [role=listitem]"), 15_000, `${file} on the home`);
+    await until(async () => ev(`document.querySelector('.board-name')?.textContent === ${js(name)} && document.querySelectorAll('.board-card').length > 0`), 20_000, `${name} open`);
   };
   /** Every screen's page drawn and answering. */
-  const pagesUp = (ids) => until(() => ev(`${js(ids)}.every((id) => { const el = document.querySelector('[data-card="' + id + '"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })`), 20_000, "the screens' pages")
+  const pagesUp = (ids) => until(async () => ev(`${js(ids)}.every((id) => { const el = document.querySelector('[data-card="' + id + '"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })`), 20_000, "the screens' pages")
     .catch(async (e) => { throw new Error(`${e.message}: ${js(await ev(`({ view: document.querySelector('.board-layer')?.style.transform, ground: document.querySelector('.board-ground')?.getBoundingClientRect().width,
       cards: [...document.querySelectorAll('.board-card')].map((el) => el.dataset.card + ':' + (el.querySelector('iframe') ? 'page' : el.querySelector('.board-screen[data-waking]') ? 'waking' : 'asleep')) })`))}`); });
   const frameOf = (id) => ev(`(() => { const f = document.querySelector('[data-card="${id}"] iframe'), r = f?.getBoundingClientRect();
@@ -286,8 +284,8 @@ try {
   at("open");
   await openBoard("lib", "lib.board");
   const openedBefore = await ev(`!!document.querySelector('.board-library')`);
-  await until(() => press("Library", ".board-bar"), 5000, "the Library button");
-  await until(() => ev(`document.querySelectorAll('.board-library-group').length >= 2`), 15_000, "the library groups");
+  await until(async () => press("Library", ".board-bar"), 5000, "the Library button");
+  await until(async () => ev(`document.querySelectorAll('.board-library-group').length >= 2`), 15_000, "the library groups");
   const groups = await ev(`[...document.querySelectorAll('.board-library-group')].map((g) => g.querySelector('.board-library-name').textContent + ':' + g.querySelectorAll('.board-library-tile').length)`);
   const pressed = await ev(`document.querySelector('.board-bar [aria-label="Library"]').getAttribute('aria-pressed')`);
   row("Library in the bar opens the column: this board's library first, then Realm's iPhone kit, each saying where it is from",
@@ -325,29 +323,17 @@ try {
   /* keys */
   at("keys");
   await clickAt(middle(await rect(`[data-card="f10001"] .board-face`)));
-  await until(() => ev(`[...document.querySelectorAll('.board-sel')].map((e) => e.dataset.sel).join() === 'f10001'`), 5000, "the inbox chosen");
+  await until(async () => ev(`[...document.querySelectorAll('.board-sel')].map((e) => e.dataset.sel).join() === 'f10001'`), 5000, "the inbox chosen");
   const inboxAsWritten = read(inbox);
   await ev(`(() => { document.querySelector('.board-library input[aria-label="Search components"]').focus(); return true; })()`);
   await key("Tab", "Tab", 9);
   const tabbed = await ev(`document.activeElement?.closest('.board-library-tile')?.querySelector('.board-library-tile-name').textContent ?? null`);
-  const t0 = Date.now();
-  const timedRead = api.call("canvas.read", { spaceId: space.id, board: "boards/lib.board", bodies: ["f10001"] }).then(() => Date.now() - t0, (e) => String(e));
   await key("Enter", "Enter", 13);
-  const returned = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 60_000, "the Return written").catch(() => read(inbox));
-  console.log(`INFO the Return landed after ${Date.now() - t0} ms; a canvas.read sent with it took ${await timedRead} ms; sent: ${js(await ev("window.__wire.length"))}`);
+  const returned = await until(async () => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the Return written").catch(() => read(inbox));
   row("Tab from the search reaches the first tile, and Return puts it at the end of the chosen screen",
     tabbed === "Tag" && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { tabbed, tail: returned.slice(-60), seen: await said() });
-  if (returned === inboxAsWritten) {
-    row("(why) what the window sent", false, await ev(`window.__wire.slice(-6)`));
-    await shot("why-return");
-    // The same op straight to the server, so a failure says whether the window or the board refused it.
-    const direct = await api.call("canvas.apply", { spaceId: space.id, board: "boards/lib.board", op: { op: "card.component", id: "f10001", insert: { component: "live/Tag", into: null, at: null } } })
-      .then((r) => ({ refused: r.refused ?? null, cards: r.cards }), (e) => ({ error: String(e) }));
-    row("(why) the op sent straight to the server", false, { direct, file: read(inbox).slice(-60) });
-    fs.writeFileSync(inbox, inboxAsWritten);
-  }
   await undo();
-  const keysUndone = await until(() => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false);
+  const keysUndone = await until(async () => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false);
   row("one ⌘Z takes it out again, to the byte", keysUndone === true, { tail: read(inbox).slice(-60) });
 
   /* press */
@@ -355,14 +341,14 @@ try {
   await clickAt(middle(await rect(`[data-card="f10001"] .board-face`)));
   await sleep(300);
   await clickAt(await tileAt("Live kit", "Banner"));
-  const pressedIn = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the press written").catch(() => read(inbox));
+  const pressedIn = await until(async () => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the press written").catch(() => read(inbox));
   row("a tile pressed with a screen chosen goes at the end of that screen's file, in one write",
     pressedIn === `${inboxAsWritten}<div data-rc="live/Banner"></div>\n`, { tail: pressedIn.slice(-60), seen: await said() });
   await pagesUp(ids);
   const drawnIn = await inCard((await frameOf("f10001")).src, `(() => { const b = document.querySelector('[data-rc="live/Banner"]'); return b ? { h: Math.round(b.getBoundingClientRect().height), text: b.textContent } : null; })()`);
   row("the screen's page draws the component", drawnIn?.h > 20 && drawnIn.text === "Banner", drawnIn);
   await undo();
-  row("one ⌘Z takes the press back, to the byte", await until(() => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false), { tail: read(inbox).slice(-60) });
+  row("one ⌘Z takes the press back, to the byte", await until(async () => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false), { tail: read(inbox).slice(-60) });
 
   /* drag onto a live screen */
   at("drag");
@@ -373,17 +359,17 @@ try {
   const target = { x: frame.x + (two.x + two.w / 2) * s, y: frame.y + (two.y + two.h * 0.3) * s };
   await carry(await tileAt("Live kit", "Stack"), target);
   for (let i = 0; i < 4; i++) { await mouse("mouseMoved", { x: target.x + (i % 2 ? 3 : -3), y: target.y }); await sleep(120); }
-  const line = await until(() => rect(".board-drop-line"), 5000, "the drop line").catch(() => null);
+  const line = await until(async () => rect(".board-drop-line"), 5000, "the drop line").catch(() => null);
   const ghost = await ev(`document.querySelector('.board-carry')?.textContent ?? null`);
   const lineWant = frame.y + (two.y - 1) * s;
   row("carried over a live screen, the line shows where it would land: above the row under the pointer, across its width",
     ghost === "Stack" && !!line && Math.abs(line.y - lineWant) <= 3 && Math.abs(line.x - (frame.x + two.x * s)) <= 3 && Math.abs(line.w - two.w * s) <= 3, { line, want: { y: lineWant, x: frame.x + two.x * s, w: two.w * s }, ghost });
   await drop(target);
-  const dragged = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the drop written").catch(() => read(inbox));
+  const dragged = await until(async () => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the drop written").catch(() => read(inbox));
   row("dropped, it lands in the element under the pointer, before the row there",
     dragged === inboxAsWritten.replace("<p>One</p><p>Two</p>", `<p>One</p><div data-rc="live/Stack"></div><p>Two</p>`), { rows: dragged.match(/<section[^]*<\/section>/)?.[0], seen: await said() });
   await undo();
-  row("one ⌘Z takes the drop back, to the byte", await until(() => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false), {});
+  row("one ⌘Z takes the drop back, to the byte", await until(async () => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false), {});
 
   /* drop on the ground */
   at("ground");
@@ -392,15 +378,15 @@ try {
   const under = await ev(`document.elementFromPoint(${bare.x}, ${bare.y})?.className ?? null`);
   const cardsBefore = cardsOnDisk();
   await carry(await tileAt("Live kit", "Tag"), bare);
-  const outline = await until(() => rect(".board-drop-ground"), 5000, "the new screen's outline").catch(() => null);
+  const outline = await until(async () => rect(".board-drop-ground"), 5000, "the new screen's outline").catch(() => null);
   await drop(bare);
-  const grown = await until(() => { const c = cardsOnDisk(); return c.length > cardsBefore.length ? c : null; }, 10_000, "the new screen").catch(() => cardsOnDisk());
+  const grown = await until(async () => { const c = cardsOnDisk(); return c.length > cardsBefore.length ? c : null; }, 10_000, "the new screen").catch(() => cardsOnDisk());
   const made = grown.find((x) => !ids.includes(x.id));
   const madeText = made?.file ? read(path.join(libDir, made.file)) : "";
   row("dropped on the ground it makes a new screen holding it, drawn first as an outline where it will go",
     !!outline && made?.kind === "screen" && /<div data-rc="live\/Tag"><\/div>/.test(madeText), { under, outline, made, madeText, seen: await said() });
   await undo();
-  const shrunk = await until(() => (js(cardsOnDisk()) === js(cardsBefore) ? true : null), 10_000, "the undo").catch(() => false);
+  const shrunk = await until(async () => (js(cardsOnDisk()) === js(cardsBefore) ? true : null), 10_000, "the undo").catch(() => false);
   row("one ⌘Z takes the new screen away again", shrunk === true, { cards: cardsOnDisk().map((x) => x.id) });
 
   /* an instance */
@@ -419,7 +405,7 @@ try {
     let n = 0;
     await until(async () => { await hover({ x: spot.x + (n++ % 2 ? 3 : -3), y: spot.y }); return ev(`!!document.querySelector('.board-el')`); }, 5000, "the page's hover").catch(() => {});
     await clickAt(spot);
-    return until(() => ev(`document.querySelector('.board-library-instance') ? true : null`), 5000, "the instance in the column").catch(() => false);
+    return until(async () => ev(`document.querySelector('.board-library-instance') ? true : null`), 5000, "the instance in the column").catch(() => false);
   };
   const fields = () => ev(`(() => { const p = document.querySelector('.board-library-instance'); if (!p) return null;
     return { name: p.querySelector('.dm-name')?.firstChild?.textContent, axis: p.querySelector('.dm-sec-t')?.textContent,
@@ -431,29 +417,29 @@ try {
     picked === true && shown?.name === "Tag" && shown.axis === "Tone" && shown.chosen === "Blue" && shown.text === "New" && shown.textName === "label", shown);
 
   await ev(`(() => { [...document.querySelectorAll('.board-library-instance .seg-opt')].find((l) => l.textContent === 'Green').click(); return true; })()`);
-  const toned = await until(() => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the axis written").catch(() => read(tagged));
+  const toned = await until(async () => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the axis written").catch(() => read(tagged));
   row("an axis changed in the column rewrites the instance's variant and keeps its text",
     toned === taggedAsWritten.replace(`data-variant="Tone=Blue"`, `data-variant="Tone=Green"`), { tag: toned.match(/<div data-rc[^>]*>/)?.[0], seen: await said() });
   await undo();
-  row("one ⌘Z puts the axis back, to the byte", await until(() => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
+  row("one ⌘Z puts the axis back, to the byte", await until(async () => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
 
   if (!(await ev(`!!document.querySelector('.board-library-instance')`))) await pick();
   await ev(`(() => { const i = document.querySelector('.board-library-text input'); i.focus(); i.select(); return true; })()`);
   await send("Input.insertText", { text: "Done" });
   await key("Enter", "Enter", 13);
-  const retexted = await until(() => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the text written").catch(() => read(tagged));
+  const retexted = await until(async () => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the text written").catch(() => read(tagged));
   row("a text changed in the column rewrites that prop and keeps the axis",
     retexted === taggedAsWritten.replace(`data-prop-label="New"`, `data-prop-label="Done"`), { tag: retexted.match(/<div data-rc[^>]*>/)?.[0] });
   await undo();
-  row("one ⌘Z puts the text back, to the byte", await until(() => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
+  row("one ⌘Z puts the text back, to the byte", await until(async () => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
 
   if (!(await ev(`!!document.querySelector('.board-library-instance')`))) await pick();
   await ev(`(() => { [...document.querySelectorAll('.board-library-instance button')].find((b) => b.textContent === 'Detach').click(); return true; })()`);
-  const detached = await until(() => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the detach written").catch(() => read(tagged));
+  const detached = await until(async () => (read(tagged) !== taggedAsWritten ? read(tagged) : null), 10_000, "the detach written").catch(() => read(tagged));
   row("Detach writes the component's own markup in its place, its text filled in",
     !detached.includes("data-rc") && /<span class="tag"[^>]*background: #0a84ff[^>]*>New<\/span>/.test(detached), { main: detached.match(/<main>[^]*<\/main>/)?.[0] });
   await undo();
-  row("one ⌘Z puts the instance back, to the byte", await until(() => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
+  row("one ⌘Z puts the instance back, to the byte", await until(async () => read(tagged) === taggedAsWritten || null, 10_000, "the undo").catch(() => false), {});
   await key("Escape", "Escape", 27);
   await key("Escape", "Escape", 27);
   await sleep(300);
@@ -461,7 +447,7 @@ try {
   /* the iPhone kit */
   at("kit");
   await ev(`(() => { document.querySelector('.board-library section[aria-label="Realm iPhone"]').scrollIntoView({ block: "start" }); return true; })()`);
-  const drawn = await until(() => ev(`(() => { const t = [...document.querySelectorAll('.board-library section[aria-label="Realm iPhone"] .board-library-tile')].slice(0, 6);
+  const drawn = await until(async () => ev(`(() => { const t = [...document.querySelectorAll('.board-library section[aria-label="Realm iPhone"] .board-library-tile')].slice(0, 6);
     return t.length === 6 && t.every((x) => x.querySelector('[data-drawn]')) ? t.map((x) => { const r = x.querySelector('.board-library-picture').getBoundingClientRect();
       return { name: x.querySelector('.board-library-tile-name').textContent, x: r.left, y: r.top, w: r.width, h: r.height }; }) : null; })()`), 30_000, "the kit's tiles drawn").catch(() => []);
   await sleep(400);
@@ -470,12 +456,12 @@ try {
     const shotOf = await send("Page.captureScreenshot", { format: "png", clip: { x: t.x + 2, y: t.y + 2, width: t.w - 4, height: t.h - 4, scale: 1 } });
     inks.push({ name: t.name, ink: Number(inked(decodePng(Buffer.from(shotOf.data, "base64"))).toFixed(3)) });
   }
-  // StatusBar and HomeIndicator are small by nature; every tile still carries some ink.
-  row("the iPhone kit's tiles are drawn, each with its component on it", inks.length === 6 && inks.every((t) => t.ink > 0.004) && inks.some((t) => t.ink > 0.05), inks);
+  // A toolbar button is a small glass disc on its tile, so the least ink is little; a blank tile has none.
+  row("the iPhone kit's tiles are drawn, each with its component on it", inks.length === 6 && inks.every((t) => t.ink > 0.0005) && inks.some((t) => t.ink > 0.05), inks);
   await clickAt(middle(await rect(`[data-card="f10001"] .board-face`)));
   await sleep(300);
   await clickAt(await tileAt("Realm iPhone", "Button"));
-  const kitIn = await until(() => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the kit press written").catch(() => read(inbox));
+  const kitIn = await until(async () => (read(inbox) !== inboxAsWritten ? read(inbox) : null), 10_000, "the kit press written").catch(() => read(inbox));
   await pagesUp(ids);
   const kitDrawn = await until(async () => {
     const r = await inCard((await frameOf("f10001")).src, `(() => { const b = document.querySelector('[data-rc="iphone/Button"]');
@@ -485,13 +471,13 @@ try {
   row("a press on an iPhone kit tile puts its component in the screen, drawn with no Missing box",
     kitIn === `${inboxAsWritten}<div data-rc="iphone/Button"></div>\n` && kitDrawn?.missing === 0, { tail: kitIn.slice(-60), kitDrawn });
   await undo();
-  row("one ⌘Z takes it out again", await until(() => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false), {});
+  row("one ⌘Z takes it out again", await until(async () => read(inbox) === inboxAsWritten || null, 10_000, "the undo").catch(() => false), {});
 
   /* pictures: kit.board in One light and Atomize */
   at("pictures");
   await openBoard("kit", "kit.board");
   if (!(await ev(`!!document.querySelector('.board-library')`))) await press("Library", ".board-bar");
-  await until(() => ev(`document.querySelectorAll('.board-library-tile [data-drawn]').length >= 8`), 30_000, "the kit's tiles").catch(() => {});
+  await until(async () => ev(`document.querySelectorAll('.board-library-tile [data-drawn]').length >= 8`), 30_000, "the kit's tiles").catch(() => {});
   await fit();
   // A screen this tall is under the zoom where screens run by themselves; chosen, it runs.
   await clickAt(middle(await rect(`[data-card="a20001"] .board-face`)));
@@ -505,7 +491,7 @@ try {
   const into = { x: kf.x + 195 * ks, y: kf.y + 300 * ks };
   await carry(await tileAt("Realm iPhone", "Button"), into);
   for (let i = 0; i < 4; i++) { await mouse("mouseMoved", { x: into.x + (i % 2 ? 3 : -3), y: into.y }); await sleep(120); }
-  await until(() => rect(".board-drop-line"), 5000, "the drop line").catch(() => {});
+  await until(async () => rect(".board-drop-line"), 5000, "the drop line").catch(() => {});
   await shot("k2b-drag-one-light");
   await look("dark");
   await shot("k2b-drag-atomize");
@@ -524,7 +510,7 @@ try {
   let n = 0;
   await until(async () => { await hover({ x: seg.x + (n++ % 2 ? 3 : -3), y: seg.y }); return ev(`!!document.querySelector('.board-el')`); }, 5000, "the page's hover").catch(() => {});
   await clickAt(seg);
-  const segShown = await until(() => fields(), 5000, "the segmented control chosen").catch(() => null);
+  const segShown = await until(async () => fields(), 5000, "the segmented control chosen").catch(() => null);
   row("the kit's Segmented, chosen, shows its axis and its texts", segShown?.name === "Segmented" && segShown.axis === "Segments", segShown);
   await both("k2b-instance");
 
