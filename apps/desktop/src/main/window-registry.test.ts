@@ -485,6 +485,7 @@ describe("session windows", () => {
     const reg = new WindowRegistry<ReturnType<typeof win>>();
     const main = win(1); const chat = win(2);
     reg.add(main, null, null, { land: "s2" });
+    reg.setSpace(main, "s2");
     reg.add(chat, "p1", "s1", { session: "sess" });
     const saved = reg.saved();
     expect(saved).toEqual([
