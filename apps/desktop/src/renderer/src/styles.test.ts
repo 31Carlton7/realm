@@ -2974,7 +2974,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(glow).toContain("inset: 6px");
     // All four corners on the window's own curve less that inset — the bottom pair included, so the
     // ring reads as a rounded rectangle above the prompter and not a box the card has cut off.
-    expect(glow).toContain("border-radius: var(--r-md)");
+    expect(glow).toContain("border-radius: var(--r-lg)");
     // The stroke is the shared rule's, inherited rather than restated — one description of the ring.
     expect(bodiesFor(".session-drop").join(" ")).toContain("var(--shadow-selection-thin)");
     expect(bodiesFor(".session-drop").join(" ")).toContain("pointer-events: none");

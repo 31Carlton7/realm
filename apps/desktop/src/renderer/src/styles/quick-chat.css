@@ -304,7 +304,7 @@
  * ring reads as a rounded rectangle resting above the prompter rather than a box cut off by it. */
 .quick-chat .session-drop {
   inset: 6px; z-index: var(--z-local-floating);
-  border-radius: var(--r-md); corner-shape: var(--corner-md);
+  border-radius: var(--r-lg); corner-shape: var(--corner-lg);
   display: grid; place-items: center;
 }
 /* Names the gesture in the middle of it. At 380px the glow on its own is a lit rectangle, and a

@@ -397,10 +397,10 @@ async function main() {
     glow !== null && glow.clearsCard === true, glow && { inset: glow.inset, clearsCard: glow.clearsCard });
   check("inset 6px on all four sides of the body it belongs to",
     glow && [glow.inset.l, glow.inset.t, glow.inset.r, glow.inset.b].every((v) => v === 6), glow?.inset);
-  /* Concentric with the window: 6px inside an --r-float corner is --r-float − 6, and the pane's own
-     value (--r-float + 4, right on a square pane) would bulge past the corner it sits in. */
-  check("its corner is the window's, taken in by the inset",
-    glow && parseFloat(glow.radius) === parseFloat(glow.windowRadius) - 6, { glow: glow?.radius, window: glow?.windowRadius });
+  /* Concentric with the window: 6px inside an --r-float corner is --r-float − 6, on the nearest rung
+     of the ladder. A rung lower pinches the gap at the corner. */
+  check("its corner is the window's, taken in by the inset, to the nearest rung",
+    glow && Math.abs(parseFloat(glow.radius) - (parseFloat(glow.windowRadius) - 6)) <= 2, { glow: glow?.radius, window: glow?.windowRadius });
   /* Above the dock, which the pane's own glow may not be. The difference is the box: this one stops
      at the prompter, so there is no card over any of its four sides for it to wash — and being above
      is what lets the bottom stroke and both bottom corners be drawn by the one layer that draws the
