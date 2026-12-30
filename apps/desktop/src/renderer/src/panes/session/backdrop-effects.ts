@@ -214,7 +214,9 @@ vec2 fxCell(vec2 frag, float size) {
   vec2 u = FX_TURN * frag;
   return transpose(FX_TURN) * ((floor(u / size) + 0.5) * size);
 }
+// No dot below the dither's first step (1/32): where it leaves the ground clean, so does the halftone.
 float fxDot(vec2 frag, float size, float area) {
+  if (area < 1.0 / 32.0) return 0.0;
   vec2 u = FX_TURN * frag;
   vec2 c = (floor(u / size) + 0.5) * size;
   float r = size * sqrt(area / 3.14159265);

@@ -162,10 +162,12 @@ const shot = async (file, sel) => {
 };
 
 const CLEAR = "color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;";
+/** A code chip's ground and a link's underline are not the ground behind the rest of the line. */
+const BARE = "background: none !important; border-color: transparent !important; box-shadow: none !important; text-decoration-color: transparent !important;";
 /** The worst ratio of each run's ink against the ground behind it, its ink taken away, read off a
  *  capture: `lines` is a selector for the runs (the first twelve shown), `within` the pane. */
 async function worst(within, lines) {
-  await ev(`(() => { const s = document.createElement('style'); s.id = 'fx-probe'; s.textContent = ${js(`${lines} { ${CLEAR} }`)}; document.head.append(s); return true; })()`);
+  await ev(`(() => { const s = document.createElement('style'); s.id = 'fx-probe'; s.textContent = ${js(`${lines} { ${CLEAR} } :is(${lines}) * { ${CLEAR} ${BARE} }`)}; document.head.append(s); return true; })()`);
   await sleep(250);
   const boxes = await ev(`(() => { const pane = ${within}; return [...pane.querySelectorAll(${js(lines)})].filter((el) => { const r = el.getBoundingClientRect(); return el.checkVisibility() && r.top >= 0 && r.bottom <= innerHeight; }).slice(0, 12).map((el) => {
     const r = document.createRange(); r.selectNodeContents(el); const rs = [...r.getClientRects()].filter((x) => x.width >= 1);
