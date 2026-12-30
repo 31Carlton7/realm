@@ -537,9 +537,9 @@ async function partPan() {
     glass.push({ ...r, glassAwake: awake, live: before.live });
     log("pan glass", js(glass.at(-1)));
   }
-  // Twelve chosen screens, all in view, dragged across the ground and back, at 40%.
+  // Twelve chosen screens, all in view, dragged across the ground and back. At 25% three rows of them fit whole.
   const drag = [];
-  await goTo(0.4, { x: 3 * (SCREEN_W + SCREEN_GAP), y: 2.5 * (SCREEN_H + SCREEN_GAP + 40) });
+  await goTo(0.25, { x: 5 * (SCREEN_W + SCREEN_GAP), y: 3 * (SCREEN_H + SCREEN_GAP + 40) + SCREEN_H / 2 });
   await sleep(2500);
   const chosen = (await screensInView()).slice(0, 12);
   for (let i = 0; i < RUNS; i++) {
@@ -547,6 +547,7 @@ async function partPan() {
     for (const [k, id] of chosen.entries()) await clickCard(id, k > 0);
     await sleep(1500);
     const n = await ev(`document.querySelectorAll('.board-sel').length`);
+    if (n !== 12) throw new Error(`${n} screens chosen for the drag, not twelve`);
     const from = await ev(`(() => { const r = document.querySelector('.board-card[data-card="${chosen[0]}"] .board-face').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 40 }; })()`);
     await record();
     for (const dir of [1, -1]) {
