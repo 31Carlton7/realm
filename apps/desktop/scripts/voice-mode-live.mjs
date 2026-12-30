@@ -8,8 +8,11 @@
  *
  *   spoken   a message said aloud is marked Spoken over its bubble and a typed one is not, and the
  *            agent alone is told its reply will be heard.
- *   talk     the view while it listens, hears, works, speaks and is muted: words said hands-free
- *            become a message, its reply is read back, and End gives the window back.
+ *   talk     the call card in each state it has (connecting, listening, hearing, thinking,
+ *            speaking, muted, waiting for a computer, error): words said hands-free become a
+ *            message, its reply is read back and its lines stay on the card, Escape never hangs
+ *            up, Try again starts a fresh call, and Hang up lets the helper go. Each state is
+ *            pictured in One dark and light, on a plain pane and over the wave wallpaper.
  *   offer    where there is dictation (a Mac), the prompter's button is absent until Settings turns
  *            it on. Its settings list the voices of the Mac it runs on; one with none says so.
  *
@@ -104,12 +107,18 @@ const FAKE_HELPER = `(() => {
   for (const c of ["voice:command", "voice:audio", "voice:stop"]) ipcMain.removeAllListeners(c);
   const v = globalThis.__voice = { sender: null, turn: 0, words: "", spoken: [], stops: 0 };
   const emit = (event) => v.sender.send("realm:voice", event);
-  const RATE = 22050, SECONDS = 8;
+  const RATE = 22050, SECONDS = 12;
   const tone = new Int16Array(RATE * SECONDS);
   for (let i = 0; i < tone.length; i++) for (const hz of [140, 300, 650, 1400, 2700]) tone[i] += 2200 * Math.sin((2 * Math.PI * hz * i) / RATE);
   const pcm = Buffer.from(tone.buffer).toString("base64");
   ipcMain.handle("voice:microphone", () => "granted");
-  ipcMain.handle("voice:start", (e) => { v.sender = e.sender; return { t: "ready", stt: "analyzer" }; });
+  ipcMain.handle("voice:start", async (e) => {
+    v.sender = e.sender;
+    if (v.gate) await v.gate;
+    return v.fail ? { t: "unavailable", reason: v.fail } : { t: "ready", stt: "analyzer" };
+  });
+  globalThis.__hold = () => { v.gate = new Promise((res) => { v.open = res; }); return true; };
+  globalThis.__open = () => { v.open?.(); v.gate = null; return true; };
   ipcMain.on("voice:command", (_e, c) => {
     if (c.t === "listen") v.turn = c.turn;
     if (c.t === "end") emit({ t: "final", turn: v.turn, text: v.words });
@@ -170,65 +179,119 @@ try {
   await shots("1-spoken", ".transcript-col .msg-user-row[data-spoken]");
 
   // talk
-  // An unfocused window goes quiet, which holds the bars still.
+  // An unfocused window goes quiet, which holds the wave still.
   await ev(`(() => { const r = document.documentElement; const strip = () => { for (const a of ["data-quiet", "data-window-inactive", "data-window-covered"]) if (r.hasAttribute(a)) r.removeAttribute(a); };
     strip(); new MutationObserver(strip).observe(r, { attributes: true }); return true; })()`);
   await app.main.eval(FAKE_HELPER);
   await ev(FAKE_MIC);
-  const view = () => ev(`(() => { const v = document.querySelector(".voice-view"); if (!v) return null;
-    return { phase: v.dataset.phase, line: v.querySelector(".voice-state").textContent, caption: v.querySelector(".voice-caption").textContent,
-      side: v.querySelector(".voice-bars").dataset.side, bars: [...v.querySelectorAll(".voice-bars > span")].map((b) => Math.round(b.getBoundingClientRect().height)) }; })()`);
-  const phase = (name) => until(async () => (await view())?.phase === name, 20_000, `voice mode ${name}`);
+  const card = () => ev(`(() => { const v = document.querySelector(".voice-card"); if (!v) return null;
+    const w = v.querySelector(".voice-card-wave"), g = w.getContext("2d"), px = g.getImageData(0, 0, w.width, w.height).data;
+    let dots = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 0) dots++;
+    const r = v.getBoundingClientRect(), pane = v.parentElement.getBoundingClientRect();
+    return { state: v.dataset.state, phase: v.dataset.phase, line: v.querySelector(".voice-card-state").textContent, dots,
+      lines: [...v.querySelectorAll(".voice-card-line")].map((l) => l.dataset.who + ":" + l.textContent),
+      inPane: v.parentElement.classList.contains("session-pane"), right: Math.round(pane.right - r.right), top: Math.round(r.top - pane.top),
+      style: (() => { const c = getComputedStyle(v); return { shadow: c.boxShadow, backdrop: c.backdropFilter, opacity: c.opacity }; })() }; })()`);
+  const state = (name) => until(async () => (await card())?.state === name, 20_000, `the card ${name}`);
   const say = async (words) => {
     await ev(`window.__say(true)`);
-    await phase("hearing");
+    await until(async () => (await card())?.phase === "hearing", 10_000, "the card hearing");
     await app.main.eval(`globalThis.__hear(${js(words)})`);
     await sleep(700);
   };
-  const press = (label) => ev(`(() => { const b = [...document.querySelectorAll(".voice-key")].find((k) => k.textContent === ${js(label)}); b?.click(); return !!b; })()`);
+  const press = (label) => ev(`(() => { const b = [...document.querySelectorAll(".voice-card button")].find((k) => k.getAttribute("aria-label") === ${js(label)} || k.textContent === ${js(label)}); b?.click(); return !!b; })()`);
+  const ONE = { dark: "one", light: "one" };
+  /** A plain pane, and a dithered picture behind the transcript with the pane fully see-through. The
+   *  store reads these settings at boot, and a reload would end the call, so they are set on it live. */
+  const GROUNDS = {
+    plain: { background: "off", paneAlpha: 0, groundAlpha: 55, lowPower: false },
+    wall: { background: "rain-boulevard", paneAlpha: 0, groundAlpha: 55, lowPower: false },
+  };
+  /** The card in One dark and light, on a plain pane and over a wallpaper: the window, and the card alone. */
+  const pictures = async (name) => {
+    for (const [ground, look] of Object.entries(GROUNDS)) {
+      await ev(`(() => { ${STORE}.setState(${js(look)}); return true; })()`);
+      await sleep(600);
+      await shots(`card-${name}-${ground}`, ".voice-card", ONE);
+    }
+    await ev(`(() => { ${STORE}.setState(${js(GROUNDS.plain)}); return true; })()`);
+  };
 
+  await app.main.eval(`globalThis.__hold()`);
   await ev(`(() => { ${STORE}.getState().openVoice(${js(session.id)}); return true; })()`);
-  await phase("listening");
-  await until(() => ev(`"voiceMode" in document.body.dataset`), 5_000, "the view to cover the window");
-  check("talk: the window under the view is hidden", await ev(`getComputedStyle(document.querySelector(".app")).visibility`) === "hidden");
+  await state("connecting");
+  const opening = await card();
+  check("talk: the card stands in the session's pane, top right, and is not a window", opening.inPane && opening.right === 12 && opening.top === 12, opening);
+  await pictures("1-connecting");
+  await app.main.eval(`globalThis.__open()`);
+  await state("listening");
   await sleep(600);
-  await shots("2-listening");
+  const resting = await card();
+  check("talk: the card casts no shadow, blurs nothing and is not see-through", resting.style.shadow === "none" && resting.style.backdrop === "none" && resting.style.opacity === "1", resting.style);
+  await pictures("2-listening");
 
   await say("What changed today, and is any of it in the build I am running");
-  const hearing = await view();
-  check("talk: the words show as they are heard, and the bars follow the microphone",
-    hearing.caption.startsWith("What changed today") && hearing.side === "mine" && Math.max(...hearing.bars) > 20, hearing);
-  await shots("3-hearing");
+  const hearing = await card();
+  check("talk: the words show on the card as they are heard, and the wave follows the microphone",
+    hearing.lines.at(-1)?.startsWith("you:What changed today") && hearing.dots > resting.dots, { hearing: hearing.lines, dots: [resting.dots, hearing.dots] });
+  await pictures("3-hearing");
 
   await ev(`window.__say(false)`);
-  await phase("speaking");
-  await until(async () => (await view()).caption.startsWith("Two things changed today."), 10_000, "the first sentence on screen");
+  await state("speaking");
+  await until(async () => (await card()).lines.some((l) => l.startsWith("voice:Two things changed today.")), 10_000, "the first sentence on the card");
   await sleep(500);
-  const speaking = await view();
-  check("talk: the reply is read back a sentence at a time, on Realm's own bars", speaking.side === "realm" && Math.max(...speaking.bars) > 20, speaking);
+  const speaking = await card();
+  check("talk: the reply is read back a line at a time under what was asked", speaking.lines.at(-2)?.startsWith("you:What changed today") && speaking.dots > resting.dots, speaking.lines);
   const last = (await events()).filter((e) => e.type === "user_message").at(-1).payload;
   check("talk: what was said is a message marked spoken", last.spoken === true && last.text.startsWith("What changed today, and"), last.text);
-  await shots("4-speaking");
+  await pictures("4-speaking");
 
-  await press("Stop");
-  await phase("listening");
+  await ev(`document.querySelector(".voice-card").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  await state("listening");
+  await ev(`document.querySelector(".voice-card").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  await sleep(300);
+  check("talk: Escape stops the reading and never hangs up", !!(await card()));
+
   await say("Run the tests");
   await ev(`window.__say(false)`);
   await until(() => app.main.eval(`globalThis.__voice.spoken.includes("Run the tests.")`), 10_000, "the tool said aloud");
-  await phase("working");
-  await sleep(300);
-  await shots("5-working");
+  await state("thinking");
+  await pictures("5-thinking");
   await press("Stop");
-  await phase("listening");
+  await state("listening");
 
   await press("Mute");
-  await sleep(300);
-  check("talk: muted says how to talk anyway", (await view()).line === "Muted. Hold Space to talk", await view());
-  await shots("6-muted");
-  await press("End");
-  await until(async () => !(await view()), 5_000, "voice mode to close");
-  check("talk: End lets go of the helper and gives the window back",
-    await app.main.eval(`globalThis.__voice.stops`) === 1 && await ev(`getComputedStyle(document.querySelector(".app")).visibility`) === "visible");
+  await state("muted");
+  check("talk: Mute is a pressed toggle", await ev(`document.querySelector('.voice-card [aria-label="Mute"]').getAttribute("aria-pressed")`) === "true");
+  await pictures("6-muted");
+  await press("Mute");
+  await state("listening");
+
+  // A session on a computer that is stopped, with a spoken message held for it.
+  await ev(`(() => { const st = ${STORE}; const s = st.getState();
+    st.setState({ hosts: [...s.hosts, { id: "h-studio", kind: "cloud", name: "Studio Mac" }], sessions: { ...s.sessions, ${js(session.id)}: { ...s.sessions[${js(session.id)}], host: "h-studio" } } }); return true; })()`);
+  await sleep(1500);
+  await ev(`(() => { ${STORE}.setState({ sessionHeld: { ${js(session.id)}: { hostId: "h-studio", stopped: true, sends: [{ id: "m1", text: "Is the build green?", createdAt: Date.now(), spoken: true }] } } }); return true; })()`);
+  await state("waiting");
+  check("talk: a spoken message held for a stopped computer reads Waiting, with Start", (await card()).line === "Waiting for Studio Mac" && await ev(`[...document.querySelectorAll(".voice-card button")].some((b) => b.textContent === "Start")`), await card());
+  await pictures("7-waiting");
+
+  // An error: the helper cannot start.
+  await press("Hang up");
+  await until(async () => !(await card()), 5_000, "the card to close");
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ sessionHeld: {}, sessions: { ...s.sessions, ${js(session.id)}: { ...s.sessions[${js(session.id)}], host: "local" } } }); return true; })()`);
+  await app.main.eval(`(globalThis.__voice.fail = "Speech recognition did not start on this Mac.", true)`);
+  await ev(`(() => { ${STORE}.getState().openVoice(${js(session.id)}); return true; })()`);
+  await state("error");
+  await pictures("8-error");
+  await app.main.eval(`(globalThis.__voice.fail = null, true)`);
+  await press("Try again");
+  await state("listening");
+  check("talk: Try again starts a fresh call", true);
+  const stopsBefore = await app.main.eval(`globalThis.__voice.stops`);
+  await press("Hang up");
+  await until(async () => !(await card()), 5_000, "the card to close");
+  check("talk: Hang up lets go of the helper", await app.main.eval(`globalThis.__voice.stops`) === stopsBefore + 1);
 
   // offer
   if (await ev(`window.realm.capabilities.dictation`)) {
@@ -256,7 +319,7 @@ try {
     await shots("8-prompter", ".composer");
     await shots("8-prompter-default", ".composer", DEFAULTS);
     await ev(`(() => { ${button}.click(); return true; })()`);
-    await phase("listening");
+    await state("listening");
     check("offer: the button opens voice mode on this session", true);
   } else console.log("SKIP offer: this OS has no dictation, so no button and no settings page");
 } catch (e) {

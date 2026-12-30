@@ -15,8 +15,8 @@
 :root[data-squircle] .voice-card { border: 0; border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--fill-1-solid);
   --sq-ring: var(--line); --sq-ring-w: var(--hairline-w);
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
-:root[data-squircle] .voice-card:focus-visible { --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); }
-.voice-card:focus-visible { border-color: var(--accent); }
+/* The card takes the keyboard as it opens so Space and M reach it; it is a group, not a control, so
+   it keeps its own edge rather than a focus ring, and its buttons show theirs. */
 /* With no pane of its session on screen, the card keeps the same corner of the window. */
 .voice-card[data-floating] { position: fixed; top: calc(var(--frame-top) + var(--sp-3)); z-index: var(--z-page); }
 
@@ -36,7 +36,7 @@
   font-variant-numeric: tabular-nums; color: var(--ink-2); }
 
 /* Drawn dot by dot on the card's own fill, in the accent: the person's voice a step quieter. */
-.voice-card-wave { display: block; width: 100%; height: 48px; color: var(--accent); }
+.voice-card-wave { display: block; width: 100%; height: 56px; color: var(--accent); }
 .voice-card-wave[data-side="mine"] { color: var(--accent-ink); }
 .voice-card:is([data-state="connecting"], [data-state="muted"], [data-state="error"]) .voice-card-wave { color: var(--ink-3); }
 
@@ -65,7 +65,7 @@
 
 /* In the captions' place: why the call stopped, or what it waits for, and its one action. */
 .voice-card-note { display: flex; align-items: center; gap: var(--sp-3); min-height: calc(3 * var(--t-small-line) + 2 * var(--sp-1)); }
-.voice-card-reason { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.voice-card-reason { flex: 1; min-width: 0; margin: 0; text-wrap: pretty;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
 .voice-card-note > .btn { flex: none; }
 

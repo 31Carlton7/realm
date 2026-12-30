@@ -201,7 +201,7 @@ export function VoiceCard({ ref, name, title, mark, state, snap, lines, startedA
   const off = !ready || state.kind === "error";
   const canStop = snap.phase === "speaking" || snap.phase === "working";
   return (
-    <div ref={ref} className="voice-card" role="region" aria-label={`Voice with ${title}`} tabIndex={-1} data-state={state.kind}
+    <div ref={ref} className="voice-card" role="region" aria-label={`Voice with ${title}`} tabIndex={-1} data-state={state.kind} data-phase={snap.phase}
       data-floating={floating || undefined} onKeyDown={onKey} onKeyUp={onKey}>
       <div className="voice-card-head">
         <span className="voice-card-mark" aria-hidden="true">{mark}</span>
@@ -216,7 +216,7 @@ export function VoiceCard({ ref, name, title, mark, state, snap, lines, startedA
       <Wave audio={audio} side={side} live={live} />
       {note ? (
         <div className="voice-card-note">
-          <p className="voice-card-reason" title={note.reason}>{note.reason}</p>
+          <p className="voice-card-reason">{note.reason}</p>
           {note.action}
         </div>
       ) : (
@@ -288,7 +288,7 @@ const FOLLOW = 0.3;
 const ROOM = 0.3;
 /** One dot every CELL css px, each DOT across, ordered by a 4×4 Bayer matrix. */
 const CELL = 3;
-const DOT = 1.5;
+const DOT = 2;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 /** The wave's resting height, as a share of the half-height: a thin line, so a quiet call still reads as one. */
 const REST = 0.08;
@@ -336,7 +336,8 @@ function Wave({ audio, side, live }: { audio: { current: ConversationAudio | nul
         const lo = Math.floor(pos), f = pos - lo;
         const band = shown[lo]! * (1 - f) + (shown[Math.min(lo + 1, BAND_COUNT - 1)] ?? 0) * f;
         const taper = Math.sin(Math.PI * t);
-        const amp = (REST + band * (1 - REST)) * taper;
+        // A square root lifts quiet speech off the line, so a voice at a normal level fills the card.
+        const amp = (REST + Math.sqrt(band) * (1 - REST)) * taper;
         for (let y = 0; y < rows; y++) {
           const d = Math.abs(y + 0.5 - mid) / mid;
           if (d >= amp) continue;
