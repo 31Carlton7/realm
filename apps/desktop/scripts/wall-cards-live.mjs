@@ -15,8 +15,9 @@
  *
  * The part "messages" reads your own messages in a session, over Ridges, Sky Canyon and no wallpaper: it
  * fails when a bubble has no hairline, when the hairline changes the bubble's size, when dark over a
- * picture wears the card's fainter line, or when a message another session delivered loses its accent
- * ring. Each ground is captured with the hairline and with it taken off.
+ * picture wears the card's fainter line, when a message another session delivered loses its accent ring,
+ * or when the wallpaper's dots print through a bubble or the code in a reply. Each ground is captured as
+ * it is and, as "-without", with no hairline and the see-through bubble the app had before.
  *
  * LIVE_PARTS: "cards", "messages" narrow what runs (default both).
  */
@@ -40,7 +41,7 @@ const write = (name) => ({ kind: "tool", name: "Write", input: { file_path: name
 const NOTES = [
   ["Move the trip to the second week", "Done. The trip now starts on the 11th, and the two bookings that moved with it are listed under Changes."],
   ["Can you check the train times too? We land at 9:40 and I'd rather not wait at the station for an hour, so anything that leaves between 10:30 and 11:15 is good.", "The 10:52 fits. It gets in at 12:20, with one change."],
-  ["Book it", "Booked, two seats together."],
+  ["Book it", "Booked, two seats together. The tickets are in `trip/tickets.pdf`."],
 ];
 const SCRIPT = [
   ...NOTES.map(([on, text]) => ({ on, emit: [{ kind: "text", text }] })),
@@ -180,6 +181,21 @@ async function checkUsage(look) {
 }
 
 const PLAIN = `document.getElementById("wc-plain")`;
+/** How far the brightness runs across each empty strip of the window: 0 on a solid, more over dots. */
+async function spread(strips) {
+  const out = [];
+  for (const clip of strips) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, clip: { ...clip, scale: 1 } });
+    out.push(await main.eval(`(() => { const b = require("electron").nativeImage.createFromBuffer(Buffer.from(${JSON.stringify(data)}, "base64")).toBitmap();
+      let lo = 255, hi = 0; for (let i = 0; i < b.length; i += 4) { const y = 0.0722 * b[i] + 0.7152 * b[i + 1] + 0.2126 * b[i + 2]; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      return Math.round((hi - lo) * 10) / 10; })()`));
+  }
+  return out;
+}
+/** The foot of each bubble under its last line, and the same strip of wall to its left. */
+const STRIPS = `(() => { const boxes = [...(${LOG}).querySelectorAll(".msg-user-row .msg-user")].map((el) => el.getBoundingClientRect());
+  return { inside: boxes.map((r) => ({ x: r.left + 24, y: r.bottom - 10, width: r.width - 48, height: 7 })),
+    beside: boxes.map((r) => ({ x: r.left - 150, y: r.bottom - 10, width: 120, height: 7 })) }; })()`;
 async function checkMessages(look, wall) {
   const at = `${look}-messages-${wall}`;
   await pickSession("Trip notes");
@@ -194,13 +210,22 @@ async function checkMessages(look, wall) {
     return { shadow: getComputedStyle(el).boxShadow, w: r.width, h: r.height }; })`);
   const edged = await read();
   await shot(at, null);
-  await ev(`(() => { const s = document.createElement("style"); s.id = "wc-plain"; s.textContent = ".msg-user { box-shadow: none !important; }"; document.head.append(s); return true; })()`);
+  const strips = await ev(STRIPS);
+  const inside = await spread(strips.inside), beside = await spread(strips.beside);
+  const code = await ev(`(() => { const c = (${LOG}).querySelector(".msg-assistant p code"); return c && getComputedStyle(c).backgroundColor; })()`);
+  await ev(`(() => { const s = document.createElement("style"); s.id = "wc-plain"; const veil = getComputedStyle(document.documentElement).getPropertyValue("--picture-veil");
+    s.textContent = ".msg-user { box-shadow: none !important; } .transcript-wrap { --picture-veil: " + veil + " !important; }"; document.head.append(s); return true; })()`);
   await sleep(200);
   const plain = await read();
   await shot(`${at}-without`, null);
+  const veiled = await spread(strips.inside);
   await ev(`(() => { ${PLAIN}?.remove(); return true; })()`);
   const alphas = edged.map((e) => Number(/(?:\/ |, )(0?\.\d+)\)/.exec(e.shadow)?.[1] ?? NaN));
   row(`${at}: every message wears an inset hairline`, edged.every((e) => /inset/.test(e.shadow) && / 0\.5px/.test(e.shadow)), edged);
+  if (wall !== "off") {
+    row(`${at}: no dot of the wallpaper shows through a message`, Math.max(...beside) > 6 && Math.max(...veiled) > 4 && inside.every((s) => s <= 1), { inside, beside, veiled });
+    row(`${at}: nor through the code in a reply`, !!code && !/rgba\(|\/ 0?\.\d/.test(code), { code });
+  }
   row(`${at}: the hairline changes no size`, edged.every((e, i) => e.w === plain[i].w && e.h === plain[i].h), { edged, plain });
   const want = look === "atomize" ? (wall === "off" ? 0.16 : 0.32) : 0.14;
   row(`${at}: its ink is ${want}`, alphas.every((a) => Math.abs(a - want) < 0.005), { alphas });

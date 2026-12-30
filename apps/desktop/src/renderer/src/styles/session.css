@@ -41,8 +41,12 @@
    12-25). Below that the wall eases in over the same depth, so it has no edge where it starts. A wash
    rather than a mask on the wall: the wall is opaque on the canvas, and a mask would show what is under
    the pane, the see-through sheet. Only over a drawn wall, since one that could not draw shows that
-   sheet. */
+   sheet.
+   What you wrote and the code in a reply are solid over it for the same reason the cards are (main.css,
+   "Over a wall"): the owner, 12-29, of the dots in his own message, "it should more or less just be
+   behind it". A picture shown as it is has no dots, and keeps the veil. */
 canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
+  --picture-veil: var(--picture-veil-solid); --tx-code: var(--fill-2-solid);
   background: linear-gradient(var(--canvas) var(--fade-top-h),
     color-mix(in srgb, var(--canvas) 84%, transparent) calc(var(--fade-top-h) * 1.25),
     color-mix(in srgb, var(--canvas) 50%, transparent) calc(var(--fade-top-h) * 1.5),
@@ -1139,7 +1143,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 :is(.subagent-view, .transcript-col) .tool-card[data-state="running"] .tool-name { color: var(--ink); }
 .tool-row-meta .spinner { --orbit-size: 12px; color: var(--accent); }
 .tool-failed { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui);
-  color: var(--red); background: var(--red-tint); border-radius: var(--r-pill); }
+  color: var(--red); background: linear-gradient(var(--red-tint), var(--red-tint)), var(--canvas); border-radius: var(--r-pill); }
 .tool-row-meta .tool-stat { gap: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
 .tool-row-meta :is(.tool-stat-add, .tool-stat-del) { font: inherit; }
 .tool-diff-mark { flex: none; color: var(--ink-3); }

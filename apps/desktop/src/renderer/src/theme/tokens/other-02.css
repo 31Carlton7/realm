@@ -301,6 +301,9 @@
   --picture-dim: 0.4;
   --picture-tone: brightness(calc(1 - var(--picture-dim)));
   --picture-veil: rgb(0 0 0 / var(--picture-dim));
+  /* The same step laid on the canvas as one solid colour, for a bubble over the dither: the veil is an
+     alpha, and the dots print through it onto the words. */
+  --picture-veil-solid: color-mix(in srgb, rgb(0 0 0) calc(var(--picture-dim) * 100%), var(--canvas));
   /* The hairline round what stands on that veil. Dark's veil is darker than the picture beside it, so
      `--card-edge` over it lands on the picture's own colour and is not there; it takes twice the ink. */
   --picture-edge: rgb(var(--ink-rgb) / 0.32);

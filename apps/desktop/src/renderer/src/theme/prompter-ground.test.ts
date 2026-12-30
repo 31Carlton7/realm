@@ -206,6 +206,9 @@ describe("the prompter over a picture", () => {
     // The bubble's veil is the same step as a fill: pure black or white at the same share.
     expect(token("--picture-veil")).toBe("rgb(0 0 0 / var(--picture-dim))");
     expect(token("--picture-veil", light)).toBe("rgb(255 255 255 / var(--picture-dim))");
+    // Over the dither it is that step with the canvas under it, so the bubble's brightness holds.
+    expect(token("--picture-veil-solid")).toBe("color-mix(in srgb, rgb(0 0 0) calc(var(--picture-dim) * 100%), var(--canvas))");
+    expect(token("--picture-veil-solid", light)).toBe("color-mix(in srgb, rgb(255 255 255) calc(var(--picture-dim) * 100%), var(--canvas))");
   });
 
   it("keeps the picture's own ground under the prompter's tabs", () => {
