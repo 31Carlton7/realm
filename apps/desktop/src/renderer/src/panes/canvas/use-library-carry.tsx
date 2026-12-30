@@ -13,10 +13,10 @@ type Target = { kind: "screen"; card: string; spot: Spot | null } | { kind: "gro
  * the chosen screen, or on a new screen in the middle of the view; carried, it goes into the element
  * of a live screen's page under the pointer, with the page's line showing where, at the end of a
  * screen that is asleep, or on a new screen where it is dropped on the ground. Each is one op, so one
- * undo step. `libraries` is read while `open`.
+ * undo step. `libraries` is read while `open`, and again each time `reread` moves.
  */
-export function useLibraryCarry({ open, spaceId, board, ground, view, cards, live, selected, readOnly, tellPage, send, select }: {
-  open: boolean; spaceId: string; board: string;
+export function useLibraryCarry({ open, reread, spaceId, board, ground, view, cards, live, selected, readOnly, tellPage, send, select }: {
+  open: boolean; reread?: number; spaceId: string; board: string;
   ground: RefObject<HTMLDivElement | null>; view: View; cards: readonly BoardCard[]; live: ReadonlySet<string>; selected: readonly string[]; readOnly: boolean;
   tellPage: (card: string, x: number, y: number) => void;
   send: (ops: BoardOp[], then?: (results: BoardApplyResult[]) => void) => void;
@@ -28,7 +28,7 @@ export function useLibraryCarry({ open, spaceId, board, ground, view, cards, liv
     let alive = true;
     rpc().call("canvas.libraries", { spaceId, board }).then((r) => { if (alive) setLibraries(r); }, () => { if (alive) setLibraries({ libraries: [], notices: [] }); });
     return () => { alive = false; };
-  }, [open, spaceId, board]);
+  }, [open, reread, spaceId, board]);
 
   const [carried, setCarried] = useState<{ component: string; x: number; y: number } | null>(null);
   const [target, setTarget] = useState<Target>(null);
