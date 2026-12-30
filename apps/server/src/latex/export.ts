@@ -199,8 +199,10 @@ export function collect(p: ExportedPaper): { taken: Taken[]; left: LatexLeftOut[
 /** What `\includegraphics{name}` tries when the name has no extension, in the order pdfTeX does. */
 const PICTURE_EXTS = [".pdf", ".png", ".jpg", ".jpeg", ".eps"];
 
-/** The file a picture's name finds, or the name itself when none is there. */
-function picture(name: string, project: string): string {
+/** The file a picture's name finds, or the name itself when none is there. A name with a space in
+ *  it is often quoted, `{"figures/second view"}`, and TeX reads it without the quotes. */
+function picture(quoted: string, project: string): string {
+  const name = quoted.replace(/^"(.*)"$/, "$1");
   const path = resolve(project, name);
   if (extname(name)) return path;
   return PICTURE_EXTS.map((ext) => path + ext).find((t) => realOrNull(t) !== null) ?? path;

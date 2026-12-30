@@ -17,8 +17,9 @@
  *   7. with LIVE_WIRED=1 (the wiring branch), Export is there in the Source view too
  *
  * The save dialog stays the real one, which quiet mode answers as cancelled and prints with the name it
- * offered. What would have been saved is read from the window's call to files.saveCopy, recorded in the
- * page on its way to main, and checked on disk. Ports: LIVE_CDP_PORT (9487) and LIVE_SERVER_PORT (9005).
+ * offered. What would have been saved is the window's call to files.saveCopy, recorded in the page
+ * where the bridge allows it; the bridge is frozen in the built app, so otherwise it is the file of the
+ * offered name in the paper's build folder of the scratch home, the only place one can come from. Ports: LIVE_CDP_PORT (9487) and LIVE_SERVER_PORT (9005).
  * Touches only its scratch dir. Pictures and results go to LIVE_OUT.
  */
 import { execFileSync } from "node:child_process";
@@ -295,7 +296,9 @@ async function main() {
   const state = () => evalIn(c, `document.querySelector('.documents-state')?.textContent ?? null`);
   const stalled = async (e) => { console.log("STATE " + js(await state())); await latexStall(c, evalIn, api, { root: space.folderPath, view: `${VIEW}(${js(SOURCE)})` }); throw e; };
   const pdfState = (end, tag) => until(async () => (await state())?.endsWith(end), 180000, tag).catch(stalled);
-  const lastCompiled = () => [...api.events].reverse().find((e) => e.event === "latex.compiled" && e.payload.main === mainTex)?.payload ?? null;
+  // The server names the paper by its real path (/private/var/… on a runner's /var/…).
+  const lastCompiled = () => [...api.events].reverse().find((e) => e.event === "latex.compiled" && e.payload.main === fs.realpathSync(mainTex))?.payload ?? null;
+  const same = (a, b) => !!a && !!b && fs.realpathSync(a) === fs.realpathSync(b);
   const menu = async () => {
     await until(() => evalIn(c, `(() => { const b = document.querySelector('.documents-head .latex-export'); if (!b || b.disabled) return false; b.click(); return true; })()`), 20000, "the Export button");
     await until(() => evalIn(c, `!!document.querySelector('[role=menu][aria-label="Export"]')`), 10000, "the Export menu");
@@ -357,7 +360,7 @@ async function main() {
     const built = lastCompiled();
     const pdf = await choose("PDF");
     results.pdf = pdf;
-    check("the PDF handed to the save dialog is the one the compile built", pdf.file === built?.pdfPath, { pdf, built: built?.pdfPath });
+    check("the PDF handed to the save dialog is the one the compile built", same(pdf.file, built?.pdfPath), { pdf, built: built?.pdfPath });
     check("the dialog offers main.pdf", pdf.offered?.endsWith("/main.pdf"), pdf.offered);
     const builtBytes = fs.readFileSync(built.pdfPath);
     check("it is byte for byte the built PDF", Buffer.compare(fs.readFileSync(pdf.file), builtBytes) === 0, builtBytes.length);
@@ -397,7 +400,7 @@ async function main() {
     const typedBytes = fs.readFileSync(typed.file);
     results.typed = { ...typed, pagesBefore: pages0, pagesAfter: pdfPages(typedBytes) };
     check("typing then exporting at once gives a PDF with the typing in it", pdfPages(typedBytes) === pages0 + 1, results.typed);
-    check("that PDF is the paper's build", typed.file === lastCompiled()?.pdfPath, typed.file);
+    check("that PDF is the paper's build", same(typed.file, lastCompiled()?.pdfPath), typed.file);
     fs.copyFileSync(typed.file, path.join(OUT, "typed.pdf"));
 
     // 5. A broken paper offers the last good PDF.

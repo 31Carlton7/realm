@@ -92,11 +92,14 @@ describe("LatexService.exportPaper", () => {
       "\\input{sections/one}",
       "\\includegraphics{pic}",
       "\\includegraphics{gone.png}",
+      "\\includegraphics{\"figures/second view\"}",
       "\\bibliography{refs}",
       "\\end{document}",
     ].join("\n"));
     writeFileSync(join(paper, "sections", "one.tex"), "Hello.\n");
     writeFileSync(join(paper, "pic.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+    mkdirSync(join(paper, "figures"));
+    writeFileSync(join(paper, "figures", "second view.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 4]));
     writeFileSync(join(paper, "refs.bib"), "@book{a, title={A}}\n");
     writeFileSync(join(paper, "mystyle.sty"), "\\relax\n");
     writeFileSync(join(paper, "diary.txt"), "private\n");
@@ -122,7 +125,7 @@ describe("LatexService.exportPaper", () => {
     expect(out.path.endsWith("/export/coffee.zip")).toBe(true);
     expect(out.path.startsWith(join(home, "latex", "builds"))).toBe(true);
     const files = unzip(out.path);
-    expect([...files.keys()].sort()).toEqual(["main.tex", "mystyle.sty", "pic.png", "refs.bib", "sections/one.tex"]);
+    expect([...files.keys()].sort()).toEqual(["figures/second view.png", "main.tex", "mystyle.sty", "pic.png", "refs.bib", "sections/one.tex"]);
     expect(files.get("pic.png")).toEqual(readFileSync(join(paper, "pic.png")));
     expect(files.get("sections/one.tex")!.toString()).toBe("Hello.\n");
     expect(out.left).toEqual([{ name: "gone.png", why: "missing" }]);
@@ -156,7 +159,7 @@ describe("LatexService.exportPaper", () => {
     if (process.platform !== "win32") execFileSync("mkfifo", [join(paper, "pipe.tex")]);
     built(latex, ["RUN/../outside.txt", "RUN/link.txt", "RUN/.env", ...(process.platform !== "win32" ? ["RUN/pipe.tex"] : [])]);
     const out = await latex.exportPaper({ spaceId: "s1", project: paper, main: "main.tex" });
-    expect(out.files.sort()).toEqual(["main.tex", "mystyle.sty", "pic.png", "refs.bib", "sections/one.tex"]);
+    expect(out.files.sort()).toEqual(["figures/second view.png", "main.tex", "mystyle.sty", "pic.png", "refs.bib", "sections/one.tex"]);
     expect(out.left).toEqual(expect.arrayContaining([
       { name: join(space, "outside.txt"), why: "outside" },
       { name: "link.txt", why: "outside" },
