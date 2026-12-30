@@ -19,6 +19,11 @@
  *   components a screen with three instances of a made-up library, one nested, drawn at their sizes and
  *             pictured; a component that tries a script, the network and `parent` gets nothing; a changed
  *             component tells only the screens that use it to load again.
+ *   slots     a sheet holding a list holding two buttons, drawn; a pick on the inner button names it by
+ *             its path in the card's file, and a live edit sent with that path finds it on the page.
+ *   glass     data-glass over a striped ground bends it at both edges and not in the middle, light and
+ *             dark, resized once and zoomed as a board zooms; the flat face under Reduce Transparency;
+ *             pictures at three sizes.
  *   processes renderer processes and memory with 0, 1, 12 and 40 live screens (a measurement, not a pass).
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT.
  */
@@ -28,8 +33,9 @@ import path from "node:path";
 import dgram from "node:dgram";
 import { createServer, request } from "node:http";
 import { once } from "node:events";
+import { inflateSync } from "node:zlib";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
@@ -125,6 +131,34 @@ const PICK = String.raw`<style>body { margin: 0; font: 16px system-ui; } button 
 
 const ASSETS = (abs) => String.raw`<img id="inside" src="assets/dot.svg"><img id="up" src="../../secret.svg"><img id="absolute" src="${abs}">` +
   String.raw`<img id="link" src="assets/out.svg"><img id="web" src="http://127.0.0.1:${H}/p/c2-asset-web">`;
+
+/** RGBA or RGB, 8 bits a channel: what Page.captureScreenshot writes. */
+function decodePng(buf) {
+  let p = 8, w = 0, h = 0, bpp = 0;
+  const idat = [];
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p), type = buf.toString("ascii", p + 4, p + 8), d = buf.subarray(p + 8, p + 8 + len);
+    if (type === "IHDR") {
+      w = d.readUInt32BE(0); h = d.readUInt32BE(4);
+      if (d[8] !== 8 || d[12] !== 0) throw new Error(`unexpected PNG: depth ${d[8]}, interlace ${d[12]}`);
+      bpp = { 2: 3, 6: 4 }[d[9]];
+      if (!bpp) throw new Error(`unexpected PNG colour type ${d[9]}`);
+    } else if (type === "IDAT") idat.push(d);
+    else if (type === "IEND") break;
+    p += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), stride = w * bpp, px = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, o = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? px[o + x - bpp] : 0, b = y ? px[o - stride + x] : 0, c = x >= bpp && y ? px[o - stride + x - bpp] : 0;
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
+      px[o + x] = (raw[src + x] + pred) & 255;
+    }
+  }
+  return { w, h, bpp, px };
+}
 
 /* ── The app ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -435,6 +469,166 @@ try {
     { ran, hits: componentHits, heard: sneakySaid.length });
   await unmount("sneaky");
   await api.call("apps.release", { url: sneaky.url });
+
+  /* ── slots ── */
+  at("slots");
+  put("c/sheet.html", `<section class="rk-sheet"><header class="rk-title"><slot name="title">Sheet</slot></header><div class="rk-body"><slot></slot></div></section>`);
+  put("c/list.html", `<div class="rk-list"><slot></slot></div>`);
+  const lib = JSON.parse(fs.readFileSync(path.join(kit, "library.json"), "utf8"));
+  lib.components.push({ name: "Sheet", variants: [{ file: "c/sheet.html" }] }, { name: "List", variants: [{ file: "c/list.html" }] });
+  put("library.json", js(lib));
+  put("styles.css", fs.readFileSync(path.join(kit, "styles.css"), "utf8") + "\n" + [
+    ".rk-sheet { box-sizing: border-box; width: 350px; margin: 20px; padding: 16px; border-radius: 16px; background: #f2f2f7; }",
+    ".rk-title { margin: 0 0 12px; } .rk-title h2 { margin: 0; font: 700 20px system-ui; } .rk-list { display: grid; gap: 8px; }",
+    ".rk-list button { height: 44px; border: 0; border-radius: 10px; background: #fff; font: 15px system-ui; }",
+  ].join("\n"));
+  const NEST = `<style>body { margin: 0; }</style><div data-rc="rowkit/Sheet" data-prop-title="Not this"><h2 slot="title">Wi-Fi</h2>` +
+    `<div data-rc="rowkit/List"><button>Home</button><button>Office</button></div></div>`;
+  fs.writeFileSync(path.join(boardDir, "cards", "nest.html"), NEST);
+  const nest = await card("nest.html");
+  await mount("nest", nest.url, { h: 300 });
+  const nestDrawn = await until(async () => {
+    const d = await inCard(nest.origin, `(() => {
+      const b = [...document.querySelectorAll(".rk-sheet .rk-list button")];
+      return b.length ? { title: document.querySelector(".rk-sheet .rk-title h2")?.textContent, buttons: b.map((x) => [x.textContent, Math.round(x.getBoundingClientRect().height)]) } : null;
+    })()`);
+    return d && typeof d === "object" ? d : null;
+  }, 15_000, "the sheet screen");
+  row("a sheet holding a list holding two buttons draws them inside it, the title child over the prop",
+    nestDrawn.title === "Wi-Fi" && js(nestDrawn.buttons) === js([["Home", 44], ["Office", 44]]), nestDrawn);
+  const shotNest = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390, height: 240, scale: 2 } });
+  for (const dir of outs) fs.writeFileSync(path.join(dir, "slots-screen.png"), Buffer.from(shotNest.data, "base64"));
+  const office = await middleOf(nest.origin, ".rk-list button:nth-of-type(2)");
+  const FILE_PATH = "body > div > div:nth-of-type(1) > button:nth-of-type(2)";
+  const nestPicks = [];
+  for (let i = 0; i < 4 && nestPicks.at(-1) !== FILE_PATH; i++) {
+    await clickAt(office.x, office.y);
+    await sleep(500);
+    nestPicks.push((await heard("nest")).filter((m) => m.type === "realm-card:pick").at(-1)?.selector ?? null);
+  }
+  row("a pick on the inner button names it by its path in the card's file, where the components' elements are not", nestPicks.at(-1) === FILE_PATH, { picks: nestPicks });
+  await ev(`document.querySelector('iframe[data-card="nest"]').contentWindow.postMessage({ type: "realm-card:style", selector: ${js(FILE_PATH)}, edits: [{ prop: "color", value: "rgb(255, 0, 0)" }] }, "*")`);
+  await sleep(300);
+  const edited = await inCard(nest.origin, `[...document.querySelectorAll(".rk-list button")].map((b) => getComputedStyle(b).color)`);
+  row("a live edit sent with the file's path finds the button on the page, and only it", js(edited) === js(["rgb(0, 0, 0)", "rgb(255, 0, 0)"]), edited);
+  // The edit as Realm writes it into the file (setStyles, proved on this same path in library.test.ts), then served again.
+  fs.writeFileSync(path.join(boardDir, "cards", "nest.html"), NEST.replace("<button>Office", `<button style="color: rgb(255, 0, 0)">Office`));
+  const nestAgain = await card("nest.html");
+  const againPage = await served(nestAgain.url);
+  row("the edit written in the file shows on the button in the served page", /<button style="color: rgb\(255, 0, 0\)" data-rc-nth="2">Office<\/button>/.test(againPage.body), null);
+  await api.call("apps.release", { url: nestAgain.url });
+  await unmount("nest");
+  await api.call("apps.release", { url: nest.url });
+
+  /* ── glass ── */
+  at("glass");
+  const STRIPES = "repeating-linear-gradient(to right, #111 0 12px, #fafafa 12px 24px)";
+  const glassCard = (mode) => `<style>body { margin: 0; height: 300px; background: ${STRIPES}; }
+    .g { position: absolute; top: 40px; width: 144px; height: 96px; border-radius: 28px; }</style>
+    <div ${mode === "dark" ? `data-mode="dark"` : ""}><div class="g" id="bent" data-glass style="left: 24px"></div>` +
+    `<div class="g" id="flat" data-glass style="left: 192px; --glass-bend: 0"></div></div>`;
+  /** Pixels of the card's row `y` at each of `xs`, in the card's own pixels whatever it is drawn at. */
+  const rowOf = async (y, xs, zoom) => {
+    const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390 * zoom, height: 150 * zoom, scale: 1 } });
+    const { w, bpp, px } = decodePng(Buffer.from(shot.data, "base64"));
+    const drawn = (n) => Math.round((n + 0.5) * zoom - 0.5);
+    return xs.map((x) => { const i = (drawn(y) * w + drawn(x)) * bpp; return [px[i], px[i + 1], px[i + 2]]; });
+  };
+  /** Each pixel along the middle row of the bent pane against the same place of the unbent one, 168 px to its right. */
+  const bending = async (width, zoom = 1) => {
+    const xs = Array.from({ length: width - 4 }, (_, i) => 26 + i);
+    const bent = await rowOf(88, xs, zoom);
+    const flat = await rowOf(88, xs.map((x) => x + 168), zoom);
+    const diff = bent.map((p, i) => Math.abs(p[0] - flat[i][0]) + Math.abs(p[1] - flat[i][1]) + Math.abs(p[2] - flat[i][2]));
+    const mean = (a) => Math.round(a.reduce((s, v) => s + v, 0) / Math.max(1, a.length));
+    const half = Math.floor(diff.length / 2);
+    return { left: mean(diff.slice(0, 16)), middle: mean(diff.slice(half - 8, half + 8)), right: mean(diff.slice(-16)) };
+  };
+  const bends = (b) => b.left > 60 && b.right > 60 && b.middle < 30;
+  /**
+   * The card's own debug connection, with Reduce Transparency off: GitHub's Macs have it on. The card
+   * runs in a process of its own, which a setting given to the page does not reach.
+   */
+  const frameOf = async (origin) => {
+    const t = await until(async () => (await app.targets()).find((x) => x.type === "iframe" && x.url.startsWith(origin)) ?? null, 10_000, "the card's own target");
+    const frame = await cdp(t.webSocketDebuggerUrl);
+    await reduceTransparency(frame, false);
+    return frame;
+  };
+  const reduceTransparency = (frame, on) =>
+    frame.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: on ? "reduce" : "no-preference" }] });
+  const zoomTo = (name, zoom) => ev(`(() => { const f = document.querySelector(${js(`iframe[data-card="${name}"]`)}); f.style.transformOrigin = "0 0"; f.style.transform = "scale(${zoom})"; return true; })()`);
+  for (const mode of ["light", "dark"]) {
+    fs.writeFileSync(path.join(boardDir, "cards", `glass-${mode}.html`), glassCard(mode));
+    const g = await card(`glass-${mode}.html`);
+    await mount(`glass-${mode}`, g.url, { h: 300 });
+    const frame = await frameOf(g.origin);
+    const filter = await until(async () => { const f = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent")).backdropFilter`); return typeof f === "string" && f.includes("url(") ? f : null; }, 15_000, "the glass filter").catch(() => null);
+    if (!filter) {
+      const why = await inCard(g.origin, `({ on: document.documentElement.hasAttribute("data-glass-on"), inline: document.querySelector("#bent").getAttribute("style"),
+        computed: getComputedStyle(document.querySelector("#bent")).backdropFilter, filters: document.querySelectorAll("svg filter").length,
+        supports: CSS.supports("backdrop-filter", "url(#x) brightness(1.06)"), reduced: matchMedia("(prefers-reduced-transparency: reduce)").matches,
+        scripts: document.scripts.length, glassScript: [...document.scripts].some((s) => s.textContent.includes("feDisplacementMap")) })`);
+      row(`glass (${mode}): the filter is set`, false, why);
+      frame.close();
+      await unmount(`glass-${mode}`);
+      continue;
+    }
+    await sleep(800);
+    const first = await bending(144);
+    row(`glass (${mode}): the ground is bent at both edges and not in the middle`, bends(first), { ...first, filter });
+    // Without a GPU, as on GitHub's Linux machines, Chromium shrinks a filter's picture twice in a frame drawn below its own size.
+    for (const zoom of process.platform === "linux" ? [2] : [0.5, 2]) {
+      await zoomTo(`glass-${mode}`, zoom);
+      await sleep(500);
+      const zoomed = await bending(144, zoom);
+      row(`glass (${mode}): and with the board at ${zoom * 100}%`, bends(zoomed), zoomed);
+    }
+    await zoomTo(`glass-${mode}`, 1);
+    await sleep(500);
+    await inCard(g.origin, `for (const el of document.querySelectorAll(".g")) el.style.width = "120px"; true`);
+    await sleep(800);
+    const resized = await bending(120);
+    const maps = await inCard(g.origin, `document.querySelectorAll("svg filter").length`);
+    row(`glass (${mode}): resized once, it is drawn again for its new size`, bends(resized) && maps >= 3, { ...resized, maps });
+    if (mode === "dark") {
+      const face = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent"), "::before").backgroundColor`);
+      row("glass (dark): the face is dark glass", /rgba\(28, 28, 30/.test(face), face);
+    }
+    await reduceTransparency(frame, true);
+    await sleep(500);
+    const reduced = await inCard(g.origin, `({ filter: getComputedStyle(document.querySelector("#bent")).backdropFilter, face: getComputedStyle(document.querySelector("#bent"), "::before").backgroundColor })`);
+    const flatRow = await bending(120);
+    row(`glass (${mode}): Reduce Transparency gets the flat face`, reduced.filter === "none" && /0\.94\)$/.test(reduced.face) && flatRow.left < 30 && flatRow.right < 30, { ...reduced, ...flatRow });
+    frame.close();
+    await unmount(`glass-${mode}`);
+    await api.call("apps.release", { url: g.url });
+  }
+  const GROUND = "radial-gradient(circle at 20% 25%, #f6b26b 0 18%, transparent 40%), radial-gradient(circle at 80% 30%, #6fa8dc 0 15%, transparent 45%), " +
+    "radial-gradient(circle at 50% 85%, #93c47d 0 20%, transparent 50%), linear-gradient(160deg, #fce5cd, #cfe2f3 50%, #d9ead3)";
+  const SIZES = `<style>body { margin: 0; height: 300px; background: ${GROUND}; font: 600 15px system-ui; }
+    p { position: absolute; left: 16px; top: 120px; margin: 0; width: 360px; font: 800 44px/1 system-ui; color: #222; }
+    [data-glass] { position: absolute; display: grid; place-items: center; }
+    .pill { left: 24px; top: 24px; width: 200px; height: 52px; border-radius: 26px; }
+    .round { left: 248px; top: 16px; width: 72px; height: 72px; border-radius: 36px; }
+    .panel { left: 24px; top: 140px; width: 340px; height: 136px; border-radius: 28px; }</style>
+    <p>Glass over a picture, glass over a picture</p>
+    <div class="pill" data-glass>Search</div><div class="round" data-glass>+</div><div class="panel" data-glass>Now playing</div>`;
+  for (const mode of ["light", "dark"]) {
+    const html = mode === "dark" ? SIZES.replace("<p>", `<div data-mode="dark" style="color: #fff"><p style="color: #eee">`) + "</div>" : SIZES;
+    fs.writeFileSync(path.join(boardDir, "cards", `sizes-${mode}.html`), html);
+    const g = await card(`sizes-${mode}.html`);
+    await mount(`sizes-${mode}`, g.url, { h: 300 });
+    const frame = await frameOf(g.origin);
+    await until(async () => { const f = await inCard(g.origin, `getComputedStyle(document.querySelector(".panel")).backdropFilter`); return typeof f === "string" && f.includes("url(") ? f : null; }, 15_000, "the glass sizes");
+    await zoomTo(`sizes-${mode}`, 2);
+    await sleep(800);
+    const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 780, height: 600, scale: 1 } });
+    for (const dir of outs) fs.writeFileSync(path.join(dir, `glass-sizes-${mode}.png`), Buffer.from(shot.data, "base64"));
+    frame.close();
+    await unmount(`sizes-${mode}`);
+    await api.call("apps.release", { url: g.url });
+  }
 
   const ids = ["a00001", "a00002", "a00003"];
   const looks = async () => Object.fromEntries((await api.call("canvas.read", { spaceId, board: "boards/probe.board", bodies: ids })).bodies.map((b) => [b.id, b.look]));
