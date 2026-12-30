@@ -1439,6 +1439,7 @@ export function registerMethods(d: Deps): void {
     return d.sessions.lastReplies(p.spaceId);
   });
   reg("sessions.markSeen", (p) => { d.sessions.markSeen(p.id, p.seq); return { ok: true as const }; });
+  reg("sessions.markUnread", (p) => { d.sessions.markUnread(p.id); return { ok: true as const }; });
   reg("sessions.get", (p) => d.sessions.get(p.id));
   // `userDispatched` (W2's ⌘⇧↩) maps to the ONE origin a client may claim; the agent origins are
   // recorded by the server-side tools that create those children, never over RPC.

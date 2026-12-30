@@ -2489,6 +2489,13 @@ export const Methods = {
    * session somebody has already caught up on.
    */
   "sessions.markSeen": { params: z.object({ id: IdSchema, seq: z.number().int() }), result: z.object({ ok: z.literal(true) }) },
+  /**
+   * The person's word that a session still has something to read: the read mark goes to one below the
+   * newest event (at least 1, since 0 means never opened and draws nothing). `markSeen` still never
+   * moves a mark back; this is the one call that does, because the person asked. A session with fewer
+   * than two events is left as it is. Told to every client as `session.seen`, like a read.
+   */
+  "sessions.markUnread": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   "sessions.get":    { params: z.object({ id: IdSchema }), result: SessionSchema },
   /** `environmentId` pins the session to an existing checkout (the seam W2 uses to open one in a
    *  worktree). Omitted, the session lands in the project's checkout, or the space's primary.
@@ -2883,8 +2890,10 @@ export const Events = {
   "session.event":    StoredSessionEventSchema.extend({ ephemeral: z.boolean() }),
   "session.status":   z.object({ sessionId: IdSchema, status: SessionStatusSchema }),
   /** Somebody read this session further — in this window, another one, or on the phone
-   *  (`sessions.markSeen`). `seenSeq` is the read mark as it now stands. Only sent when the mark moved. */
-  "session.seen":     z.object({ sessionId: IdSchema, seenSeq: z.number().int() }),
+   *  (`sessions.markSeen`). `seenSeq` is the read mark as it now stands. Only sent when the mark moved.
+   *  `unread` is set when it moved back on the person's word (`sessions.markUnread`): a client takes
+   *  the mark as given, where a read it merely hears of only ever moves it on. */
+  "session.seen":     z.object({ sessionId: IdSchema, seenSeq: z.number().int(), unread: z.literal(true).optional() }),
   /** This session's queue changed — a message was queued, sent now, dropped, or drained into a turn.
    *  Carries the whole list rather than a delta: it is a handful of short strings, and a prompter that
    *  applied deltas would have to reason about one arriving before its initial `sessions.queued` read.

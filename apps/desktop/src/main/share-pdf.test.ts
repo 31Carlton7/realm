@@ -31,7 +31,8 @@ describe("the shared PDF's name", () => {
     expect(shareFileName("../../etc/passwd")).toBe(".. etc passwd.pdf");
     expect(shareFileName("...hidden")).toBe("hidden.pdf");
     expect(shareFileName("  ")).toBe("Session.pdf");
-    expect(shareFileName("x".repeat(300))).toBe(`${"x".repeat(120)}.pdf`);
+    expect(Buffer.byteLength(shareFileName("漢".repeat(300)))).toBeLessThanOrEqual(255);
+    expect(shareFileName("x".repeat(300))).toBe(`${"x".repeat(80)}.pdf`);
   });
 
   it("never lands outside the share folder", async () => {

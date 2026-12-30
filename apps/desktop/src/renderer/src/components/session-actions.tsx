@@ -3,6 +3,7 @@ import { Icon } from "@realm/ui";
 import type { Block } from "../panes/session/transcript-model";
 import { SECTION_NAME_MAX, type Item } from "@realm/contracts";
 import { useApp } from "../state/store";
+import { isUnread } from "../state/attention";
 import { Menu, type MenuItem } from "./Menu";
 import { sectionNames } from "./sidebar/model";
 
@@ -29,7 +30,7 @@ export type SessionActionsInput = {
 };
 
 export type SessionActionRows = {
-  pin: MenuItem; rename: MenuItem; share: MenuItem; copy: MenuItem;
+  pin: MenuItem; rename: MenuItem; share: MenuItem; copy: MenuItem; markUnread: MenuItem;
   moveToProject: MenuItem; moveToSection: MenuItem; fork: MenuItem; archive: MenuItem; delete: MenuItem;
 };
 
@@ -60,6 +61,9 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const moveSessionToSpace = useApp((s) => s.moveSessionToSpace);
   const openSheet = useApp((s) => s.openSheet);
   const run = useApp((s) => s.run);
+  const markSessionUnread = useApp((s) => s.markSessionUnread);
+  const markSessionRead = useApp((s) => s.markSessionRead);
+  const row = useApp((s) => (item.kind === "session" ? s.allSessions[item.refId] ?? s.sessions[item.refId] : undefined));
   const session = useApp((s) => (item.kind === "session" ? s.sessions[id] : undefined));
   const blocks = useApp((s) => s.transcripts[id]?.t.blocks);
   const started = useApp((s) => (s.sessions[id]?.lastEventSeq ?? 0) > 0 || (s.transcripts[id]?.lastSeq ?? 0) > 0);
@@ -185,6 +189,16 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     disabled: peek || undefined,
     onSelect: () => write(() => archiveItem(item.id, !item.archived)),
   };
+  /* Unread is a mark on the session, so it is read off the session row the sidebar draws its dot from. A
+     session with under two events has nothing to be behind, and the row says so rather than going. */
+  const unread = row !== undefined && isUnread(row);
+  const tooShort = row === undefined || (!unread && row.lastEventSeq < 2);
+  const markUnread: MenuItem = unread
+    ? { label: "Mark as read", letter: "U", icon: <Icon name="check" size={16} />, ...off, title: peek ? PEEK_REASON : "Clear the dot: this session's news counts as read",
+        onSelect: () => run(() => markSessionRead(item.refId)) }
+    : { label: "Mark as unread", letter: "U", icon: <Icon name="mail" size={16} />,
+        title: peek ? PEEK_REASON : tooShort ? "Nothing to come back to yet: the session has said less than two things" : "Show the dot again until you leave this session and come back",
+        disabled: peek || tooShort || undefined, onSelect: () => run(() => markSessionUnread(item.refId)) };
   /* Two steps unless the person turned the asking off: the first press arms the row in place. */
   const trash = <Icon name="trash" size={16} />;
   const del: MenuItem = peek
@@ -194,7 +208,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
       : confirmDelete
         ? { label: "Delete", icon: trash, danger: true, keepOpen: true, onSelect: () => setConfirmingDelete(true) }
         : { label: "Delete", icon: trash, danger: true, onSelect: () => write(() => deleteItem(item.id)) };
-  return { pin, rename: renameRow, share, copy: copyRow, moveToProject, moveToSection, fork, archive, delete: del };
+  return { pin, rename: renameRow, share, copy: copyRow, markUnread, moveToProject, moveToSection, fork, archive, delete: del };
 }
 
 /** The title menu's rows in the reference's order and groups. A group whose rows are not built yet
@@ -202,7 +216,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
 export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
   const groups: MenuItem[][] = [
     [rows.pin, rows.rename, rows.share, rows.copy],
-    [rows.moveToProject, rows.moveToSection],
+    [rows.markUnread, rows.moveToProject, rows.moveToSection],
     [rows.fork],
     [rows.archive, rows.delete],
   ];
