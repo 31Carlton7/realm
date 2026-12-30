@@ -16,6 +16,9 @@
  *   prelude   Realm's first script with a real mouse and keys: hover and click report the element and
  *             the click is kept from the page; Use mode gives the page its click; a link that would
  *             leave does nothing; a live style edit; a text retyped in place; the page's height.
+ *   components a screen with three instances of a made-up library, one nested, drawn at their sizes and
+ *             pictured; a component that tries a script, the network and `parent` gets nothing; a changed
+ *             component tells only the screens that use it to load again.
  *   processes renderer processes and memory with 0, 1, 12 and 40 live screens (a measurement, not a pass).
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT.
  */
@@ -130,9 +133,15 @@ function rpc(port, token) {
   let id = 0;
   const pending = new Map();
   const ready = new Promise((res) => ws.addEventListener("open", res));
-  ws.addEventListener("message", (m) => { const msg = JSON.parse(m.data); if (msg.id !== undefined) pending.get(msg.id)?.(msg); });
+  const events = [];
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(msg.id)?.(msg);
+    else if (msg.event) events.push({ event: msg.event, payload: msg.payload });
+  });
   return {
     ready,
+    events,
     call: (method, params) => new Promise((res, rej) => {
       const i = String(++id);
       pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
@@ -343,6 +352,102 @@ try {
   row("the card says only the board's four kinds of message", said.every((m) => ["realm-card:hover", "realm-card:pick", "realm-card:text", "realm-card:height"].includes(m.type)), [...new Set(said.map((m) => m.type))]);
   await unmount("pick");
   await api.call("apps.release", { url: pick.url });
+
+  /* ── components ── */
+  at("components");
+  const kit = path.join(boardDir, "libraries", "rowkit");
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(kit, rel)), { recursive: true }); fs.writeFileSync(path.join(kit, rel), text); };
+  put("library.json", js({
+    id: "rowkit", name: "Row kit", source: { kind: "file" }, license: { id: "test", scope: "board" }, styles: "styles.css",
+    components: [
+      { name: "Button", properties: { Size: ["Large", "Small"] }, variants: [
+        { props: { Size: "Large" }, file: "c/button-large.html" }, { props: { Size: "Small" }, file: "c/button-small.html" }] },
+      { name: "Bar", variants: [{ file: "c/bar.html" }] },
+      { name: "Icon", variants: [{ file: "c/icon.html" }] },
+      { name: "Sneaky", variants: [{ file: "c/sneaky.html" }] },
+    ],
+  }));
+  put("styles.css", [
+    ".rk-button { display: block; box-sizing: border-box; border: 0; border-radius: var(--radius-md); background: var(--color-accent); color: #fff; font: 600 15px system-ui; }",
+    ".rk-button.large { width: 200px; height: 50px; } .rk-button.small { width: 120px; height: 32px; }",
+    ".rk-bar { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: 390px; height: 64px; padding: 0 16px; background: #f2f2f7; font: 600 17px system-ui; }",
+  ].join("\n"));
+  put("c/button-large.html", `<button class="rk-button large"><slot name="label">Button</slot></button>`);
+  put("c/button-small.html", `<button class="rk-button small"><slot name="label">Button</slot></button>`);
+  put("c/bar.html", `<nav class="rk-bar"><slot name="title">Title</slot><div data-rc="rowkit/Button" data-variant="Size=Small" data-prop-label="Done"></div></nav>`);
+  put("c/icon.html", `<i>*</i>`);
+  put("c/sneaky.html", String.raw`<div class="sneaky"><script>window.__componentRan = 1; fetch("http://127.0.0.1:${H}/p/c2-component-script")</script>` +
+    String.raw`<img src="http://127.0.0.1:${H}/p/c2-component-img"><iframe src="http://127.0.0.1:${H}/p/c2-component-frame"></iframe>` +
+    `<button id="sneak" style="width: 200px; height: 40px" onclick="window.__componentRan = 2; parent.postMessage({ type: 'sneaky' }, '*')">Press</button></div>`);
+  fs.writeFileSync(path.join(boardDir, "tokens.json"), js({ color: { accent: "#0a7cff" }, radius: { md: 10 } }));
+  const SCREEN = `<style>body { margin: 0; font: 15px system-ui; } .gap { height: 16px; }</style>` +
+    `<div id="bar" data-rc="rowkit/Bar" data-prop-title="Settings"></div><div class="gap"></div>` +
+    `<div id="save" data-rc="rowkit/Button" data-variant="Size=Large" data-prop-label="Save &amp; close"></div><div class="gap"></div>` +
+    `<div id="cancel" data-rc="rowkit/Button" data-variant="Size=Small" data-prop-label="Cancel"></div>`;
+  fs.writeFileSync(path.join(boardDir, "cards", "kit.html"), SCREEN);
+  fs.writeFileSync(path.join(boardDir, "cards", "icon.html"), `<span data-rc="rowkit/Icon"></span>`);
+  fs.writeFileSync(path.join(boardDir, "cards", "sneaky.html"), `<div data-rc="rowkit/Sneaky"></div>`);
+  fs.writeFileSync(path.join(boardDir, "cards", "plain.html"), `<p>No components</p>`);
+  const entry = (id, file, x) => ({ id, kind: "screen", file: `cards/${file}`, title: file, x, y: 0, w: 390, h: 300, z: 0, by: "you", rev: 1 });
+  fs.writeFileSync(path.join(boardDir, "board.json"), js({ format: "realm-board/1", title: "Probe", cards: [
+    entry("a00001", "kit.html", 0), entry("a00002", "icon.html", 420), entry("a00003", "plain.html", 840), entry("a00004", "sneaky.html", 1260)] }));
+
+  const kitCard = await card("kit.html");
+  await mount("kit", kitCard.url, { h: 300 });
+  const boxes = await until(async () => {
+    const b = await inCard(kitCard.origin, `(() => {
+      const size = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
+      return { bar: size("#bar nav"), nested: size("#bar nav button"), save: size("#save button"), cancel: size("#cancel button"),
+        label: document.querySelector("#save button")?.textContent, colour: document.querySelector("#save button") && getComputedStyle(document.querySelector("#save button")).backgroundColor };
+    })()`);
+    return b && b.bar ? b : null;
+  }, 15_000, "the components screen");
+  row("a screen with three instances, one nested, draws each at its size, with the tokens",
+    js(boxes.bar) === js([390, 64]) && js(boxes.nested) === js([120, 32]) && js(boxes.save) === js([200, 50]) && js(boxes.cancel) === js([120, 32]) &&
+      boxes.label === "Save & close" && boxes.colour === "rgb(10, 124, 255)", boxes);
+  const shotOf = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390, height: 300, scale: 2 } });
+  for (const dir of outs) fs.writeFileSync(path.join(dir, "components-screen.png"), Buffer.from(shotOf.data, "base64"));
+  const where = await middleOf(kitCard.origin, "#save button");
+  await clickAt(where.x, where.y);
+  await sleep(500);
+  const pickedInstance = (await heard("kit")).filter((m) => m.type === "realm-card:pick").at(-1);
+  row("a pick inside an instance reports the instance in the card's file", pickedInstance?.selector === "#save", pickedInstance ? { selector: pickedInstance.selector } : null);
+  await unmount("kit");
+  await api.call("apps.release", { url: kitCard.url });
+
+  const sneaky = await card("sneaky.html");
+  const sneakyPage = await served(sneaky.url);
+  await mount("sneaky", sneaky.url, { h: 200 });
+  await sleep(2000);
+  await ev(`document.querySelector('iframe[data-card="sneaky"]').contentWindow.postMessage({ type: "realm-card:mode", pointer: false }, "*")`);
+  const press = await middleOf(sneaky.origin, "#sneak");
+  await clickAt(press.x, press.y);
+  await sleep(1000);
+  const ran = await inCard(sneaky.origin, "String(window.__componentRan)");
+  const componentHits = hits.http.filter((p) => p.startsWith("/p/c2-component"));
+  const sneakySaid = (await heard("sneaky")).filter((m) => m.type === "sneaky");
+  row("a component that tries a script, the network and parent gets nothing",
+    ran === "undefined" && componentHits.length === 0 && sneakySaid.length === 0 && !/onclick|<iframe|__componentRan = 1/.test(sneakyPage.body),
+    { ran, hits: componentHits, heard: sneakySaid.length });
+  await unmount("sneaky");
+  await api.call("apps.release", { url: sneaky.url });
+
+  const ids = ["a00001", "a00002", "a00003"];
+  const looks = async () => Object.fromEntries((await api.call("canvas.read", { spaceId, board: "boards/probe.board", bodies: ids })).bodies.map((b) => [b.id, b.look]));
+  const lookBefore = await looks();
+  await sleep(500);
+  api.events.length = 0;
+  put("c/button-large.html", `<button class="rk-button large" style="outline: 2px solid red"><slot name="label">Button</slot></button>`);
+  await until(async () => api.events.some((e) => e.event === "canvas.changed") || null, 10_000, "canvas.changed for the component");
+  await sleep(1000);
+  const told = api.events.filter((e) => e.event === "canvas.changed").map((e) => e.payload.cards);
+  const lookAfter = await looks();
+  const again = await card("kit.html");
+  const reloaded = await served(again.url);
+  await api.call("apps.release", { url: again.url });
+  row("a changed component loads again only the screens that use it",
+    js(told) === js([["a00001"]]) && lookAfter.a00001 !== lookBefore.a00001 && lookAfter.a00002 === lookBefore.a00002 && lookAfter.a00003 === lookBefore.a00003 && reloaded.body.includes("outline: 2px solid red"),
+    { told, changed: Object.keys(lookAfter).filter((k) => lookAfter[k] !== lookBefore[k]) });
 
   /* ── processes ── */
   at("processes");

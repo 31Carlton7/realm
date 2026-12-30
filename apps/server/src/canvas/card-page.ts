@@ -120,7 +120,8 @@ type Fragment = DefaultTreeAdapterTypes.DocumentFragment;
  */
 export async function fillInstances(html: string, roots: LibraryRoots): Promise<{ html: string; css: string; files: Map<string, string> }> {
   const libraries = new Map<string, Promise<FoundLibrary | null>>();
-  const used: FoundLibrary[] = [];
+  /** The libraries something was drawn from, in the order first used: their stylesheets go in once each. */
+  const used = new Set<FoundLibrary>();
   const files = new Map<string, string>();
   let count = 0;
 
@@ -128,7 +129,6 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
     if (!libraries.has(id)) {
       libraries.set(id, findLibrary(id, roots).then(async (lib) => {
         if (lib) {
-          used.push(lib);
           const json = await insideFolder(lib.dir, "library.json");
           if (json) files.set(json, hashText(await readFile(json, "utf8")));
         }
@@ -161,6 +161,7 @@ export async function fillInstances(html: string, roots: LibraryRoots): Promise<
     if (stack.includes(key)) return placeholder(`${ref} holds itself`);
     const body = await read(lib, variant.file);
     if (body === null) return placeholder(`Missing file ${variant.file} of ${ref}`);
+    used.add(lib);
     const fragment = parseFragment(await inlineAssets(body, lib.dir));
     await clean(fragment, props, [...stack, key]);
     return fragment;
