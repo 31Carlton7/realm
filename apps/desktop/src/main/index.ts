@@ -98,7 +98,7 @@ import { attachTextContextMenu } from "./text-context-menu";
 import { lastPress, windowOpenTarget, type LastPress } from "./link-open";
 import { appMenuTemplate, CHANGELOG_URL, pageChords, shouldPageOwn } from "./app-menu";
 import { readWindowState, restoredBounds, trackWindowState, windowStateFileName, type SavedWindow } from "./window-state";
-import { PaneWindows, WindowRegistry, cascadeFrom, readSavedWindows, spaceForNewWindow, splitLaunch, windowTitle, windowsToRestore, writeSavedWindows, type RestoredWindow } from "./window-registry";
+import { PaneWindows, SESSION_WINDOW_SIZE, WindowRegistry, cascadeFrom, readSavedWindows, sessionWindowPlace, spaceForNewWindow, splitLaunch, windowTitle, windowsToRestore, writeSavedWindows, type RestoredWindow } from "./window-registry";
 import { WindowIdle, busySpaces, canBeSeen, pageFailed, pageLoaded, paneSpace, sendOnceUp, sharesRenderer, unloadAnswer, wakeForWork, wakesWindows, type IdleKeep, type WindowFrame } from "./window-idle";
 import { endRenderer } from "./pane-health";
 import { registerFileActions } from "./file-actions";
@@ -251,11 +251,24 @@ async function browserOwner(browserId: string): Promise<{ profileId: string; par
 
 /** Every space with its name and profile, as main last heard — what the windows are titled by. */
 let spaceNames: { id: string; profileId: string; name: string }[] = [];
+/** Each session window's session title, as its page last said. */
+const sessionTitles = new Map<string, string>();
+
+/** Every window hears which sessions are open in windows of their own: the space's window takes
+ *  their panes away, and a click on one brings its window forward. */
+function tellSessionWindows(): void {
+  const open = windows.openSessions();
+  for (const id of [...sessionTitles.keys()]) if (!open.includes(id)) sessionTitles.delete(id);
+  for (const win of windows.all()) if (!win.webContents.isDestroyed()) win.webContents.send("window:session-windows", open);
+}
 
 /** A window titled by the space it shows (`windowTitle`). A live check's window keeps saying it is
  *  scratch. */
 function titleWindow(win: BrowserWindow): void {
-  const title = windowTitle(windows.spaceOf(win), windows.showing(win), spaceNames, (id) => profileDirectory.get(id)?.name);
+  // A session window is titled by its session, as its page last said, else by the session's space.
+  const session = windows.sessionOf(win);
+  const title = (session ? sessionTitles.get(session) : undefined)
+    ?? windowTitle(session ? windows.sessionSpaceOf(win) : windows.spaceOf(win), windows.showing(win), spaceNames, (id) => profileDirectory.get(id)?.name);
   win.setTitle(liveScratch({ packaged: app.isPackaged, env: process.env }) ? `${title} — ${SCRATCH_TITLE}` : title);
 }
 
@@ -760,23 +773,27 @@ app.commandLine.appendSwitch("disk-cache-size", String(256 * 1024 * 1024));
  * line (`window.realm.profileId`) so its first paint is already that profile's. With a `spaceId` too it
  * is that space's window (`window.realm.spaceId`), opened on it, with a view and a place of its own.
  */
-async function createWindow(info: { port: number; home: string; token: string }, profileId: string | null = null, spaceId: string | null = null, land: string | null = null, o: { behind?: boolean } = {}) {
+async function createWindow(info: { port: number; home: string; token: string }, profileId: string | null = null, spaceId: string | null = null, land: string | null = null, o: { behind?: boolean; session?: string } = {}) {
   if (relaunchIfBundleReplaced()) return;
+  const session = o.session ?? null;
   // Where it was left (window-state.ts) — each profile window its own place. The primary display
   // first: a place that can no longer be reached is replaced by the saved size, centred there. A
   // profile window with no place yet opens just off the window it was opened from.
-  const windowStateFile = join(app.getPath("userData"), windowStateFileName(spaceId ?? profileId));
-  const savedWindow = readWindowState(windowStateFile) ?? (profileId !== null ? cascadeFrom(windows.primary()?.getNormalBounds() ?? null) : null);
+  // A session window keeps its own place, and opens the first time as a chat column beside the
+  // window it came from (`sessionWindowPlace`).
+  const windowStateFile = join(app.getPath("userData"), windowStateFileName(session ? `session${session}` : spaceId ?? profileId));
+  const savedWindow = readWindowState(windowStateFile) ?? (session ? sessionWindowPlace(windows.primary()?.getNormalBounds() ?? null)
+    : profileId !== null ? cascadeFrom(windows.primary()?.getNormalBounds() ?? null) : null);
   const primary = screen.getPrimaryDisplay();
+  const size = session ? SESSION_WINDOW_SIZE : { width: 1400, height: 900, minWidth: 900, minHeight: 600 };
   const place = restoredBounds(savedWindow,
-    [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
-    { width: 1400, height: 900, minWidth: 900, minHeight: 600 });
+    [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)], size);
   const scratch = liveScratch({ packaged: app.isPackaged, env: process.env });
   const win = new BrowserWindow({
     ...scratch?.windowOptions,
     ...(place.center ? { width: place.width, height: place.height, center: true }
       : { x: place.x, y: place.y, width: place.width, height: place.height }),
-    minWidth: 900, minHeight: 600,
+    minWidth: size.minWidth, minHeight: size.minHeight,
     // Inset traffic lights over the sidebar's material on a Mac; the system's own controls over the
     // head row's right end on Linux and Windows (window-chrome.ts).
     ...windowChrome(platform, nativeTheme.shouldUseDarkColors),
@@ -787,12 +804,13 @@ async function createWindow(info: { port: number; home: string; token: string },
     // sandbox: false because electron-vite emits an ESM preload (.mjs), which Electron only loads unsandboxed.
     webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
       ...(quiet ? { backgroundThrottling: false } : {}),
-      additionalArguments: windowArguments({ ...info, profileId, spaceId, land }) },
+      additionalArguments: windowArguments({ ...info, profileId, spaceId, land, session }) },
   });
-  windows.add(win, profileId, spaceId, { ...o, land: land ?? spaceId });
+  windows.add(win, profileId, spaceId, { ...o, land: land ?? spaceId, session });
   // Known by its space from the start, not once its page says so: an ask for that space meanwhile
   // finds this window rather than opening a second one on it.
-  if (land ?? spaceId) windows.setSpace(win, land ?? spaceId);
+  if (!session && (land ?? spaceId)) windows.setSpace(win, land ?? spaceId);
+  if (session) tellSessionWindows();
   windowIdle.opened(win, o);
   presence.check();
   win.on("focus", () => { windows.focused(win); void windowIdle.focused(win); saveWindows(); });
@@ -875,6 +893,7 @@ async function createWindow(info: { port: number; home: string; token: string },
     unloadedLand.delete(pickKey);
     windows.remove(win);
     saveWindows();
+    if (session) tellSessionWindows();
     presence.check();
     windowPanes.delete(id);
     if (appDriveWindow === id) { appDriveHost.forget(); appDriveWindow = null; }
@@ -2459,9 +2478,10 @@ const desktopNotifier = new DesktopNotifier({
   create: (o) => new Notification(o),
   // The window used last — which is where the row id goes below, so the window raised is the one
   // that opens the row.
-  focusWindow: (spaceId) => {
+  focusWindow: (spaceId, sessionId) => {
     if (relaunchIfBundleReplaced()) return;
-    const win = windows.windowToOpen(spaceId);
+    // A session in a window of its own is opened there, not in its space's window.
+    const win = (sessionId ? windows.windowForSession(sessionId) : null) ?? windows.windowToOpen(spaceId);
     // No window at all: this is the resident's own toast, and a click on it is a request to come
     // back. `reattach` brings the windows back; the row id below lands once they exist.
     if (!win) { reopening = reattach(); return; }
@@ -2472,10 +2492,11 @@ const desktopNotifier = new DesktopNotifier({
     // window behind whatever the user was in would be worse than not raising it at all.
     if (process.platform === "darwin") app.focus({ steal: true });
   },
-  activate: (id, spaceId) => void Promise.resolve(reopening).then(() => {
+  activate: (id, spaceId, sessionId) => void Promise.resolve(reopening).then(() => {
     reopening = null;
-    // The window showing the row's space opens it. With none, the one used last does, and switches.
-    const win = windows.windowToOpen(spaceId);
+    // The session's own window opens it, else the window showing the row's space. With neither, the
+    // one used last does, and switches.
+    const win = (sessionId ? windows.windowForSession(sessionId) : null) ?? windows.windowToOpen(spaceId);
     // A click that recreated or unloaded the window has no renderer listening yet: the send waits for
     // its page to load (`did-finish-load` is when a listener exists).
     if (win) void sendOnceUp(windowIdle, win, () => win.webContents.send("realm:notification-activate", id));
@@ -3318,6 +3339,13 @@ async function reattach(target?: { sessionId: string; spaceId: string | null } |
   if (relaunchIfBundleReplaced()) return;
   if (process.platform === "darwin") app.dock?.show();
   const profileId = target?.spaceId ? await profileOfSpace(target.spaceId) : null;
+  const sessionWin = target && "sessionId" in target ? windows.windowForSession(target.sessionId) : null;
+  if (sessionWin && !sessionWin.isDestroyed()) {
+    if (process.platform === "darwin") app.dock?.show();
+    await raiseAwake(sessionWin);
+    sessionTray.hide();
+    return;
+  }
   let win = (target?.spaceId ? windows.windowForSpace(target.spaceId) ?? await openHeld(target.spaceId) : null)
     ?? (profileId ? windows.windowFor(profileId) : null) ?? windows.primary();
   if (win && !win.isDestroyed()) {
@@ -3402,7 +3430,7 @@ async function restoreWindows(info: { port: number; home: string; token: string 
   windowPolicy.unloadIdle = await readUnloadIdle();
   const { open, held } = splitLaunch(restore, windowPolicy.unloadIdle ? WINDOWS_OPENED_AT_LAUNCH : Number.POSITIVE_INFINITY);
   windows.hold(held);
-  for (const w of open) await createWindow(info, w.profileId, w.spaceId, w.land);
+  for (const w of open) await createWindow(info, w.profileId, w.spaceId, w.land, w.session ? { session: w.session } : {});
 }
 
 async function readUnloadIdle(): Promise<boolean> {
@@ -3478,6 +3506,8 @@ ipcMain.handle("window:new", async (e): Promise<boolean> => {
 ipcMain.handle("window:focus-space", async (e, spaceId: unknown, sessionId: unknown, by: unknown): Promise<boolean> => {
   const id = profileArg(spaceId);
   if (!id) return false;
+  const inOwn = profileArg(sessionId) ? windows.windowForSession(profileArg(sessionId)) : null;
+  if (inOwn) { await raiseAwake(inOwn, raiseBy(by)); return true; }
   const open = windows.windowForSpace(id, BrowserWindow.fromWebContents(e.sender) ?? undefined) ?? await openHeld(id);
   if (!open) return false;
   await raiseAwake(open, raiseBy(by));
@@ -3508,6 +3538,59 @@ ipcMain.on("window:set-space", (e, spaceId: unknown) => {
   if (id && !spaceNames.some((sp) => sp.id === id)) void refreshSpaceNames();
   else titleWindow(win);
   saveWindows();
+});
+
+/**
+ * A session in a window of its own: one session with its bar and prompter and no sidebar. It is no
+ * space's window (window-registry.ts), and a session is in one place, so every window hears it went
+ * (`tellSessionWindows`) and the space's window takes its pane away. Asked for again, it comes forward.
+ */
+ipcMain.handle("window:open-session", async (_e, sessionId: unknown, spaceId: unknown): Promise<boolean> => {
+  const id = profileArg(sessionId);
+  const space = profileArg(spaceId);
+  if (!id || !space || !serverInfo) return false;
+  const open = windows.windowForSession(id);
+  if (open) { await raiseAwake(open); return true; }
+  const profileId = await profileOfSpace(space);
+  if (!profileId) return false;
+  await createWindow(serverInfo, profileId, space, null, { session: id });
+  return windows.windowForSession(id) !== null;
+});
+/** A click on a session open in a window of its own brings that window forward. */
+ipcMain.handle("window:focus-session", async (_e, sessionId: unknown): Promise<boolean> => {
+  const open = windows.windowForSession(profileArg(sessionId));
+  if (!open) return false;
+  await raiseAwake(open);
+  return true;
+});
+/** Which sessions are open in windows of their own, for a page that has just booted. */
+ipcMain.handle("window:session-windows", (): string[] => windows.openSessions());
+/** Move back to main window: the session window closes and the window showing its space opens it,
+ *  or the window used last, which switches to that space. */
+ipcMain.handle("window:return-session", async (_e, sessionId: unknown): Promise<void> => {
+  const id = profileArg(sessionId);
+  const win = windows.windowForSession(id);
+  if (!win) return;
+  const spaceId = windows.sessionSpaceOf(win);
+  const closed = new Promise<void>((r) => win.once("closed", () => r()));
+  win.close();
+  await closed;
+  let main = (spaceId ? windows.windowForSpace(spaceId) ?? await openHeld(spaceId) : null) ?? windows.primary();
+  if (!main && serverInfo) {
+    await createWindow(serverInfo, spaceId ? await profileOfSpace(spaceId) : null, spaceId);
+    main = windows.primary();
+  }
+  if (!main) return;
+  await raiseAwake(main);
+  main.webContents.send("realm:open-session", { sessionId: id, spaceId });
+});
+/** A session window's page names its session, which titles the window. */
+ipcMain.on("window:set-session-title", (e, title: unknown) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const session = win ? windows.sessionOf(win) : null;
+  if (!win || !session || typeof title !== "string") return;
+  sessionTitles.set(session, title.slice(0, 200));
+  titleWindow(win);
 });
 
 /** True once a gesture that really means "stop everything" has been taken. Read by `before-quit` and

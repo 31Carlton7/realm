@@ -29,7 +29,7 @@ export type SessionActionsInput = {
 
 export type SessionActionRows = {
   pin: MenuItem; rename: MenuItem; share: MenuItem; copy: MenuItem;
-  moveToProject: MenuItem; fork: MenuItem; archive: MenuItem; delete: MenuItem;
+  moveToProject: MenuItem; fork: MenuItem; window: MenuItem; archive: MenuItem; delete: MenuItem;
 };
 
 const PEEK_REASON = "Open the session to change it; a peek is for reading";
@@ -57,6 +57,9 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const setSessionEnvironment = useApp((s) => s.setSessionEnvironment);
   const moveSessionToSpace = useApp((s) => s.moveSessionToSpace);
   const openSheet = useApp((s) => s.openSheet);
+  const openSessionInWindow = useApp((s) => s.openSessionInWindow);
+  const returnSessionToMainWindow = useApp((s) => s.returnSessionToMainWindow);
+  const inOwnWindow = useApp((s) => s.windowSession === id);
   const run = useApp((s) => s.run);
   const session = useApp((s) => (item.kind === "session" ? s.sessions[id] : undefined));
   const blocks = useApp((s) => s.transcripts[id]?.t.blocks);
@@ -151,6 +154,17 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     onSelect: () => run(() => forkSessionNow(id)),
   };
 
+  /* A session is in one place: in its own window the row takes it back to the window showing its
+     space, and anywhere else it lifts the session out into a window of its own. */
+  const windowRow: MenuItem = inOwnWindow
+    ? { label: "Move back to main window", letter: "W", icon: <Icon name="panelLeft" size={16} />,
+        title: "Close this window and open the session beside the others",
+        onSelect: () => run(() => returnSessionToMainWindow(id)) }
+    : { label: "Open in new window", letter: "W", icon: <Icon name="newWindow" size={16} />,
+        disabled: item.kind !== "session" || peek || undefined,
+        title: peek ? PEEK_REASON : "The session alone in a window of its own, with its draft and its turn",
+        onSelect: () => run(() => openSessionInWindow(id)) };
+
   const archive: MenuItem = {
     label: item.archived ? "Unarchive" : "Archive", letter: "A",
     icon: <Icon name={item.archived ? "unarchive" : "archive"} size={16} />,
@@ -167,7 +181,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
       : confirmDelete
         ? { label: "Delete", icon: trash, danger: true, keepOpen: true, onSelect: () => setConfirmingDelete(true) }
         : { label: "Delete", icon: trash, danger: true, onSelect: () => write(() => deleteItem(item.id)) };
-  return { pin, rename: renameRow, share, copy: copyRow, moveToProject, fork, archive, delete: del };
+  return { pin, rename: renameRow, share, copy: copyRow, moveToProject, fork, window: windowRow, archive, delete: del };
 }
 
 /** The title menu's rows in the reference's order and groups. A group whose rows are not built yet
@@ -177,6 +191,7 @@ export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
     [rows.pin, rows.rename, rows.share, rows.copy],
     [rows.moveToProject],
     [rows.fork],
+    [rows.window],
     [rows.archive, rows.delete],
   ];
   return groups.filter((g) => g.length > 0).flatMap((g, i) => (i === 0 ? g : [{ kind: "separator" as const }, ...g]));

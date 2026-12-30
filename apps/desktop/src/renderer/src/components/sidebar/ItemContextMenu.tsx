@@ -120,6 +120,8 @@ function ItemContextMenuBody({ menu, close, onRename, onChanged, confirmingDelet
                   ? { label: "Unfocus", kbd: "⌘⇧F", onSelect: () => run(() => unfocusPane()) }
                   : { label: "Focus", kbd: "⌘⇧F", title: "Fill the window with this pane; the split keeps it", onSelect: () => run(() => focusPaneFull(leafId)) }]
               : []),
+            // The title menu's row: the session in a window of its own, or back from one.
+            ...(isSession ? [plainRow(shared.window)] : []),
             ...(session ? [{ label: "Checkpoints…", onSelect: () => run(() => openCheckpoints(session.environmentId, session.id)) }] : []),
             ...(session
               ? [{ label: "Move to space…", keepOpen: true,

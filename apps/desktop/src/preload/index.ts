@@ -34,6 +34,9 @@ contextBridge.exposeInMainWorld("realm", {
   /** "quick-chat" in the quick chat panel's page, which draws the Quick Chat and nothing else
    *  (main/quick-chat-panel.ts); undefined in a Realm window. */
   surface: arg("realm-surface") || undefined,
+  /** The session a session window holds alone, with that session's space; undefined in every other
+   *  window (main's `window:open-session`). */
+  sessionWindow: arg("realm-session") ? { sessionId: arg("realm-session"), spaceId: arg("realm-session-space") || null } : undefined,
   /** The quick chat panel's meeting assistant (main/listening-mark.ts): the menu bar's red mark while
    *  it listens, and the Stop on the mark's menu. Answered only for the panel's own page. */
   meetingAssistant: {
@@ -453,7 +456,7 @@ contextBridge.exposeInMainWorld("realm", {
    *  posted — main suppresses one while the window is focused, and the renderer does not second-guess
    *  that. `onActivate` fires with the ROW ID of a clicked toast; the store owns where that lands. */
   notify: {
-    show: (input: { id: string; title: string; body: string | null; spaceId: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean> => ipcRenderer.invoke("notify:show", input),
+    show: (input: { id: string; title: string; body: string | null; spaceId: string | null; sessionId?: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean> => ipcRenderer.invoke("notify:show", input),
     badge: (count: number): Promise<void> => ipcRenderer.invoke("notify:badge", count),
     onActivate: (cb: (id: string) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, id: string) => cb(id);
@@ -513,6 +516,20 @@ contextBridge.exposeInMainWorld("realm", {
       ipcRenderer.invoke("window:focus-space", spaceId, sessionId ?? null, by ?? "person"),
     setSpace: (spaceId: string | null): void => ipcRenderer.send("window:set-space", spaceId),
     newWindow: (): Promise<boolean> => ipcRenderer.invoke("window:new"),
+    /** A session in a window of its own, or that window brought forward. */
+    openSession: (sessionId: string, spaceId: string): Promise<boolean> => ipcRenderer.invoke("window:open-session", sessionId, spaceId),
+    /** Whether a session is open in a window of its own — which, if so, main has brought forward. */
+    focusSession: (sessionId: string): Promise<boolean> => ipcRenderer.invoke("window:focus-session", sessionId),
+    /** Close a session's own window and open the session in the window showing its space. */
+    returnSession: (sessionId: string): Promise<void> => ipcRenderer.invoke("window:return-session", sessionId),
+    /** The sessions open in windows of their own now, and each time that changes. */
+    sessionWindows: (): Promise<string[]> => ipcRenderer.invoke("window:session-windows"),
+    onSessionWindows: (cb: (sessionIds: string[]) => void): (() => void) => {
+      const handler = (_e: IpcRendererEvent, ids: string[]) => cb(ids);
+      ipcRenderer.on("window:session-windows", handler);
+      return () => ipcRenderer.removeListener("window:session-windows", handler);
+    },
+    setSessionTitle: (title: string): void => ipcRenderer.send("window:set-session-title", title),
     drawn: (): void => ipcRenderer.send("window:drawn"),
     unheardPanes: (): Promise<{ spaceId: string; itemId: string; openedBy: string }[]> => ipcRenderer.invoke("window:unheard-panes"),
     /** Main is about to unload this window (main/window-idle.ts). `save` writes its view down, or

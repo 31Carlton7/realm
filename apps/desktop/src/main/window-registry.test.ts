@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it } from "vitest";
 import { WINDOWS_OPENED_AT_LAUNCH } from "@realm/contracts";
-import { CASCADE_OFFSET, PaneWindows, WindowRegistry, cascadeFrom, readSavedWindows, splitLaunch, spaceForNewWindow, windowTitle, windowsToRestore, writeSavedWindows } from "./window-registry";
+import { CASCADE_OFFSET, PaneWindows, WindowRegistry, cascadeFrom, readSavedWindows, sessionWindowPlace, splitLaunch, spaceForNewWindow, windowTitle, windowsToRestore, writeSavedWindows } from "./window-registry";
 
 const win = (id: number) => {
   const w = { id, destroyed: false, isDestroyed: () => w.destroyed };
@@ -432,5 +432,111 @@ describe("a window held at launch, opened for an agent's pane", () => {
     await gone;
     expect(failed.panes.makesView(failed.front, "s1")).toBe(true);
     await failed.panes.mounted("b", 60_000);
+  });
+});
+
+describe("session windows", () => {
+  const spaces = [{ id: "s1", profileId: "p1" }, { id: "s2", profileId: "p1" }];
+
+  it("is no space's window: opening the space, New Window and the space list never count it", () => {
+    const reg = new WindowRegistry<ReturnType<typeof win>>();
+    const main = win(1); const chat = win(2);
+    reg.add(main, null, null, { land: "s1" });
+    reg.setSpace(main, "s2");
+    reg.add(chat, "p1", "s1", { session: "sess" });
+    // Its page boots on the session's space and says so: the space stays free for a window of its own.
+    reg.setSpace(chat, "s1");
+    expect(reg.spaceOf(chat)).toBeNull();
+    expect(reg.windowForSpace("s1")).toBeNull();
+    expect([...reg.openSpaces()]).toEqual(["s2"]);
+    expect(spaceForNewWindow(spaces, { profileId: "p1", spaceId: "s2" }, reg.openSpaces())?.id).toBe("s1");
+    expect(reg.windowFor("p1")).toBeNull();
+  });
+
+  it("is never the window something about a space opens in, even when it was used last", () => {
+    const reg = new WindowRegistry<ReturnType<typeof win>>();
+    const main = win(1); const chat = win(2);
+    reg.add(main, null);
+    reg.add(chat, "p1", "s1", { session: "sess" });
+    reg.focused(chat);
+    expect(reg.primary()).toBe(main);
+    expect(reg.windowToOpen("s1")).toBe(main);
+    expect(reg.hasMain()).toBe(true);
+  });
+
+  it("finds the window holding a session, which a click on the session brings forward", () => {
+    const reg = new WindowRegistry<ReturnType<typeof win>>();
+    const main = win(1); const chat = win(2);
+    reg.add(main, null);
+    reg.add(chat, "p1", "s1", { session: "sess" });
+    expect(reg.windowForSession("sess")).toBe(chat);
+    expect(reg.windowForSession("other")).toBeNull();
+    expect(reg.sessionOf(chat)).toBe("sess");
+    expect(reg.sessionOf(main)).toBeNull();
+    expect(reg.sessionSpaceOf(chat)).toBe("s1");
+    expect(reg.openSessions()).toEqual(["sess"]);
+    chat.destroyed = true;
+    expect(reg.windowForSession("sess")).toBeNull();
+    expect(reg.openSessions()).toEqual([]);
+    expect(reg.hasMain()).toBe(true);
+  });
+
+  it("is saved as a session window and comes back as one, beside the space windows", () => {
+    const reg = new WindowRegistry<ReturnType<typeof win>>();
+    const main = win(1); const chat = win(2);
+    reg.add(main, null, null, { land: "s2" });
+    reg.add(chat, "p1", "s1", { session: "sess" });
+    const saved = reg.saved();
+    expect(saved).toEqual([
+      { profileId: null, spaceId: null, showing: "s2" },
+      { profileId: "p1", spaceId: "s1", showing: null, session: "sess" },
+    ]);
+    const restore = windowsToRestore(saved, spaces);
+    expect(restore).toEqual([
+      { profileId: null, spaceId: null, land: "s2" },
+      { profileId: "p1", spaceId: "s1", land: null, session: "sess" },
+    ]);
+  });
+
+  it("does not take the place of the space window on the same space at relaunch", () => {
+    const saved = [
+      { profileId: "p1", spaceId: "s1", showing: null, session: "sess" },
+      { profileId: null, spaceId: null, showing: "s1" },
+    ];
+    expect(windowsToRestore(saved, spaces).map((w) => w.land)).toEqual([null, "s1"]);
+  });
+
+  it("brings the first window back with it when it was the only one saved, and goes with its space", () => {
+    const alone = [{ profileId: "p1", spaceId: "s1", showing: null, session: "sess" }];
+    expect(windowsToRestore(alone, spaces)).toEqual([
+      { profileId: null, spaceId: null, land: null },
+      { profileId: "p1", spaceId: "s1", land: null, session: "sess" },
+    ]);
+    expect(windowsToRestore(alone, [{ id: "s2", profileId: "p1" }])).toEqual([{ profileId: null, spaceId: null, land: null }]);
+  });
+
+  it("always opens at launch, and never counts toward the windows held for later", () => {
+    const restore = [
+      { profileId: "p1", spaceId: "s1", land: null, session: "a" },
+      { profileId: null, spaceId: null, land: "s1" },
+      { profileId: "p1", spaceId: "s2", land: "s2" },
+    ];
+    const { open, held } = splitLaunch(restore, 1);
+    expect(open).toEqual([restore[0], restore[2]]);
+    expect(held).toEqual([restore[1]]);
+  });
+
+  it("reads its session back from the saved file", () => {
+    const file = join(tempDir("session-windows"), "windows.json");
+    writeSavedWindows(file, [{ profileId: "p1", spaceId: "s1", showing: null, session: "sess" }]);
+    expect(readSavedWindows(file)).toEqual([{ profileId: "p1", spaceId: "s1", showing: null, session: "sess" }]);
+  });
+});
+
+describe("sessionWindowPlace", () => {
+  it("opens a chat column just off the window it came from, never taller than it", () => {
+    expect(sessionWindowPlace({ x: 100, y: 50, width: 1400, height: 700 })).toEqual({ x: 128, y: 78, width: 760, height: 700 });
+    expect(sessionWindowPlace({ x: 0, y: 0, width: 1400, height: 1200 })?.height).toBe(880);
+    expect(sessionWindowPlace(null)).toBeNull();
   });
 });

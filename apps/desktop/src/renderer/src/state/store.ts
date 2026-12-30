@@ -17,6 +17,8 @@ import { loadInstalledFaces, localFamilies, publishFontFaces } from "./font-sour
 import { createStore, useStore, type StoreApi } from "zustand";
 import { EMPTY_TRAIL, pushStop, settleStop, stepTarget, type WindowStop, type WindowTrail } from "./window-trail";
 import { parseSpaceScreens, sameScreen, screensSettingKey, type SpaceScreen, type SpaceScreens } from "./space-screens";
+import { sessionWindowView, withoutPanesElsewhere, panesElsewhere } from "./session-window";
+import { DRAFT_SLICES, giveSession, takeSession } from "./session-handoff";
 import {
   allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, vacateItem, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf, holdsGoalMode,
   lectureWrapUpPrompt, localDateStamp, sessionEvent,
@@ -216,6 +218,20 @@ export type Api = TeammatesApi & {
   focusSpaceWindow(spaceId: string, sessionId?: string, by?: "agent"): Promise<boolean>;
   /** A window on the next space no window shows. False when every space is open. */
   newWindow(): Promise<boolean>;
+  /** The session this WINDOW holds alone when it is a session window (`window.realm.sessionWindow`),
+   *  with its space; null for every other window. */
+  boundSessionWindow?(): { sessionId: string; spaceId: string | null } | null;
+  /** A session in a window of its own, or that window brought forward. */
+  openSessionWindow?(sessionId: string, spaceId: string): Promise<boolean>;
+  /** Whether a session is open in a window of its own — which, if so, main has brought forward. */
+  focusSessionWindow?(sessionId: string): Promise<boolean>;
+  /** Close a session's own window and open the session in the window showing its space. */
+  returnSessionWindow?(sessionId: string): Promise<void>;
+  /** The sessions open in windows of their own. */
+  listSessionWindows?(): Promise<string[]>;
+  onSessionWindows?(cb: (sessionIds: string[]) => void): () => void;
+  /** A session window's title, which is its session's. */
+  setSessionWindowTitle?(title: string): void;
   /** Global list across all profiles, in user sort order. */
   listSpaces(): Promise<Space[]>;
   listItems(spaceId: string): Promise<Item[]>;
@@ -710,7 +726,7 @@ export type Api = TeammatesApi & {
   onUpdateStatus?(cb: (status: UpdateStatus) => void): () => void;
   /** Ask main to post an OS toast for a surfaced feed row. Answers whether one was actually shown —
    *  main suppresses it while the Realm window is focused, and that call is main's to make. */
-  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean>;
+  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null; sessionId?: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean>;
   /** Play one cue at `volume` (0…1). Synchronous and never throws — the synthesiser is a no-op wherever
    *  Web Audio is missing or still locked, and a silent renderer must not take the feed handler with
    *  it. Unlike the toast the sound is made in the window, but it still answers to main's decision
@@ -1761,6 +1777,11 @@ export type AppState = TeammatesSlice & {
   /** The Updates row's state (Plan 15 W1), exactly as main's gated updater reported it; null until
    *  the App tab first asks. A disabled state renders its reason — never a dead button. */
   updateStatus: UpdateStatus | null;
+  /** Sessions open in windows of their own (main's `window:session-windows`): no pane of them here,
+   *  and a click on one brings its window forward. */
+  sessionWindows: string[];
+  /** The session this window holds alone, when it is a session window; else null. */
+  windowSession: string | null;
   /** Composer drafts by session id — store-owned so layout reshapes/pane remounts never lose typed
    *  text (A-M9). Never persisted; dropped when the session's item is deleted. */
   drafts: Record<string, string>;
@@ -2190,6 +2211,17 @@ export type AppState = TeammatesSlice & {
   /** File ▸ New Window (⌘⇧N): a window on the next space nobody is looking at — or, with every space
    *  already open, the New space sheet here. */
   newWindow(): Promise<void>;
+  /** Open in new window: the session in a window of its own, with its draft and reading place. Its
+   *  pane here goes once main says the window is open (`applySessionWindows`). */
+  openSessionInWindow(sessionId: string): Promise<void>;
+  /** Move back to main window: this session window closes and the window showing its space opens it. */
+  returnSessionToMainWindow(sessionId: string): Promise<void>;
+  /** Main says which sessions are open in windows of their own: their panes leave this window, and one
+   *  that came back brings its draft and place with it. */
+  applySessionWindows(sessionIds: string[]): Promise<void>;
+  /** A session window's page is going (closed, or unloaded): its draft and place are written down for
+   *  whichever window shows the session next. */
+  handOffWindowSession(): void;
   /** The New space sheet's Create: the space, then a session in it with the keyboard — never the
    *  space's Overview (see `openNewSpace`). The sheet stays up while it runs and is closed HERE, just
    *  before the landing. `made` carries a failed attempt's work into the next; an aborted `signal` (the
@@ -4130,10 +4162,20 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     /** Where this window keeps its view of `pid`: a window opened for one of the profile's spaces keeps
      *  its own, so it and the profile's other window never write over each other's panes. */
     const windowSpaceOf = (pid: string): string | null => {
+      // A session window keeps a view of its own, apart from every space window's.
+      const own = api.boundSessionWindow?.();
+      if (own) return `session${own.sessionId}`;
       const bound = api.boundSpaceId();
       return get().spaces.some((sp) => sp.id === bound && sp.profileId === pid) ? bound : null;
     };
     const windowViewKey = (pid: string): string => viewSettingKey(pid, windowSpaceOf(pid));
+    /** A session's draft and place handed over by the window it was in (session-handoff.ts). */
+    const takeHandoff = (sessionId: string) => {
+      const draft = takeSession(localStorage, sessionId);
+      if (!draft) return;
+      const s = get() as unknown as Record<string, Record<string, unknown>>;
+      set(Object.fromEntries(DRAFT_SLICES.filter((k) => draft[k] !== undefined).map((k) => [k, { ...s[k], [sessionId]: draft[k] }])) as Partial<AppState>);
+    };
     /** The screen this window last showed of each space (`SpaceScreen`), stored beside its view and
      *  keyed the same way, so a relaunch and a second window each bring back their own. */
     let spaceScreens: SpaceScreens = {};
@@ -5621,7 +5663,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       cloud: null, cloudRestarts: {}, cloudMade: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionTurnSince: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionTurnSince: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, sessionWindows: [], windowSession: api.boundSessionWindow?.()?.sessionId ?? null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
@@ -5740,11 +5782,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           ?? profiles.find((p) => spaces.some((sp) => sp.profileId === p.id))?.id ?? profiles[0]?.id ?? null;
         /* A window opened for a space lands on it — where it was left, or its own empty view the first
            time, when the window has no view of its own yet to bring back. */
-        const boundSpace = landing ?? spaces.find((sp) => sp.id === api.boundSpaceId() && sp.profileId === pid);
+        const own = api.boundSessionWindow?.() ?? null;
+        const ownSpace = own ? spaces.find((sp) => sp.id === own.spaceId && sp.profileId === pid) : undefined;
+        const boundSpace = landing ?? ownSpace ?? spaces.find((sp) => sp.id === api.boundSpaceId() && sp.profileId === pid);
         if (pid) await enterProfile(pid, boundSpace?.id ?? savedSpace?.id ?? null);
         if (boundSpace && (get().activeSpaceId !== boundSpace.id || allItems(get().layout ?? emptyLayout()).length === 0)) {
           await get().selectSpace(boundSpace.id);
         }
+        // A session window shows its one session, with the draft and place the window it came from
+        // handed over. A session gone since closes the window.
+        if (own) {
+          const item = get().items.find((i) => i.kind === "session" && i.refId === own.sessionId && !i.archived);
+          if (!item) { window.close(); return; }
+          set(writeView(sessionWindowView(item, get().view)));
+          layoutHydrated = true;
+          await persist();
+          takeHandoff(own.sessionId);
+        }
+        set({ sessionWindows: (await api.listSessionWindows?.().catch(() => null)) ?? [] });
         // Cross-space badges need every session's space + status, not just the profile's.
         await get().refreshAllSessions();
         await restoreQuickChat(quick);
@@ -5822,7 +5877,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       selectSpace(id, by) { return switchingSpace(holdTrail(async () => {
         const space = get().spaces.find((s) => s.id === id);
         if (!space) return;
-        if (id !== get().activeSpaceId && await api.focusSpaceWindow(id, undefined, by)) return;
+        if (id !== get().activeSpaceId && !get().windowSession && await api.focusSpaceWindow(id, undefined, by)) return;
         if (space.profileId !== get().activeProfileId) await get().selectProfile(space.profileId);
         if (get().activeProfileId !== space.profileId) return;
         if (!get().heldSpaces.includes(id)) {
@@ -6075,6 +6130,30 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       openSpaceWindow(spaceId) { return api.openSpaceWindow(spaceId); },
       async newWindow() {
         if (!(await api.newWindow())) get().openSheet({ kind: "new-space" });
+      },
+      async openSessionInWindow(sessionId) {
+        const spaceId = get().sessionSpace[sessionId] ?? get().sessions[sessionId]?.spaceId;
+        if (!spaceId || !api.openSessionWindow || get().windowSession === sessionId) return;
+        if (get().sessionWindows.includes(sessionId) && await api.focusSessionWindow?.(sessionId)) return;
+        giveSession(localStorage, sessionId, get());
+        await api.openSessionWindow(sessionId, spaceId);
+      },
+      async returnSessionToMainWindow(sessionId) {
+        giveSession(localStorage, sessionId, get());
+        await api.returnSessionWindow?.(sessionId);
+      },
+      async applySessionWindows(sessionIds) {
+        const was = get().sessionWindows;
+        set({ sessionWindows: sessionIds });
+        if (get().windowSession) return;
+        for (const id of was) if (!sessionIds.includes(id)) takeHandoff(id);
+        if (!layoutHydrated || panesElsewhere(viewNow(), get().items, sessionIds).length === 0) return;
+        set(writeView(withoutPanesElsewhere(viewNow(), get().items, sessionIds)));
+        await persist();
+      },
+      handOffWindowSession() {
+        const own = get().windowSession;
+        if (own) giveSession(localStorage, own, get());
       },
       async switchProfile(profileId) {
         if (await api.focusProfileWindow(profileId)) return;
@@ -6718,6 +6797,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await persist();
       },
       async openItem(itemId, leafId = null) {
+        // A session open in a window of its own is in one place: its window comes forward instead.
+        const asked = get().items.find((i) => i.id === itemId);
+        if (asked?.kind === "session" && asked.refId !== get().windowSession && get().sessionWindows.includes(asked.refId)
+          && await api.focusSessionWindow?.(asked.refId)) return;
         const reading = holdSpaceOfItem(itemId);
         if (reading) await reading;
         revealPanes(); // the row was clicked to be looked at — see `revealPanes`
@@ -9908,7 +9991,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           if (get().desktopNotifications) {
             const cue = CUE_BY_CATEGORY[n.category];
             const answer = payload.answerable && n.sessionId && n.refId ? { sessionId: n.sessionId, requestId: n.refId } : null;
-            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId, ...(answer ? { answer } : {}) })
+            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId, sessionId: n.sessionId ?? null, ...(answer ? { answer } : {}) })
               .then((posted) => { if (posted && cue && get().soundCues) api.playCue(cue, get().soundVolume); })
               .catch(() => {});
           }
