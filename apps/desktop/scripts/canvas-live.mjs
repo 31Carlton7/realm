@@ -758,6 +758,7 @@ async function main() {
 
     // Woken by the pointer: its picture holds until the page has drawn, and no frame across the swap is blank.
     const face = await evalIn(c, `(() => { const r = document.querySelector('[data-card="${asleepId}"] .board-face').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
+    await evalIn(c, `(() => { window.__heard = []; for (const t of ["pointerover", "pointermove", "pointerleave"]) addEventListener(t, (e) => window.__heard.push([t, Math.round(e.clientX), Math.round(e.clientY), e.target?.closest?.('.board-card')?.dataset.card ?? e.target?.className ?? e.target?.nodeName, Math.round(performance.now())]), true); return true; })()`);
     await mouse(c, "mouseMoved", { x: face.x + face.width / 2, y: face.y + face.height / 2 }, { button: "none", buttons: 0 });
     const caught = [];
     for (const t0 = Date.now(); Date.now() - t0 < 3000;) {
@@ -766,6 +767,7 @@ async function main() {
       caught.push({ shown, tint: tinted(decodePng(Buffer.from(r.data, "base64"))) });
     }
     const kinds = [...new Set(caught.map((f) => f.shown))];
+    console.log(`INFO the pointer over ${asleepId} at ${js(face)}: ${js(await evalIn(c, "window.__heard.slice(0, 40)"))}`);
     check("a sleeping screen woken by the pointer swaps picture for page with no blank frame between",
       caught.some((f) => f.shown === "picture") && caught.at(-1).shown === "page" && caught.every((f) => f.tint > 0.02),
       { frames: caught.length, kinds, least: Math.min(...caught.map((f) => f.tint)).toFixed(3) });
