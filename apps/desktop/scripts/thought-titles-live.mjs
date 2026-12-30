@@ -189,10 +189,16 @@ async function measureRows() {
     tops.every((t) => t !== null && Math.abs(t - tops[0]) <= 0.5) && [arrived, finished, opened].every((s) => s?.same), { first, arrived, finished, opened });
   row("a click on the chevron opens the run it settled into", finished?.open === "false" && opened?.open === "true", { finished, opened });
 
-  for (const k of ["rest", "none", "one"]) { await send(k); await idle(); }
+  for (const k of ["rest", "none", "one", "long"]) { await send(k); await idle(); }
   await sleep(500);
   const title = await ev(`${THOUGHT("rest")}?.querySelector(".thought-title")?.textContent.replace(/\\s+/g, " ").trim() ?? null`);
   row("the title is the thought's own words", title === T_REST, { title });
+
+  // The line under a title stands 3px below its last line, whether the title is whole or cut.
+  const gap = (k) => `(() => { const th = ${THOUGHT(k)}; if (!th) return null;
+    return th.querySelector(".thought-sub").getBoundingClientRect().top - th.querySelector(".thought-title").getBoundingClientRect().bottom; })()`;
+  const gaps = { whole: await ev(gap("rest")), cut: await ev(gap("long")) };
+  row("the line under a title stands 3px below it, whole or cut", gaps.whole !== null && Math.abs(gaps.whole - 3) <= 0.5 && Math.abs(gaps.cut - 3) <= 0.5, gaps);
 
   const ref = await ev(`(() => { const r = (${TURN("none")})?.has(".tool-group-row")[0]; if (!r) return null;
     return { mark: r.querySelector(".tool-ledger-mark").getBoundingClientRect().left, text: ${textX('r.querySelector(".tool-group-label")')}, h: r.getBoundingClientRect().height,
@@ -271,8 +277,8 @@ try {
 
   if (PARTS.includes("rows")) await measureRows();
   if (PARTS.includes("shots")) {
-    for (const k of ["failed", "long", "codex"]) { await send(k); await idle(); }
-    if (!PARTS.includes("rows")) for (const k of ["rest", "none", "one"]) { await send(k); await idle(); }
+    for (const k of ["failed", "codex"]) { await send(k); await idle(); }
+    if (!PARTS.includes("rows")) for (const k of ["rest", "none", "one", "long"]) { await send(k); await idle(); }
     await shootFace("dark");
     await shootFace("light");
   }

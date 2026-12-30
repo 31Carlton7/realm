@@ -13,7 +13,7 @@
 .thought-title .md { max-width: 600px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .thought-title .md :is(p, li) { text-wrap: pretty; }
 /* At rest a thought is its first paragraph, three lines at most; open, it is whole. */
-.thought:not([data-open]) .thought-title .md > div > :first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.thought:not([data-open]) .thought-title .md > div > :first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-bottom: 0; }
 .thought:not([data-open]) .thought-title .md > div > :not(:first-child) { display: none; }
 
 /* What the run says, one line under the title: its words keep the width, the counts never give way. */
