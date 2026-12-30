@@ -20,8 +20,8 @@
  *  10. Chips: a teammate picked from @ and ⌘Z after it, a command from /, a typed and a pasted URL and
  *      ⌘Z after each, ← over a chip in one press, ⇧← taking it whole, ⌘C giving its markdown, ⌫
  *      taking it whole and ⌘Z bringing it back, the hovered chip's ×, and the agent sent the markdown.
- *      A draft with a teammate, the Lead, a skill, a command, a file, an element, a GitHub link and a
- *      plain link in both boxes and sent, in both themes (prompter-chips-<theme>-{old,new,sent}.png),
+ *      A draft with a teammate, the Lead, a skill, a file, an element, a GitHub link and a plain link
+ *      in both boxes and sent (a command is pictured on its own: sending one runs it), in both themes (prompter-chips-<theme>-{old,new,sent}.png),
  *      and one selected mention at 3x (prompter-chips-<theme>-selected.png).
  *
  * What the agent was sent is the session's user_message, printed whole. Ports: LIVE_SERVER_PORT
@@ -456,14 +456,19 @@ async function main() {
   const mate = { md: await md(), chips: await chipsShown() };
   await undo();
   await sleep(120);
-  check("a teammate picked from @ is one chip carrying its handle, and ⌘Z gives back what was typed before the pick",
-    pickedMate && /^ask @ground\s?$/.test(mate.md) && mate.chips.join() === "ch-mention" && (await md()) === "ask @gro" && (await chipsShown()).length === 0,
+  check("a teammate picked from @ is one chip carrying its token, and ⌘Z gives back what was typed before the pick",
+    pickedMate && /^ask @\[ground\]\s?$/.test(mate.md) && mate.chips.join() === "ch-element" && (await md()) === "ask @gro" && (await chipsShown()).length === 0,
     { mate, after: await md() });
 
+  /* A command picked from / runs (or arms its argument), so a command chip is one typed at the start. */
   await clear();
-  const pickedCommand = await pick("/c", "#slash-list .slash-section[data-key=commands] [role=option]", "a command in the / list");
+  await type("/plan ");
+  await key("Escape", { code: "Escape", vk: 27 });
+  await type("look at it");
   const command = { md: await md(), chips: await chipsShown() };
-  check("a command picked from / is one chip at the draft's start", pickedCommand && /^\/\S+/.test(command.md) && command.chips.join() === "ch-slash", command);
+  check("a command typed at the draft's start is one chip once a space follows it", command.md === "/plan look at it" && command.chips.join() === "ch-slash", command);
+  await still();
+  await shoot("chips-command", cardClip);
 
   await clear();
   await type("see https://example.com/a ");
@@ -481,7 +486,7 @@ async function main() {
   await undo();
   await sleep(120);
   check("a pasted URL is a chip at once, and ⌘Z takes the paste back whole",
-    pastedUrl.chips.length === 1 && /github\.com\/acme\/realm\/pull\/42|@\[/.test(pastedUrl.md) && (await md()) === "", pastedUrl);
+    pastedUrl.chips.length === 1 && /github\.com\/acme\/realm\/pull\/42|@\[/.test(pastedUrl.md) && (await md()) === "", { pastedUrl, after: await md() });
 
   await clear();
   await putDraft("a @ground b");
@@ -532,7 +537,6 @@ async function main() {
   const composeChips = async () => {
     await clear();
     const got = {};
-    got.command = await pick("/c", "#slash-list .slash-section[data-key=commands] [role=option]", "a command");
     await type("ask ");
     got.teammate = await pick("@gro", "#mention-list [data-kind=role]", "a teammate");
     await type("and ");
@@ -554,7 +558,7 @@ async function main() {
     const got = await composeChips();
     const typed = await md();
     const kinds = await chipsShown();
-    check(`${theme}: every kind of chip formed in the rich box`, Object.values(got).every(Boolean) && kinds.length >= 8, { got, kinds, typed });
+    check(`${theme}: every kind of chip formed in the rich box`, Object.values(got).every(Boolean) && kinds.length >= 7, { got, kinds, typed });
     await still();
     await shoot(`chips-${theme}-new`, cardClip);
     await focus();
@@ -583,7 +587,7 @@ async function main() {
     const sent = await until(async () => (await userMessages()).slice(before)[0] ?? null, 15000, "the chips sent").catch(() => null);
     console.log(`TYPED ${JSON.stringify(typed)}`);
     console.log(`SENT ${JSON.stringify(sent)}`);
-    check(`${theme}: the agent is sent the chips' markdown, byte for byte`, sent !== null && (sent === typed || sent === typed.trim() || sent.startsWith(typed.trim())), { typed, sent });
+    check(`${theme}: the agent is sent the chips' markdown, byte for byte`, sent !== null && [typed, typed.replace("@[acme/realm#42]", "https://github.com/acme/realm/pull/42")].some((t) => sent === t || sent === t.trim()), { typed, sent });
     await ev(`(document.activeElement?.blur?.(), true)`);
     await shoot(`chips-${theme}-sent`, bubbleClip);
   }
