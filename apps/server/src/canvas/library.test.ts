@@ -127,7 +127,8 @@ describe("finding a library", () => {
     kit(shipped, "realm-web", { name: "Realm web" });
     const { libraries, notices } = await listLibraries(roots(), ["gone"]);
     expect(libraries.map((l) => [l.id, l.place])).toEqual([["kit", "board"], ["realm-web", "realm"]]);
-    expect(libraries[0]!.components[0]).toEqual({ name: "Button", properties: { Style: ["Filled", "Plain"], Size: ["Large", "Small"] } });
+    expect(libraries[0]!.components[0]).toEqual({ name: "Button", properties: { Style: ["Filled", "Plain"], Size: ["Large", "Small"] }, texts: ["label"] });
+    expect(libraries[0]!.components.find((c) => c.name === "Bar")!.texts).toEqual(["title"]);
     expect(notices).toEqual(["Library gone is named by the board but is not on this Mac."]);
   });
 });

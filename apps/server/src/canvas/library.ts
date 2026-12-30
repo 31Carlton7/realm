@@ -115,10 +115,21 @@ export async function listLibraries(roots: LibraryRoots, listed: readonly string
     }
     libraries.push({
       id, name: lib.file.name, place: lib.place, source: lib.file.source, license: lib.file.license,
-      components: lib.file.components.map((c) => ({ name: c.name, properties: c.properties })),
+      components: await Promise.all(lib.file.components.map(async (c) => ({ name: c.name, properties: c.properties, texts: await slotNames(lib.dir, c.variants.map((v) => v.file)) }))),
     });
   }
   return { libraries, notices };
+}
+
+/** The named slots of a component's bodies, in the order first written: what `data-prop-<name>` fills. */
+async function slotNames(dir: string, files: readonly string[]): Promise<string[]> {
+  const names = new Set<string>();
+  for (const rel of new Set(files)) {
+    const abs = await insideFolder(dir, rel);
+    const text = abs ? await readFile(abs, "utf8").catch(() => "") : "";
+    for (const m of text.matchAll(/<slot\b[^>]*\bname\s*=\s*["']?([a-z0-9_-]+)/gi)) names.add(m[1]!.toLowerCase());
+  }
+  return [...names];
 }
 
 /* ── Instances in a card's HTML ────────────────────────────────────────────────────────────────── */
