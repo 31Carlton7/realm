@@ -1,4 +1,4 @@
-import { BrowserWindow, session, type BrowserWindowConstructorOptions, type Session } from "electron";
+import { BrowserWindow, session, type BrowserWindowConstructorOptions, type NativeImage, type Session } from "electron";
 import { AGENT_VIEW_ALLOW, AGENT_VIEW_BLINK_FEATURES, AGENT_VIEW_SANDBOX } from "@realm/contracts";
 import { agentViewRequestAllowed } from "./agent-view-requests";
 
@@ -121,12 +121,13 @@ const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").rep
  * The window's own page: the card in a frame at its size, with the board's sandbox and permissions,
  * on white as a live screen is. It runs no script of its own, and may frame only the card's origin.
  */
-export function snapHostPage(url: string, w: number, h: number): string {
+export function snapHostPage(url: string, w: number, h: number, scale = 1): string {
   const origin = new URL(url).origin;
   return `<!doctype html><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${attr(origin)}">` +
-    `<style>html, body { margin: 0; width: ${w}px; height: ${h}px; overflow: hidden; background: #fff; }` +
-    ` iframe { display: block; border: 0; width: ${w}px; height: ${h}px; color-scheme: light; }</style>` +
+    `<style>html, body { margin: 0; width: ${w * scale}px; height: ${h * scale}px; overflow: hidden; background: #fff; }` +
+    ` iframe { display: block; border: 0; width: ${w}px; height: ${h}px; color-scheme: light;` +
+    ` transform: scale(${scale}); transform-origin: 0 0; }</style>` +
     `<iframe src="${attr(url)}" sandbox="${AGENT_VIEW_SANDBOX}" allow="${attr(AGENT_VIEW_ALLOW)}" referrerpolicy="no-referrer"></iframe>`;
 }
 
@@ -189,30 +190,43 @@ export function openSnapWindow(): SnapPage {
   wc.on("will-frame-navigate", (e) => { if (e.url !== allowed && !e.url.startsWith("data:") && e.url !== "about:blank") e.preventDefault(); });
   wc.setAudioMuted(true);
   // No debugger here: another one may already hold every web contents (a live check's does), and a second
-  // attach throws. The scale is a zoom instead, in a window the card's size times the scale.
+  // attach throws. The host page scales the card itself, and the picture is the window's own last paint:
+  // capturePage on an offscreen window can answer with an empty frame.
   const sized = (job: SnapJob) => ({ width: Math.round(job.w * job.scale), height: Math.round(job.h * job.scale) });
+  let painted: NativeImage | null = null;
+  const nextPaint = (ms: number) => new Promise<void>((r) => {
+    const done = () => { clearTimeout(t); wc.off("paint", done); r(); };
+    const t = setTimeout(done, ms);
+    wc.on("paint", done);
+  });
+  wc.on("paint", (_e, _dirty, image) => { painted = image; });
 
   return {
     async frame(job) {
       allowed = job.url;
       const { width, height } = sized(job);
       win.setContentSize(width, height);
+      painted = null;
       // Resolves on the page's load event, which waits for the card's frame to load.
-      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(snapHostPage(job.url, job.w, job.h))}`);
-      wc.setZoomFactor(job.scale);
-      // Loaded is not yet drawn: wait for the next frame the window paints, or a moment if none comes.
-      await Promise.race([new Promise<void>((r) => wc.once("paint", () => r())), sleep(250)]);
+      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(snapHostPage(job.url, job.w, job.h, job.scale))}`);
+      // Loaded is not yet drawn: ask for a fresh frame and wait for it, then once more for what the
+      // card's own script drew after its load.
+      wc.invalidate();
+      await nextPaint(500);
+      await sleep(100);
+      wc.invalidate();
+      await nextPaint(250);
     },
     async capture(job) {
       const { width, height } = sized(job);
-      const image = await wc.capturePage({ x: 0, y: 0, width, height });
-      // An offscreen window paints at one device pixel to the point, so the frame is already `width` wide.
+      const image = painted ?? (await wc.capturePage());
+      // The paint comes at the screen's own scale, which can be 2 on a Retina Mac.
       const shown = image.getSize();
-      return (shown.width === width ? image : image.resize({ width, height, quality: "best" })).toPNG();
+      return (shown.width === width && shown.height === height ? image : image.resize({ width, height, quality: "best" })).toPNG();
     },
     async clear() {
       allowed = null;
-      await win.loadURL("about:blank");
+      await win.loadURL("data:text/html;charset=utf-8,");
     },
     destroy() {
       allowed = null;

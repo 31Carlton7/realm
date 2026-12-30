@@ -85,6 +85,13 @@ describe("the hidden window", () => {
     expect(html).toContain("width: 390px; height: 844px");
   });
 
+  it("scales the card to fill a page the size times the scale", () => {
+    const html = snapHostPage(CARD, 390, 844, 2);
+    expect(html).toContain("html, body { margin: 0; width: 780px; height: 1688px;");
+    expect(html).toContain("width: 390px; height: 844px");
+    expect(html).toContain("transform: scale(2); transform-origin: 0 0;");
+  });
+
   it("has no preload, an in-memory session and no Node", () => {
     const p = SNAP_WINDOW.webPreferences!;
     expect(p.preload).toBeUndefined();
