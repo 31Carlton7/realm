@@ -2,7 +2,8 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
-import { CardPictures, PICTURE_MAX_SIDE, pictureKey, type CardPageServed } from "./card-picture";
+import { createHash } from "node:crypto";
+import { CardPictures, PICTURE_MAX_SIDE, pictureKey, type CardPageServed, type PictureBounds } from "./card-picture";
 
 let dir: string;
 beforeEach(() => { dir = tempDir("card-pictures-"); });
@@ -16,7 +17,7 @@ const served = (body: string): CardPageServed => {
 
 function harness(files: Record<string, string>, o: { fail?: boolean } = {}) {
   const live = new Set<string>();
-  const drawn: { url: string; w: number; h: number; scale: number; urgent: boolean }[] = [];
+  const drawn: { url: string; w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds }[] = [];
   let next = 0;
   const pictures = new CardPictures({
     dir: join(dir, "cache", "card-pictures"),
@@ -77,6 +78,19 @@ describe("CardPictures", () => {
     expect(bad.live.size).toBe(0);
   });
 
+  it("draws a page in bounds bigger than it, as a component is set against Figma's picture with its shadow", async () => {
+    const h = harness({});
+    const bounds = { w: 44, h: 24, x: 2, y: 1 };
+    await h.pictures.pictureOf(served("<button>Save</button>"), { w: 40, h: 20, bounds, urgent: true });
+    await h.pictures.pictureOf(served("<button>Save</button>"), { w: 40, h: 20, urgent: true });
+    expect(h.drawn).toEqual([
+      expect.objectContaining({ w: 40, h: 20, scale: 2, bounds }),
+      expect.not.objectContaining({ bounds: expect.anything() }),
+    ]);
+    await h.pictures.pictureOf(served("<p>tall</p>"), { w: 40, h: 20, bounds: { w: 40, h: 20_000, x: 0, y: 0 } });
+    expect(h.drawn[2]!.scale * 20_000).toBe(PICTURE_MAX_SIDE);
+  });
+
   it("draws a card asked for twice at once only once", async () => {
     const h = harness({ "a.html": "A" });
     await Promise.all([1, 2, 3].map(() => h.pictures.picture("sp", "b.board", "a.html", { w: 10, h: 10, urgent: true })));
@@ -99,5 +113,13 @@ describe("pictureKey", () => {
     expect(pictureKey(base, 11, 10, 2)).not.toBe(key);
     expect(pictureKey(base, 10, 11, 2)).not.toBe(key);
     expect(pictureKey(base, 10, 10, 1)).not.toBe(key);
+    expect(pictureKey(base, 10, 10, 2, { w: 12, h: 12, x: 1, y: 1 })).not.toBe(key);
+    expect(pictureKey(base, 10, 10, 2, { w: 12, h: 12, x: 1, y: 1 })).not.toBe(pictureKey(base, 10, 10, 2, { w: 12, h: 12, x: 0, y: 1 }));
+  });
+
+  it("is never a key a picture drawn before the window waited for fonts was kept by", () => {
+    const page = { html: "<p>x</p>", csp: "default-src 'none'" };
+    const before = createHash("sha256").update(JSON.stringify([page.html, page.csp, 10, 10, 2])).digest("hex");
+    expect(pictureKey(page, 10, 10, 2)).not.toBe(before);
   });
 });
