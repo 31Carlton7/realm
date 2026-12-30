@@ -173,6 +173,8 @@ export const liveApi = (): Api => ({
   setSkillEnabled: async (spaceId, id, enabled) => { await rpc().call("skills.setEnabled", { spaceId, id, enabled }); },
   promoteSkill: async (spaceId, id) => { await rpc().call("skills.promote", { spaceId, id }); },
   demoteSkill: async (spaceId, id) => { await rpc().call("skills.demote", { spaceId, id }); },
+  updateBundledSkill: async (id) => { await rpc().call("skills.updateBundled", { id }); },
+  keepEditedSkill: async (id) => { await rpc().call("skills.keepEdited", { id }); },
   testMcpServer: (id) => rpc().call("mcp.test", { id }),
   cancelMcpTest: async (id) => { await rpc().call("mcp.testCancel", { id }); },
   getMemory: (spaceId) => rpc().call("memory.get", { spaceId }),

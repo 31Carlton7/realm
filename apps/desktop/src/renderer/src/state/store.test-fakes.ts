@@ -843,6 +843,13 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     data.mcpServers[i] = { ...data.mcpServers[i]!, authKind: "oauth", oauthStatus: "connected", oauthVia: via };
   };
   const findSpace = (id: string) => { const s = data.spaces.find((x) => x.id === id); if (!s) throw new Error(`no space ${id}`); return s; };
+  // The library is one folder, so an offer clears from every space's rows at once.
+  const clearSkillOffer = (id: string) => {
+    for (const rows of Object.values(data.skills)) {
+      const i = rows.findIndex((r) => r.id === id);
+      if (i >= 0) rows[i] = { ...rows[i]!, updateAvailable: false };
+    }
+  };
   const findRun = (id: string) => {
     const r = Object.values(data.runs).flat().find((x) => x.id === id);
     if (!r) throw new Error(`no run ${id}`);
@@ -1596,6 +1603,14 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         const i = rows.findIndex((s) => s.id === id);
         if (i >= 0) rows[i] = { ...rows[i]!, scope: { kind: "profile", profileId } };
       }
+    },
+    updateBundledSkill: async (id) => {
+      calls.push(`updateBundledSkill:${id}`);
+      clearSkillOffer(id);
+    },
+    keepEditedSkill: async (id) => {
+      calls.push(`keepEditedSkill:${id}`);
+      clearSkillOffer(id);
     },
     demoteSkill: async (spaceId, id) => {
       calls.push(`demoteSkill:${spaceId}:${id}`);
