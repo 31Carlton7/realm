@@ -192,5 +192,7 @@ describe("getting the latest from Figma", () => {
     expect(await screen.findByText("Asking Figma what changed")).toBeTruthy();
     progress(job({ step: "Reading 1 frame" }));
     expect(await screen.findByText("Reading 1 frame")).toBeTruthy();
+    // Its own job keeps the sheet's title through Working.
+    expect(screen.getByRole("dialog", { name: "Get the latest from Figma" })).toBeTruthy();
   });
 });

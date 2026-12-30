@@ -403,7 +403,7 @@ try {
   const latestLine = await ev(`document.querySelector('.figma-done-line')?.textContent`);
   row("Done says what was updated and what was kept", latestLine === "1 screen updated, 1 kept because you changed it here.", latestLine);
   const keptRow = await ev(`[...document.querySelectorAll('.figma-note')].filter((n) => n.querySelector('button')?.textContent === 'Take Figma’s').map((n) => n.textContent)`);
-  row("the kept component has its own Take Figma's row", keptRow.length === 1 && keptRow[0].includes("Streak Chip"), keptRow);
+  row("the kept component has its own Take Figma's row", keptRow.length === 1 && keptRow[0].startsWith("StreakChipChanged here"), keptRow);
   await both("k4d-done-kept");
   const after = screenCard();
   const cards = cardsOnDisk().length;

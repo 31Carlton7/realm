@@ -37,7 +37,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
  * time, then Pick, Working while the job runs and Done once it lands. The job is the server's, so the
  * sheet can be closed while it runs and opened again on it.
  */
-export function FigmaSheet({ api, job, seen, draft, onDraft, latest = null, onConnected, onClose, onDone, onTakeFigmas }: {
+export function FigmaSheet({ api, job, seen, draft, onDraft, latest = null, refreshing = false, onConnected, onClose, onDone, onTakeFigmas }: {
   api: FigmaApi;
   /** The board's latest import, from `canvas.figmaJob` and `canvas.figma.progress`. */
   job: FigmaJob | null;
@@ -47,6 +47,8 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, latest = null, onCo
   onDraft: (d: PickDraft) => void;
   /** Get the latest from Figma, until its job starts. */
   latest?: Latest | null;
+  /** The job on the sheet is Get the latest's own. */
+  refreshing?: boolean;
   /** Figma was connected here: Get the latest goes on from there. */
   onConnected?: () => void;
   onClose: () => void;
@@ -108,7 +110,7 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, latest = null, onCo
   }
 
   return (
-    <Sheet title={latest ? "Get the latest from Figma" : "Bring in from Figma"} onClose={close} width={600} footer={foot}
+    <Sheet title={latest || refreshing ? "Get the latest from Figma" : "Bring in from Figma"} onClose={close} width={600} footer={foot}
       titleAside={<Icon name="figma" size={14} colored />}>
       <div className="figma-sheet" data-view={asking ? "latest" : view ?? "wait"}>{body}</div>
     </Sheet>

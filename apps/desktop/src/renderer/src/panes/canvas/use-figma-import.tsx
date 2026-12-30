@@ -42,6 +42,8 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
   const [draft, setDraft] = useState<PickDraft>(() => drafts.get(key) ?? { link: "", look: null, ticked: new Set(), keep: "board" });
   /** Get the latest under way before its job: asking Figma, waiting on Connect, the file unchanged, or refused. */
   const [latest, setLatest] = useState<(Latest & { target: RefreshTarget }) | null>(null);
+  /** The job Get the latest started, so the sheet keeps its title through Working and Done. */
+  const [latestJob, setLatestJob] = useState<string | null>(null);
   const watched = useRef(new Set<string>());
   const told = useRef(new Set<string>());
   const handlers = useRef({ onLanded, onDone });
@@ -78,6 +80,7 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
   const open = (link?: string) => {
     if (link) setDraft((d) => (d.link === link && d.look ? d : { ...d, link, look: null, ticked: new Set() }));
     setLatest(null);
+    setLatestJob(null);
     setShown(true);
   };
   /**
@@ -89,14 +92,14 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
     setLatest({ state: "asking", target });
     setShown(true);
     api.refresh(target).then(({ job: started, since }) => {
-      if (started) watched.current.add(started);
+      if (started) { watched.current.add(started); setLatestJob(started); }
       else setLatest({ state: "same", since, target });
     }, (e: unknown) => {
       if (e instanceof RpcError && e.code === "FIGMA_NOT_CONNECTED") setLatest({ state: "connect", target });
       else setLatest({ state: "refused", why: e instanceof Error ? e.message : String(e), target });
     });
   };
-  const close = () => { setShown(false); setLatest(null); };
+  const close = () => { setShown(false); setLatest(null); setLatestJob(null); };
   const finish = (j: FigmaJob) => {
     setSeen(j.job);
     close();
@@ -110,7 +113,7 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
   };
 
   const sheet = shown
-    ? <FigmaSheet api={api} job={job} seen={seen} draft={draft} onDraft={setDraft} latest={latest}
+    ? <FigmaSheet api={api} job={job} seen={seen} draft={draft} onDraft={setDraft} latest={latest} refreshing={latestJob !== null && job?.job === latestJob}
         onConnected={() => { if (latest?.state === "connect") refresh(latest.target); }}
         onClose={close} onDone={finish} onTakeFigmas={takeFigmas} />
     : null;
