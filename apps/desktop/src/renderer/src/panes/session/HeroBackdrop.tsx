@@ -240,8 +240,8 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
     };
   // The key names the picture and its treatment; a new object for the same backdrop is not a new one.
   }, [backdrop.key, backdrop.moves, lookId, shown]);
-  // A canvas whose context was let go cannot be given another, so each showing has its own.
-  return <canvas key={String(shown)} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} />;
+  // A canvas whose context was let go cannot be given another, so each renderer has its own.
+  return <canvas key={`${backdrop.key}|${backdrop.moves}|${shown}`} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} />;
 }
 
 /** The greeting's two inks: the theme's own, and its other pole (the ground, solid) for a picture the
@@ -649,6 +649,6 @@ function LoopBackdrop({ backdrop, phase, held = false, settle = false, shown = t
     };
   // The key names the picture and its treatment; a new object for the same backdrop is not a new one.
   }, [backdrop.key, phase, shown]);
-  return <canvas key={String(shown)} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} data-loop=""
+  return <canvas key={`${backdrop.key}|${shown}`} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} data-loop=""
     data-phase={phase === "chat" ? "chat" : undefined} data-settle={settle || undefined} />;
 }
