@@ -203,7 +203,8 @@ const tileAt = async (lib, name) => {
     t.scrollIntoView({ block: "nearest" });
     const r = t.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height };
   })()`);
-  if (!r) throw new Error(`no tile ${lib}/${name}`);
+  if (!r) throw new Error(`no tile ${lib}/${name}: ${js(await ev(`({ search: document.querySelector('.board-library input')?.value, open: !!document.querySelector('.board-library'),
+    groups: [...document.querySelectorAll('.board-library-group')].map((g) => g.getAttribute('aria-label') + ':' + [...g.querySelectorAll('.board-library-tile-name')].map((n) => n.textContent).slice(0, 4).join(',')) })`))}`);
   await sleep(150);
   return middle(await ev(`(() => { const t = document.elementFromPoint(${r.x + r.w / 2}, ${r.y + r.h / 2})?.closest('.board-library-tile')?.getBoundingClientRect(); return t ? { x: t.left, y: t.top, w: t.width, h: t.height } : null; })()`) ?? r);
 };
@@ -225,17 +226,14 @@ try {
     args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"] });
   app.page.on("Runtime.exceptionThrown", (p) => errors.push("EXC " + (p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).slice(0, 300)));
   app.page.on("Runtime.consoleAPICalled", (p) => { if (p.type === "error") errors.push("ERROR " + p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300)); });
-  // What the window says to the server about the board, so a change that never lands says why.
-  const wire = [];
-  app.page.on("Network.webSocketFrameSent", (p) => { if (/canvas\.(apply|read)/.test(p.response.payloadData)) wire.push("SENT " + p.response.payloadData.slice(0, 400)); });
-  app.page.on("Network.webSocketFrameReceived", (p) => { if (/"refused"|"error"|inverse/.test(p.response.payloadData)) wire.push("GOT " + p.response.payloadData.slice(0, 300)); });
-  await send("Network.enable", {});
-  globalThis.wire = wire;
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await send("Emulation.setDeviceMetricsOverride", { width: 1680, height: 1000, deviceScaleFactor: 2, mobile: false });
   await ev(`(() => { const r = document.documentElement; r.removeAttribute('data-window-inactive');
     new MutationObserver(() => r.removeAttribute('data-window-inactive')).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] }); return true; })()`);
   await setupLiveSpace(app.page, "Boards");
+  // What the window says to the server about the board, so a change that never lands says why.
+  await ev(`(() => { window.__wire = []; const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (d) { if (typeof d === "string" && d.includes("canvas.apply")) window.__wire.push(d.slice(0, 400)); return send.call(this, d); }; return true; })()`);
   await ev(`(async () => { const s = ${STORE}; s.setState({ onboardingSessionId: null }); await s.getState().setReduceMotion('off'); return true; })()`);
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -337,7 +335,8 @@ try {
   row("Tab from the search reaches the first tile, and Return puts it at the end of the chosen screen",
     tabbed === "Tag" && returned === `${inboxAsWritten}<div data-rc="live/Tag"></div>\n`, { tabbed, tail: returned.slice(-60), seen: await said() });
   if (returned === inboxAsWritten) {
-    row("(why) what the window sent", false, wire.filter((w) => /canvas\.apply|refused|error/.test(w)).slice(-8));
+    row("(why) what the window sent", false, await ev(`window.__wire.slice(-6)`));
+    await shot("why-return");
     // The same op straight to the server, so a failure says whether the window or the board refused it.
     const direct = await api.call("canvas.apply", { spaceId: space.id, board: "boards/lib.board", op: { op: "card.component", id: "f10001", insert: { component: "live/Tag", into: null, at: null } } })
       .then((r) => ({ refused: r.refused ?? null, cards: r.cards }), (e) => ({ error: String(e) }));
