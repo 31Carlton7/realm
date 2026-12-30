@@ -41,6 +41,12 @@ describe("the install file checksums baked into the bundle", () => {
     });
   });
 
+  it("keep this version's Mac zip, which another Mac is checked against, and no other version's", () => {
+    const dir = tempDir("realm-server-install-");
+    writeFileSync(join(dir, "SHA256SUMS"), `${"d".repeat(64)}  Realm-3.2.0-arm64-mac.zip\n${"e".repeat(64)}  Realm-3.1.9-arm64-mac.zip\n`);
+    expect(serverInstall(dir, "3.2.0").sha256).toEqual({ "Realm-3.2.0-arm64-mac.zip": "d".repeat(64) });
+  });
+
   it("are empty when no artifact was put in place, or it is another version's", () => {
     expect(serverInstall(tempDir("realm-server-install-"), "3.2.0")).toEqual({ sha256: {}, claude: {} });
     const dir = tempDir("realm-server-install-");

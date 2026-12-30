@@ -73,6 +73,7 @@ export const CATEGORY_COPY: Record<NotificationCategory, { label: string; desc: 
   budget: { label: "Spend thresholds", desc: "This month's agent spend passed one of your budget thresholds." },
   pr_merged: { label: "Pull requests merging", desc: "A pull request you shipped or are watching merged." },
   pr_checks_failed: { label: "Failing checks", desc: "Checks failed on a pull request you shipped or are watching." },
+  agent_note: { label: "Agent notes", desc: "An agent asked to tell you something. Clicking one opens its session." },
 };
 
 /**

@@ -13,7 +13,7 @@ const pageItem = (spaceId: string) =>
 /* Defaults (fakeApi): profiles p1 "Work" / p2 "School"; spaces s1 "Versed" (p1) / s2 "Homework" (p2). */
 async function mount(overrides: FakeData = {}, spaceId = "s1") {
   const api = fakeApi(overrides); const store = createAppStore(api); await store.getState().boot();
-  const r = render(<StoreContext.Provider value={store}><ProfilePage item={pageItem(spaceId)} visible /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><ProfilePage item={pageItem(spaceId)} visible focused /></StoreContext.Provider>);
   return { store, api, ...r };
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_KEYBINDINGS, PAGE_REF_IDS } from "@realm/contracts";
 
 /** The Keys page reads its file over the socket rather than through the store, so the socket is the
@@ -27,7 +27,7 @@ async function mount(overrides: FakeData = {}) {
   const api = fakeApi({ agentProbe: probe, ...overrides });
   const store = createAppStore(api);
   await store.getState().boot();
-  const r = render(<StoreContext.Provider value={store}><SettingsPage item={pageItem} visible /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><SettingsPage item={pageItem} visible focused /></StoreContext.Provider>);
   return { store, api, ...r };
 }
 
@@ -271,5 +271,37 @@ describe("a row the platform may not have", () => {
     expect(searchSettings("dock").map((e) => e.id)).not.toContain("app-icon");
     Object.assign(window, { realm: { appIcon: { get: async () => "default", set: async () => true } } });
     expect(searchSettings("dock").map((e) => e.id)).toContain("app-icon");
+  });
+});
+
+describe("Cmd+F", () => {
+  it("focuses the search field and selects what it holds", async () => {
+    await mount();
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    type("dark");
+    screen.getByRole("radio", { name: "General" }).focus();
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(search()).toHaveFocus();
+    expect((search() as HTMLInputElement).selectionEnd).toBe(4);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("Cmd+F beside another pane", () => {
+  it("leaves the chord to the focused pane when Settings is not the focused one", async () => {
+    const { store } = await mount();
+    cleanup();
+    render(
+      <StoreContext.Provider value={store}>
+        <input aria-label="Other pane" />
+        <SettingsPage item={pageItem} visible focused={false} />
+      </StoreContext.Provider>,
+    );
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    screen.getByLabelText("Other pane").focus();
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(search()).not.toHaveFocus();
+    expect(screen.getByLabelText("Other pane")).toHaveFocus();
+    vi.restoreAllMocks();
   });
 });
