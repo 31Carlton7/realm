@@ -7,7 +7,7 @@
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); color: var(--ink);
   transition: background-color var(--dur-hover) var(--ease-out);
 }
-.thought[data-opens] > .thought-head:hover, .thought[data-open] > .thought-head { background: var(--hover); }
+.thought[data-opens] > .thought-head:hover, .thought[data-open] > .thought-head { background: var(--fill-2); }
 .thought-mark { margin-top: 2px; color: var(--ink-3); }
 
 .thought-title .md { max-width: 600px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-ui); color: var(--ink); }

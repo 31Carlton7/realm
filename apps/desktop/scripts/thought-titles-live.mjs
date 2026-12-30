@@ -251,6 +251,8 @@ async function shootFace(mode) {
   for (const k of ["rest", "failed", "one", "long", "codex", "none"]) await shoot(`${look}-${k === "rest" ? "rest" : k}`, k);
   await openTurn("rest");
   await sleep(500);
+  const ground = await ev(`(() => { const h = ${THOUGHT("rest")}?.querySelector(".thought-head"); return h ? getComputedStyle(h).backgroundColor : null; })()`);
+  row(`${look}: an opened thought's ground lets no dot of the wallpaper through`, !!ground && !/\/|rgba|transparent/.test(ground), { ground });
   await shoot(`${look}-open`, "rest");
 }
 
