@@ -86,6 +86,15 @@ export function setText(html: string, selector: string, was: string, text: strin
   return { ok: true, html: html.slice(0, startOffset) + lead + typed + trail + html.slice(endOffset) };
 }
 
+/** Where the named element's start tag (`tag`) or content (`inner`) lies in the source: what an edit
+ *  changed, and where its undo puts the earlier bytes back. Null when the selector names no one element. */
+export function partOf(html: string, selector: string, part: "tag" | "inner"): { from: number; to: number } | null {
+  const loc = findOne(html, selector)?.sourceCodeLocation;
+  if (!loc?.startTag) return null;
+  if (part === "tag") return { from: loc.startTag.startOffset, to: loc.startTag.endOffset };
+  return loc.endTag ? { from: loc.startTag.endOffset, to: loc.endTag.startOffset } : null;
+}
+
 /**
  * An instance's element (`data-rc`): its own style is the card's, and its text is what the component
  * draws. What it holds in the file is the card's markup, which the component's slots show, so that is

@@ -59,6 +59,16 @@ describe("the design inspector", () => {
     fireEvent.change(screen.getByLabelText("Fill"), { target: { value: "1D4ED8" } });
     expect(onEdit).toHaveBeenLastCalledWith("fill", expect.objectContaining({ edits: [{ prop: "background-color", value: "#1D4ED8" }] }));
   });
+  it("shows a colour in its swatch as soon as the typed value is one", () => {
+    render(<Inspector element={element} onEdit={vi.fn()} />);
+    const fill = screen.getByLabelText("Fill");
+    const swatch = () => (fill.closest(".dm-field")!.querySelector(".dm-sw") as HTMLElement).style.background;
+    expect(swatch()).toBe("rgb(47, 107, 223)");
+    fireEvent.change(fill, { target: { value: "FF3B" } });
+    expect(swatch()).toBe("rgb(47, 107, 223)");
+    fireEvent.change(fill, { target: { value: "#FF3B30" } });
+    expect(swatch()).toBe("rgb(255, 59, 48)");
+  });
   it("sends a local page's edits to the prompter, and only copies another site's", () => {
     const groups = [{ element, picked: {} as BrowserPickedElement, changes: { radius: { label: "Corner radius", from: "10", to: "Full", edits: [] } }, comments: [] }];
     const onSend = vi.fn(), onCopy = vi.fn();

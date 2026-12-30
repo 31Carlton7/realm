@@ -10,6 +10,7 @@ import { hashText, readDocument, readIfExists, writeDocument } from "../document
 import { DocumentWatcher } from "../documents/watcher";
 import { RpcError } from "../store/rows";
 import { servedCard, type OutsideLibraries } from "./card-page";
+import { partOf, setStyles, setText, type HtmlEditResult } from "./html-edit";
 import { listLibraries, userImportOf, usesOf } from "./library";
 import {
   BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, readOwn, safeJson, userImportIds, writeOwn,
@@ -43,7 +44,13 @@ type Open = {
   queue: Promise<unknown>;
 };
 
-type Applied = { cards: string[]; inverse: BoardOp | null; conflict?: BoardApplyResult["conflict"]; board?: Board; comments?: BoardComments };
+type Applied = {
+  cards: string[]; inverse: BoardOp | null; conflict?: BoardApplyResult["conflict"]; refused?: string; hash?: string; board?: Board; comments?: BoardComments;
+};
+type CardEdit = Extract<BoardOp, { op: "card.edit" }>;
+
+export const CHANGED_SINCE = "This element has changed since that edit, so Realm left it as it is.";
+export const CHANGED_WHILE_SAVING = "The card changed while this edit was being saved; try it again.";
 
 const emptyBoard = (): Board => BoardSchema.parse({ format: BOARD_FORMAT });
 /** Fields `card.set` and `board.set` never take: the service's own, and machine-specific paths. */
@@ -81,9 +88,10 @@ export class BoardService {
       const doc = structuredClone(b.good ?? emptyBoard());
       const done = await this.applyOp(b, doc, op, by);
       if (done.conflict) return { rev: b.rev, cards: [], inverse: null, conflict: done.conflict };
+      if (done.refused) return { rev: b.rev, cards: [], inverse: null, conflict: null, refused: done.refused };
       if (done.board) await this.writeBoard(b, done.board);
       if (done.comments) await this.writeComments(b, done.comments);
-      return { rev: this.changed(b, done.cards), cards: done.cards, inverse: done.inverse, conflict: null };
+      return { rev: this.changed(b, done.cards), cards: done.cards, inverse: done.inverse, conflict: null, ...(done.hash ? { hash: done.hash } : {}) };
     });
   }
 
@@ -360,6 +368,26 @@ export class BoardService {
         if (card.kind === "screen") setUses(card, op.text);
         return { board: doc, cards: [op.id], inverse: { op: "card.body", id: op.id, text: old?.text ?? "", baseHash: out.hash } };
       }
+      case "card.edit": {
+        const card = cardOf(op.id);
+        if (card.kind !== "screen" || !card.file) throw new RpcError("BAD_CARD", `card ${op.id} is not a screen`);
+        if ([op.styles, op.text, op.undo].filter((x) => x !== undefined).length !== 1) throw new RpcError("BAD_OP", "card.edit takes one of styles, text or undo");
+        const abs = await cardPath(b.dir, card.file, ui);
+        // Read here, under the lock, never taken from the window: the agent may have written the file since.
+        const file = await readIfExists(abs);
+        if (!file) throw new RpcError("NOT_FOUND", `${card.file} is not there`);
+        const done = editHtml(file.text, op);
+        if (!done.ok) return { cards: [], inverse: null, refused: done.reason };
+        const part = op.styles ? "tag" : op.text ? "inner" : op.undo!.part;
+        const before = partOf(file.text, op.selector, part), after = partOf(done.html, op.selector, part);
+        const out = await writeDocument(abs, done.html, file.hash);
+        if (!out.ok) return { cards: [], inverse: null, refused: CHANGED_WHILE_SAVING };
+        this.watcher.noteWrite(abs, out.hash);
+        card.rev++;
+        setUses(card, done.html);
+        const undo = before && after ? { part, was: done.html.slice(after.from, after.to), put: file.text.slice(before.from, before.to) } : null;
+        return { board: doc, cards: [op.id], hash: out.hash, inverse: undo && { op: "card.edit", id: op.id, selector: op.selector, undo } };
+      }
       case "card.remove": {
         const cards = [...new Set(op.ids)].map(cardOf);
         for (const card of cards) {
@@ -426,6 +454,17 @@ export class BoardService {
       }
     }
   }
+}
+
+/** One inspector edit applied to a screen's source, or the sentence saying why it was not. An undo puts
+ *  the element's earlier bytes back only while it still reads as the edit left it. */
+function editHtml(html: string, op: CardEdit): HtmlEditResult {
+  if (op.styles) return setStyles(html, op.selector, op.styles);
+  if (op.text) return setText(html, op.selector, op.text.was, op.text.to);
+  const { part, was, put } = op.undo!;
+  const at = partOf(html, op.selector, part);
+  if (!at || html.slice(at.from, at.to) !== was) return { ok: false, reason: CHANGED_SINCE };
+  return { ok: true, html: html.slice(0, at.from) + put + html.slice(at.to) };
 }
 
 /** Set a screen's `uses` from its HTML, leaving the field out when it uses none. True when it changed. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AGENT_VIEW_ALLOW, AGENT_VIEW_SANDBOX, CARD_FRAME_MODE, CardFrameMessageSchema, type CardFrameCommand, type CardFrameMessage } from "@realm/contracts";
+import { AGENT_VIEW_ALLOW, AGENT_VIEW_SANDBOX, CardFrameMessageSchema, type CardFrameMessage } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 import { ScreenPlaceholder } from "./BoardCard";
 
@@ -72,7 +72,8 @@ export function useScreenPicture(s: Screen, size: { w: number; h: number }, vers
  * this frame's own window and only when it parses as one of the card's messages. Nothing in one is run.
  *
  * `version` is the card file's hash: the page is asked for once it is known, and again when it changes.
- * `using` gives the page its own clicks; otherwise Realm's first script keeps them. `onDrawn` hears
+ * `using` puts the frame in the keyboard's order while the board is inside the page; its clicks stay
+ * Realm's first script's, which reports what they land on, unless ⌥ is held. `onDrawn` hears
  * true once the page has loaded and a frame has been painted after it, and false when it loads again.
  */
 export function ScreenFrame({ spaceId, board, file, title, version, using, onMessage, onDrawn }: Screen & {
@@ -84,8 +85,6 @@ export function ScreenFrame({ spaceId, board, file, title, version, using, onMes
   const [url, setUrl] = useState<string | null>(null);
   const heard = useRef(onMessage);
   heard.current = onMessage;
-  const use = useRef(using);
-  use.current = using;
   const drawn = useRef(onDrawn);
   drawn.current = onDrawn;
 
@@ -117,15 +116,7 @@ export function ScreenFrame({ spaceId, board, file, title, version, using, onMes
     return () => window.removeEventListener("message", receive);
   }, []);
 
-  const tell = () => {
-    const mode: CardFrameCommand = { type: CARD_FRAME_MODE, pointer: !use.current };
-    // The frame's origin is opaque, so it has no name to post to; this is its own window.
-    frame.current?.contentWindow?.postMessage(mode, "*");
-  };
-  useEffect(tell, [using]);
-
   const loaded = () => {
-    tell();
     // Loaded is not yet drawn: the page shows from the frame painted after the one its load landed in.
     const at = url;
     requestAnimationFrame(() => requestAnimationFrame(() => { if (frame.current?.src === at) drawn.current?.(true); }));

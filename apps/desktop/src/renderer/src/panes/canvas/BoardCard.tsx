@@ -21,7 +21,7 @@ export const BoardCardView = memo(function BoardCardView({ card, text, picture, 
   selected: boolean;
   /** A screen's face, its page or its picture; a screen on a board that serves none shows its title and size. */
   frame?: ReactNode;
-  /** The screen's page has the pointer: a double-click or ⌥ gave it, and Escape takes it back. */
+  /** The board is inside the screen's page: a double-click went in, and Escape or a press elsewhere comes out. */
   using?: boolean;
 }) {
   const label = cardLabel(card, text);
