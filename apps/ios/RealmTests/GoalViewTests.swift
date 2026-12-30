@@ -41,6 +41,27 @@ struct GoalViewTests {
         #expect(try Self.dock(Self.model()).isEmpty)
     }
 
+    /// The tool a turn is calling is the transcript's line, never a card over the composer.
+    @Test func theToolUnderWayIsNotDrawnOverTheComposer() throws {
+        let call = TranscriptRow(key: "t:1", seq: 1, content: .tool(name: "mcp__realm__realm-agent__agent_wait", summary: "3 sub-agents", state: .running, detail: nil))
+        #expect(try Self.dock(modelWithSession(status: .running, rows: [call])).isEmpty)
+    }
+
+    /// The running card is there only while something runs: a simulator, then a slash, then the
+    /// sub-agents still working.
+    @Test func theRunningCardNamesWhatRunsAndTheAgents() throws {
+        let model = modelWithSession(status: .running)
+        #expect(try Drawing.words(RunningDock(sessionId: "s1").environment(model)).isEmpty)
+        model.stageDemo(screens: [SessionScreen(id: "s", kind: .simulator, name: "iPhone 17 Pro", detail: nil, live: true)],
+                        panes: SessionPanes(browsers: [], terminals: []), in: "s1")
+        model.work.stageDemo(subagents: [Work.subagent("a", status: .running), Work.subagent("b", status: .running),
+                                         Work.subagent("c", outcome: "done")], for: "s1")
+        for dark in [true, false] {
+            let words = try Drawing.words(RunningDock(sessionId: "s1").environment(model), dark: dark)
+            #expect(words.contains("iPhone 17 Pro") && words.contains("2 agents"), "\(words)")
+        }
+    }
+
     @Test func aPlanPutsTheItemUnderWayFirstAndItsCountUnderIt() throws {
         let words = try Self.dock(Self.model(todos: Self.plan))
         #expect(words.contains("Wiring the toggle") && words.contains("1 of 3"), "\(words)")

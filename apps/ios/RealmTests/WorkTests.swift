@@ -110,15 +110,30 @@ struct SubagentStateTests {
 @MainActor
 @Suite("What the sub-agents' control and sheet say")
 struct SubagentWordsTests {
-    /// The bar counts them, with the working mark while one is still going; a session that started
-    /// none shows nothing there.
-    @Test func theControlCountsThemAndMarksOneWorking() {
-        #expect(SubagentsControlLabel([]) == nil)
-        let settled = SubagentsControlLabel([Work.subagent("a", outcome: "done")])
-        #expect(settled?.words == "1 sub-agent" && settled?.working == false)
-        let going = SubagentsControlLabel([Work.subagent("a", outcome: "done"), Work.subagent("b", status: .waiting)])
-        #expect(going?.words == "2 sub-agents" && going?.working == true)
-        #expect(SubagentsControlLabel([Work.subagent("a", settled: false)])?.working == true)
+    /// The running card counts only the sub-agents still going or waiting on the person, and puts the
+    /// ones waiting first; a session whose sub-agents all finished has no card for them.
+    @Test func theRunningCardCountsOnlyTheLiveOnes() {
+        #expect(RunningWork(screens: [], panes: nil, subagents: [Work.subagent("a", outcome: "done")]).isEmpty)
+        let work = RunningWork(screens: [], panes: nil, subagents: [
+            Work.subagent("a", outcome: "done"), Work.subagent("b", status: .running), Work.subagent("c", status: .waiting),
+        ])
+        #expect(work.agentWords == "2 agents" && work.waiting == 1)
+        #expect(work.agents.map(\.id) == ["c", "b"])
+        #expect(RunningWork(screens: [], panes: nil, subagents: [Work.subagent("b", status: .running)]).agentWords == "1 agent")
+    }
+
+    /// What runs in the space: a simulator with a picture, a terminal still running, a browser open in a
+    /// window. One that stopped is not running, and the card names the first and counts the rest.
+    @Test func theRunningCardNamesWhatRunsAndCountsTheRest() {
+        let simulator = SessionScreen(id: "s", kind: .simulator, name: "iPhone 17 Pro", detail: nil, live: true)
+        let stopped = SessionScreen(id: "m", kind: .machine, name: "build-box", detail: nil, live: false)
+        let panes = SessionPanes(browsers: [BrowserPane(id: "b", name: "Docs", url: "", live: false)],
+                                 terminals: [TerminalPane(id: "t", name: "Dev server", detail: "pnpm dev", running: true),
+                                             TerminalPane(id: "u", name: "zsh", detail: "~", running: false)])
+        let work = RunningWork(screens: [stopped, simulator], panes: panes, subagents: [])
+        #expect(work.panes.map(RunningWords.name) == ["iPhone 17 Pro", "Dev server"])
+        #expect(work.paneWords == "iPhone 17 Pro +1" && work.agentWords == nil)
+        #expect(RunningWork(screens: [stopped], panes: nil, subagents: []).isEmpty)
     }
 
     @Test func theSheetSaysWhereTheyAllStandWhatNeedsYouFirst() {

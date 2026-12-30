@@ -215,9 +215,12 @@ struct SessionView: View {
         .task(id: ScreensAsked(generation: model.channelGeneration, connected: model.isConnected, status: status)) {
             await model.loadMoveOptions(sessionId)
         }
-        // A turn is what opens a simulator or a machine, so the bar asks again as one starts and ends.
+        // A turn is what opens a simulator, a machine or a terminal, so the running card asks again as one
+        // starts and ends.
         .task(id: ScreensAsked(generation: model.channelGeneration, connected: model.isConnected, status: status)) {
-            await model.loadScreens(sessionId)
+            async let screens: Void = model.loadScreens(sessionId)
+            async let panes: Void = model.loadPanes(sessionId)
+            _ = await (screens, panes)
         }
         .onDisappear {
             Task { await model.close(sessionId) }
@@ -505,7 +508,6 @@ private struct SessionFoot: View {
         let empty = (model.composerDrafts[sessionId] ?? "").isEmpty && (model.draftAttachments[sessionId] ?? []).isEmpty
         let hint = empty ? transcript.hint.flatMap { $0.isEmpty ? nil : $0 } : nil
         let docked = pending.map { folded != $0.request.requestId } ?? false
-        let delegated = !(model.work.subagents[sessionId] ?? []).isEmpty
         // The pill rides in the bar rather than over the transcript, so the newest row is never under it.
         let pill = showsLatest || !model.shownLinkStatus.isConnected
         VStack(spacing: Spacing.eight) {
@@ -523,7 +525,7 @@ private struct SessionFoot: View {
                 if let pending {
                     FoldedRequest(pending: pending, sessionId: sessionId, unfold: { folded = nil })
                         .padding(.horizontal, 12)
-                } else if reviewable != nil || hint != nil || delegated {
+                } else if reviewable != nil || hint != nil {
                     FootChips(sessionId: sessionId, checkpointId: reviewable, hint: hint) { text in
                         model.composerDrafts[sessionId] = text
                         composing.wrappedValue = true
@@ -533,6 +535,7 @@ private struct SessionFoot: View {
                     .padding(.horizontal, 12)
                 QueueStrip(sessionId: sessionId)
                     .padding(.horizontal, 12)
+                RunningDock(sessionId: sessionId)
                 ComposerView(sessionId: sessionId, focused: composing)
                     .softFoot(ground: Ground.transcript)
                     .transition(.opacity)
@@ -578,8 +581,7 @@ struct FoldedRequest: View {
     }
 }
 
-/// The chips over the composer: who is working (the session's sub-agents), Review changes for what the
-/// last turn changed, and the reply the Mac suggests, which a press puts in the field to send or to change.
+/// The chips over the composer: Review changes for what the last turn changed, and the reply the Mac suggests, which a press puts in the field to send or to change.
 /// They scroll sideways, and at the accessibility sizes wrap onto rows of their own, with the reply whole.
 struct FootChips: View {
     let sessionId: String
@@ -606,7 +608,6 @@ struct FootChips: View {
 
     @ViewBuilder
     private var chips: some View {
-        SubagentsChip(sessionId: sessionId)
         if let checkpointId, model.turnChanges[checkpointId]?.totalFiles != 0 {
             Button {
                 reviewing = true

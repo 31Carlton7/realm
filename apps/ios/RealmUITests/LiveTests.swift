@@ -465,30 +465,28 @@ final class LiveTests: XCTestCase {
 
     // MARK: - Sub-agents, Usage, Review and Scheduled
 
-    /// A lead session that started sub-agents counts them in its bar, with the working mark while one
-    /// runs; its sheet lists them newest first, and the one that finished opens its own session over the
-    /// lead's, the lead a press back.
+    /// A lead session with a sub-agent still working counts it on the running card over the composer; the
+    /// card's Agents tab lists the working ones, and one opens its own session over the lead's, the lead
+    /// a press back. The one that finished is not running, so the card leaves it out.
     @MainActor
     func testQ1_subagents() throws {
         let lead = try XCTUnwrap(environment["LEAD_SESSION"], "the script names the lead session")
         let finished = try XCTUnwrap(environment["SUBAGENT_DONE"], "the script names the sub-agent that finished")
-        let title = try XCTUnwrap(environment["SUBAGENT_DONE_TITLE"], "the script names its session's title")
         launch(["-openSession", lead])
         let control = app.buttons["subagents"]
-        XCTAssert(control.waitForExistence(timeout: 30), "the lead's bar does not count its sub-agents")
-        XCTAssert(control.label.hasSuffix(" sub-agents"), "the bar says \(control.label)")
+        XCTAssert(control.waitForExistence(timeout: 30), "the running card does not count the working sub-agent")
+        XCTAssert(control.label.hasPrefix("1 agent"), "the card says \(control.label)")
         dismissAccountPrompt()
         shot("subagents-control")
         control.tap()
-        XCTAssert(app.navigationBars["Sub-agents"].waitForExistence(timeout: 10), "the sub-agents' sheet did not open")
-        let done = app.buttons["subagent-\(finished)"]
-        XCTAssert(done.waitForExistence(timeout: 10), "the sub-agent that finished is not listed")
-        XCTAssert(done.label.contains(", Done, "), "the sub-agent that finished says \(done.label)")
-        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", Working, ")).firstMatch.exists, "no sub-agent says it is working")
+        XCTAssert(app.segmentedControls["running-tabs"].waitForExistence(timeout: 10), "the running card's popup did not open")
+        let working = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", Working, ")).firstMatch
+        XCTAssert(working.waitForExistence(timeout: 10), "no sub-agent says it is working")
+        XCTAssertFalse(app.buttons["subagent-\(finished)"].exists, "the sub-agent that finished is listed as running")
         sleep(1)
         shot("subagents-sheet")
-        done.tap()
-        XCTAssert(app.navigationBars[title].waitForExistence(timeout: 15), "the sub-agent's own session did not open")
+        working.tap()
+        XCTAssert(control.waitForNonExistence(timeout: 15), "the sub-agent's own session did not open")
         sleep(2)
         shot("subagent-session")
         back()
@@ -636,14 +634,14 @@ final class LiveTests: XCTestCase {
         let title = try XCTUnwrap(environment["REVIEW_TITLE"], "the script names the review to open")
         launch(["-openSession", lead] + arguments)
         let control = app.buttons["subagents"]
-        XCTAssert(control.waitForExistence(timeout: 30), "the lead's bar does not count its sub-agents")
+        XCTAssert(control.waitForExistence(timeout: 30), "the running card does not count the working sub-agent")
         dismissAccountPrompt()
         shot("\(prefix)-subagents-control")
         control.tap()
-        XCTAssert(app.navigationBars["Sub-agents"].waitForExistence(timeout: 10))
+        XCTAssert(app.segmentedControls["running-tabs"].waitForExistence(timeout: 10))
         sleep(1)
         shot("\(prefix)-subagents-sheet")
-        app.navigationBars["Sub-agents"].buttons["Close"].tap()
+        app.buttons["Close"].firstMatch.tap()
         back()
         resetHome()
         shot("\(prefix)-home-head")

@@ -129,26 +129,8 @@ enum SubagentGroup: CaseIterable {
     }
 }
 
-/// What the session bar's control says: how many sub-agents, and whether one is still going.
-struct SubagentsControlLabel: Equatable {
-    let words: String
-    let working: Bool
-
-    /// Nil for a session that has started none: its bar shows nothing for them.
-    init?(_ subagents: [Subagent]) {
-        guard !subagents.isEmpty else { return nil }
-        words = SubagentWords.count(subagents.count)
-        working = subagents.contains { SubagentState($0).isLive }
-    }
-}
-
-/// What the sub-agents' control and sheet say.
+/// What the sub-agents' sheet and the running card's Agents tab say.
 enum SubagentWords {
-    /// "1 sub-agent", "2 sub-agents"
-    static func count(_ count: Int) -> String {
-        count == 1 ? "1 sub-agent" : "\(count) sub-agents"
-    }
-
     /// Where they all stand, the ones that need the person first: "1 needs you · 2 working · 1 done";
     /// spoken with pauses between, where the dots are only for the eye.
     static func rollup(_ states: [SubagentState], separator: String = " · ") -> String {
@@ -218,44 +200,6 @@ enum SubagentWords {
         let model = subagent.session.modelDisplayName ?? subagent.session.agentDisplayName
         let ran = PillWords.elapsed(Self.ran(subagent, state: state, now: now), spoken: true)
         return [title(subagent), state.word, ran, model, subagent.note, report(subagent)].compactMap { $0 }.joined(separator: ", ")
-    }
-}
-
-/// The session's sub-agents, as a chip over the composer — the one place that says who is working
-/// (design.md ▸ Agent sessions), never a count in the session's bar: how many, with the working mark
-/// while one runs. It opens their sheet; a session that has started none shows nothing for them.
-struct SubagentsChip: View {
-    let sessionId: String
-    @Environment(AppModel.self) private var model
-    @State private var shown = false
-
-    var body: some View {
-        let subagents = model.work.subagents[sessionId] ?? []
-        if let label = SubagentsControlLabel(subagents) {
-            Button {
-                shown = true
-            } label: {
-                HStack(spacing: 6) {
-                    if label.working {
-                        Hugeicon("progress.indicator")
-                            .foregroundStyle(Tone.working.agentColor)
-                            .restingPulse(when: true)
-                    } else {
-                        Hugeicon("team")
-                    }
-                    Text(label.words)
-                }
-                .font(.subheadline.weight(.medium))
-            }
-            .buttonStyle(ChipButtonStyle())
-            .accessibilityLabel(label.words)
-            .accessibilityValue(SubagentWords.rollup(subagents.map(SubagentState.init), separator: ", "))
-            .accessibilityHint("Lists them")
-            .accessibilityIdentifier("subagents")
-            .sheet(isPresented: $shown) {
-                SubagentsSheet(sessionId: sessionId)
-            }
-        }
     }
 }
 

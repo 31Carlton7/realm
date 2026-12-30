@@ -21,6 +21,8 @@ describe("the iPhone's chrome", () => {
       // New chat floats over the tab bar as a glass circle: chrome, as the tab bar it sits above.
       "Views/MainTabs.swift",
       "Views/NewSessionSheet.swift",
+      // The running card rides on the composer, as wide as it and in its glass (the owner, 12-30).
+      "Views/RunningDock.swift",
     ]);
   });
 
@@ -138,7 +140,8 @@ describe("the iPhone's chrome", () => {
     expect(text("Views/TodayView.swift")).not.toContain("progress.indicator");
     const dock = text("Views/CurrentStep.swift").match(/struct WorkDock: View \{[\s\S]*?\n}\n/)![0];
     expect(dock).not.toContain("progress.indicator");
-    expect(dock).toContain("[.working, .thinking].contains($0) && plan?.activeWords == nil ? nil : $0");
+    // The owner, 12-30: the card that named the tool a turn was calling is gone; the transcript says it.
+    expect(dock).not.toContain("CurrentStep.of");
     expect(text("Views/TeamViews.swift")).not.toContain("restingPulse");
     const tile = text("Views/HomeView.swift").match(/private struct RowTile: View \{[\s\S]*?\n}\n/)![0];
     expect(tile).not.toContain("restingPulse");
@@ -146,6 +149,19 @@ describe("the iPhone's chrome", () => {
     expect(session).not.toContain(`"Working"`);
     expect(session).toContain("[.waiting, .error, .ended].contains(status)");
     expect(sources.filter(({ text }) => /\b(SpeakerLabel|TeammateSpeaker)\b/.test(text)).map(({ path }) => path)).toEqual([]);
+  });
+
+  it("keeps one running card over the composer, and no sub-agents chip", () => {
+    // The owner, 12-30: what runs (a simulator, a terminal) and the working sub-agents are one small
+    // glass card just over the prompter, as wide as it, never a chip among the others.
+    const text = (name: string) => sources.find(({ path }) => path === name)!.text;
+    const foot = text("Views/SessionView.swift").match(/private struct SessionFoot: View \{[\s\S]*?\n}\n/)![0];
+    expect(foot).toMatch(/RunningDock\(sessionId: sessionId\)\s*ComposerView\(/);
+    expect(text("Views/SessionView.swift")).not.toContain("SubagentsChip");
+    const dock = text("Views/RunningDock.swift").match(/struct RunningDock: View \{[\s\S]*?\n}\n/)![0];
+    expect(dock).toContain(".glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.composer");
+    expect(dock).toMatch(/\.glassEffect\([^\n]*\)\s*\.padding\(\.horizontal, 12\)/);
+    expect(dock).toContain("if !work.isEmpty");
   });
 
   it("keeps what is pinned over the list on the ground, so no row reads through it", () => {
