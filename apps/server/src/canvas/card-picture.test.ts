@@ -50,11 +50,11 @@ describe("CardPictures", () => {
       const page = served("<div>importing</div>");
       const bounds = { w: 44, h: 24, x: 2, y: 1 };
       for (let i = 0; i < 2; i++) {
-        const drawn = h.pictures.pictureOf(page, { w: 40, h: 20, scale: 2, bounds, urgent: true, keep: false, still: true });
+        const drawn = h.pictures.pictureOf(page, { w: 40, h: 20, scale: 2, bounds, urgent: true, keep: false });
         if (fail) await expect(drawn).rejects.toThrow("the window is gone"); else await drawn;
       }
       expect(h.drawn).toHaveLength(2);
-      expect(h.drawn[0]).toMatchObject({ w: 40, h: 20, scale: 2, urgent: true, bounds, still: true });
+      expect(h.drawn[0]).toMatchObject({ w: 40, h: 20, scale: 2, urgent: true, bounds });
       expect(h.live.size).toBe(0);
       expect(await readdir(join(dir, "cache", "card-pictures")).catch(() => [])).toEqual([]);
     }

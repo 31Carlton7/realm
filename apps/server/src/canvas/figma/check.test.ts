@@ -60,7 +60,7 @@ describe("figmaCheck", () => {
     expect(drawn[0]!.html).toContain('<div data-rc="made-up/Tag" data-variant=""><div class="made-up-tag made-up-tag--default" data-figma="1:1"');
     expect(drawn[0]!.html).toMatch(/data-figma="1:1"[^>]* data-rc-in=""/);
     expect(drawn[0]!.html).toContain(".made-up-tag {");
-    expect(drawn[0]!.o).toEqual({ w: 40, h: 20, scale: 2, bounds: { w: 40, h: 20, x: 0, y: 0 }, urgent: true, keep: false, still: true });
+    expect(drawn[0]!.o).toEqual({ w: 40, h: 20, scale: 2, bounds: { w: 40, h: 20, x: 0, y: 0 }, urgent: true, keep: false });
     // The library was only ever in a scratch folder, and that is gone.
     expect(await readdir(scratch)).toEqual([]);
   });
