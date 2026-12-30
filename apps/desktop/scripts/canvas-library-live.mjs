@@ -504,14 +504,16 @@ try {
   await search("");
   const kf = await frameOf("a20001"), ks = kf.w / 390;
   const into = { x: kf.x + 195 * ks, y: kf.y + 300 * ks };
-  await carry(await tileAt("Realm iPhone", "Button"), into);
-  for (let i = 0; i < 4; i++) { await mouse("mouseMoved", { x: into.x + (i % 2 ? 3 : -3), y: into.y }); await sleep(120); }
-  await until(async () => rect(".board-drop-line"), 5000, "the drop line").catch(() => {});
-  await frameShot("k2b-drag-one-light");
-  await look("dark");
-  await frameShot("k2b-drag-atomize");
-  await key("Escape", "Escape", 27);
-  await drop(into);
+  // A theme changed under a held drag ends it, so each theme has a drag of its own.
+  for (const [mode, name] of [["light", "k2b-drag-one-light"], ["dark", "k2b-drag-atomize"]]) {
+    await look(mode);
+    await carry(await tileAt("Realm iPhone", "Button"), into);
+    for (let i = 0; i < 4; i++) { await mouse("mouseMoved", { x: into.x + (i % 2 ? 3 : -3), y: into.y }); await sleep(120); }
+    await until(() => rect(".board-drop-line"), 5000, "the drop line").catch(() => {});
+    await frameShot(name);
+    await key("Escape", "Escape", 27);
+    await drop(into);
+  }
   await look("light");
   const kitFile = path.join(boards, "kit.board", "cards/today.html");
   row("Escape mid-drag puts nothing in", read(kitFile) === HABITS, {});

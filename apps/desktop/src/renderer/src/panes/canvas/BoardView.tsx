@@ -616,7 +616,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
             {using && over && <div className="board-el" style={elementBox(over)} />}
             {picked && pickedName && using === picked.card && (
               <div className="board-el" data-picked="" style={elementBox({ card: picked.card, rect: picked.element.rect })}>
-                <span className="board-el-name">{pickedName.name}</span>
+                <span className="board-el-name">{chosenInstance ? chosenInstance.component.split("/").slice(1).join("/") : pickedName.name}</span>
               </div>
             )}
             {library.marks}
