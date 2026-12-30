@@ -89,23 +89,23 @@ const rc = (ref, variant = "", inner = "", attrs = "") => `<div data-rc="iphone/
 const sym = (name, weight = "", extra = "") => `<span data-symbol="${name}"${weight ? ` data-symbol-weight="${weight}"` : ""}${extra ? ` ${extra}` : ""}></span>`;
 const listRow = (title, symbol, tone) => rc("ListRow", "Leading=Icon tile,Accessory=Chevron",
   `${sym(symbol, "", 'slot="icon"')}<span slot="title">${title}</span>`, `style="--ip-tile: var(--color-${tone})"`);
-const tab = (symbol, label, on) => `<div class="tab${on ? " on" : ""}">${sym(symbol, on ? "semibold" : "regular")}<span>${label}</span></div>`;
+const tab = (symbol, label, on) => `<div class="tab${on ? " on" : ""}"><span class="glyph">${sym(symbol, on ? "semibold" : "regular")}</span><span>${label}</span></div>`;
 const STYLE = `<style>html, body { margin: 0; } body { width: 390px; }
-  .tb { display: flex; justify-content: flex-end; gap: 22px; padding: 4px 20px 0; font-size: 22px; color: var(--color-blue); }
+  .tb { display: flex; align-items: center; gap: 22px; font-size: 22px; color: var(--color-blue); }
   .samples { margin: 8px 16px 20px; padding: 14px 16px; border-radius: 12px; background: var(--color-secondary-grouped-background); color: var(--color-label); }
   .samples p { margin: 0 0 10px; font-family: -apple-system, system-ui, sans-serif; }
-  .s17 { font-size: 17px; } .s28 { font-size: 28px; font-weight: 600; } .weights { font-size: 28px; display: flex; gap: 18px; align-items: baseline; }
+  .s17 { font-size: 17px; } .s28 { font-size: 28px; font-weight: 600; } .weights { font-size: 28px; word-spacing: 10px; }
   .base { display: inline-block; width: 0; height: 0; }
   .tabs { display: flex; justify-content: space-around; padding: 8px 0 28px; border-top: 0.5px solid var(--color-separator); background: var(--color-secondary-grouped-background); }
   .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 500 10px -apple-system, system-ui, sans-serif; color: var(--color-secondary-label); }
-  .tab [data-symbol] { font-size: 24px; } .tab.on { color: var(--color-blue); }</style>`;
+  .glyph { display: flex; align-items: center; justify-content: center; height: 30px; font-size: 24px; } .tab.on { color: var(--color-blue); }</style>`;
 const SCREEN = (mode) => STYLE + rc("Screen", `Background=Grouped,Mode=${mode}`,
-  `<div class="tb">${sym("magnifyingglass", "light", 'aria-label="Search"')}${sym("square.and.pencil", "regular", 'aria-label="New note"')}${sym("ellipsis.circle", "bold", 'aria-label="More"')}</div>` +
-  rc("NavigationBar", "Style=Large title", `<span slot="title">Notes</span>`) +
+  rc("NavigationBar", "Style=Large title", `<span slot="title">Notes</span><div slot="trailing" class="tb">` +
+    `${sym("magnifyingglass", "light", 'aria-label="Search"')}${sym("square.and.pencil", "regular", 'aria-label="New note"')}${sym("ellipsis.circle", "bold", 'aria-label="More"')}</div>`) +
   `<div class="samples">` +
   `<p class="s17" id="s17">${sym("folder", "", 'id="folder17"')}<i class="base" id="base17"></i> Folders ${sym("chevron.right", "semibold")} Work</p>` +
   `<p class="s28" id="s28">${sym("star.fill", "", 'id="star28"')}<i class="base" id="base28"></i> Starred ${sym("star.fill", "", 'id="star28b"')}</p>` +
-  `<p class="weights">${sym("heart", "ultralight", 'id="w-ultralight"')}${sym("heart", "regular", 'id="w-regular"')}${sym("heart", "black", 'id="w-black"')}<span class="s17">Ultralight, regular, black</span></p>` +
+  `<p class="weights">${sym("heart", "ultralight", 'id="w-ultralight"')} ${sym("heart", "regular", 'id="w-regular"')} ${sym("heart", "black", 'id="w-black"')} <span class="s17">Ultralight, regular, black</span></p>` +
   `<p class="s17">Not on any Mac: ${sym(UNKNOWN, "", 'id="unknown"')}</p>` +
   `</div>` +
   rc("List", "Style=Inset grouped", listRow("All iCloud", "tray.full.fill", "blue") + listRow("Shared", "person.2.fill", "orange") + listRow("Recently Deleted", "trash.fill", "red")) +
@@ -212,6 +212,8 @@ try {
     const seen = await until(async () => {
       const r = await inCard(s.origin, `(() => {
         if (document.readyState !== "complete" || !document.querySelector(".samples")) return null;
+        // Laid out: a symbol with no box yet is a page still drawing, not a stand-in.
+        if ([...document.querySelectorAll("[data-symbol]")].some((e) => !e.getBoundingClientRect().width)) return null;
         const box = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, bottom: b.bottom }; };
         const all = [...document.querySelectorAll("[data-symbol]")].map((e) => {
           const cs = getComputedStyle(e);
