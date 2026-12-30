@@ -20,7 +20,7 @@ export async function setupLiveSpace(page, name) {
   await advanceSetup(page, "space");
   await advanceSetup(page, "appearance");
   await advanceSetup(page, "extras");
-  await until(() => page.eval(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer");
+  await until(() => page.eval(`!!document.querySelector('[data-onboarding-ready] .composer-input')`), 30_000, "first composer");
 }
 
 /**
