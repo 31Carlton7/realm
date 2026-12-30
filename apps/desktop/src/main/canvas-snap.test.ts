@@ -92,6 +92,21 @@ describe("the hidden window", () => {
     expect(html).toContain("transform: scale(2); transform-origin: 0 0;");
   });
 
+  it("places the card inside bounds bigger than it, and the page takes their size", () => {
+    const html = snapHostPage(CARD, 40, 20, 2, { w: 44, h: 24, x: 2, y: 1 });
+    expect(html).toContain("html, body { margin: 0; width: 88px; height: 48px;");
+    expect(html).toContain("width: 40px; height: 20px; color-scheme: light; position: absolute; left: 4px; top: 2px; transform: scale(2);");
+    // Without bounds, the page every card picture was drawn on until now, to the byte.
+    expect(snapHostPage(CARD, 40, 20, 2)).toBe(snapHostPage(CARD, 40, 20, 2, undefined));
+    expect(snapHostPage(CARD, 40, 20, 2)).toContain("width: 40px; height: 20px; color-scheme: light; transform: scale(2);");
+  });
+
+  it("draws offscreen, where Electron paints sRGB whatever the display's profile", () => {
+    // A shown window, or an offscreen one painting to a shared texture, would follow the display or
+    // another colour space, and a picture's colours would differ from Mac to Mac.
+    expect(SNAP_WINDOW.webPreferences!.offscreen).toBe(true);
+  });
+
   it("tells a page that has drawn nothing from one that has, by a single pixel", () => {
     const page = Buffer.alloc(40 * 30 * 4, 0xff);
     expect(isFlat(page)).toBe(true);

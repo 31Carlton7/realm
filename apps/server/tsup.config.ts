@@ -25,7 +25,8 @@ export function serverInstall(dir: string, version: string) {
 export const serverInstallDir = fileURLToPath(new URL("../desktop/release/server", import.meta.url));
 
 export default defineConfig({
-  entry: ["src/main.ts", "src/realm.ts"], format: ["esm"], target: "node22", platform: "node",
+  // figma-score-worker.js sits beside main.js, where canvas/figma/fidelity.ts starts it as a thread.
+  entry: { main: "src/main.ts", realm: "src/realm.ts", "figma-score-worker": "src/canvas/figma/score-worker.ts" }, format: ["esm"], target: "node22", platform: "node",
   outDir: "dist", clean: true, sourcemap: true, external: ["node-pty", "@anthropic-ai/claude-agent-sdk", "@modelcontextprotocol/sdk"], noExternal: ["@realm/contracts", "@realm/adapters", "@realm/remote", "@realm/ui", "@realm/view", "@xterm/headless", "uqr", "papaparse", "parse5"],
   // node:sqlite has no unprefixed alias; keep the node: protocol on builtin imports.
   removeNodeProtocol: false,
