@@ -978,7 +978,7 @@ export function registerMethods(d: Deps): void {
   reg("import.refile.apply", (p) => d.imports.refileApply(p));
   reg("import.sessions.start", (p) => {
     refuseWhileDraining("import past sessions");
-    return d.imports.startSessionImport(p.profileId);
+    return d.imports.startSessionImport(p.profileId, p.sources);
   });
   reg("import.sessions.status", () => d.imports.sessionImportStatus());
   reg("import.sessions.cancel", (p) => ({ ok: d.imports.cancelSessionImport(p.jobId) }));

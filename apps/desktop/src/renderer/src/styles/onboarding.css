@@ -663,6 +663,28 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   background: color-mix(in srgb, var(--canvas) 94%, var(--ink));
 }
 .import-row > .hi, .import-row > svg { color: var(--ink-2); }
+/* A found source is an agent card with a checkbox where the radio stands: the whole card is its label,
+   so its ring is the label's focus ring and the box draws none of its own. Under way, the box holds
+   still at full strength, since the tick is what says the source is coming. */
+.onboarding-shell .import-card { padding-left: var(--sp-4); }
+.onboarding-shell .import-card .checkbox { order: -1; margin-right: var(--sp-1); }
+.onboarding-shell .import-card .checkbox:focus-visible { outline: none; }
+.onboarding-shell .import-found:disabled .checkbox { opacity: 1; }
+.onboarding-shell .import-card small { font-variant-numeric: tabular-nums; }
+
+/* The import's row in the sidebar of steps: its count and a quiet ring while it runs, the tick once
+   done, and the sentence on two lines when it failed. */
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress .t { font-variant-numeric: tabular-nums; }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress[data-failed] { height: auto; align-items: flex-start; padding-block: var(--sp-2); }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress[data-failed] .t { white-space: normal; }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress[data-failed] > .hi { margin-top: 2px; }
+:is(.onboarding-shell, .onboarding-ready-shell) .import-progress .failed { color: var(--red); }
+.import-ring { flex: none; rotate: -90deg; }
+.import-ring circle { fill: none; stroke: var(--fill-3); stroke-width: 2; }
+.import-ring .fill {
+  stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100;
+  transition: stroke-dashoffset var(--dur-move) var(--ease-out);
+}
 
 /* Make it yours: the backgrounds, a short row of the gallery's pictures. */
 .onboarding-shell .look-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-1); }
