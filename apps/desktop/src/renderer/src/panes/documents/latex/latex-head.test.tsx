@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { Item, type LatexCompileParams, type LatexCompileResult, type LatexEngineStatus } from "@realm/contracts";
+import type { Item, LatexCompileParams, LatexCompileResult, LatexEngineStatus } from "@realm/contracts";
 
 /* The rpc singleton: the pane hears files change through it, and the agent's edits as session events. */
 const listeners = new Map<string, Set<(p: unknown) => void>>();
