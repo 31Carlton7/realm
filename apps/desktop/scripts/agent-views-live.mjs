@@ -2381,6 +2381,8 @@ async function look() {
   fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
   fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
   const views = [["look budget", "Trip budget", "stay"], ["look packing", "Packing list", "l"], ["look classes", "Trip budget, classes", "per"], ["look form", "Book the trip", "book"], ["look table", "Five days", "days"]];
+  // Tall enough that the longest card ends above the prompter, so a picture holds its foot too.
+  await input("Emulation.setDeviceMetricsOverride", { width: await ev("innerWidth"), height: 1700, deviceScaleFactor: 0, mobile: false });
   for (const [prompt, title, id] of views) await drawnControls(prompt, title, id);
   const codeCard = `[...document.querySelectorAll(".md-code")].find((c) => c.textContent.includes("const nights"))`;
   for (const [face, palette] of [["light", "one"], ["dark", "atomize-color-theme"]]) {
@@ -2402,9 +2404,10 @@ async function look() {
       // The head over its words, the frame's own left inset half way down (inside the frame, before its
       // content), and the card's foot: one colour, so no slab and no strip.
       const box = await ev(`(() => { const s = ${sectionOf(title)}; const r = s.getBoundingClientRect(), h = s.querySelector(".app-view-head").getBoundingClientRect();
-        return { w: r.width + 16, h: r.height + 16, head: [8 + r.width / 2, 8 + 4], mid: [8 + 10, 8 + (r.height + h.bottom - r.top) / 2], foot: [8 + r.width * 0.75, 8 + r.height - 5] }; })()`);
+        return { w: r.width + 16, h: r.height + 16, head: [8 + r.width / 2, 8 + 4], mid: [8 + 10, 8 + (r.height + h.bottom - r.top) / 2], foot: [8 + r.width * 0.75, 8 + r.height - 5],
+          clear: s.contains(document.elementFromPoint(r.x + r.width * 0.75, r.bottom - 5)) }; })()`);
       const [head, mid, foot] = await pixels(file, ["head", "mid", "foot"].map((k) => [box[k][0] / box.w, box[k][1] / box.h]));
-      row(`${tag} ${title}: the head and the body are one colour, with no slab or strip`, near(head, mid) && near(head, foot), { head, mid, foot });
+      row(`${tag} ${title}: the head and the body are one colour, with no slab or strip`, box.clear && near(head, mid) && near(head, foot), { head, mid, foot, footClear: box.clear });
       // Its face, read while it is drawn: a frame scrolled far off is dropped, so they are not all there at the end.
       for (const f of await frames(`document.readyState === "complete" ? JSON.stringify({ at: location.host, title: document.querySelector("h2")?.textContent ?? "", inter: document.fonts.check('14px "Inter"'),
         body: getComputedStyle(document.body).fontFamily, ground: getComputedStyle(document.documentElement).backgroundColor + " " + getComputedStyle(document.body).backgroundColor, waiting: document.documentElement.hasAttribute("data-fonts") }) : null`)) {
@@ -2443,6 +2446,7 @@ async function look() {
     row(`${tag}: Tab walks every control in the form, each with its ring`, ["name", "nights", "city", "budget", "notes", "ins", "sw", "more", "book", "save"].every((id) => seen.includes(id)), seen);
   }
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
+  await input("Emulation.clearDeviceMetricsOverride", {});
 
   // The phone draws the same page (agentViews.page) in its own colours and face, 390 points wide: nothing
   // may run past that width. Drawn here in a hidden window of that width, as the phone's web view holds it.
