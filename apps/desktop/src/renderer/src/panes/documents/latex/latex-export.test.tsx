@@ -9,6 +9,7 @@ vi.mock("../PdfView", () => ({ PdfView: () => <div data-testid="pdf" /> }));
 import { DocumentsPane } from "../DocumentsPane";
 import { StoreContext, createAppStore } from "../../../state/store";
 import { fakeApi, item } from "../../../state/store.test-fakes";
+import { exited } from "../../../components/popover-exit.test-fakes";
 import { setLatexClient, type LatexClient } from "./engine";
 import { leftOutWords } from "./Export";
 
@@ -171,7 +172,9 @@ describe("Export in the LaTeX editor", () => {
     fireEvent.click(row("PDF"));
     await waitFor(() => expect(latex.asked).toHaveLength(2));
     await latex.asked[1]!.answer(failed(BUILT));
-    await screen.findByRole("menu", { name: "Export" });
+    await exited();
+    const menu = await screen.findByRole("menu", { name: "Export" });
+    expect(menu).not.toHaveAttribute("inert");
     expect(row("Last PDF that worked")).toBeInTheDocument();
     expect(saveCopy).not.toHaveBeenCalled();
     fireEvent.click(row("Last PDF that worked"));
