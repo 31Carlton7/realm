@@ -70,12 +70,14 @@ async function open(name, env = {}, scratch = null) {
   const app = await launchLiveApp({ name, env: { ...ENV, ...env }, args: ARGS, keep: true, scratch, timeoutMs: 60_000 });
   const { page } = app;
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await moving(page);
   await size(page, 1400, 900);
   const api = rpc(app.ports.server, await until(() => daemonToken(app.home), 30_000, "daemon token"));
   await api.ready;
   return { app, page, api, ev: (expr) => page.eval(expr) };
 }
+/** Full motion on a Mac set to Reduce motion. A page still loading can lose it, so it is asked for again where motion is judged. */
+const moving = (page) => page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
 const size = (page, width, height) => page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
 const step = (ev) => ev(`document.querySelector('.onboarding')?.dataset.step ?? null`);
 const sidebar = (ev) => ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent.trim())`);
@@ -175,6 +177,7 @@ let scratch = null;
     row("Match the Mac is chosen to begin with", preset === 0, preset);
 
     // The repaint: a theme and a background, each through the wash, with the panel staying opaque.
+    await moving(s.page);
     await s.ev(`window.__washes = []; new MutationObserver(() => window.__washes.push(document.documentElement.dataset.wash ?? null))
       .observe(document.documentElement, { attributes: true, attributeFilter: ["data-wash"] }); true`);
     await click(s.page, `[...document.querySelectorAll('.theme-choice')].find((l) => l.textContent.includes('Dark'))`, "Dark");
