@@ -850,8 +850,13 @@ async function main() {
     await mouse(c, "mousePressed", button, { clickCount: 1 }); await mouse(c, "mouseReleased", button, { clickCount: 1 });
     await mouse(c, "mousePressed", button, { clickCount: 2 }); await mouse(c, "mouseReleased", button, { clickCount: 2 });
     await until(async () => (await inside()).using || null, 5000, "inside the screen").catch(() => {});
-    await mouse(c, "mouseMoved", { x: button.x + 2, y: button.y + 1 }, { button: "none", buttons: 0 });
-    const hovering = await until(async () => { const n = await inside(); return n.over ? n : null; }, 5000, "the page's hover").catch(() => inside());
+    // The pointer moving over the page, as a hand moves it, until the page outlines what it is over.
+    let step = 0;
+    const hovering = await until(async () => {
+      await mouse(c, "mouseMoved", { x: button.x + (step++ % 2 ? 4 : -4), y: button.y }, { button: "none", buttons: 0 });
+      const n = await inside();
+      return n.over ? { ...n, moves: step } : null;
+    }, 5000, "the page's hover", 250).catch(() => inside());
     await clickAt(c, button);
     const pick = await until(async () => { const n = await inside(); return n.column ? n : null; }, 5000, "the inspector column").catch(() => inside());
     check("a double-click goes into a screen, the page outlines what the pointer is over, and a click picks it without the page getting it",
