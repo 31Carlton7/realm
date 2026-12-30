@@ -178,7 +178,8 @@ try {
   /* A draft, and a turn that is still running when the session moves. */
   await api.call("sessions.send", { id: session.id, text: "SW long", attachments: [], mentions: [] });
   await until(async () => (await api.call("sessions.get", { id: session.id })).status !== "idle", 10_000, "the long turn to start");
-  const prompter = `document.querySelector('.panel[data-item="${mine.id}"] .composer-input')`;
+  // The panel keeps the session it showed before this one, hidden, with a prompter of its own.
+  const prompter = `[...document.querySelectorAll('.panel[data-item="${mine.id}"] .composer-input')].find((el) => el.checkVisibility())`;
   await until(() => mainWin.ev(`(() => { const ta = ${prompter}; ta?.focus(); return !!ta && document.activeElement === ta; })()`), 5_000, "the prompter to take focus");
   await page.send("Input.insertText", { text: DRAFT });
   await until(() => mainWin.state(`s.drafts[${JSON.stringify(session.id)}] === ${JSON.stringify(DRAFT)}`), 5_000, "the draft in the store");
