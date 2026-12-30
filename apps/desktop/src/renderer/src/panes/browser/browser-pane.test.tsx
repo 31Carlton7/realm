@@ -1273,7 +1273,7 @@ describe("BrowserPane — design mode", () => {
     act(() => { linkFrame(framesKey("se1", "http://localhost:3000/"), { link: null, name: "Hero / Desktop", file: "Fieldnote", nodeId: "12:408", image: null, thumbnail: null, context }); });
     await act(async () => { fireEvent.click(screen.getByRole("radio", { name: "Design" })); });
     const rows = () => [...document.querySelectorAll(".dm-diff")].map((r) => r.textContent);
-    expect(rows()).toEqual(["LinkFill2F6BDF3B5BDBUse", "LinkRadius10FullUse", "LinkPadding, left and right2024Use"]);
+    expect(rows()).toEqual(["Linkfill 2F6BDF3B5BDBUse", "Linkradius 10FullUse", "Linkpadding x 2024Use"]);
     f.calls.length = 0;
     fireEvent.click(within(screen.getByRole("group", { name: /Link Radius/ })).getByRole("button", { name: "Use" }));
     expect(f.calls).toContain('design-edit:b1:main > div > a:[{"prop":"border-radius","value":"9999px"}]');

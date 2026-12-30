@@ -8,33 +8,19 @@ const said: string[] = [];
 (window as unknown as Record<string, unknown>)[DESIGN_COMPARE_BINDING] = (payload: string) => said.push(payload);
 const host = () => document.querySelector(DESIGN_COMPARE_HOST) as HTMLElement | null;
 const part = (sel: string) => host()!.shadowRoot!.querySelector(sel) as HTMLElement;
-const draw = (spec: Partial<DesignCompare>) => new Function(designCompareScript({ mode: "overlay", image: PNG, selector: null, width: 1440, opacity: 0.5, at: 0.5, label: "Hero / Desktop", theme, ...spec }))();
-
-function hero() {
-  const el = document.createElement("section");
-  el.id = "hero";
-  el.getBoundingClientRect = () => ({ x: 40, y: 120, left: 40, top: 120, width: 800, height: 400, right: 840, bottom: 520, toJSON: () => ({}) }) as DOMRect;
-  document.body.appendChild(el);
-}
+const draw = (spec: Partial<DesignCompare>) => new Function(designCompareScript({ mode: "overlay", image: PNG, opacity: 0.5, at: 0.5, label: "Hero / Desktop", theme, ...spec }))();
 
 afterEach(() => { said.length = 0; document.body.innerHTML = ""; new Function(CLEAR_DESIGN_COMPARE_JS)(); });
 
 describe("Compare, as the page draws it", () => {
-  it("Overlay lays the frame on the selected element at its width, at the opacity asked, and lets presses through", () => {
-    hero();
-    draw({ selector: "#hero", opacity: 0.3 });
+  it("Overlay lays the frame over the whole page at its width, at the opacity asked, and lets presses through", () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 660 });
+    draw({ opacity: 0.3 });
     expect(host()!.style.cssText).toContain("pointer-events: none");
-    expect(host()!.style.left).toBe("40px");
-    expect(host()!.style.top).toBe("120px");
-    expect(host()!.style.width).toBe("800px");
+    expect([host()!.style.left, host()!.style.top, host()!.style.width]).toEqual(["0px", "0px", "660px"]);
     expect(part(".frame img").getAttribute("src")).toBe(PNG);
     expect(part(".frame").style.opacity).toBe("0.3");
     expect(part(".frame").style.clipPath).toBe("none");
-  });
-
-  it("with nothing selected stands at the page's top left at the frame's width", () => {
-    draw({});
-    expect([host()!.style.left, host()!.style.top, host()!.style.width]).toEqual(["0px", "0px", "1440px"]);
   });
 
   it("is drawn once: a redraw without the picture keeps it", () => {

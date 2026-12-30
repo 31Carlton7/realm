@@ -47,7 +47,7 @@ describe("a Figma frame brought in", () => {
   it("by link: the node's outline, screenshot and design context, through the space's Figma desktop server", async () => {
     const { calls, deps } = figma();
     const frame = await readDesignFrame(deps, { link: LINK });
-    expect(frame).toMatchObject({ link: LINK, name: "Hero / Desktop", file: "Fieldnote", nodeId: "12:408", width: 1440, context: expect.stringContaining("rounded-2xl") });
+    expect(frame).toMatchObject({ link: LINK, name: "Hero / Desktop", file: "Fieldnote", nodeId: "12:408", context: expect.stringContaining("rounded-2xl") });
     expect(calls.map((c) => c.tool).sort()).toEqual([...FRAME_TOOLS].sort());
     for (const c of calls) expect(c.args).toEqual({ nodeId: "12:408" });
     // The screenshot is written where an ask can attach it, and is the row's thumbnail.

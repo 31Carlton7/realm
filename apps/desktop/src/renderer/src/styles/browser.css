@@ -384,11 +384,13 @@
 .browser-stage[data-compare] > .browser-view-host { flex: 1 1 0; }
 .browser-compare-side { order: -1; flex: 1 1 0; min-width: 0; min-height: 0; overflow: auto; background: var(--canvas); border-right: var(--hairline-w) solid var(--line); outline: 0; }
 .browser-compare-side > img { display: block; width: 100%; height: auto; }
-/* Differences, mockup 03's .dm-diff: the element, the field, the page's value struck through, the frame's, then Use or its tick. */
+/* Differences, mockup 03's .dm-diff: the element, the field and the page's value struck through, the frame's, then Use or its tick. */
 .dm-sec-n { margin-left: auto; font-weight: var(--t-weight-regular); color: var(--ink-2); }
 .dm-diff { display: flex; align-items: center; gap: 8px; min-height: var(--h-sm); min-width: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
-.dm-diff b { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); }
-.dm-diff-k, .dm-diff .was, .dm-diff-to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The words wrap as whole pieces before any is cut: at a large text size the frame's value goes under. */
+.dm-diff-v { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 8px; }
+.dm-diff-v > * { white-space: nowrap; }
+.dm-diff b { font-weight: var(--t-weight-medium); color: var(--ink); }
 .dm-diff .was { color: var(--ink-2); text-decoration: line-through; }
 .dm-diff-to { color: var(--ink); }
 .dm-diff-use, .dm-diff-done { flex: none; margin-left: auto; }

@@ -12,13 +12,11 @@ const SWIPE_START = 0.5;
  * the pane's own column, so here it only says which. Compare goes back to Off when there is no picture
  * to compare, when design mode ends, when the page goes, and when Escape takes it off the page.
  */
-export function useDesignCompare(browserId: string, { on, frame, selector }: {
+export function useDesignCompare(browserId: string, { on, frame }: {
   /** Design mode is on in this pane. */
   on: boolean;
   /** The current frame; only one with a picture can be compared. */
   frame: LinkedFrame | null;
-  /** The selected element the frame is laid on, if any. */
-  selector: string | null;
 }) {
   const [chosen, setMode] = useState<DesignCompareMode>("off");
   const [opacity, setOpacity] = useState(0.5);
@@ -29,19 +27,18 @@ export function useDesignCompare(browserId: string, { on, frame, selector }: {
   const inPage = mode === "overlay" || mode === "swipe";
   const drawn = useRef<string | null>(null);
   const label = frame?.name ?? "";
-  const width = frame?.width ?? 0;
   useEffect(() => {
     const { host } = getBrowserBridges();
     if (!inPage || !image) {
       if (drawn.current !== null) { drawn.current = null; void host.setDesignCompare(browserId, null).catch(() => {}); }
       return;
     }
-    const compare: DesignCompare = { mode, selector, width, opacity, at: SWIPE_START, label, theme: readTheme() };
+    const compare: DesignCompare = { mode, opacity, at: SWIPE_START, label, theme: readTheme() };
     // The picture crosses to the page once; a new opacity or mode redraws with the one it has.
     if (drawn.current !== image) compare.image = image;
     drawn.current = image;
     void host.setDesignCompare(browserId, compare).catch(() => {});
-  }, [browserId, inPage, mode, image, selector, width, opacity, label]);
+  }, [browserId, inPage, mode, image, opacity, label]);
 
   // Escape in the page, or the page going, takes it away; this pane's Off follows.
   useEffect(() => {

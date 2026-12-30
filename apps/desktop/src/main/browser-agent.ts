@@ -2807,12 +2807,9 @@ export function designCompareScript(spec: DesignCompare): string {
     const right = document.createElement("span"); right.className = "label r"; right.textContent = "Page";
     root.append(style, frame, line, left, right);
     const state = { spec, at: spec.at };
-    let target = null;
     const place = () => {
-      const s = state.spec;
-      let x = 0, y = 0, w = s.width || img.naturalWidth || 0;
-      if (target && target.isConnected) { const r = target.getBoundingClientRect(); x = r.left + scrollX; y = r.top + scrollY; w = r.width; }
-      host.style.left = x + "px"; host.style.top = y + "px"; host.style.width = w + "px";
+      const w = document.documentElement.clientWidth;
+      host.style.width = w + "px";
       host.style.height = (img.naturalWidth ? w * img.naturalHeight / img.naturalWidth : 0) + "px";
     };
     const show = () => {
@@ -2840,19 +2837,16 @@ export function designCompareScript(spec: DesignCompare): string {
       try { window[BINDING]("off"); } catch (err) {}
     };
     window.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", place);
+    watch.observe(document.documentElement);
     img.addEventListener("load", place);
     host.__realmCompare = {
       update(next) {
         if (next.image) img.src = next.image;
         if (next.mode !== state.spec.mode || next.at !== state.spec.at) state.at = next.at;
         state.spec = next;
-        let el = null;
-        try { el = next.selector ? document.querySelector(next.selector) : null; } catch (err) {}
-        if (el !== target) { if (target) watch.unobserve(target); target = el; if (el) watch.observe(el); }
         place(); show();
       },
-      remove() { watch.disconnect(); window.removeEventListener("keydown", onKey, true); window.removeEventListener("resize", place); host.remove(); },
+      remove() { watch.disconnect(); window.removeEventListener("keydown", onKey, true); host.remove(); },
     };
     document.documentElement.append(host);
   }

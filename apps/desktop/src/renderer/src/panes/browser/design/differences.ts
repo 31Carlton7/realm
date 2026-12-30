@@ -4,9 +4,9 @@ import { hexOf, paddingVH, px, radiusLabel, trackingPx } from "./read-styles";
 
 /** One value the frame and the selected element disagree on. `key` is the Element tab's field, so Use
  *  is the same edit as typing the frame's value there, and the Changes tab keeps and undoes it. */
-export type Difference = { key: string; label: string; page: string; frame: string; change: DesignChange };
+export type Difference = { key: string; label: string; field: string; page: string; frame: string; change: DesignChange };
 
-type Read = { key: string; label: string; page(e: DesignElement): string | null; edits(value: string): DesignEdit[] };
+type Read = { key: string; label: string; field: string; page(e: DesignElement): string | null; edits(value: string): DesignEdit[] };
 
 const pxEdit = (...props: DesignEdit["prop"][]) => (v: string): DesignEdit[] => props.map((prop) => ({ prop, value: `${v}px` }));
 const hexEdit = (prop: DesignEdit["prop"]) => (v: string): DesignEdit[] => [{ prop, value: `#${v}` }];
@@ -14,15 +14,15 @@ const hexEdit = (prop: DesignEdit["prop"]) => (v: string): DesignEdit[] => [{ pr
 /** What each Tailwind utility in Figma's code says, read only where it states the value itself:
  *  an arbitrary `[…]` length or hex (a variable's own fallback counts), or `rounded-full`. */
 const READS: Record<string, Read> = {
-  size: { key: "size", label: "Size", page: (e) => px(e.styles.type.size), edits: pxEdit("font-size") },
-  ink: { key: "ink", label: "Text colour", page: (e) => hexOf(e.styles.colour.ink), edits: hexEdit("color") },
-  fill: { key: "fill", label: "Fill", page: (e) => hexOf(e.styles.colour.fill), edits: hexEdit("background-color") },
-  radius: { key: "radius", label: "Radius", page: (e) => radiusLabel(e.styles.shape.radius, e.rect), edits: (v) => [{ prop: "border-radius", value: v === "Full" ? "9999px" : `${v}px` }] },
-  gap: { key: "gap", label: "Gap", page: (e) => (e.styles.layout ? px(e.styles.layout.gap === "normal" ? "0px" : e.styles.layout.gap) : null), edits: pxEdit("gap") },
-  leading: { key: "leading", label: "Line height", page: (e) => px(e.styles.type.leading), edits: pxEdit("line-height") },
-  tracking: { key: "tracking", label: "Tracking", page: (e) => trackingPx(e.styles.type.tracking), edits: pxEdit("letter-spacing") },
-  padV: { key: "padV", label: "Padding, top and bottom", page: (e) => paddingVH(e.styles.spacing.padding).v, edits: pxEdit("padding-top", "padding-bottom") },
-  padH: { key: "padH", label: "Padding, left and right", page: (e) => paddingVH(e.styles.spacing.padding).h, edits: pxEdit("padding-left", "padding-right") },
+  size: { key: "size", label: "Size", field: "size", page: (e) => px(e.styles.type.size), edits: pxEdit("font-size") },
+  ink: { key: "ink", label: "Text colour", field: "colour", page: (e) => hexOf(e.styles.colour.ink), edits: hexEdit("color") },
+  fill: { key: "fill", label: "Fill", field: "fill", page: (e) => hexOf(e.styles.colour.fill), edits: hexEdit("background-color") },
+  radius: { key: "radius", label: "Radius", field: "radius", page: (e) => radiusLabel(e.styles.shape.radius, e.rect), edits: (v) => [{ prop: "border-radius", value: v === "Full" ? "9999px" : `${v}px` }] },
+  gap: { key: "gap", label: "Gap", field: "gap", page: (e) => (e.styles.layout ? px(e.styles.layout.gap === "normal" ? "0px" : e.styles.layout.gap) : null), edits: pxEdit("gap") },
+  leading: { key: "leading", label: "Line height", field: "line height", page: (e) => px(e.styles.type.leading), edits: pxEdit("line-height") },
+  tracking: { key: "tracking", label: "Tracking", field: "tracking", page: (e) => trackingPx(e.styles.type.tracking), edits: pxEdit("letter-spacing") },
+  padV: { key: "padV", label: "Padding, top and bottom", field: "padding y", page: (e) => paddingVH(e.styles.spacing.padding).v, edits: pxEdit("padding-top", "padding-bottom") },
+  padH: { key: "padH", label: "Padding, left and right", field: "padding x", page: (e) => paddingVH(e.styles.spacing.padding).h, edits: pxEdit("padding-left", "padding-right") },
 };
 
 /** The utility's prefix → which value it states, and whether that value is a length or a colour. */
@@ -84,7 +84,7 @@ export function differences(element: DesignElement, frame: { context: string | n
     const want = values[read.key as keyof typeof READS];
     const page = read.page(element);
     if (want === undefined || page === null || same(page, want)) continue;
-    out.push({ key: read.key, label: read.label, page, frame: want, change: { label: read.label, from: page, to: want, edits: read.edits(want) } });
+    out.push({ key: read.key, label: read.label, field: read.field, page, frame: want, change: { label: read.label, from: page, to: want, edits: read.edits(want) } });
   }
   return out;
 }

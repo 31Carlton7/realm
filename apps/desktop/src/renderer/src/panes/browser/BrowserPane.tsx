@@ -630,7 +630,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     st.setDraft(sessionId, `${st.drafts[sessionId] ?? ""}${ask}`);
     toast.say(`Added the frame to ${title}’s prompter.`, "designPick");
   };
-  const compare = useDesignCompare(browserId, { on: designMode.on, frame: designFrame, selector: designOnPage?.element.selector ?? null });
+  const compare = useDesignCompare(browserId, { on: designMode.on, frame: designFrame });
   const designFiles = store && designTab === "design"
     ? <DesignConnections spaceId={item.spaceId} session={{ agentKind: designAgentKind, agentTools: designAgentTools }} framesKey={designFramesKey}
       compare={compare.comparable ? { mode: compare.mode, opacity: compare.opacity, onMode: compare.setMode, onOpacity: compare.setOpacity } : undefined}

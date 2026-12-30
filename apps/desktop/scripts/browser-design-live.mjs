@@ -617,7 +617,7 @@ try {
     await sleep(300);
     await composite(`23-design-frame-${mode}`);
 
-    // Compare. Its four words, the link's hint and the foot's buttons are measured inside the 300px column at
+    // Compare. Its four words, the link's hint, the Differences rows and the foot's buttons are measured inside the 300px column at
     // the smallest, usual and largest text sizes (12, 14 and 18px, the column's widest to narrowest for its
     // words), in Realm's face and the system's.
     step(`compare, ${mode}`);
@@ -646,7 +646,10 @@ try {
         return { text: b.textContent, inside: r.left >= f.left + parseFloat(fs.paddingLeft) - 0.5 && r.right <= f.right - parseFloat(fs.paddingRight) + 0.5,
           whole: !label || label.scrollWidth <= label.clientWidth };
       });
-      return { glyphs: seg.hasAttribute('data-glyphs'), column: Math.round(document.querySelector('.dm-insp').getBoundingClientRect().width), segments, hint, buttons, face: getComputedStyle(seg).fontFamily };
+      const insp = document.querySelector('.dm-insp').getBoundingClientRect();
+      const diffs = [...document.querySelectorAll('.dm-insp .dm-diff')].map((d) => ({ name: d.getAttribute('aria-label'),
+        whole: [...d.querySelectorAll('.dm-diff-v > *')].every((t) => t.scrollWidth <= t.clientWidth + 0.5 && t.getBoundingClientRect().right <= insp.right) }));
+      return { glyphs: seg.hasAttribute('data-glyphs'), column: Math.round(insp.width), segments, hint, buttons, diffs, face: getComputedStyle(seg).fontFamily };
     })()`);
     const measured = [];
     for (const face of ["realm", "system"]) {
@@ -667,6 +670,8 @@ try {
         assert.equal(got.hint.text, "Paste a Figma link");
         assert.deepEqual([got.hint.ellipsis, got.hint.nowrap], ["ellipsis", "nowrap"], "the hint is one line, cut with an ellipsis if it must be");
         for (const b of got.buttons) assert.ok(b.inside, `${face} ${size}px: ${b.text} stays inside the foot's padding`);
+        assert.ok(got.diffs.length > 0, "the Differences list is under Compare");
+        for (const d of got.diffs) assert.ok(d.whole, `${face} ${size}px: ${d.name} shows whole`);
         const r = await page.eval(`(() => { const r = document.querySelector('.dm-insp').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
         const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...r, scale: 1 } });
         writeFileSync(join(out, `24-compare-control-${face}-${size}px-${mode}.png`), Buffer.from(data, "base64"));
@@ -680,6 +685,7 @@ try {
     await chooseCompare("Overlay");
     await until(async () => (await inPage())?.ready && (await inPage()).mode === "overlay", 10_000, "the frame over the page");
     assert.equal((await inPage()).opacity, "0.5");
+    assert.equal(Math.round((await inPage()).w), await browser.eval(`document.documentElement.clientWidth`), "the frame covers the page at its width");
     assert.ok(await page.eval(`!!document.querySelector('.dm-insp input[aria-label="Frame opacity"]')`), "Overlay's opacity under the control");
     await composite(`25-compare-overlay-${mode}`);
     await chooseCompare("Swipe");
