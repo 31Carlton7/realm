@@ -1626,6 +1626,7 @@ export function registerMethods(d: Deps): void {
   reg("latex.syncToPdf", (p) => latex().syncToPdf(p));
   reg("latex.syncToSource", (p) => latex().syncToSource(p));
   reg("latex.paperFiles", (p) => latex().paperFiles(p));
+  reg("latex.exportPaper", (p) => latex().exportPaper(p));
   reg("latex.newDocument", async (p) => {
     const ws = d.documents.get(p.documentsId);
     const root = d.documents.rootOfWorkspace(p.documentsId);

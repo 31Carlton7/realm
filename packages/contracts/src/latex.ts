@@ -142,3 +142,24 @@ export const LatexSourcePlaceSchema = z.object({
   line: z.number().int().positive(),
 });
 export type LatexSourcePlace = z.infer<typeof LatexSourcePlaceSchema>;
+
+/** The whole paper as a ZIP, for the person to save somewhere. */
+export const LatexExportPaperParamsSchema = z.object(LatexBuildParams);
+export type LatexExportPaperParams = z.infer<typeof LatexExportPaperParamsSchema>;
+
+/** Why a file the paper names is not in the ZIP. `missing`: not there, or not a plain file.
+ *  `outside`: outside the paper's folder or the space's folders. `private`: a file that holds secrets. */
+export const LatexLeftOutSchema = z.object({
+  name: z.string(),
+  why: z.enum(["missing", "outside", "private"]),
+});
+export type LatexLeftOut = z.infer<typeof LatexLeftOutSchema>;
+
+export const LatexExportPaperSchema = z.object({
+  /** The ZIP, absolute, in the paper's own build folder; its name is the one the save dialog offers. */
+  path: z.string(),
+  /** What it holds, relative to the paper's folder, `/`-separated. */
+  files: z.array(z.string()),
+  left: z.array(LatexLeftOutSchema),
+});
+export type LatexExportPaper = z.infer<typeof LatexExportPaperSchema>;
