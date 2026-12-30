@@ -2430,6 +2430,24 @@ async function look() {
     row(`${tag}: Tab walks every control in the form, each with its ring`, ["name", "nights", "city", "budget", "notes", "ins", "sw", "more", "book", "save"].every((id) => seen.includes(id)), seen);
   }
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
+
+  // The phone draws the same page (agentViews.page) in its own colours and face, 390 points wide: nothing
+  // may run past that width. Drawn here in a hidden window of that width, as the phone's web view holds it.
+  const PHONE = { "--bg": "rgb(255 255 255 / 1.000)", "--surface": "rgb(242 242 247 / 1.000)", "--surface-2": "rgb(229 229 234 / 1.000)", "--text": "rgb(0 0 0 / 1.000)",
+    "--text-2": "rgb(60 60 67 / 0.600)", "--text-3": "rgb(60 60 67 / 0.300)", "--line": "rgb(60 60 67 / 0.290)", "--accent": "rgb(0 122 255 / 1.000)", "--accent-text": "rgb(0 122 255 / 1.000)",
+    "--on-accent": "rgb(255 255 255 / 1.000)", "--red": "rgb(255 59 48 / 1.000)", "--green": "rgb(52 199 89 / 1.000)", "--orange": "rgb(255 149 0 / 1.000)",
+    "--font": "-apple-system, system-ui, sans-serif", "--mono": "ui-monospace, Menlo, monospace" };
+  for (const [name, html] of [["trip-budget", BUDGET], ["packing-list", GROW], ["trip-budget-classes", BUDGET_CLASSES], ["book-the-trip", FORM], ["five-days", TABLE]]) {
+    const served = await api.call("agentViews.page", { html, theme: { mode: "light", variables: PHONE } });
+    const file = path.join(OUT, `look-phone-390-${name}.png`);
+    const wide = await main(`(async () => { const { BrowserWindow } = require("electron");
+      const w = new BrowserWindow({ show: false, width: 390, height: 760, useContentSize: true, webPreferences: { sandbox: true, javascript: true } });
+      try { await w.loadURL("data:text/html;base64," + ${js(Buffer.from(served.html).toString("base64"))}); await new Promise((r) => setTimeout(r, 1200));
+        const m = await w.webContents.executeJavaScript("({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth })");
+        require("fs").writeFileSync(${js(file)}, (await w.webContents.capturePage()).toPNG()); return m; } finally { w.destroy(); } })()`).catch((e) => ({ error: String(e.message) }));
+    for (const dir of outs.slice(1)) if (fs.existsSync(file)) fs.copyFileSync(file, path.join(dir, path.basename(file)));
+    row(`phone, 390 wide: ${name} runs past no edge`, typeof wide?.scroll === "number" && wide.client >= 380 && wide.scroll <= wide.client, wide);
+  }
 }
 
 const PARTS = {
