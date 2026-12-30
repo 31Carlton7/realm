@@ -15,7 +15,7 @@
  * and the sidebar are the theme's own solid colours in light and in dark (`ground-*.png`).
  *
  * Ports: LIVE_SERVER_PORT (8799), LIVE_CDP_PORT (9239). Scratch and pictures under LIVE_DIR. Nothing is
- * billed: every session is moved to the fake agent and nothing is typed into a composer. The window
+ * billed: setup's own session is deleted for one on the fake agent and nothing is typed into a composer. The window
  * cannot take focus (REALM_LIVE_SCRATCH). Kills only what listens on its own ports.
  */
 import { connect } from "node:net";
@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
@@ -138,6 +139,9 @@ async function attach() {
   return c;
 }
 
+/** What the setup helpers drive. */
+const pageOf = (c) => ({ eval: (expression) => evalIn(c, expression) });
+
 async function boot() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   const wrapper = path.join(scratch, "wrapper.mjs");
@@ -153,11 +157,7 @@ async function boot() {
   });
   electron.stderr.pipe(mainLog); electron.stdout.pipe(mainLog);
   const c = await attach();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 60_000, "onboarding");
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Live");
-    input.dispatchEvent(new Event("input", { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 60_000, "composer");
+  await setupLiveSpace(pageOf(c), "Live");
   return c;
 }
 
@@ -172,7 +172,7 @@ async function main() {
   const c = await boot();
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
-  for (const s of await api.call("sessions.listAllFull", {})) await api.call("sessions.setAgent", { id: s.id, agentKind: "fake" });
+  await openFakeSession(pageOf(c), api.call);
   await c.send("Emulation.setDeviceMetricsOverride", { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 2, mobile: false });
   await sleep(800);
 
