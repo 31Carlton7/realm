@@ -2256,6 +2256,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // The agent's name as its transcript shows it ("Gemini", not "Acp:gemini"); the board draws its mark by that name.
     authorOf: (sessionId) => { const kind = sessionsStore.get(sessionId)?.agentKind; return (kind && AGENT_META[kind]?.label) || "agent"; },
     pictures: { windowOpen: () => browserBridge.level === "window", picture: (spaceId, board, card, o) => cardPictures.picture(spaceId, board, card, o) },
+    symbolNotice: async (spaceId, board, card) => (await cardPage(documents.rootForSpace(spaceId), board, card, libraries)).notice,
   }));
   // Plan 25 W4, on the same terms: off until a space asks for it, a card per MACHINE rather than per
   // tool, and the card kept in bypassPermissions. Registered here and not conditionally — the

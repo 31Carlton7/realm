@@ -55,6 +55,7 @@ for (const [binary, missing] of mac ? [
   ["realmkeys", "a double-tap of Command and the assistant's chords are not seen outside Realm"],
   ["diskusage", "Settings ▸ Storage counts APFS clones in full"],
   ["videometadata", "the Library uses Spotlight for video durations"],
+  ["symboldraw", "a board's Apple-platform screens draw stand-ins for Apple's symbols"],
   ["panelmaterial.node", "the quick chat panel's shapes have no frosted material"],
 ] : []) {
   const built = join(desktop, "native", "bin", binary);

@@ -10,7 +10,7 @@ vi.mock("electron", () => ({ app: electronApp }));
 // Off Electron there is no `process.resourcesPath` to look for the helper in, and the shell a test
 // runs from may or may not name one: neither has anything to do with the token.
 vi.mock("./phone-screen", () => ({ phoneScreenEnv: () => ({}) }));
-vi.mock("./storage-env", () => ({ storageEnv: () => ({}) }));
+vi.mock("./storage-env", () => ({ storageEnv: () => ({}), symbolDrawEnv: () => ({}) }));
 
 /**
  * The app's token reaches realm-server over the spawn pipe and nowhere else. A command line is in

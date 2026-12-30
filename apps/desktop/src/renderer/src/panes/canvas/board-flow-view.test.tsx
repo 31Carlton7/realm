@@ -235,9 +235,9 @@ describe("arrows", () => {
     expect(cards).toHaveLength(3);
   });
 
-  it("a label wider than its line's straight run stands aside", async () => {
+  it("a label longer than its line's straight run stands aside", async () => {
     arrows = [{ id: "a00001", from: "aaaaaa", to: "bbbbbb", label: "Send code" }];
-    // The run between the two notes is 80 pixels: a 76 pixel label leaves some of the line showing, an 84 pixel one would cover it.
+    // The run between the two notes is 80 pixels: a 76 pixel label fits along it, an 84 pixel one would reach over the cards.
     const wide = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(76);
     try {
       await open();

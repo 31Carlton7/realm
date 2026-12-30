@@ -15,7 +15,9 @@ export const CANVAS_PROVIDER_NAME = "realm-canvas";
 
 /** How a screen uses a component, said once to every tool that writes one. */
 const CHILDREN = "What an instance holds goes into its component's slots as a web component's children do, `slot=\"name\"` into that slot and the rest into the unnamed one, and stays yours to edit: `<div data-rc=\"kit/Sheet\"><h2 slot=\"title\">Wi-Fi</h2><div data-rc=\"kit/List\"><button>Join</button></div></div>`.";
-const INSTANCES = "A screen uses a library's component as an element: `<div data-rc=\"<library>/<Component>\" data-variant=\"Axis=Value,Axis=Value\" data-prop-<slot>=\"text\"></div>`, which Realm fills in when it draws the card (an axis left out takes its first value; board_read lists the libraries); colours and sizes come from the board's tokens as `var(--<group>-<name>)`, e.g. `var(--color-ink)`. `data-glass` on any element draws it as a pane of glass over what is behind it, dark under `data-mode=\"dark\"`. " + CHILDREN;
+const INSTANCES = "A screen uses a library's component as an element: `<div data-rc=\"<library>/<Component>\" data-variant=\"Axis=Value,Axis=Value\" data-prop-<slot>=\"text\"></div>`, which Realm fills in when it draws the card (an axis left out takes its first value; board_read lists the libraries); colours and sizes come from the board's tokens as `var(--<group>-<name>)`, e.g. `var(--color-ink)`. `data-glass` on any element draws it as a pane of glass over what is behind it, dark under `data-mode=\"dark\"`. " + CHILDREN +
+  " On a screen of Apple's platforms (one using the iphone kit), `<span data-symbol=\"house.fill\" data-symbol-weight=\"semibold\" aria-label=\"Home\"></span>` draws that SF Symbol from this Mac at the text's size and colour (weights ultralight to black, `data-symbol-scale` small, medium or large; no aria-label hides it from a screen reader)." +
+  " Elsewhere it is a stand-in, and the web kit has its own icons (web/Icon).";
 
 /** How much of a card's body `board_read` shows when the card's full body was not asked for. */
 const EXCERPT = 400;
@@ -47,6 +49,8 @@ export type CanvasAgentToolsDeps = {
     windowOpen(): boolean;
     picture(spaceId: string, board: string, card: string, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer>;
   };
+  /** What a screen's `data-symbol` elements could not be drawn as, in one sentence, or null (`symbols.ts`). */
+  symbolNotice?(spaceId: string, board: string, card: string): Promise<string | null>;
 };
 
 export function createCanvasAgentProvider(d: CanvasAgentToolsDeps): RealmToolProvider {
@@ -359,7 +363,9 @@ const HANDLERS: Record<string, Handler> = {
       return { card: { kind, ...(file ? { file } : {}), title: rest.title ?? "", ...at, w: rest.w, h: rest.h, z: rest.z ?? 0 }, ...(body !== undefined ? { body } : {}) };
     });
     const r = await d.boards.apply(ctx.spaceId, a.board, BoardOpSchema.parse({ op: "card.add", cards }), author(d, ctx));
-    return ok(`Added ${r.cards.length} card${r.cards.length === 1 ? "" : "s"} to ${s.board}: ${r.cards.join(", ")}.`);
+    const added = (await d.boards.read(ctx.spaceId, a.board)).doc.cards.filter((c) => r.cards.includes(c.id));
+    const notices = await symbolNotices(d, ctx, s.board, added);
+    return ok([`Added ${r.cards.length} card${r.cards.length === 1 ? "" : "s"} to ${s.board}: ${r.cards.join(", ")}.`, ...notices].join("\n"));
   },
 
   async card_update(d, ctx, raw) {
@@ -391,7 +397,8 @@ const HANDLERS: Record<string, Handler> = {
     }
     if (Object.keys(fields).length) await d.boards.apply(ctx.spaceId, a.board, { op: "card.set", id: a.id, fields }, by);
     const now = (await d.boards.read(ctx.spaceId, a.board)).doc.cards.find((c) => c.id === a.id);
-    return ok(`Updated card ${a.id}${now ? `, now at rev ${now.rev}` : ""}.`);
+    const notices = writesBody && now ? await symbolNotices(d, ctx, s.board, [now]) : [];
+    return ok([`Updated card ${a.id}${now ? `, now at rev ${now.rev}` : ""}.`, ...notices].join("\n"));
   },
 
   async card_remove(d, ctx, raw) {
@@ -508,6 +515,18 @@ function threadLines(t: CommentThread, card: BoardCard, html: string | undefined
   }
   flush();
   return lines;
+}
+
+/** For each screen among `cards` whose symbols could not all be drawn, a line saying why. Never fails the write it follows. */
+async function symbolNotices(d: CanvasAgentToolsDeps, ctx: ProviderCallContext, board: string, cards: readonly { id: string; kind: string; file?: string }[]): Promise<string[]> {
+  if (!d.symbolNotice || board.startsWith("/")) return [];
+  const out: string[] = [];
+  for (const c of cards) {
+    if (c.kind !== "screen" || !c.file) continue;
+    const notice = await d.symbolNotice(ctx.spaceId, board, c.file).catch(() => null);
+    if (notice) out.push(`Card ${c.id}: ${notice}`);
+  }
+  return out;
 }
 
 /** The calling agent's name. Never "you", which is the user's: an agent cannot write as them. */

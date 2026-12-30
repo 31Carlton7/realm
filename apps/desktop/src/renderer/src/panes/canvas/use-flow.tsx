@@ -75,10 +75,10 @@ export function useFlow(d: FlowDeps) {
   const chosen = picked && (picked.kind === "section" ? sections.some((s) => s.id === picked.id) : routes.has(picked.id)) ? picked : null;
   // A card chosen lets go of the section or arrow.
   useEffect(() => { if (d.selected.length) setChosen(null); }, [d.selected]);
-  // A label wider than the straight run it sits on would hide its whole line: it stands aside until the arrow is chosen.
+  // A label longer than the straight run it goes with would reach over the cards: it stands aside until the arrow is chosen.
   useLayoutEffect(() => {
     for (const el of d.ground.current?.querySelectorAll<HTMLElement>(".board-arrow-label") ?? []) {
-      el.toggleAttribute("data-cramped", el.offsetWidth > Number(el.dataset.room));
+      el.toggleAttribute("data-cramped", (el.hasAttribute("data-beside") ? el.offsetHeight : el.offsetWidth) > Number(el.dataset.room));
     }
   });
   // The board read after a write holds the section where it was drawn.
@@ -380,7 +380,7 @@ export function useFlow(d: FlowDeps) {
         const mid = midpoint(points);
         return (
           <span key={arrow.id} className="board-arrow-label" data-chosen={chosen?.kind === "arrow" && chosen.id === arrow.id ? "" : undefined}
-            data-naming={isNaming ? "" : undefined} data-room={mid.room} style={{ left: mid.x, top: mid.y }}>
+            data-naming={isNaming ? "" : undefined} data-beside={mid.upright ? "" : undefined} data-room={mid.room} style={{ left: mid.x, top: mid.y }}>
             {isNaming ? field("Arrow label") : arrow.label}
           </span>
         );
