@@ -6,7 +6,7 @@
  * ask.board holds a note and a screen. Rows, with real pointer and key events:
  *   card       a click on the note opens the box under it; what is sent reaches one session, the one whose
  *              tab the board is in, and the box empties
- *   flip       with the note low in the pane the box goes above it, clear of the tool pill
+ *   flip       with the note low in the pane the box goes above it, clear of the card's name and of the tool pill
  *   element    inside the screen, a picked heading gets the box under it, named for the element, and its ask
  *              reaches the same session
  *   keys       Escape closes the box and keeps the card chosen; Backspace typed in it removes no card
@@ -129,11 +129,11 @@ async function inPage(expr) {
   }
   return limit(pageTarget.conn.eval(expr), 10_000, `in the page: ${expr.slice(0, 60)}`);
 }
-/** Where an element of the screen's page is on the window, at whatever zoom the board is at. */
+/** The start of an element of the screen's page on the window, at whatever zoom the board is at. */
 async function inScreen(selector) {
   const frame = await rectOf('[data-card="f10002"] iframe');
   const width = await ev(`document.querySelector('[data-card="f10002"] iframe').offsetWidth`);
-  const el = await inPage(`(() => { const r = document.querySelector(${js(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const el = await inPage(`(() => { const r = document.querySelector(${js(selector)}).getBoundingClientRect(); return { x: r.left + Math.min(24, r.width / 2), y: r.top + r.height / 2 }; })()`);
   const k = frame.w / width;
   return { x: frame.x + el.x * k, y: frame.y + el.y * k };
 }
@@ -175,6 +175,18 @@ const state = () => ev(`(() => {
 
 /** The height of the box the board draws around the picked element, in the window's own pixels. */
 const pickedBox = () => ev(`document.querySelector('.board-el[data-picked]')?.getBoundingClientRect().height ?? null`);
+
+/** Wheels the board until a card's face is where `to` says it should be, along the axes it names. */
+async function panCard(id, to) {
+  const g = await rectOf(".board-ground");
+  for (let i = 0; i < 6; i++) {
+    const want = to(await rectOf(`[data-card="${id}"] .board-face`), g);
+    const by = { deltaX: 0, deltaY: 0, ...want };
+    if (Math.abs(by.deltaX) < 4 && Math.abs(by.deltaY) < 4) return;
+    await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: g.x + g.w / 2, y: g.y + g.h - 90, ...by });
+    await sleep(400);
+  }
+}
 
 /* ── The run ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -317,7 +329,11 @@ try {
     /* ── element ── */
     at("element");
     await screenDrawn();
-    await doubleClick(await centre('[data-card="f10002"] .board-face'));
+    // The screen's page is a process of its own, and one takes no mouse past the edge of the window the runner really has.
+    await panCard("f10002", (n, g) => ({ deltaX: n.x - (g.x + 24) }));
+    await screenDrawn();
+    const face = await rectOf('[data-card="f10002"] .board-face');
+    await doubleClick({ x: face.x + 60, y: face.y + face.h / 2 });
     await until(async () => (await state()).using || null, 5_000, "inside the screen").catch(() => {});
     await screenDrawn();
     await pick(await inScreen("#title"));
@@ -338,21 +354,15 @@ try {
   /* ── flip ── */
   at("flip");
   // The note low in the pane, so the box has no room under it before the tool pill.
-  const g = await rectOf(".board-ground");
-  for (let i = 0; i < 6; i++) {
-    const n = await rectOf('[data-card="f10001"] .board-face');
-    const dy = n.y + n.h - (g.y + g.h - 70);
-    if (Math.abs(dy) < 4) break;
-    await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: g.x + g.w / 2, y: g.y + g.h / 2, deltaX: 0, deltaY: dy });
-    await sleep(400);
-  }
+  await panCard("f10001", (n, g) => ({ deltaX: n.x - (g.x + 44), deltaY: n.y + n.h - (g.y + g.h - 70) }));
   await click(await centre('[data-card="f10001"] .board-face'));
   const flipped = await until(box, 5_000, "the box above").catch(() => null);
   const lowFace = await rectOf('[data-card="f10001"] .board-face');
+  const noteName = await rectOf('[data-card="f10001"] .board-card-label');
   const pill = await rectOf(".board-tools");
-  row("with no room under the card the box goes above it, clear of the tool pill",
-    !!flipped && flipped.above && flipped.y + flipped.h <= lowFace.y && (flipped.y + flipped.h <= pill.y || flipped.x + flipped.w <= pill.x || flipped.x >= pill.x + pill.w),
-    { flipped, lowFace, pill, tools });
+  row("with no room under the card the box goes above it, clear of the card's name and of the tool pill",
+    !!flipped && flipped.above && flipped.y + flipped.h <= noteName.y && (flipped.y + flipped.h <= pill.y || flipped.x + flipped.w <= pill.x || flipped.x >= pill.x + pill.w),
+    { flipped, lowFace, noteName, pill, tools });
   await pictures("c5c-card-above");
 
   /* ── reduce motion ── */

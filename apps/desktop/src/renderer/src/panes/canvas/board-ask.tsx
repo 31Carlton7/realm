@@ -4,8 +4,10 @@ import { ownerOfTab, primaryLeaves, type CanvasAskParams, type DesignElement } f
 import { useApp } from "../../state/store";
 import type { Box, Rect } from "./board-geometry";
 
-/** The Ask box's room from what it is about, from the pane's edges, and from the tool pill at the ground's foot. */
+/** The Ask box's room from what it is about (above, that includes the name drawn over a card or an element), from the
+ *  pane's edges, and from the tool pill at the ground's foot. */
 export const ASK_GAP = 10;
+export const ASK_NAME_GAP = 28;
 export const ASK_EDGE = 12;
 export const ASK_TOOLS = 64;
 
@@ -18,7 +20,7 @@ export function askPlace(anchor: Rect, size: { w: number; h: number }, ground: B
   const x = Math.max(ASK_EDGE, Math.min(anchor.x, ground.w - size.w - ASK_EDGE));
   const below = anchor.y + anchor.h + ASK_GAP;
   if (below + size.h <= ground.h - ASK_TOOLS) return { x, y: below, above: false };
-  const above = anchor.y - ASK_GAP - size.h;
+  const above = anchor.y - ASK_NAME_GAP - size.h;
   if (above >= ASK_EDGE) return { x, y: above, above: true };
   // Room on neither side: over the anchor's foot, clear of the pill, still inside the pane.
   return { x, y: Math.max(ASK_EDGE, Math.min(below, ground.h - ASK_TOOLS - size.h)), above: false };

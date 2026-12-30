@@ -22,7 +22,7 @@ let owner: { id: string; title: string } | null = { id: "owner1", title: "Board 
 vi.mock("./board-ask", async (real) => ({ ...(await real<typeof import("./board-ask")>()), useBoardOwner: () => owner }));
 
 import { BoardView } from "./BoardView";
-import { BoardAsk, askPlace, boardAsk, ASK_EDGE, ASK_TOOLS, type AskTarget } from "./board-ask";
+import { BoardAsk, askPlace, boardAsk, ASK_EDGE, ASK_NAME_GAP, ASK_TOOLS, type AskTarget } from "./board-ask";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 
@@ -186,10 +186,10 @@ describe("where the box goes", () => {
   it("sits under what it is about, its left edge on the anchor's", () => {
     expect(askPlace({ x: 100, y: 100, w: 200, h: 100 }, size, ground)).toEqual({ x: 100, y: 210, above: false });
   });
-  it("flips above when the foot has no room before the tool pill", () => {
+  it("flips above, clear of the name over the card, when the foot has no room before the tool pill", () => {
     const at = askPlace({ x: 100, y: 500, w: 200, h: 200 }, size, ground);
     expect(at.above).toBe(true);
-    expect(at.y + size.h).toBeLessThanOrEqual(500);
+    expect(500 - (at.y + size.h)).toBe(ASK_NAME_GAP);
   });
   it("stays inside the pane's edges and clear of the pill", () => {
     expect(askPlace({ x: 900, y: 10, w: 50, h: 50 }, size, ground).x).toBe(ground.w - size.w - ASK_EDGE);
