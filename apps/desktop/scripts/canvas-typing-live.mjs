@@ -211,8 +211,8 @@ try {
     if (!b) return false; b.click(); return true; })()`);
   await ev(`(() => { document.querySelector('.documents-home-tab button')?.click(); return true; })()`);
   await until(() => ev(`!!document.querySelector('.documents-pane section[aria-label="Folders"]')`), 15_000, "the home's folders");
-  await until(() => press("boards", ".documents-pane [role=listitem] button, .documents-pane [role=listitem]"), 15_000, "the boards folder");
-  await until(() => press("typing.board", ".documents-pane [role=listitem] button, .documents-pane [role=listitem]"), 15_000, "typing.board");
+  await until(() => press("boards", ".documents-pane [role=listitem]"), 15_000, "the boards folder");
+  await until(() => press("typing.board", ".documents-pane [role=listitem]"), 15_000, "typing.board");
   await until(() => ev(`document.querySelectorAll('.board-card').length === 2 && !!document.querySelector('[data-card="f10001"] .md')`), 20_000, "the board's two cards");
   // At 100%, where a board point is a window point.
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
@@ -384,6 +384,8 @@ try {
   row("the renderer threw nothing", thrown.length === 0, thrown.slice(0, 6));
 } catch (e) {
   row("the check ran to the end", false, `${step}: ${String(e?.stack ?? e).slice(0, 600)}`);
+  if (app) await shot("failed-here").catch(() => {});
+  if (app) console.log(`LISTED ${js(await ev(`[...document.querySelectorAll('.documents-pane [role=listitem]')].map((x) => x.textContent.trim().slice(0, 40))`).catch(() => null))}`);
 } finally {
   pageTarget.conn?.close();
   api?.close();
