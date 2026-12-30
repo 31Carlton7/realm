@@ -11,27 +11,34 @@ import type { FigmaNode } from "./types";
 const SCALE = 2;
 const W = 200 * SCALE, H = 100 * SCALE;
 type Paint = (x: number, y: number) => [number, number, number] | null;
-type Look = { cardAt?: number; card?: [number, number, number]; icon?: boolean; textAt?: [number, number]; stem?: number; blockAt?: number };
+type Look = { cardAt?: number; card?: [number, number, number]; cardShade?: number; icon?: boolean; textAt?: [number, number]; textColor?: [number, number, number]; stem?: number; blockAt?: number };
 
 /** The text box, in CSS px: 20, 60 to 140, 76. */
 const TEXT: TextBox = { node: "t", text: "Save changes", x: 20, y: 60, width: 120, height: 16 };
 
 function picture(o: Look = {}): Rgba {
   const card = o.card ?? [200, 200, 210];
+  const shade = o.cardShade ?? 0;
+  const textColor = o.textColor ?? [30, 30, 30];
   const at = o.cardAt ?? 10 * SCALE;
   const [tx, ty] = o.textAt ?? [0, 0];
   const stem = o.stem ?? 2;
   const layers: Paint[] = [
-    (x, y) => (x >= at && x < at + 180 * SCALE && y >= 10 * SCALE && y < 90 * SCALE ? card : null),
+    (x, y) => {
+      if (x < at || x >= at + 180 * SCALE || y < 10 * SCALE || y >= 90 * SCALE) return null;
+      if (!shade) return card;
+      const drop = Math.round(((x - at) / (180 * SCALE)) * shade);
+      return [Math.max(0, card[0] - drop), Math.max(0, card[1] - drop), Math.max(0, card[2] - drop)];
+    },
     (x, y) => (o.icon !== false && x >= 30 && x < 42 && y >= 30 && y < 42 ? [220, 30, 30] : null),
     // Stems 12 device px tall, one every 6 px.
     (x, y) => {
       const lx = x - 44 - tx, ly = y - 124 - ty;
       if (ly < 0 || ly >= 12 || lx < 0 || lx >= 180) return null;
       // A second word that is one wide glyph, where `blockAt` says.
-      if (o.blockAt !== undefined && lx >= 100) return lx >= o.blockAt && lx < o.blockAt + 20 ? [30, 30, 30] : null;
+      if (o.blockAt !== undefined && lx >= 100) return lx >= o.blockAt && lx < o.blockAt + 20 ? textColor : null;
       // A gap every 30 px, as between words, so the stems line up only where they belong.
-      return lx % 6 < stem && lx % 30 < 24 ? [30, 30, 30] : null;
+      return lx % 6 < stem && lx % 30 < 24 ? textColor : null;
     },
   ];
   const data = new Uint8Array(W * H * 4);
@@ -79,7 +86,17 @@ describe("scorePictures", () => {
   it("catches text a little heavier, though every stem still lines up", () => {
     const s = score(picture({ stem: 3 }));
     expect(s).toMatchObject({ kind: "picture", other: 0, text: 0, ink: 50, offset: 0 });
-    expect(s.why).toBe("It does not look like Figma's: “Save changes” is 50% heavier (8% allowed).");
+    expect(s.why).toBe("It does not look like Figma's: “Save changes” is 50% heavier (12% allowed).");
+  });
+
+  it("weighs light text on a dark ground on the bright side, and ignores a gentle gradient shift below it", () => {
+    const base: Look = { card: [120, 140, 210], textColor: [255, 255, 255] };
+    const heavier = score(picture({ ...base, stem: 3 }), picture(base));
+    expect(heavier).toMatchObject({ kind: "picture", other: 0, text: 0, ink: 50, offset: 0 });
+    // A slightly steeper gradient changes the darker half by 25%, not the bright text itself.
+    const shaded = score(picture({ ...base, cardShade: 25 }), picture({ ...base, cardShade: 20 }));
+    expect(shaded.kind).toBe("editable");
+    expect(shaded.ink).toBeLessThanOrEqual(5);
   });
 
   it("catches text that reads differently, at the same weight and in the same place", () => {

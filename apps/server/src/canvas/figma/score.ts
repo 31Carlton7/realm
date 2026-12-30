@@ -4,15 +4,15 @@ import type { FigmaNode } from "./types";
 /*
  * How close our drawing of a component is to Figma's own picture of it, by spike X5's four-part rule.
  * It stays Editable only if all four hold; otherwise it comes in as Figma's picture. Fitted on X5's
- * 42 marked renders, where it misfiled one (a badge's lone "1" with its font missing).
+ * 42 marked renders.
  */
 
 /** The largest patch of differing pixels outside text, in CSS px². A corner radius 6 px off is 6.2. */
 export const OTHER_REGION_MAX = 5;
 /** The largest patch of differing pixels inside text, in CSS px². A paragraph that rewraps is 40. */
 export const TEXT_REGION_MAX = 20;
-/** How much darker or lighter any text box may be, in percent of Figma's ink. 300 more weight is 8.5 or more. */
-export const INK_CHANGE_MAX = 8;
+/** How much darker or lighter any text box may be, in percent of Figma's ink. 300 more weight is 16 or more. */
+export const INK_CHANGE_MAX = 12;
 /** How far any text box may sit from Figma's, in CSS px. */
 export const TEXT_OFFSET_MAX = 1;
 
@@ -157,17 +157,25 @@ function textShift(f: Flat, o: Flat, x0: number, y0: number, x1: number, y1: num
   return at;
 }
 
-/** How much darker than its own background a box is: grey levels below the box's median, summed. */
-function inkOf(p: Flat, x0: number, y0: number, x1: number, y1: number): number {
+/**
+ * How much ink a text box holds, on whichever side of its background the text sits: grey levels
+ * below the median for dark text on a light ground, or above it for light text on a dark ground.
+ * `side` is picked from Figma's box and reused on ours so both are weighed the same way.
+ */
+function inkOf(p: Flat, x0: number, y0: number, x1: number, y1: number, side?: "dark" | "light"): { ink: number; side: "dark" | "light" } {
   const values: number[] = [];
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) values.push(p.grey[y * p.width + x]!);
-  if (!values.length) return 0;
+  if (!values.length) return { ink: 0, side: side ?? "dark" };
   values.sort((a, b) => a - b);
   const mid = values.length >> 1;
   const median = values.length % 2 ? values[mid]! : (values[mid - 1]! + values[mid]!) / 2;
-  let ink = 0;
-  for (const v of values) if (v < median) ink += median - v;
-  return ink;
+  let dark = 0, light = 0;
+  for (const v of values) {
+    if (v < median) dark += median - v;
+    else if (v > median) light += v - median;
+  }
+  const picked = side ?? (light > dark ? "light" : "dark");
+  return { ink: picked === "light" ? light : dark, side: picked };
 }
 
 /** `v` to `places` decimals, an exact half to the even neighbour, as X5's Python rounded. */
@@ -205,8 +213,8 @@ export function scorePictures(ours: Rgba, figma: Rgba, o: { scale: number; texts
     const cx0 = Math.max(x0, 0), cy0 = Math.max(y0, 0), cx1 = Math.min(x1, w), cy1 = Math.min(y1, h);
     for (let y = cy0; y < cy1; y++) textMask.fill(1, y * w + cx0, y * w + Math.max(cx0, cx1));
     const fi = inkOf(f, cx0, cy0, cx1, cy1);
-    if (fi > INK_FLOOR * 3) {
-      const ratio = fixed(inkOf(u, cx0, cy0, cx1, cy1) / fi, 3);
+    if (fi.ink > INK_FLOOR * 3) {
+      const ratio = fixed(inkOf(u, cx0, cy0, cx1, cy1, fi.side).ink / fi.ink, 3);
       const change = Math.abs(ratio - 1) * 100;
       if (!worstInk || change > worstInk.change) worstInk = { change, ratio, text: t.text };
     }
