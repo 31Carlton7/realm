@@ -14,3 +14,20 @@
 
 /* A white page on the light ground needs an edge; the face's own fill gives none. One stroke on the face's own curve. */
 .board-screen::after { content: ""; position: absolute; inset: 0; border: var(--hairline-w) solid var(--line); border-radius: inherit; corner-shape: inherit; pointer-events: none; }
+
+/* A note open for typing: its Markdown in the face's own padding, type and ink, so the card keeps its
+   size and the words their place. The card's selection ring says where the keyboard is. */
+.board-note-edit { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none;
+  background: none; color: var(--ink); font: inherit; font-family: var(--font-ui); line-height: var(--t-small-line); caret-color: var(--accent); }
+.board-face.board-note[data-typing] { cursor: text; }
+
+/* The agent changed a card being typed in: the choice floats under the card at the screen's own size
+   until it is made, as a decision does (design.md, Controls). It is as wide as its card, and on a
+   narrow one both buttons go under the line together, at its end. */
+.board-changed { position: absolute; z-index: var(--z-local-floating); min-width: 15rem; translate: 0 var(--sp-2);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); pointer-events: auto;
+  background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+  font-size: var(--t-small); color: var(--ink); }
+.board-changed > svg { flex: none; color: var(--orange); }
+.board-changed-line { flex: 1 0 auto; white-space: nowrap; }
+.board-changed-choices { flex: none; display: flex; gap: var(--sp-1); margin-inline-start: auto; }

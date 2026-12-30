@@ -10,7 +10,7 @@ import { hashText, readDocument, readIfExists, writeDocument } from "../document
 import { DocumentWatcher } from "../documents/watcher";
 import { RpcError } from "../store/rows";
 import { servedCard, type OutsideLibraries } from "./card-page";
-import { partOf, setStyles, setText, type HtmlEditResult } from "./html-edit";
+import { partOf, setStyles, setText, textOf, type HtmlEditResult } from "./html-edit";
 import { listLibraries, userImportOf, usesOf } from "./library";
 import {
   BOARD_JSON, COMMENTS_JSON, TOKENS_JSON, boardFolder, boardText, cardPath, inBoard, keepBroken, moveFromBin, moveToBin, parseBoard, readOwn, safeJson, userImportIds, writeOwn,
@@ -46,6 +46,8 @@ type Open = {
 
 type Applied = {
   cards: string[]; inverse: BoardOp | null; conflict?: BoardApplyResult["conflict"]; refused?: string; hash?: string; board?: Board; comments?: BoardComments;
+  /** A `card.edit` that only asked whether it could be made: nothing was written. */
+  checked?: true;
 };
 type CardEdit = Extract<BoardOp, { op: "card.edit" }>;
 
@@ -91,6 +93,7 @@ export class BoardService {
       const done = await this.applyOp(b, doc, op, by);
       if (done.conflict) return { rev: b.rev, cards: [], inverse: null, conflict: done.conflict };
       if (done.refused) return { rev: b.rev, cards: [], inverse: null, conflict: null, refused: done.refused };
+      if (done.checked) return { rev: b.rev, cards: [], inverse: null, conflict: null };
       if (done.board) await this.writeBoard(b, done.board);
       if (done.comments) await this.writeComments(b, done.comments);
       return { rev: this.changed(b, done.cards), cards: done.cards, inverse: done.inverse, conflict: null, ...(done.hash ? { hash: done.hash } : {}) };
@@ -382,7 +385,7 @@ export class BoardService {
         this.noteWrite(abs, out.hash);
         card.rev++;
         if (card.kind === "screen") setUses(card, op.text);
-        return { board: doc, cards: [op.id], inverse: { op: "card.body", id: op.id, text: old?.text ?? "", baseHash: out.hash } };
+        return { board: doc, cards: [op.id], hash: out.hash, inverse: { op: "card.body", id: op.id, text: old?.text ?? "", baseHash: out.hash } };
       }
       case "card.edit": {
         const card = cardOf(op.id);
@@ -393,7 +396,14 @@ export class BoardService {
         const file = await readIfExists(abs);
         if (!file) throw new RpcError("NOT_FOUND", `${card.file} is not there`);
         const done = editHtml(file.text, op);
+        // Typed in place since `base`. The file moved on, and the element no longer reads as it did when
+        // the typing began: the agent changed it meanwhile, so nothing is written and the person chooses.
+        if (op.text?.base !== undefined && op.text.base !== file.hash && !done.ok) {
+          const theirs = textOf(file.text, op.selector);
+          return { cards: [], inverse: null, conflict: { id: op.id, currentText: file.text, currentHash: file.hash, ...(theirs === null ? {} : { theirs }) } };
+        }
         if (!done.ok) return { cards: [], inverse: null, refused: done.reason };
+        if (op.text?.check) return { cards: [], inverse: null, checked: true };
         const part = op.styles ? "tag" : op.text ? "inner" : op.undo!.part;
         const before = partOf(file.text, op.selector, part), after = partOf(done.html, op.selector, part);
         const out = await writeDocument(abs, done.html, file.hash);
