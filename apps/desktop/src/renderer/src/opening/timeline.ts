@@ -198,7 +198,8 @@ export function frameAt(t: number, g: Grains, tones: Tones, out: Frame, alive = 
   for (let i = 0; i < g.n; i++) {
     let x: number, y: number, a: number, r: number, gg: number, b: number;
     const plane = tones.planes[g.plane[i]!]!;
-    if (t < OPENING.hold) {
+    // The clock stands at the hold while Realm gets ready, so the hold includes it.
+    if (t <= OPENING.hold) {
       const span = g.t1[i]! - g.t0[i]!;
       const raw = (t - g.t0[i]!) / span;
       if (raw <= 0) continue;
