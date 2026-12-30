@@ -159,6 +159,7 @@ on:
           - latex-files-live.mjs
           - latex-agent-edits-live.mjs
           - latex-catch-up-repeat-live.mjs
+          - latex-export-live.mjs
           - fsevents-restart-live.mjs
           - watch-missed-write-live.mjs
           - tray-settle-live.mjs
