@@ -36,6 +36,7 @@ final class WorkModel {
     func stageDemo(teammates: [Teammate]) { self.teammates = teammates }
     func stageDemo(info: SessionInfo, for sessionId: String) { self.info[sessionId] = info }
     func stageDemo(computers: [Computer]) { self.computers = computers }
+    func stageDemo(subagents: [Subagent], for sessionId: String) { self.subagents[sessionId] = subagents }
     #endif
     /// The Mac is older than teammates: Home has no Team, and nothing asks again.
     private(set) var teamUnsupported = false

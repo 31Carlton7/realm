@@ -893,6 +893,10 @@ final class AppModel {
 
     #if DEBUG
     func stageDemo(request: TranscriptRow.Request, in sessionId: String) { waitingRequests[sessionId] = request }
+    func stageDemo(screens: [SessionScreen], panes: SessionPanes, in sessionId: String) {
+        sessionScreens[sessionId] = screens
+        sessionPanes[sessionId] = panes
+    }
     #endif
 
     /// The session again with as many of its rows as the Mac sends, for a find that has reached the

@@ -32,7 +32,11 @@ enum Demo {
         model.work.stageDemo(info: SessionInfo(runsOn: nil, usage: nil, files: plansFiles), for: plans.id)
         // The Lisbon flights chat is long enough that its first turns sit under the bar.
         model.store.beginOpening(flights.id)
-        model.store.finishOpening(OpenedSession(session: flights, rows: flightsRows, hasMore: false))
+        model.store.finishOpening(OpenedSession(session: flights, rows: flightsRows + (work ? waitRows : []), hasMore: false))
+        if work {
+            model.work.stageDemo(subagents: flightsAgents, for: flights.id)
+            model.stageDemo(screens: [flightsSimulator], panes: SessionPanes(browsers: [], terminals: [flightsServer]), in: flights.id)
+        }
         if let id = UserDefaults.standard.string(forKey: "demoSession"), [plans.id, flights.id].contains(id) { model.path = [.session(id)] }
         if UserDefaults.standard.bool(forKey: "demoComputers") { model.path = [.computers] }
         // `-demoAgentView 1`: a reply with a view the agent wrote; `-demoAgentView full` opens it full screen.
@@ -89,6 +93,10 @@ enum Demo {
     }
 
     /// `-demoInfo 1`, with `-demoSession`: the session opens with its info sheet up.
+    /// `-demoWork 1`: the Lisbon flights chat waits on three sub-agents it started, with a simulator and a
+    /// dev server running in its space.
+    static var work: Bool { on && UserDefaults.standard.bool(forKey: "demoWork") }
+
     static var showsInfo: Bool { on && UserDefaults.standard.bool(forKey: "demoInfo") }
 
     static let priceQuestion = Question(question: "Price per night for the hotel?", header: "Price", multiSelect: false,
@@ -205,6 +213,27 @@ enum Demo {
         TranscriptRow(key: "u:3", seq: 5, content: .user(text: "Perfect, put the 14th first and add the baggage price")),
         TranscriptRow(key: "m:f3", seq: 6, content: .assistant(text: "Done. The 14th is first, and a checked bag is €35 each way on TAP, so €332 return with a bag. The file has both prices.", streaming: false)),
     ]
+
+    static let waitRows = [
+        TranscriptRow(key: "u:4", seq: 7, content: .user(text: "Now find a hotel, the trains in from the airport and the weather")),
+        TranscriptRow(key: "t:w", seq: 8, content: .tool(name: "mcp__realm__realm-agent__agent_wait", summary: "3 sub-agents", state: .running, detail: nil)),
+    ]
+
+    private static func agent(_ id: String, _ title: String, status: SessionStatus, minutes: Double, outcome: String? = nil) -> Subagent {
+        Subagent(session: row(id, title, space: "trip", "Trip planner", status: status, minutes: minutes), goal: title,
+                 startedAt: minutesAgo(minutes), settledAt: outcome == nil ? nil : minutesAgo(1), outcome: outcome,
+                 report: outcome == nil ? nil : "TAP's checked bag is €35 each way.", note: nil)
+    }
+
+    static let flightsAgents = [
+        agent("a-hotels", "Hotels near Alfama under €120", status: .running, minutes: 3),
+        agent("a-trains", "Trains from the airport", status: .running, minutes: 4),
+        agent("a-weather", "April weather in Lisbon", status: .waiting, minutes: 5),
+        agent("a-bags", "Baggage prices on TAP", status: .idle, minutes: 8, outcome: "done"),
+    ]
+
+    static let flightsSimulator = SessionScreen(id: "sim-1", kind: .simulator, name: "iPhone 17 Pro", detail: "iOS 26.2", live: true)
+    static let flightsServer = TerminalPane(id: "term-1", name: "Dev server", detail: "pnpm dev", running: true)
 
     static let plansFiles = [
         SessionFile(path: "/Users/demo/Money/report.md", name: "report.md", size: 4_200, sent: false, at: minutesAgo(90)),
