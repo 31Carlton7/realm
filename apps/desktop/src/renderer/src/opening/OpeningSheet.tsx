@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useApp } from "../state/store";
+import { useApp, useModalLayer } from "../state/store";
 import { readPalette } from "../panes/session/hero-backdrop";
 import { drawOpeningWall } from "./opening-wall";
 import { lineAt, settleMask } from "./settle";
@@ -40,6 +40,7 @@ export function OpeningSheet({ api, replay, onClose }: { api: Bridge; replay: bo
   const [step, setStep] = useState(() => lineAt(0));
   const [keys, setKeys] = useState(false);
   const still = reducedMotion();
+  useModalLayer();
 
   // The wall, once the theme is the window's own: then main hands the layer these same colours.
   useEffect(() => {
@@ -89,13 +90,26 @@ export function OpeningSheet({ api, replay, onClose }: { api: Bridge; replay: bo
     return () => { window.removeEventListener("keydown", jump, true); window.removeEventListener("pointerdown", jump, true); };
   }, [handedAt, step.button]);
 
-  useEffect(() => { if (step.button) button.current?.focus(); }, [step.button]);
-  // Focus was put there for the keyboard, so its ring waits for a key; Return presses it either way.
+  // The button takes the keyboard, and gives it back to what had it: setup's heading, or the prompter
+  // on a replay.
   useEffect(() => {
     if (!step.button) return;
-    const seen = () => setKeys(true);
-    window.addEventListener("keydown", seen, { capture: true, once: true });
-    return () => window.removeEventListener("keydown", seen, { capture: true });
+    const before = document.activeElement as HTMLElement | null;
+    button.current?.focus();
+    return () => before?.focus();
+  }, [step.button]);
+  // Focus was put there for the keyboard, so its ring waits for a key; Return presses it either way.
+  // It is the sheet's one control, so Tab stays on it rather than reaching the window underneath.
+  useEffect(() => {
+    if (!step.button) return;
+    const onKey = (e: KeyboardEvent) => {
+      setKeys(true);
+      if (e.key !== "Tab") return;
+      e.preventDefault();
+      button.current?.focus();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [step.button]);
 
   // A few grains still drift while it waits, in the accent, and stop under Reduce Motion and when
@@ -142,7 +156,8 @@ export function OpeningSheet({ api, replay, onClose }: { api: Bridge; replay: bo
   const mask = settleMask(step.level);
   return (
     <div className="opening-sheet" role="dialog" aria-modal="true" aria-labelledby="opening-line"
-      data-held={held ? "" : undefined} data-still={still && handedAt !== null ? "" : undefined} data-keys={keys ? "" : undefined}>
+      data-held={held ? "" : undefined} data-still={still && handedAt !== null ? "" : undefined} data-keys={keys ? "" : undefined}
+      onMouseDown={(e) => { if (e.target !== button.current) e.preventDefault(); }}>
       <canvas ref={fill} className="opening-fill" aria-hidden="true" />
       <canvas ref={drift} className="opening-drift" aria-hidden="true" />
       <div className="opening-copy">

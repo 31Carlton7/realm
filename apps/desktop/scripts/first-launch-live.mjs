@@ -186,7 +186,7 @@ async function playedThrough() {
     await shot(win, "1-button");
     await win.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
     await win.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
-    await win.eval(`document.querySelector('.opening-start').focus(), true`);
+    row("Tab stays on Get started rather than reaching setup underneath", (await sheet(win))?.focused, await win.eval(`document.activeElement?.className`));
     row("its focus ring waits for a key", quiet === "none" && await ring() !== "none", { before: quiet, after: await ring() });
     const layerGone = await until(async () => !(await layerTarget(app)), 8000, "the layer to go").then(() => true, () => false);
     row("the layer has gone once the window took over", layerGone);
