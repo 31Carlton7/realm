@@ -2222,6 +2222,8 @@ describe("read-only gateway allowedTools (Plan 11 W4)", () => {
       "mcp__realm__realm-schedule__run_list",
       "mcp__realm__realm-workspace__environment_list",
       "mcp__realm__realm-workspace__worktree_status",
+      "mcp__realm__realm-workspace__connection_list",
+      "mcp__realm__realm-workspace__connection_tools",
     ]);
   });
 
