@@ -167,11 +167,12 @@ describe("an import", () => {
     const job = await importInto();
     expect(job.state).toBe("done");
     const api = fake.seen.filter((s) => s.path.startsWith("/v1/"));
-    expect(api.map((s) => `${s.path} ${[...s.query].map(([k, v]) => `${k}=${v}`).join("&")}`)).toEqual([
+    // The calls that need nothing of each other go side by side, so only which calls were made is fixed, not their order.
+    expect(api.map((s) => `${s.path} ${[...s.query].map(([k, v]) => `${k}=${v}`).join("&")}`).sort()).toEqual([
       `/v1/files/${KEY} depth=1`,
+      `/v1/files/${KEY}/images `,
       `/v1/files/${KEY}/nodes ids=1:1,2:1,3:1`,
       `/v1/images/${KEY} ids=1:22,1:32&format=svg&svg_include_id=false&svg_simplify_stroke=true`,
-      `/v1/files/${KEY}/images `,
     ]);
     expect(api.every((s) => s.token === TOKEN)).toBe(true);
     const pictures = fake.seen.filter((s) => s.path.startsWith("/pictures/"));
@@ -198,6 +199,9 @@ describe("an import", () => {
     expect(job.result!.reports.map((r) => [r.kind, r.name, r.outcome])).toEqual([
       ["component", "PushButton", "new"], ["component", "Chip", "new"], ["screen", "Home", "added"],
     ]);
+    // Figma's own name goes with a part whose made name differs, for the Done list and the Library to show.
+    expect(job.result!.reports.map((r) => r.figmaName)).toEqual(["Push Button", undefined, undefined]);
+    expect(lib.components.map((c) => (c as { figma?: { name?: string } }).figma?.name)).toEqual(["Push Button", undefined]);
     const steps = jobs.map((j) => j.step);
     expect(steps).toContain("Reading 2 components and 1 frame");
     expect(steps).toContain("Drawing pictures");
@@ -250,6 +254,63 @@ describe("an import", () => {
     expect(job.state).toBe("done");
     expect(jobs.some((j) => j.state === "waiting" && /Figma asked Realm to wait/.test(j.step) && j.waitUntil === 1_767_000_001_000)).toBe(true);
     expect(fake.seen.filter((s) => s.path.endsWith("/nodes"))).toHaveLength(2);
+  });
+
+  it("asks for the file and its nodes, then the three lists of pictures, side by side", async () => {
+    const asked = (path: string) => fake.seen.some((s) => s.path === path);
+    const alongside: string[] = [];
+    fake.before = async (_req, _res, url) => {
+      // Each holds its answer until the call it needs nothing of has been asked: one after another, it never is.
+      const other = url.pathname === `/v1/files/${KEY}/nodes` ? `/v1/files/${KEY}`
+        : url.pathname === `/v1/images/${KEY}` ? `/v1/files/${KEY}/images` : null;
+      if (other) await waitFor(() => asked(other), { timeout: 2_000 }).then(() => alongside.push(url.pathname), () => {});
+      return false;
+    };
+    const job = await importInto();
+    expect(job.state).toBe("done");
+    expect(alongside).toEqual([`/v1/files/${KEY}/nodes`, `/v1/images/${KEY}`]);
+  });
+
+  it("waits once for every call Figma refused at the same time, and each goes on after it", async () => {
+    const refused = new Set<string>();
+    fake.before = (_req, res, url) => {
+      if (!url.pathname.endsWith("/images") && !url.pathname.startsWith("/v1/images/")) return false;
+      if (refused.has(url.pathname)) return false;
+      refused.add(url.pathname);
+      res.writeHead(429, { "retry-after": "1" });
+      res.end();
+      return true;
+    };
+    const job = await importInto();
+    expect(job.state).toBe("done");
+    expect(refused.size).toBe(2);
+    expect(new Set(jobs.filter((j) => j.state === "waiting").map((j) => j.waitUntil))).toEqual(new Set([1_767_000_001_000]));
+    expect(fake.seen.filter((s) => s.path === `/v1/images/${KEY}`)).toHaveLength(2);
+    expect(fake.seen.filter((s) => s.path === `/v1/files/${KEY}/images`)).toHaveLength(2);
+  });
+
+  it("cancelled while Figma asked it to wait, stops every call that waits", async () => {
+    fake.before = (_req, res, url) => {
+      if (!url.pathname.endsWith("/images") && !url.pathname.startsWith("/v1/images/")) return false;
+      res.writeHead(429, { "retry-after": "60" });
+      res.end();
+      return true;
+    };
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1", "2:1", "3:1"], keep: "mine" });
+    await waitFor(() => jobs.some((j) => j.state === "waiting"));
+    const sent = fake.seen.length;
+    expect(figma.cancel(job)).toEqual({ cancelled: true });
+    expect((await finished(job)).state).toBe("cancelled");
+    expect(fake.seen.length).toBe(sent);
+  });
+
+  it("never runs its progress backwards", async () => {
+    const job = await importInto();
+    expect(job.state).toBe("done");
+    for (const step of new Set(jobs.map((j) => j.step))) {
+      const counts = jobs.filter((j) => j.step === step && j.total > 0).map((j) => j.done);
+      expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    }
   });
 
   it("stops past two minutes of waiting and says when to try again", async () => {
@@ -553,6 +614,9 @@ describe("the fidelity check", () => {
       ["Checking components against Figma", 0, 2], ["Checking components against Figma", 1, 2], ["Checking components against Figma", 2, 2],
     ]);
     expect(job.result!.reports.map((r) => [r.name, r.score?.kind])).toEqual([["PushButton", "editable"], ["Chip", "picture"]]);
+    // A picture says how many of its variants did not match and which differed most.
+    expect(job.result!.reports[1]!.score).toMatchObject({ failed: 1, variants: 1, worst: { name: "Chip", what: "it does not look like Figma's" } });
+    expect(job.result!.reports[0]!.score).not.toHaveProperty("failed");
     expect(job.result!.notices).not.toContain(NOT_CHECKED);
     const saved = LibraryFileSchema.parse(JSON.parse(await readFile(join(home, "libraries/made-up-kit/library.json"), "utf8")));
     expect(saved.components[1]).toHaveProperty("picture");
@@ -603,6 +667,20 @@ describe("the fidelity check", () => {
 });
 
 describe("the client", () => {
+  it("keeps to four calls in flight however many are asked for", async () => {
+    let now = 0, most = 0;
+    fake.before = async () => {
+      most = Math.max(most, ++now);
+      await new Promise((r) => setTimeout(r, 20));
+      now--;
+      return false;
+    };
+    const client = new FigmaClient({ token: TOKEN, base: fake.url });
+    await Promise.all(Array.from({ length: 10 }, () => client.nodes(KEY, ["1:1"])));
+    expect(most).toBe(4);
+    expect(client.calls).toBe(10);
+  });
+
   it("never puts the token in what it throws, even when Figma's answer holds it", async () => {
     fake.before = (_req, res) => {
       res.writeHead(500, { "content-type": "application/json" });

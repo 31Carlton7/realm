@@ -278,6 +278,8 @@ export const LibraryListingSchema = z.object({
   /** `texts`: the slots a component's bodies hold words in, which an instance fills with `data-prop-<name>`; `when` names the variants that have one, where not all do. */
   components: z.array(z.object({
     name: z.string(), properties: z.record(z.string(), z.array(z.string())),
+    /** For a component from Figma, the name Figma gives it, emoji, path and all; `name` is what ids are made from. */
+    figmaName: z.string().optional(),
     texts: z.array(z.object({ name: z.string(), words: z.string(), when: z.array(z.record(z.string(), z.string())).optional() })).default([]),
     slots: z.record(z.string(), z.string()).optional(),
   })),

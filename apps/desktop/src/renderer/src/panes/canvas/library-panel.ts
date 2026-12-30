@@ -1,4 +1,4 @@
-import type { LibraryListing } from "@realm/contracts";
+import { figmaShownName, type LibraryListing } from "@realm/contracts";
 
 export type LibraryGroup = { library: LibraryListing; components: LibraryListing["components"] };
 
@@ -17,7 +17,7 @@ export function searchLibraries(libraries: readonly LibraryListing[], query: str
   const ordered = [...libraries].sort((a, b) => PLACE_ORDER.indexOf(a.place) - PLACE_ORDER.indexOf(b.place));
   for (const library of ordered) {
     const components = library.components.filter((c) => {
-      const said = [c.name, library.name, ...Object.values(c.properties).flat()].join(" ").toLowerCase();
+      const said = [c.name, ...(c.figmaName ? [c.figmaName, figmaShownName(c.figmaName)] : []), library.name, ...Object.values(c.properties).flat()].join(" ").toLowerCase();
       return words.every((w) => said.includes(w));
     });
     if (components.length) out.push({ library, components });

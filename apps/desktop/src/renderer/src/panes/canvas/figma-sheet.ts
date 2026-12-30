@@ -1,4 +1,4 @@
-import { figmaDoneLine, figmaLink, pickedPhrase, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaReport, type LibraryListing } from "@realm/contracts";
+import { figmaDoneLine, figmaLink, figmaShownName, figmaShownNames, pickedPhrase, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaReport, type LibraryListing } from "@realm/contracts";
 import { thisComputer } from "../../platform";
 
 /** Where Figma makes a personal access token, opened in the person's own browser. */
@@ -65,32 +65,121 @@ export const doneSentence = (job: FigmaJob): string => figmaDoneLine(job.result!
 export type DoneRow = { key: string; name: string; why: string; node?: string };
 export type DoneGroup = { title: string; rows: DoneRow[]; take?: boolean };
 
+/** Past this many rows a group of the Done list folds the rest behind "Show all". */
+export const DONE_ROWS = 3;
+
+/** Layers that come in as Figma's picture as a matter of course: nothing a person needs to hear about. */
+const ORDINARY = new Set(["vector", "boolean operation", "mask", "star", "line", "ellipse", "regular polygon", "rectangle"]);
+const FONT = /^font not on this Mac: (.+)$/;
+
+/** Why a layer came in as Figma's picture, as a sentence; null for what is ordinary. */
+function islandSentence(reason: string): string | null {
+  if (ORDINARY.has(reason) || FONT.test(reason)) return null;
+  if (reason === "turned 45 degrees") return "Layers turned at an angle came in as Figma’s pictures, so they cannot be edited here.";
+  if (reason === "turned auto layout") return "A turned auto layout frame came in as Figma’s picture, so it cannot be edited here.";
+  const blend = /^blend (.+)$/.exec(reason);
+  if (blend) return `Layers using the ${blend[1]} blend mode came in as Figma’s pictures.`;
+  return `Some layers came in as Figma’s pictures (${reason}).`;
+}
+
+/** "Alert", "Alert and Card", "Alert, Card and 3 more". */
+function some(names: readonly string[]): string {
+  if (names.length <= 2) return names.join(" and ");
+  return names.length === 3 ? `${names[0]}, ${names[1]} and ${names[2]}` : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+}
+
+/** "Used by 9 components and 2 screens". */
+function usedBy(reports: readonly FigmaReport[]): string {
+  return pickedPhrase(reports.filter((r) => r.kind === "component").length, reports.filter((r) => r.kind === "screen").length);
+}
+
+/** Each report's name as a person reads it: Figma's own, without emoji or version, kept apart from any it would read the same as. */
+export function shownNames(reports: readonly FigmaReport[]): (r: FigmaReport) => string {
+  const shown = figmaShownNames(reports.map((r) => r.figmaName ?? r.name));
+  return (r) => shown.get(r.figmaName ?? r.name) ?? r.name;
+}
+
 /**
- * What a person needs to know about a finished import, a group per kind and a row per thing, in the
- * order the sheet lists them. Kinds with nothing in them are left out, so a clean import has none.
+ * What a person needs to know about a finished import, a group per kind in the order the sheet lists
+ * them. A fact many share is one row (a missing font for the whole import, a reason with the parts it
+ * touches); a fact about one part is a row for that part. Kinds with nothing in them are left out, so
+ * a clean import has none.
  */
 export function doneGroups(job: FigmaJob): DoneGroup[] {
   const reports = job.result?.reports ?? [];
-  const picture: DoneRow[] = [];
+  const name = shownNames(reports);
+
+  const fonts = new Map<string, FigmaReport[]>();
+  for (const r of reports) for (const f of r.fontsMissing) fonts.set(f, [...(fonts.get(f) ?? []), r]);
+  const fontRows = [...fonts].map(([font, users]): DoneRow => {
+    const pictured = users.some((r) => r.islands.some((i) => FONT.exec(i.reason)?.[1] === font));
+    return {
+      key: `f${font}`, name: font,
+      why: `Used by ${usedBy(users)}. ${pictured
+        ? "Its text and icons came in as Figma’s pictures, so they look right but cannot be retyped until it is installed."
+        : "A stand-in font draws it until it is installed."}`,
+    };
+  });
+
+  const pictures = reports.filter((r) => r.score?.kind === "picture").map((r): DoneRow => {
+    const s = r.score!;
+    const what = s.worst ? `${s.worst.what[0]!.toUpperCase()}${s.worst.what.slice(1)}` : "";
+    const why = s.failed === undefined || s.variants === undefined || !s.worst ? s.why
+      : s.variants === 1 ? `${what}, so it came in as Figma’s picture.`
+      : `${s.failed} of ${s.variants} variants do not match Figma when Realm draws them, so it came in as Figma’s picture. ${s.worst.name} differs most: ${s.worst.what}.`;
+    return { key: `p${r.node}`, name: name(r), why };
+  });
+
+  // A reason many parts share is one row naming them, in the order the import lists them.
+  const byReason = new Map<string, FigmaReport[]>();
+  const add = (sentence: string, r: FigmaReport) => {
+    const list = byReason.get(sentence) ?? [];
+    if (!list.includes(r)) list.push(r);
+    byReason.set(sentence, list);
+  };
   for (const r of reports) {
-    if (r.score?.kind === "picture") picture.push({ key: `p${r.node}`, name: r.name, why: r.score.why });
-    for (const i of r.islands) picture.push({ key: `i${r.node}${i.node}`, name: `${r.name}, ${i.name}`, why: i.reason });
+    for (const i of r.islands) { const s = islandSentence(i.reason); if (s) add(s, r); }
+    for (const line of r.leftOut) add(line, r);
   }
-  const fonts = new Map<string, string[]>();
-  for (const r of reports) for (const f of r.fontsMissing) fonts.set(f, [...(fonts.get(f) ?? []), r.name]);
+  const drawn = [...byReason].map(([sentence, parts]): DoneRow => ({ key: `d${sentence}`, name: some(parts.map(name)), why: sentence }));
+
+  const hidden = reports.filter((r) => r.hidden?.length).map((r): DoneRow => {
+    const layers = [...new Set(r.hidden!.map((h) => figmaShownName(h.name)))];
+    return {
+      key: `h${r.node}`, name: name(r),
+      why: `${some(layers)} ${layers.length === 1 ? "is" : "are"} hidden in Figma, and Figma draws no picture of a hidden layer, so turned on here ${layers.length === 1 ? "it is an empty box" : "they are empty boxes"}.`,
+    };
+  });
+
+  // Instances that could not stay linked, a row per part and component they would link to.
+  const unlinked = new Map<string, { r: FigmaReport; to: string; n: number }>();
+  for (const r of reports) for (const u of r.unlinked) {
+    const to = figmaShownName(u.name);
+    const key = `${r.node}\u0000${to}`;
+    unlinked.set(key, { r, to, n: (unlinked.get(key)?.n ?? 0) + 1 });
+  }
+
   const groups: DoneGroup[] = [
-    { title: "Came in as a picture", rows: picture },
-    { title: `Fonts ${thisComputer()} does not have`, rows: [...fonts].map(([font, names]) => ({ key: `f${font}`, name: font, why: `Used by ${names.join(", ")}. A stand-in draws it until it is installed.` })) },
-    { title: "Kept as you changed it", take: true, rows: reportRows(reports, "kept", "Changed here since the last import, so Realm kept your version.") },
-    { title: "Gone from Figma and kept", rows: reportRows(reports, "gone", "Figma no longer has it, so Realm kept the copy here.") },
-    { title: "Could not stay linked", rows: reports.flatMap((r) => r.unlinked.map((u) => ({ key: `u${r.node}${u.node}`, name: `${r.name}, ${u.name}`, why: u.reason }))) },
+    { title: `Fonts ${thisComputer()} does not have`, rows: fontRows },
+    { title: "Came in as Figma’s picture", rows: pictures },
+    { title: "Drawn differently here", rows: drawn },
+    { title: "Hidden in Figma", rows: hidden },
+    { title: "Kept as you changed it", take: true, rows: reportRows(reports, "kept", "Changed here since the last import, so Realm kept your version.", name) },
+    { title: "Gone from Figma and kept", rows: reportRows(reports, "gone", "Figma no longer has it, so Realm kept the copy here.", name) },
+    {
+      title: "Could not stay linked",
+      rows: [...unlinked.values()].map(({ r, to, n }) => ({
+        key: `u${r.node}${to}`, name: name(r),
+        why: `${n === 1 ? `Its ${to} changes` : `${n} of its ${to} instances change`} more than ${to}’s properties allow, so ${n === 1 ? "it is" : "they are"} drawn here and not linked to ${to}.`,
+      })),
+    },
     { title: "Also", rows: (job.result?.notices ?? []).map((n) => ({ key: `n${n}`, name: "", why: n })) },
   ];
   return groups.filter((g) => g.rows.length > 0);
 }
 
-function reportRows(reports: readonly FigmaReport[], outcome: FigmaReport["outcome"], why: string): DoneRow[] {
-  return reports.filter((r) => r.outcome === outcome).map((r) => ({ key: `${outcome}${r.node}`, name: r.name, why, node: r.node }));
+function reportRows(reports: readonly FigmaReport[], outcome: FigmaReport["outcome"], why: string, name: (r: FigmaReport) => string): DoneRow[] {
+  return reports.filter((r) => r.outcome === outcome).map((r) => ({ key: `${outcome}${r.node}`, name: name(r), why, node: r.node }));
 }
 
 /** A Figma link pasted onto the board, or null for anything else. */
