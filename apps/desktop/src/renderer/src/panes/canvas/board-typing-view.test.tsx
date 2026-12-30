@@ -320,6 +320,7 @@ describe("typing a text in a screen", () => {
     fromPage(pick(2));
     await new Promise((r) => setTimeout(r, 50));
     expect(told).not.toHaveBeenCalledWith(expect.objectContaining({ type: "realm-card:retype" }), "*");
+    expect(edits()).toHaveLength(0);
     expect(document.activeElement).toBe(fill);
   });
 

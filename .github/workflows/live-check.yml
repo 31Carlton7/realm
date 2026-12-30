@@ -59,6 +59,7 @@ on:
           - blaxel-options-live.mjs
           - canvas-cards-live.mjs
           - canvas-live.mjs
+          - canvas-typing-live.mjs
           - chip-computer-live.mjs
           - clone-signin-live.mjs
           - cloud-accounts-live.mjs
@@ -207,6 +208,7 @@ env:
     aws-gate-off-live.mjs
     back-home-live.mjs
     browser-design-live.mjs
+    canvas-typing-live.mjs
     chip-computer-live.mjs
     clone-signin-live.mjs
     cloud-accounts-live.mjs
