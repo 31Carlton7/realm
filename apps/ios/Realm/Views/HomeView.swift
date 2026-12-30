@@ -859,9 +859,10 @@ struct SessionRowView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let state = RowState(row)
+        // Working goes unsaid: the row says what it is about instead (the owner, 12-29).
+        let state = RowState(row).flatMap { $0 == .working ? nil : $0 }
         HStack(alignment: .center, spacing: 12) {
-            RowTile(row: row, space: space, state: state)
+            RowTile(row: row, space: space)
             VStack(alignment: .leading, spacing: Spacing.four) {
                 let line = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
@@ -941,7 +942,6 @@ struct SessionRowView: View {
 private struct RowTile: View {
     let row: SessionRow
     let space: Space?
-    let state: RowState?
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 40
 
     var body: some View {
@@ -954,13 +954,6 @@ private struct RowTile: View {
             }
         }
         .frame(width: side, height: side)
-        .overlay {
-            if state == .working {
-                Circle()
-                    .strokeBorder(Tone.working.agentColor, lineWidth: 1.5)
-                    .restingPulse(when: true)
-            }
-        }
         .accessibilityHidden(true)
     }
 }
