@@ -590,10 +590,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const c = placed.find((k) => k.id === card), at = toScreen(shown, { x: (c?.x ?? 0) + rect.x, y: (c?.y ?? 0) + rect.y });
     return { left: at.x, top: at.y, width: rect.w * shown.scale, height: rect.h * shown.scale };
   };
-  /** What the Ask box is about: the picked element in the screen in use, else the one card chosen. Never
-   *  while a note or a page is typed in, a box is drawn, or a gesture holds the cards or a component. */
+  /** What the Ask box is about: the picked element in the screen in use, else the one card chosen. */
   const askAbout: (AskTarget & { at: Rect }) | null = (() => {
-    if (typing.note?.open || typing.retyping || marquee || library.carrying || (placing && gesture.current) || !box) return null;
+    if (!box) return null;
     if (picked && chosenName && using === picked.card) {
       const b = elementBox({ card: picked.card, rect: picked.element.rect });
       return { card: picked.card, name: chosenName, element: picked.element, at: { x: Number(b.left), y: Number(b.top), w: Number(b.width), h: Number(b.height) } };
@@ -603,10 +602,15 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const at = toScreen(shown, c);
     return { card: c.id, name: c.title || c.kind[0]!.toUpperCase() + c.kind.slice(1), at: { x: at.x, y: at.y, w: c.w * shown.scale, h: c.h * shown.scale } };
   })();
-  const askOpen = askAbout && askShut !== askKey(askAbout) ? askAbout : null;
-  // A box closed by Escape opens again once the selection has been somewhere else.
   const askNow = askAbout && askKey(askAbout);
+  /** Out of the way while a note or a page is typed in, a box is drawn, or a gesture holds the cards or a component. */
+  const askAside = typing.note?.open || typing.retyping || marquee || library.carrying || (placing && gesture.current);
+  const askOpen = askAside || askShut === askNow ? null : askAbout;
+  // A box closed by Escape opens again once the selection has been somewhere else.
   useEffect(() => { if (askShut && askNow !== askShut) setAskShut(null); }, [askNow, askShut]);
+  // Typing in the element itself closes it too: it would come back over the next line of the page, often the next one to fix.
+  const askTyped = typing.retyping && askNow;
+  useEffect(() => { if (askTyped) setAskShut(askTyped); }, [askTyped]);
 
   return (
     <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}

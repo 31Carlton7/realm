@@ -282,8 +282,10 @@ try {
   row("the agent's write to a note being typed in is not written over, and the card says so",
     /The agent changed this card/.test(told.changed ?? "") && read(noteFile) === theirs && (await state()).field === mine, { told, file: read(noteFile) });
   const choices = await ev(`(() => { const [a, b] = [...document.querySelectorAll('.board-changed button')].map((x) => x.getBoundingClientRect());
-    const bar = document.querySelector('.board-changed').getBoundingClientRect(); return { oneLine: a.top === b.top, fromEnd: bar.right - b.right }; })()`);
-  row("both choices sit on one line, at the end of the bar", choices.oneLine && choices.fromEnd >= 0 && choices.fromEnd < 8, choices);
+    const bar = document.querySelector('.board-changed').getBoundingClientRect(), icon = document.querySelector('.board-changed > svg').getBoundingClientRect();
+    return { oneLine: a.top === b.top, fromEnd: bar.right - b.right, fromFoot: bar.bottom - b.bottom, fromStart: icon.left - bar.left }; })()`);
+  row("both choices sit on one line, as far from the bar's end and foot as its icon is from the start",
+    choices.oneLine && Math.abs(choices.fromEnd - choices.fromStart) <= 1 && Math.abs(choices.fromFoot - choices.fromStart) <= 1, choices);
   await pictures("c5b-note-changed");
   await ev(`(() => { [...document.querySelectorAll('.board-changed button')].find((b) => b.textContent === 'Keep mine').click(); return true; })()`);
   const kept = await until(async () => (read(noteFile) === mine ? true : null), 5_000, "Keep mine written").catch(() => false);
@@ -396,6 +398,9 @@ try {
   at("refused");
   await screenDrawn();
   const mixed = await inScreen("#mixed");
+  const next = await inScreen("#lede");
+  const covered = await ev(`${js([next, mixed])}.map((p) => !!document.elementFromPoint(p.x, p.y)?.closest('.board-ask'))`);
+  row("once the heading has been typed in, the Ask box is not over the lines under it", covered.every((c) => !c), { covered });
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
   await pick(mixed);
   await until(async () => ((await state()).column ? true : null), 5_000, "the paragraph picked");

@@ -112,6 +112,13 @@ describe("the Ask box on a board", () => {
     fireEvent.keyDown(field()!, { key: "Escape" });
     expect(box()).toBeNull();
     expect(document.querySelector('.board-sel[data-sel="a00001"]')).not.toBeNull();
+    // A drag of the same card is not the selection going somewhere else.
+    const face = document.querySelector<HTMLElement>('[data-card="a00001"] .board-face')!;
+    fireEvent(face, new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: 10, clientY: 60 }));
+    fireEvent(ground(), new MouseEvent("pointermove", { bubbles: true, cancelable: true, button: 0, clientX: 80, clientY: 120 }));
+    fireEvent(ground(), new MouseEvent("pointerup", { bubbles: true, cancelable: true, button: 0, clientX: 80, clientY: 120 }));
+    await waitFor(() => expect(document.querySelector('.board-sel[data-sel="a00001"]')).not.toBeNull());
+    expect(box()).toBeNull();
   });
 
   it("keeps a draft for its card while the selection is elsewhere", async () => {
