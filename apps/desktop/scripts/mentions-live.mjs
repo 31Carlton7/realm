@@ -391,7 +391,7 @@ async function main() {
 
   // ── 4. Send ───────────────────────────────────────────────────────────────────────────────
   await evalIn(c, `window.__pane().querySelector('.composer-send').click()`);
-  await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-user .msg-chip')].length >= 5`), 15_000, "sent chips");
+  await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-user .msg-token')].length >= 5`), 15_000, "sent chips");
   await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-assistant')].some((e) => e.textContent.includes("echo:"))`), 15_000, "echo");
   await sleep(800);
   const events = await api.call("sessions.events", { id: session.id });
