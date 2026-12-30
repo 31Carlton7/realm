@@ -88,21 +88,21 @@ const glassOn = async (origin) => {
   await frame.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
 };
 /**
- * A card at twice its size, zoomed as a board zooms it: a capture scaled by the debugger draws glass
- * wrong. A picture taller than 8,192 pixels repeats from the top, so a tall card is taken in parts.
+ * A card, zoomed as a board zooms it: a capture scaled by the debugger draws glass wrong. Only what is
+ * inside the window is drawn, so the card slides up past the camera and each part is a file of its own.
  */
-const PART = 4000;
-const picture = async (name, file, w, h) => {
-  const zoom = (z) => ev(`(() => { const f = document.querySelector(${js(`iframe[data-card="${name}"]`)}); f.style.transformOrigin = "0 0"; f.style.transform = ${z === 1 ? '""' : js(`scale(${z})`)}; return true; })()`);
-  await zoom(2);
-  await sleep(600);
-  for (let top = 0, n = 1; top < h; top += PART, n++) {
-    const clip = { x: 20, y: 20 + top * 2, width: w * 2, height: Math.min(PART, h - top) * 2, scale: 1 };
-    const shot = await input("Page.captureScreenshot", { format: "png", clip });
-    for (const dir of outs) fs.writeFileSync(path.join(dir, `${file}${h > PART ? `-${n}` : ""}.png`), Buffer.from(shot.data, "base64"));
+const picture = async (name, file, w, h, zoom) => {
+  const place = (top, z) => ev(`(() => { const f = document.querySelector(${js(`iframe[data-card="${name}"]`)}); f.style.transformOrigin = "0 0"; f.style.transform = ${z === 1 ? '""' : js(`scale(${z})`)}; f.style.top = "${20 - top}px"; return innerHeight - 40; })()`);
+  const tall = h * zoom;
+  const part = await place(0, zoom);
+  for (let top = 0, n = 1; top < tall; top += part, n++) {
+    await place(top, zoom);
+    await sleep(500);
+    const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: w * zoom, height: Math.min(part, tall - top), scale: 1 } });
+    for (const dir of outs) fs.writeFileSync(path.join(dir, `${file}-${n}.png`), Buffer.from(shot.data, "base64"));
   }
-  await zoom(1);
-  // A click sent before the card is drawn at its own size again lands where it was at twice that.
+  await place(0, 1);
+  // A click sent before the card is drawn at its own size again lands where it was before.
   await sleep(600);
 };
 
@@ -203,9 +203,9 @@ try {
     row(`gallery ${mode}: every component draws with no Missing box`, seen.missing.length === 0 && seen.items > 60, { items: seen.items, missing: seen.missing.slice(0, 10) });
     row(`gallery ${mode}: nothing passes 390 points`, seen.wide.length === 0, seen.wide.slice(0, 10));
     row(`gallery ${mode}: controls are at least 44 points`, seen.small.length === 0, seen.small.slice(0, 10));
-    await ev(`(() => { const f = document.querySelector('iframe[data-card="gallery"]'); f.style.height = "${Math.min(seen.height, 16000)}px"; return true; })()`);
+    await ev(`(() => { const f = document.querySelector('iframe[data-card="gallery"]'); f.style.height = "${seen.height}px"; return true; })()`);
     await sleep(800);
-    await picture("gallery", `gallery-${mode.toLowerCase()}`, 390, Math.min(seen.height, 16000));
+    await picture("gallery", `gallery-${mode.toLowerCase()}`, 390, seen.height, 1);
     await unmount("gallery");
     await api.call("apps.release", { url: g.url });
   }
@@ -230,7 +230,7 @@ try {
       }, 20_000, name);
       row(`${name} ${mode}: a whole screen from the kit, 390 by 844, nothing past its edge`, seen.missing === 0 && seen.width === 390 && seen.height === 844 && seen.over.length === 0, seen);
       await sleep(1500);
-      await picture(name, `${name}-${mode.toLowerCase()}`, 390, 844);
+      await picture(name, `${name}-${mode.toLowerCase()}`, 390, 844, 2);
 
       if (name === "settings" && mode === "Light") {
         const read = `(() => document.querySelector(".ip-switch input").checked)()`;

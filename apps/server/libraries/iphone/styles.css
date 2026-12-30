@@ -138,12 +138,13 @@
 .ip-list-inset-grouped { margin: 0 var(--spacing-l) var(--spacing-xxl); --ip-separator-inset: var(--spacing-l); }
 .ip-list-inset-grouped .ip-list-body { overflow: hidden; border-radius: var(--radius-group); background: var(--color-secondary-grouped-background); }
 .ip-list-plain .ip-list-body { background: var(--color-background); }
-.ip-list-body > :last-child .ip-row-main { background: none; }
+.ip-list-body > :last-child .ip-row-main::after { display: none; }
 
 .ip-row { display: flex; align-items: center; gap: var(--spacing-m); min-height: var(--spacing-row); padding-left: var(--spacing-l); color: var(--color-label); }
 .ip-row-two { min-height: 60px; }
-.ip-row-main { flex: 1; display: flex; align-items: center; gap: var(--spacing-s); min-width: 0; min-height: inherit; padding: 11px var(--spacing-l) 11px 0;
-  background: linear-gradient(var(--color-separator), var(--color-separator)) 0 100% / calc(100% - var(--ip-separator-inset, 0px)) 0.5px no-repeat; }
+.ip-row-main { position: relative; flex: 1; display: flex; align-items: center; gap: var(--spacing-s); min-width: 0; min-height: inherit; padding: 11px var(--spacing-l) 11px 0; }
+/* A border is never thinner than one pixel of the display; a background half a point tall goes missing on a 1x one. */
+.ip-row-main::after { content: ""; position: absolute; left: 0; right: var(--ip-separator-inset, 0px); bottom: 0; border-bottom: 0.5px solid var(--color-separator); pointer-events: none; }
 .ip-row-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .ip-row-title { line-height: var(--type-body-line-height); }
 .ip-row-subtitle { font-size: var(--type-subheadline-size); line-height: var(--type-subheadline-line-height); color: var(--color-secondary-label);
