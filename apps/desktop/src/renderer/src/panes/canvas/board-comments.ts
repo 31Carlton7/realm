@@ -1,5 +1,6 @@
 import type { BoardCard, CommentThread } from "@realm/contracts";
-import { toScreen, type Point, type Rect, type View } from "./board-geometry";
+import { askPlace } from "./board-ask";
+import { toScreen, type Box, type Point, type Rect, type View } from "./board-geometry";
 
 /** A pin's size on the screen, the same at every zoom, and how far a card's own pin sits in from its corner. */
 export const PIN = 24;
@@ -37,6 +38,27 @@ export function pinBox(at: Point, card: Rect, view: View): Rect {
   const right = c.x + card.w * view.scale - PIN_INSET, top = c.y + PIN_INSET;
   const x = Math.min(p.x - PIN / 2, right - PIN), y = Math.max(p.y - PIN / 2, top);
   return { x: Math.max(x, c.x + PIN_INSET), y, w: PIN, h: PIN };
+}
+
+/** An element of a card's page, in the ground's pixels. */
+export function elementBox(element: Rect, card: Rect, view: View): Rect {
+  const p = toScreen(view, { x: card.x + element.x, y: card.y + element.y });
+  return { x: p.x, y: p.y, w: element.w * view.scale, h: element.h * view.scale };
+}
+
+/**
+ * Where a comment's box opens: under or over the whole element it is on, so it never covers what is being
+ * talked about. Beside its pin when the element leaves room on neither side, and on a point of a card.
+ */
+export function commentPlace(pin: Rect, element: Rect | null, size: { w: number; h: number }, ground: Box): Point {
+  if (element) {
+    const y = Math.min(element.y, pin.y);
+    const h = Math.max(element.y + element.h, pin.y + pin.h) - y;
+    const at = askPlace({ x: element.x, y, w: element.w, h }, size, ground);
+    if (at.y >= y + h || at.y + size.h <= y) return { x: at.x, y: at.y };
+  }
+  const at = askPlace({ ...pin, x: pin.x + pin.w + 8, w: 0 }, size, ground);
+  return { x: at.x, y: at.y };
 }
 
 export type Pin = { thread: CommentThread; box: Rect; gone: boolean };
@@ -94,7 +116,7 @@ export function firstWords(t: CommentThread, max = 80): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/** A card's name as the board shows it over the card. */
+/** A card's name, as the Ask box gives it. */
 export const cardName = (c: Pick<BoardCard, "title" | "kind">): string => c.title || c.kind[0]!.toUpperCase() + c.kind.slice(1);
 
 /**

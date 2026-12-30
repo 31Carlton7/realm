@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { BoardSchema, type BoardApplyResult, type BoardOp, type BoardState, type CommentThread } from "@realm/contracts";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { BoardSchema, type BoardApplyResult, type BoardOp, type BoardState, type CommentThread, type Item, type Layout } from "@realm/contracts";
 
 /* A board service in miniature, for comments: each op lands on `threads` and answers with its inverse. */
 type Card = { id: string; kind: string; file?: string; title?: string; x: number; y: number; w: number; h: number };
@@ -210,6 +210,26 @@ describe("a thread", () => {
     fireEvent.change(reply, { target: { value: "Yes" } });
     fireEvent.keyDown(reply, { key: "Enter" });
     await waitFor(() => expect(applied()).toEqual([{ op: "comment.reply", thread: "t1", text: "Yes" }]));
+  });
+
+  it("is put in the prompter of the session beside the board, to send or not; nothing is sent for you", async () => {
+    const store = await open();
+    expect(screen.queryByRole("button", { name: /^Ask/ })).toBeNull();
+    const item = (id: string, kind: Item["kind"], refId: string) => ({ id, spaceId: "s1", kind, refId, title: id }) as Item;
+    act(() => store.setState({
+      items: [item("chat", "session", "sa"), item("doc", "documents", "docs1")],
+      layout: { type: "split", id: "r", dir: "row", sizes: [0.5, 0.5], children: [{ type: "leaf", id: "1", itemId: "chat" }, { type: "leaf", id: "2", itemId: "doc" }] } as Layout,
+    }));
+    fireEvent.click(pins()[0]!);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Ask/ }));
+    const about = store.getState().drafts.sa!;
+    expect(about).toContain("boards/b.board");
+    expect(about).toContain("Shorter?");
+    act(() => store.setState({ drafts: {} }));
+    fireEvent.click(screen.getByRole("button", { name: /^Comments/ }));
+    fireEvent.click(within(screen.getByRole("complementary", { name: "Comments" })).getByRole("button", { name: /^Ask/ }));
+    expect(store.getState().drafts.sa).toBe(about);
+    expect(applied()).toEqual([]);
   });
 
   it("is listed in a sentence that says how to add one, when there are none", async () => {

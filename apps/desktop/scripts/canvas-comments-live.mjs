@@ -5,10 +5,12 @@
  *
  * comments.board holds a note and a screen, and one thread the person left on the screen's button. Rows, with
  * real pointer and key events:
+ *   scroll     the seeded thread's pin stays on its button as the screen's page scrolls
  *   card       C, then a press on the note, opens the box; Return leaves a pin on the note's corner
  *   element    a picked heading in the screen, then C, leaves a pin on the heading's corner
  *   agent      the fake agent answers the seeded thread through comment_reply; the pin and the list get a dot,
  *              signed by the agent, and opening the thread clears it
+ *   ask        the open thread's box is clear of the button it is on, and Ask puts the thread in the prompter unsent
  *   gather     zoomed out, the screen's two pins gather into one count, and pressing it zooms closer
  *   gone       the heading taken out of the screen's file: its pin goes to the card's corner and its thread says so
  *   resolve    Resolve takes the pin off the board and lists it under Resolved; ⌘Z brings it back
@@ -141,7 +143,7 @@ async function inScreen(selector) {
   const width = await ev(`document.querySelector('[data-card="f20002"] iframe').offsetWidth`);
   const el = await inPage(`(() => { const r = document.querySelector(${js(selector)}).getBoundingClientRect(); return { x: r.left + Math.min(24, r.width / 2), y: r.top + r.height / 2, top: r.top, right: r.right }; })()`);
   const k = frame.w / width;
-  return { x: frame.x + el.x * k, y: frame.y + el.y * k, top: frame.y + el.top * k, right: frame.x + el.right * k };
+  return { x: frame.x + el.x * k, y: frame.y + el.y * k, top: frame.y + el.top * k, right: frame.x + el.right * k, scale: k };
 }
 /** The page has drawn, and answers the pointer: a click into a frame just drawn can miss. */
 const screenDrawn = () => until(() => ev(`(() => { const el = document.querySelector('[data-card="f20002"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15_000, "the screen's page");
@@ -247,6 +249,17 @@ try {
   const button = await inScreen("#record").catch(() => null);
   row("the seeded thread's pin sits at its button's corner, on the screen", !!seededPin && !!button && Math.abs(seededPin.y + seededPin.h / 2 - button.top) < 32, { seededPin, button });
 
+  at("scroll");
+  await inPage(`(() => { document.body.style.paddingBottom = "600px"; scrollTo(0, 80); return true; })()`);
+  const onButton = async () => {
+    const p = await pinOn("c0ffee01"), b = await inScreen("#record");
+    return { moved: p ? seededPin.y - p.y : null, off: p ? Math.abs(p.y + p.h / 2 - b.top) : null };
+  };
+  const scrolled = await until(async () => { const s = await onButton(); return s.moved > 20 && s.off < 32 ? s : null; }, 5_000, "the pin to follow the scroll").catch(onButton);
+  row("the pin follows its button as the screen's page scrolls", scrolled.moved > 20 && scrolled.off < 32, scrolled);
+  await inPage(`(() => { scrollTo(0, 0); document.body.style.paddingBottom = ""; return true; })()`);
+  await until(async () => Math.abs((await onButton()).moved) < 2 || null, 5_000, "the pin back at rest").catch(() => {});
+
   /* ── card ── */
   at("card");
   const ground = () => ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
@@ -318,6 +331,14 @@ try {
   row("opening the thread shows both messages and clears the dot, kept on this Mac", opened?.who.join() === "You,Fake agent" && !cleared?.unread
     && (kept ?? "").includes("c0ffee01") && !fs.readFileSync(path.join(dir, "board.json"), "utf8").includes("seen"), { opened, cleared, kept });
   await pictures("c7-thread-open");
+  const talk = await rectOf(".board-thread");
+  const about = await inScreen("#record");
+  const height = (await inPage(`document.querySelector("#record").getBoundingClientRect().height`)) * about.scale;
+  row("the open thread's box is clear of the button it is on", talk.y >= about.top + height || talk.y + talk.h <= about.top || talk.x >= about.right || talk.x + talk.w <= about.x, { talk, about, height });
+  const prompter = () => ev(`(() => { const e = document.querySelector('.composer-input'); return e ? e.value ?? e.innerText : null; })()`);
+  await ev(`(() => { [...document.querySelectorAll('.board-thread button')].find((b) => b.textContent.startsWith('Ask ')).click(); return true; })()`);
+  const asked = await until(async () => { const t = await prompter(); return t?.includes("Should this say hold") ? t : null; }, 5_000, "the thread in the prompter").catch(prompter);
+  row("Ask puts the thread in the prompter beside the board, unsent", !!asked?.includes("comments.board") && asked.includes("Should this say hold"), asked);
   await escape();
 
   /* ── list ── */

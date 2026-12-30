@@ -538,6 +538,16 @@ const PRELUDE = `(() => {
     post({ type: ${JSON.stringify(CARD_FRAME_RECT)}, rect: { x: r.x, y: r.y, w: r.width, h: r.height } });
   };
   addEventListener("scroll", place, true);
+  /** What the board's comments are pinned to, told again as the page scrolls under them. */
+  let pinned = [];
+  const places = () => post({ type: ${JSON.stringify(CARD_FRAME_PLACES)}, places: pinned.map((selector) => {
+    const at = find(selector), r = at && at.getBoundingClientRect();
+    return { selector, rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null };
+  }) });
+  let telling = 0;
+  addEventListener("scroll", () => {
+    if (pinned.length && !telling) telling = requestAnimationFrame(() => { telling = 0; places(); });
+  }, true);
   // The pointer back in from the board reports the element under it again, the same one included.
   document.documentElement.addEventListener("mouseleave", () => { over = null; });
   addEventListener("mousemove", (e) => {
@@ -667,11 +677,8 @@ const PRELUDE = `(() => {
       return;
     }
     if (m.type === ${JSON.stringify(CARD_FRAME_WHERE)} && Array.isArray(m.selectors)) {
-      const places = m.selectors.filter((x) => typeof x === "string" && x).slice(0, ${CARD_FRAME_WHERE_MAX}).map((selector) => {
-        const at = find(selector), r = at && at.getBoundingClientRect();
-        return { selector, rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null };
-      });
-      post({ type: ${JSON.stringify(CARD_FRAME_PLACES)}, places });
+      pinned = m.selectors.filter((x) => typeof x === "string" && x).slice(0, ${CARD_FRAME_WHERE_MAX});
+      places();
       return;
     }
     const el = typeof m.selector === "string" ? find(m.selector) : null;

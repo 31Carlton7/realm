@@ -5,18 +5,17 @@ import { useApp } from "../../state/store";
 import { Avatar } from "../../components/Avatar";
 import { ColumnScroll } from "../browser/design/ChangeList";
 import { shortAge } from "../../components/settings/memories-model";
-import { askPlace } from "./board-ask";
 import { cardAt } from "./board-flow";
 import { toBoard, zoomAround, type Box, type Rect, type View } from "./board-geometry";
 import {
-  PIN, askDraft, cardName, firstWords, gather, isUnread, listOrder, newestAt, onBoard, pinBox, pinPlace, readSeen, selectorOf, shownMessages, writeSeen,
+  PIN, askDraft, cardName, commentPlace, elementBox, firstWords, gather, isUnread, listOrder, newestAt, onBoard, pinBox, pinPlace, readSeen, selectorOf, shownMessages, writeSeen,
   type Pin, type Places, type Seen,
 } from "./board-comments";
 
 export type CommentTool = "comment";
 
-/** A comment being written: on a card, at a point of it or on an element of its page. */
-type Draft = { card: string; at: { x: number; y: number; selector?: string } };
+/** A comment being written: on a card, at a point of it or on an element of its page, with where that element is in the page. */
+type Draft = { card: string; at: { x: number; y: number; selector?: string }; element?: Rect };
 
 export type CommentsDeps = {
   state: BoardState | null;
@@ -127,7 +126,7 @@ export function useComments(d: CommentsDeps) {
     // The page loaded again or changed its height: the elements may have moved or gone.
     if (m.type === CARD_FRAME_HEIGHT) ask(card);
     if (m.type === CARD_FRAME_PICK && d.tool === "comment" && !d.readOnly) {
-      startDraft({ card, at: { selector: m.selector, x: m.rect.x + m.rect.w, y: m.rect.y } });
+      startDraft({ card, at: { selector: m.selector, x: m.rect.x + m.rect.w, y: m.rect.y }, element: m.rect });
       return true;
     }
     return false;
@@ -153,7 +152,7 @@ export function useComments(d: CommentsDeps) {
     if (chord === "escape" && d.tool === "comment") return () => d.setTool("select");
     if (chord !== "c" || d.readOnly) return null;
     const pk = d.picked;
-    if (pk) return () => startDraft({ card: pk.card, at: { selector: pk.selector, x: pk.rect.x + pk.rect.w, y: pk.rect.y } });
+    if (pk) return () => startDraft({ card: pk.card, at: { selector: pk.selector, x: pk.rect.x + pk.rect.w, y: pk.rect.y }, element: pk.rect });
     return () => d.setTool("comment");
   };
 
@@ -169,12 +168,20 @@ export function useComments(d: CommentsDeps) {
   const nearIds = new Set(d.near.map((c) => c.id));
   const pins = open.filter((t) => nearIds.has(t.card)).map(pinOf).filter((p): p is Pin => p !== null);
   const groups = gather(pins);
+  /** The element a thread is on, where its page last said it is. */
+  const elementOf = (t: CommentThread): Rect | null => {
+    const card = cardOf(t.card), selector = selectorOf(t);
+    const rect = selector ? places.get(t.card)?.get(selector) : null;
+    return card && rect ? elementBox(rect, card, view) : null;
+  };
   const draftBox = draft && (() => {
     const card = cardOf(draft.card);
     if (!card) return null;
     const t = { id: "draft", card: card.id, at: draft.at, resolved: false, messages: [] } as CommentThread;
     return pinBox(pinPlace(t, card, places.get(card.id)).at, card, view);
   })();
+  const draftCard = draft && cardOf(draft.card);
+  const draftElement = draft?.element && draftCard ? elementBox(draft.element, draftCard, view) : null;
   const openPin = thread && (pinOf(thread) ?? null);
 
   const send = (ops: BoardOp[]) => d.send(ops);
@@ -220,7 +227,7 @@ export function useComments(d: CommentsDeps) {
       {draft && draftBox && (
         <>
           <span className="board-pin board-comment-ui" data-draft="" style={{ left: draftBox.x, top: draftBox.y }} aria-hidden="true"><Avatar size={16} /></span>
-          <NewComment key={`${draft.card}\n${draft.at.selector ?? `${draft.at.x},${draft.at.y}`}`} anchor={draftBox} ground={box}
+          <NewComment key={`${draft.card}\n${draft.at.selector ?? `${draft.at.x},${draft.at.y}`}`} pin={draftBox} element={draftElement} ground={box}
             onAdd={add} onClose={close} />
         </>
       )}
@@ -229,7 +236,7 @@ export function useComments(d: CommentsDeps) {
         const anchor = openPin?.box ?? (card ? pinBox({ x: card.x + card.w, y: card.y }, card, view) : null);
         if (!card || !anchor) return null;
         return (
-          <ThreadCard key={thread.id} thread={thread} cardName={cardName(card)} gone={openPin?.gone ?? false} anchor={anchor} ground={box}
+          <ThreadCard key={thread.id} thread={thread} cardName={cardName(card)} gone={openPin?.gone ?? false} pin={anchor} element={elementOf(thread)} ground={box}
             readOnly={d.readOnly} askAgent={d.owner ? askAgent : null}
             onReply={(text) => send([{ op: "comment.reply", thread: thread.id, text }])}
             onResolve={(to) => { send([{ op: "comment.resolve", thread: thread.id, resolved: to }]); if (to) close(); }}
@@ -340,12 +347,12 @@ function useSize(ref: RefObject<HTMLElement | null>, start: { w: number; h: numb
 }
 
 /** A new comment's box, opened where it was put with the keyboard in it. Escape leaves nothing behind. */
-function NewComment({ anchor, ground, onAdd, onClose }: { anchor: Rect; ground: Box; onAdd: (text: string) => void; onClose: () => void }) {
+function NewComment({ pin, element, ground, onAdd, onClose }: { pin: Rect; element: Rect | null; ground: Box; onAdd: (text: string) => void; onClose: () => void }) {
   const form = useRef<HTMLFormElement>(null);
   const [text, setText] = useState("");
   const size = useSize(form, { w: 300, h: 80 });
   const add = () => { const t = text.trim(); if (t) onAdd(t); };
-  const at = askPlace(anchor, size, ground);
+  const at = commentPlace(pin, element, size, ground);
   return (
     <form ref={form} className="board-comment-new board-comment-ui" aria-label="New comment" style={{ left: at.x, top: at.y }}
       onKeyDown={fieldKeys(add, onClose)} onSubmit={(e) => { e.preventDefault(); add(); }}>
@@ -362,8 +369,8 @@ function NewComment({ anchor, ground, onAdd, onClose }: { anchor: Rect; ground: 
 }
 
 /** A thread opened beside its pin: who said what and when, a field to answer in, and what can be done with it. */
-function ThreadCard({ thread, cardName: name, gone, anchor, ground, readOnly, askAgent, onReply, onResolve, onDelete, onAsk, onClose }: {
-  thread: CommentThread; cardName: string; gone: boolean; anchor: Rect; ground: Box; readOnly: boolean; askAgent: string | null;
+function ThreadCard({ thread, cardName: name, gone, pin, element, ground, readOnly, askAgent, onReply, onResolve, onDelete, onAsk, onClose }: {
+  thread: CommentThread; cardName: string; gone: boolean; pin: Rect; element: Rect | null; ground: Box; readOnly: boolean; askAgent: string | null;
   onReply: (text: string) => void; onResolve: (to: boolean) => void; onDelete: () => void; onAsk: () => void; onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -372,7 +379,7 @@ function ThreadCard({ thread, cardName: name, gone, anchor, ground, readOnly, as
   const now = Date.now();
   const mine = threadAuthor(thread) === "you";
   const reply = () => { const t = text.trim(); if (!t) return; onReply(t); setText(""); };
-  const at = askPlace({ ...anchor, x: anchor.x + anchor.w + 8, w: 0 }, size, ground);
+  const at = commentPlace(pin, element, size, ground);
   return (
     <div ref={box} className="board-thread board-comment-ui" role="dialog" aria-label={`Comment on ${name}`} style={{ left: at.x, top: at.y }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); onClose(); } }}>

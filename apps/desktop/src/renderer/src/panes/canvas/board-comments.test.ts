@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { BoardCard, CommentThread } from "@realm/contracts";
-import { PIN, PIN_INSET, askDraft, gather, isUnread, listOrder, pinBox, pinPlace, readSeen, writeSeen, type Pin } from "./board-comments";
+import { PIN, PIN_INSET, askDraft, commentPlace, elementBox, gather, isUnread, listOrder, pinBox, pinPlace, readSeen, writeSeen, type Pin } from "./board-comments";
 
 const card = { x: 100, y: 200, w: 390, h: 844 };
 const thread = (id: string, at: CommentThread["at"], messages: Partial<CommentThread["messages"][number]>[] = [{ by: "you", at: 1, text: "Hi" }]): CommentThread =>
@@ -23,6 +23,34 @@ describe("a pin's place", () => {
     expect(box.y).toBe(100 + PIN_INSET);
     expect(box.x + PIN).toBeLessThanOrEqual(245 - PIN_INSET);
     expect(pinPlace(thread("t1", { x: -50, y: -50 }), card, undefined).at).toEqual({ x: 100, y: 200 });
+  });
+});
+
+describe("where a comment's box opens", () => {
+  const ground = { w: 800, h: 600 }, size = { w: 300, h: 200 };
+  const covers = (at: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) =>
+    at.x < r.x + r.w && at.x + size.w > r.x && at.y < r.y + r.h && at.y + size.h > r.y;
+  const at = (y: number, h = 40) => {
+    const element = { x: 100, y, w: 240, h }, pin = { x: 328, y: y - PIN / 2, w: PIN, h: PIN };
+    return { element, pin, box: commentPlace(pin, element, size, ground) };
+  };
+
+  it("is under the element it is on, or over it near the foot of the board, never on it or its pin", () => {
+    for (const y of [80, 520]) {
+      const { element, pin, box } = at(y);
+      expect(covers(box, element) || covers(box, pin)).toBe(false);
+      expect(box.y > y).toBe(y === 80);
+    }
+  });
+
+  it("is beside its pin when the element fills the board's height, and on a point of a card", () => {
+    const { element, pin, box } = at(60, 520);
+    expect(box).toEqual(commentPlace(pin, null, size, ground));
+    expect(covers(box, element) || covers(box, pin)).toBe(false);
+  });
+
+  it("knows an element of a card's page by where it is on the board", () => {
+    expect(elementBox({ x: 20, y: 40, w: 200, h: 30 }, card, { left: 10, top: 5, scale: 0.5 })).toEqual({ x: 70, y: 125, w: 100, h: 15 });
   });
 });
 
