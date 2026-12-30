@@ -218,6 +218,9 @@ export type Api = TeammatesApi & {
   focusSpaceWindow(spaceId: string, sessionId?: string, by?: "agent"): Promise<boolean>;
   /** A window on the next space no window shows. False when every space is open. */
   newWindow(): Promise<boolean>;
+  /** A sign-in first run started has finished in the browser: this window comes forward, once, and only
+   *  when no Realm window is in front already. */
+  raiseAfterSignIn(): Promise<void>;
   /** Global list across all profiles, in user sort order. */
   listSpaces(): Promise<Space[]>;
   listItems(spaceId: string): Promise<Item[]>;
@@ -2848,6 +2851,8 @@ export type AppState = TeammatesSlice & {
   startAgentSignIn(kind: AgentKind): Promise<void>;
   sendAgentSignInCode(kind: AgentKind, code: string): Promise<void>;
   cancelAgentSignIn(kind: AgentKind): Promise<void>;
+  /** First run's sign-in finished in the browser: bring this window back, if Realm is not in front. */
+  raiseAfterSignIn(): Promise<void>;
   /** An `agentSignIn.changed` event, or a start's own answer. */
   applyAgentSignIn(s: AgentSignIn): void;
   /** Re-read the accounts; `ask` has each CLI asked again about the ones not asked lately. */
@@ -8460,6 +8465,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async cancelAgentSignIn(kind) {
         const s = get().agentSignIns[kind];
         if (s) await api.agentSignInCancel(s.id);
+      },
+      async raiseAfterSignIn() {
+        await api.raiseAfterSignIn();
       },
       applyAgentSignIn(s) {
         // An account's sign-in is that account's, and leaves the agent's own — first run's — alone.

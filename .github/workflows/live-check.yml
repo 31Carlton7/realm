@@ -42,6 +42,7 @@ on:
         type: choice
         options:
           - add-computer-live.mjs
+          - agent-step-live.mjs
           - agent-views-live.mjs
           - agent-views-dns-live.mjs
           - agent-views-rtc-live.mjs
@@ -59,8 +60,10 @@ on:
           - blaxel-options-live.mjs
           - canvas-ask-live.mjs
           - canvas-cards-live.mjs
+          - canvas-flow-live.mjs
           - canvas-iphone-kit-live.mjs
           - canvas-library-live.mjs
+          - canvas-symbols-live.mjs
           - canvas-web-kit-live.mjs
           - canvas-live.mjs
           - canvas-typing-live.mjs
@@ -218,7 +221,9 @@ env:
     back-home-live.mjs
     browser-design-live.mjs
     canvas-ask-live.mjs
+    canvas-flow-live.mjs
     canvas-library-live.mjs
+    canvas-symbols-live.mjs
     canvas-typing-live.mjs
     chip-computer-live.mjs
     clone-signin-live.mjs

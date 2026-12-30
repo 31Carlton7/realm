@@ -6,7 +6,8 @@ import { DESIGN_EDIT_PROPS } from "./browser-design";
  * Boards (Realm 4.0): a `.board` folder in one of a space's folders, written only by the server's
  * `BoardService` (`apps/server/src/canvas/`).
  *
- *   board.json       the cards, where they are, and what the board draws on (variants, libraries, fonts)
+ *   board.json       the cards, where they are, the sections and arrows laid over them, and what the
+ *                    board draws on (variants, libraries, fonts)
  *   comments.json    comment threads
  *   tokens.json      colours, type, spacing, radius and shadows, by name
  *   cards/           one file per screen or note
@@ -58,6 +59,8 @@ export const BoardCardSchema = z.object({
   rev: z.number().int().nonnegative().default(1),
   /** The component instances its HTML holds, kept by the service from the file whoever wrote it. */
   uses: z.array(CardUseSchema).optional(),
+  /** A variant of a screen: the id of the card it is a copy of. Any string, so a hand-written one never breaks the board. */
+  of: z.string().optional(),
 }).passthrough();
 export type BoardCard = z.infer<typeof BoardCardSchema>;
 
@@ -76,11 +79,38 @@ export const SimCardSchema = BoardCardSchema.extend({
 });
 export const KnownCardSchema = z.discriminatedUnion("kind", [ScreenCardSchema, NoteCardSchema, ImageCardSchema, LiveCardSchema, SimCardSchema]);
 
-/** A removed card: its entry as it was, and where its file went in `.bin/` (null when it had none). */
+/**
+ * A section: a named area laid under cards. It holds no list of cards: the cards in it are the ones
+ * more than half inside it (`cardsInSection`), decided when it is moved, so a card dragged out is out.
+ */
+export const BoardSectionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().default(""),
+  x: geometry.x, y: geometry.y, w: geometry.w, h: geometry.h,
+}).passthrough();
+export type BoardSection = z.infer<typeof BoardSectionSchema>;
+
+/**
+ * An arrow from one card to another, with a short label. `from` and `to` are any string: an arrow
+ * naming a card that is not on the board is kept in the file and not drawn.
+ */
+export const BoardArrowSchema = z.object({
+  id: z.string().min(1),
+  from: z.string(),
+  to: z.string(),
+  label: z.string().optional(),
+}).passthrough();
+export type BoardArrow = z.infer<typeof BoardArrowSchema>;
+
+/**
+ * A removed card: its entry as it was, where its file went in `.bin/` (null when it had none), and
+ * the arrows that went with it, which come back when it does.
+ */
 export const RemovedCardSchema = z.object({
   card: BoardCardSchema,
   bin: z.string().nullable(),
   at: z.number().int(),
+  arrows: z.array(BoardArrowSchema).optional(),
 }).passthrough();
 export type RemovedCard = z.infer<typeof RemovedCardSchema>;
 
@@ -124,6 +154,8 @@ export const BoardSchema = z.object({
   format: z.literal(BOARD_FORMAT),
   title: z.string().default(""),
   cards: z.array(BoardCardSchema).default([]),
+  sections: z.array(BoardSectionSchema).default([]),
+  arrows: z.array(BoardArrowSchema).default([]),
   removed: z.array(RemovedCardSchema).default([]),
   variants: z.array(BoardVariantSchema).default([]),
   libraries: z.array(BoardLibrarySchema).default([]),
@@ -171,7 +203,7 @@ export const BoardTokensSchema = z.object({
 /**
  * `library.json` in a library's folder, `<id>/library.json`:
  *
- *   <id>/library.json    this file: the library's id (the folder's name), name, source, license, components
+ *   <id>/library.json    this file: the library's id (the folder's name), name, source, license, platform, components
  *   <id>/styles.css      optional, named by `styles`: put in once on a page that uses the library
  *   <id>/tokens.json     optional: the library's own token values, the board's win
  *   <id>/c/<file>.html   one body of HTML and CSS per variant, named by the variant's `file`
@@ -196,6 +228,8 @@ export const LibraryComponentSchema = z.object({
 }).passthrough();
 export const LibraryFileSchema = BoardLibrarySchema.extend({
   styles: z.string().min(1).optional(),
+  /** `apple`: the library draws screens of Apple's platforms, so a page that uses it draws `data-symbol` from the Mac's own symbols. */
+  platform: z.string().optional(),
   components: z.array(LibraryComponentSchema).default([]),
 });
 export type LibraryFile = z.infer<typeof LibraryFileSchema>;
@@ -228,6 +262,10 @@ export type BoardRef = z.infer<typeof BoardRefSchema>;
 /** The fields `card.set` may change. Ids, kinds, files and revs are the service's own. */
 export const CardFieldsSchema = BoardCardSchema.omit({ id: true, kind: true, file: true, rev: true }).partial().passthrough();
 
+/** The fields `section.set` may change. */
+export const SectionFieldsSchema = BoardSectionSchema.omit({ id: true }).partial().passthrough();
+const FlowIdsSchema = z.array(z.string().min(1)).min(1);
+
 /** A new card, with the text of its file when it is a note or a screen. Without an id, one is made. */
 export const NewCardSchema = z.object({
   card: BoardCardSchema.extend({ id: CardIdSchema.optional(), rev: z.number().int().optional() }),
@@ -250,6 +288,9 @@ export const NewCardSchema = z.object({
  * `check` asks only whether the element can be retyped: the answer is a refusal or nothing, and the
  * file is not written.
  *
+ * Sections and arrows are added, changed and removed many at a time, each op one write. Without an id
+ * a new one is made. An arrow joins two cards on the board, never a card to itself, and never twice
+ * the same way between the same two.
  * `card.component` puts a library's component into a screen's file, or changes an instance in it:
  * `insert` adds `<div data-rc="<component>"></div>` as the `at`th element child of the element `into`
  * names (at its end when `at` is null; at the end of the page when `into` is null); `instance` changes
@@ -277,6 +318,12 @@ export const BoardOpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("card.remove"), ids: z.array(CardIdSchema).min(1) }),
   z.object({ op: z.literal("card.restore"), ids: z.array(CardIdSchema).min(1) }),
   z.object({ op: z.literal("board.set"), title: z.string().optional(), variants: z.array(BoardVariantSchema).optional(), libraries: z.array(BoardLibrarySchema).optional(), fonts: z.array(BoardFontSchema).optional() }),
+  z.object({ op: z.literal("section.add"), sections: z.array(BoardSectionSchema.extend({ id: z.string().min(1).optional() })).min(1) }),
+  z.object({ op: z.literal("section.set"), id: z.string().min(1), fields: SectionFieldsSchema }),
+  z.object({ op: z.literal("section.remove"), ids: FlowIdsSchema }),
+  z.object({ op: z.literal("arrow.add"), arrows: z.array(BoardArrowSchema.extend({ id: z.string().min(1).optional() })).min(1) }),
+  z.object({ op: z.literal("arrow.set"), id: z.string().min(1), label: z.string() }),
+  z.object({ op: z.literal("arrow.remove"), ids: FlowIdsSchema }),
   z.object({ op: z.literal("comment.add"), card: CardIdSchema, at: CommentAnchorSchema.optional(), text: z.string().min(1) }),
   z.object({ op: z.literal("comment.reply"), thread: BoardSlugSchema, text: z.string().min(1) }),
   z.object({ op: z.literal("comment.resolve"), thread: BoardSlugSchema, resolved: z.boolean() }),

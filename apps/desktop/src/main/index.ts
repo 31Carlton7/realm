@@ -49,7 +49,7 @@ import { sameOriginSimulatorInput } from "./simulator-origin";
 import { installedVoices, TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { guardViewFrames } from "./view-frame-guards";
 import { guardAgentViewRequests } from "./agent-view-requests";
-import { CardSnapper, openSnapWindow, SNAP_SCALE } from "./canvas-snap";
+import { CardSnapper, openSnapWindow, SNAP_SCALE, type SnapBounds } from "./canvas-snap";
 import { blinkSettingsWithoutDnsPrefetch } from "./dns-prefetch";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
 import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
@@ -77,7 +77,7 @@ import { livePresenceStandIn } from "./live-presence";
 import { liveScratch, SCRATCH_TITLE } from "./live-scratch";
 import { isIdentityProvider } from "./identity-providers";
 import { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, QUIET_WINDOW_OPTIONS, QUIET_WINDOWS_ENV, quietKeyable, quietTray, quietWindowsOn } from "./quiet-windows";
-import { bringForward, panelIsKey, raiseBy, type RaiseBy } from "./bring-forward";
+import { bringForward, panelIsKey, raiseAfterSignIn, raiseBy, type RaiseBy } from "./bring-forward";
 import { ListeningMark, MeetingListening, listeningDot } from "./listening-mark";
 import { materialShapes, panelMaterial, type PageShape } from "./panel-material";
 import { ASSISTANT_MATERIAL, ASSISTANT_PANEL_SIZE, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, assistantPanelFit, assistantPanelPlace, blurDismisses, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
@@ -2963,13 +2963,17 @@ function heldFor(win: BrowserWindow): HeldWindow {
 const openingSender = (e: IpcMainEvent) => openingLayer && !openingLayer.isDestroyed() && e.sender === openingLayer.webContents;
 ipcMain.on("opening:drawn", (e, palette: OpeningPalette, sound: OpeningSound) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  if (!win || openingSender(e)) return;
+  if (!win || !fromWindow(e.sender)) return;
   // Where the window plays it inside itself there is no layer to wait for.
   if (process.platform === "linux") { win.webContents.send("opening:handed", { skipped: false }); return; }
   opening.drawn(heldWindow(win), palette, sound);
 });
-ipcMain.on("opening:shown", (e) => { if (!openingSender(e)) opening.shown(); });
-ipcMain.on("opening:done", () => opening.done());
+// The window's channels only from Realm's windows, and `shown` only from the one held; the layer's only from the layer.
+ipcMain.on("opening:shown", (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (win && fromWindow(e.sender)) opening.shown(heldWindow(win));
+});
+ipcMain.on("opening:done", (e) => { if (fromWindow(e.sender)) opening.done(); });
 ipcMain.on("opening:handover", (e) => { if (openingSender(e)) opening.handover(); });
 ipcMain.on("opening:skip", (e) => { if (openingSender(e)) opening.skip(); });
 ipcMain.on("opening:finished", (e) => { if (openingSender(e)) opening.finished(); });
@@ -3380,8 +3384,8 @@ app.whenReady().then(async () => {
         if (windows.size === 0) return Promise.reject(new Error("Realm's window is closed — open it from the menu bar, then try again"));
         // A picture of a board's screen, drawn in the hidden window (canvas-snap.ts) between the person's presses.
         if (op === "cardPicture") {
-          const { url, w, h, scale, urgent } = params as { url: string; w: number; h: number; scale?: number; urgent?: boolean };
-          return cardSnapper.snap({ url, w, h, scale: scale ?? SNAP_SCALE, urgent: urgent === true, deadline })
+          const { url, w, h, scale, urgent, bounds } = params as { url: string; w: number; h: number; scale?: number; urgent?: boolean; bounds?: SnapBounds };
+          return cardSnapper.snap({ url, w, h, scale: scale ?? SNAP_SCALE, urgent: urgent === true, deadline, ...(bounds ? { bounds } : {}) })
             .then((png) => ({ png: png.toString("base64") }), (e: unknown) => {
               console.error(`[card picture] ${e instanceof Error ? e.message : String(e)}`);
               throw e;
@@ -3677,6 +3681,18 @@ ipcMain.handle("window:new", async (e): Promise<boolean> => {
   if (!pick) return false;
   if (!(await openHeld(pick.id))) await createWindow(serverInfo, pick.profileId, pick.id);
   return true;
+});
+/** First run's sign-in finished in the browser: the asking window comes forward when Realm is not in
+ *  front (`raiseAfterSignIn`). */
+ipcMain.handle("window:raise-after-sign-in", (e): boolean => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!win || win.isDestroyed()) return false;
+  const focused = BrowserWindow.getFocusedWindow();
+  return raiseAfterSignIn(win, {
+    appActive: focused !== null,
+    panelKey: panelIsKey(focused, quickChatPanel.window()),
+    activateApp: () => { if (process.platform === "darwin") app.focus({ steal: true }); },
+  });
 });
 /** A window's question before it switches space: is this space open in ANOTHER window? If so that
  *  window comes forward, and the answer is yes — the asking window stays as it is. */

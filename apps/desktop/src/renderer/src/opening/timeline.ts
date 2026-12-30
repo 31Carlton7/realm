@@ -264,7 +264,3 @@ export function timelineAt(elapsed: number, readyAt: number | null): number {
   if (readyAt === null) return OPENING.hold;
   return OPENING.hold + Math.max(0, elapsed - Math.max(OPENING.hold, readyAt));
 }
-
-/** Where a skip lands the timeline: straight to the held mark, which hands over as soon as Realm is
- *  ready. The window then shows its last frame, the line and the button. */
-export const SKIP_TO = OPENING.hold;

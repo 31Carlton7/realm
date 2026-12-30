@@ -70,9 +70,10 @@ script that does otherwise.
 - The app never gets the `REALM_HOME` the script inherited, which in an agent's shell is the owner's.
   `launchLiveApp` refuses the owner's `~/Realm` in `env`, and `spawnLiveElectron` swaps it for a
   scratch home and says so. A home the check seeded itself goes in `env.REALM_HOME`.
-- Claude is signed out in a check, and its sign-in card takes the prompter's place as soon as the app knows,
-  which is sooner on a fast Mac than on a runner. A check that needs the prompter has the scripted agent stand
-  in: `env: { REALM_FAKE_STANDS_IN: "claude,codex" }`.
+- The scripted agent stands in for Claude and Codex by default (`REALM_FAKE_STANDS_IN=claude,codex`), so
+  both read as ready and setup's Continue never adds or signs in a real one. A check that points either at a
+  stub CLI of its own (`REALM_CLAUDE_BIN`, `REALM_CODEX_BIN`) or names its own stand-ins gets none, and the
+  walks in `lib/onboarding.mjs` refuse an agent step whose button says "Set up …" rather than press it.
 - `spawnLiveElectron(args, options)` is a drop-in for `spawn(electronBin, args, options)`, for a
   script with its own wrapper.
 - A `*-live.cjs` requires `./lib/quiet-electron.cjs` first. It constructs windows with

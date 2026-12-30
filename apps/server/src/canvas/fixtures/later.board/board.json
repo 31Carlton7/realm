@@ -2,7 +2,7 @@
   "format": "realm-board/1",
   "title": "From a later Realm",
   "grid": { "snap": 8, "visible": true },
-  "sections": [ { "id": "s1", "title": "Onboarding", "cards": ["0a0a0a"] } ],
+  "sections": [ { "id": "s1", "name": "Onboarding", "x": -40, "y": -20, "w": 380, "h": 280, "colour": "teal", "cards": ["0a0a0a"] } ],
   "cards": [
     { "id": "0a0a0a", "kind": "note", "file": "cards/0a0a0a.md", "title": "Kept", "x": 10, "y": 20,
       "w": 300, "h": 200, "z": 1, "by": "you", "rev": 1, "colour": "teal", "locked": true },

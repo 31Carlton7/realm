@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { readdir, stat, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
-  BOARD_FORMAT, BoardCardSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT,
-  type Board, type BoardApplyResult, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CanvasChangedSchema, type LibraryListing,
+  BOARD_FORMAT, BoardArrowSchema, BoardCardSchema, BoardSectionSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT,
+  type Board, type BoardApplyResult, type BoardArrow, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CanvasChangedSchema, type LibraryListing,
 } from "@realm/contracts";
 import type { z } from "zod";
 import { hashText, readDocument, readIfExists, writeDocument } from "../documents/files";
@@ -476,6 +476,9 @@ export class BoardService {
       case "card.remove": {
         const cards = [...new Set(op.ids)].map(cardOf);
         for (const card of cards) {
+          // Its arrows go with it, kept on its bin entry so they come back when it does.
+          const arrows = doc.arrows.filter((a) => a.from === card.id || a.to === card.id);
+          doc.arrows = doc.arrows.filter((a) => !arrows.includes(a));
           let bin: string | null = null;
           const shared = doc.cards.some((c) => c !== card && c.file === card.file);
           if (card.file && FILE_CARD_KINDS.has(card.kind) && !shared) {
@@ -483,13 +486,14 @@ export class BoardService {
             if (abs && (await stat(abs).catch(() => null))?.isFile()) bin = await moveToBin(b.dir, abs);
           }
           doc.cards.splice(doc.cards.indexOf(card), 1);
-          doc.removed.push({ card, bin, at: now });
+          doc.removed.push({ card, bin, at: now, ...(arrows.length ? { arrows } : {}) });
         }
         const ids = cards.map((c) => c.id);
         return { board: doc, cards: ids, inverse: { op: "card.restore", ids } };
       }
       case "card.restore": {
         const ids = [...new Set(op.ids)];
+        const pending: BoardArrow[] = [];
         // Every id is checked before any file moves, so a refused restore leaves the bin as it was.
         for (const id of ids) {
           if (doc.cards.some((c) => c.id === id)) throw new RpcError("EXISTS", `card ${id} is already on the board`);
@@ -497,12 +501,83 @@ export class BoardService {
         }
         for (const id of ids) {
           const at = doc.removed.map((r) => r.card.id).lastIndexOf(id);
-          const { card, bin } = doc.removed[at]!;
+          const { card, bin, arrows = [] } = doc.removed[at]!;
           const file = bin && card.file ? await moveFromBin(b.dir, bin, card.file, ui) : card.file;
           doc.removed.splice(at, 1);
           doc.cards.push(file === undefined ? card : { ...card, file });
+          pending.push(...arrows);
+        }
+        // An arrow comes back once both its cards are on the board; until then it waits with the one still in the bin.
+        for (const arrow of pending) {
+          const away = [arrow.from, arrow.to].find((id) => !doc.cards.some((c) => c.id === id));
+          const entry = away === undefined ? null : [...doc.removed].reverse().find((r) => r.card.id === away);
+          if (away === undefined) { if (!doc.arrows.some((a) => a.id === arrow.id)) doc.arrows.push(arrow); }
+          else if (entry) entry.arrows = [...(entry.arrows ?? []), arrow];
         }
         return { board: doc, cards: ids, inverse: { op: "card.remove", ids } };
+      }
+      case "section.add": {
+        const taken = new Set(doc.sections.map((s) => s.id));
+        const added = op.sections.map((given) => {
+          const id = given.id ?? freshId(taken);
+          if (taken.has(id)) throw new RpcError("EXISTS", `section ${id} is already on this board`);
+          taken.add(id);
+          return BoardSectionSchema.parse({ ...given, id });
+        });
+        doc.sections.push(...added);
+        return { board: doc, cards: [], inverse: { op: "section.remove", ids: added.map((s) => s.id) } };
+      }
+      case "section.set": {
+        const section = doc.sections.find((s) => s.id === op.id);
+        if (!section) throw new RpcError("NOT_FOUND", `no section ${op.id} on this board`);
+        const fields = withoutKeys(op.fields, ["id"], "section.set");
+        const before: Record<string, unknown> = {};
+        for (const k of Object.keys(fields)) before[k] = (section as Record<string, unknown>)[k];
+        const next = BoardSectionSchema.safeParse({ ...section, ...fields });
+        if (!next.success) throw new RpcError("BAD_SECTION", `section ${op.id}: ${next.error.issues[0]!.path.join(".")} ${next.error.issues[0]!.message}`);
+        doc.sections[doc.sections.indexOf(section)] = next.data;
+        return { board: doc, cards: [], inverse: { op: "section.set", id: op.id, fields: before } };
+      }
+      case "section.remove": {
+        const gone = [...new Set(op.ids)].map((id) => {
+          const s = doc.sections.find((x) => x.id === id);
+          if (!s) throw new RpcError("NOT_FOUND", `no section ${id} on this board`);
+          return s;
+        });
+        // Only the section goes: the cards in it stay where they are.
+        doc.sections = doc.sections.filter((s) => !gone.includes(s));
+        return { board: doc, cards: [], inverse: { op: "section.add", sections: gone } };
+      }
+      case "arrow.add": {
+        const taken = new Set(doc.arrows.map((a) => a.id));
+        const added: BoardArrow[] = [];
+        for (const given of op.arrows) {
+          if (given.from === given.to) throw new RpcError("BAD_ARROW", `an arrow joins two cards, not card ${given.from} to itself`);
+          cardOf(given.from); cardOf(given.to);
+          if ([...doc.arrows, ...added].some((a) => a.from === given.from && a.to === given.to)) throw new RpcError("EXISTS", `there is already an arrow from ${given.from} to ${given.to}`);
+          const id = given.id ?? freshId(taken);
+          if (taken.has(id)) throw new RpcError("EXISTS", `arrow ${id} is already on this board`);
+          taken.add(id);
+          added.push(BoardArrowSchema.parse({ ...given, id }));
+        }
+        doc.arrows.push(...added);
+        return { board: doc, cards: [], inverse: { op: "arrow.remove", ids: added.map((a) => a.id) } };
+      }
+      case "arrow.set": {
+        const arrow = doc.arrows.find((a) => a.id === op.id);
+        if (!arrow) throw new RpcError("NOT_FOUND", `no arrow ${op.id} on this board`);
+        const was = arrow.label ?? "";
+        if (op.label) arrow.label = op.label; else delete arrow.label;
+        return { board: doc, cards: [], inverse: { op: "arrow.set", id: op.id, label: was } };
+      }
+      case "arrow.remove": {
+        const gone = [...new Set(op.ids)].map((id) => {
+          const a = doc.arrows.find((x) => x.id === id);
+          if (!a) throw new RpcError("NOT_FOUND", `no arrow ${id} on this board`);
+          return a;
+        });
+        doc.arrows = doc.arrows.filter((a) => !gone.includes(a));
+        return { board: doc, cards: [], inverse: { op: "arrow.add", arrows: gone } };
       }
       case "board.set": {
         const { op: _, ...fields } = op;
