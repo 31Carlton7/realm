@@ -273,3 +273,16 @@ describe("a row the platform may not have", () => {
     expect(searchSettings("dock").map((e) => e.id)).toContain("app-icon");
   });
 });
+
+describe("Cmd+F", () => {
+  it("focuses the search field and selects what it holds", async () => {
+    await mount();
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    type("dark");
+    screen.getByRole("radio", { name: "General" }).focus();
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(search()).toHaveFocus();
+    expect((search() as HTMLInputElement).selectionEnd).toBe(4);
+    vi.restoreAllMocks();
+  });
+});

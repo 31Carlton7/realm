@@ -2,6 +2,7 @@ import { MCP_SECRET_STORAGE_NOTE, type McpServer, type Profile, type Skill, type
 import { Icon, tileGlyph, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useApp, type ProfilePageTab, type ProfileSkillsView, type ProfileUsage } from "../../state/store";
+import { useFindShortcut } from "../../components/use-find-shortcut";
 import { Menu } from "../../components/Menu";
 import { MoveScopeConfirm } from "../../components/scoped/ScopeGroups";
 import { McpServerForm } from "../../components/sidebar/McpSection";
@@ -285,16 +286,7 @@ function ProfileSkillsTab({ spaceId, profileId, profileName, spaceName }: { spac
   const filterButton = useRef<HTMLButtonElement>(null);
   const sortButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { run(() => refreshSkills(spaceId)); }, [spaceId, refreshSkills, run]);
-  useEffect(() => {
-    const focusSearch = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.key.toLowerCase() !== "f" || !searchField.current?.getClientRects().length) return;
-      event.preventDefault();
-      searchField.current.focus();
-      searchField.current.select();
-    };
-    window.addEventListener("keydown", focusSearch);
-    return () => window.removeEventListener("keydown", focusSearch);
-  }, []);
+  useFindShortcut(searchField);
 
   const header = (
     <header className="page-head sf-head">

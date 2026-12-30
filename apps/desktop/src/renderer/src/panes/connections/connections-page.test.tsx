@@ -174,3 +174,13 @@ describe("a connection's detail", () => {
     expect(await screen.findByRole("dialog", { name: "Edit srv1" })).toBeInTheDocument();
   });
 });
+
+describe("Cmd+F on the Connections page", () => {
+  it("focuses the search field", async () => {
+    await mount({ mcpServers: [srv("srv1")] });
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(screen.getByRole("textbox", { name: "Search connections" })).toHaveFocus();
+    vi.restoreAllMocks();
+  });
+});
