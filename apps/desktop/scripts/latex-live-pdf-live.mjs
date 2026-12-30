@@ -643,6 +643,8 @@ async function main() {
         if (view === "PDF") await paneShot(c, `head-${label}-pdf-realm-dark`);
       }
     }
+    // The loop ends in PDF, and the wide pane's later parts type into the source.
+    await pick(c, "Both");
     await size(1280, 900);
     await pick(c, "PDF");
     await upToDate();
