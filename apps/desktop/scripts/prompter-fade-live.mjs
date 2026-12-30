@@ -258,11 +258,12 @@ async function main() {
   const fixedShot = await shotOf();
   const fixed = await evalIn(c, MEAN(fixedShot, geo.card));
 
-  /* The reference for "untouched": the same card with every mask in the page switched off. Which way a
+  /* The reference for "untouched": the same card with every mask outside it switched off (the card's own
+     field dissolves its long draft, which is no business of the transcript's). Which way a
      fade moves the mean depends on whether the card is lighter or darker than the ground it fades
      into, so the card is compared with itself, not with a guess at the ground. */
   await evalIn(c, `(() => { const st = document.createElement('style'); st.id = 'no-masks';
-    st.textContent = '*, *::before, *::after { mask-image: none !important; -webkit-mask-image: none !important; }';
+    st.textContent = ':not(.composer, .composer *) { mask-image: none !important; -webkit-mask-image: none !important; }';
     document.head.appendChild(st); return true; })()`);
   await sleep(350);
   const bare = await evalIn(c, MEAN(await shotOf(), geo.card));
@@ -287,7 +288,7 @@ async function main() {
   check("the mutant reproduces the bug (a mask on the pane ⇒ the card fades into it)",
     Math.abs(broken - fixed) > 2, { fixed: +fixed.toFixed(2), broken: +broken.toFixed(2) });
   check("with the dissolve where it belongs, the card is untouched by it",
-    Math.abs(fixed - bare) < 1, { fixed: +fixed.toFixed(2), withNoMasks: +bare.toFixed(2), broken: +broken.toFixed(2) });
+    Math.abs(fixed - bare) < 1, { fixed: +fixed.toFixed(2), withoutMasks: +bare.toFixed(2), broken: +broken.toFixed(2) });
 
   for (const [tag, data] of [["fixed", fixedShot], ["broken", brokenShot]]) {
     const out = path.join(process.env.LIVE_OUT ?? os.tmpdir(), `realm-prompter-fade-${tag}.png`);
