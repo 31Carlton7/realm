@@ -120,6 +120,8 @@ export type MenuDeps = {
   /** Run a catalog command in the focused window's renderer. */
   send: (command: string) => void;
   openExternal: (url: string) => void;
+  /** Help ▸ Play the Intro: the opening again, over the window in front (first-launch.ts). */
+  playIntro: () => void;
   showAbout: () => void;
   /** Reload and Developer Tools, for a build someone is working on. */
   developer: boolean;
@@ -129,7 +131,7 @@ export type MenuDeps = {
 export const WEBSITE_URL = "https://realm.computer";
 export const CHANGELOG_URL = "https://realm.computer/changelog";
 
-export function appMenuTemplate({ appName, version, rules, send, openExternal, showAbout, developer, darwin }: MenuDeps): MenuItemConstructorOptions[] {
+export function appMenuTemplate({ appName, version, rules, send, openExternal, playIntro, showAbout, developer, darwin }: MenuDeps): MenuItemConstructorOptions[] {
   const sep: MenuItemConstructorOptions = { type: "separator" };
   const items = (rows: readonly (CommandRow | null)[]): MenuItemConstructorOptions[] => rows.map((r) => {
     if (r === null) return sep;
@@ -194,6 +196,7 @@ export function appMenuTemplate({ appName, version, rules, send, openExternal, s
         { label: `${appName} Website`, click: () => openExternal(WEBSITE_URL) },
         // The sheet, which carries this version's notes and the link to the rest (whats-new.ts).
         { label: "What's New", click: () => send("app.whatsNew") },
+        { label: "Play the Intro", click: () => playIntro() },
         sep,
         { label: "Report a Bug", click: () => openExternal(bugReportUrl(version)) },
         { label: "Request a Feature", click: () => openExternal(FEATURE_REQUEST_URL) },

@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
+import { takeSetupDefaults } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9223), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8788);
@@ -279,10 +280,7 @@ async function main() {
   await keyWindow(c);
   // The first run is a few steps, each a submit, and ends on the new space's own session.
   await until(() => evalIn(c, `!!document.querySelector("form.onboarding")`), 60_000, "first run");
-  for (let i = 0; i < 10 && await evalIn(c, `!!document.querySelector("form.onboarding")`); i++) {
-    await evalIn(c, `(() => { document.querySelector("form.onboarding")?.requestSubmit(); return true; })()`);
-    await sleep(1500);
-  }
+  await takeSetupDefaults({ eval: (js) => evalIn(c, js) });
   await until(() => evalIn(c, `!document.querySelector("form.onboarding") && !!document.querySelector(".composer")`), 60_000, "composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 2, mobile: false });
 

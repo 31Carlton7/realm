@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8803);
@@ -212,13 +213,7 @@ async function main() {
   const c = await launch();
   currentPage = c;
   await holdKey(c);
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Homework');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.closest('form').requestSubmit();
-    return true; })()`);
+  await setupLiveSpace({ eval: (js) => evalIn(c, js) }, 'Homework');
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20_000, "composer");
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;

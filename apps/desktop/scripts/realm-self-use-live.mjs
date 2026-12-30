@@ -46,6 +46,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9232), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8792);
@@ -294,13 +295,7 @@ async function main() {
   // Behind the user's window the renderer would go quiet; a focused window is what the strip is drawn for.
   await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
 
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Live');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.closest('form').requestSubmit();
-    return true; })()`);
+  await setupLiveSpace({ eval: (js) => evalIn(c, js) }, 'Live');
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1320, height: 900, deviceScaleFactor: 2, mobile: false });
   await sleep(400);

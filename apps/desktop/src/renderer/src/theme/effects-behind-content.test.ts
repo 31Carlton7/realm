@@ -49,7 +49,7 @@ const TOKENS = { dark: ROOT.dark, light: new Map([...ROOT.dark, ...declared(TOKE
 const EFFECT_LAYERS = [
   ".hero-backdrop",
   ".onboarding-shell .onboarding-art",
-  ".onboarding-ready-art",
+  ".onboarding-shell .ob-backdrop",
   ".wn-stage::before",
 ];
 /** Not effects: a surface's own face or lift, painted on a layer under its content. */

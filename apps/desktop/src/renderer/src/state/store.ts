@@ -1027,6 +1027,11 @@ export const SETTING_ACTIVE_PROFILE = "ui.activeProfileId";
 /** In contracts, as `SETTING_SUBMIT_KEY` is: an agent's `settings_set` writes them (`AGENT_SETTINGS`). */
 export { SETTING_THEME };
 const SETTING_ONBOARDING_PENDING = "ui.onboardingPending";
+/** The setup step a first run was on when Realm last closed, so it opens there again. */
+const SETTING_ONBOARDING_STEP = "ui.onboardingStep";
+export type OnboardingStep = { step: string; every: boolean };
+const parseOnboardingStep = (v: unknown): OnboardingStep | null =>
+  v && typeof v === "object" && typeof (v as OnboardingStep).step === "string" ? { step: (v as OnboardingStep).step, every: (v as OnboardingStep).every === true } : null;
 /** The palette, one key per face (`SETTING_THEME_NAME`, in contracts because `theme_import` writes
  *  it) — a second axis from `ui.theme`'s light/dark: that says which mode,
  *  these say what the colours are in it. A key each rather than one compound value so the two faces
@@ -1235,6 +1240,10 @@ export type AppState = TeammatesSlice & {
   onboardingSessionId: string | null;
   /** Whether first run took Get started's short path, so Ready lists only the steps it walked. */
   onboardingGuided: boolean;
+  /** The steps setup walked, so the first session's sidebar lists exactly those. */
+  onboardingSteps: readonly string[] | null;
+  /** Where an unfinished setup was left, read at boot: the step, and whether "Choose each step" took it there. */
+  onboardingStep: OnboardingStep | null;
   profiles: Profile[];
   /** The profile this window shows (Plan 27). Every space of it is loaded at once — its items,
    *  sessions, checkouts and projects — and nothing unloads as the focus moves between them. Switching
@@ -2344,8 +2353,10 @@ export type AppState = TeammatesSlice & {
    * assigned. Both are required by the caller because both have a real default there — a form that
    * cannot say what it picked would be a form that picked nothing.
    */
-  completeOnboarding(input: { name: string; agentKind: AgentKind; folder: string | null; icon: string; color: string; guided?: boolean }): Promise<void>;
+  completeOnboarding(input: { name: string; agentKind: AgentKind; folder: string | null; icon: string; color: string; guided?: boolean; steps?: readonly string[] }): Promise<void>;
   keepOnboardingPending(): Promise<void>;
+  /** Remembers the setup step on screen, so a first run quit halfway opens on it again. */
+  saveOnboardingStep(at: OnboardingStep): Promise<void>;
   /** A terminal in `spaceId` — the current space when none is named — opened into the target or
    *  focused pane. */
   newTerminal(targetLeafId?: string | null, spaceId?: string | null): Promise<void>;
@@ -5640,7 +5651,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     let contrastTimer: ReturnType<typeof setTimeout> | null = null;
 
     return {
-      booted: false, onboardingPending: false, onboardingSessionId: null, onboardingGuided: false,
+      booted: false, onboardingPending: false, onboardingSessionId: null, onboardingGuided: false, onboardingSteps: null, onboardingStep: null,
       sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundEffect: "dither", themeBubble: false, prompterLayout: "classic", home: "plain", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
@@ -5754,6 +5765,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         void get().refreshEggPacks().catch(() => {});
         await hydrateSpaceIcons(spaces);
         set({ spaces, onboardingPending: onboardingPending === true || spaces.length === 0 });
+        if (get().onboardingPending) set({ onboardingStep: parseOnboardingStep(await api.getSetting(SETTING_ONBOARDING_STEP)) });
         /* Which profile this window shows. The bound one first — a window opened for a profile is that
            profile's — then the one it was last on, then (a home last run with rooms) the profile of the
            space it was in, then the first profile that has any space, then the first at all. */
@@ -6467,8 +6479,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async keepOnboardingPending() {
         await api.setSetting(SETTING_ONBOARDING_PENDING, true);
       },
-      async completeOnboarding({ name, agentKind, folder, icon, color, guided = false }) {
-        set({ onboardingGuided: guided });
+      async saveOnboardingStep(at) {
+        set({ onboardingStep: at });
+        await api.setSetting(SETTING_ONBOARDING_STEP, at);
+      },
+      async completeOnboarding({ name, agentKind, folder, icon, color, guided = false, steps }) {
+        set({ onboardingGuided: guided, onboardingSteps: steps ?? null });
         // app.ts seeds a "Personal" profile on first boot; creating one here is belt-and-braces so
         // the very first screen can never be a dead end.
         const profileId = get().activeProfileId ?? get().profiles[0]?.id ?? (await get().createProfile("Personal")).id;
@@ -6478,7 +6494,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await openNewSpace({ name, icon, color, profileId, folder, agentKind, firstDraft }, onboardingSpace);
         if (get().sidebarCollapsed) await get().toggleSidebar();
         await api.setSetting(SETTING_ONBOARDING_PENDING, false);
-        set({ onboardingPending: false });
+        await api.setSetting(SETTING_ONBOARDING_STEP, null);
+        set({ onboardingPending: false, onboardingStep: null });
       },
       async pickAndLinkProject(spaceId = null) {
         const path = await api.pickFolder();

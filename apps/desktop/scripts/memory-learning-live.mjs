@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8793);
@@ -230,13 +231,7 @@ async function main() {
   if (!gated) throw new Error("the built server does not carry the gate — refusing to run a check that could make a billed call");
 
   let c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Billing');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.closest('form').requestSubmit();
-    return true; })()`);
+  await setupLiveSpace({ eval: (js) => evalIn(c, js) }, 'Billing');
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20_000, "composer");
   await dial();
   // Belt and braces over the stand-ins: every session there is runs the scripted agent.

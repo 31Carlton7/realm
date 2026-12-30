@@ -59,6 +59,8 @@ on:
           - blaxel-options-live.mjs
           - canvas-ask-live.mjs
           - canvas-cards-live.mjs
+          - canvas-iphone-kit-live.mjs
+          - canvas-web-kit-live.mjs
           - canvas-live.mjs
           - canvas-typing-live.mjs
           - chip-computer-live.mjs
@@ -85,6 +87,8 @@ on:
           - empty-pane-ground-live.mjs
           - fast-bolt-live.mjs
           - file-cards-live.mjs
+          - first-launch-clip.mjs
+          - first-launch-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
           - floating-pane-live.mjs
@@ -144,7 +148,7 @@ on:
           - session-open-motion-live.mjs
           - settings-border-live.mjs
           - settings-set-live.mjs
-          - setup-node-notice-live.mjs
+          - setup-steps-live.mjs
           - show-all-refresh-live.mjs
           - sidebar-scheduled-switch-live.mjs
           - sidebar-subagents-cap-live.mjs

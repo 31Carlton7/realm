@@ -7,8 +7,9 @@ const build = (over: Partial<Parameters<typeof appMenuTemplate>[0]> = {}) => {
   const send = vi.fn();
   const openExternal = vi.fn();
   const showAbout = vi.fn();
-  const template = appMenuTemplate({ appName: "Realm", version: "2.6.3", rules: DEFAULT_KEYBINDINGS, send, openExternal, showAbout, developer: false, darwin: true, ...over });
-  return { template, send, openExternal, showAbout };
+  const playIntro = vi.fn();
+  const template = appMenuTemplate({ appName: "Realm", version: "2.6.3", rules: DEFAULT_KEYBINDINGS, send, openExternal, playIntro, showAbout, developer: false, darwin: true, ...over });
+  return { template, send, openExternal, showAbout, playIntro };
 };
 /** Every item in the menu bar, depth first. */
 const all = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
@@ -114,11 +115,18 @@ describe("the menu bar", () => {
     expect(KEY_COMMANDS.map((c) => c.id)).toContain("app.whatsNew");
   });
 
+  it("plays the intro again from Help, in main, over the window in front", () => {
+    const { template, playIntro, send } = build();
+    (find(template, "Play the Intro")!.click as () => void)();
+    expect(playIntro).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("opens Realm's repository from Help: a bug report with the version filled in, an idea, and the page itself", () => {
     const { template, openExternal } = build();
     const help = template.find((m) => m.role === "help")!.submenu as MenuItemConstructorOptions[];
     expect(help.map((i) => i.label ?? i.type)).toEqual([
-      "Realm Website", "What's New", "separator", "Report a Bug", "Request a Feature", "separator", "Star Realm on GitHub", "Realm on GitHub",
+      "Realm Website", "What's New", "Play the Intro", "separator", "Report a Bug", "Request a Feature", "separator", "Star Realm on GitHub", "Realm on GitHub",
     ]);
     const opened = (label: string) => { openExternal.mockClear(); (find(template, label)!.click as () => void)(); return openExternal.mock.calls[0]?.[0]; };
     expect(opened("Report a Bug")).toBe("https://github.com/31Carlton7/realm/issues/new?template=bug.yml&version=2.6.3");

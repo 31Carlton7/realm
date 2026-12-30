@@ -45,6 +45,7 @@ const POINTING_ROLES = [...pointerList.matchAll(/\[role="([\w-]+)"\]/g)].map((m)
 const NOT_A_CONTROL: Record<string, string> = {
   "palette-backdrop": "the dimmed window round the palette: a press there puts the palette away",
   "sheet-backdrop": "the same, round a sheet",
+  "opening-sheet": "the first launch's sheet, whose press only keeps the keyboard on Get started; its button points",
   "spaces-backdrop": "the same, round the spaces overview",
   "quick-chat-bar": "a drag handle, which takes the grab cursor of its own",
   "sb-resize": "the sidebar's edge, which takes the resize cursor of its own",

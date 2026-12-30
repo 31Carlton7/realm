@@ -24,6 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { electronBinary, quietEnv, reapPort, claimPorts } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const { daemonState, stopDaemons, tokenProtocols } = await import(pathToFileURL(path.join(repoRoot, "apps/desktop/scripts/lib/daemon-token.mjs")).href);
@@ -137,8 +138,7 @@ async function main() {
   await api.ready;
   let spaces = await api.call("spaces.list", {});
   if (spaces.length === 0) {
-    await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-    await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Phone"); input.dispatchEvent(new Event("input", { bubbles: true })); input.closest("form").requestSubmit(); return true; })()`);
+    await setupLiveSpace({ eval: (js) => evalIn(c, js) }, "Phone");
     spaces = await until(async () => { const s = await api.call("spaces.list", {}); return s.length ? s : null; }, 30_000, "space");
   }
   const space = spaces[0];

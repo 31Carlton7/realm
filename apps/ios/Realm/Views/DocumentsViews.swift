@@ -33,6 +33,12 @@ extension MadeFile: OpenableFile {
     var mime: String { FilePrep.mime(of: path) }
 }
 
+/// A picture a tool call showed: a screenshot or a file it read, which opens in the gallery.
+extension ToolPicture: OpenableFile {
+    var name: String { (path as NSString).lastPathComponent }
+    var kind: String { FileKind.documentKind(path) }
+}
+
 extension SessionFile: OpenableFile {
     var kind: String { FileKind.documentKind(path) }
     var mime: String { FilePrep.mime(of: path) }
