@@ -6,10 +6,10 @@ import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
  * (filled from CDP events from the moment of first attach), the download-block notes, and the
  * previous snapshot's fingerprint index that `*[new]` markers diff against.
  */
-import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignEdit, type DesignReread, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, INCOGNITO_AGENT_REFUSAL, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
+import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignCompare, type DesignEdit, type DesignReread, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, INCOGNITO_AGENT_REFUSAL, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
-import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designDotsScript, designEditScript, designPendingScript, designSelectionScript, inspectSelector, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
+import { CLEAR_DESIGN_COMPARE_JS, CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, DESIGN_COMPARE_BINDING, designCompareScript, designDotsScript, designEditScript, designPendingScript, designSelectionScript, inspectSelector, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
 import type { CredentialAuditEntry } from "./secret-store";
 import { credentialSiteMatch } from "./password-match";
 import { handoffAllows, isIdentityProvider, sentBy } from "./identity-providers";
@@ -290,6 +290,10 @@ type Attached = {
   chooser: FileChooserState;
   /** Resolver for the renderer waiting on the page's design Ask — see `waitDesignAsk`. */
   designAsk?: ((ask: DesignAsk | null) => void) | null;
+  /** Resolver for the renderer waiting on Compare to leave the page — see `waitDesignCompare`. */
+  designCompare?: ((left: boolean) => void) | null;
+  /** The picture Compare last laid over this page, so a redraw sends it only when it changes. */
+  compareImage?: string | null;
   /** The session whose agent is putting input into this page, and until when that counts: open-ended
    *  while its act runs, `AGENT_INPUT_GRACE_MS` after. The design Ask box is IN the page, so an agent
    *  act can submit it; an Ask submitted meanwhile is that session's, not the person's. */
@@ -473,6 +477,7 @@ export class BrowserAgentHost {
     const entry = this.attached.get(browserId);
     entry?.pick?.(null);
     if (entry?.annotate) this.finishAnnotate(entry, { outcome: "closed" });
+    entry?.designCompare?.(false);
     // Chooser waits on a dead view resolve empty rather than hanging out their timeouts, and the
     // disarm timer is cleared — it would otherwise fire against a binding whose view is gone.
     if (entry) {
@@ -719,6 +724,39 @@ export class BrowserAgentHost {
     if (!entry || clean.length === 0) return false;
     const r = await entry.binding.send("Runtime.evaluate", { expression: designEditScript(selector, clean), returnByValue: true }).catch(() => null) as { result?: { value?: unknown } } | null;
     return r?.result?.value === true;
+  }
+
+  /**
+   * Lays the design frame over the page (Overlay, Swipe), or takes it off with null. The picture is
+   * sent into the page only when it is not the one already there.
+   */
+  async setDesignCompare(browserId: string, compare: DesignCompare | null): Promise<void> {
+    const entry = this.attached.get(browserId) ?? (compare && this.d.hasView(browserId) ? this.ensure(browserId) : undefined);
+    if (!entry) return;
+    if (!compare) {
+      entry.compareImage = null;
+      await entry.binding.send("Runtime.evaluate", { expression: CLEAR_DESIGN_COMPARE_JS }).catch(() => {});
+      return;
+    }
+    const { image, ...rest } = compare;
+    const fresh = image !== undefined && image !== entry.compareImage;
+    await entry.binding.send("Runtime.addBinding", { name: DESIGN_COMPARE_BINDING }).catch(() => {});
+    const r = await entry.binding.send("Runtime.evaluate", { expression: designCompareScript(fresh ? compare : rest as DesignCompare) }).catch(() => null);
+    if (r && fresh) entry.compareImage = image;
+  }
+
+  /** Resolves true when Escape takes Compare off the page, false when the page goes or another wait takes over. */
+  waitDesignCompare(browserId: string): Promise<boolean> {
+    const entry = this.attached.get(browserId);
+    if (!entry) return Promise.resolve(false);
+    entry.designCompare?.(false);
+    return new Promise((resolve) => { entry.designCompare = resolve; });
+  }
+
+  private settleDesignCompare(entry: Attached, left: boolean): void {
+    const resolve = entry.designCompare;
+    entry.designCompare = null;
+    resolve?.(left);
   }
 
   private settleDesignAsk(entry: Attached, ask: DesignAsk | null): void {
@@ -1432,6 +1470,9 @@ export class BrowserAgentHost {
       // payload: an agent's input in the page makes the Ask that agent's.
       const agent = entry.agentInput && Date.now() <= entry.agentInput.until ? entry.agentInput.sessionId : null;
       if (ask && entry.designAsk) this.settleDesignAsk(entry, ask.action !== "stop" && agent !== null ? { ...ask, drivenBy: agent } : ask);
+    } else if (method === "Runtime.bindingCalled" && p.name === DESIGN_COMPARE_BINDING) {
+      entry.compareImage = null;
+      this.settleDesignCompare(entry, true);
     } else if (method === "Runtime.bindingCalled" && p.name === ANNOTATE_BINDING) {
       this.onAnnotate(entry, String(p.payload ?? ""));
     } else if (method === "Page.fileChooserOpened") {
@@ -1451,6 +1492,9 @@ export class BrowserAgentHost {
       // longer pick from; the user presses it again on the new page.
       this.settlePick(entry, null);
       this.settleDesignAsk(entry, null);
+      // Compare went with the page it was drawn on.
+      entry.compareImage = null;
+      this.settleDesignCompare(entry, false);
       // The same for annotate, except that it says so: the pins went with the page they were on.
       if (entry.annotate) this.finishAnnotate(entry, { outcome: "left" });
       // The same navigation took any pending file chooser's node with it. Forgotten rather than

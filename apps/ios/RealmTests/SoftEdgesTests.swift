@@ -20,14 +20,6 @@ struct SoftEdgesTests {
         #expect(stops.last?.location == 1 && stops.last?.opacity == 0)
     }
 
-    /// Under new chat the foot's fade rises past the button by v4's 40 points, and is gone at its top.
-    @Test func theFadeUnderNewChatRisesPastIt() {
-        #expect(EdgeFade.depth(bar: 88, floating: MainTabs.bottomInset) == 88 + MainTabs.bottomInset + 40)
-        #expect(EdgeFade.depth(bar: 0, floating: MainTabs.bottomInset) == 0)
-        #expect(EdgeFade.floatingStops.first?.opacity == 0.85)
-        #expect(EdgeFade.floatingStops.last?.location == 1 && EdgeFade.floatingStops.last?.opacity == 0)
-    }
-
     /// Under a session's bar no ground is painted: the content runs under the bar's glass at its own
     /// colour, and only the system's scroll edge blur (hidden on this stage) softens it. At the foot,
     /// nothing above the composer's card is dimmed, so the chips and the transcript over them stay crisp,

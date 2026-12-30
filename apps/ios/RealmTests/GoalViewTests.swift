@@ -36,10 +36,9 @@ struct GoalViewTests {
         try Drawing.words(WorkDock(sessionId: "s1", planOpen: open).environment(model), dark: dark)
     }
 
-    @Test func workingAloneIsTheOneWorkingLine() throws {
-        let words = try Self.dock(Self.model())
-        #expect(words.contains("Working"), "\(words)")
-        #expect(!words.contains(" of ") && !words.contains("Pursuing"), "\(words)")
+    /// A turn that has only begun says so with its Stop button, not with a line.
+    @Test func workingAloneDrawsNothing() throws {
+        #expect(try Self.dock(Self.model()).isEmpty)
     }
 
     @Test func aPlanPutsTheItemUnderWayFirstAndItsCountUnderIt() throws {
@@ -55,10 +54,10 @@ struct GoalViewTests {
         #expect(at.compactMap { $0 } == at.compactMap { $0 }.sorted(), "in the agent's order: \(words)")
     }
 
-    @Test func aGoalAloneSitsUnderTheWorkingLineWithItsTurns() throws {
+    @Test func aGoalAloneIsItsOwnLineWithItsTurns() throws {
         let words = try Self.dock(Self.model(goal: Goal(objective: "Ship the theme switch", status: .active, turns: 3, tokensUsed: 41_000)))
-        #expect(words.contains("Working") && words.contains("Ship the theme switch") && words.contains("3 turns"), "\(words)")
-        #expect(!words.contains("Pursuing"), "the spinner says it is pursuing: \(words)")
+        #expect(words.contains("Pursuing") && words.contains("Ship the theme") && words.contains("3 turns"), "\(words)")
+        #expect(!words.contains("Working"), "\(words)")
     }
 
     @Test func aGoalAndAPlanAreOneDockOfTwoLines() throws {

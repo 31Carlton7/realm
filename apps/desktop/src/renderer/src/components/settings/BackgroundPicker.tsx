@@ -1,11 +1,13 @@
 import { useEffect, useState, type DragEvent } from "react";
-import { DEFAULT_BACKGROUND, MINE_PREFIX, type BackgroundEffect, type BackgroundImage, type BackgroundsAdded } from "@realm/contracts";
+import { DEFAULT_BACKGROUND, EFFECT_CHOICES, MINE_PREFIX, type BackgroundEffect, type BackgroundImage, type BackgroundsAdded, type EffectChoice } from "@realm/contracts";
 import { Icon, type Mode } from "@realm/ui";
 import { EmptyState } from "../EmptyState";
 import { FoldedList } from "./FoldedList";
 import { useApp } from "../../state/store";
-import { GALLERY, prefCanMove, type GalleryLook } from "../../panes/session/backdrop-gallery";
+import { GALLERY, prefCanMove, resolveBackdrop, type GalleryLook } from "../../panes/session/backdrop-gallery";
+import { applyEffect } from "../../panes/session/backdrop-effects";
 import { LOOKS, lookThumbnail, readPalette } from "../../panes/session/hero-backdrop";
+import { COLOR_LOOKS, ditherColor } from "../../panes/session/hero-backdrop-color";
 import {
   addYourBackgrounds, pickYourBackgrounds, removeYourBackground, updateYourBackground, useYourBackgrounds, yourBackgroundUrl,
 } from "../../state/your-backgrounds";
@@ -22,12 +24,13 @@ const CHOICES = ["off", "shuffle", ...GALLERY.map((g) => g.id)];
 /** A choice's tile. One that moves (a loop, or a picture that drifts) wears the play mark in its
  *  corner, and its name says so. `picture` is the Background card's own tile (a picture over its
  *  name); the default is the folded grid's, which Your images still uses. */
-function Tile({ value, chosen, name, title, moves, onPick, picture, children }: {
-  value: string; chosen: boolean; name: string; title?: string; moves?: boolean; onPick: (v: string) => void; picture?: boolean; children: React.ReactNode;
+function Tile({ value, chosen, name, title, moves, onPick, picture, group = "settings-background", disabled, children }: {
+  value: string; chosen: boolean; name: string; title?: string; moves?: boolean; onPick: (v: string) => void; picture?: boolean; group?: string; disabled?: boolean;
+  children: React.ReactNode;
 }) {
   return (
     <label className={picture ? "sp-pic" : "backdrop-opt"} data-selected={chosen || undefined} title={title}>
-      <input type="radio" name="settings-background" value={value} checked={chosen} onChange={() => onPick(value)}
+      <input type="radio" name={group} value={value} checked={chosen} disabled={disabled} onChange={() => onPick(value)}
         aria-label={moves ? `${name}, moves` : undefined} />
       <span className={picture ? "im" : "backdrop-thumb"}>
         {children}
@@ -107,6 +110,89 @@ export function PicturePicker({ mode }: { mode: Mode }) {
           );
         }} />
       {credit && <span className="settings-row-desc" data-testid="background-credit">{credit}</span>}
+      {pref !== "off" && <EffectPicker mode={mode} />}
+    </div>
+  );
+}
+
+const EFFECT_NAMES: Record<EffectChoice, string> = { dither: "Dither", halftone: "Halftone", pixel: "Pixel", smoke: "Smoke", ribbed: "Ribbed glass" };
+
+const TILE = { w: 240, h: 150 };
+const effectThumbs = new Map<string, Promise<string | null>>();
+
+/** A colour-kept or as-is picture printed through `fx` at a tile's size, as a PNG data: URL. The tile is
+ *  drawn at half a CSS px a device px, so a dot, cell or rib reads at the size it has in a window. */
+function colourThumbnail(url: string, print: "dither-color" | "as-is", fx: EffectChoice): Promise<string | null> {
+  const key = `${url}|${print}|${fx}`;
+  let hit = effectThumbs.get(key);
+  if (!hit) {
+    hit = (async () => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = TILE.w;
+      canvas.height = TILE.h;
+      const g = canvas.getContext("2d", { willReadFrequently: true })!;
+      const scale = Math.max(TILE.w / img.naturalWidth, TILE.h / img.naturalHeight);
+      g.drawImage(img, (TILE.w - img.naturalWidth * scale) / 2, (TILE.h - img.naturalHeight * scale) / 2, img.naturalWidth * scale, img.naturalHeight * scale);
+      if (print === "dither-color") {
+        const data = g.getImageData(0, 0, TILE.w, TILE.h);
+        if (fx === "dither") ditherColor(data.data, TILE.w, TILE.h, COLOR_LOOKS["dither-color"].depth);
+        else data.data.set(applyEffect(data.data, TILE.w, TILE.h, fx, 0.5));
+        g.putImageData(data, 0, 0);
+      }
+      return canvas.toDataURL("image/png");
+    })().catch(() => null);
+    effectThumbs.set(key, hit);
+  }
+  return hit;
+}
+
+/** The chosen background through one effect, for its tile. Shuffle shows the default look. */
+function EffectThumb({ fx, mode }: { fx: EffectChoice; mode: Mode }) {
+  const pref = useApp((s) => s.background);
+  const mine = useYourBackgrounds();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const b = resolveBackdrop(pref === "shuffle" ? DEFAULT_BACKGROUND : pref, "settings", false, mine ?? [], GALLERY, fx);
+    if (!b) return;
+    let live = true;
+    void (async () => {
+      const src = "mine" in b.image ? await yourBackgroundUrl(b.image.mine, "thumb") : mode === "dark" ? b.image.dark : b.image.light;
+      if (!src) return null;
+      if (b.effect === "dither" || b.effect === "halftone") return lookThumbnail(LOOKS[b.effect], src, readPalette(document.documentElement), fx, 0.5);
+      return colourThumbnail(src, b.effect, fx);
+    })().then((u) => { if (live) setUrl(u ?? null); }, () => {});
+    return () => { live = false; };
+  }, [pref, mine, fx, mode]);
+  return url ? <img src={url} alt="" draggable={false} /> : null;
+}
+
+/**
+ * The effect every background is printed through, whichever is showing: Dither (each picture's own
+ * print), Halftone, Pixel, Smoke or Ribbed glass, each a tile of the chosen background through it. A
+ * picture of your own shown as it is takes none.
+ */
+function EffectPicker({ mode }: { mode: Mode }) {
+  const pref = useApp((s) => s.background);
+  const fx = useApp((s) => s.backgroundEffect);
+  const setBackgroundEffect = useApp((s) => s.setBackgroundEffect);
+  const run = useApp((s) => s.run);
+  const mine = useYourBackgrounds() ?? [];
+  const asIs = pref.startsWith(MINE_PREFIX) && !!mine.find((m) => `${MINE_PREFIX}${m.id}` === pref)?.asIs;
+  return (
+    <div className="sp-effects" data-setting="background-effect" data-off={asIs || undefined}>
+      <div className="sp-sub">Effect</div>
+      <div className="sp-pics" role="radiogroup" aria-label="Effect"
+        title={asIs ? "This picture is shown as it is, so it takes no effect." : undefined}>
+        {EFFECT_CHOICES.map((e) => (
+          <Tile key={e} picture group="settings-background-effect" value={e} chosen={fx === e} name={EFFECT_NAMES[e]} disabled={asIs}
+            onPick={(v) => run(() => setBackgroundEffect(v as EffectChoice))}>
+            <EffectThumb fx={e} mode={mode} />
+          </Tile>
+        ))}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp } from "@realm/contracts";
+import { CARD_FRAME_PICK, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameMessage } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { EmptyState } from "../../components/EmptyState";
@@ -9,6 +9,8 @@ import { isEditableTarget } from "../../keys/commands";
 import { BoardCardView } from "./BoardCard";
 import { fitView, groundDots, nearCards, panView, stepView, toBoard, toScreen, zoomAround, type Box, type Point, type Rect, type View } from "./board-geometry";
 import { CLICK_SLOP, CORNERS, cardsInBox, duplicateOp, movedBy, orderOps, placeOps, resizedBy, spanOf, toggled, type Corner } from "./board-arrange";
+import { liveScreens } from "./board-screens";
+import { ScreenFrame } from "./ScreenFrame";
 import { useBoard } from "./use-board";
 import { UndoStack } from "./undo";
 
@@ -44,7 +46,7 @@ type Tool = "select" | "hand";
 export function BoardView({ spaceId, documentsId, board, path }: {
   spaceId: string; documentsId: string; board: string; path: string;
 }) {
-  const { state, error, bodies, versions, want, restore, apply, refresh, select } = useBoard(spaceId, board);
+  const { state, error, bodies, versions, want, restore, apply, refresh, revs, select } = useBoard(spaceId, board);
   const run = useApp((s) => s.run);
   const ground = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
@@ -61,7 +63,19 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /** The box being drawn on the ground, in the ground's pixels. */
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [cardMenu, setCardMenu] = useState<Point | null>(null);
+  /** The screen whose page has the pointer, from a double-click until Escape or a press elsewhere. */
+  const [using, setUsing] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  /** ⌥ held gives every live screen's page its own pointer. */
+  const [alt, setAlt] = useState(false);
+  /** The wheel or a pinch is moving the board; it has no end event of its own, so it ends after a pause. */
+  const [wheeling, setWheeling] = useState(false);
+  const wheelPause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const gesture = useRef<Gesture | null>(null);
+  /** The card under the last press: a double-click's own target is the ground, which holds the pointer. */
+  const pressed = useRef<string | null>(null);
+  /** Whether the pointer rests on a text field inside the board, which keeps ⌘Z and the arrows for itself. */
+  const overField = useRef(false);
   const nudge = useRef<Point | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const stack = useMemo(() => {
@@ -113,8 +127,16 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     const ids = new Set(nearCards(placed, view, box).map((c) => c.id));
     return placed.filter((c) => ids.has(c.id) || placing?.has(c.id));
   }, [placed, placing, view, box]);
-  const nearNotes = near.filter((c) => c.kind === "note").map((c) => c.id).join(" ");
-  useEffect(() => { if (nearNotes) want(nearNotes.split(" ")); }, [nearNotes, want]);
+  // A screen is served by its board's path inside the space's folder; a board elsewhere shows its screens asleep.
+  const served = state && !state.board.startsWith("/") ? state.board : null;
+  const live = useMemo(() => {
+    if (!box || !view || !served) return new Set<string>();
+    return liveScreens(near.filter((c) => c.kind === "screen" && c.file), view, box, [using, hovered, ...selected].filter((id): id is string => !!id));
+  }, [near, view, box, served, using, hovered, selected]);
+  useEffect(() => { if (using && !live.has(using)) setUsing(null); }, [using, live]);
+  // A screen's file is read for its hash, so the page loads again when the file changes and only then.
+  const wanted = [...near.filter((c) => c.kind === "note").map((c) => c.id), ...live].join(" ");
+  useEffect(() => { if (wanted) want(wanted.split(" ")); }, [wanted, want]);
 
   const latest = useRef({ view: shown, box, cards });
   latest.current = { view: shown, box, cards };
@@ -126,6 +148,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      setWheeling(true);
+      clearTimeout(wheelPause.current);
+      wheelPause.current = setTimeout(() => setWheeling(false), 200);
       const v = latest.current.view;
       if (e.ctrlKey || e.metaKey) {
         const r = el.getBoundingClientRect();
@@ -135,16 +160,19 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       }
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => { el.removeEventListener("wheel", onWheel); clearTimeout(wheelPause.current); };
   }, []);
 
-  /* Space held is the hand, as in the viewer and every canvas app: not while anyone types. */
+  /* Space held is the hand, as in the viewer and every canvas app: not while anyone types. The window
+     going to the back lets go of it, and ends a gesture as Escape does, since its pointer-up may never come. */
   useEffect(() => {
-    const up = (e: KeyboardEvent) => { if (e.key === " ") setSpace(false); };
-    const off = () => setSpace(false);
+    const up = (e: KeyboardEvent) => { if (e.key === " ") setSpace(false); if (e.key === "Alt") setAlt(false); };
+    const down = (e: KeyboardEvent) => { if (e.key === "Alt") setAlt(true); };
+    const off = () => { setSpace(false); endGesture.current(); };
     window.addEventListener("keyup", up);
+    window.addEventListener("keydown", down);
     window.addEventListener("blur", off);
-    return () => { window.removeEventListener("keyup", up); window.removeEventListener("blur", off); };
+    return () => { window.removeEventListener("keyup", up); window.removeEventListener("keydown", down); window.removeEventListener("blur", off); };
   }, []);
 
   const fit = () => { if (box) setView(fitView(latest.current.cards, box)); };
@@ -162,13 +190,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const send = (ops: BoardOp[], then?: (results: BoardApplyResult[]) => void) => {
     if (ops.length === 0) { setPlacing(null); return; }
     serial(async () => {
-      const results = await stack.run(ops, apply);
+      const results = await stack.run(ops, { apply, revs });
       then?.(results);
     });
   };
 
-  const undo = () => serial(() => stack.undo(apply));
-  const redo = () => serial(() => stack.redo(apply));
+  const undo = () => serial(() => stack.undo({ apply, revs }));
+  const redo = () => serial(() => stack.redo({ apply, revs }));
   const remove = () => { if (selected.length) send([{ op: "card.remove", ids: selected }], () => setSelected([])); };
   const order = (to: "front" | "back") => send(orderOps(cards, selected, to));
   const duplicate = () => {
@@ -178,7 +206,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       const worded = cards.filter((c) => ids.includes(c.id) && (c.kind === "note" || c.kind === "screen")).map((c) => c.id);
       const texts = worded.length ? await refresh(worded) : {};
       const op = duplicateOp(cards, ids, texts);
-      if (op) setSelected((await stack.run([op], apply))[0]!.cards);
+      if (op) setSelected((await stack.run([op], { apply, revs }))[0]!.cards);
     });
   };
 
@@ -208,7 +236,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
      field, ⌘Z and the rest are the field's. */
   const onKeyDown = (e: ReactKeyboardEvent) => {
     // A menu's keys reach here through its portal; they are the menu's.
-    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || pointerInField()) return;
+    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || overField.current) return;
     const chord = chordFromEvent(e.nativeEvent);
     const busy = gesture.current !== null && gesture.current.kind !== "pan";
     const edits = !readOnly && !busy;
@@ -222,6 +250,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       : chord === "v" ? () => setTool("select")
       : chord === "mod+a" ? () => setSelected(cards.map((c) => c.id))
       : chord === "escape" && busy ? cancelGesture
+      : chord === "escape" && using ? () => setUsing(null)
       : chord === "escape" && selected.length > 0 ? () => setSelected([])
       : dir && edits && selected.length > 0 ? () => arrow(dir, chord!.startsWith("shift+") ? 10 : 1)
       : (chord === "backspace" || chord === "delete") && edits ? remove
@@ -260,6 +289,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if ((e.button !== 0 && e.button !== 1) || gesture.current) return;
     e.preventDefault();
     endNudge();
+    // A press that reaches the board is outside the page in use.
+    setUsing(null);
     ground.current?.focus({ preventScroll: true });
     if (hand) {
       hold(e, { kind: "pan", pointer: e.pointerId, x: e.clientX, y: e.clientY });
@@ -274,6 +305,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       return;
     }
     const id = target.closest<HTMLElement>(".board-card")?.dataset.card;
+    pressed.current = id ?? null;
     if (id) {
       const next = e.shiftKey ? toggled(selected, id) : selected.includes(id) ? selected : [id];
       setSelected(next);
@@ -286,6 +318,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
 
   const onPointerMove = (e: ReactPointerEvent) => {
+    // ⌥ let go while a page had the keys is heard here, once the pointer is back on the board.
+    if (alt && !e.altKey) setAlt(false);
     const g = gesture.current;
     if (!g || g.pointer !== e.pointerId) return;
     if (g.kind === "pan") {
@@ -329,9 +363,27 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       else if (g.alone) setSelected([g.alone]);
     } else if (g.to) send(placeOps(cards, new Map([[g.id, g.to]])));
   };
+  /** A gesture whose pointer went away (cancelled, its capture lost, the window left) ends as Escape ends it. */
+  const dropGesture = () => {
+    if (gesture.current?.kind === "pan") { gesture.current = null; setPanning(false); } else cancelGesture();
+  };
+  const endGesture = useRef(dropGesture);
+  endGesture.current = dropGesture;
   const onPointerCancel = (e: ReactPointerEvent) => {
-    if (gesture.current?.pointer !== e.pointerId) return;
-    if (gesture.current.kind === "pan") { gesture.current = null; setPanning(false); } else cancelGesture();
+    if (gesture.current?.pointer === e.pointerId) dropGesture();
+  };
+
+  /** A double-click on a live screen gives its page the pointer. */
+  const onDoubleClick = () => {
+    const id = pressed.current;
+    if (id && live.has(id)) { setSelected([id]); setUsing(id); }
+  };
+
+  /** What a screen's page said, already checked to be from its own frame and of a known shape. */
+  const heard = (id: string, m: CardFrameMessage) => {
+    if (m.type !== CARD_FRAME_PICK) return;
+    setSelected([id]);
+    if (m.clicks >= 2) setUsing(id);
   };
 
   const onContextMenu = (e: ReactMouseEvent) => {
@@ -365,7 +417,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const chosen = near.filter((c) => selected.includes(c.id));
 
   return (
-    <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}>
+    <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
+      onPointerOver={(e) => {
+        overField.current = isEditableTarget(e.target);
+        setHovered((e.target as Element).closest<HTMLElement>(".board-card[data-kind='screen']")?.dataset.card ?? null);
+      }}
+      onPointerLeave={() => { overField.current = false; setHovered(null); }}>
       <div className="board-bar">
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
@@ -391,13 +448,20 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       <div className="board-body">
         <div ref={ground} className="board-ground" tabIndex={0} role="application" aria-label={`Board ${name}`}
           data-tool={tool === "hand" || space ? "hand" : "select"} data-panning={panning || undefined}
+          data-moving={panning || wheeling || placing !== null || marquee !== null || undefined} data-alt={alt || undefined}
           style={{ backgroundSize: `${dots.size}px ${dots.size}px`, backgroundPosition: `${dots.x}px ${dots.y}px` }}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
+          onLostPointerCapture={onPointerCancel} onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}>
           <div className="board-layer" data-mounted={near.length}
             style={{ transform: `translate(${shown.left}px, ${shown.top}px) scale(${shown.scale})` }}>
             {near.map((card: BoardCard) => (
-              <BoardCardView key={card.id} card={card} text={bodies[card.id]?.text} selected={selected.includes(card.id)}
+              <BoardCardView key={card.id} card={card} text={card.kind === "note" ? bodies[card.id]?.text : undefined} selected={selected.includes(card.id)}
+                using={using === card.id}
+                frame={served && card.file && live.has(card.id)
+                  ? <ScreenFrame spaceId={spaceId} board={served} file={card.file} title={card.title || "Screen"} version={bodies[card.id]?.hash}
+                      using={using === card.id} onMessage={(m) => heard(card.id, m)} />
+                  : null}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />
             ))}
           </div>
@@ -439,9 +503,6 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     </div>
   );
 }
-
-/** Whether the pointer rests on a text field, which keeps ⌘Z and the arrows for itself. */
-const pointerInField = (): boolean => document.querySelector("input:hover, textarea:hover, [contenteditable='true']:hover") !== null;
 
 /** The documents' preview server, which serves a board's pictures as it serves any file in the folder. */
 function usePictureBase(documentsId: string): string | null {

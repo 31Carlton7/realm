@@ -19,7 +19,8 @@ struct TodayView: View {
         List {
             Section {
                 AskField(type: { model.newChatShown = true }, talk: { model.voiceAsk = .newChat })
-                    .listRowInsets(EdgeInsets(top: 0, leading: Spacing.sixteen, bottom: 0, trailing: Spacing.sixteen))
+                    // Edge to edge of the section, as wide as the cards under it.
+                    .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
             if let home {
@@ -38,9 +39,8 @@ struct TodayView: View {
         .listSectionSpacing(Spacing.twentyFour)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
-        // The foot only: a fade at the top lay over the large title the bar draws above the list. It
-        // rises over new chat too, so the row passing under the button fades, as v4 draws it.
-        .softEdges(.bottom, ground: Ground.transcript, floating: MainTabs.bottomInset)
+        // The foot only: a blur at the top lay over the large title the bar draws above the list.
+        .tabEdges(.bottom)
         .task(id: sections.needsYou.map(\.id)) {
             await model.peekRequests(sections.needsYou.map(\.id))
         }
@@ -64,7 +64,7 @@ struct TodayView: View {
     private func workingRow(_ row: SessionRow, home: Home) -> some View {
         let progress = TodaySections.progress(row, todos: model.store.transcript(row.id).todos)
         return TodayRow(row: row, space: home.space(of: row), detail: [row.spaceName, progress].compactMap { $0 }.joined(separator: " · "),
-                        doing: row.doing, trailing: .working) { EmptyView() }
+                        doing: row.doing, trailing: .none) { EmptyView() }
     }
 
     private func readyRow(_ row: SessionRow, home: Home) -> some View {
@@ -237,7 +237,7 @@ enum TodayAnswer: Equatable {
 }
 
 enum TodayTrailing {
-    case none, chevron, working
+    case none, chevron
     case time(Date)
 }
 
@@ -291,11 +291,6 @@ private struct TodayRow<Answers: View>: View {
             EmptyView()
         case .chevron:
             Hugeicon("chevronRight", .footnote).foregroundStyle(Theme.tertiary)
-        case .working:
-            Hugeicon("progress.indicator", .body)
-                .foregroundStyle(Theme.secondary)
-                .symbolEffect(.variableColor.iterative, options: .repeating)
-                .accessibilityLabel("Working")
         case .time(let date):
             HStack(spacing: Spacing.eight) {
                 Text(TodayTrailing.when(date, now: .now, calendar: .current))

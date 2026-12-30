@@ -8,6 +8,18 @@
 export type BackgroundEffect = "dither" | "dither-color" | "halftone";
 export const BACKGROUND_EFFECTS: readonly BackgroundEffect[] = ["dither", "dither-color", "halftone"];
 
+/** The effect every background is printed through, whichever is showing (Settings ▸ Appearance ▸
+ *  Effect). Dither is each picture's own print, two-tone or colour as it says; the others replace that
+ *  dither, keeping the picture's colours or the theme's tones. A picture shown as it is ignores it. */
+export type EffectChoice = "dither" | "halftone" | "pixel" | "smoke" | "ribbed";
+export const EFFECT_CHOICES: readonly EffectChoice[] = ["dither", "halftone", "pixel", "smoke", "ribbed"];
+export const BACKGROUND_EFFECT_SETTING = "ui.backgroundEffect";
+
+/** The stored effect as one the app draws: an unknown or unset value is Dither. */
+export function effectChoice(stored: unknown): EffectChoice {
+  return EFFECT_CHOICES.includes(stored as EffectChoice) ? (stored as EffectChoice) : "dither";
+}
+
 /** The file a moving background of the person's own plays, by its extension: a video Chromium
  *  decodes, or an animated GIF. */
 export type BackgroundLoop = "mp4" | "m4v" | "mov" | "webm" | "gif";

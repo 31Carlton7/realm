@@ -103,7 +103,14 @@
   border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .board-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-/* A screen until screens are framed, and a kind this version does not draw: the title and one line. */
+/* A live screen: its page at the card's own size, scaled with the board, on the browser's white
+   whatever Realm's mode, as a page with no styles of its own starts. */
+.board-screen-frame { display: block; width: 100%; height: 100%; border: 0; color-scheme: light; background: Canvas; pointer-events: none; }
+/* The page has the pointer only once a double-click or ⌥ gives it, and never while the board moves. */
+.board-card[data-using] .board-screen-frame, .board-ground[data-alt] .board-screen-frame { pointer-events: auto; }
+.board-ground[data-moving] .board-card .board-screen-frame { pointer-events: none; }
+
+/* A screen asleep, and a kind this version does not draw: the title and one line. */
 .board-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); padding: var(--sp-4); text-align: center; }
 .board-placeholder-title { font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink); }
 .board-placeholder-line { font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }
