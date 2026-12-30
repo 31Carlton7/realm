@@ -143,7 +143,6 @@ on:
           - settings-border-live.mjs
           - settings-set-live.mjs
           - setup-import-live.mjs
-          - setup-node-notice-live.mjs
           - setup-steps-live.mjs
           - show-all-refresh-live.mjs
           - sidebar-scheduled-switch-live.mjs

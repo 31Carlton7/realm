@@ -587,6 +587,8 @@ describe("first-run onboarding", () => {
       getStarted();
       fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
       expect(setupStep()).toHaveTextContent("Agent");
+      // An import would start a few turns after the press, once the setting it writes first is saved.
+      await act(() => new Promise((r) => setTimeout(r, 20)));
       expect(rpc.call).not.toHaveBeenCalledWith("import.sessions.start", expect.anything());
     });
 
@@ -744,6 +746,18 @@ describe("first-run onboarding", () => {
       render(<StoreContext.Provider value={store}><OnboardingSidebar space={{ name: "Home", icon: "package", color: DEFAULT_SPACE_COLOR }} guided /></StoreContext.Provider>);
       await waitFor(() => expect(importRow()).toHaveTextContent("Bringing over 214 sessions"));
     });
+
+    it("stays on screen when the look ends with nothing found", async () => {
+      const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
+      api.delays["importScan"] = 60;
+      const store = createAppStore(api); await store.getState().boot();
+      render(<StoreContext.Provider value={store}><Onboarding /></StoreContext.Provider>);
+      getStarted();
+      expect(await screen.findByText("Realm found no past sessions from Claude Code, Codex or Cursor on this Mac.")).toBeInTheDocument();
+      expect(setupStep()).toHaveTextContent("Your work");
+      next();
+      expect(setupStep()).toHaveTextContent("Agent");
+    });
   });
 
   describe("Make it yours", () => {
@@ -778,6 +792,19 @@ describe("first-run onboarding", () => {
       const row = within(screen.getByRole("group", { name: "Background" })).getAllByRole("radio");
       expect(row.map((r) => r.getAttribute("aria-label"))).toEqual(["Wave", "Sky and Cliffs", "Cypresses", "Stacks of Wheat", "Aurora", "Synth Coast"]);
       expect(screen.getByRole("radio", { name: "Cypresses" })).toBeChecked();
+      fireEvent.click(screen.getByRole("radio", { name: "Aurora" }));
+      await waitFor(() => expect(screen.getByRole("radio", { name: "Aurora" })).toBeChecked());
+      expect(screen.getByRole("radio", { name: "Cypresses" })).toBeInTheDocument();
+    });
+
+    it("says when a pick could not be saved, washed or not", async () => {
+      const { api, store } = await toLooks();
+      api.setSetting = async () => { throw new Error("disk full"); };
+      Object.assign(document, { startViewTransition: (update: () => Promise<void>) => ({ ready: new Promise(() => {}), finished: update() }) });
+      try {
+        fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+        await waitFor(() => expect(store.getState().toasts.map((t) => t.text)).toContain("disk full"));
+      } finally { Reflect.deleteProperty(document, "startViewTransition"); }
     });
   });
 

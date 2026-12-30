@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { buildFixture } from "../../server/scripts/fixtures/code-review-fixture.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { takeSetupDefaults } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -237,10 +238,7 @@ async function boot() {
   // session is the scripted agent's and is never typed into.
   await until(() => evalIn(c, `!!document.querySelector('form.onboarding')`), 60_000, "first run");
   await sleep(1200);
-  for (let i = 0; i < 10 && await evalIn(c, `!!document.querySelector('form.onboarding')`); i++) {
-    await evalIn(c, `(() => { document.querySelector('form.onboarding')?.requestSubmit(); return true; })()`);
-    await sleep(1500);
-  }
+  await takeSetupDefaults({ eval: (js) => evalIn(c, js) });
   await until(() => evalIn(c, `!document.querySelector('form.onboarding') && !!document.querySelector('.composer')`), 60_000, "the window after first run");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   api = rpc(SERVER_PORT, await daemonToken(home));

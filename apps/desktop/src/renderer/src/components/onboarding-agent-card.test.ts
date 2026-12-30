@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rendererDir } from "../test-utils/read-styles";
 
-/* jsdom has no layout, so the rule is read from the sheet; setup-node-notice-live.mjs measures the
-   boxes in the built app. */
+/* jsdom has no layout, so the rule is read from the sheet; setup-steps-live.mjs measures the boxes
+   in the built app. */
 
 const sheet = readFileSync(join(rendererDir(), "styles", "onboarding.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const declarations = (selector: string) => [...sheet.matchAll(/([^{}@]+)\{([^{}]*)\}/g)]
