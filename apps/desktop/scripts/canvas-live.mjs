@@ -893,7 +893,10 @@ async function main() {
       saved !== null && saved.replace(/<button id="go"[^>]*>/, '<button id="go">') === unedited && /background-color:\s*#ff3b30/i.test(startTag ?? ""), { startTag });
     const newFill = await until(async () => { const [r, g, b] = (await paintedAt(await buttonMiddle())) ?? [0, 0, 0]; return r > 220 && g < 100 && b < 90 ? [r, g, b] : null; }, 15000, "the new fill painted")
       .catch(async () => paintedAt(await buttonMiddle()));
-    check("the page shows the new fill", !!newFill && newFill[0] > 220 && newFill[1] < 100 && newFill[2] < 90, { painted: newFill });
+    const showing = await evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]');
+      return { frame: !!el.querySelector('iframe'), waking: !!el.querySelector('.board-screen[data-waking]'), picture: !!el.querySelector('img.board-screen-picture') }; })()`);
+    check("the page shows the new fill", !!newFill && newFill[0] > 220 && newFill[1] < 100 && newFill[2] < 90, { painted: newFill, showing });
+    await shot(c, "c5a-filled-one-light");
     // Escape typed in the page: the keyboard is in the page after a click there, and Escape steps out of it.
     await until(() => evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15000, "the page drawn again");
     await clickAt(c, await buttonMiddle());
