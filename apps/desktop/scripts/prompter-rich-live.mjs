@@ -516,6 +516,17 @@ async function main() {
   await key("ArrowRight", { code: "ArrowRight", vk: 39 });
   await key("Backspace", { code: "Backspace", vk: 8 });
   await sleep(120);
+  const backspacedAfterCopy = await md();
+  await undo();
+  await sleep(120);
+  console.log(`AFTER-COPY ${JSON.stringify({ backspaced: backspacedAfterCopy, undone: await md() })}`);
+
+  await clear();
+  await putDraft("a @[ground] b");
+  await sleep(600);
+  await left(); await left();
+  await key("Backspace", { code: "Backspace", vk: 8 });
+  await sleep(120);
   const backspaced = await md();
   await undo();
   await sleep(120);
