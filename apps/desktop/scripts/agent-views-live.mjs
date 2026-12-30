@@ -849,7 +849,7 @@ async function friendly() {
   row("the view is drawn on its own host under the agent suffix", /^http:\/\/[0-9a-f]{16}\.agent-view\.localhost:\d+\/v\//.test(before.url), { url: before.url.replace(/\/v\/.*/, "/v/…"), origin: before.origin });
   row("the frame's origin is opaque", before.origin === "null" || before.origin === "", before.origin);
   const head = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const f = s.querySelector("iframe"); return { where: s.querySelector(".app-view-where")?.textContent, sandbox: f.getAttribute("sandbox"), allow: f.getAttribute("allow"), height: f.getBoundingClientRect().height }; })()`);
-  row("Realm's head names it the agent's, sandbox is scripts only, allow is empty", head.where === "Made by the agent" && head.sandbox === "allow-scripts" && head.allow === "", head);
+  row("Realm's head names it the agent's, sandbox is scripts only, allow only turns off taking the focus", head.where === "Made by the agent" && head.sandbox === "allow-scripts" && head.allow === "focus-without-user-activation 'none'", head);
   const fit = async () => {
     const frame = await frameHeight("Trip budget");
     const content = (await frames(`document.documentElement.getBoundingClientRect().height`)).find((f) => typeof f.data === "number")?.data ?? null;
@@ -1036,7 +1036,9 @@ async function pictures() {
     const tag = `${palette ?? "default"}-${face}`;
     row(`${tag}: the ground pictures are taken on`, null, await groundForPictures());
     // A budget scrolled far off has lost its frame; its picture waits for the page inside to be drawn again.
-    await until(async () => (await reveal("Trip budget")) && (await frames(`typeof total !== "undefined" ? total.textContent : null`)).some((f) => f.data), 15_000, "the budget drawn");
+    // Its text is there while the page still waits for its fonts, hidden, so the picture waits for that too.
+    await until(async () => (await reveal("Trip budget")) && (await frames(`typeof total !== "undefined" && getComputedStyle(document.body).visibility === "visible" ? total.textContent : null`)).some((f) => f.data), 15_000, "the budget drawn");
+    await frames(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
     await shot(`${tag}-drawn`, sectionOf("Trip budget"));
     // Every drawn budget, by the frame's own data-mode, the --bg it paints with against the card's ground
     // (Realm's --fill-1-solid), and its page's own ground, which is none: the card shows through.

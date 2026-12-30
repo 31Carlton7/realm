@@ -220,6 +220,15 @@ describe("Realm's base for a view", () => {
     expect(loud).toEqual([':root[data-fonts="waiting"] body']);
   });
 
+  it("puts no pseudo-element inside :where(), where a browser drops it and the rule draws nothing", () => {
+    const inside = (selector: string) => {
+      let depth = 0;
+      return [...selector].some((c, i) => { if (c === "(") depth++; else if (c === ")") depth--; return depth > 0 && selector.startsWith("::", i); });
+    };
+    expect(inside(":where(::selection)")).toBe(true);
+    expect(baseRules().filter(inside)).toEqual([]);
+  });
+
   it("paints no ground of its own, so the card under the frame is the view's ground", () => {
     expect(BASE_CSS).toContain(":where(html, body) { margin: 0; background: transparent; }");
     expect(BASE_CSS).not.toMatch(/background:\s*var\(--bg\)/);

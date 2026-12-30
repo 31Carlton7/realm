@@ -39,13 +39,14 @@ export const BASE_CSS = `
 :where(ul, ol) { margin: 0 0 8px; padding: 0 0 0 20px; }
 :where(li) { margin: 2px 0; padding-left: 2px; }
 :where(li)::marker { color: var(--text-3); font-variant-numeric: tabular-nums; }
+:where(ol > li) { margin-left: calc((clamp(0, sibling-count() - 9, 1) + clamp(0, sibling-count() - 99, 1)) * 1ch); }
 :where(code, kbd, samp) { padding: 1px 5px; border-radius: 6px; background: var(--surface); font: 400 12px/16px var(--mono, ui-monospace), ui-monospace, monospace; }
 :where(pre) { margin: 0 0 8px; padding: 10px 12px; overflow: auto; border-radius: 14px; corner-shape: superellipse(0.95);
   background: var(--surface); font: 400 13px/18px var(--mono, ui-monospace), ui-monospace, monospace; }
 :where(pre code) { padding: 0; border-radius: 0; background: none; }
 :where(hr) { height: 0.5px; margin: 12px 0; border: 0; background: var(--line); }
 :where(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-:where(::selection) { background: var(--realm-accent-tint, var(--surface-2)); }
+:where(*)::selection { background: var(--realm-accent-tint, var(--surface-2)); }
 
 :where(button, input, select, textarea) { margin: 0; font: inherit; color: var(--text); }
 :where(button, input[type=button], input[type=submit], input[type=reset]) {
@@ -119,11 +120,8 @@ export const BASE_CSS = `
 :where(th, td) { padding: 6px 10px; text-align: left; vertical-align: top; }
 :where(th) { background: var(--surface); color: var(--text-2); font-size: 13px; line-height: 18px; font-weight: 500; }
 :where(tbody tr:nth-child(even) > td, table > tr:nth-child(even) > td) { background: color-mix(in srgb, var(--surface) 55%, transparent); }
-:where(::-webkit-scrollbar) { width: 10px; height: 10px; background: transparent; }
-:where(::-webkit-scrollbar-button, ::-webkit-scrollbar-corner) { display: none; }
-:where(::-webkit-scrollbar-track) { background: transparent; }
-:where(::-webkit-scrollbar-thumb) { border: 3px solid transparent; border-radius: 999px; background: transparent; background-clip: padding-box; }
-:where(:hover)::-webkit-scrollbar-thumb { background-color: var(--realm-line-strong, var(--surface-2)); }
+:where(:root) { scrollbar-color: var(--realm-line-strong, var(--surface-2)) transparent; }
+:where(:root:not(:hover, :focus-within)) { scrollbar-color: transparent transparent; }
 
 :where(.stack) { display: flex; flex-direction: column; gap: 8px; }
 :where(.row) { display: flex; align-items: center; gap: 12px; min-height: 32px; }
