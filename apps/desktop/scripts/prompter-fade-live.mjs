@@ -196,7 +196,10 @@ async function main() {
   check("the empty session shows the hero prompter", hero === "hero", { state: hero });
 
   await evalIn(c, `(() => { __live.setInput(document.querySelector('.composer-input'), ${JSON.stringify(DRAFT)}); return true; })()`);
-  await sleep(500); // the 320ms dock transition, plus a frame to settle
+  /* The picture behind the card moves and the card lets it through, so two shots of one card differ by
+     whatever drifted under it. Reduce Motion holds the picture still. */
+  await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await sleep(1500); // the loop hands over to its still, and the dock's 320ms transition ends
 
   /* Geometry: the dissolve's bottom ramp really does reach up into the card, so the comparison below
      is not vacuous. The ramp is the last `--fade-h` of the scroller, and the card floats over it. */
@@ -266,7 +269,8 @@ async function main() {
     st.textContent = ':not(.composer, .composer *) { mask-image: none !important; -webkit-mask-image: none !important; }';
     document.head.appendChild(st); return true; })()`);
   await sleep(350);
-  const bare = await evalIn(c, MEAN(await shotOf(), geo.card));
+  const bareShot = await shotOf();
+  const bare = await evalIn(c, MEAN(bareShot, geo.card));
   await evalIn(c, `(() => { document.getElementById('no-masks').remove(); return true; })()`);
   await sleep(350);
 
@@ -290,7 +294,7 @@ async function main() {
   check("with the dissolve where it belongs, the card is untouched by it",
     Math.abs(fixed - bare) < 1, { fixed: +fixed.toFixed(2), withoutMasks: +bare.toFixed(2), broken: +broken.toFixed(2) });
 
-  for (const [tag, data] of [["fixed", fixedShot], ["broken", brokenShot]]) {
+  for (const [tag, data] of [["fixed", fixedShot], ["bare", bareShot], ["broken", brokenShot]]) {
     const out = path.join(process.env.LIVE_OUT ?? os.tmpdir(), `realm-prompter-fade-${tag}.png`);
     fs.writeFileSync(out, Buffer.from(data, "base64"));
     console.log(`SCREENSHOT ${tag} ${out}`);
@@ -300,6 +304,7 @@ async function main() {
   /* The metrics override has to go first: it pins the viewport in CSS pixels, and a pinned viewport
      is one that does not change when the zoom does — which is the very event this section is about. */
   await c.send("Emulation.clearDeviceMetricsOverride");
+  await c.send("Emulation.setEmulatedMedia", { features: [] });
   await sleep(400);
 
   /* First run's Ready frame sets its own `--prompter-w: 700px` (onboarding.css), so the column there does
