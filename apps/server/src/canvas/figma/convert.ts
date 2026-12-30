@@ -5,7 +5,7 @@ import { autoLayoutCss, hasAutoLayout, placementCss, turnOf, unturnedSize } from
 import { Names, escapeAttribute, escapeText, pascal, propertyName, safeLink, slug, variantText } from "./names";
 import {
   CSS_BLEND, effectsCss, imageLayer, isVisible, layersCss, linearGradient, px, radialGradient, radiusCss, rgba, solidLayer,
-  strokeOverlayCss, strokeShadows, type Css, type Layer,
+  strokeOverlayCss, strokeReachesOut, strokeShadows, type Css, type Layer,
 } from "./paint";
 import { cleanSvg, svgSize } from "./svg";
 import { linesOf, runsOf, textBoxCss, textFamilies, typeCss } from "./text";
@@ -442,9 +442,27 @@ const propName = (component: Linked["component"], key: string): string => {
 const hasOwnPaint = (node: FigmaNode): boolean =>
   node.type !== "TEXT" && ((node.fills ?? []).some(isVisible) || (node.strokes ?? []).some(isVisible));
 
+/** A slice of an ellipse, or a ring: `border-radius` only draws whole, filled ones. */
+function isArc(node: FigmaNode): boolean {
+  const arc = node.type === "ELLIPSE" ? node.arcData : undefined;
+  return !!arc && (arc.innerRadius > 0 || Math.abs(arc.endingAngle - arc.startingAngle) < 2 * Math.PI - 0.001);
+}
+
+/** Whether all a frame shows lies inside its box and clear of its rounded corners, so its clip cuts nothing. */
+function holdsAll(node: FigmaNode, box: FigmaBox): boolean {
+  const radius = Math.min(Math.max(node.cornerRadius ?? 0, ...(node.rectangleCornerRadii ?? [])), box.width / 2, box.height / 2);
+  const inset = radius * (1 - Math.SQRT1_2);
+  return (node.children ?? []).filter(isVisible).every((c) => {
+    const b = c.absoluteRenderBounds ?? c.absoluteBoundingBox;
+    return !b || (b.x >= box.x + inset && b.y >= box.y + inset
+      && b.x + b.width <= box.x + box.width - inset && b.y + b.height <= box.y + box.height - inset);
+  });
+}
+
 /** Why a node must come in as Figma's SVG, or null when CSS draws it. */
 function islandReason(node: FigmaNode, fonts: ReadonlySet<string>, turned: number): string | null {
   if (VECTOR_TYPES.has(node.type)) return node.type.toLowerCase().replace(/_/g, " ");
+  if (isArc(node)) return "arc";
   if (node.type === "TEXT") {
     const missing = textFamilies(node).find((f) => !fonts.has(f));
     if (missing) return `font not on this Mac: ${missing}`;
@@ -492,6 +510,9 @@ function element(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boole
   return refs.mainComponent && ctx.component ? `<slot name="${propName(ctx.component, refs.mainComponent)}">${html}</slot>` : html;
 }
 
+/** Text as Figma draws it. A Mac's own smoothing makes the same weight a fifth heavier. */
+const FIGMA_TEXT: Css = { "-webkit-font-smoothing": "antialiased", "text-rendering": "geometricPrecision" };
+
 /** A node CSS draws: its box, layout, paint, effects, text and children. */
 function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean, cls: string, attrs: string, box: FigmaBox): string {
   const notes = ctx.report.leftOut;
@@ -523,6 +544,7 @@ function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean
     paint = css;
   }
   ctx.rules.set(cls, css);
+  if (!parent) Object.assign(css, FIGMA_TEXT);
 
   if (node.type !== "TEXT") Object.assign(paint, background(node, ctx, size === box ? box : { ...box, ...size }));
   Object.assign(paint, radiusCss(node));
@@ -534,7 +556,7 @@ function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean
   if (fx.backdrop) paint["backdrop-filter"] = fx.backdrop;
   if (node.strokeDashes?.length) notes.add("A dashed stroke is drawn solid.");
   if (node.opacity !== undefined && node.opacity < 1) css.opacity = String(+node.opacity.toFixed(4));
-  if (node.clipsContent) {
+  if (node.clipsContent && !(strokeReachesOut(node) && holdsAll(node, box))) {
     if (paint === css) css.overflow = "hidden";
     else css["clip-path"] = turnedClip(box, size, angle);
   }

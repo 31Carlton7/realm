@@ -49,11 +49,16 @@ export function figmaCheck(d: FigmaCheckDeps): FigmaScore {
           draw: async (job) => {
             const nonce = randomBytes(18).toString("base64url");
             const variant = Object.entries(job.props).map(([axis, value]) => `${axis}=${value}`).join(",");
-            const source = `<style>html, body { margin: 0; }</style>` +
-              `<div ${INSTANCE_ATTRIBUTE}="${escapeAttribute(`${id}/${job.component}`)}" ${VARIANT_ATTRIBUTE}="${escapeAttribute(variant)}"></div>`;
+            const { bounds } = job;
+            // The page is the size of Figma's picture with the part placed in it: a page of the part's own size cut its shadow and focus ring.
+            const place = `position: absolute; left: ${bounds.x}px; top: ${bounds.y}px; width: ${job.w}px; height: ${job.h}px`;
+            const source = `<style>html, body { margin: 0; overflow: hidden; }</style><div style="${place}">` +
+              `<div ${INSTANCE_ATTRIBUTE}="${escapeAttribute(`${id}/${job.component}`)}" ${VARIANT_ATTRIBUTE}="${escapeAttribute(variant)}"></div></div>`;
             const page = await servedCard(source, nonce, board, null, { imported: libraries, shipped: null });
             try {
-              return await d.picture({ html: page.html, csp: agentViewCsp(nonce) }, { w: job.w, h: job.h, scale: job.scale, bounds: job.bounds, urgent: true, keep: false });
+              return await d.picture({ html: page.html, csp: agentViewCsp(nonce) }, {
+                w: Math.ceil(bounds.w), h: Math.ceil(bounds.h), scale: job.scale, bounds: { w: bounds.w, h: bounds.h, x: 0, y: 0 }, urgent: true, keep: false,
+              });
             } catch (e) {
               if (!d.ready()) gone.abort(new NotChecked("the window to draw in went away"));
               throw e;
