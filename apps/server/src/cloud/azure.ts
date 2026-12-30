@@ -67,7 +67,7 @@ export async function azureSubscriptions(run: Az): Promise<AzureSubscription[]> 
  *  need on the subscription. */
 export const AZURE_RESOURCE_PROVIDERS = ["Microsoft.Compute", "Microsoft.Network"];
 
-export const AZURE_NOT_BUILT = "Realm cannot start, stop or remove Azure machines yet.";
+export const AZURE_NOT_BUILT = "Realm cannot remove Azure machines yet.";
 const notBuilt = () => new CtlError("CLOUD_AZURE_NOT_BUILT", AZURE_NOT_BUILT);
 
 /** The admin user Realm logs in as, the same name as on Google Cloud. */
@@ -84,6 +84,14 @@ const MADE_BY_REALM = "made-by=realm";
 const POWER: Record<string, CloudHostState> = {
   running: "running", starting: "starting", stopping: "pausing", stopped: "pausing", deallocating: "pausing", deallocated: "paused",
 };
+
+/** How long after a Start the backstop leaves a machine that still reads `stopped` alone: a started
+ *  machine can read `stopped` before Azure shows it `starting`. */
+export const START_GRACE_MS = 5 * 60_000;
+
+/** The row Realm keeps for a machine, for the backstop: null for a machine that is no row of Realm's or
+ *  whose row is being removed. `log` writes to that computer's own log. */
+export type AzureRows = { rowOf(ref: string): { id: string } | null; log(hostId: string, line: string): void };
 
 /** A machine's ref is its VM's ARM id, which names the subscription and the machine's own resource group. */
 const vmRef = (subscription: string, group: string, name: string) =>
@@ -115,14 +123,24 @@ type Sku = { name?: string; family?: string; capabilities?: { name?: string; val
 /**
  * Virtual machines on the user's az sign-in, on the subscription they chose in Settings, each in a
  * resource group of its own. Realm logs in as `realm` with the computer's own key and pins the host
- * keys Azure's API shows. Starting, stopping and deleting machines come later and refuse with
- * CLOUD_AZURE_NOT_BUILT until then.
+ * keys Azure's API shows. Stop deallocates, since a VM that is only stopped still bills for compute.
+ * Deleting machines comes later and refuses with CLOUD_AZURE_NOT_BUILT until then.
  */
 export class AzureProvider implements CloudProvider {
   readonly id = "azure" as const;
   readonly pauseKind = "stop" as const;
 
-  constructor(private run: Az, private subscription: () => string | null) {}
+  /** Refs Realm is deallocating now, by Stop or by the backstop. */
+  private deallocating = new Set<string>();
+  /** Refs the backstop deallocated in their current stopped spell. */
+  private settled = new Set<string>();
+  /** When each Start returned, by ref, and Infinity while one runs. */
+  private started = new Map<string, number>();
+
+  constructor(
+    private run: Az, private subscription: () => string | null,
+    private rows: AzureRows | null = null, private clock: () => number = Date.now,
+  ) {}
 
   async connect(): Promise<CloudAccount> {
     if (await azureAccount(this.run) === null) throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to Azure. Run az login.");
@@ -212,9 +230,25 @@ export class AzureProvider implements CloudProvider {
     return { providerRef: vmRef(subscription, name, name), endpoint: null };
   }
 
-  async start(_ref: string): Promise<void> { throw notBuilt(); }
+  /** A start Azure refuses, such as for no capacity in the region, fails with Azure's own words. */
+  async start(ref: string): Promise<void> {
+    this.started.set(ref, Infinity);
+    try {
+      await this.run(["vm", "start", ...vmArgs(ref)]);
+    } finally {
+      this.started.set(ref, this.clock());
+    }
+  }
 
-  async pause(_ref: string): Promise<void> { throw notBuilt(); }
+  /** Deallocates, never `vm stop`: a stopped VM keeps its host and is billed for compute. */
+  async pause(ref: string): Promise<void> {
+    this.deallocating.add(ref);
+    try {
+      await this.run(["vm", "deallocate", ...vmArgs(ref)]);
+    } finally {
+      this.deallocating.delete(ref);
+    }
+  }
 
   /** Never resolves: Remove keeps the row unless the provider has deleted the machine. */
   async destroy(_ref: string): Promise<void> { throw notBuilt(); }
@@ -222,19 +256,62 @@ export class AzureProvider implements CloudProvider {
   /**
    * The VM's power state (`POWER`). Null only when Azure says neither the VM nor its group exists. A
    * group whose VM is missing is a create that failed part way, and its pieces may still bill, so it
-   * is `failed`. Any other failure throws.
+   * is `failed`. Any other failure throws. A machine of Realm's that reads `stopped` is deallocated
+   * (`backstop`), and still reads `pausing` until Azure says it is.
    */
   async state(ref: string): Promise<CloudHostState | null> {
+    const { state, stopped } = await this.read(ref);
+    if (stopped) this.backstop(ref);
+    else this.settled.delete(ref);
+    return state;
+  }
+
+  /** The state `state` answers, and whether Azure's own word for it was `stopped`. */
+  private async read(ref: string): Promise<{ state: CloudHostState | null; stopped: boolean }> {
     let view: { instanceView?: { statuses?: { code?: string }[] } } | null;
     try {
       view = await this.run(["vm", "get-instance-view", ...vmArgs(ref)]) as typeof view;
     } catch (e) {
       if (!notFound(e)) throw e;
       const { subscription, group } = parseRef(ref);
-      return await this.group(subscription, group) === null ? null : "failed";
+      return { state: await this.group(subscription, group) === null ? null : "failed", stopped: false };
     }
     const power = view?.instanceView?.statuses?.find((s) => s.code?.startsWith("PowerState/"))?.code?.slice("PowerState/".length);
-    return POWER[power ?? ""] ?? "unknown";
+    return { state: POWER[power ?? ""] ?? "unknown", stopped: power === "stopped" };
+  }
+
+  /**
+   * Deallocates a machine of Realm's that Azure shows `stopped`, as after a power off from inside it,
+   * which keeps billing for compute. Once in each stopped spell, and again on a later read if that
+   * call failed. Never while Realm is already deallocating it, nor soon after a Start was asked, and
+   * never for a machine with no row or whose row is being removed. What happens goes to the
+   * computer's log; the read that saw it is never failed by it.
+   */
+  private backstop(ref: string): void {
+    if (this.deallocating.has(ref) || this.settled.has(ref)) return;
+    const asked = this.started.get(ref);
+    if (asked !== undefined && this.clock() - asked < START_GRACE_MS) return;
+    let row: { id: string } | null = null;
+    try {
+      row = this.rows?.rowOf(ref) ?? null;
+    } catch {
+      return;
+    }
+    if (row !== null) void this.deallocateStopped(ref, row.id);
+  }
+
+  private async deallocateStopped(ref: string, hostId: string): Promise<void> {
+    const why = "Azure showed this machine stopped, which still bills for compute";
+    this.deallocating.add(ref);
+    try {
+      await this.run(["vm", "deallocate", ...vmArgs(ref)]);
+      this.settled.add(ref);
+      this.rows?.log(hostId, `${why}, so Realm deallocated it`);
+    } catch (e) {
+      this.rows?.log(hostId, `${why}, and Realm could not deallocate it: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      this.deallocating.delete(ref);
+    }
   }
 
   /** The machine Realm made as `name`: its resource group, tagged as Realm's, and the VM in it. A group
@@ -248,7 +325,7 @@ export class AzureProvider implements CloudProvider {
       throw new CtlError("CLOUD_PROVIDER_FAILED", `The resource group ${name} does not carry Realm's made-by tag, so Realm leaves it alone`);
     }
     const providerRef = vmRef(subscription, name, name);
-    return { providerRef, endpoint: null, state: await this.state(providerRef) ?? "failed" };
+    return { providerRef, endpoint: null, state: (await this.read(providerRef)).state ?? "failed" };
   }
 
   /** Reached through the SSH tunnel, never at an address of its own. */
