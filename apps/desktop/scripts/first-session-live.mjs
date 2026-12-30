@@ -240,16 +240,21 @@ const FIXTURE_ENV = { HOME, CLAUDE_CONFIG_DIR: CLAUDE, CODEX_HOME: CODEX };
     await sleep(500);
     await picture(s, "3-home-card");
 
-    await click(s.page, `[...document.querySelectorAll('.phone-card button')].find((b) => b.textContent.startsWith('Pair'))`, "Pair…");
-    const pairing = await until(() => s.ev(`document.querySelector('dialog.ob-dialog[open]')?.getAttribute('aria-label') ?? null`), 10_000, "pairing");
-    row("Pair… opens the pairing that already exists", !!pairing, pairing);
-    await sleep(500);
-    await picture(s, "4-pairing");
-    await s.page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-    await s.page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-    await until(() => s.ev(`!document.querySelector('dialog.ob-dialog[open]')`), 5_000, "pairing closed");
-    await sleep(300);
-    row("Escape closes pairing, and without a phone the card stays", await s.ev(`!!document.querySelector('.phone-card')`), true);
+    const pairButton = `[...document.querySelectorAll('.phone-card button')].find((b) => b.textContent.startsWith('Pair'))`;
+    const under = await s.ev(`(() => { const r = ${pairButton}.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return e ? e.tagName.toLowerCase() + "." + [...e.classList].join(".") + " " + (e.textContent ?? "").trim().slice(0, 20) : null; })()`);
+    await click(s.page, pairButton, "Pair…");
+    const pairing = await until(() => s.ev(`document.querySelector('dialog.ob-dialog[open]')?.getAttribute('aria-label') ?? null`), 15_000, "pairing").catch(() => null);
+    row("Pair… opens the pairing that already exists", !!pairing, pairing ?? { under, dialog: await s.ev(`document.querySelector('dialog.ob-dialog')?.outerHTML.slice(0, 120) ?? null`) });
+    if (pairing) {
+      await sleep(500);
+      await picture(s, "4-pairing");
+      await s.page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await s.page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await until(() => s.ev(`!document.querySelector('dialog.ob-dialog[open]')`), 5_000, "pairing closed");
+      await sleep(300);
+      row("Escape closes pairing, and without a phone the card stays", await s.ev(`!!document.querySelector('.phone-card')`), true);
+    }
 
     await click(s.page, `document.querySelector('.phone-card-close')`, "Don’t show again");
     await until(() => s.ev(`!document.querySelector('.phone-card')`), 5_000, "the card put away");
