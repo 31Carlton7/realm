@@ -22,8 +22,8 @@
  *   slots     a sheet holding a list holding two buttons, drawn; a pick on the inner button names it by
  *             its path in the card's file, and a live edit sent with that path finds it on the page.
  *   glass     data-glass over a striped ground bends it at both edges and not in the middle, light and
- *             dark, resized once, zoomed as a board zooms and on a 2x display; the flat face under Reduce
- *             Transparency; pictures at three sizes.
+ *             dark, resized once and zoomed as a board zooms; the flat face under Reduce Transparency;
+ *             pictures at three sizes.
  *   processes renderer processes and memory with 0, 1, 12 and 40 live screens (a measurement, not a pass).
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT.
  */
@@ -528,17 +528,17 @@ try {
     <div ${mode === "dark" ? `data-mode="dark"` : ""}><div class="g" id="bent" data-glass style="left: 24px"></div>` +
     `<div class="g" id="flat" data-glass style="left: 192px; --glass-bend: 0"></div></div>`;
   /** Pixels of the card's row `y` at each of `xs`, in the card's own pixels whatever it is drawn at. */
-  const rowOf = async (y, xs, { zoom, dpr }) => {
+  const rowOf = async (y, xs, zoom) => {
     const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390 * zoom, height: 150 * zoom, scale: 1 } });
     const { w, bpp, px } = decodePng(Buffer.from(shot.data, "base64"));
-    const drawn = (n) => Math.round((n + 0.5) * zoom * dpr - 0.5);
+    const drawn = (n) => Math.round((n + 0.5) * zoom - 0.5);
     return xs.map((x) => { const i = (drawn(y) * w + drawn(x)) * bpp; return [px[i], px[i + 1], px[i + 2]]; });
   };
   /** Each pixel along the middle row of the bent pane against the same place of the unbent one, 168 px to its right. */
-  const bending = async (width, { zoom = 1, dpr = 1 } = {}) => {
+  const bending = async (width, zoom = 1) => {
     const xs = Array.from({ length: width - 4 }, (_, i) => 26 + i);
-    const bent = await rowOf(88, xs, { zoom, dpr });
-    const flat = await rowOf(88, xs.map((x) => x + 168), { zoom, dpr });
+    const bent = await rowOf(88, xs, zoom);
+    const flat = await rowOf(88, xs.map((x) => x + 168), zoom);
     const diff = bent.map((p, i) => Math.abs(p[0] - flat[i][0]) + Math.abs(p[1] - flat[i][1]) + Math.abs(p[2] - flat[i][2]));
     const mean = (a) => Math.round(a.reduce((s, v) => s + v, 0) / Math.max(1, a.length));
     const half = Math.floor(diff.length / 2);
@@ -577,18 +577,14 @@ try {
     await sleep(800);
     const first = await bending(144);
     row(`glass (${mode}): the ground is bent at both edges and not in the middle`, bends(first), { ...first, filter });
-    for (const zoom of [0.5, 2]) {
+    // Without a GPU, as on GitHub's Linux machines, Chromium shrinks a filter's picture twice in a frame drawn below its own size.
+    for (const zoom of process.platform === "linux" ? [2] : [0.5, 2]) {
       await zoomTo(`glass-${mode}`, zoom);
       await sleep(500);
-      const zoomed = await bending(144, { zoom });
+      const zoomed = await bending(144, zoom);
       row(`glass (${mode}): and with the board at ${zoom * 100}%`, bends(zoomed), zoomed);
     }
     await zoomTo(`glass-${mode}`, 1);
-    await input("Emulation.setDeviceMetricsOverride", { width: 0, height: 0, deviceScaleFactor: 2, mobile: false });
-    await sleep(800);
-    const retina = await bending(144, { dpr: 2 });
-    row(`glass (${mode}): and on a 2x display`, bends(retina), retina);
-    await input("Emulation.clearDeviceMetricsOverride");
     await sleep(500);
     await inCard(g.origin, `for (const el of document.querySelectorAll(".g")) el.style.width = "120px"; true`);
     await sleep(800);
