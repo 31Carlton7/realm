@@ -212,6 +212,8 @@ async function launch(scratch, home, { setup, env = {} }) {
     electron.kill("SIGKILL");
     await sleep(500);
     reapPort(SERVER_PORT);
+    // The next launch refuses a port still in use, and the server takes a moment to let go of its own.
+    await until(async () => (await portFree(SERVER_PORT)) && portFree(CDP_PORT), 15000, "the ports free again");
   };
   return { c, api, window, stop };
 }
