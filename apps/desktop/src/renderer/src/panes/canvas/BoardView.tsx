@@ -10,7 +10,7 @@ import { isEditableTarget } from "../../keys/commands";
 import { BoardCardView } from "./BoardCard";
 import { fitView, groundDots, nearCards, panView, stepView, toBoard, toScreen, zoomAround, type Box, type Point, type Rect, type View } from "./board-geometry";
 import { CLICK_SLOP, CORNERS, cardsInBox, duplicateOp, movedBy, orderOps, placeOps, resizedBy, spanOf, toggled, type Corner } from "./board-arrange";
-import { LICENSED_HERE_ONLY, licensedHereOnly, liveScreens, pictureName } from "./board-screens";
+import { licensedHereNote, licensedHereOnly, liveScreens, pictureName } from "./board-screens";
 import { ScreenFace } from "./ScreenFrame";
 import { useBoard } from "./use-board";
 import { UndoStack } from "./undo";
@@ -595,7 +595,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (!pictured?.file || !served || !state) return;
     const r = await rpc().call("canvas.cardPicture", { spaceId, board: served, card: pictured.file, w: pictured.w, h: pictured.h, urgent: true });
     const bytes = Uint8Array.from(atob(r.png), (c) => c.charCodeAt(0));
-    const note = licensedHereOnly(pictured, state.doc.libraries) ? LICENSED_HERE_ONLY : undefined;
+    const note = licensedHereOnly(pictured, state.doc.libraries) ? licensedHereNote() : undefined;
     await window.realm?.files?.saveImage?.(bytes, pictureName(pictured.title), note);
   };
   const cardItems: MenuItem[] = [

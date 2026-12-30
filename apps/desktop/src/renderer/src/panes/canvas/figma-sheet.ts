@@ -1,4 +1,5 @@
 import { figmaLink, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaReport, type LibraryListing } from "@realm/contracts";
+import { thisComputer } from "../../platform";
 
 /** Where Figma makes a personal access token, opened in the person's own browser. */
 export const FIGMA_TOKENS_PAGE = "https://www.figma.com/settings";
@@ -88,7 +89,7 @@ export function doneGroups(job: FigmaJob): DoneGroup[] {
   for (const r of reports) for (const f of r.fontsMissing) fonts.set(f, [...(fonts.get(f) ?? []), r.name]);
   const groups: DoneGroup[] = [
     { title: "Came in as a picture", rows: picture },
-    { title: "Fonts this Mac does not have", rows: [...fonts].map(([font, names]) => ({ key: `f${font}`, name: font, why: `Used by ${names.join(", ")}. A stand-in draws it until it is installed.` })) },
+    { title: `Fonts ${thisComputer()} does not have`, rows: [...fonts].map(([font, names]) => ({ key: `f${font}`, name: font, why: `Used by ${names.join(", ")}. A stand-in draws it until it is installed.` })) },
     { title: "Kept as you changed it", take: true, rows: reportRows(reports, "kept", "Changed here since the last import, so Realm kept your version.") },
     { title: "Gone from Figma and kept", rows: reportRows(reports, "gone", "Figma no longer has it, so Realm kept the copy here.") },
     { title: "Could not stay linked", rows: reports.flatMap((r) => r.unlinked.map((u) => ({ key: `u${r.node}${u.node}`, name: `${r.name}, ${u.name}`, why: u.reason }))) },
@@ -120,6 +121,6 @@ export function libraryLink(listing: readonly LibraryListing[], id: string): str
 export function figmaSource(library: LibraryListing): { label: string; title: string } | null {
   const source = library.source as { kind: string; version?: string };
   if (source.kind !== "figma") return null;
-  const licence = library.license.scope === "user-import" ? "licensed for use on this Mac only" : "kept with this board";
+  const licence = library.license.scope === "user-import" ? `licensed for use on ${thisComputer()} only` : "kept with this board";
   return { label: "Figma", title: [`From the Figma file ${library.name}`, source.version ? `version ${source.version}` : "", licence].filter(Boolean).join(", ") + "." };
 }

@@ -45,7 +45,7 @@ function fakeApi(o: { connected?: boolean; handle?: string | null; look?: () => 
 
 /** The sheet with its draft held as the board's hook holds it. */
 function show(api: FigmaApi, the: FigmaJob | null = null, start: Partial<PickDraft> = {}, seen: string | null = null) {
-  const calls = { close: vi.fn(), done: vi.fn(), take: vi.fn() };
+  const calls = { close: vi.fn(), done: vi.fn(), take: vi.fn(async (_node: string) => {}) };
   let draft: PickDraft = { link: "", look: null, ticked: new Set(), keep: "board", ...start };
   const view = (j: FigmaJob | null) => (
     <FigmaSheet api={api} job={j} seen={seen} draft={draft} onDraft={(d) => { draft = d; utils.rerender(view(current)); }}
@@ -228,6 +228,16 @@ describe("Done", () => {
     expect(s.take).toHaveBeenCalledWith("2:1");
   });
 
+  it("says why when Take Figma’s could not start, and clears it on the next press", async () => {
+    const s = show(fakeApi(), done([report({ name: "Chip", node: "2:1", outcome: "kept" })]));
+    await screen.findByText(/on your board/);
+    s.take.mockRejectedValueOnce(new Error("An import is already running on this board."));
+    fireEvent.click(button("Take Figma’s"));
+    expect((await screen.findByText("An import is already running on this board.")).closest("[role=alert]")).toBeTruthy();
+    fireEvent.click(button("Take Figma’s"));
+    expect(screen.queryByText("An import is already running on this board.")).toBeNull();
+  });
+
   it("closed with Escape is the same as Done, and a Done already shown is not shown again", async () => {
     const s = show(fakeApi(), done([report({ name: "Chip", node: "2:1" })]));
     await screen.findByText(/on your board/);
@@ -236,6 +246,24 @@ describe("Done", () => {
     cleanup();
     show(fakeApi(), done([report({ name: "Chip", node: "2:1" })]), {}, "j1");
     await screen.findByLabelText("Link to a Figma file, a page or a frame");
+  });
+});
+
+describe("off a Mac", () => {
+  afterEach(() => { delete (window as { realm?: unknown }).realm; });
+  it("calls it this computer everywhere", async () => {
+    (window as { realm?: unknown }).realm = { platform: "linux" };
+    show(fakeApi({ connected: false }));
+    await screen.findByText("Realm reads your file with a token you make in Figma. It stays on this computer, in a file only you can read.");
+    cleanup();
+    show(fakeApi(), null, { link: LINK, look: LOOK });
+    await screen.findByLabelText("Every board on this computer");
+    fireEvent.click(button("Disconnect"));
+    expect(screen.getByText("Disconnect Figma? Realm forgets the token on this computer.")).toBeTruthy();
+    cleanup();
+    show(fakeApi(), done([report({ name: "Badge", node: "4:1", fontsMissing: ["SF Pro Rounded"] })]));
+    expect(await screen.findByText("Fonts this computer does not have")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\bMac\b/);
   });
 });
 

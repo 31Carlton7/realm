@@ -238,9 +238,11 @@ export class FigmaImports {
     const missing = ids.filter((id) => !nodes[id]?.document);
     const docs = ids.map((id) => nodes[id]?.document).filter((n): n is FigmaNode => !!n);
     const components = docs.filter((n) => n.type === "COMPONENT_SET" || n.type === "COMPONENT").length;
-    this.update(job, { step: `Reading ${count(components, "component")} and ${count(docs.length - components, "frame")}` });
-
+    if (!this.fonts.ready) this.update(job, { step: "Checking which fonts are installed" });
     const families = await fonts;
+    const frames = docs.length - components;
+    const reading = [components && count(components, "component"), frames && count(frames, "frame")].filter(Boolean).join(" and ");
+    this.update(job, { step: `Reading ${reading || "the file"}` });
     const islands = islandsOf(nodes, families);
     const refs = imageRefsIn(docs);
     const variants = this.d.score ? docs.flatMap((n) => (n.type === "COMPONENT_SET" ? (n.children ?? []).filter((c) => c.type === "COMPONENT") : n.type === "COMPONENT" ? [n] : [])).map((n) => n.id) : [];

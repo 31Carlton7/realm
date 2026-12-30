@@ -333,6 +333,20 @@ describe("an import", () => {
     expect(steps).toContain("Placing 1 screen");
   });
 
+  it("says it is checking the fonts only while the answer is still on its way", async () => {
+    let answer!: (names: string[]) => void;
+    figma = service({ fonts: new Fonts(() => new Promise((r) => { answer = r; })) });
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1"], keep: "mine" });
+    await waitFor(() => jobs.at(-1)?.step === "Checking which fonts are installed");
+    answer(["Plain Sans"]);
+    expect((await finished(job)).state).toBe("done");
+    expect(jobs.map((j) => j.step)).toContain("Reading 1 component");
+
+    jobs = [];
+    await importInto(BOARD, ["2:1"], "mine", figma);
+    expect(jobs.map((j) => j.step)).not.toContain("Checking which fonts are installed");
+  });
+
   it("kept in the board writes the library into the board's own libraries folder", async () => {
     const job = await importInto(BOARD, ["1:1"], "board");
     expect(job.state).toBe("done");

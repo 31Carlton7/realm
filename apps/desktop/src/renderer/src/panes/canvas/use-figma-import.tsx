@@ -74,11 +74,11 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
     setShown(false);
     latest.current.onDone(j.result?.cards ?? []);
   };
-  const takeFigmas = (node: string) => {
+  const takeFigmas = async (node: string) => {
     const link = job?.result ? libraryLink(libraries ?? [], job.result.library.id) ?? (draft.look ? draft.link : null) : null;
-    if (!link || !job?.result) return;
+    if (!link || !job?.result) throw new Error("Realm could not tell which Figma file this came from. Bring it in again with its link.");
     // Done stays up until the new job's first step arrives, so the sheet goes straight to Working.
-    void api.start({ link, nodes: [node], keep: job.result.library.keep, replace: [node] });
+    await api.start({ link, nodes: [node], keep: job.result.library.keep, replace: [node] });
   };
 
   const sheet = shown

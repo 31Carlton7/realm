@@ -12,6 +12,9 @@ export function capabilities(): PlatformCapabilities {
   return window.realm?.capabilities ?? platformCapabilities("darwin");
 }
 
+/** This computer, as a sentence in the app names it: "this Mac" on one, "this computer" elsewhere. */
+export const thisComputer = (): string => ((window.realm?.platform ?? "darwin") === "darwin" ? "this Mac" : "this computer");
+
 /**
  * Once, at boot: chords print the way this OS spells them ("Ctrl+K" off a Mac), and the head row
  * leaves the system's window controls their room where they are drawn over it (styles.css,

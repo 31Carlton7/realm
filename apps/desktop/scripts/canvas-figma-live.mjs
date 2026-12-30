@@ -223,14 +223,19 @@ try {
   at("connect");
   await press("Library", ".board-bar");
   await until(async () => (await rowText()) === "Bring in from Figma", 10_000, "the Library's Figma row");
+  await until(async () => ev(`!!document.querySelector('.board-library-place')`), 20_000, "the Library's kits");
   await both("k4c-panel");
   await ev(`(() => { document.querySelector('.board-figma-row').click(); return true; })()`);
   await until(async () => (await view()) === "connect", 10_000, "Connect");
   await both("k4c-connect");
+  const tall = () => ev(`document.querySelector('.figma-sheet').offsetHeight`);
+  const connectTall = await tall();
   await typeInto(".figma-token input", "figd_not-the-right-one");
   await key("Enter", "Enter", 13);
   const refused = await until(alertText, 10_000, "the refusal");
   row("a token the fake refuses says so in a status row, with a glyph and Realm's sentence", /Figma/.test(refused) && !refused.includes("figd_"), refused);
+  const numbers = await ev(`getComputedStyle(document.querySelector('.figma-steps')).listStyleType`);
+  row("Connect numbers its steps, and a refusal does not make the sheet taller", numbers === "decimal" && (await tall()) === connectTall, { numbers, connectTall, refused: await tall() });
   await both("k4c-connect-error");
   await typeInto(".figma-token input", TOKEN);
   await key("Enter", "Enter", 13);
@@ -282,6 +287,7 @@ try {
   await until(async () => (await view()) === "done", 30_000, "Done");
   const sentence = await ev(`document.querySelector('.figma-done-line')?.textContent`);
   row("Done says what came in", sentence === "2 components and 1 screen are on your board.", sentence);
+  row("a Done with nothing to add is as tall as Connect", (await tall()) === connectTall, { connectTall, done: await tall() });
   await both("k4c-done");
   await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].find((b) => b.textContent === 'Done').click(); return true; })()`);
   const placed = await until(async () => { const c = cardsOnDisk(); return c.length === 1 ? c : null; }, 10_000, "the screen on the board");

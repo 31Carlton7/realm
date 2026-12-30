@@ -4,6 +4,8 @@ import { SYSTEM_BROWSER_FRAME, type FigmaJob, type FigmaLookResult, type FigmaPi
 import { Sheet } from "../../components/Sheet";
 import { SearchField } from "../../components/SearchField";
 import { Radio } from "../../components/Radio";
+import { Spinner } from "../../components/Spinner";
+import { thisComputer } from "../../platform";
 import {
   FIGMA_SCOPES, FIGMA_TOKENS_PAGE, PICKS_BEFORE_SEARCH, allPicks, bringLabel, count, doneGroups, doneSentence, firstTicked, pickPages, sheetView, sizeOf,
 } from "./figma-sheet";
@@ -38,8 +40,8 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, on
   onDraft: (d: PickDraft) => void;
   onClose: () => void;
   onDone: (job: FigmaJob) => void;
-  /** Write Figma's over a component kept as it was changed here. */
-  onTakeFigmas: (node: string) => void;
+  /** Write Figma's over a component kept as it was changed here. Rejects when the import could not start. */
+  onTakeFigmas: (node: string) => Promise<unknown>;
 }) {
   const [status, setStatus] = useState<FigmaStatus | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -93,9 +95,7 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, on
 }
 
 /** Where the server keeps the token: the Keychain on a Mac, a file only you can read elsewhere. */
-const KEPT = (window.realm?.platform ?? "darwin") === "darwin"
-  ? "It stays on this Mac, in your Keychain."
-  : "It stays on this computer, in a file only you can read.";
+const kept = () => `It stays on ${thisComputer()}, in ${(window.realm?.platform ?? "darwin") === "darwin" ? "your Keychain" : "a file only you can read"}.`;
 
 /** A refusal or a failure: a glyph and Realm's sentence, never red words. */
 function StatusRow({ children, tone = "alert" }: { children: ReactNode; tone?: "alert" | "info" }) {
@@ -129,7 +129,7 @@ function Connect({ api, trouble, onConnected }: { api: FigmaApi; trouble: string
   };
   return (
     <form id="figma-connect" className="figma-connect" onSubmit={submit} aria-busy={busy || undefined}>
-      <p className="figma-lede">Realm reads your file with a token you make in Figma. {KEPT}</p>
+      <p className="figma-lede">Realm reads your file with a token you make in Figma. {kept()}</p>
       <button type="button" className="btn" onClick={() => window.open(FIGMA_TOKENS_PAGE, SYSTEM_BROWSER_FRAME)}>
         Open Figma’s settings<Icon name="external" size={14} />
       </button>
@@ -153,7 +153,7 @@ function Account({ status, api, onStatus, quiet }: { status: FigmaStatus; api: F
   if (asking) {
     return (
       <div className="figma-account" data-asking="">
-        <span>{refused ?? "Disconnect Figma? Realm forgets the token on this Mac."}</span>
+        <span>{refused ?? `Disconnect Figma? Realm forgets the token on ${thisComputer()}.`}</span>
         <button type="button" className="btn ghost" autoFocus onClick={() => { setAsking(false); setRefused(null); }}>Keep</button>
         <button type="button" className="btn danger" onClick={() => {
           api.disconnect().then(onStatus, (e) => setRefused(message(e)));
@@ -261,8 +261,8 @@ function Pick({ api, draft, onDraft, ended }: { api: FigmaApi; draft: PickDraft;
             <label title="Kept in this board’s folder, so the library travels with the board.">
               <Radio name="figma-keep" checked={draft.keep === "board"} onChange={() => set({ keep: "board" })} />This board
             </label>
-            <label title="Kept in Realm on this Mac, where every board can use it. A board does not carry it away.">
-              <Radio name="figma-keep" checked={draft.keep === "mine"} onChange={() => set({ keep: "mine" })} />Every board on this Mac
+            <label title={`Kept in Realm on ${thisComputer()}, where every board can use it. A board does not carry it away.`}>
+              <Radio name="figma-keep" checked={draft.keep === "mine"} onChange={() => set({ keep: "mine" })} />Every board on {thisComputer()}
             </label>
           </fieldset>
         </>
@@ -288,7 +288,7 @@ function Working({ job }: { job: FigmaJob }) {
   const fraction = job.total > 0 ? Math.min(1, job.done / job.total) : null;
   return (
     <div className="figma-working">
-      <p className="figma-step" role="status">{job.step}</p>
+      <p className="figma-step" role="status">{fraction === null && job.state === "running" && <Spinner size={14} />}{job.step}</p>
       {fraction !== null && (
         <>
           <div className="figma-meter" role="progressbar" aria-label={job.step} aria-valuemin={0} aria-valuemax={job.total} aria-valuenow={job.done}>
@@ -304,11 +304,13 @@ function Working({ job }: { job: FigmaJob }) {
 
 /* ── Done ────────────────────────────────────────────────────────────────────────────────────────── */
 
-function Done({ job, onTakeFigmas }: { job: FigmaJob; onTakeFigmas: (node: string) => void }) {
+function Done({ job, onTakeFigmas }: { job: FigmaJob; onTakeFigmas: (node: string) => Promise<unknown> }) {
+  const [refused, setRefused] = useState<string | null>(null);
   const groups = doneGroups(job);
   return (
     <div className="figma-done">
       <p className="figma-done-line" role="status"><Icon name="check" size={16} />{doneSentence(job)}</p>
+      {refused && <StatusRow>{refused}</StatusRow>}
       {groups.map((g) => (
         <section key={g.title} className="figma-group" aria-label={g.title}>
           <h4>{g.title}</h4>
@@ -318,7 +320,7 @@ function Done({ job, onTakeFigmas }: { job: FigmaJob; onTakeFigmas: (node: strin
                 <span className="figma-note-text">{r.name && <b>{r.name}</b>}<span>{r.why}</span></span>
                 {g.take && r.node && (
                   <button type="button" className="btn" title={`Write Figma’s ${r.name} over the one changed here. ⌘Z does not bring yours back.`}
-                    onClick={() => onTakeFigmas(r.node!)}>Take Figma’s</button>
+                    onClick={() => { setRefused(null); onTakeFigmas(r.node!).catch((e) => setRefused(message(e))); }}>Take Figma’s</button>
                 )}
               </li>
             ))}

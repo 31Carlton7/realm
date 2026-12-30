@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { Icon } from "@realm/ui";
 import { USER_IMPORT, type FigmaJob, type LibraryListing } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
+import { thisComputer } from "../../platform";
 import { SearchField } from "../../components/SearchField";
 import { useDissolve } from "../../components/ScrollFades";
 import { PLACE_NAMES, cellBackground, instanceTexts, searchLibraries, type Instance } from "./library-panel";
@@ -56,7 +57,7 @@ export function LibraryPanel({ spaceId, served, listing, instance, figma, onPut,
         {groups.map(({ library, components }) => (
           <section key={library.id} className="board-library-group" aria-label={library.name}>
             <div className="board-library-name"><span>{library.name}</span><Place library={library} /></div>
-            {library.license.scope === USER_IMPORT && <p className="board-library-line">Licensed for use on this Mac only.</p>}
+            {library.license.scope === USER_IMPORT && <p className="board-library-line">Licensed for use on {thisComputer()} only.</p>}
             <div className="board-library-tiles">
               {components.map((c) => (
                 <Tile key={c.name} spaceId={spaceId} served={served} library={library} name={c.name}
