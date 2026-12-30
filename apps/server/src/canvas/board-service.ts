@@ -68,9 +68,11 @@ const DEFAULT_EXT: Record<string, string> = { screen: "html", note: "md" };
 export class BoardService {
   private boards = new Map<string, Open>();
   private watcher: DocumentWatcher;
+  /** The hash Realm last wrote to each file. The watcher can read a write before it is told of it. */
+  private written = new Map<string, string>();
 
   constructor(private d: BoardServiceDeps) {
-    this.watcher = new DocumentWatcher((abs) => void this.outsideChange(abs), d.watchDebounceMs);
+    this.watcher = new DocumentWatcher((abs, hash) => void this.outsideChange(abs, hash), d.watchDebounceMs);
   }
 
   async read(spaceId: string, board: string, bodies: readonly string[] = []): Promise<BoardState> {
@@ -185,7 +187,7 @@ export class BoardService {
     await writeOwn(b.dir, BOARD_JSON, text);
     b.hash = hashText(text);
     b.good = doc;
-    this.watcher.noteWrite(join(b.dir, BOARD_JSON), b.hash);
+    this.noteWrite(join(b.dir, BOARD_JSON), b.hash);
     await this.watchCards(b);
   }
 
@@ -194,7 +196,12 @@ export class BoardService {
     await writeOwn(b.dir, COMMENTS_JSON, text);
     b.comments = comments;
     b.commentsHash = hashText(text);
-    this.watcher.noteWrite(join(b.dir, COMMENTS_JSON), b.commentsHash);
+    this.noteWrite(join(b.dir, COMMENTS_JSON), b.commentsHash);
+  }
+
+  private noteWrite(abs: string, hash: string): void {
+    this.written.set(abs, hash);
+    this.watcher.noteWrite(abs, hash);
   }
 
   private async watchCards(b: Open): Promise<void> {
@@ -212,13 +219,15 @@ export class BoardService {
   }
 
   /** The watcher heard a file of an open board change: board.json, comments.json or a card's file. */
-  private async outsideChange(abs: string): Promise<void> {
+  private async outsideChange(abs: string, hash: string | null): Promise<void> {
+    const b = [...this.boards.values()].find((o) => abs.startsWith(o.dir + sep));
+    // Asked under the lock, so a write still being made has been noted by the time this looks.
+    if (b && await this.locked(b, async () => this.isOwnWrite(abs, hash))) return;
     // A component, a library's stylesheet or the tokens: only the screens drawn from it load again.
     for (const o of this.boards.values()) {
       const users = [...o.drawn].filter(([, files]) => files.has(abs)).map(([id]) => id);
       if (users.length) await this.locked(o, async () => { this.changed(o, users); });
     }
-    const b = [...this.boards.values()].find((o) => abs.startsWith(o.dir + sep));
     if (!b) return;
     await this.locked(b, async () => {
       const before = b.good;
@@ -240,6 +249,13 @@ export class BoardService {
         if (named.size) this.changed(b, [...named]);
       }
     });
+  }
+
+  /** Once someone else has written the file, Realm's own text coming back is their change too. */
+  private isOwnWrite(abs: string, hash: string | null): boolean {
+    if (hash !== null && this.written.get(abs) === hash) return true;
+    this.written.delete(abs);
+    return false;
   }
 
   /**
@@ -340,7 +356,7 @@ export class BoardService {
           if (a.body === undefined) continue;
           const out = await writeDocument(a.abs!, a.body, null);
           if (!out.ok) throw new RpcError("EXISTS", `${a.card.file} appeared while it was being written`);
-          this.watcher.noteWrite(a.abs!, out.hash);
+          this.noteWrite(a.abs!, out.hash);
         }
         doc.cards.push(...added.map((a) => a.card));
         const ids = added.map((a) => a.card.id);
@@ -363,7 +379,7 @@ export class BoardService {
         const old = await readIfExists(abs);
         const out = await writeDocument(abs, op.text, op.baseHash);
         if (!out.ok) return { cards: [], inverse: null, conflict: { id: op.id, currentText: out.currentText, currentHash: out.currentHash } };
-        this.watcher.noteWrite(abs, out.hash);
+        this.noteWrite(abs, out.hash);
         card.rev++;
         if (card.kind === "screen") setUses(card, op.text);
         return { board: doc, cards: [op.id], inverse: { op: "card.body", id: op.id, text: old?.text ?? "", baseHash: out.hash } };
@@ -382,7 +398,7 @@ export class BoardService {
         const before = partOf(file.text, op.selector, part), after = partOf(done.html, op.selector, part);
         const out = await writeDocument(abs, done.html, file.hash);
         if (!out.ok) return { cards: [], inverse: null, refused: CHANGED_WHILE_SAVING };
-        this.watcher.noteWrite(abs, out.hash);
+        this.noteWrite(abs, out.hash);
         card.rev++;
         setUses(card, done.html);
         const undo = before && after ? { part, was: done.html.slice(after.from, after.to), put: file.text.slice(before.from, before.to) } : null;
