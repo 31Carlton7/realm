@@ -102,8 +102,8 @@ let api = null;
 const thrown = [];
 const ev = (expr) => limit(app.page.eval(expr), 30_000, `page: ${expr.slice(0, 80)}`);
 const input = (method, params) => limit(app.page.send(method, params), 10_000, method);
-/** The board's ⌘ on a Mac is Ctrl on Linux. */
-const MOD = process.platform === "darwin" ? 4 : 2;
+/** The board reads its chords as a Mac's on every platform, so ⌘ is its command key on Linux too. */
+const MOD = 4;
 /** A window behind the person's own holds back timers, and the note saves on one. */
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const mouse = (type, p, extra = {}) => input("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...extra });
