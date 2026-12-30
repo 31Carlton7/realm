@@ -86,12 +86,14 @@ export function usePinsCrowd(strip: RefObject<HTMLElement | null>, pins: number)
   const [crowd, setCrowd] = useState(false);
   useLayoutEffect(() => {
     const el = strip.current;
-    if (!el) return;
-    const measure = () => {
-      const style = getComputedStyle(el);
-      const token = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
-      setCrowd(pinsCrowd(pins, token("--tab-w-pinned"), parseFloat(style.columnGap) || 0, el.clientWidth, token("--tab-pins-share")));
-    };
+    // No pins never crowd, so there is nothing to watch: the strip resizes on every frame of a divider drag.
+    if (!el || pins === 0) { setCrowd(false); return; }
+    // The tokens are read once, the width on each resize: asking for styles on every frame of a drag
+    // made the browser work them out again each time.
+    const style = getComputedStyle(el);
+    const token = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+    const pinnedWidth = token("--tab-w-pinned"), gap = parseFloat(style.columnGap) || 0, share = token("--tab-pins-share");
+    const measure = () => setCrowd(pinsCrowd(pins, pinnedWidth, gap, el.clientWidth, share));
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
