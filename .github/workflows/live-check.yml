@@ -119,6 +119,7 @@ on:
           - pr-tab-live.mjs
           - prompter-fade-live.mjs
           - prompter-pin-live.mjs
+          - prompter-rich-live.mjs
           - prompter-one-row-live.mjs
           - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
