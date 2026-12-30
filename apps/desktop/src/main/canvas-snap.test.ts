@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, session: {} }));
-const { CardSnapper, SNAP_PARTITION, SNAP_WINDOW, snapHostPage, snapRequestAllowed } = await import("./canvas-snap");
+const { CardSnapper, isFlat, SNAP_PARTITION, SNAP_WINDOW, snapHostPage, snapRequestAllowed } = await import("./canvas-snap");
 type SnapJob = import("./canvas-snap").SnapJob;
 type SnapPage = import("./canvas-snap").SnapPage;
 
@@ -90,6 +90,13 @@ describe("the hidden window", () => {
     expect(html).toContain("html, body { margin: 0; width: 780px; height: 1688px;");
     expect(html).toContain("width: 390px; height: 844px");
     expect(html).toContain("transform: scale(2); transform-origin: 0 0;");
+  });
+
+  it("tells a page that has drawn nothing from one that has, by a single pixel", () => {
+    const page = Buffer.alloc(40 * 30 * 4, 0xff);
+    expect(isFlat(page)).toBe(true);
+    page[page.length - 2] = 0xfe;
+    expect(isFlat(page)).toBe(false);
   });
 
   it("has no preload, an in-memory session and no Node", () => {

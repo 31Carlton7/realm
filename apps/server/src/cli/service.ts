@@ -1,6 +1,6 @@
 import {
-  AGENT_INSTALL_ROUTES, AgentKindSchema, agentLabel, canRunUpdate, installCommand, isNewerVersion, parseBrewFormula,
-  parseNpmLatest, parsePypiLatest, updateChannel, updateCommand, updatePlan, updateRefusal,
+  AGENT_INSTALL_ROUTES, AgentKindSchema, agentLabel, canRunUpdate, CODEX_DOWNLOAD_ROUTE, codexDownloadTarget, installCommand,
+  isNewerVersion, parseBrewFormula, parseCodexChannel, parseNpmLatest, parsePypiLatest, updateChannel, updateCommand, updatePlan, updateRefusal,
   type AgentKind, type CliStatus, type InstallProvenance, type InstallRoute,
 } from "@realm/contracts";
 import type { ProbeResult } from "@realm/adapters";
@@ -79,6 +79,10 @@ export class CliService {
     env?: NodeJS.ProcessEnv;
     ttlMs?: number;
     now?: () => number;
+    /** `<home>/tools/codex`: a codex found under it is Realm's own download (provenance "realm"). */
+    codexRoot?: string;
+    platform?: string;
+    arch?: string;
   }) {
     this.checks = new ProbeCache(() => this.sweep(), { ttlMs: d.ttlMs ?? CLI_CHECK_TTL_MS, now: d.now });
     this.tools = new ProbeCache(() => this.lookForTools(), { now: d.now });
@@ -111,6 +115,19 @@ export class CliService {
     return this.status({ force: true });
   }
 
+  /** How `kind` would be installed here: its route, except Codex on a computer with no npm, which
+   *  Realm downloads itself where OpenAI publishes a build for it. With npm, npm stays the route. */
+  private installRoute(kind: AgentKind, tools: ReadonlySet<string> | null): InstallRoute | null {
+    const route = AGENT_INSTALL_ROUTES[kind];
+    if (kind !== "codex" || !tools || tools.has("npm")) return route;
+    return codexDownloadTarget(this.d.platform ?? process.platform, this.d.arch ?? process.arch) ? CODEX_DOWNLOAD_ROUTE : route;
+  }
+
+  /** The route `cli.run` resolves an install through: the same answer `status` showed. */
+  async installRouteFor(kind: AgentKind): Promise<InstallRoute | null> {
+    return this.installRoute(kind, await this.tools.get().catch(() => null));
+  }
+
   private join(kind: AgentKind, probe: ProbeResult | undefined, check: CliCheck | undefined, tools: ReadonlySet<string> | null, skipped: CliStatus["skipped"]): CliStatus {
     const route = AGENT_INSTALL_ROUTES[kind];
     const provenance = check?.provenance ?? "unknown";
@@ -121,8 +138,9 @@ export class CliService {
       kind, installed, version, binPath: check?.binPath ?? null, provenance, latest,
     };
     if (!installed) {
-      const command = installCommand(route);
-      const tool = toolFor(route);
+      const install = this.installRoute(kind, tools);
+      const command = installCommand(install);
+      const tool = toolFor(install);
       /* An offer the machine cannot run is not an offer. With no npm, `cli.run` spawns one anyway and
          the person reads `spawn npm ENOENT` — after pressing a button Realm drew. Say what is missing
          instead, in the words of the thing to go and get. */
@@ -168,8 +186,9 @@ export class CliService {
     const entries = await Promise.all(AgentKindSchema.options.map(async (kind): Promise<[string, CliCheck]> => {
       const bin = agentBin(kind, env);
       const route = AGENT_INSTALL_ROUTES[kind];
-      const found = bin ? await resolveInstall(bin, env) : null;
-      const channel = updateChannel(route);
+      const found = bin ? await resolveInstall(bin, env, this.d.codexRoot) : null;
+      // Realm's own Codex is checked against OpenAI's channel, the one it was downloaded from.
+      const channel = updateChannel(found?.provenance === "realm" ? CODEX_DOWNLOAD_ROUTE : route);
       // No binary means nothing to update; no channel means no way to ask. Either way, no request.
       const latest = found && channel ? await this.fetchLatest(channel) : null;
       return [kind, { binPath: found?.path ?? null, provenance: found?.provenance ?? "unknown", latest }];
@@ -193,6 +212,7 @@ export class CliService {
       const body: unknown = await res.json();
       if (channel.kind === "npm") return parseNpmLatest(body);
       if (channel.kind === "pypi") return parsePypiLatest(body);
+      if (channel.kind === "codex") return parseCodexChannel(body);
       return parseBrewFormula(body);
     } catch {
       // A registry that is down, slow, or has changed shape is a reason to say nothing, never a

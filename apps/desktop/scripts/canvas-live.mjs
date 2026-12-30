@@ -618,9 +618,9 @@ async function main() {
     check("mid-drag, the card follows the pointer and nothing is written yet", midDrag !== `${original.a10001[0]}px` && js(geometry(onDisk())) === js(original), { midDrag });
     await shot(c, "c4b-mid-drag-one-light");
     await mouse(c, "mouseReleased", { x: from.x + 60, y: from.y + 30 });
-    const dragged = await until(() => { const g = geometry(onDisk()); return g.a10001[0] !== original.a10001[0] ? g : null; }, 10000, "the drag written").catch(() => geometry(onDisk()));
+    const dragged = await until(() => { const g = geometry(onDisk()); return g.a10001[0] !== original.a10001[0] && g.a10003[0] !== original.a10003[0] ? g : null; }, 10000, "the drag written").catch(() => geometry(onDisk()));
     const moved = { x: dragged.a10001[0] - original.a10001[0], y: dragged.a10001[1] - original.a10001[1] };
-    check("a drag moves every chosen card by the same whole units, one write when it lifts",
+    check("a drag moves every chosen card by the same whole units, written when it lifts",
       Math.abs(moved.x - 60 / scale) <= 1 && Math.abs(moved.y - 30 / scale) <= 1 && dragged.a10003[0] - original.a10003[0] === moved.x &&
       dragged.a10003[1] - original.a10003[1] === moved.y && js(dragged.a10002) === js(original.a10002), { moved, scale, a10003: dragged.a10003 });
 
@@ -901,7 +901,9 @@ async function main() {
     check("…and so does the swatch beside its value", swatch === "rgb(255, 59, 48)", { swatch });
     await shot(c, "c5a-filled-one-light");
     // Saving loaded the page again. It is asked for the element again, so the outline is still on it and the scroll still moves it.
-    const drawnAgain = () => until(() => evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15000, "the page drawn again");
+    // An undo reaches the column before the page: given the page's old address, it waits for the new one.
+    const frameSrc = () => evalIn(c, `document.querySelector('[data-card="${first}"] iframe')?.src ?? null`);
+    const drawnAgain = (was = null) => until(() => evalIn(c, `(() => { const el = document.querySelector('[data-card="${first}"]'), f = el?.querySelector('iframe'); return !!f && f.src !== ${JSON.stringify(was)} && !el.querySelector('.board-screen[data-waking]'); })()`), 15000, "the page drawn again");
     await drawnAgain();
     const offSaved = await outlineOff();
     check("once the saved page has loaded again the element is still picked, its outline on it", (await inside()).picked === "Button" && offSaved !== null && offSaved <= 1, { off: offSaved });
@@ -917,18 +919,20 @@ async function main() {
       keys = await boardHasKeys() ? "frame focused first" : "not on the board";
     }
     const inColumn = await fillField();
+    const beforeUndo = await frameSrc();
     // Sent as it is, without giving the board the keyboard first: the pick has to have done that.
     await sendKey(c, "z", "KeyZ", 90, 4);
     const back = await until(async () => { const v = await fillField(); return fs.readFileSync(cardFile, "utf8") === unedited && v !== null && v !== inColumn ? v : null; }, 15000, "the undo in the column").catch(fillField);
-    await drawnAgain();
+    await drawnAgain(beforeUndo);
     const plain = await paintedAt(await buttonFill());
     check("⌘Z with the element picked puts the fill back in the file, the page and the column", fs.readFileSync(cardFile, "utf8") === unedited && back === "0A84FF" && !!plain && plain[2] > 200 && plain[0] < 90,
       { keys, inColumn, back, painted: plain });
+    const beforeRedo = await frameSrc();
     await sendKey(c, "z", "KeyZ", 90, 12);
     const refilled = await until(async () => ((await fillField()) === "FF3B30" ? "FF3B30" : null), 15000, "the redo in the column").catch(fillField);
     check("⇧⌘Z changes it again", refilled === "FF3B30" && fs.readFileSync(cardFile, "utf8") === saved, { refilled });
     // Escape typed in the page: the keyboard is in the page after a click there, and Escape steps out of it.
-    await drawnAgain();
+    await drawnAgain(beforeRedo);
     await clickAt(c, await buttonMiddle());
     // A click puts the keyboard in the page; where the runner's window manager keeps it out, the frame is focused as Tab would.
     const focused = await until(() => evalIn(c, `document.activeElement?.tagName === 'IFRAME' || null`), 3000, "the page's keyboard")

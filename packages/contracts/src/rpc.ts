@@ -59,7 +59,7 @@ import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
-import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
+import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasLibraryPictureResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexExportPaperParamsSchema, LatexExportPaperSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
@@ -330,7 +330,7 @@ const CliStatusSchema = z.object({
   version: z.string().nullable(),
   binPath: z.string().nullable(),
   skipped: z.object({ binPath: z.string(), version: z.string(), command: z.string().nullable() }).optional(),
-  provenance: z.enum(["npm", "pnpm", "brew", "uv", "unknown"]),
+  provenance: z.enum(["npm", "pnpm", "brew", "uv", "realm", "unknown"]),
   latest: z.string().nullable(),
   updateAvailable: z.boolean(),
   action: z.enum(["install", "update", "none"]),
@@ -2892,6 +2892,15 @@ export const Methods = {
    * are not on this Mac.
    */
   "canvas.libraries": { params: BoardRefSchema, result: CanvasLibrariesResultSchema },
+  /**
+   * A picture of every component of one library, each in its first variant on a cell of one sheet
+   * (`LIBRARY_SHEET_CELL`), drawn from one page as a screen is: the Library panel's tiles are its cells.
+   * `board` is as `canvas.cardPage` takes it. UNAVAILABLE while no Realm window is open.
+   */
+  "canvas.libraryPicture": {
+    params: z.object({ spaceId: IdSchema, board: z.string().min(1), library: z.string().min(1) }),
+    result: CanvasLibraryPictureResultSchema,
+  },
   /**
    * A board's screen card, served as an agent view is (`canvas/card-page.ts`): a host of its own, the
    * fixed policy, the board's own pictures and fonts written in, and the board's first script. `board`

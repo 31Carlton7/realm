@@ -208,10 +208,18 @@ export const LIBRARY_PLACES = ["board", "imported", "realm"] as const;
 export const LibraryListingSchema = z.object({
   id: BoardSlugSchema, name: z.string(), place: z.enum(LIBRARY_PLACES),
   source: LibrarySourceSchema, license: LicenseSchema,
-  components: z.array(z.object({ name: z.string(), properties: z.record(z.string(), z.array(z.string())) })),
+  /** `texts`: the slots a component's bodies hold words in, which an instance fills with `data-prop-<name>`; `when` names the variants that have one, where not all do. */
+  components: z.array(z.object({
+    name: z.string(), properties: z.record(z.string(), z.array(z.string())),
+    texts: z.array(z.object({ name: z.string(), words: z.string(), when: z.array(z.record(z.string(), z.string())).optional() })).default([]),
+  })),
 });
 export type LibraryListing = z.infer<typeof LibraryListingSchema>;
 export const CanvasLibrariesResultSchema = z.object({ libraries: z.array(LibraryListingSchema), notices: z.array(z.string()) });
+/** A library's components drawn on one sheet, a cell each in `names` order, `columns` to a row. */
+export const LIBRARY_SHEET_CELL = { w: 200, h: 150 } as const;
+export const LIBRARY_SHEET_COLUMNS = 4;
+export const CanvasLibraryPictureResultSchema = z.object({ png: z.string(), names: z.array(z.string()), columns: z.number().int().positive(), cell: z.object({ w: z.number(), h: z.number() }) });
 
 /** A board, named as `canvas.*` calls name it: relative to the space's own folder, or absolute. */
 export const BoardRefSchema = z.object({ spaceId: IdSchema, board: z.string().min(1) });
@@ -236,6 +244,18 @@ export const NewCardSchema = z.object({
  * element's bytes. `undo` is what its inverse carries: the element's start tag (`tag`) or content
  * (`inner`) as the edit left it, and as it was before; it is put back only while the element still
  * reads as the edit left it.
+ *
+ * A text typed in place names `base`, the file's hash when the typing began. When the file moved on
+ * since and the agent changed that element too, nothing is written and the answer is a `conflict`.
+ * `check` asks only whether the element can be retyped: the answer is a refusal or nothing, and the
+ * file is not written.
+ *
+ * `card.component` puts a library's component into a screen's file, or changes an instance in it:
+ * `insert` adds `<div data-rc="<component>"></div>` as the `at`th element child of the element `into`
+ * names (at its end when `at` is null; at the end of the page when `into` is null); `instance` changes
+ * the axes and texts it names on an instance, and leaves the rest as the file has them (an empty text takes
+ * the prop out); `detach` writes the component's own markup in the instance's place. Its inverse carries `undo`: the whole file as the
+ * change left it (`was`) and as it was (`put`), put back only while the file still reads as `was`.
  */
 export const BoardOpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("card.add"), cards: z.array(NewCardSchema).min(1) }),
@@ -244,8 +264,15 @@ export const BoardOpSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("card.edit"), id: CardIdSchema, selector: z.string().min(1),
     styles: z.array(z.object({ prop: z.enum(DESIGN_EDIT_PROPS), value: z.string() })).min(1).optional(),
-    text: z.object({ was: z.string(), to: z.string() }).optional(),
+    text: z.object({ was: z.string(), to: z.string(), base: z.string().optional(), check: z.boolean().optional() }).optional(),
     undo: z.object({ part: z.enum(["tag", "inner"]), was: z.string(), put: z.string() }).optional(),
+  }),
+  z.object({
+    op: z.literal("card.component"), id: CardIdSchema,
+    insert: z.object({ component: CardUseSchema.shape.component, into: z.string().min(1).nullable(), at: z.number().int().nonnegative().nullable() }).optional(),
+    instance: z.object({ selector: z.string().min(1), variant: z.record(z.string(), z.string()), props: z.record(z.string(), z.string()) }).optional(),
+    detach: z.object({ selector: z.string().min(1) }).optional(),
+    undo: z.object({ was: z.string(), put: z.string() }).optional(),
   }),
   z.object({ op: z.literal("card.remove"), ids: z.array(CardIdSchema).min(1) }),
   z.object({ op: z.literal("card.restore"), ids: z.array(CardIdSchema).min(1) }),
@@ -285,15 +312,20 @@ export type BoardState = z.infer<typeof BoardStateSchema>;
 /**
  * What an op did. `inverse` is the op that takes it back (null when there is none, as for a new
  * comment). `conflict` is set when `card.body` found the file changed since `baseHash`: nothing was
- * written, and the caller chooses Keep mine (send again with `currentHash`) or Take theirs.
+ * written, and the caller chooses Keep mine (send again with `currentHash`) or Take theirs. A text typed
+ * in a screen (`card.edit` with a `base`) answers one too when the agent changed that element meanwhile.
  * `refused`, for `card.edit`, is the sentence saying why nothing was written; `hash` is the card file's
- * hash after an edit that was.
+ * hash after a `card.body` or `card.edit` that was.
  */
 export const BoardApplyResultSchema = z.object({
   rev: z.number().int(),
   cards: z.array(CardIdSchema),
   inverse: BoardOpSchema.nullable(),
-  conflict: z.object({ id: CardIdSchema, currentText: z.string(), currentHash: z.string() }).nullable(),
+  conflict: z.object({
+    id: CardIdSchema, currentText: z.string(), currentHash: z.string(),
+    /** For a text typed in a screen: the element's text as the file has it now, which Keep mine names as `was`. */
+    theirs: z.string().optional(),
+  }).nullable(),
   refused: z.string().optional(),
   hash: z.string().optional(),
 });

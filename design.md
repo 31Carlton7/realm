@@ -1329,6 +1329,11 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   at once, and the head says Edited, Saving…, Saved — the one fact a Save button carried, without a
   control whose resting state is disabled. A limit is named and refused, never enforced by trimming,
   and the text stays exactly as typed. Preview renders what the agent is handed.
+- Text typed in place on a board is the person's until they leave it. An agent's write to the same
+  card is never written over and never loads the card under the caret: the card says "The agent
+  changed this card" and offers Keep mine and Take theirs, and the one not kept is a ⌘Z away, so
+  neither side is lost by a choice made in a hurry. An element Realm cannot retype says why before
+  the first key, not after the last.
 - A control that carries a REQUEST must show what actually happened when the two can differ. A
   switch reading only its own state keeps claiming a thing the system is not doing — and the
   reasons it is not are worth telling apart, because one may resolve itself and another never

@@ -229,7 +229,8 @@ describe("CliService on a Mac that is missing things", () => {
        day. Inside the thirty seconds the cached look stands, which keeps a status call free of fs. */
     const env = machine([]);
     let clock = 0;
-    const svc = new CliService({ probe: probes([{ kind: "codex", available: false }]), fetchImpl: fakeFetch({}).impl, env, now: () => clock });
+    // On Windows, where there is no Codex download to fall back on, so npm is the only route.
+    const svc = new CliService({ probe: probes([{ kind: "codex", available: false }]), fetchImpl: fakeFetch({}).impl, env, now: () => clock, platform: "win32", arch: "x64" });
     expect(row(await svc.status(), "codex").action).toBe("none");
     writeFileSync(join(env.PATH, "npm"), "#!/bin/sh\n", { mode: 0o755 });
     clock = 10_000;
@@ -240,7 +241,7 @@ describe("CliService on a Mac that is missing things", () => {
 
   it("looks again at once when forced — Settings' Check for updates", async () => {
     const env = machine([]);
-    const svc = new CliService({ probe: probes([{ kind: "codex", available: false }]), fetchImpl: fakeFetch({}).impl, env });
+    const svc = new CliService({ probe: probes([{ kind: "codex", available: false }]), fetchImpl: fakeFetch({}).impl, env, platform: "win32", arch: "x64" });
     expect(row(await svc.status(), "codex").action).toBe("none");
     writeFileSync(join(env.PATH, "npm"), "#!/bin/sh\n", { mode: 0o755 });
     expect(row(await svc.status({ force: true }), "codex").action).toBe("install");
@@ -338,5 +339,59 @@ describe("CliService caching", () => {
     await svc.status();
     await svc.status({ force: true });
     expect(forces).toEqual([false, true]);
+  });
+});
+
+describe("CliService and Realm's own Codex download", () => {
+  const DOWNLOAD = "Download Codex from openai.com";
+  const CHANNEL = "https://releases.openai.com/codex/channels/latest";
+
+  it("offers the download for Codex with no npm on a Mac or Linux, arm64 or x64", async () => {
+    for (const [platform, arch] of [["darwin", "arm64"], ["darwin", "x64"], ["linux", "arm64"], ["linux", "x64"]]) {
+      const svc = new CliService({ probe: probes([{ kind: "codex", available: false }, { kind: "acp:gemini", available: false }]), fetchImpl: fakeFetch({}).impl, env: machine([]), platform, arch });
+      const rows = await svc.status();
+      expect(row(rows, "codex")).toMatchObject({ action: "install", command: DOWNLOAD, refusal: null });
+      expect(await svc.installRouteFor("codex")).toMatchObject({ method: "download" });
+      // Every other agent keeps the old refusal.
+      expect(row(rows, "acp:gemini")).toMatchObject({ action: "none", command: null });
+    }
+  });
+
+  it("keeps npm as the route whenever npm is there, and refuses as before where there is no download", async () => {
+    const withNpm = new CliService({ probe: probes([{ kind: "codex", available: false }]), fetchImpl: fakeFetch({}).impl, env: machine([{ bin: "npm", under: "unknown" }]), platform: "darwin", arch: "arm64" });
+    expect(row(await withNpm.status(), "codex")).toMatchObject({ action: "install", command: "npm install -g @openai/codex" });
+    for (const [platform, arch] of [["win32", "x64"], ["darwin", "ia32"], ["freebsd", "x64"]]) {
+      const svc = new CliService({ probe: probes([{ kind: "codex", available: false }]), fetchImpl: fakeFetch({}).impl, env: machine([]), platform, arch });
+      const codex = row(await svc.status(), "codex");
+      expect(codex).toMatchObject({ action: "none", command: null });
+      expect(codex.refusal).toContain("Node.js");
+    }
+  });
+
+  it("switches back to npm when npm appears later", async () => {
+    const env = machine([]);
+    const svc = new CliService({ probe: probes([{ kind: "codex", available: false }]), fetchImpl: fakeFetch({}).impl, env, platform: "linux", arch: "x64" });
+    expect(row(await svc.status(), "codex").command).toBe(DOWNLOAD);
+    writeFileSync(join(env.PATH, "npm"), "#!/bin/sh\n", { mode: 0o755 });
+    expect(row(await svc.status({ force: true }), "codex").command).toBe("npm install -g @openai/codex");
+    expect(await svc.installRouteFor("codex")).toMatchObject({ method: "npm" });
+  });
+
+  it("reads a codex in Realm's folder as Realm's, checks OpenAI's channel and updates by downloading, never `codex update`", async () => {
+    const home = tempDir("realm-clisvc-home-");
+    const root = join(home, "tools", "codex");
+    const bin = join(root, "0.1.0-aarch64-apple-darwin", "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "codex"), "#!/bin/sh\n", { mode: 0o755 });
+    symlinkSync("0.1.0-aarch64-apple-darwin", join(root, "current"));
+    const fetch = fakeFetch({ [CHANNEL]: { tag_name: "rust-v0.2.0" } });
+    const svc = new CliService({
+      probe: probes([{ kind: "codex", version: "codex-cli 0.1.0" }]), fetchImpl: fetch.impl,
+      env: { PATH: join(root, "current", "bin") }, codexRoot: root, platform: "darwin", arch: "arm64",
+    });
+    const codex = row(await svc.status(), "codex");
+    expect(codex).toMatchObject({ provenance: "realm", latest: "0.2.0", updateAvailable: true, action: "update", command: DOWNLOAD });
+    expect(fetch.urls).toEqual([CHANNEL]);
+    expect(updateSpecFor("codex", "realm", "0.2.0")).toEqual({ display: DOWNLOAD, download: "codex" });
   });
 });
