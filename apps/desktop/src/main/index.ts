@@ -3252,7 +3252,10 @@ app.whenReady().then(async () => {
         if (op === "cardPicture") {
           const { url, w, h, scale, urgent } = params as { url: string; w: number; h: number; scale?: number; urgent?: boolean };
           return cardSnapper.snap({ url, w, h, scale: scale ?? SNAP_SCALE, urgent: urgent === true, deadline })
-            .then((png) => ({ png: png.toString("base64") }));
+            .then((png) => ({ png: png.toString("base64") }), (e: unknown) => {
+              console.error(`[card picture] ${e instanceof Error ? e.message : String(e)}`);
+              throw e;
+            });
         }
         // A phone watching a pane: the views of every window, and a picture of one with its secret
         // fields covered (phone-frame.ts). Neither loads a page or attaches to one.

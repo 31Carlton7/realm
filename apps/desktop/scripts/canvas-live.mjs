@@ -288,7 +288,9 @@ async function boot() {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  electron.stderr.on("data", () => {}); electron.stdout.on("data", () => {});
+  // Main's own lines about pictures, printed, so a hidden window that cannot draw says why.
+  electron.stderr.on("data", (d) => { for (const line of String(d).split("\n")) if (/snap|cardPicture|card picture/i.test(line)) console.log(`MAIN ${line.slice(0, 300)}`); });
+  electron.stdout.on("data", () => {});
   const targets = () => fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).catch(() => []);
   const target = await until(async () => (await targets()).find((t) => t.type === "page" && t.url.startsWith("file://")), 30000, "renderer target");
   const c = cdp(target.webSocketDebuggerUrl);
@@ -725,6 +727,10 @@ async function main() {
     const seen = new Set();
     const note = async () => { const f = await frames(); for (const x of f) seen.add(x.src); return f; };
     const live = await until(async () => { const f = await note(); return f.length >= 11 ? f : null; }, 20000, "eleven screens running").catch(() => note());
+    // One picture asked for at once first: if the hidden window cannot draw, its reason is printed here.
+    const probe = await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/screens.board", card: SCREENS[13].file, w: 240, h: 300, urgent: true })
+      .then((r) => `${r.png.length} base64 bytes`, (e) => `failed: ${e.message}`);
+    console.log(`INFO a picture asked for at once: ${probe}`);
     const pictured = () => evalIn(c, `[...document.querySelectorAll('.board-card[data-kind=screen]')].filter((el) => !el.querySelector('iframe') && el.querySelector('img.board-screen-picture')).map((el) => el.dataset.card)`);
     const sleeping = await until(async () => { const p = await pictured(); return p.length >= 3 ? p : null; }, 60000, "three pictures").catch(() => pictured());
     await sleep(1500);
@@ -742,6 +748,7 @@ async function main() {
     /* pictures */
     // A file changed under a sleeping screen gives it a new picture, and never shows the old one for it.
     const [asleepId, changedId] = sleeping;
+    if (!changedId) throw new Error("no sleeping screen has a picture, so the picture rows cannot run");
     const srcOf = (id) => evalIn(c, `document.querySelector('[data-card="${id}"] img.board-screen-picture')?.getAttribute('src') ?? null`);
     const oldPicture = await srcOf(changedId);
     const changed = SCREENS.find((x) => x.id === changedId);

@@ -202,8 +202,14 @@ export function openSnapWindow(): SnapPage {
       await Promise.race([new Promise<void>((r) => wc.once("paint", () => r())), sleep(250)]);
     },
     async capture(job) {
-      const shot = await cdp("Page.captureScreenshot", { format: "png", fromSurface: true, clip: { x: 0, y: 0, width: job.w, height: job.h, scale: 1 } }) as { data: string };
-      return Buffer.from(shot.data, "base64");
+      const shot = cdp("Page.captureScreenshot", { format: "png", fromSurface: true, clip: { x: 0, y: 0, width: job.w, height: job.h, scale: 1 } }) as Promise<{ data: string }>;
+      try {
+        return Buffer.from((await within(shot, 2_000, "the debugger took no picture")).data, "base64");
+      } catch (e) {
+        // An offscreen window can leave the debugger's screenshot unanswered; its own last frame is the same page.
+        console.error(`[card picture] ${e instanceof Error ? e.message : String(e)}; taking the window's frame`);
+        return (await wc.capturePage({ x: 0, y: 0, width: job.w, height: job.h })).toPNG();
+      }
     },
     async clear() {
       allowed = null;
