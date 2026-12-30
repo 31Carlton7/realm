@@ -3,7 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import {
-  agentViewCsp, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_MODE, CARD_FRAME_PICK, CARD_FRAME_RETYPE, CARD_FRAME_STYLE, CARD_FRAME_TEXT,
+  agentViewCsp, CARD_FRAME_ESCAPE, CARD_FRAME_HEIGHT, CARD_FRAME_HOVER, CARD_FRAME_MODE, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_RETYPE, CARD_FRAME_STYLE, CARD_FRAME_TEXT,
   PICK_DETAIL_JS, PICK_SELECTOR_MAX, PICK_TEXT_MAX, type Board,
 } from "@realm/contracts";
 import { stripReachingTags, withNonce } from "../apps/agent-view";
@@ -365,6 +365,13 @@ const PRELUDE = `(() => {
     addEventListener(type, keep, { capture: true, passive: false });
   }
   let over = null;
+  let picked = null;
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && editing === null) post({ type: ${JSON.stringify(CARD_FRAME_ESCAPE)} }); }, true);
+  addEventListener("scroll", () => {
+    if (!picked || !picked.isConnected) return;
+    const r = picked.getBoundingClientRect();
+    post({ type: ${JSON.stringify(CARD_FRAME_RECT)}, rect: { x: r.x, y: r.y, w: r.width, h: r.height } });
+  }, true);
   addEventListener("mousemove", (e) => {
     if (theirs(e) || !(e.target instanceof Element) || own(e.target) === over) return;
     over = own(e.target);
@@ -376,7 +383,7 @@ const PRELUDE = `(() => {
       e.preventDefault();
       e.stopImmediatePropagation();
       const d = e.target instanceof Element ? describe(e.target) : null;
-      if (d) post({ type: ${JSON.stringify(CARD_FRAME_PICK)}, clicks: e.detail, ...d });
+      if (d) { picked = e.target; post({ type: ${JSON.stringify(CARD_FRAME_PICK)}, clicks: e.detail, ...d }); }
       return;
     }
     const a = e.target instanceof Element ? e.target.closest("a, area") : null;

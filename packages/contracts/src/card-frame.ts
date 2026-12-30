@@ -21,6 +21,10 @@ export const CARD_FRAME_HOVER = "realm-card:hover";
 export const CARD_FRAME_PICK = "realm-card:pick";
 export const CARD_FRAME_TEXT = "realm-card:text";
 export const CARD_FRAME_HEIGHT = "realm-card:height";
+/** Escape typed in the page, which steps out as Escape on the board does. */
+export const CARD_FRAME_ESCAPE = "realm-card:escape";
+/** The picked element's rect again, after the page scrolled. */
+export const CARD_FRAME_RECT = "realm-card:rect";
 
 const RectSchema = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
 const SelectorSchema = z.string().min(1).max(PICK_SELECTOR_MAX);
@@ -40,6 +44,8 @@ export const CardFrameMessageSchema = z.discriminatedUnion("type", [
   /** An in-place text edit, ended: the element's text as it was and as it is now. */
   z.object({ type: z.literal(CARD_FRAME_TEXT), selector: SelectorSchema, was: z.string(), text: z.string() }),
   z.object({ type: z.literal(CARD_FRAME_HEIGHT), height: z.number().nonnegative() }),
+  z.object({ type: z.literal(CARD_FRAME_ESCAPE) }),
+  z.object({ type: z.literal(CARD_FRAME_RECT), rect: RectSchema }),
 ]);
 export type CardFrameMessage = z.infer<typeof CardFrameMessageSchema>;
 

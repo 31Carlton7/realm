@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "@realm/ui";
-import { CARD_FRAME_PICK, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameMessage } from "@realm/contracts";
+import { CARD_FRAME_ESCAPE, CARD_FRAME_HOVER, CARD_FRAME_PICK, CARD_FRAME_RECT, CARD_FRAME_STYLE, chordFromEvent, documentStem, type BoardApplyResult, type BoardCard, type BoardOp, type CardFrameCommand, type CardFrameMessage, type DesignEdit, type DesignElement } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -14,6 +14,8 @@ import { LICENSED_HERE_ONLY, licensedHereOnly, liveScreens, pictureName } from "
 import { ScreenFace } from "./ScreenFrame";
 import { useBoard } from "./use-board";
 import { UndoStack } from "./undo";
+import { InspectorFields } from "../browser/design/InspectorFields";
+import { elementName } from "../browser/design/read-styles";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
 const views = new Map<string, View>();
@@ -59,6 +61,11 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const zoomButton = useRef<HTMLButtonElement>(null);
   const pictures = usePictureBase(documentsId);
   const [selected, setSelected] = useState<string[]>([]);
+  /** Inside a screen: the element under the pointer, and the one picked, whose fields the column shows. */
+  const [over, setOver] = useState<{ card: string; rect: Rect; name: string } | null>(null);
+  const [picked, setPicked] = useState<{ card: string; element: DesignElement } | null>(null);
+  /** Why the last edit was not saved, in the service's own words. */
+  const [refused, setRefused] = useState<string | null>(null);
   /** Where the cards a gesture or the arrows are moving are drawn until the board holds them there. */
   const [placing, setPlacing] = useState<Map<string, Rect> | null>(null);
   /** The box being drawn on the ground, in the ground's pixels. */
@@ -137,6 +144,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     return liveScreens(near.filter((c) => c.kind === "screen" && c.file), view, box, [using, hovered, ...selected].filter((id): id is string => !!id));
   }, [near, view, box, served, using, hovered, selected]);
   useEffect(() => { if (using && !live.has(using)) setUsing(null); }, [using, live]);
+  // Leaving a screen lets go of its element.
+  useEffect(() => { setOver(null); setPicked((p) => (p && p.card === using ? p : null)); setRefused(null); }, [using]);
   // A screen's file is read for its hash, so the page loads again when the file changes and only then.
   const wanted = [...near.filter((c) => c.kind === "note").map((c) => c.id), ...live].join(" ");
   useEffect(() => { if (wanted) want(wanted.split(" ")); }, [wanted, want]);
@@ -198,8 +207,10 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     });
   };
 
-  const undo = () => serial(() => stack.undo({ apply, revs }));
-  const redo = () => serial(() => stack.redo({ apply, revs }));
+  /** An undone edit the agent has changed since is refused in a sentence, which the toast says. */
+  const said = async (op: BoardOp) => { const r = await apply(op); if (r.refused) throw new Error(r.refused); return r; };
+  const undo = () => serial(() => stack.undo({ apply: said, revs }));
+  const redo = () => serial(() => stack.redo({ apply: said, revs }));
   const remove = () => { if (selected.length) send([{ op: "card.remove", ids: selected }], () => setSelected([])); };
   const order = (to: "front" | "back") => send(orderOps(cards, selected, to));
   const duplicate = () => {
@@ -253,7 +264,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       : chord === "v" ? () => setTool("select")
       : chord === "mod+a" ? () => setSelected(cards.map((c) => c.id))
       : chord === "escape" && busy ? cancelGesture
-      : chord === "escape" && using ? () => setUsing(null)
+      : chord === "escape" && (using || picked) ? stepOut
       : chord === "escape" && selected.length > 0 ? () => setSelected([])
       : dir && edits && selected.length > 0 ? () => arrow(dir, chord!.startsWith("shift+") ? 10 : 1)
       : (chord === "backspace" || chord === "delete") && edits ? remove
@@ -382,11 +393,46 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
   };
 
+  /** Escape, on the board or typed in the page: the element first, then the screen. */
+  const stepOut = () => {
+    if (picked) { setPicked(null); setRefused(null); } else setUsing(null);
+    ground.current?.focus({ preventScroll: true });
+  };
+
   /** What a screen's page said, already checked to be from its own frame and of a known shape. */
   const heard = (id: string, m: CardFrameMessage) => {
+    if (m.type === CARD_FRAME_ESCAPE) { if (using === id) stepOut(); return; }
+    if (m.type === CARD_FRAME_HOVER) { if (using === id) setOver({ card: id, rect: m.rect, name: elementName(m.selector).name }); return; }
+    if (m.type === CARD_FRAME_RECT) { setPicked((p) => (p && p.card === id ? { ...p, element: { ...p.element, rect: m.rect } } : p)); return; }
     if (m.type !== CARD_FRAME_PICK) return;
     setSelected([id]);
-    if (m.clicks >= 2) setUsing(id);
+    if (using === id && m.inspection) {
+      setPicked({ card: id, element: { ...m.inspection, selector: m.selector, url: "", text: m.text, rect: m.rect } });
+      setRefused(null);
+    } else if (m.clicks >= 2) setUsing(id);
+  };
+
+  /** The picked element's page, told what the column changes so it shows at once. */
+  const tellPage = (card: string, command: CardFrameCommand) => {
+    const frame = ground.current?.querySelector<HTMLIFrameElement>(`.board-card[data-card="${CSS.escape(card)}"] .board-screen-frame`);
+    frame?.contentWindow?.postMessage(command, "*");
+  };
+
+  /** An edit from the column: shown in the page now, saved into the card's file, and put back in the page when refused. */
+  const edit = (edits: DesignEdit[]) => {
+    if (!picked) return;
+    const { card, element } = picked;
+    const styles = edits.filter((e): e is DesignEdit & { prop: Exclude<DesignEdit["prop"], "text"> } => e.prop !== "text");
+    const text = edits.find((e) => e.prop === "text");
+    tellPage(card, { type: CARD_FRAME_STYLE, selector: element.selector, edits });
+    const op: BoardOp = text
+      ? { op: "card.edit", id: card, selector: element.selector, text: { was: element.text, to: text.value } }
+      : { op: "card.edit", id: card, selector: element.selector, styles };
+    send([op], ([r]) => {
+      if (!r?.refused) { setRefused(null); return; }
+      setRefused(r.refused);
+      tellPage(card, { type: CARD_FRAME_STYLE, selector: element.selector, edits: edits.map((e) => (e.prop === "text" ? { prop: "text", value: element.text } : { prop: e.prop, value: "" })) });
+    });
   };
 
   const onContextMenu = (e: ReactMouseEvent) => {
@@ -474,7 +520,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                 frame={served && card.kind === "screen" && card.file
                   ? <ScreenFace spaceId={spaceId} board={served} file={card.file} title={card.title} size={kept.get(card.id) ?? card}
                       version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={bodies[card.id] && `${bodies[card.id]!.hash}${bodies[card.id]!.look ?? ""}`}
-                      using={using === card.id} onMessage={(m) => heard(card.id, m)} />
+                      using={false} onMessage={(m) => heard(card.id, m)} />
                   : null}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />
             ))}
@@ -489,6 +535,17 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                   <div className="board-sel-ring">
                     {!readOnly && CORNERS.map((k) => <span key={k} className={`board-sel-handle ${k}`} data-handle={k} data-card={c.id} />)}
                   </div>
+                </div>
+              );
+            })}
+            {using && [over, picked && { card: picked.card, rect: picked.element.rect, name: elementName(picked.element.selector, picked.element.tag).name }].map((o, i) => {
+              const c = o && cards.find((k) => k.id === o.card);
+              if (!o || !c) return null;
+              const at = toScreen(shown, { x: c.x + o.rect.x, y: c.y + o.rect.y });
+              return (
+                <div key={i ? "picked" : "over"} className="board-el" data-picked={i ? "" : undefined}
+                  style={{ left: at.x, top: at.y, width: o.rect.w * shown.scale, height: o.rect.h * shown.scale }}>
+                  {i === 1 && <span className="board-el-name">{o.name}</span>}
                 </div>
               );
             })}
@@ -512,6 +569,15 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           </div>
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
+        {picked && using === picked.card && (
+          <aside className="board-inspector dm-insp" aria-label="Inspector">
+            <div className="dm-head">
+              <div className="dm-name">{elementName(picked.element.selector, picked.element.tag).name}<span className="dm-tagchip">{elementName(picked.element.selector, picked.element.tag).tag}</span></div>
+            </div>
+            {refused && <div className="board-refused" role="status"><Icon name="alert" size={12} /><span>{refused}</span></div>}
+            <InspectorFields key={`${picked.card}\n${picked.element.selector}`} element={picked.element} onEdit={(_, change) => edit(change.edits)} />
+          </aside>
+        )}
       </div>
       {cardMenu && <Menu items={cardItems} at={cardMenu} label={selected.length > 1 ? `${selected.length} cards` : "Card"} onClose={() => setCardMenu(null)} />}
     </div>
