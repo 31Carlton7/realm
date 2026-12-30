@@ -805,7 +805,6 @@ async function main() {
     /* inside a screen (C5a): a double-click goes in, a click there picks an element and opens the inspector
        column, ⌥ gives the page its own click, an edit saves into the file and ⌘Z puts it back, and Escape
        typed in the page steps out. The button is 16 in from each side of the 240-wide screen, 120 down and 60 tall. */
-    const MOD = process.platform === "darwin" ? 4 : 2;
     // The ground's corner is clear of every card, so a zoom round it reaches the board and leaves the first screen near.
     const zoomTo = async (scale) => {
       for (let i = 0; i < 12; i++) {
@@ -914,7 +913,7 @@ async function main() {
     // A click on the bare ground gives the board the keyboard, so ⌘Z is the board's undo and not the page's or the Fill field's.
     const ground = (await board(c)).ground;
     await clickAt(c, { x: ground.x + 8, y: ground.y + 8 });
-    await key(c, "z", "KeyZ", 90, MOD);
+    await key(c, "z", "KeyZ", 90, 4);
     const putBack = await until(() => fs.readFileSync(cardFile, "utf8") === unedited || null, 10000, "the undo").catch(() => false);
     check("⌘Z puts the card's file back byte for byte", putBack === true, { now: putBack ? "as unedited" : fs.readFileSync(cardFile, "utf8").match(/<button id="go"[^>]*>/)?.[0] });
 
