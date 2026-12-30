@@ -1,6 +1,6 @@
 /**
- * Live check for first run in plain words: Get started's short path, and each agent card's state with
- * its details one fold down.
+ * Live check for first run in plain words: Continue's short path, and each agent card's one plain
+ * status with no log, path or command on it.
  *
  *   pnpm build && node apps/desktop/scripts/onboarding-plain-live.mjs
  *
@@ -107,10 +107,11 @@ try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
   await waitForSetup(page, "welcome");
-  const steps = await ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent)`);
-  row("Get started lists only the steps it walks", js(steps) === js(["Welcome", "Agent", "Space", "Ready"]), steps);
+  // Until the look for past sessions answers, Your work is on the path; on this empty home it goes.
+  const steps = await until(async () => { const t = await ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent)`); return t.includes("Your work") ? null : t; }, 15_000, "the look for past sessions").catch(() => []);
+  row("Continue lists only the steps it walks", js(steps) === js(["Welcome", "Agent", "Space", "Make it yours", "First session"]), steps);
   const ways = await ev(`[...document.querySelectorAll('.ob-controls button')].map((b) => b.textContent.trim())`);
-  row("Welcome offers Set up myself beside Get started", ways.includes("Set up myself") && ways.some((w) => w.startsWith("Get started")), ways);
+  row("Welcome offers Choose each step beside Continue", ways.includes("Choose each step") && ways.some((w) => w.startsWith("Continue")), ways);
   for (const look of LOOKS) {
     await setLook(look);
     const page = await ev(`[document.documentElement.style.getPropertyValue("--page"), getComputedStyle(document.querySelector(".onboarding-shell")).getPropertyValue("--page")]`);
@@ -124,25 +125,20 @@ try {
     const claude = await cardText("Claude Code"), codex = await cardText("Codex");
     return claude && codex && !claude.includes("Checking") && !codex.includes("Checking") ? { claude, codex } : null;
   }, 40_000, "both cards answered");
-  row("Claude reads as signed in and Codex as not on this Mac, with Install", missing.claude.includes("Signed in") && missing.codex.includes("Install Codex"), missing);
-  const who = await until(async () => { const t = await cardText("Claude Code"); return t?.includes("Signed in as") ? t : null; }, 20_000, "Claude's account").catch(() => null);
-  row("Claude's card names the account it is signed in with", !!who && who.includes("sam@example.com"), who ?? await cardText("Claude Code"));
+  const install = await ev(`!!(${card("Codex")}).querySelector('button[aria-label="Install Codex"]')`);
+  row("Claude reads Ready and Codex Realm will add it for you, with Install", missing.claude.includes("Ready") && missing.codex.includes("Realm will add it for you") && install, missing);
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-missing-${look.name}`); }
 
-  await ev(`[...(${card("Codex")}).querySelectorAll('button')].find((b) => b.textContent.trim() === "Install Codex").click()`);
-  await ev(`(${card("Codex")}).querySelector('.agent-card-more').click()`);
-  const log = await until(() => ev(`(() => { const t = (${card("Codex")}).querySelector('.cli-job-output')?.textContent ?? ""; return t.includes("deprecated") ? t : null; })()`), 30_000, "npm's first line in the fold").catch(() => null);
-  row("Install runs, and what npm prints is in the fold as it arrives", !!log && (await cardText("Codex")).includes("Installing Codex"), { log, ran: fs.existsSync(path.join(stubs, "npm-ran")) });
-  const tail = await ev(`(${card("Codex")}).querySelector('.agent-card-tail')?.textContent ?? null`);
-  row("with the log open, its line is not repeated above it", tail === null, tail);
+  await ev(`(${card("Codex")}).querySelector('button[aria-label="Install Codex"]').click()`);
+  const adding = await until(async () => { const t = await cardText("Codex"); return fs.existsSync(path.join(stubs, "npm-ran")) && t?.includes("Adding Codex") ? t : null; }, 30_000, "the install running").catch(() => null);
+  row("Install runs and the card says only that Codex is being added", !!adding && !adding.includes("deprecated") && !adding.includes("npm"), adding ?? await cardText("Codex"));
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-installing-${look.name}`); }
   fs.writeFileSync(go, "");
 
-  const installed = await until(async () => { const t = await cardText("Codex"); return t?.includes("Installed, not signed in") ? t : null; }, 40_000, "Codex installed").catch(() => null);
-  row("after the install, Codex reads as installed but not signed in", !!installed, installed ?? await cardText("Codex"));
-  const details = await until(() => ev(`(${card("Codex")}).querySelector('.agent-card-details')?.innerText ?? null`), 5_000, "Codex details");
-  row("Codex's fold names its version, its sign-in command and the install's log",
-    details.includes("codex-cli 0.0.1") && details.includes("codex login") && details.includes("added 1 package"), details);
+  const installed = await until(async () => { const t = await cardText("Codex"); return t?.includes("On this Mac, sign in to use it") ? t : null; }, 40_000, "Codex installed").catch(() => null);
+  row("after the install, Codex reads On this Mac, sign in to use it", !!installed, installed ?? await cardText("Codex"));
+  const words = await ev(`(${card("Codex")}).innerText`);
+  row("no version, command, path or log on the card", !/codex-cli|codex login|added 1 package|\/|npm/.test(words), words);
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-installed-${look.name}`); }
 
   await ev(`(${card("Codex")}).querySelector('button[aria-label="Sign in with ChatGPT"]').click()`);
@@ -150,29 +146,27 @@ try {
   row("Sign in with ChatGPT runs Codex's login from inside Realm and waits on the browser", !!waiting && waiting.includes("Connect Codex"), waiting);
   for (const look of LOOKS) { await setLook(look); await shoot(`signin-waiting-${look.name}`); }
   fs.writeFileSync(path.join(stubs, "login-go"), "");
-  const signedIn = await until(async () => { const t = await cardText("Codex"); return t?.includes("Signed in") ? t : null; }, 30_000, "Codex signed in").catch(() => null);
-  row("when the login finishes, Codex's card says Signed in", !!signedIn, signedIn ?? await cardText("Codex"));
-  const named = await until(async () => { const t = await cardText("Codex"); return t?.includes("Signed in as riley@example.com") ? t : null; }, 8_000, "Codex's account").catch(() => null);
-  row("Codex names its account right after the sign-in, not after the old answer expires", !!named, named ?? await cardText("Codex"));
-  await ev(`(() => { const c = ${card("Codex")}; const m = c.querySelector('.agent-card-more'); if (m.getAttribute('aria-expanded') === 'true') m.click(); return true; })()`);
+  const signedIn = await until(async () => { const t = await cardText("Codex"); return t?.includes("Ready") ? t : null; }, 30_000, "Codex signed in").catch(() => null);
+  row("when the login finishes, Codex's card says Ready", !!signedIn, signedIn ?? await cardText("Codex"));
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-signed-in-${look.name}`); }
 
   await advanceSetup(page, "agent");
   await waitForSetup(page, "space");
   const plain = await ev(`({ swatches: !!document.querySelector('.ob-swatches'), fold: document.querySelector('.more-looks')?.getAttribute('aria-expanded') ?? null, hint: document.querySelector('.space-fields .ob-hint')?.textContent ?? null })`);
-  row("Get started's space is a folder and a name, icon and colour one fold down", !plain.swatches && plain.fold === "false" && !!plain.hint, plain);
+  row("Continue's space is a name and a folder, icon and colour one fold down", !plain.swatches && plain.fold === "false" && !!plain.hint, plain);
   for (const look of LOOKS) { await setLook(look); await shoot(`space-${look.name}`); }
   await ev(`document.querySelector('.more-looks').click()`);
   const open = await until(() => ev(`!!document.querySelector('.ob-swatches') && !!document.querySelector('.identity button')`), 5_000, "icon and colour").catch(() => false);
   row("the fold opens onto the icon and colour pickers", open === true, open);
   for (const look of LOOKS) { await setLook(look); await shoot(`space-looks-${look.name}`); }
   await advanceSetup(page, "space");
+  await advanceSetup(page, "appearance");
   const landed = await until(() => ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer").catch(() => false);
-  row("Get started goes from Space straight into the new space", landed === true, landed);
+  row("Continue goes from Make it yours into the new space", landed === true, landed);
   const asks = await ev(`[...document.querySelectorAll('[role=group][aria-label="First asks"] button')].map((b) => b.textContent)`);
-  row("Ready offers three first asks under the prompter", asks.length === 3, asks);
+  row("First session offers three first asks under the prompter", asks.length === 3, asks);
   const steps2 = await ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent)`);
-  row("Ready's sidebar lists only the steps Get started walked", js(steps2) === js(["Welcome", "Agent", "Space", "Ready"]), steps2);
+  row("First session's sidebar lists only the steps Continue walked", js(steps2) === js(["Welcome", "Agent", "Space", "Make it yours", "First session"]), steps2);
   await ev(`document.querySelectorAll('[role=group][aria-label="First asks"] button')[2].click()`);
   const draft = await ev(`document.querySelector('[data-onboarding-ready] textarea').value`);
   row("an ask fills the prompter and sends nothing", draft === asks[2] && !(await ev(`!!document.querySelector('.msg-user')`)), draft);
