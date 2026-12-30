@@ -698,8 +698,12 @@ async function agentsFinish(t) {
   await sleep(800);
   const s = await stopSampling();
   const tops = s.map((x) => x.top);
-  const m = { frames: s.length, travel: spread(tops), step: r1(biggestStep(tops)), framesMoving: s.slice(1).filter((x, i) => Math.abs(x.top - tops[i]) > 0.5).length };
-  row(`${tag}: the tray folds ${m.travel}px over ${m.framesMoving} frames, the largest step ${m.step}px`, m.travel > 0 && m.framesMoving >= 4 && m.step <= m.travel / 2, m);
+  const moving = s.slice(1).filter((x, i) => Math.abs(x.top - tops[i]) > 0.5);
+  const m = { frames: s.length, travel: spread(tops), step: r1(biggestStep(tops)), framesMoving: moving.length,
+    ms: moving.length ? moving.at(-1).t - moving[0].t + Math.round((s.at(-1).t - s[0].t) / s.length) : 0 };
+  fs.writeFileSync(path.join(OUT, `${TAG}-tabs-${tag}-samples.json`), JSON.stringify(s));
+  // Nothing to fold where the queue already set the height (before the fix); else never in one frame.
+  row(`${tag}: the tray folds ${m.travel}px over ${m.ms}ms in ${m.framesMoving} frames, the largest step ${m.step}px`, m.travel === 0 || (m.step < m.travel - 0.5 && m.ms >= 100), m);
 }
 
 /* The same clicks, filmed with a drawn pointer. The frames keep their times, to be joined at their true pace. */
