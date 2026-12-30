@@ -172,7 +172,9 @@ describe("using a screen's page", () => {
     open();
     await waitFor(() => expect(frameOf(0)).not.toBeNull());
     const card = document.querySelector<HTMLElement>(`[data-card="${id(0)}"]`)!;
-    fireEvent.doubleClick(card.querySelector(".board-face")!);
+    // The pointer is held by the ground, so the double-click lands there, after a press on the card.
+    for (const type of ["pointerdown", "pointerup"]) fireEvent(type === "pointerdown" ? card.querySelector(".board-face")! : ground(), new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 10, clientY: 10 }));
+    fireEvent.doubleClick(ground());
     expect(card.dataset.using).toBe("true");
     expect(selected()).toEqual([id(0)]);
     fireEvent.keyDown(ground(), { key: "Escape", code: "Escape" });

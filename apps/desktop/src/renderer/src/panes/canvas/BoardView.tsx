@@ -72,6 +72,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const [wheeling, setWheeling] = useState(false);
   const wheelPause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const gesture = useRef<Gesture | null>(null);
+  /** The card under the last press: a double-click's own target is the ground, which holds the pointer. */
+  const pressed = useRef<string | null>(null);
   /** Whether the pointer rests on a text field inside the board, which keeps ⌘Z and the arrows for itself. */
   const overField = useRef(false);
   const nudge = useRef<Point | null>(null);
@@ -303,6 +305,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       return;
     }
     const id = target.closest<HTMLElement>(".board-card")?.dataset.card;
+    pressed.current = id ?? null;
     if (id) {
       const next = e.shiftKey ? toggled(selected, id) : selected.includes(id) ? selected : [id];
       setSelected(next);
@@ -371,8 +374,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
 
   /** A double-click on a live screen gives its page the pointer. */
-  const onDoubleClick = (e: ReactMouseEvent) => {
-    const id = (e.target as Element).closest<HTMLElement>(".board-card[data-kind='screen']")?.dataset.card;
+  const onDoubleClick = () => {
+    const id = pressed.current;
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
   };
 

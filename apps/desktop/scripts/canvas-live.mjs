@@ -99,12 +99,12 @@ const KINDS = [
   { id: "b20002", kind: "sketch", title: "Whiteboard sketch", x: 480, y: 60, w: 320, h: 200 },
 ];
 
-/** Fourteen small screens of a made-up app, seven to a row. The first one's button tells Realm's page it was pressed. */
+/** Fourteen small screens of a made-up app, four to a row, so the board pane fits them above 40%. The first one's button tells Realm's page it was pressed. */
 const SCREEN_NAMES = ["Sign in", "Home", "Search", "Item", "Cart", "Checkout", "Done", "Profile", "Settings", "Alerts", "Inbox", "Chat", "Empty", "Error"];
 const SCREEN_TINTS = ["#0a84ff", "#30d158", "#ff9f0a", "#bf5af2"];
 const SCREENS = SCREEN_NAMES.map((title, i) => ({
   id: `c3${String(i).padStart(4, "0")}`, kind: "screen", file: `cards/screen-${i}.html`, title,
-  x: 40 + (i % 7) * 272, y: 60 + Math.floor(i / 7) * 340, w: 240, h: 300,
+  x: 40 + (i % 4) * 260, y: 60 + Math.floor(i / 4) * 320, w: 240, h: 300,
   text: `<style>body { margin: 0; font: 15px system-ui, sans-serif; color: #1d1d1f; } header { padding: 20px 16px 8px; font-size: 20px; font-weight: 600; }
 .row { margin: 8px 16px; padding: 12px; border-radius: 10px; background: #f2f2f7; }
 #go { position: absolute; left: 16px; right: 16px; top: 120px; height: 60px; border: 0; border-radius: 12px; background: ${SCREEN_TINTS[i % 4]}; color: white; font: inherit; font-weight: 600; }</style>
