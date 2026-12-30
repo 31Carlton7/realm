@@ -42,7 +42,7 @@ const LATEX_OWNER = "_latex";
  * then the last paper's PDF stays, so going between a paper's files keeps one viewer at its place.
  * Another of the paper's files changing in a tab that is open somewhere makes the PDF again too.
  */
-export function LatexPdf({ spaceId, documentsId, sessionId, project, main, version, text, typed, headSlot, save, onPlainText, onState, onGoTo, onShowPdf, source, view, sourceAsk }: {
+export function LatexPdf({ spaceId, documentsId, sessionId, project, main, version, text, typed, headSlot, foldExport, save, onPlainText, onState, onGoTo, onShowPdf, source, view, sourceAsk }: {
   spaceId: string;
   documentsId: string;
   /** The session whose side panel this is, which "Ask the agent to fix it" writes to. */
@@ -57,6 +57,8 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   text: string;
   typed: boolean;
   headSlot: HTMLElement | null;
+  /** The head is too narrow for Export's button, so Export is a row of its More. */
+  foldExport: boolean;
   /** Writes what was typed, so the compile reads what the person sees. Answers with the new disk hash, or null when nothing was written. */
   save: () => Promise<string | null>;
   onPlainText: () => void;
@@ -456,7 +458,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
           {pdf}
           {doubleClickHint ? <div className="latex-hint latex-pdf-hint" aria-hidden="true">Double-click any spot to find its line</div> : null}
         </div>
-        <LatexExport head={headSlot} spaceId={spaceId} file={file} pdf={pdfOffer} makePdf={makePdf}
+        <LatexExport head={headSlot} fold={foldExport} spaceId={spaceId} file={file} pdf={pdfOffer} makePdf={makePdf}
           paper={paperKnown ? { spaceId, project: paperProject, main: paperMain } : null} save={() => saveRef.current()} />
         {logOpen && failedLog ? <LogDrawer log={failedLog} name={`${paperMain.replace(/\.tex$/i, "")}.log`} onClose={closeLog} /> : null}
       </div>
