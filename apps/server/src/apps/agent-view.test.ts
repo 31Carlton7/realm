@@ -116,19 +116,19 @@ describe("the page a fragment is wrapped in", () => {
 
 describe("the page's height and its load", () => {
   /** Realm's prelude from the served page, run against a stand-in window; returns what it posts and its listeners. */
-  function prelude(height: () => number) {
+  function prelude(height: () => number, scroller?: { scrollTop: number; clientHeight: number; scrollHeight: number }) {
     const script = /<script>([\s\S]*?)<\/script><\/head>/.exec(agentViewDocument("<p>hi</p>", theme))![1]!;
     const posted: unknown[] = [];
     const listeners: Record<string, (e?: unknown) => void> = {};
     let resized: (entries: unknown[]) => void = () => {};
     runInNewContext(script, {
       URL, Element: class {}, parent: { postMessage: (m: unknown) => posted.push(m) }, location: { href: "http://0123456789abcdef.agent-view.localhost:1/v/tok" },
-      document: { documentElement: { getBoundingClientRect: () => ({ height: height() }), setAttribute() {}, style: {} } },
+      document: { scrollingElement: scroller, documentElement: { getBoundingClientRect: () => ({ height: height() }), setAttribute() {}, style: {} } },
       HTMLInputElement: class {}, MutationObserver: class { observe() {} },
       ResizeObserver: class { constructor(fn: (entries: unknown[]) => void) { resized = fn; } observe() {} },
       addEventListener: (type: string, fn: (e?: unknown) => void) => { listeners[type] = fn; },
     });
-    return { posted, load: () => listeners.load!({}), resize: () => resized([{}]) };
+    return { posted, load: () => listeners.load!({}), resize: () => resized([{}]), scroll: () => listeners.scroll!({}), framed: () => listeners.resize!({}) };
   }
 
   it("marks the page's own load, even when the height has not changed", () => {
@@ -140,6 +140,19 @@ describe("the page's height and its load", () => {
     // so Realm takes a view that stayed for one that left.
     p.load();
     expect(p.posted.at(-1)).toEqual({ type: "realm-view:height", height: 120, loaded: true });
+  });
+
+  it("says which ends have more past them, once each time that changes", () => {
+    const page = { scrollTop: 0, clientHeight: 400, scrollHeight: 700 };
+    const p = prelude(() => 700, page);
+    const edges = () => p.posted.filter((m) => (m as { type: string }).type === "realm-view:edge").map((m) => (m as { more: string }).more);
+    p.resize();
+    for (const top of [0, 100, 150, 300]) { page.scrollTop = top; p.scroll(); }
+    expect(edges()).toEqual(["end", "start end", "start"]);
+    // Show all: the frame grows round the page, and nothing is past either end.
+    Object.assign(page, { scrollTop: 0, clientHeight: 700 });
+    p.framed();
+    expect(edges().at(-1)).toBe("");
   });
 });
 

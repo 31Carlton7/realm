@@ -135,6 +135,7 @@ export const BASE_CSS = `
 :where(.stat) > :where(:first-child) { color: var(--text); font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 :where(.stat) > :where(:not(:first-child)) { color: var(--text-2); font-size: 13px; line-height: 18px; font-weight: 400; }
 :where(.quiet) { color: var(--text-2); font-size: 13px; line-height: 18px; }
+:where(:not(.stack, .row) > .card:not(:last-child)) { margin-bottom: 8px; }
 :where(.card) { padding: 12px; border-radius: 14px; corner-shape: superellipse(0.95); background: var(--surface); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 `;
@@ -256,7 +257,19 @@ const prelude = (saved: string, waitsForFonts: boolean) => `(() => {
     last = h;
     parent.postMessage(loaded ? { type: "realm-view:height", height: h, loaded: true } : { type: "realm-view:height", height: h }, "*");
   };
-  new ResizeObserver(() => tell(false)).observe(root);
+  // A page taller than its frame scrolls in it, and Realm dissolves the ends that have more past them.
+  let more = "";
+  const edge = () => {
+    const s = document.scrollingElement;
+    if (!s) return;
+    const now = [s.scrollTop > 1 && "start", s.scrollTop + s.clientHeight < s.scrollHeight - 1 && "end"].filter(Boolean).join(" ");
+    if (now === more) return;
+    more = now;
+    parent.postMessage({ type: "realm-view:edge", more }, "*");
+  };
+  new ResizeObserver(() => { tell(false); edge(); }).observe(root);
+  addEventListener("scroll", edge, { passive: true });
+  addEventListener("resize", edge);
   addEventListener("load", () => tell(true));
   addEventListener("click", (e) => {
     const a = e.target instanceof Element ? e.target.closest("a, area") : null;

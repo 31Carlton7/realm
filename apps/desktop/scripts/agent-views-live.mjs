@@ -2430,6 +2430,14 @@ async function look() {
       await shot(`${tag}-hover-${id}`, form, 2);
     }
     await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+    // A tall view dissolves at the end with more past it, as a list does.
+    const dissolved = async (to) => {
+      await frames(`document.getElementById("head") ? (scrollTo(0, ${to}), "scrolled") : null`);
+      await sleep(400);
+      return ev(`${form}?.querySelector("iframe")?.getAttribute("data-dissolve") ?? null`);
+    };
+    const foot = await dissolved(1e6), top = await dissolved(0);
+    row(`${tag}: a tall view fades at the end with more past it`, foot === "start" && top === "end", { foot, top });
     // The last control hovered left the form scrolled to its foot, with its heading out of the frame.
     await frames(`document.getElementById("head")?.scrollIntoView() ?? null`);
     const into = await focusIn("Book the trip", "head", "head");

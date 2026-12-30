@@ -1,4 +1,4 @@
-import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, AGENT_VIEW_VALUE_MESSAGE, AGENT_VIEW_VARIABLES, AgentViewHeightSchema, AgentViewStateMessageSchema, type AgentViewFont, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
+import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_THEME_MESSAGE, AGENT_VIEW_VALUE_MESSAGE, AGENT_VIEW_VARIABLES, AgentViewEdgeSchema, AgentViewHeightSchema, AgentViewStateMessageSchema, type AgentViewEdge, type AgentViewFont, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewState, type AgentViewTheme } from "@realm/contracts";
 import { hostTheme } from "./host-context";
 
 /**
@@ -9,7 +9,7 @@ import { hostTheme } from "./host-context";
  * is opaque, so it posts as "null", and so does every other sandboxed frame: the origin is never taken
  * as proof of anything. What it says is held to a schema, and anything else is dropped.
  */
-export function agentViewReceiver(d: { target: () => Window | null; onHeight: (height: number, loaded: boolean) => void; onState?: (message: unknown) => void; onAction?: (message: unknown) => void; onLive?: (message: unknown) => void }) {
+export function agentViewReceiver(d: { target: () => Window | null; onHeight: (height: number, loaded: boolean) => void; onState?: (message: unknown) => void; onAction?: (message: unknown) => void; onLive?: (message: unknown) => void; onEdge?: (more: AgentViewEdge) => void }) {
   return (e: { source: unknown; data: unknown }): boolean => {
     const frame = d.target();
     if (!frame || e.source !== frame) return false;
@@ -23,6 +23,8 @@ export function agentViewReceiver(d: { target: () => Window | null; onHeight: (h
     if (d.onLive && type === AGENT_VIEW_LIVE_MESSAGE) { d.onLive(e.data); return true; }
     const m = AgentViewHeightSchema.safeParse(e.data);
     if (m.success) d.onHeight(m.data.height, m.data.loaded === true);
+    const edge = d.onEdge && AgentViewEdgeSchema.safeParse(e.data);
+    if (edge?.success) d.onEdge!(edge.data.more);
     return true;
   };
 }

@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { AGENT_VIEW_ALLOW, AGENT_VIEW_SANDBOX, findLeafOfItem, LIBRARY_VIEW_UNTIED, usesSessionControls, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
+import { AGENT_VIEW_ALLOW, AGENT_VIEW_SANDBOX, findLeafOfItem, LIBRARY_VIEW_UNTIED, usesSessionControls, type AgentViewEdge, type AgentViewLiveName, type AgentViewLiveValue, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { rpc } from "../../rpc/client";
 import { useAppStoreMaybe } from "../../state/store";
@@ -319,6 +319,8 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState, o
   heightTo.current = onHeight;
   const readFrom = useRef(read);
   readFrom.current = read;
+  // Unset until the page says it scrolls: a view that fits wears no mask.
+  const [more, setMore] = useState<AgentViewEdge>();
   const held = useRef(room);
   const settled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const capped = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -360,6 +362,7 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState, o
       onState: (s) => stateTo.current?.(s),
       onAction: (m) => actionTo.current?.(m),
       onLive: (m) => live.ask(m),
+      onEdge: setMore,
     });
     window.addEventListener("message", receive);
     const stop = onThemeChange(() => {
@@ -381,7 +384,7 @@ function AgentViewFrame({ url, title, height, room, onHeight, onLeft, onState, o
   return (
     // No agent's act may press anything in a view: a click it put there would be trusted, and count as the
     // person's (main/app-drive.ts refuses refs inside this attribute, and main drops gestures during an act).
-    <iframe ref={frame} className="app-view-frame" data-no-agent="view the agent made" src={url} sandbox={AGENT_VIEW_SANDBOX} allow={AGENT_VIEW_ALLOW} referrerPolicy="no-referrer"
+    <iframe ref={frame} className="app-view-frame" data-dissolve={more} data-no-agent="view the agent made" src={url} sandbox={AGENT_VIEW_SANDBOX} allow={AGENT_VIEW_ALLOW} referrerPolicy="no-referrer"
       title={`View the agent made: ${title}`} style={height !== undefined ? { height } : undefined}
       onLoad={() => {
         if (++loads.current > 1) { onLeft(); return; }

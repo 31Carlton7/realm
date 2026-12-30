@@ -123,6 +123,13 @@ export const AgentViewHeightSchema = z.object({
   loaded: z.literal(true).optional(),
 }).strict();
 
+/** Which ends of a page taller than its frame have more past them, in `data-dissolve`'s own words. */
+export const AgentViewEdgeSchema = z.object({
+  type: z.literal("realm-view:edge"),
+  more: z.enum(["", "start", "end", "start end"]),
+}).strict();
+export type AgentViewEdge = z.infer<typeof AgentViewEdgeSchema>["more"];
+
 /** The names a view paints with, and the Realm token each is read from. Few, and the same in every
  *  theme, so an agent learns them once (the preamble lists them).
  *
