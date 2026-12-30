@@ -208,7 +208,9 @@ export class FigmaImports {
 
   private publish(job: Job): void { this.d.publish(view(job)); }
 
+  /** Says nothing about a job that has ended: a picture still on its way when another failed lands after it. */
   private update(job: Job, change: Partial<FigmaJob>): void {
+    if (!this.jobs.has(job.job)) return;
     Object.assign(job, { state: "running", waitUntil: null }, change);
     this.publish(job);
   }
@@ -662,9 +664,12 @@ function imageRefsIn(nodes: readonly FigmaNode[]): Set<string> {
   return out;
 }
 
+/** `size` at a time. The first to fail fails the whole, and nothing more is started. */
 async function inBatches<T>(items: readonly T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
-  const worker = async () => { while (next < items.length) await fn(items[next++]!); };
+  const worker = async () => {
+    try { while (next < items.length) await fn(items[next++]!); } catch (e) { next = items.length; throw e; }
+  };
   await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
 }
 

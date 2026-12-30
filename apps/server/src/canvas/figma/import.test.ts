@@ -411,6 +411,29 @@ describe("an import", () => {
     expect(await readdir(join(home, "libraries")).catch(() => [])).toEqual([]);
   });
 
+  it("stays failed when another picture lands after the one that failed", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let landed = false;
+    fake.before = async (_req, res, url) => {
+      if (url.pathname.endsWith(".svg")) {
+        await held;
+        res.on("finish", () => { landed = true; });
+        return false;
+      }
+      if (url.pathname !== "/pictures/fill.png") return false;
+      res.writeHead(200); res.end("not a picture");
+      return true;
+    };
+    expect((await importInto()).state).toBe("failed");
+    const said = jobs.length;
+    release();
+    await waitFor(() => landed);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(jobs.slice(said)).toEqual([]);
+    expect((await figma.job(SPACE, BOARD))!.state).toBe("failed");
+  });
+
   it("refuses a picture that is not what it claims", async () => {
     fake.before = (_req, res, url) => {
       if (!url.pathname.endsWith(".svg")) return false;
