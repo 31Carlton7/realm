@@ -873,7 +873,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
-      {!outside && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} folded={!!latex?.pdf && !latex.views.includes("both")} onFolder={onFolder} />}
+      {!outside && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} folded={!!latex?.pdf && narrow} onFolder={onFolder} />}
       {readOnly
         ? <span className="documents-name" title={buffer.path}>
             {documentStem(buffer.path)}
