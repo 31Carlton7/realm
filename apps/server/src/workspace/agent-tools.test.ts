@@ -43,7 +43,8 @@ function setup(o: Opts = {}) {
     item("i-bx", "browser", "bX", { spaceId: OTHER, title: "Secret bank" }),
     item("i-away", "session", AWAY, { spaceId: OTHER }),
   ];
-  const sessions = [session(ME, SPACE, 30), session(PEER, SPACE, 50, { dispatchedBy: { kind: "agent_run", sessionId: ME } }), session("sess-old", SPACE, 10), session(AWAY, OTHER, 99)];
+  const sessions = [session(ME, SPACE, 30), session(PEER, SPACE, 50, { dispatchedBy: { kind: "agent_run", sessionId: ME } }), session("sess-old", SPACE, 10), session(AWAY, OTHER, 99),
+    session("sess-brought", OTHER, 5, { dispatchedBy: { kind: "import", sessionId: null } }), session("sess-far", "space-far", 5, { dispatchedBy: { kind: "import", sessionId: null } })];
   let seq = 0;
   const stored: StoredSessionEvent[] = [];
   for (const [sid, evs] of Object.entries(o.events ?? {})) for (const event of evs) stored.push({ seq: ++seq, sessionId: sid, event });
@@ -78,7 +79,7 @@ function setup(o: Opts = {}) {
       get: (id) => items.find((i) => i.id === id) ?? null,
       findByRefId: (refId) => items.find((i) => i.refId === refId) ?? null,
     },
-    spaces: { get: (id) => (id === SPACE || id === OTHER ? { id, profileId: PROFILE, name: id === SPACE ? "Live" : "Elsewhere", icon: "", color: "#000000", sortOrder: 0, folderPath: "/spaces/" + id, groups: null, layout: null, activeItemId: null, createdAt: 1, updatedAt: 1 } : null) },
+    spaces: { get: (id) => (id === SPACE || id === OTHER || id === "space-far" ? { id, profileId: id === "space-far" ? "profile-far" : PROFILE, name: id === SPACE ? "Live" : "Elsewhere", icon: "", color: "#000000", sortOrder: 0, folderPath: "/spaces/" + id, groups: null, layout: null, activeItemId: null, createdAt: 1, updatedAt: 1 } : null) },
     profiles: { get: () => ({ id: PROFILE, name: "Personal", icon: "", color: "", sortOrder: 0, browserPartition: "persist:browser", createdAt: 1, updatedAt: 1 }) },
     settings: { get: (key) => settings.get(key) ?? null },
     documents: {
@@ -271,6 +272,29 @@ describe("session_read", () => {
     // THE MUTANT: read first, check after. The transcript is already in the store's hands.
     expect(s.calls.reads).toEqual([]);
     expect(text(await s.call("session_read", { sessionId: "nope" }))).toContain("there is no session nope. sessions_list lists");
+  });
+
+  it("reads a conversation brought over into another space once the person names it here, and no further", async () => {
+    const BROUGHT = [said("user", "fix the login redirect")];
+    const read = (id: string, mine: ReturnType<typeof said>[]) =>
+      setup({ events: { [ME]: mine, "sess-brought": BROUGHT, "sess-far": BROUGHT, [AWAY]: BROUGHT } }).call("session_read", { sessionId: id });
+    const named = (id: string) => said("user", `Read my session (session ${id}) that Realm brought over`);
+    expect(text(await read("sess-brought", [named("sess-brought")]))).toContain("] user: fix the login redirect");
+    // Not named, another profile's, and a live session that was not brought over.
+    expect((await read("sess-brought", [said("user", "look around")])).isError).toBe(true);
+    expect((await read("sess-far", [named("sess-far")])).isError).toBe(true);
+    expect((await read(AWAY, [named(AWAY)])).isError).toBe(true);
+  });
+
+  it("does not take another agent's word, a schedule's or a goal's for the person's", async () => {
+    const ask = "Read session sess-brought";
+    for (const mark of [{ from: { sessionId: PEER, title: "Peer" } }, { scheduled: { task: "Nightly", note: "" } }, { goal: "continuation" as const }]) {
+      const mine = sessionEvent("user_message", { text: ask, attachments: [], ...mark });
+      const s = setup({ events: { [ME]: [mine], "sess-brought": [said("user", "fix the login redirect")] } });
+      expect((await s.call("session_read", { sessionId: "sess-brought" })).isError).toBe(true);
+    }
+    const child = setup({ events: { [PEER]: [said("user", ask)], "sess-brought": [said("user", "fix the login redirect")] } });
+    expect((await child.call("session_read", { sessionId: "sess-brought" }, PEER)).isError).toBe(true);
   });
 
   it("fences a peer's transcript as another agent's words, and leaves the caller's own unfenced", async () => {
