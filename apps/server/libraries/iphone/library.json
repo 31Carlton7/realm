@@ -9,6 +9,7 @@
     "scope": "any",
     "url": "https://opensource.org/license/mit"
   },
+  "platform": "apple",
   "styles": "styles.css",
   "components": [
     {
