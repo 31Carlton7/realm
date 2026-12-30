@@ -16,6 +16,8 @@ interface Window {
     landSpaceId?: string;
     /** "quick-chat" in the quick chat panel's page; undefined in a Realm window. */
     surface?: string;
+    /** The opening's layer and the window it hands over to (opening/types.ts). */
+    opening?: import("./opening/types").OpeningBridge;
     /** The quick chat panel's meeting assistant: the menu bar's red mark while it listens, and the
      *  mark's Stop. Answered for the panel's own page only. */
     meetingAssistant?: {

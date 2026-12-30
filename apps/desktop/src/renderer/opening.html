@@ -1,0 +1,14 @@
+<!doctype html>
+<html class="opening-layer">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The opening's see-through layer (src/opening/layer.ts). Its own page, so it paints before Realm's
+         server is up: no store, no socket, nothing it has to fetch from anywhere but itself. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'self'" />
+    <title></title>
+  </head>
+  <body>
+    <div id="opening" aria-hidden="true"></div>
+    <script type="module" src="./src/opening/layer.ts"></script>
+  </body>
+</html>

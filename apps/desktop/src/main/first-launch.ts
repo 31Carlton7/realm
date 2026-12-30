@@ -1,0 +1,201 @@
+import type { OpeningPalette, OpeningRect, OpeningSound } from "../renderer/src/opening/types";
+
+/**
+ * The opening (first-launch-1-opening): on a first launch a see-through layer over the display plays
+ * the grain, the mark and the burst while Realm starts, then hands over to Realm's own window, held
+ * behind it and shown only then.
+ *
+ * It can never trap anyone: the layer goes on a hard deadline whatever its page does, when its page
+ * dies or fails to load, when the displays change, and when a notice or a failure has to be seen. Each
+ * of those shows the window as it would have shown without the layer.
+ */
+
+/** The one switch that plays the opening where it is otherwise off: unpackaged, quiet or a scratch home.
+ *  Set only by a check's own script (first-launch-live.mjs), on a runner. */
+export const OPENING_ENV = "REALM_OPENING";
+/** Written in userData when the opening ends or is skipped, so a crash halfway plays it again. */
+export const PLAYED_FILE = "opening-played";
+
+/**
+ * Whether this launch plays the opening. Every live script starts Realm on a fresh scratch home, which
+ * looks exactly like a first launch, so an unpackaged, quiet or scratch Realm never plays it unless its
+ * script asks. Then: only a first launch, which is no played mark, no database in the home and no
+ * window an earlier Realm saved. Someone updating from 3.x has both of the last two.
+ */
+export function openingOn(d: {
+  packaged: boolean; quiet: boolean; scratch: boolean; env: Record<string, string | undefined>;
+  played: boolean; homeHasDatabase: boolean; ranBefore: boolean;
+}): boolean {
+  const asked = d.env[OPENING_ENV] === "1";
+  if (!asked && (!d.packaged || d.quiet || d.scratch)) return false;
+  return !d.played && !d.homeHasDatabase && !d.ranBefore;
+}
+
+/** The layer's window: frameless, see-through, over everything on its display, and allowed to make a
+ *  sound with no gesture behind it. */
+export const OPENING_LAYER_OPTIONS = {
+  frame: false, show: false, transparent: true, hasShadow: false, roundedCorners: false, backgroundColor: "#00000000",
+  resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+  skipTaskbar: true, title: "", enableLargerThanScreen: true, focusable: true,
+} as const;
+
+/** The longest the layer may stand, from opening, if the window never becomes ready. */
+export const OPENING_DEADLINE_MS = 30_000;
+/** The longest it may stand once the window is ready: the rest of the show and a margin. */
+export const READY_DEADLINE_MS = 8_000;
+/** How long main waits for the window to say its wall is on screen before letting the layer go anyway. */
+export const SHOWN_WAIT_MS = 600;
+/** How long the layer may take to clear and finish its sound once released. */
+export const RELEASE_DEADLINE_MS = 4_000;
+
+/** The layer as the controller needs it, so a test can stand in for the window. */
+export type LayerHandle = {
+  send(channel: string, payload?: unknown): void;
+  loaded: Promise<void>;
+  /** Let clicks through to the window under it, once it is clearing. */
+  passThrough(): void;
+  destroy(): void;
+};
+
+/** Realm's window, held behind the layer. */
+export type HeldWindow = {
+  send(channel: string, payload?: unknown): void;
+  show(): void;
+  /** Its content's rectangle, in the layer's CSS px. */
+  rect(): OpeningRect;
+};
+
+export type OpeningDeps = {
+  openLayer(sound: OpeningSound | null): LayerHandle;
+  setTimer(fn: () => void, ms: number): unknown;
+  clearTimer(t: unknown): void;
+  markPlayed(): void;
+  log(...parts: unknown[]): void;
+};
+
+type State = "idle" | "playing" | "handing" | "releasing";
+
+/**
+ * The opening's course in main. `start` opens the layer (a first launch); `replay` asks a window to
+ * draw its wall unseen, and its `drawn` opens the layer over it (Help ▸ Play the Intro). The layer's
+ * page and the window then move it on: `handover` or `skip`, `shown`, `finished`.
+ */
+export class Opening {
+  private state: State = "idle";
+  private layer: LayerHandle | null = null;
+  private win: HeldWindow | null = null;
+  private timer: unknown = null;
+  private skipped = false;
+  /** Whether the layer has gone without handing over. */
+  private gone = false;
+
+  constructor(private deps: OpeningDeps) {}
+
+  /** Whether a layer is up, or a window is waiting on one. */
+  get active(): boolean { return this.state !== "idle"; }
+
+  start(): void {
+    if (this.state !== "idle") return;
+    this.gone = false;
+    this.open(null);
+  }
+
+  /** Ask `win` to play the intro over itself. The layer opens once its wall is drawn. */
+  replay(win: HeldWindow): void {
+    if (this.state !== "idle") return;
+    this.gone = false;
+    this.win = win;
+    win.send("opening:replay");
+  }
+
+  /** The window's wall is drawn: the layer is told where and in what colours, and the show can end. */
+  drawn(win: HeldWindow, palette: OpeningPalette, sound: OpeningSound): void {
+    if (this.state === "idle" && this.win === win) this.open(sound);
+    this.win = win;
+    // The layer went early: the window shows its last frame at once.
+    if (this.gone || !this.layer) { this.handTo(true); return; }
+    const layer = this.layer;
+    void layer.loaded.then(() => { if (this.layer === layer) layer.send("opening:ready", { rect: win.rect(), palette }); });
+    this.arm(READY_DEADLINE_MS, "the show outlasted its deadline after the window was ready");
+  }
+
+  /** The layer's burst has ended in the window's rectangle. */
+  handover(): void { if (this.state === "playing" && this.win) this.handTo(false); }
+
+  /** A key or a click in the layer, once the window is ready; or the layer's page giving up. */
+  skip(): void {
+    if (this.state !== "playing") return;
+    if (this.win) this.handTo(true);
+    else this.close("the layer gave up before the window was ready");
+  }
+
+  /** The window has painted its wall: the layer clears, gives the desktop back and finishes its sound. */
+  shown(): void {
+    if (this.state !== "handing" || !this.layer) return;
+    this.state = "releasing";
+    this.layer.passThrough();
+    this.layer.send("opening:release", { skipped: this.skipped });
+    this.arm(RELEASE_DEADLINE_MS, "the layer did not finish clearing");
+  }
+
+  finished(): void { if (this.state === "releasing") this.end(); }
+
+  /** Get started. The mark is down already; written again in case it could not be then. */
+  done(): void { this.deps.markPlayed(); }
+
+  /**
+   * Take the layer down now, for `why`, and show the window as it would have shown without it: its
+   * last frame, the line and the button. A window not made yet shows that way when it is.
+   */
+  close(why: string): void {
+    if (this.state === "idle") return;
+    this.deps.log(`[opening] closed: ${why}`);
+    if (this.state === "playing") {
+      this.gone = true;
+      this.destroyLayer();
+      if (this.win) this.handTo(true);
+      return;
+    }
+    this.end();
+  }
+
+  private open(sound: OpeningSound | null) {
+    this.state = "playing";
+    this.skipped = false;
+    this.layer = this.deps.openLayer(sound);
+    this.arm(OPENING_DEADLINE_MS, "the window was not ready in time");
+  }
+
+  /** Show the window and tell it to play its part. Counted as played only when the show got there,
+   *  by its end or a skip; a layer that went early plays again next launch. */
+  private handTo(skipped: boolean) {
+    const win = this.win;
+    if (!win) return;
+    if (!this.gone) this.deps.markPlayed();
+    this.skipped = skipped;
+    win.send("opening:handed", { skipped });
+    win.show();
+    if (!this.layer) { this.end(); return; }
+    this.state = "handing";
+    this.arm(SHOWN_WAIT_MS, "", () => this.shown());
+  }
+
+  private arm(ms: number, why: string, then: () => void = () => this.close(why)) {
+    if (this.timer !== null) this.deps.clearTimer(this.timer);
+    this.timer = this.deps.setTimer(() => { this.timer = null; then(); }, ms);
+  }
+
+  private destroyLayer() {
+    if (this.timer !== null) { this.deps.clearTimer(this.timer); this.timer = null; }
+    const layer = this.layer;
+    this.layer = null;
+    layer?.destroy();
+  }
+
+  private end() {
+    this.destroyLayer();
+    this.state = "idle";
+    this.win = null;
+    this.gone = false;
+  }
+}

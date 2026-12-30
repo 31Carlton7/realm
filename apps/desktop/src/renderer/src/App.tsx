@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { dismissBootSplash } from "./boot-splash";
+import { OpeningBridge } from "./opening/OpeningSheet";
 import { isEditableTarget } from "./keys/commands";
 import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
 import { Sidebar } from "./components/sidebar/Sidebar";
@@ -1012,6 +1013,8 @@ export function App() {
       <ApprovalStack />
       {/* Select in Realm: the element picker over this window, above everything it can point at. */}
       <AppPickerBridge />
+      {/* The opening's last part, over the whole window until Get started (opening/OpeningSheet.tsx). */}
+      <OpeningBridge />
     </StoreContext.Provider>
   );
 }

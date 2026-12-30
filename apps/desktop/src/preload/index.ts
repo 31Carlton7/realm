@@ -11,6 +11,7 @@ import type { MacAccessStatus } from "../main/mac-access";
 import type { ComputerAccessStatus } from "../main/computer-access";
 import type { UpdateStatus } from "../main/updater";
 import type { WhatsNew } from "../main/whats-new";
+import type { OpeningPalette, OpeningRect, OpeningSound } from "../renderer/src/opening/types";
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
 const port = arg("realm-port");
 export type PickedFile = { path: string; mime: string; name: string; size: number };
@@ -551,6 +552,45 @@ else contextBridge.exposeInMainWorld("realm", {
       ipcRenderer.on("window:unload-abort", aborted);
       return () => { ipcRenderer.removeListener("window:unload", handler); ipcRenderer.removeListener("window:unload-abort", aborted); };
     },
+  },
+  /** The opening (main/first-launch.ts): the see-through layer's page, and the window it hands over to. */
+  opening: {
+    /** "first" in a window held behind the layer on a first launch, "inside" where the show plays in
+     *  the window itself (Linux); undefined otherwise. */
+    mode: (arg("realm-opening") || undefined) as "first" | "inside" | undefined,
+    /** The window's wall is drawn: main hands the layer this window's rectangle and these colours. */
+    drawn: (palette: OpeningPalette, sound: OpeningSound): void => ipcRenderer.send("opening:drawn", palette, sound),
+    /** The layer has handed over (or was skipped, or went early): show the line and the button. */
+    onHanded: (cb: (h: { skipped: boolean }) => void): (() => void) => {
+      const handler = (_e: IpcRendererEvent, h: { skipped: boolean }) => cb(h);
+      ipcRenderer.on("opening:handed", handler);
+      return () => ipcRenderer.removeListener("opening:handed", handler);
+    },
+    /** The window's wall is on screen, so the layer can go. */
+    shown: (): void => ipcRenderer.send("opening:shown"),
+    /** Get started: the opening is over and counts as played. */
+    done: (): void => ipcRenderer.send("opening:done"),
+    /** Help ▸ Play the Intro, asked of this window. */
+    onReplay: (cb: () => void): (() => void) => {
+      const handler = () => cb();
+      ipcRenderer.on("opening:replay", handler);
+      return () => ipcRenderer.removeListener("opening:replay", handler);
+    },
+    /** The layer's side: the window's rectangle and colours, once its wall is drawn. */
+    onReady: (cb: (r: { rect: OpeningRect; palette: OpeningPalette }) => void): (() => void) => {
+      const handler = (_e: IpcRendererEvent, r: { rect: OpeningRect; palette: OpeningPalette }) => cb(r);
+      ipcRenderer.on("opening:ready", handler);
+      return () => ipcRenderer.removeListener("opening:ready", handler);
+    },
+    /** The window is showing its wall: the layer clears, lets the desktop back and finishes its sound. */
+    onRelease: (cb: (r: { skipped: boolean }) => void): (() => void) => {
+      const handler = (_e: IpcRendererEvent, r: { skipped: boolean }) => cb(r);
+      ipcRenderer.on("opening:release", handler);
+      return () => ipcRenderer.removeListener("opening:release", handler);
+    },
+    handover: (): void => ipcRenderer.send("opening:handover"),
+    skip: (): void => ipcRenderer.send("opening:skip"),
+    finished: (): void => ipcRenderer.send("opening:finished"),
   },
   /** The person's keybindings, for the menu bar to show and for main to hand their chords to the
    *  page rather than to the menu (main/app-menu.ts). */

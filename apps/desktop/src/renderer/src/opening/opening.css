@@ -1,0 +1,39 @@
+/* The opening (first-launch-1-opening). Beside its components rather than in styles/: the layer's page
+   loads it without the app's stylesheet, and the window's part is one fixed sheet over everything.
+   The see-through layer is the only see-through thing here, and only for this moment: the window's
+   part is the opaque wall, with nothing cleared or blurred behind its words. */
+
+/* The layer's page: transparent, so the desktop shows under the dim. */
+html.opening-layer, html.opening-layer body { margin: 0; background: transparent; overflow: hidden; cursor: default; -webkit-user-select: none; user-select: none; }
+#opening { position: fixed; inset: 0; }
+
+.opening-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.72); opacity: 0; pointer-events: none; }
+.opening-wall { position: absolute; pointer-events: none; }
+.opening-grain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* The window's part: the wall the layer burst into, the line and Get started. */
+.opening-sheet {
+  position: fixed; inset: 0; z-index: var(--z-opening);
+  display: grid; place-items: center; background: var(--canvas);
+  /* The window still moves by its top, as it does over setup. */
+  -webkit-app-region: drag;
+}
+.opening-sheet[data-held] { visibility: hidden; }
+.opening-sheet > canvas.opening-fill { position: absolute; inset: 0; pointer-events: none; }
+.opening-sheet > canvas.opening-drift { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.opening-copy {
+  position: relative; display: grid; justify-items: center; gap: var(--sp-8);
+  -webkit-app-region: no-drag;
+}
+.opening-line {
+  margin: 0; font-size: var(--t-display); line-height: var(--t-display-line); font-weight: 600;
+  letter-spacing: var(--t-tracking-title); color: var(--ink); text-wrap: balance;
+  mask-size: 4px 4px; -webkit-mask-size: 4px 4px;
+}
+.opening-start { height: var(--h-lg); padding: 0 var(--sp-6); }
+.opening-start[data-waiting] { visibility: hidden; }
+.opening-start:not([data-waiting]) { animation: opening-start-in var(--dur-enter) var(--ease-fade) both; }
+@keyframes opening-start-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .opening-sheet[data-still] { animation: opening-start-in var(--dur-wallpaper) var(--ease-fade) both; }
+}
