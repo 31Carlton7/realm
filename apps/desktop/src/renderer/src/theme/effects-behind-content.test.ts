@@ -120,7 +120,8 @@ const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surf
     mountedBy: "panes/session/HeroBackdrop.tsx",
     host: `${SOLID} .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript`,
     scopes: [],
-    surfaces: [".question-card", ".permission-card", ".plan-card", ".edit-summary", ".md-code", ".thought-head"],
+    surfaces: [".question-card", ".permission-card", ".plan-card", ".edit-summary", ".md-code",
+      { cls: "an opened thought", rule: ".thought[data-open] > .thought-head" }],
   },
 ];
 
