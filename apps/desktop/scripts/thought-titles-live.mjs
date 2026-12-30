@@ -162,7 +162,7 @@ const openTurn = (k) => ev(`(() => { const t = ${TURN(k)}; const th = t?.has(".t
 const box = (sel) => `(() => { const n = ${sel}; if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`;
 /** Where a block's words start: the first glyph of its title's text, not its box. */
 const textX = (el) => `(() => { const e = ${el}; if (!e) return null; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-  const n = w.nextNode(); if (!n) return null; const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, 1); return r.getBoundingClientRect().left; })()`;
+  const n = w.nextNode(); if (!n) return null; const range = document.createRange(); range.setStart(n, 0); range.setEnd(n, 1); return range.getBoundingClientRect().left; })()`;
 
 async function measureRows() {
   // A thought whose run arrives, works and finishes while it is on screen.
