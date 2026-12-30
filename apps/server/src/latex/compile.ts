@@ -22,6 +22,8 @@ const OUTPUT_LIMIT = 256 * 1024;
 /** The most of TeX's log a result carries, and so what every window is sent with `latex.compiled`.
  *  The errors are parsed from the whole log first; a log past this keeps its end, where TeX stops. */
 export const LOG_LIMIT = 256 * 1024;
+/** Tectonic's list of what a compile read, in Makefile form, in each build beside the PDF. */
+export const INPUTS_FILE = "inputs.mk";
 
 /**
  * Rules the compiled policy cannot express, measured with Tectonic 0.17.0 on macOS. Without reading
@@ -145,6 +147,11 @@ export class LatexCompiler {
     return join(paper.build, "current", `${basename(paper.main, extname(paper.main))}.synctex.gz`);
   }
 
+  /** The paper's build folder, whether or not a build is there yet. */
+  buildOf(spaceId: string, project: string, main: string): string {
+    return this.paper(spaceId, project, main).build;
+  }
+
   /**
    * The paper's real folder and main file, and the build folder `compile` and `synctexOf` both use.
    * Its name is the one thing that lets the preview server hand out the PDF (documents/preview.ts),
@@ -220,7 +227,8 @@ export class LatexCompiler {
     const binary = this.d.binary();
     // --untrusted turns off shell escape and -Z search-path; the main file goes in as one argument,
     // never through a shell. --keep-logs leaves TeX's log in the output folder for the error parser.
-    const args = ["--untrusted", "--synctex", "--keep-logs", "--outdir", o.out, o.main];
+    // --makefile-rules lists the files the run read, kept beside the PDF for the paper's export (export.ts).
+    const args = ["--untrusted", "--synctex", "--keep-logs", "--outdir", o.out, "--makefile-rules", join(o.out, INPUTS_FILE), o.main];
     const env: NodeJS.ProcessEnv = this.platform === "win32"
       ? { ...process.env, TECTONIC_CACHE_DIR: o.cache, TEMP: o.out, TMP: o.out }
       : { PATH: "/usr/bin:/bin", TECTONIC_CACHE_DIR: o.cache, TMPDIR: o.out, HOME: o.out };
