@@ -120,6 +120,11 @@ on:
           - prompter-fade-live.mjs
           - prompter-pin-live.mjs
           - prompter-rich-live.mjs
+          - composer-followups-live.mjs
+          - mentions-live.mjs
+          - dictation-live.mjs
+          - caret-live.mjs
+          - quick-chat-live.mjs
           - prompter-one-row-live.mjs
           - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
