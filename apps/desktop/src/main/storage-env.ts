@@ -17,6 +17,17 @@ export function diskUsagePath(): string | null {
   return existsSync(packaged) ? packaged : null;
 }
 
+/**
+ * The `symboldraw` helper (native/SymbolDraw.swift) that draws Apple's symbols on a board's
+ * Apple-platform screens as they are served, found as `diskusage` is. Without it they are stand-ins.
+ */
+export function symbolDrawEnv(): { REALM_SYMBOLDRAW_BIN?: string } {
+  if (process.platform !== "darwin") return {};
+  if (process.env.REALM_SYMBOLDRAW_BIN) return { REALM_SYMBOLDRAW_BIN: process.env.REALM_SYMBOLDRAW_BIN };
+  const bin = [join(app.getAppPath(), "native", "bin", "symboldraw"), join(process.resourcesPath, "symboldraw")].find((p) => existsSync(p));
+  return bin ? { REALM_SYMBOLDRAW_BIN: bin } : {};
+}
+
 export function storageEnv(): { REALM_DISKUSAGE_BIN?: string; REALM_BROWSER_DATA: string } {
   const bin = diskUsagePath();
   return { ...(bin ? { REALM_DISKUSAGE_BIN: bin } : {}), REALM_BROWSER_DATA: app.getPath("userData") };
