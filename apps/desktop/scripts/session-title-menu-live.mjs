@@ -109,66 +109,6 @@ const ATOMIZE = { id: "atomize-color-theme", label: "Atomize", mode: "dark", see
 const HIS = { "ui.themeName.dark": ATOMIZE.id, "ui.themeName.light": "one", "ui.background": "sky-canyon", "ui.paneAlpha": 0 };
 const LOOKS = [["dark", { ...HIS, "ui.theme": "dark" }], ["light", { ...HIS, "ui.theme": "light" }]];
 
-/* Run in main. Times each step of a print (the page written and loaded, then printed) and keeps a copy of
-   the page, so a hang says where it is and the page can be printed again by parts. */
-function timeSteps(require, pageCopy) {
-  const fs = require("fs");
-  const { BrowserWindow } = require("electron");
-  const steps = (globalThis.__shareSteps = []);
-  const log = (step, extra = {}) => steps.push({ step, at: Date.now(), ...extra });
-  const loadFile = BrowserWindow.prototype.loadFile;
-  BrowserWindow.prototype.loadFile = function (file, ...rest) {
-    if (!String(file).includes("realm-pdf-")) return loadFile.call(this, file, ...rest);
-    if (!fs.existsSync(pageCopy)) fs.copyFileSync(file, pageCopy);
-    log("loadFile", { bytes: fs.statSync(file).size, lazy: fs.readFileSync(file, "utf8").split('loading="lazy"').length - 1 });
-    return loadFile.call(this, file, ...rest).then((v) => { log("loaded"); return v; }, (e) => { log("load failed", { e: String(e) }); throw e; });
-  };
-  const proto = Object.getPrototypeOf(BrowserWindow.getAllWindows()[0].webContents);
-  const printToPDF = proto.printToPDF;
-  proto.printToPDF = function (o) {
-    log("printToPDF", { tagged: o?.generateTaggedPDF, outline: o?.generateDocumentOutline });
-    return printToPDF.call(this, o).then((b) => { log("printed", { bytes: b.length }); return b; }, (e) => { log("print failed", { e: String(e) }); throw e; });
-  };
-  return true;
-}
-
-/* Run in main. Prints the kept page again with one thing taken out at a time, in the same shut window,
-   each step capped at 30 s. */
-async function printProbes(require, pageCopy) {
-  const fs = require("fs"), os = require("os"), path = require("path");
-  const { BrowserWindow } = require("electron");
-  const full = fs.readFileSync(pageCopy, "utf8");
-  const variants = {
-    full: full,
-    "no lazy": full.replaceAll(' loading="lazy"', "").replaceAll(' decoding="async"', ""),
-    "no pictures": full.replace(/<figure class="pic">[\s\S]*?<\/figure>/g, "").replace(/<img [^>]*>/g, ""),
-    "no faces": full.replace(/@font-face\s*\{[^}]*\}/g, ""),
-    "no folds": full.replace(/<(\/?)(details|summary)\b/g, "<$1div"),
-    "short text": full.replace(/<body[\s\S]*$/, (body) => body.replace(/>([^<]{80})[^<]+</g, ">$1<")),
-    "untagged": full,
-    "shown": full,
-  };
-  const out = [];
-  for (const [name, html] of Object.entries(variants)) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "realm-pdf-"));
-    const file = path.join(dir, "page.html");
-    fs.writeFileSync(file, html);
-    const win = new BrowserWindow({ show: false, width: 816, height: 1056, webPreferences: { sandbox: true, javascript: false, contextIsolation: true,
-      nodeIntegration: false, spellcheck: false, offscreen: name !== "shown", partition: "realm-print" } });
-    const race = (p) => Promise.race([p.then(() => "ok", (e) => `failed: ${e}`), new Promise((r) => setTimeout(() => r("timed out"), 30_000))]);
-    const t0 = Date.now();
-    const load = await race(win.loadFile(file));
-    const t1 = Date.now();
-    const print = load === "ok" ? await race(win.webContents.printToPDF({ pageSize: "Letter", printBackground: true, displayHeaderFooter: true,
-      headerTemplate: "<span></span>", footerTemplate: "<span></span>", generateTaggedPDF: name !== "untagged", generateDocumentOutline: name !== "untagged" })) : "skipped";
-    const t2 = Date.now();
-    out.push({ name, bytes: html.length, load, loadMs: t1 - t0, print, printMs: t2 - t1 });
-    win.destroy();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-  return out;
-}
-
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-title-menu-"));
 const scriptFile = path.join(scratch, "fake-script.json");
 fs.writeFileSync(scriptFile, JSON.stringify(SCRIPT));
@@ -389,35 +329,22 @@ try {
   /* ── Share ───────────────────────────────────────────────────────────────────────────────── */
   const folder = await shareFolder();
   const pdf = path.join(folder, `${TITLE}.pdf`);
-  const pageCopy = path.join(OUT, "share-page.html");
-  if (PARTS.has("share")) await main.eval(`(${timeSteps})(require, ${JSON.stringify(pageCopy)})`);
   for (const [look, settings] of PARTS.has("share") ? LOOKS : []) {
     for (const [k, value] of Object.entries(settings)) await api.call("settings.set", { key: k, value });
     await sleep(600);
-    await main.eval(`globalThis.__shareSteps.length = 0`);
-    fs.rmSync(pageCopy, { force: true });
     fs.rmSync(pdf, { force: true });
     await openTitleMenu();
     await pickRow("Share");
     const pressed = Date.now();
     const made = await until(() => fs.existsSync(pdf) && fs.statSync(pdf).size > 0, 60_000, `${look} PDF`).then(() => true, () => false);
+    const ms = Date.now() - pressed;
     const head = made ? fs.readFileSync(pdf).subarray(0, 5).toString("latin1") : "";
     const why = made ? null : {
       toasts: await ev(`[...document.querySelectorAll(".toast")].map((t) => t.textContent)`),
       row: await ev(`[...document.querySelectorAll('[role="menuitem"]')].map((r) => r.textContent).filter((t) => /PDF|Share/.test(t))`),
       folder: fs.existsSync(folder) ? fs.readdirSync(folder) : "missing",
-      windows: await main.eval(`require("electron").BrowserWindow.getAllWindows().map((w) => ({ shown: w.isVisible(), url: w.webContents.getURL().slice(0, 120), loading: w.webContents.isLoading() }))`),
-      gather: await ev(`(async () => { const t = performance.now(); const g = await Promise.race([${STORE}.getState().gatherShare(${JSON.stringify(session.id)}), new Promise((r) => setTimeout(() => r("timed out"), 30000))]);
-        return { ms: Math.round(performance.now() - t), got: g === "timed out" ? g : g ? Object.keys(g) : null }; })()`),
-      probe: await ev(`window.realm.shareSessionPdf("Probe", "<!doctype html><html><head></head><body><p>probe</p></body></html>").then((r) => r, (e) => ({ threw: String(e) }))`),
     };
-    const steps = (await main.eval(`globalThis.__shareSteps`)).map(({ step, at, ...rest }) => ({ step, ms: at - pressed, ...rest }));
-    console.log(`TIME ${look}: share steps after the press ${JSON.stringify(steps)}`);
-    row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, steps, why });
-    if (look === "dark" && fs.existsSync(pageCopy)) {
-      const probes = await main.eval(`(${printProbes})(require, ${JSON.stringify(pageCopy)})`);
-      for (const p of probes) console.log(`PROBE ${look}: ${JSON.stringify(p)}`);
-    }
+    row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, ms, why });
     if (!made) { await closeMenus(); continue; }
     const pages = JSON.parse(execFileSync("swift", [path.join(import.meta.dirname, "lib/pdf-pages.swift"), pdf, path.join(OUT, look === "dark" ? "share-pdf" : "share-pdf-light")], { encoding: "utf8", maxBuffer: 64 << 20 }));
     row(`${look}: the PDF is on Letter, several pages long, with the chat's words in it`,
