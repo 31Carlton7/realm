@@ -315,9 +315,10 @@ else contextBridge.exposeInMainWorld("realm", {
     fileManagerIcon: (): Promise<string | null> => ipcRenderer.invoke("files:file-manager-icon"),
     /** Copy it where the user points; the saved path, or null when they cancelled. */
     saveCopy: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-copy", path),
-    /** A PNG the renderer drew (the media viewer's marked copy), saved where the user points under
-     *  `name`; the saved path, or null when they cancelled. */
-    saveImage: (bytes: Uint8Array, name: string): Promise<string | null> => ipcRenderer.invoke("files:save-image", bytes, name),
+    /** A PNG the renderer drew (the media viewer's marked copy, a board screen's picture), saved where
+     *  the user points under `name`, with `note` as the panel's message; the saved path, or null when
+     *  they cancelled. */
+    saveImage: (bytes: Uint8Array, name: string, note?: string): Promise<string | null> => ipcRenderer.invoke("files:save-image", bytes, name, note),
     /** Typeset a text file the documents pane opens as a PDF, and save it where the user points; the
      *  saved path, or null when nothing was saved (main/print-pdf.ts). */
     savePdf: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-pdf", path),
