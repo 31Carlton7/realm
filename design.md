@@ -2140,7 +2140,8 @@ state change.
 - A document's head keeps its save state whole. When the head's controls outgrow a narrow pane,
   the path gives way first, all of it into one "…" with its folders in a menu, since a letter of each
   folder says nothing, and an action that is a word rather than a glyph (a paper's Export) becomes a
-  row of the head's More, opening the same menu from there. Nothing is lost from a narrow head.
+  row of the head's More, opening the same menu from there. A button More already repeats (Show in
+  Finder) goes too. Nothing is lost from a narrow head.
 - Rich and source modes preserve the same document identity.
 - Diffs use color plus signs, line structure, and labels. Color alone never carries add/delete state.
 - Tables use their full evidence width. Headers align with representative cells.

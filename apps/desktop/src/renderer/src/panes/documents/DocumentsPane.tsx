@@ -929,7 +929,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             <span className="documents-vr" />
           </>
         )}
-        {filePath && canReveal() && (
+        {/* A narrow paper's head keeps this in More alone, so the PDF's state fits beside the pages toggle. */}
+        {filePath && canReveal() && !(latex?.pdf && narrow) && (
           <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
             title={showInLabel()} onClick={() => revealPath(filePath)}>
             <FileManagerMark />

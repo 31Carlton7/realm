@@ -76,7 +76,7 @@ let saveCopy: ReturnType<typeof vi.fn<(path: string) => Promise<string | null>>>
 beforeEach(() => {
   localStorage.clear(); listeners.clear(); paneWidth = 1100;
   saveCopy = vi.fn(async (path: string) => `/Users/u/Downloads/${path.split("/").at(-1)}`);
-  (window as { realm?: unknown }).realm = { files: { saveCopy } };
+  (window as { realm?: unknown }).realm = { files: { saveCopy, reveal: vi.fn() } };
   fakeLatex();
 });
 afterEach(() => { agentEdited.clear(); cleanup(); setLatexClient(null); setPlainLatex(false); delete (window as { realm?: unknown }).realm; });
@@ -140,6 +140,21 @@ describe("the LaTeX head", () => {
     fireEvent.click(within(path).getByRole("button", { name: "Folders" }));
     const menu = await screen.findByRole("menu", { name: "Folders" });
     expect(within(menu).getAllByRole("menuitem").map((r) => r.textContent)).toEqual(["Library", "papers"]);
+  });
+
+  it("keeps the Finder button in the head of a pane wide enough for Both", async () => {
+    renderPane();
+    await upToDate();
+    expect(within(head()).queryByRole("button", { name: /^Show main\.tex in / })).not.toBeNull();
+  });
+
+  it("leaves the Finder to More in a pane too narrow for Both", async () => {
+    paneWidth = 465;
+    renderPane();
+    await upToDate();
+    expect(within(head()).queryByRole("button", { name: /^Show main\.tex in / })).toBeNull();
+    openMore();
+    expect(screen.getByRole("menuitem", { name: /^Show in / })).toBeTruthy();
   });
 
   it.each(["Source", "Both", "PDF"])("has Export in the head in the %s view of a wide pane", async (view) => {
