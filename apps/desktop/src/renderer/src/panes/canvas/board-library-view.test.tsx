@@ -44,7 +44,7 @@ import { fakeApi } from "../../state/store.test-fakes";
 
 function state(bodies: string[]): BoardState {
   return {
-    board: "boards/b.board", rev: 1, comments: { threads: [] }, tokens: null, broken: null, notices: [], selection: [],
+    board: "boards/b.board", rev: 1, comments: { threads: [], removed: [] }, tokens: null, broken: null, notices: [], selection: [],
     doc: BoardSchema.parse({ format: "realm-board/1", cards }),
     bodies: bodies.map((id) => ({ id, text: BODY, hash: "h1" })),
   };

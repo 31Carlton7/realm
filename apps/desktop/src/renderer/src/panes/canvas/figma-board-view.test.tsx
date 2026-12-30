@@ -47,7 +47,7 @@ const LINK = "https://www.figma.com/design/AbCdEfGhIjKl/Kit?node-id=3-1";
 
 function state(): BoardState {
   return {
-    board: "boards/f.board", rev: 1, comments: { threads: [] }, tokens: null, broken: null, notices: [], selection: [],
+    board: "boards/f.board", rev: 1, comments: { threads: [], removed: [] }, tokens: null, broken: null, notices: [], selection: [],
     doc: BoardSchema.parse({ format: "realm-board/1", cards }), bodies: [],
   };
 }

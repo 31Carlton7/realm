@@ -258,7 +258,7 @@ import { importedLibrariesDir, shippedLibrariesDir } from "./canvas/library";
 import { createCanvasAgentProvider } from "./canvas/agent-tools";
 import { cardPage } from "./canvas/card-page";
 import { CardPictures } from "./canvas/card-picture";
-import { BOARD_SUFFIX } from "@realm/contracts";
+import { AGENT_META, BOARD_SUFFIX } from "@realm/contracts";
 import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
@@ -807,6 +807,13 @@ export function defaultAdapters(): AdapterRegistry {
       { kind: "call", tool: "realm-schedule__schedule_create", input: { title: "Weekly review", cron: "0 16 * * 5",
         goal: "Look back over this week in this space: list its sessions with agent_peers and its commits with git log, then write a short status update — what shipped, what is in progress, what is blocked." } },
       { kind: "text", text: "Done — \"Weekly review\" runs every Friday at 4:00 PM, starting this week." },
+    ],
+  }, {
+    // An answer in a board's comment thread through `realm-canvas`, as an agent answers one, so
+    // canvas-comments-live.mjs sees the unread dot an agent's reply puts on the person's pin.
+    on: "answer the board comment", emit: [
+      { kind: "call", tool: "realm-canvas__comment_reply", input: { board: "boards/comments.board", thread: "c0ffee01", text: "Changed it to \"Hold to record a note\"." } },
+      { kind: "text", text: "Answered on the board." },
     ],
   }, {
     // A fact saved to the profile's memory repo through `realm-memory`, as an agent in any engine
@@ -2257,7 +2264,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return ws.openPaths.filter((p) => p.endsWith(BOARD_SUFFIX) && (root || isAbsolute(p))).map((p) => ({ path: resolve(root ?? "/", p), showing: p === ws.activePath }));
       } catch { return []; }
     }),
-    authorOf: (sessionId) => { const kind = sessionsStore.get(sessionId)?.agentKind ?? "agent"; return kind.charAt(0).toUpperCase() + kind.slice(1); },
+    // The agent's name as its transcript shows it ("Gemini", not "Acp:gemini"); the board draws its mark by that name.
+    authorOf: (sessionId) => { const kind = sessionsStore.get(sessionId)?.agentKind; return (kind && AGENT_META[kind]?.label) || "agent"; },
     pictures: { windowOpen: () => browserBridge.level === "window", picture: (spaceId, board, card, o) => cardPictures.picture(spaceId, board, card, o) },
     symbolNotice: async (spaceId, board, card) => (await cardPage(documents.rootForSpace(spaceId), board, card, libraries)).notice,
   }));

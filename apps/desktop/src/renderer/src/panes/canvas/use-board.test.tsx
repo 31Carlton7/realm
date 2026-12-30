@@ -21,7 +21,7 @@ import { useBoard } from "./use-board";
 const note = (id: string) => ({ id, kind: "note", file: `cards/${id}.md`, x: 0, y: 0, w: 300, h: 200 });
 function state(bodies: string[]): BoardState {
   return {
-    board: "boards/launch.board", rev: 1, comments: { threads: [] }, tokens: null, broken: null, notices: [], selection: [],
+    board: "boards/launch.board", rev: 1, comments: { threads: [], removed: [] }, tokens: null, broken: null, notices: [], selection: [],
     doc: BoardSchema.parse({ format: "realm-board/1", cards: [note("aaaaaa"), note("bbbbbb"), note("cccccc")] }),
     bodies: bodies.map((id) => ({ id, text: texts[id] ?? "", hash: `h-${texts[id]}` })),
   };

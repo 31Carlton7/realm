@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { readdir, stat, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
-  BOARD_FORMAT, BoardArrowSchema, BoardCardSchema, BoardSectionSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT,
-  type Board, type BoardApplyResult, type BoardArrow, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CanvasChangedSchema, type LibraryListing,
+  BOARD_FORMAT, BoardArrowSchema, BoardCardSchema, BoardSectionSchema, BoardCommentsSchema, BoardSchema, BoardTokensSchema, FILE_CARD_KINDS, KnownCardSchema, USER_IMPORT, threadAuthor,
+  type Board, type BoardApplyResult, type BoardArrow, type BoardCard, type BoardComments, type BoardOp, type BoardState, type CommentThread, type CanvasChangedSchema, type LibraryListing,
 } from "@realm/contracts";
 import type { z } from "zod";
 import { hashText, readDocument, readIfExists, writeDocument } from "../documents/files";
@@ -76,7 +76,7 @@ export class BoardService {
   private written = new Map<string, string>();
 
   constructor(private d: BoardServiceDeps) {
-    this.watcher = new DocumentWatcher((abs, hash) => void this.outsideChange(abs, hash), d.watchDebounceMs);
+    this.watcher = new DocumentWatcher((abs) => void this.outsideChange(abs), d.watchDebounceMs);
   }
 
   async read(spaceId: string, board: string, bodies: readonly string[] = []): Promise<BoardState> {
@@ -156,7 +156,7 @@ export class BoardService {
     const { dir, name } = await boardFolder(primary, all, board);
     let b = this.boards.get(dir);
     if (!b) {
-      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [] }, commentsHash: null, commentsBroken: null, rev: 0, selection: [], drawn: new Map(), queue: Promise.resolve() };
+      b = { spaceId, dir, name, hash: null, good: null, broken: null, comments: { threads: [], removed: [] }, commentsHash: null, commentsBroken: null, rev: 0, selection: [], drawn: new Map(), queue: Promise.resolve() };
       this.boards.set(dir, b);
       await this.locked(b, () => this.refresh(b!));
       for (const f of [BOARD_JSON, COMMENTS_JSON]) await this.watcher.watch(join(dir, f));
@@ -202,7 +202,7 @@ export class BoardService {
     }
     if ((comments?.hash ?? null) !== b.commentsHash) {
       b.commentsHash = comments?.hash ?? null;
-      const parsed = comments ? BoardCommentsSchema.safeParse(safeJson(comments.text)) : { success: true as const, data: { threads: [] } };
+      const parsed = comments ? BoardCommentsSchema.safeParse(safeJson(comments.text)) : { success: true as const, data: { threads: [], removed: [] } };
       b.commentsBroken = parsed.success ? null : `${COMMENTS_JSON} does not parse`;
       if (parsed.success) b.comments = parsed.data;
     }
@@ -245,10 +245,11 @@ export class BoardService {
   }
 
   /** The watcher heard a file of an open board change: board.json, comments.json or a card's file. */
-  private async outsideChange(abs: string, hash: string | null): Promise<void> {
+  private async outsideChange(abs: string): Promise<void> {
     const b = [...this.boards.values()].find((o) => abs.startsWith(o.dir + sep));
-    // Asked under the lock, so a write still being made has been noted by the time this looks.
-    if (b && await this.locked(b, async () => this.isOwnWrite(abs, hash))) return;
+    // Asked under the lock, so a write still being made has been noted by the time this looks, and of the
+    // file as it is now: Realm may have saved again since the watcher read it.
+    if (b && await this.locked(b, async () => this.isOwnWrite(abs, (await readIfExists(abs).catch(() => null))?.hash ?? null))) return;
     // A component, a library's stylesheet or the tokens: only the screens drawn from it load again.
     for (const o of this.boards.values()) {
       const users = [...o.drawn].filter(([, files]) => files.has(abs)).map(([id]) => id);
@@ -475,6 +476,8 @@ export class BoardService {
       }
       case "card.remove": {
         const cards = [...new Set(op.ids)].map(cardOf);
+        // Its threads go with it. With comments.json unusable they are left where they are, unwritten.
+        const comments = b.commentsBroken ? null : structuredClone(b.comments);
         for (const card of cards) {
           // Its arrows go with it, kept on its bin entry so they come back when it does.
           const arrows = doc.arrows.filter((a) => a.from === card.id || a.to === card.id);
@@ -485,15 +488,22 @@ export class BoardService {
             const abs = await cardPath(b.dir, card.file, ui).catch(() => null);
             if (abs && (await stat(abs).catch(() => null))?.isFile()) bin = await moveToBin(b.dir, abs);
           }
+          const threads = comments?.threads.filter((t) => t.card === card.id) ?? [];
+          if (comments && threads.length) {
+            comments.threads = comments.threads.filter((t) => !threads.includes(t));
+            comments.removed.push(...threads);
+          }
           doc.cards.splice(doc.cards.indexOf(card), 1);
-          doc.removed.push({ card, bin, at: now, ...(arrows.length ? { arrows } : {}) });
+          doc.removed.push({ card, bin, at: now, ...(arrows.length ? { arrows } : {}), ...(threads.length ? { threads: threads.map((t) => t.id) } : {}) });
         }
         const ids = cards.map((c) => c.id);
-        return { board: doc, cards: ids, inverse: { op: "card.restore", ids } };
+        const moved = comments && comments.removed.length !== b.comments.removed.length;
+        return { board: doc, cards: ids, inverse: { op: "card.restore", ids }, ...(moved ? { comments } : {}) };
       }
       case "card.restore": {
         const ids = [...new Set(op.ids)];
         const pending: BoardArrow[] = [];
+        const threads: string[] = [];
         // Every id is checked before any file moves, so a refused restore leaves the bin as it was.
         for (const id of ids) {
           if (doc.cards.some((c) => c.id === id)) throw new RpcError("EXISTS", `card ${id} is already on the board`);
@@ -501,7 +511,8 @@ export class BoardService {
         }
         for (const id of ids) {
           const at = doc.removed.map((r) => r.card.id).lastIndexOf(id);
-          const { card, bin, arrows = [] } = doc.removed[at]!;
+          const { card, bin, arrows = [], threads: went = [] } = doc.removed[at]!;
+          threads.push(...went);
           const file = bin && card.file ? await moveFromBin(b.dir, bin, card.file, ui) : card.file;
           doc.removed.splice(at, 1);
           doc.cards.push(file === undefined ? card : { ...card, file });
@@ -514,7 +525,13 @@ export class BoardService {
           if (away === undefined) { if (!doc.arrows.some((a) => a.id === arrow.id)) doc.arrows.push(arrow); }
           else if (entry) entry.arrows = [...(entry.arrows ?? []), arrow];
         }
-        return { board: doc, cards: ids, inverse: { op: "card.remove", ids } };
+        const comments = threads.length && !b.commentsBroken ? structuredClone(b.comments) : null;
+        if (comments) {
+          const back = comments.removed.filter((t) => threads.includes(t.id));
+          comments.removed = comments.removed.filter((t) => !back.includes(t));
+          comments.threads.push(...back);
+        }
+        return { board: doc, cards: ids, inverse: { op: "card.remove", ids }, ...(comments ? { comments } : {}) };
       }
       case "section.add": {
         const taken = new Set(doc.sections.map((s) => s.id));
@@ -596,21 +613,44 @@ export class BoardService {
       case "comment.add": {
         cardOf(op.card);
         const comments = structuredClone(b.comments);
-        comments.threads.push({ id: randomBytes(4).toString("hex"), card: op.card, at: op.at, resolved: false, messages: [{ by, at: now, text: op.text }] });
-        return { comments, cards: [op.card], inverse: null };
+        const taken = new Set([...comments.threads, ...comments.removed].map((t) => t.id));
+        const id = freshId(taken, 4);
+        comments.threads.push({ id, card: op.card, at: op.at, resolved: false, messages: [{ id: freshId(new Set(), 3), by, at: now, text: op.text }] });
+        return { comments, cards: [op.card], inverse: { op: "comment.remove", thread: id } };
       }
       case "comment.reply":
-      case "comment.resolve": {
+      case "comment.resolve":
+      case "comment.retract": {
         const comments = structuredClone(b.comments);
-        const thread = comments.threads.find((t) => t.id === op.thread);
-        if (!thread) throw new RpcError("NOT_FOUND", `no comment thread ${op.thread} on this board`);
+        const thread = threadOf(comments.threads, op.thread);
         if (op.op === "comment.reply") {
-          thread.messages.push({ by, at: now, text: op.text });
-          return { comments, cards: [thread.card], inverse: null };
+          const id = freshId(new Set(thread.messages.flatMap((m) => (m.id ? [m.id] : []))), 3);
+          thread.messages.push({ id, by, at: now, text: op.text });
+          return { comments, cards: [thread.card], inverse: { op: "comment.retract", thread: op.thread, message: id, retracted: true } };
+        }
+        if (op.op === "comment.retract") {
+          const message = thread.messages.find((m) => m.id === op.message);
+          if (!message) throw new RpcError("NOT_FOUND", `no message ${op.message} in thread ${op.thread}`);
+          if (message.by !== by) throw new RpcError("NOT_YOURS", "only whoever wrote a message can take it back");
+          if (message === thread.messages[0]) throw new RpcError("BAD_OP", "a thread's first message goes with the thread: delete the thread instead");
+          const was = message.retracted === true;
+          if (op.retracted) message.retracted = true; else delete message.retracted;
+          return { comments, cards: [thread.card], inverse: { op: "comment.retract", thread: op.thread, message: op.message, retracted: was } };
         }
         const was = thread.resolved;
         thread.resolved = op.resolved;
         return { comments, cards: [thread.card], inverse: { op: "comment.resolve", thread: op.thread, resolved: was } };
+      }
+      case "comment.remove":
+      case "comment.restore": {
+        const comments = structuredClone(b.comments);
+        const [from, to] = op.op === "comment.remove" ? [comments.threads, comments.removed] : [comments.removed, comments.threads];
+        const thread = threadOf(from, op.thread);
+        if (threadAuthor(thread) !== by) throw new RpcError("NOT_YOURS", "only whoever started a thread can delete it or bring it back");
+        if (op.op === "comment.restore") cardOf(thread.card);
+        from.splice(from.indexOf(thread), 1);
+        to.push(thread);
+        return { comments, cards: [thread.card], inverse: { op: op.op === "comment.remove" ? "comment.restore" : "comment.remove", thread: op.thread } };
       }
     }
   }
@@ -636,12 +676,18 @@ function setUses(card: BoardCard, html: string): boolean {
   return JSON.stringify(uses) !== before;
 }
 
-/** A six-hex id no card on the board, or in its bin, has. */
-function freshId(taken: ReadonlySet<string>): string {
+/** A hex id of `bytes` bytes none of `taken` has: six characters for a card, eight for a thread. */
+function freshId(taken: ReadonlySet<string>, bytes = 3): string {
   for (;;) {
-    const id = randomBytes(3).toString("hex");
+    const id = randomBytes(bytes).toString("hex");
     if (!taken.has(id)) return id;
   }
+}
+
+function threadOf(threads: CommentThread[], id: string): CommentThread {
+  const thread = threads.find((t) => t.id === id);
+  if (!thread) throw new RpcError("NOT_FOUND", `no comment thread ${id} on this board`);
+  return thread;
 }
 
 function withoutKeys<T extends object>(fields: T, refused: readonly string[], what: string): T {

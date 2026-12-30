@@ -93,7 +93,7 @@ export function useBoard(spaceId: string, board: string): BoardView {
     if (live.current) setState(next);
   }, [spaceId, board]);
 
-  const apply = useCallback((op: BoardOp) => rpc().call("canvas.apply", { spaceId, board, op, by: "you" }), [spaceId, board]);
+  const apply = useCallback((op: BoardOp) => rpc().call("canvas.apply", { spaceId, board, op }), [spaceId, board]);
 
   const refresh = useCallback((ids: readonly string[] = []) => {
     for (const id of ids) asked.current.add(id);

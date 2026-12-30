@@ -45,6 +45,7 @@ describe("canvas calls", () => {
   it("are on the wire", () => {
     for (const m of ["canvas.read", "canvas.apply", "canvas.select", "canvas.restore"]) expect(Methods).toHaveProperty([m]);
     expect(Events).toHaveProperty(["canvas.changed"]);
-    expect(Methods["canvas.apply"].params.parse({ spaceId: "01ARZ3NDEKTSV4RRFFQ69G5FAV", board: "boards/a.board", op: { op: "card.restore", ids: ["c7f2a1"] } }).by).toBe("you");
+    // An author sent with the op is dropped: the server signs what the window sends.
+    expect(Methods["canvas.apply"].params.parse({ spaceId: "01ARZ3NDEKTSV4RRFFQ69G5FAV", board: "boards/a.board", by: "Claude", op: { op: "card.restore", ids: ["c7f2a1"] } })).not.toHaveProperty("by");
   });
 });

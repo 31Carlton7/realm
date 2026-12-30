@@ -25,7 +25,7 @@ export async function createBoard(spaceId: string, root: string, d: NewBoardDeps
   const path = `${BOARDS_FOLDER}/${freeFileName(NEW_BOARD_STEM, "board", there.map((e) => e.name))}`;
   await d.createFolder(path);
   await rpc().call("canvas.apply", {
-    spaceId, board: `${root.replace(/\/$/, "")}/${path}`, by: "you",
+    spaceId, board: `${root.replace(/\/$/, "")}/${path}`,
     op: { op: "board.set", title: NEW_BOARD_STEM },
   });
   return path;
