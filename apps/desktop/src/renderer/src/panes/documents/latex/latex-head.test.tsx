@@ -122,13 +122,24 @@ describe("the LaTeX head", () => {
     expect(state()?.textContent).toBe("Saved · PDF up to date");
   });
 
-  it("says the agent's edit in a pane too narrow for Both too", async () => {
+  it("keeps to the PDF's own state in a pane too narrow for Both, where the lines and their pill say it was the agent", async () => {
     paneWidth = 465;
     renderPane();
     await upToDate();
     expect(state()?.textContent).toBe("PDF up to date");
     setAgentEdited(FILE, true);
-    expect(state()?.textContent).toBe("Edited by the agent · PDF up to date");
+    expect(state()?.textContent).toBe("PDF up to date");
+  });
+
+  it("folds the whole path into one menu in a pane too narrow for Both", async () => {
+    paneWidth = 465;
+    renderPane();
+    await upToDate();
+    const path = within(head()).getByRole("navigation", { name: "Path" });
+    expect(path.textContent).toBe("…");
+    fireEvent.click(within(path).getByRole("button", { name: "Folders" }));
+    const menu = await screen.findByRole("menu", { name: "Folders" });
+    expect(within(menu).getAllByRole("menuitem").map((r) => r.textContent)).toEqual(["Library", "papers"]);
   });
 
   it.each(["Source", "Both", "PDF"])("has Export in the head in the %s view of a wide pane", async (view) => {

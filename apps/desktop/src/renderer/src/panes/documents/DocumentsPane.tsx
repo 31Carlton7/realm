@@ -863,15 +863,17 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
   const pdfState = latex?.pdf ? latex.pdfState : null;
   /* A failed compile says only that, since the PDF beside the source is older than the file. A pane too
-     narrow for Both has no room for "Saved" as well, and a PDF that is up to date was made from the saved file. */
-  const pdfAlone = pdfState === "failed" || !latex?.views.includes("both");
-  const byAgent = useEditedByAgent(latex?.pdf ? filePath : null);
+     narrow for Both has no room for "Saved" or whose edit it was as well: a PDF that is up to date was made
+     from the saved file, and the agent's lines and their Undo say theirs below. */
+  const narrow = !latex?.views.includes("both");
+  const pdfAlone = pdfState === "failed" || narrow;
+  const byAgent = useEditedByAgent(latex?.pdf && !narrow ? filePath : null);
   const saved = !pdfState ? "Saved" : byAgent ? `Edited by the agent · ${LATEX_PDF_LABELS[pdfState]}` : pdfAlone ? LATEX_PDF_LABELS[pdfState] : `Saved · ${LATEX_PDF_LABELS[pdfState]}`;
   const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : saved, "read-only": "Read-only" }[state];
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
-      {!outside && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
+      {!outside && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} folded={!!latex?.pdf && !latex.views.includes("both")} onFolder={onFolder} />}
       {readOnly
         ? <span className="documents-name" title={buffer.path}>
             {documentStem(buffer.path)}
