@@ -38,7 +38,7 @@ function setup(o: { ready?: () => boolean; fail?: boolean } = {}) {
     picture: async (page, opts) => {
       drawn.push({ html: page.html, o: opts });
       if (o.fail) throw new Error("no window");
-      return page.html.includes("made-up-dot") ? RED : BLUE;
+      return page.html.includes('data-rc="made-up/Dot"') ? RED : BLUE;
     },
   });
   const input = {
