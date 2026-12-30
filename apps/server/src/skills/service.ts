@@ -316,9 +316,7 @@ export class SkillsService {
   updateBundled(id: string): { movedTo: string } {
     const src = this.bundledDir();
     if (!this.offers.has(id) || !src || !existsSync(join(this.root, id))) throw new RpcError("NOT_FOUND", `no new version of "${id}" to update to`);
-    const movedTo = join(this.d.home, "skills-replaced", `${id}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
-    mkdirSync(dirname(movedTo), { recursive: true });
-    renameSync(join(this.root, id), movedTo);
+    const movedTo = this.setAside(id);
     cpSync(join(src, id), join(this.root, id), { recursive: true });
     this.d.settings.set(HASHES_KEY, { ...this.hashMap(HASHES_KEY), [id]: skillHash(join(this.root, id)) });
     this.offers.delete(id);
@@ -339,14 +337,22 @@ export class SkillsService {
   }
 
   /** Swap an unedited library copy for the bundled one. The new copy is built beside it first, so a
-   *  failed copy leaves the old skill in place. */
+   *  failed copy leaves the old skill in place. The old copy is set aside, not deleted: its hash skips
+   *  dot-files, so "unedited" can still hold a .env or .git the person put there. */
   private replace(id: string, from: string): void {
-    const to = join(this.root, id);
     const next = join(this.root, `.${id}.next`);
     rmSync(next, { recursive: true, force: true });
     cpSync(from, next, { recursive: true });
-    rmSync(to, { recursive: true, force: true });
-    renameSync(next, to);
+    this.setAside(id);
+    renameSync(next, join(this.root, id));
+  }
+
+  /** Move a library copy to `~/Realm/skills-replaced/<id>-<time>`, and say where it went. */
+  private setAside(id: string): string {
+    const movedTo = join(this.d.home, "skills-replaced", `${id}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    mkdirSync(dirname(movedTo), { recursive: true });
+    renameSync(join(this.root, id), movedTo);
+    return movedTo;
   }
 
   private hashMap(key: string): Record<string, string | null> {

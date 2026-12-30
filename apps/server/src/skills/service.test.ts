@@ -260,6 +260,18 @@ describe("bundled skills that update", () => {
     expect(byId("mac").updateAvailable).toBe(true);
   });
 
+  it("sets the old copy aside when it updates, so hidden files the person put in it are kept", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    writeFileSync(join(service.root, "mac", ".env"), "KEY=mine");
+    skill(bundled, "mac", v2);
+    expect(reboot().installBundled().updated).toEqual(["mac"]);
+    expect(installedText()).toBe(v2);
+    const aside = readdirSync(join(home, "skills-replaced")).filter((n) => n.startsWith("mac-"));
+    expect(aside).toHaveLength(1);
+    expect(readFileSync(join(home, "skills-replaced", aside[0]!, ".env"), "utf8")).toBe("KEY=mine");
+  });
+
   it("offers nothing for an edit when Realm has no new version", () => {
     skill(bundled, "mac", v1);
     service.installBundled();
