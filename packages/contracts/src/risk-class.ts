@@ -86,6 +86,8 @@ const SHOWS_ELSEWHERE = "it shows what is outside this space";
  *   - `goal_status` — the session's goal, turns and budget;
  *   - `board_state`, `board_read` — the space's boards, their cards and comments, and which cards the
  *     user has selected, as the board on screen shows them.
+ *   - `card_picture` — a picture of a screen card, its page run off screen in the sandbox the board
+ *     already runs it in, so it reads nothing a board on screen would not;
  *
  * NEVER class `read` (without `asksFirst`) a tool that changes state, sends something, moves the
  * user's screen or reveals a secret value: such a name runs with no prompt from either engine. Classed
@@ -123,6 +125,7 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-goal__goal_status": read,
   "realm-canvas__board_state": read,
   "realm-canvas__board_read": read,
+  "realm-canvas__card_picture": read,
 
   "realm-browser__browser_open": reversible,
   "realm-browser__browser_navigate": reversible,

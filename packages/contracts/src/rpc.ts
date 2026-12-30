@@ -2864,6 +2864,19 @@ export const Methods = {
     params: z.object({ spaceId: IdSchema, board: z.string().min(1), card: z.string().min(1) }),
     result: z.object({ url: z.string(), origin: z.string() }),
   },
+  /**
+   * A picture of a screen card at its size `w` by `h`, as base64 PNG at twice that (Boards C6): drawn
+   * in main's hidden window from the page as served, and kept in Realm's cache by what was served.
+   * `urgent` (a Save) goes ahead of the pictures the board asks for itself. UNAVAILABLE while no
+   * Realm window is open.
+   */
+  "canvas.cardPicture": {
+    params: z.object({
+      spaceId: IdSchema, board: z.string().min(1), card: z.string().min(1),
+      w: z.number().positive().max(8192), h: z.number().positive().max(8192), urgent: z.boolean().optional(),
+    }),
+    result: z.object({ png: z.string() }),
+  },
 } as const;
 
 export type MethodName = keyof typeof Methods;

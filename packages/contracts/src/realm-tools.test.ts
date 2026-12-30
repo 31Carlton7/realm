@@ -15,7 +15,7 @@ describe("REALM_READ_ONLY_TOOLS", () => {
       "realm-team__team_list", "realm-team__teammate_get", "realm-team__teammate_sessions", "realm-team__space_teams", "realm-team__team_board",
       "realm-memory__memory_index", "realm-memory__memory_read", "realm-memory__memory_search",
       "realm-goal__goal_status",
-      "realm-canvas__board_state", "realm-canvas__board_read",
+      "realm-canvas__board_state", "realm-canvas__board_read", "realm-canvas__card_picture",
     ]);
   });
 

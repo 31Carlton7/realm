@@ -36,6 +36,11 @@ export type CanvasAgentToolsDeps = {
   openBoards(spaceId: string): { path: string; showing: boolean }[];
   /** How the calling session signs what it writes: its agent's name. */
   authorOf(sessionId: string): string;
+  /** Pictures of screen cards (`card-picture.ts`), drawn in Realm's window. */
+  pictures?: {
+    windowOpen(): boolean;
+    picture(spaceId: string, board: string, card: string, o: { w: number; h: number; scale?: number; urgent?: boolean }): Promise<Buffer>;
+  };
 };
 
 export function createCanvasAgentProvider(d: CanvasAgentToolsDeps): RealmToolProvider {
@@ -78,6 +83,15 @@ const TOOLS: Tool[] = [
       type: "object",
       properties: { board: BOARD_ARG, cards: { type: "array", items: { type: "string" }, description: "card ids whose whole body to return" } },
       required: ["board"], additionalProperties: false,
+    },
+  },
+  {
+    name: "card_picture",
+    description: "A PNG of one screen card as it draws at its size, its page run in the same sandbox as on the board, for checking a screen you made. Twice the card's size unless `width` asks for another width in pixels. Read-only.",
+    inputSchema: {
+      type: "object",
+      properties: { board: BOARD_ARG, id: { type: "string" }, width: { type: "number", description: "the picture's width in pixels" } },
+      required: ["board", "id"], additionalProperties: false,
     },
   },
   {
@@ -156,6 +170,7 @@ const UpdateArgs = z.object({
   body: z.string().optional(), find: z.string().min(1).optional(), replace: z.string().optional(), replace_all: z.boolean().default(false),
   ...Fields, rev: z.number().int().optional(),
 }).strict();
+const PictureArgs = z.object({ board: Board, id: CardIdSchema, width: z.number().int().min(16).max(8192).optional() }).strict();
 const RemoveArgs = z.object({ board: Board, ids: z.array(CardIdSchema).min(1) }).strict();
 const CommentArgs = z.object({
   board: Board, text: z.string().min(1),
@@ -220,6 +235,27 @@ const HANDLERS: Record<string, Handler> = {
       }
     }
     return ok(out.join("\n"));
+  },
+
+  async card_picture(d, ctx, raw) {
+    const p = parseArgs(PictureArgs, raw);
+    if ("error" in p) return p.error;
+    const a = p.value;
+    if (!d.pictures?.windowOpen()) return err("Realm's window is not open, so there is nothing to draw the picture in. Ask the user to open Realm, then try again.");
+    const s = await d.boards.read(ctx.spaceId, a.board);
+    const card = s.doc.cards.find((c) => c.id === a.id);
+    if (!card) return err(`no card ${a.id} on this board`);
+    if (card.kind !== "screen" || !card.file) return err(`card ${a.id} is a ${card.kind}; card_picture draws screens. board_read has a note's text, and an image card is its file.`);
+    if (s.board.startsWith("/")) return err(`${s.board} is outside the space's own folder, so its screens are not served and cannot be drawn.`);
+    const scale = a.width ? a.width / card.w : 2;
+    const png = await d.pictures.picture(ctx.spaceId, s.board, card.file, { w: card.w, h: card.h, scale, urgent: true });
+    const size = `${Math.round(card.w * scale)}×${Math.round(card.h * scale)}`;
+    return {
+      content: [
+        { type: "image", data: png.toString("base64"), mimeType: "image/png" },
+        { type: "text", text: `Card ${card.id}${card.title ? ` "${card.title}"` : ""}, ${card.w}×${card.h} drawn at ${size} pixels.` },
+      ],
+    };
   },
 
   async card_add(d, ctx, raw) {

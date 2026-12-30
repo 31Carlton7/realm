@@ -1,0 +1,217 @@
+import { BrowserWindow, session, type BrowserWindowConstructorOptions, type Session } from "electron";
+import { AGENT_VIEW_ALLOW, AGENT_VIEW_BLINK_FEATURES, AGENT_VIEW_SANDBOX } from "@realm/contracts";
+import { agentViewRequestAllowed } from "./agent-view-requests";
+
+/**
+ * Pictures of a board's screen cards (Boards C6). One hidden window frames a served card exactly as
+ * the board does, sandboxed to scripts alone, and captures it at the card's size. Jobs run one at a
+ * time: a picture nobody is waiting on runs only while the person is not using the Mac, and an
+ * agent's or a Save goes ahead of them. A page that never finishes loading is captured as far as it
+ * got. The window is made on the first job and goes once it has been idle a while.
+ *
+ * The window has no preload, its own in-memory session, every permission refused, no navigation,
+ * popup or download, and one request allowed: the card's own page. The server serves the page before
+ * a job and releases its address after it.
+ */
+
+/** Device pixels per board unit unless the caller asks for another. */
+export const SNAP_SCALE = 2;
+/** How long a page has to load before it is captured as far as it got. */
+export const SNAP_GIVE_UP_MS = 4_000;
+/** How long the window is kept with nothing to do. */
+export const SNAP_CLOSE_AFTER_MS = 30_000;
+/** How often a waiting picture asks whether the person has stopped using the Mac. */
+const IDLE_POLL_MS = 500;
+/** No "persist:" prefix, so it is held in memory and gone with the app. */
+export const SNAP_PARTITION = "realm-card-snap";
+
+export type SnapJob = { url: string; w: number; h: number; scale: number; urgent: boolean; deadline?: number };
+
+/** The hidden window, as the queue uses it. `frame` resolves once the card's page has loaded. */
+export type SnapPage = {
+  frame(job: SnapJob): Promise<void>;
+  capture(job: SnapJob): Promise<Buffer>;
+  /** Unload the card, so nothing of it runs between pictures. */
+  clear(): Promise<void>;
+  destroy(): void;
+};
+
+type Queued = { job: SnapJob; resolve: (png: Buffer) => void; reject: (e: Error) => void };
+
+export class CardSnapper {
+  private readonly jobs: Queued[] = [];
+  private running = false;
+  private page: SnapPage | null = null;
+  private closer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly o: {
+    open: () => SnapPage;
+    /** Whether the person has stopped using the Mac for now. */
+    idle: () => boolean;
+    now?: () => number;
+    giveUpMs?: number;
+    closeAfterMs?: number;
+  }) {}
+
+  /** A PNG of the card at `url`. An urgent job goes after the urgent ones already waiting and ahead of the rest. */
+  snap(job: SnapJob): Promise<Buffer> {
+    return new Promise<Buffer>((resolve, reject) => {
+      const queued = { job, resolve, reject };
+      const at = job.urgent ? this.jobs.findIndex((q) => !q.job.urgent) : -1;
+      if (at < 0) this.jobs.push(queued); else this.jobs.splice(at, 0, queued);
+      void this.run();
+    });
+  }
+
+  /** Jobs waiting, for the live check and tests. */
+  get waiting(): number { return this.jobs.length; }
+  get open(): boolean { return this.page !== null; }
+
+  private async run(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    clearTimeout(this.closer);
+    try {
+      while (this.jobs.length) {
+        const head = this.jobs[0]!;
+        if (!head.job.urgent && !this.o.idle()) { await sleep(IDLE_POLL_MS); continue; }
+        this.jobs.shift();
+        if (head.job.deadline !== undefined && (this.o.now ?? Date.now)() > head.job.deadline) {
+          head.reject(new Error("the picture was no longer wanted"));
+          continue;
+        }
+        try {
+          head.resolve(await this.take(head.job));
+        } catch (e) {
+          // A window that failed once is made again for the next job rather than trusted.
+          this.page?.destroy();
+          this.page = null;
+          head.reject(e instanceof Error ? e : new Error(String(e)));
+        }
+      }
+    } finally {
+      this.running = false;
+      if (this.page) this.closer = setTimeout(() => { this.page?.destroy(); this.page = null; }, this.o.closeAfterMs ?? SNAP_CLOSE_AFTER_MS);
+    }
+  }
+
+  private async take(job: SnapJob): Promise<Buffer> {
+    const page = (this.page ??= this.o.open());
+    const giveUp = this.o.giveUpMs ?? SNAP_GIVE_UP_MS;
+    // A page that never loads is captured as far as it got; a load that fails is captured too, as
+    // what the board itself would show.
+    await Promise.race([page.frame(job).catch(() => {}), sleep(giveUp)]);
+    try {
+      return await within(page.capture(job), giveUp, "the hidden window did not answer");
+    } finally {
+      await within(page.clear(), giveUp, "").catch(() => {});
+    }
+  }
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function within<T>(p: Promise<T>, ms: number, why: string): Promise<T> {
+  return Promise.race([p, sleep(ms).then(() => { throw new Error(why); })]);
+}
+
+const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/**
+ * The window's own page: the card in a frame at its size, with the board's sandbox and permissions,
+ * on white as a live screen is. It runs no script of its own, and may frame only the card's origin.
+ */
+export function snapHostPage(url: string, w: number, h: number): string {
+  const origin = new URL(url).origin;
+  return `<!doctype html><meta charset="utf-8">` +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${attr(origin)}">` +
+    `<style>html, body { margin: 0; width: ${w}px; height: ${h}px; overflow: hidden; background: #fff; }` +
+    ` iframe { display: block; border: 0; width: ${w}px; height: ${h}px; color-scheme: light; }</style>` +
+    `<iframe src="${attr(url)}" sandbox="${AGENT_VIEW_SANDBOX}" allow="${attr(AGENT_VIEW_ALLOW)}" referrerpolicy="no-referrer"></iframe>`;
+}
+
+/**
+ * The one request the window lets through: the card's own document, asked for by the window's page.
+ * Everything a card asks for itself (a picture, a fetch, its own reload or a move of the top window)
+ * comes from inside the card's frame and is refused, as main's guard refuses it on the board.
+ */
+export function snapRequestAllowed(allowed: string | null, details: Parameters<typeof agentViewRequestAllowed>[0]): boolean {
+  if (details.url.startsWith("data:")) return details.frame === null || details.frame.parent === null;
+  return allowed !== null && details.url === allowed && agentViewRequestAllowed(details);
+}
+
+export const SNAP_WINDOW: BrowserWindowConstructorOptions = {
+  show: false,
+  frame: false,
+  useContentSize: true,
+  width: 390,
+  height: 844,
+  webPreferences: {
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    webSecurity: true,
+    spellcheck: false,
+    offscreen: true,
+    backgroundThrottling: false,
+    partition: SNAP_PARTITION,
+    enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES,
+  },
+};
+
+let allowed: string | null = null;
+let shut: Session | null = null;
+
+/** The window's session, its rules set once: every permission refused, no download, one request. */
+function snapSession(): Session {
+  if (shut) return shut;
+  const ses = session.fromPartition(SNAP_PARTITION);
+  ses.setPermissionRequestHandler((_wc, _permission, answer) => answer(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.setDevicePermissionHandler(() => false);
+  ses.on("will-download", (e) => e.preventDefault());
+  ses.webRequest.onBeforeRequest((details, answer) => {
+    let frame: Parameters<typeof agentViewRequestAllowed>[0]["frame"] = null;
+    try { frame = details.frame ?? null; } catch { /* the frame is gone */ }
+    answer({ cancel: !snapRequestAllowed(allowed, { url: details.url, resourceType: details.resourceType, frame }) });
+  });
+  return (shut = ses);
+}
+
+/** The hidden window Electron draws the pictures in. */
+export function openSnapWindow(): SnapPage {
+  snapSession();
+  const win = new BrowserWindow(SNAP_WINDOW);
+  const wc = win.webContents;
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  wc.on("will-navigate", (e) => e.preventDefault());
+  wc.on("will-redirect", (e) => e.preventDefault());
+  wc.on("will-frame-navigate", (e) => { if (e.url !== allowed && !e.url.startsWith("data:") && e.url !== "about:blank") e.preventDefault(); });
+  wc.setAudioMuted(true);
+  wc.debugger.attach("1.3");
+  const cdp = (method: string, params: Record<string, unknown> = {}) => wc.debugger.sendCommand(method, params);
+
+  return {
+    async frame(job) {
+      allowed = job.url;
+      win.setContentSize(job.w, job.h);
+      await cdp("Emulation.setDeviceMetricsOverride", { width: job.w, height: job.h, deviceScaleFactor: job.scale, mobile: false });
+      // Resolves on the page's load event, which waits for the card's frame to load.
+      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(snapHostPage(job.url, job.w, job.h))}`);
+      // Loaded is not yet drawn: wait for the next frame the window paints, or a moment if none comes.
+      await Promise.race([new Promise<void>((r) => wc.once("paint", () => r())), sleep(250)]);
+    },
+    async capture(job) {
+      const shot = await cdp("Page.captureScreenshot", { format: "png", fromSurface: true, clip: { x: 0, y: 0, width: job.w, height: job.h, scale: 1 } }) as { data: string };
+      return Buffer.from(shot.data, "base64");
+    },
+    async clear() {
+      allowed = null;
+      await win.loadURL("about:blank");
+    },
+    destroy() {
+      allowed = null;
+      if (!win.isDestroyed()) win.destroy();
+    },
+  };
+}
