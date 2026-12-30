@@ -153,3 +153,22 @@ button.latex-error-text:hover b { text-decoration: underline; text-underline-off
 .latex-new-note { flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .latex-new-note[data-tone="danger"] { color: var(--red); }
 .latex-files-toggle[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
+
+/* An agent's edit (mockup 6): its lines on a green ground with a "+" by the number, a pill over the
+   source that counts them with Undo, and a green ring and page-map tick on the passage in the PDF. */
+.documents-editor[data-kind="latex"] .cm-line.cm-latex-added-line { background: var(--green-tint); }
+.documents-editor[data-kind="latex"] .cm-lineNumbers .cm-gutterElement.cm-latex-added { position: relative; color: var(--green); }
+.documents-editor[data-kind="latex"] .cm-lineNumbers .cm-gutterElement.cm-latex-added::before { content: "+"; position: absolute; left: var(--sp-2); color: var(--green); }
+.latex-agent-pill {
+  position: absolute; z-index: var(--z-local-overlay); bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: var(--sp-2); height: 32px; max-width: calc(100% - 32px); padding: 0 6px 0 12px; box-sizing: border-box;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap;
+  background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+}
+.latex-agent-pill > span { overflow: hidden; text-overflow: ellipsis; }
+.latex-agent-pill > svg { flex: none; color: var(--ink-2); }
+.latex-agent-undo { flex: none; color: var(--ink); }
+.pdf-sync-ring[data-tone="added"] { border-color: var(--green); }
+.pdf-map-mark[data-kind="added"] { fill: var(--green); }
+.latex-side:not([data-hidden]):has(> .latex-agent-pill) { position: relative; }

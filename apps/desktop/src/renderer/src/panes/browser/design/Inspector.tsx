@@ -187,14 +187,27 @@ function Foot({ file, groups, local, model, onSend, onApply, onCopy }: {
     return <div className="dm-foot">
       <span className="dm-foot-t"><b>{changesCount(edits, comments)}</b>{files && ` ${files}`}</span>
       <div className="dm-foot-btns">
-        <button type="button" className="btn sm" onClick={onSend}>Send to prompter</button>
-        <button type="button" className="btn sm primary" onClick={onApply}>{model ? `Apply with ${model}` : "Apply"}</button>
+        <button type="button" className="btn sm" onClick={onSend}><span>Send to prompter</span></button>
+        <button type="button" className="btn sm primary" title={model ? `Apply with ${model}` : undefined} onClick={onApply}><span>{model ? `Apply with ${model}` : "Apply"}</span></button>
       </div>
     </div>;
   }
   return <div className="dm-foot" role="status">
     <span className="dm-foot-t">This isn’t a localhost site, so these edits can’t be saved. They stay until the page reloads.</span>
     <button type="button" className="btn sm secondary" onClick={onCopy}><Icon name="copy" size={14} />Copy changes</button>
+  </div>;
+}
+
+/** The Design tab's foot while a frame is current: Match this frame with an element selected, Build it
+ *  with none, either one ask to the session's agent; Send to prompter puts the same ask in the draft. */
+function FrameFoot({ frame, element, model, onMatch, onSend }: { frame: string; element: string | null; model: string | null; onMatch(): void; onSend(): void }) {
+  const tip = model ? `Ask ${model} to ${element ? "change the page to match the frame" : "build the frame in the checkout"}` : undefined;
+  return <div className="dm-foot">
+    <span className="dm-foot-t">{element ? <>Match <b>{element}</b> to <b>{frame}</b></> : <>Build <b>{frame}</b> as new UI</>}</span>
+    <div className="dm-foot-btns">
+      <button type="button" className="btn sm" onClick={onSend}><span>Send to prompter</span></button>
+      <button type="button" className="btn sm primary" title={tip} onClick={onMatch}><span>{element ? "Match this frame" : "Build it"}</span></button>
+    </div>
   </div>;
 }
 
@@ -223,7 +236,8 @@ function Tabs({ tab, count, onTab }: { tab: DesignTab; count: number; onTab(tab:
  * page is compared with and the two design connections. The foot says where the edits go.
  */
 export function Inspector({ element, tab = "element", onTab = () => {}, runs = [], sessionId = null, pending = {}, groups = [], local = false, model = null,
-  onEdit = () => {}, onDrop = () => {}, onDropComment = () => {}, onSend = () => {}, onApply = () => {}, onCopy = () => {}, onPin, versions, design }: {
+  onEdit = () => {}, onDrop = () => {}, onDropComment = () => {}, onSend = () => {}, onApply = () => {}, onCopy = () => {}, onPin, versions, design,
+  frame = null, onMatch = () => {}, onFrameSend = () => {} }: {
   element: DesignElement | null;
   tab?: DesignTab;
   onTab?(tab: DesignTab): void;
@@ -248,6 +262,12 @@ export function Inspector({ element, tab = "element", onTab = () => {}, runs = [
   versions?: ReactNode;
   /** The Design tab's body: the design files and the two design connections. */
   design?: ReactNode;
+  /** The current design frame's name, when the Design tab has one. */
+  frame?: string | null;
+  /** Asks the session's agent to match the current frame, or to build it with nothing selected. */
+  onMatch?(): void;
+  /** Puts the same ask in the session's prompter. */
+  onFrameSend?(): void;
 }) {
   const count = groups.reduce((n, g) => n + Object.keys(g.changes).length, 0);
   const file = element?.source ? element.source.file.split("/").pop() ?? null : null;
@@ -256,7 +276,7 @@ export function Inspector({ element, tab = "element", onTab = () => {}, runs = [
     return <aside className="dm-insp" aria-label="Inspector">
       <Tabs tab={tab} count={count} onTab={onTab} />
       {design}
-      {foot}
+      {frame ? <FrameFoot frame={frame} element={element ? elementName(element.selector, element.tag).name : null} model={model} onMatch={onMatch} onSend={onFrameSend} /> : foot}
     </aside>;
   }
   if (tab === "changes") {

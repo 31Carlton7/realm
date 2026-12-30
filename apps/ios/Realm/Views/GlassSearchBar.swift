@@ -48,7 +48,8 @@ struct GlassSearchBar<Actions: View>: View {
                 actions
             }
         }
-        .padding(.horizontal, Spacing.sixteen)
+        // At the side margin of the cards under it, so the field and the rows share both edges.
+        .padding(.horizontal, ListMargin.side)
         .padding(.vertical, Spacing.four)
         .task { if focusesFirst { focused = true } }
     }
@@ -76,6 +77,15 @@ private struct SearchFieldOver<Field: View>: ViewModifier {
                     field.onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
                 }
             }
+    }
+}
+
+/// The side margin a list gives its rows and an inset-grouped list its cards: the window's minimum layout
+/// margin, which the system sets by the phone's width.
+enum ListMargin {
+    @MainActor static var side: CGFloat {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return windows.first?.rootViewController?.systemMinimumLayoutMargins.leading ?? Spacing.sixteen
     }
 }
 

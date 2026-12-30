@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   bucketLabel, columnGeometry, labelTickPx, lineRuns, nearestSlot, niceRange, niceScale, plotHeight, plotWidth,
   slotCenter, sparklinePoints, spreadLabels, stackSegments, tickIndices, type ChartBox,
@@ -88,6 +88,31 @@ export function useMeasuredWidth(fallback: number, floor = 320): [number, React.
   return [width, ref];
 }
 
+/** True where a chart fills the height it is given, as a board card's does, rather than its own 240px. */
+export const PlotFills = createContext(false);
+
+/** The least height a filling chart is drawn at: under it the ticks would sit on each other. */
+const PLOT_LOW = 120;
+
+/** The plot's box: the width it is given and, where charts fill, the height too. Whoever sets
+ *  `PlotFills` gives the wrapper a height of its own, so measuring it never answers itself. */
+function usePlotBox(floor?: number): [ChartBox, React.RefObject<HTMLDivElement | null>] {
+  const fills = useContext(PlotFills);
+  const [width, ref] = useMeasuredWidth(BOX.width, floor);
+  const [height, setHeight] = useState(BOX.height);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !fills) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const h = entry?.contentRect.height ?? 0;
+      if (h > 0) setHeight(Math.max(PLOT_LOW, Math.round(h)));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fills, ref]);
+  return [{ ...BOX, width, height }, ref];
+}
+
 /**
  * Stacked columns over time — the page's main chart, and a chart block's `columns`.
  *
@@ -118,17 +143,17 @@ export function StackedColumns({ series, format, tickFormat = format, label, des
   const svgRef = useRef<SVGSVGElement>(null);
   const titleId = useId();
   const descId = useId();
-  const [width, wrapRef] = useMeasuredWidth(BOX.width, minWidth);
+  const [base, wrapRef] = usePlotBox(minWidth);
   const xs = xLabels(axis);
   const n = xs.length;
 
   const sums = xs.map((_, i) => series.reduce((a, s) => a + (s.values[i] ?? 0), 0));
   const { max, ticks } = niceScale(Math.max(0, ...sums));
-  const { slot, bar } = columnGeometry(plotWidth({ ...BOX, width }), n);
+  const { slot, bar } = columnGeometry(plotWidth(base), n);
   const totalText = sums.map((t) => tickFormat(t));
   // About 6px a character at the value rung, measured against Inter's figures.
   const showTotals = totals && n > 0 && totalText.every((t) => t.length * 6 + 6 <= slot);
-  const box: ChartBox = { ...BOX, width, padTop: showTotals ? 26 : BOX.padTop };
+  const box: ChartBox = { ...base, padTop: showTotals ? 26 : base.padTop };
   const w = plotWidth(box), h = plotHeight(box);
   const labelled = tickIndices(n, slot, "labels" in axis ? labelTickPx(xs) : undefined);
 
@@ -265,15 +290,15 @@ export function LineChart({ labels, series, format, tickFormat = format, label, 
   const svgRef = useRef<SVGSVGElement>(null);
   const titleId = useId();
   const descId = useId();
-  const [width, wrapRef] = useMeasuredWidth(BOX.width, minWidth);
+  const [base, wrapRef] = usePlotBox(minWidth);
   const n = labels.length;
 
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
   const lo = Math.min(...all), hi = Math.max(...all);
   const { min, max, ticks } = niceRange(lo >= 0 && lo <= hi / 2 ? 0 : lo, hi);
   const endPad = Math.min(140, Math.max(0, ...series.map((s) => s.label.length)) * 6 + 18);
-  const direct = series.length > 1 && width - BOX.padLeft - endPad >= 240;
-  const box: ChartBox = { ...BOX, width, padRight: direct ? endPad : BOX.padRight };
+  const direct = series.length > 1 && base.width - base.padLeft - endPad >= 240;
+  const box: ChartBox = { ...base, padRight: direct ? endPad : base.padRight };
   const w = plotWidth(box), h = plotHeight(box);
   const { slot } = columnGeometry(w, n);
   const yOf = (v: number) => box.padTop + h - (max > min ? ((v - min) / (max - min)) * h : h / 2);

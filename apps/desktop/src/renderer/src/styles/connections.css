@@ -435,7 +435,8 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cxr .end { display: flex; align-items: center; gap: 8px; flex: none; }
 .cxr .chev { color: var(--ink-3); }
 .lw { position: relative; flex: none; display: grid; }
-.brand { display: grid; place-items: center; flex: none; border-radius: var(--cx-sq-sm); corner-shape: var(--cx-k); }
+/* The app's own corner, not this page's --cx- names: the Design tab draws this tile too. */
+.brand { display: grid; place-items: center; flex: none; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .brand svg { width: 62%; height: 62%; }
 .brand.bring { box-shadow: var(--shadow-brand-ring); }
 .brand.brand-plain { background: var(--fill-2); color: var(--ink-2); }

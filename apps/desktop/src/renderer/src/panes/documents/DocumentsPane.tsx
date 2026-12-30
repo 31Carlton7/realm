@@ -41,6 +41,8 @@ import { LatexPdf, type LatexPdfState } from "./latex/LatexPdf";
 import { useLatexEngineState } from "./latex/engine";
 import { setPlainLatex, usePlainLatex } from "./latex/plain-text";
 import { useLatexView, type LatexView } from "./latex/view";
+import { BoardView } from "../canvas/BoardView";
+import { createBoard } from "../canvas/new-board";
 
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
@@ -429,6 +431,15 @@ export function DocumentsPane({ item }: PaneProps) {
     setRenaming(/^untitled( \d+)?$/i.test(documentStem(name)));
   }), [run, createDocumentFile, documentsId, openPath]);
 
+  const createDocumentFolder = useApp((s) => s.createDocumentFolder);
+  const newBoard = useCallback(() => run(async () => {
+    if (!root) return;
+    const path = await createBoard(item.spaceId, root, {
+      list: (dir) => listDocumentEntries(documentsId, dir), createFolder: (p) => createDocumentFolder(documentsId, p),
+    });
+    await openPath(path);
+  }), [run, root, item.spaceId, listDocumentEntries, createDocumentFolder, documentsId, openPath]);
+
   /** The names already at the top of the folder, lowercased — what a new file's name is checked against. */
   const takenNames = useCallback(async (): Promise<ReadonlySet<string>> => {
     const entries = await listDocumentEntries(documentsId, "").catch(() => [] as DocumentEntry[]);
@@ -573,7 +584,7 @@ export function DocumentsPane({ item }: PaneProps) {
       onHome={() => openFolder("")}
       onSelect={(p) => { setRenaming(false); setHome(false); setActive(p); persistTabs(tabs, p); }}
       onClose={closeTab} onCloseMany={closeTabs} pinned={pinned} onPin={pin} onDisk={onDisk}
-      menu={<NewMenu variant="strip" folder={rootName} onNewKind={createNew} onNewFile={createNamed}
+      menu={<NewMenu variant="strip" folder={rootName} onNewKind={createNew} onNewFile={createNamed} onNewBoard={newBoard}
         onOpenExisting={() => setPicking(true)} taken={takenNames} />}
       nav={<>
         <button type="button" className="icon-btn" aria-label="Back" title="Back (⌘[)" disabled={!canBack} onClick={() => walk(-1)}>
@@ -613,7 +624,7 @@ export function DocumentsPane({ item }: PaneProps) {
         )}
       </div>
 
-      {buf && !showingHome && (
+      {buf && !showingHome && kind !== "board" && (
         <DocumentHead
           buffer={buf} kind={unshown[buf.path] ? "unsupported" : kind} mode={mode} onSetMode={setMode}
           renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
@@ -630,7 +641,7 @@ export function DocumentsPane({ item }: PaneProps) {
         {showingHome && ws && (
           <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
             folder={folder} onFolder={openFolder}
-            onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed}
+            onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed} onNewBoard={newBoard}
             onBrowse={() => setPicking(true)} taken={takenNames} />
         )}
 
@@ -657,7 +668,9 @@ export function DocumentsPane({ item }: PaneProps) {
                 ) : <span>This file was deleted on disk.</span>}
               </div>
             )}
-            {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : latexSides && root ? (
+            {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : kind === "board" ? (
+              onDisk(buf.path) && <BoardView spaceId={item.spaceId} documentsId={documentsId} board={onDisk(buf.path)!} path={buf.path} />
+            ) : shownGuide ? null : latexSides && root ? (
               <div className="documents-editor" data-kind={kind}>
                 <div className="documents-surface">
                   <LatexPdf spaceId={item.spaceId} documentsId={documentsId} sessionId={sessionId}

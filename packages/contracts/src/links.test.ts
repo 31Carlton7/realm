@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeLink } from "./links";
+import { describeLink, figmaLink } from "./links";
 import { expandLinkChips, scanChips, scanLinkChips } from "./chips";
 
 describe("describeLink", () => {
@@ -29,6 +29,13 @@ describe("describeLink", () => {
     expect(describeLink("https://acme.atlassian.net/browse/PROJ-9")).toMatchObject({ service: "jira", label: "PROJ-9" });
     expect(describeLink("https://www.figma.com/design/abc123/Realm-App?node-id=12-34")).toMatchObject({ service: "figma", label: "Realm App · 12:34" });
     expect(describeLink("https://acme.sentry.io/issues/123456789/")).toMatchObject({ service: "sentry", label: "Issue 123456789" });
+  });
+
+  it("splits a Figma link into its file key, the file's name and the node as Figma's tools take it", () => {
+    expect(figmaLink("https://www.figma.com/design/abc123/Fieldnote?node-id=12-408&t=x")).toMatchObject({ key: "abc123", file: "Fieldnote", nodeId: "12:408" });
+    expect(figmaLink("https://figma.com/file/abc123")).toMatchObject({ key: "abc123", file: null, nodeId: null });
+    expect(describeLink("https://figma.com/file/abc123")).toMatchObject({ service: "figma", label: "Figma file" });
+    for (const other of ["https://figma.com/community/file/1", "https://example.com/design/abc/X?node-id=1-2", "not a link"]) expect(figmaLink(other)).toBeNull();
   });
 
   it("reads Notion's app.notion.com copy-link form too", () => {

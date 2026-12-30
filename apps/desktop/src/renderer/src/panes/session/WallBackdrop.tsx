@@ -119,7 +119,8 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     let last = 0;
     let painted = "";
     const t0 = performance.now();
-    const drifting = () => motionRef.current && loopMayRun(true, root, reduce);
+    // Smoke costs more a frame than the dither, so under it the wallpaper holds its still.
+    const drifting = () => motionRef.current && backdrop.fx !== "smoke" && loopMayRun(true, root, reduce);
 
     const paint = (now: number) => {
       if (!image) return;
@@ -128,7 +129,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       const look = looks[pal.dark ? "dark" : "light"];
       levels = levelsFor(image.key, image.img, Math.max(1, Math.round((LEVELS_WIDTH * h) / w)));
       const s = profile ? performance.now() : 0;
-      r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels, dpr, drifting() ? (now - t0) / 1000 + 0.001 : 0, { w, h });
+      r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels, dpr, drifting() ? (now - t0) / 1000 + 0.001 : 0, { w, h }, backdrop.fx);
       if (profile) { stats.frames++; stats.draws.push(performance.now() - s); }
       if (!canvas.hasAttribute("data-drawn")) {
         canvas.dataset.drawn = "";
@@ -169,7 +170,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
         const look = looks[pal.dark ? "dark" : "light"];
         const { w, h, dpr } = fit();
         const s = performance.now();
-        for (let i = 0; i < n; i++) { r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels ?? [0, 255], dpr, 0, { w, h }); r.sync(); }
+        for (let i = 0; i < n; i++) { r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels ?? [0, 255], dpr, 0, { w, h }, backdrop.fx); r.sync(); }
         return (performance.now() - s) / n;
       };
       Object.assign(window, { __wall: { stats, bench } });

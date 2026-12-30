@@ -21,11 +21,11 @@ export const NEW_KINDS: { kind: DocumentKind; menu: string; detail: string; stem
   { kind: "html", menu: "Study guide", detail: "A page with quizzes and step-throughs", stem: "Untitled guide", ext: "html" },
 ];
 
-type DocIcon = "artifact" | "documents" | "table" | "browser" | "layout" | "code";
+type DocIcon = "artifact" | "documents" | "table" | "browser" | "layout" | "code" | "board";
 
 export function iconForKind(k: DocumentKind): DocIcon {
   return k === "sheet" ? "table" : k === "html" ? "browser" : k === "slides" ? "layout"
-    : k === "code" || k === "notebook" ? "code"
+    : k === "code" || k === "notebook" ? "code" : k === "board" ? "board"
     : k === "unsupported" || k === "pdf" ? "artifact" : "documents";
 }
 export const iconFor = (path: string): DocIcon => iconForKind(documentKindFor(path));
@@ -42,7 +42,7 @@ let lastCodeExt = "ts";
  * could write — any name ending in `.ts` or `.py` — and nothing on screen said so, so nobody knew.
  * "Code file…" asks for its language or its name, because that is the one decision it needs made.
  */
-export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting, taken, extra = [] }: {
+export function NewMenu({ variant, folder, onNewKind, onNewFile, onNewBoard, onOpenExisting, taken, extra = [] }: {
   /** The strip's "+" or the home's More. Two openers for one menu must not share a name:
    *  the strip's is always there, the home's is the page's own. */
   variant: "strip" | "more";
@@ -53,6 +53,8 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting,
   onNewKind: (kind: DocumentKind, ext: string, stem: string) => void;
   /** Make a file by its whole name — what the code prompt hands back. */
   onNewFile: (name: string) => void;
+  /** Make a board and open it. A board is a folder, so it is not one of the kinds `onNewKind` writes. */
+  onNewBoard?: () => void;
   onOpenExisting: () => void;
   /** The names already at the top of the folder, lowercased: the prompt numbers its default past
    *  them and refuses a typed one that is taken. Asked for when the prompt opens. */
@@ -64,6 +66,7 @@ export function NewMenu({ variant, folder, onNewKind, onNewFile, onOpenExisting,
   const items: MenuItem[] = [
     { kind: "header", label: "New" },
     ...NEW_KINDS.slice(0, 1).map(row),
+    ...(onNewBoard ? [{ label: "Board", icon: <Icon name="board" size={16} />, detail: "Screens, notes and tables on one canvas", onSelect: onNewBoard }] : []),
     {
       label: "Code file…", icon: <Icon name="code" size={16} />,
       detail: "TypeScript, Python, Swift and more",

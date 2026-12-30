@@ -209,9 +209,8 @@ struct ComposerView: View {
                 .layoutValue(key: ComposerPart.self, value: .primary)
             }
         }
-        // A solid card with Manus's soft lift: the composer is a thing to write on, not chrome.
-        .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
-        .floatingLift()
+        // The system's Liquid Glass, at the owner's request (12-29), which carries its own depth.
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
         // Standing on the card's top edge, next to the keyboard. In the layout rather than over it, so
         // its rows take taps where they are drawn.
         .safeAreaInset(edge: .top, spacing: 8) {

@@ -1,5 +1,5 @@
 import { DrivenBySchema, RelayedSenderSchema } from "./app-drive";
-import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
+import { DesignDirectionSchema, DesignElementSchema, DesignFrameRefSchema, DesignFrameSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
@@ -976,10 +976,19 @@ export const Methods = {
   "browsers.update": { params: z.object({ browserId: IdSchema, url: z.string().optional(), title: z.string().optional(), favicon: z.string().optional(),
     failed: z.boolean().optional() }), result: z.object({ ok: z.literal(true) }) },
   "browsers.designAsk": {
-    /** `others` are the rest of the elements one ask covers (several selected, or Apply's change list), after `element`. */
-    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema, others: z.array(DesignElementSchema).max(MAX_ELEMENT_CHIPS - 1).optional(),
-      prompt: DesignPromptSchema, drivenBy: DrivenBySchema.optional() }),
+    /** `others` are the rest of the elements one ask covers (several selected, or Apply's change list), after `element`.
+     *  `frame` is the design frame to match (Match this frame), or, with no element, to build (Build it). */
+    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema.optional(), others: z.array(DesignElementSchema).max(MAX_ELEMENT_CHIPS - 1).optional(),
+      prompt: DesignPromptSchema, drivenBy: DrivenBySchema.optional(), frame: DesignFrameRefSchema.optional() })
+      .refine((p) => p.element !== undefined || p.frame !== undefined, { message: "a design ask needs an element or a frame" })
+      .refine((p) => p.element !== undefined || p.others === undefined, { message: "others come after an element" }),
     result: z.object({ ok: z.literal(true) }),
+  },
+  /** A Figma frame read through the space's Figma desktop server (`get_screenshot`, `get_design_context`):
+   *  by its link, or the selection in the Figma app. A failure is a sentence the Design tab shows as it is. */
+  "browsers.designFrame": {
+    params: z.union([z.object({ spaceId: IdSchema, link: z.string().min(1).max(2048) }), z.object({ spaceId: IdSchema, selection: z.literal(true) })]),
+    result: DesignFrameSchema,
   },
   "browsers.designVersions": { params: z.object({ sessionId: IdSchema }), result: z.array(DesignVersionSchema) },
   "browsers.designRestore": {

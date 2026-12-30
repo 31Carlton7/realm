@@ -1,7 +1,7 @@
-import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState, type CliStatus } from "@realm/contracts";
+import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState } from "@realm/contracts";
 import { Icon, tileGlyph } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FALLBACK_AGENT, folderName, useApp, type AgentProbe, type CliJob } from "../state/store";
+import { FALLBACK_AGENT, folderName, useApp } from "../state/store";
 import { LEAD_AGENTS, LEAD_COPY, agentAvailability, isLead, type AgentAvailability, type LeadAgent } from "../state/agent-availability";
 import { capabilities } from "../platform";
 import { signInLive } from "./AccountSignIn";
@@ -385,27 +385,31 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   const account = useApp((s) => s.accounts.find((a) => a.kind === kind && a.configDir === null) ?? null);
   const runCliAction = useApp((s) => s.runCliAction);
   const startAgentSignIn = useApp((s) => s.startAgentSignIn);
-  const run = useApp((s) => s.run);
   const copy = LEAD_COPY[kind];
   const a = standing(kind, probe, probedAll);
   const loggedIn = probe.find((p) => p.kind === kind)?.loggedIn ?? null;
-  const signInNow = () => { onPick(); run(() => startAgentSignIn(kind)); };
-  const [details, setDetails] = useState(false);
+  /* Setup shows no terminal output and no raw errors: a start that fails says the card's own plain
+     sentence, as a finished one that failed does, and the error goes to the console. */
+  const [stuck, setStuck] = useState<"install" | "sign-in" | null>(null);
+  const start = (step: "install" | "sign-in", action: () => Promise<unknown>) => {
+    onPick();
+    setStuck(null);
+    action().catch((e: unknown) => { console.error(e); setStuck(step); });
+  };
+  const signInNow = () => start("sign-in", () => startAgentSignIn(kind));
 
   /* A signed-out agent's state goes under its name, where the maker usually is: beside Connect, as a
      pill, it left the name too little of the head and the name was drawn cut short. */
   const signedOut = a.state === "logged_out" && signIn?.state !== "done";
-  const failed = signIn?.state === "failed";
+  const failed = signIn?.state === "failed" || stuck === "sign-in";
   const sub = signedOut
-    ? <small data-tone={failed ? "danger" : undefined} title={signIn?.detail ?? undefined}>{failed ? "The sign-in didn't finish. Try again." : "Installed, not signed in"}</small>
+    ? <small data-tone={failed ? "danger" : undefined}>{failed ? "The sign-in didn't finish. Try again." : "Installed, not signed in"}</small>
     : <small>{copy.by}</small>;
   let foot: ReactNode;
   if (job?.state === "running") {
-    const tail = job.output.trimEnd().split("\n").at(-1) ?? "";
     foot = (
       <div className="agent-card-signin">
         <span className="agent-card-status" data-busy><Spinner size={12} />Installing {copy.name}…</span>
-        {tail && !details && <span className="agent-card-tail" title={job.command}>{tail}</span>}
       </div>
     );
   } else if (a.state === "unknown") {
@@ -424,9 +428,9 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
     const offer = cli && cli.action === "install" && cli.command ? cli.command : null;
     foot = (
       <div className="agent-card-signin">
-        {job?.state === "failed" && <span className="agent-card-note" data-tone="danger" title={job.error ?? undefined}>The install didn't finish. Try again.</span>}
+        {(job?.state === "failed" || stuck === "install") && <span className="agent-card-note" data-tone="danger">The install didn't finish. Try again.</span>}
         {offer ? (
-          <button type="button" className="btn agent-card-action" title={offer} onClick={() => { onPick(); run(() => runCliAction(kind, "install")); }}>
+          <button type="button" className="btn agent-card-action" onClick={() => start("install", () => runCliAction(kind, "install"))}>
             <Icon name="download" size={14} />Install {copy.name}
           </button>
         ) : (
@@ -450,41 +454,8 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
         <RadioMark on={selected} />
       </label>
       {foot}
-      {a.state !== "unknown" && <button type="button" className="ob-btn icon ghost agent-card-more" aria-expanded={details}
-        aria-label={`${copy.name} details`} title={job ? "Version, where it is and the install's log" : "Version and where it is"} onClick={() => setDetails(!details)}>
-        <Glyph name="ArrowDown01" size={14} />
-      </button>}
-      {details && a.state !== "unknown" && <AgentDetails kind={kind} availability={a} cli={cli} probe={probe.find((p) => p.kind === kind) ?? null} job={job ?? null} plan={account?.plan ?? null} />}
     </div>
   );
-}
-
-/**
- * What a card's plain words leave out: the version, where the command was found, the command Realm
- * runs for the step the card offers, and everything an install printed. One fold under the card, for
- * whoever wants to check it themselves.
- */
-function AgentDetails({ kind, availability, cli, probe, job, plan }: {
-  kind: LeadAgent; availability: AgentAvailability; cli: CliStatus | null; probe: AgentProbe | null; job: CliJob | null; plan: string | null;
-}) {
-  const log = useRef<HTMLPreElement>(null);
-  useDissolve(log);
-  useEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [job?.output]);
-  const missing = availability.state === "missing";
-  const found = cli?.binPath ? tildePath(cli.binPath) : missing ? `Not on this ${capabilities().machine}` : kind === "claude" ? "Realm’s own copy" : null;
-  const rows: [string, string | null | undefined][] = [
-    ["Plan", plan],
-    ["Version", cli?.version ?? probe?.version],
-    ["Found at", found],
-    ["Installs with", job ? job.command : missing ? cli?.command : null],
-    ["Signs in with", availability.state === "logged_out" ? AGENT_CLI_COMMANDS[kind].login : null],
-  ];
-  return <div className="agent-card-signin agent-card-details" data-selectable>
-    <dl className="agent-card-facts">
-      {rows.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-    </dl>
-    {job && <pre className="cli-job-output" ref={log} aria-label="Install log">{job.output || "Waiting for output…"}</pre>}
-  </div>;
 }
 
 function AgentSignIn({ kind, signIn: live }: { kind: LeadAgent; signIn: SignInState }) {

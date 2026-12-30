@@ -15,10 +15,13 @@ import { browserMenuItems, type BrowserMenuChoice } from "./browser-menu";
 import { Inspector, type DesignTab } from "./design/Inspector";
 import { Versions } from "./design/Versions";
 import { DesignConnections } from "./design/DesignFiles";
+import { frameRef, framesKey, useDesignFrames } from "./design/design-frames";
 import { changeRequest, changesCss, isLocalPage } from "./design/changes";
 import { elementName } from "./design/read-styles";
 import { useDesignMode, type DesignSelection } from "./design/use-design-mode";
 import { useDesignRuns } from "./design/use-design-runs";
+import { useDesignCompare } from "./design/use-design-compare";
+import { differences } from "./design/differences";
 import { modelLabel } from "@realm/view";
 import { rpc } from "../../rpc/client";
 import { formatDuration } from "../session/tool-group";
@@ -581,7 +584,58 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       return (st && id ? st.sessions[id]?.agentKind : undefined) ?? null;
     }, [store, designSessionId]),
   );
-  const designFiles = store && designTab === "design" ? <DesignConnections spaceId={item.spaceId} agentKind={designAgentKind} /> : undefined;
+  // The tools its harness listed at its last start: how the Design tab tells whether claude.ai's Figma connector is on.
+  const designAgentTools = useSyncExternalStore(
+    useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]),
+    useCallback(() => {
+      const st = store?.getState();
+      const id = designSessionId ?? (st ? sessionForPick(st.items, st.layout, st.focusedLeafId)?.refId : undefined);
+      return (st && id ? st.transcripts[id]?.t.init?.tools : undefined) ?? null;
+    }, [store, designSessionId]),
+  );
+  // The session a Match or a Build goes to, and so where this page's frames are kept.
+  const designAskSession = useSyncExternalStore(
+    useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]),
+    useCallback(() => {
+      const st = store?.getState();
+      return designSessionId ?? (st ? sessionForPick(st.items, st.layout, st.focusedLeafId)?.refId : undefined) ?? null;
+    }, [store, designSessionId]),
+  );
+  const designFramesKey = framesKey(designAskSession ?? browserId, url);
+  const designFrames = useDesignFrames(designFramesKey);
+  const designFrame = designFrames.frames.find((f) => f.id === designFrames.current) ?? null;
+  const designOnPage = design && design.element.url === url ? design : null;
+  /** Match this frame (an element selected) or Build it (none): one ask to the session's agent with the
+   *  frame's link, Realm's screenshot of it and its design context, through the same path as Apply. */
+  const matchDesignFrame = () => {
+    const sessionId = designAskSession;
+    if (!sessionId || !designFrame) return;
+    const element = designOnPage?.element;
+    const prompt = element
+      ? `Match the ${elementName(element.selector, element.tag).name.toLowerCase()} to the Figma frame ${designFrame.name}.`
+      : `Build the Figma frame ${designFrame.name}.`;
+    designSaid.current = prompt;
+    void rpc().call("browsers.designAsk", { browserId, sessionId, ...(element ? { element } : {}), prompt, frame: frameRef(designFrame) })
+      .then(() => designRefresh.current()).catch(sayError);
+  };
+  /** The same ask in the session's prompter: the element as a chip, the frame by its link. */
+  const sendDesignFrame = () => {
+    const st = store?.getState();
+    const sessionId = designAskSession;
+    if (!st || !sessionId || !designFrame) return;
+    const title = st.items.find((i) => i.kind === "session" && i.refId === sessionId)?.title ?? "the session";
+    const chip = designOnPage ? st.addElementChip(sessionId, designOnPage.picked) : null;
+    const where = designFrame.link ?? `node ${designFrame.nodeId ?? "selected"} in the file open in Figma`;
+    const ask = chip ? `Match ${chip} to the Figma frame ${designFrame.name} (${where}).` : `Build the Figma frame ${designFrame.name} (${where}).`;
+    st.setDraft(sessionId, `${st.drafts[sessionId] ?? ""}${ask}`);
+    toast.say(`Added the frame to ${title}’s prompter.`, "designPick");
+  };
+  const compare = useDesignCompare(browserId, { on: designMode.on, frame: designFrame });
+  const designFiles = store && designTab === "design"
+    ? <DesignConnections spaceId={item.spaceId} session={{ agentKind: designAgentKind, agentTools: designAgentTools }} framesKey={designFramesKey}
+      compare={compare.comparable ? { mode: compare.mode, opacity: compare.opacity, onMode: compare.setMode, onOpacity: compare.setOpacity } : undefined}
+      differences={designOnPage && designFrame ? { element: elementName(designOnPage.element.selector, designOnPage.element.tag).name, rows: differences(designOnPage.element, designFrame),
+        picture: designFrame.thumbnail !== null, pending: designMode.current, onUse: (row) => designMode.edit(row.key, row.change) } : undefined} /> : undefined;
   const copyDesignChanges = () => {
     const css = designMode.groups.map((g) => changesCss(g.element.selector, Object.values(g.changes))).join("\n\n");
     void navigator.clipboard.writeText(css)
@@ -1196,7 +1250,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       {/* At a device size main narrows the view to the device's box, centred here; the ground beside it
           is the pane's, so the box reads as a device rather than as a page with white margins. */}
       <div className="browser-body">
-      <div className="browser-stage" ref={stageRef} data-devtools={devtools.open ? devtools.layout.side : undefined}
+      <div className="browser-stage" ref={stageRef} data-devtools={devtools.open ? devtools.layout.side : undefined} data-compare={compare.mode === "side" || undefined}
         style={devtools.open ? { "--devtools-size": `${devtools.layout[devtools.layout.side]}px` } as CSSProperties : undefined}>
       <div className="browser-view-host" ref={hostRef} data-device={state?.device ?? undefined} data-page={showsPage || undefined}>
         {/* A blank tab is a new tab: the tools beside the address field, in place of an empty page.
@@ -1207,6 +1261,13 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         {awaitingPage && <BrowserConnecting />}
         {shownStill && <img className="browser-still" src={shownStill} alt="" />}
       </div>
+      {/* Side by side: the frame in a column beside the page, the view narrowed to make the room. */}
+      {compare.mode === "side" && designFrame?.thumbnail && (
+        <div className="browser-compare-side" tabIndex={-1} aria-label={`${designFrame.name}, beside the page`}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); compare.setMode("off"); } }}>
+          <img src={designFrame.thumbnail} alt={designFrame.name} draggable={false} />
+        </div>
+      )}
       {devtools.open && (
         <>
           <DevToolsSplit side={devtools.layout.side} size={devtools.layout[devtools.layout.side]} stage={stageRef} onResize={devtools.resize} />
@@ -1218,9 +1279,11 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         ? <Inspector key={`${design.element.selector}:${designMode.reads}`} element={design.element} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} sessionId={design.sessionId}
           pending={designMode.current} groups={designMode.groups} local={isLocalPage(url)} model={designModel}
           onEdit={designMode.edit} onDrop={designMode.drop} onDropComment={designMode.dropComment} onSend={sendDesignChanges} onApply={applyDesignChanges} onCopy={copyDesignChanges}
-          versions={<Versions sessionId={design.sessionId} applying={designRun !== null} onRestore={() => nav("reload")} onError={sayError} />} design={designFiles} />
+          versions={<Versions sessionId={design.sessionId} applying={designRun !== null} onRestore={() => nav("reload")} onError={sayError} />} design={designFiles}
+          frame={designFrame?.name ?? null} onMatch={matchDesignFrame} onFrameSend={sendDesignFrame} />
         : <Inspector element={null} tab={designTab} onTab={setDesignTab} runs={designRuns.runs} groups={designMode.groups} local={isLocalPage(url)} model={designModel} onDrop={designMode.drop}
-          onDropComment={designMode.dropComment} onSend={sendDesignChanges} onApply={applyDesignChanges} onCopy={copyDesignChanges} onPin={() => { designMode.end(); void annotate.toggle(); }} design={designFiles} />)}
+          onDropComment={designMode.dropComment} onSend={sendDesignChanges} onApply={applyDesignChanges} onCopy={copyDesignChanges} onPin={() => { designMode.end(); void annotate.toggle(); }} design={designFiles}
+          frame={designFrame?.name ?? null} onMatch={matchDesignFrame} onFrameSend={sendDesignFrame} />)}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { BrowserInspectionSchema, type BrowserInspection, type DesignEdit, type DesignReread, type DesignPending, type DesignTheme } from "@realm/contracts";
+import { BrowserInspectionSchema, type BrowserInspection, type DesignEdit, type DesignReread, type DesignPending, type DesignTheme, type DesignCompare } from "@realm/contracts";
 /**
  * The browser agent's CDP logic (Plan 11 W3), Electron-free and pure over a `CdpSend` function so the
  * mutants that must die here — occlusion dropped, password value leaked, stale-coordinate acts,
@@ -2394,7 +2394,7 @@ const PICKER_SCRIPT = `(() => {
   const seen = MARK.watch(follow);
   /* Design mode leaves the page usable: a press inside its own Ask box, or one made holding Option,
      reaches the page (or the box) untouched and picks nothing. */
-  const passes = (e) => DESIGN && (e.altKey || e.composedPath().some((n) => n.localName === DESIGN_HOST_NAME));
+  const passes = (e) => DESIGN && (e.altKey || e.composedPath().some((n) => n.localName === DESIGN_HOST_NAME || n.localName === COMPARE_HOST_NAME));
   const swallow = (e) => { if (passes(e)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
   const onClick = (e) => {
     if (passes(e)) return;
@@ -2421,7 +2421,8 @@ const PICKER_SCRIPT = `(() => {
     /* Shift adds the element to design mode's selection instead of replacing it. */
     window[BINDING_NAME](JSON.stringify(DESIGN && e.shiftKey ? { x: nx, y: ny, surface, adds: true } : { x: nx, y: ny, surface }));
   };
-  const onKey = (e) => { if (e.key === "Escape" && !passes(e)) { swallow(e); stop(false); window[BINDING_NAME](""); } };
+  // While a frame is compared over the page, Escape is Compare's to take away first.
+  const onKey = (e) => { if (e.key === "Escape" && !passes(e) && !document.querySelector(COMPARE_HOST_NAME)) { swallow(e); stop(false); window[BINDING_NAME](""); } };
   const onPageHide = () => stop(false);
   const PRESSES = ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick", "auxclick", "contextmenu"];
   function stop(picked) {
@@ -2462,6 +2463,7 @@ export function pickerScript(accent: string, design?: Pick<DesignTheme, "accent"
     .replace("MIN_RADIUS_PX", String(PICK_OUTLINE_MIN_RADIUS))
     .replace("CONFIRM_MS", String(PICK_CONFIRM_MS))
     .replace(/DESIGN_HOST_NAME/g, JSON.stringify(DESIGN_SELECTION_HOST))
+    .replace(/COMPARE_HOST_NAME/g, JSON.stringify(DESIGN_COMPARE_HOST))
     .replace(/HOST_NAME/g, JSON.stringify(PICKER_HOST))
     .replace(/PICK_ATTR_NAME/g, JSON.stringify(PICK_ATTR))
     .replace(/BINDING_NAME/g, JSON.stringify(PICK_BINDING))
@@ -2752,6 +2754,108 @@ export function designEditScript(selector: string, edits: DesignEdit[]): string 
 }
 
 export const CLEAR_DESIGN_SELECTION_JS = `(() => { for (const n of document.querySelectorAll(${JSON.stringify(DESIGN_SELECTION_HOST)})) n.remove(); })()`;
+
+export const DESIGN_COMPARE_HOST = "realm-design-compare";
+
+/** The binding Compare calls when Escape takes it away in the page: `"off"`. */
+export const DESIGN_COMPARE_BINDING = "__realmDesignCompare";
+
+/**
+ * Design mode's Compare, drawn in the page: the frame's picture laid over it, because nothing Realm
+ * draws beside the native view can be seen over it. The frame stands on the selected element at its
+ * width, or at the page's top left at the frame's own width, in the document, so it scrolls and zooms
+ * with the page and changes nothing on it. Overlay shows it whole at `opacity` and lets every press
+ * through to the page. Swipe shows the frame left of a line and the page right of it; the line is
+ * dragged, or moved with the arrow keys once it has the keyboard. Escape takes Compare away and says
+ * so through `DESIGN_COMPARE_BINDING`. Run again, it redraws in place; with no `image` it keeps the
+ * picture it has.
+ */
+export function designCompareScript(spec: DesignCompare): string {
+  return `(() => {
+  const spec = ${JSON.stringify(spec)};
+  const NAME = ${JSON.stringify(DESIGN_COMPARE_HOST)}, BINDING = ${JSON.stringify(DESIGN_COMPARE_BINDING)};
+  let host = document.querySelector(NAME);
+  if (!host) {
+    if (!spec.image) return;
+    host = document.createElement(NAME);
+    host.style.cssText = "all:initial;position:absolute;left:0;top:0;z-index:2147483646;pointer-events:none";
+    const root = host.attachShadow({ mode: "open" });
+    const T = spec.theme, UI = "Inter,ui-sans-serif,system-ui,sans-serif";
+    const style = document.createElement("style");
+    style.textContent = [
+      ".frame{position:absolute;inset:0;pointer-events:none}",
+      ".frame img{display:block;width:100%;height:auto;user-select:none}",
+      ".line{position:absolute;top:0;bottom:0;width:1.5px;margin-left:-.75px;background:" + T.accent + ";pointer-events:auto;cursor:ew-resize}",
+      ".line::before{content:'';position:absolute;inset:0 -8px}",
+      ".knob{all:unset;position:absolute;top:50%;left:50%;width:28px;height:28px;margin:-14px 0 0 -14px;box-sizing:border-box;display:grid;place-items:center;border-radius:999px;cursor:ew-resize;"
+        + "color:" + T.onAccent + ";background:" + T.accent + ";box-shadow:" + T.raised + "}",
+      ".knob:focus-visible{outline:2px solid " + T.accent + ";outline-offset:2px}",
+      ".knob svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}",
+      ".label{position:absolute;top:8px;display:inline-flex;align-items:center;height:22px;padding:0 8px;max-width:40%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+        + "font:500 12px/16px " + UI + ";color:" + T.ink + ";background:" + T.bar + ";border-radius:6px;box-shadow:inset 0 0 0 .5px " + T.line + ";pointer-events:none}",
+      ".label.l{left:8px}.label.r{right:8px}",
+      ":host([data-mode=overlay]) :is(.line,.label){display:none}",
+    ].join("");
+    const frame = document.createElement("div"); frame.className = "frame";
+    const img = document.createElement("img"); img.alt = ""; img.draggable = false; frame.append(img);
+    const line = document.createElement("div"); line.className = "line";
+    const knob = document.createElement("button"); knob.className = "knob"; knob.type = "button"; knob.setAttribute("role", "slider");
+    knob.setAttribute("aria-label", "Compare line"); knob.setAttribute("aria-valuemin", "0"); knob.setAttribute("aria-valuemax", "100");
+    knob.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M15 7l5 5-5 5"/></svg>';
+    line.append(knob);
+    const left = document.createElement("span"); left.className = "label l";
+    const right = document.createElement("span"); right.className = "label r"; right.textContent = "Page";
+    root.append(style, frame, line, left, right);
+    const state = { spec, at: spec.at };
+    const place = () => {
+      const w = document.documentElement.clientWidth;
+      host.style.width = w + "px";
+      host.style.height = (img.naturalWidth ? w * img.naturalHeight / img.naturalWidth : 0) + "px";
+    };
+    const show = () => {
+      const s = state.spec, at = Math.min(1, Math.max(0, state.at));
+      host.dataset.mode = s.mode;
+      frame.style.opacity = s.mode === "overlay" ? String(s.opacity) : "1";
+      frame.style.clipPath = s.mode === "swipe" ? "inset(0 " + (100 - at * 100) + "% 0 0)" : "none";
+      line.style.left = at * 100 + "%";
+      knob.setAttribute("aria-valuenow", String(Math.round(at * 100)));
+      left.textContent = s.label;
+    };
+    const watch = new ResizeObserver(place);
+    const drag = (e) => { const r = host.getBoundingClientRect(); if (r.width) { state.at = (e.clientX - r.left) / r.width; show(); } };
+    line.addEventListener("pointerdown", (e) => { e.preventDefault(); line.setPointerCapture(e.pointerId); knob.focus(); drag(e); line.addEventListener("pointermove", drag); });
+    line.addEventListener("pointerup", () => line.removeEventListener("pointermove", drag));
+    knob.addEventListener("keydown", (e) => {
+      const step = e.shiftKey ? 0.1 : 0.01;
+      const next = e.key === "ArrowLeft" ? state.at - step : e.key === "ArrowRight" ? state.at + step : e.key === "Home" ? 0 : e.key === "End" ? 1 : null;
+      if (next === null) return;
+      e.preventDefault(); e.stopPropagation(); state.at = Math.min(1, Math.max(0, next)); show();
+    });
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault(); e.stopImmediatePropagation(); host.__realmCompare.remove();
+      try { window[BINDING]("off"); } catch (err) {}
+    };
+    window.addEventListener("keydown", onKey, true);
+    watch.observe(document.documentElement);
+    img.addEventListener("load", place);
+    host.__realmCompare = {
+      update(next) {
+        if (next.image) img.src = next.image;
+        if (next.mode !== state.spec.mode || next.at !== state.spec.at) state.at = next.at;
+        state.spec = next;
+        place(); show();
+      },
+      remove() { watch.disconnect(); window.removeEventListener("keydown", onKey, true); host.remove(); },
+    };
+    document.documentElement.append(host);
+  }
+  host.__realmCompare.update(spec);
+})()`;
+}
+
+/** Takes Compare off the page. */
+export const CLEAR_DESIGN_COMPARE_JS = `(() => { for (const n of document.querySelectorAll(${JSON.stringify(DESIGN_COMPARE_HOST)})) { if (n.__realmCompare) n.__realmCompare.remove(); else n.remove(); } })()`;
 
 /**
  * Arm the picker. The caller listens for `Runtime.bindingCalled` on `PICK_BINDING`; a non-empty

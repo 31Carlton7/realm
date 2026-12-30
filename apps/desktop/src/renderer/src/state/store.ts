@@ -7,7 +7,7 @@ import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { HostKeyCheck, SavedTurn, SessionHeld } from "@realm/contracts";
 import { memoryLearningKey, memoryLearningOn } from "@realm/contracts";
-import { BACKGROUND_MOTION_SETTING, BACKGROUND_SETTING, DEFAULT_BACKGROUND, LEGACY_BACKGROUND_KEY, backgroundPref, migratedBackground } from "@realm/contracts";
+import { BACKGROUND_EFFECT_SETTING, BACKGROUND_MOTION_SETTING, BACKGROUND_SETTING, effectChoice, type EffectChoice, DEFAULT_BACKGROUND, LEGACY_BACKGROUND_KEY, backgroundPref, migratedBackground } from "@realm/contracts";
 import { GALLERY } from "../panes/session/backdrop-gallery";
 import { attachmentDisposition } from "@realm/contracts";
 import { withStreamed, type StreamedMessage } from "@realm/contracts";
@@ -1304,6 +1304,9 @@ export type AppState = TeammatesSlice & {
   background: string;
   /** Whether a background that can move does (`ui.backgroundMotion`). On by default. */
   backgroundMotion: boolean;
+  /** The effect every background is printed through (`ui.backgroundEffect`). Dither unless the row
+   *  names another. */
+  backgroundEffect: EffectChoice;
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
@@ -2250,6 +2253,7 @@ export type AppState = TeammatesSlice & {
   setLowPower(v: boolean): Promise<void>;
   setBackground(v: string): Promise<void>;
   setBackgroundMotion(v: boolean): Promise<void>;
+  setBackgroundEffect(v: EffectChoice): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
   setPrompterLayout(v: PrompterLayout): Promise<void>;
   setHome(v: HomeChoice): Promise<void>;
@@ -5637,7 +5641,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null, onboardingGuided: false,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: "classic", home: "plain", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundEffect: "dither", themeBubble: false, prompterLayout: "classic", home: "plain", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5665,7 +5669,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending, prompterLayout, home] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, backgroundEffect, themeBubble, onboardingPending, prompterLayout, home] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5682,6 +5686,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(SETTING_LAST_MODELS),
           api.getSetting(BACKGROUND_SETTING),
           api.getSetting(BACKGROUND_MOTION_SETTING),
+          api.getSetting(BACKGROUND_EFFECT_SETTING),
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(SETTING_ONBOARDING_PENDING),
           api.getSetting(SETTING_PROMPTER_LAYOUT),
@@ -5714,6 +5719,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           themeOverrides: parseThemeOverrides(overrides), contrast: typeof contrast === "number" ? clampContrast(contrast) : CONTRAST_RANGE.default, fonts: parseFontPref(fonts),
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
+          backgroundEffect: effectChoice(backgroundEffect),
           themeBubble: themeBubble === true,
           prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : "classic",
           home: isHomeChoice(home) ? home : "plain",
@@ -6352,6 +6358,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setBackgroundMotion(v) {
         set({ backgroundMotion: v });
         await api.setSetting(BACKGROUND_MOTION_SETTING, v);
+      },
+      async setBackgroundEffect(v) {
+        set({ backgroundEffect: v });
+        await api.setSetting(BACKGROUND_EFFECT_SETTING, v);
       },
       async setThemeBubble(v) {
         set({ themeBubble: v });
@@ -8564,8 +8574,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // One row per app, however many times Connect is pressed: a second press on a row whose
         // OAuth was abandoned restarts the flow on the SAME row rather than minting a twin.
         const name = connectorServerName(c);
-        // The Connections page holds the space's list in `mcpServers`; design mode's Design tab, in `connectors`.
-        const existing = get().mcpServers.find((s) => s.name === name) ?? get().connectors[spaceId]?.find((s) => s.name === name);
+        // `connectors` is keyed by space; `mcpServers` is whichever space's Connections page was
+        // mounted last, so it is read only when that is this space.
+        const panel = get().mcpPanelSpaceId === spaceId ? get().mcpServers : [];
+        const existing = get().connectors[spaceId]?.find((s) => s.name === name) ?? panel.find((s) => s.name === name);
+        // A row switched off in this space is switched back on: Connect never leaves it as it was.
+        if (existing && !existing.enabled) {
+          try { await api.setMcpEnabled(spaceId, existing.id, true); }
+          catch (error) {
+            return { kind: "refused", serverId: existing.id, reason: `Realm couldn't turn ${c.name} on in this space: ${error instanceof Error ? error.message : String(error)}` };
+          }
+          const on = (list: McpServer[]) => list.map((s) => (s.id === existing.id ? { ...s, enabled: true } : s));
+          set({ mcpServers: on(get().mcpServers), connectors: { ...get().connectors, [spaceId]: on(get().connectors[spaceId] ?? []) } });
+        }
         const server = existing ?? await get().addMcpServer({ spaceId, name, transport: c.transport, url: c.url });
         if (c.oauth === "none") return { kind: "added", serverId: server.id };
         // A vendor that issues no client on the fly gets the one the user registered, and the

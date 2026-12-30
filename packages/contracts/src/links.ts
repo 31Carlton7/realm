@@ -46,6 +46,21 @@ const X_RESERVED = new Set([
 /** A Slack permalink's `p1712345678123456` is the message's timestamp with the dot removed. */
 const slackTs = (p: string): string => (p.length > 6 ? `${p.slice(0, -6)}.${p.slice(-6)}` : p);
 
+/** A Figma link's parts: the file's key, its name from the slug, and the node the link points at as
+ *  Figma's tools take it (`12:408`), each null where the link has none. */
+export type FigmaLink = { url: string; key: string; file: string | null; nodeId: string | null };
+
+/** figma.com/(design|file|board|proto|slides|deck)/<key>/<Name>?node-id=12-408, or null for any other link. */
+export function figmaLink(raw: string): FigmaLink | null {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if ((u.protocol !== "https:" && u.protocol !== "http:") || u.hostname.replace(/^www\./, "") !== "figma.com") return null;
+  const [kind, key, slug] = u.pathname.split("/").filter(Boolean);
+  if (!["design", "file", "board", "proto", "slides", "deck"].includes(kind ?? "") || !key) return null;
+  const node = u.searchParams.get("node-id");
+  return { url: u.toString(), key, file: slug ? words(slug) : null, nodeId: node ? node.replace("-", ":") : null };
+}
+
 export function describeLink(raw: string): LinkRef | null {
   let u: URL;
   try { u = new URL(raw.trim()); } catch { return null; }
@@ -104,14 +119,9 @@ export function describeLink(raw: string): LinkRef | null {
     return null;
   }
 
-  // Figma: figma.com/(design|file|board|proto|slides)/<key>/<Name>?node-id=…
   if (host === "figma.com") {
-    if (["design", "file", "board", "proto", "slides", "deck"].includes(parts[0] ?? "") && parts[1]) {
-      const name = parts[2] ? words(parts[2]) : "Figma file";
-      const node = u.searchParams.get("node-id");
-      return { service: "figma", label: clip(node ? `${name} · ${node.replace("-", ":")}` : name), url };
-    }
-    return null;
+    const f = figmaLink(url);
+    return f ? { service: "figma", label: clip(f.nodeId ? `${f.file ?? "Figma file"} · ${f.nodeId}` : f.file ?? "Figma file"), url } : null;
   }
 
   /* Both hosts, both saying "X": half the links in circulation still carry twitter.com, and it is
