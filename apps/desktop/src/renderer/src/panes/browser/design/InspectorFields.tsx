@@ -14,13 +14,13 @@ export type Pending = Record<string, DesignChange>;
 /** One editable field in the mock's compact row: a leading key or glyph, and the value, applied as typed. */
 function Field({ id, label, change = label, value: read, title, lead, trail, mono, pending, onEdit, toEdits }: {
   /** `change` is the field's name in the Changes list, when it is shorter there than the field's own. */
-  id: string; label: string; change?: string; value: string; title?: string; lead?: ReactNode; trail?: string; mono?: boolean; pending?: DesignChange;
+  id: string; label: string; change?: string; value: string; title?: string; lead?: ReactNode | ((typed: string) => ReactNode); trail?: string; mono?: boolean; pending?: DesignChange;
   onEdit: OnEdit; toEdits(value: string): DesignEdit[] | null;
 }) {
   const value = pending?.from ?? read;
   const [draft, setDraft] = useState(pending?.to ?? read);
   return <label className="dm-field" title={title} data-edited={pending !== undefined || undefined}>
-    {lead}
+    {typeof lead === "function" ? lead(draft) : lead}
     <input className={mono ? "dm-v dm-input dm-mono" : "dm-v dm-input"} aria-label={label} value={draft} spellCheck={false}
       onChange={(event) => {
         const next = event.target.value;
@@ -35,6 +35,9 @@ function Field({ id, label, change = label, value: read, title, lead, trail, mon
 const pxOf = (prop: DesignEdit["prop"]) => (v: string) => (/^\d+(\.\d+)?$/.test(v) ? [{ prop, value: `${v}px` }] : null);
 const hexTo = (prop: DesignEdit["prop"]) => (v: string) => (/^#?[0-9a-f]{6}$/i.test(v) ? [{ prop, value: `#${v.replace("#", "")}` }] : null);
 const swatch = (hex: string | null) => <span className="dm-sw" data-none={hex === null || undefined} style={hex ? { background: `#${hex}` } : undefined} />;
+
+/** A colour field's swatch: the colour as typed once it is one, and until then the one `read`. */
+const swatchOf = (read: string | null) => (typed: string) => swatch(hexTo("color")(typed.trim()) ? typed.trim().replace("#", "") : read);
 
 const DIRECTION_NAMES: Record<Direction, string> = { none: "No layout", row: "Row", column: "Column", wrap: "Wrap" };
 const DIRECTION_GLYPHS = { none: "minus", row: "arrowRight", column: "arrowDown", wrap: "grid" } as const;
@@ -127,7 +130,7 @@ function BorderField({ border, pending, onEdit }: { border: ReturnType<typeof bo
         if (edits) onEdit("borderWidth", { label: "Border", from: pending.borderWidth?.from ?? border.width, to: next || "0", edits });
       }} />
     {drawn && <>
-      {swatch(hexTo("border-color")(colour) ? colour.replace("#", "") : border.colour)}
+      {swatchOf(border.colour)(colour)}
       <input className="dm-v dm-input dm-mono" aria-label="Border colour" value={colour} spellCheck={false}
         onChange={(event) => {
           const next = event.target.value.trim();
@@ -190,8 +193,8 @@ export function InspectorFields({ element, pending = {}, onEdit }: { element: De
     <div className="dm-sec">
       <div className="dm-sec-t">Colour</div>
       <div className="dm-r2">
-        <Field {...field("fill")} label="Fill" value={fill ?? "None"} mono lead={swatch(fill)} toEdits={hexTo("background-color")} />
-        <Field {...field("ink")} label="Text colour" value={ink ?? "None"} mono lead={swatch(ink)} toEdits={hexTo("color")} />
+        <Field {...field("fill")} label="Fill" value={fill ?? "None"} mono lead={swatchOf(fill)} toEdits={hexTo("background-color")} />
+        <Field {...field("ink")} label="Text colour" value={ink ?? "None"} mono lead={swatchOf(ink)} toEdits={hexTo("color")} />
       </div>
     </div>
     <div className="dm-sec">
