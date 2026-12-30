@@ -214,10 +214,11 @@ async function until(fn, ms, tag, every = 150) {
 function cdp(wsUrl) {
   const ws = new WebSocket(wsUrl);
   let id = 0;
-  const pending = new Map(), events = [];
+  const pending = new Map(), events = [], listeners = new Map();
   ws.addEventListener("message", (ev) => {
     const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { const { resolve, reject } = pending.get(m.id); pending.delete(m.id); m.error ? reject(new Error(m.error.message)) : resolve(m.result); return; }
+    listeners.get(m.method)?.(m.params);
     if (m.method === "Runtime.exceptionThrown") events.push("EXC " + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
     if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") events.push("ERROR " + m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300));
   });
@@ -227,7 +228,7 @@ function cdp(wsUrl) {
     ws.send(JSON.stringify({ id: mid, method, params }));
   });
   const ready = new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
-  return { ready, send, close: () => ws.close(), events };
+  return { ready, send, on: (method, fn) => listeners.set(method, fn), close: () => ws.close(), events };
 }
 
 async function evalIn(c, expr) {
@@ -759,24 +760,26 @@ async function main() {
 
     // Woken by the pointer: its picture holds until the page has drawn, and no frame across the swap is blank.
     const face = await evalIn(c, `(() => { const r = document.querySelector('[data-card="${asleepId}"] .board-face').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
+    // The frames the compositor puts on screen, not screenshots: on Linux a screenshot makes Chromium play
+    // the machine's own pointer again, which takes the hover off the card.
+    const painted = [], kinds = [], wide = await evalIn(c, "innerWidth");
+    c.on("Page.screencastFrame", (f) => { painted.push(f.data); c.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+    await c.send("Page.startScreencast", { format: "png", maxWidth: 1800, maxHeight: 1000, everyNthFrame: 1 });
+    await until(async () => painted.length > 0 || null, 5000, "the first frame").catch(() => {});
     await mouse(c, "mouseMoved", { x: face.x + face.width / 2, y: face.y + face.height / 2 }, { button: "none", buttons: 0 });
-    // Whole windows, cut to the card afterwards: on Linux a clipped shot makes Chromium play the machine's
-    // own pointer again, which takes the hover off the card.
-    const caught = [], wide = await evalIn(c, "innerWidth");
-    for (const t0 = Date.now(); Date.now() - t0 < 3000;) {
-      const r = await c.send("Page.captureScreenshot", { format: "png" });
+    for (const t0 = Date.now(); Date.now() - t0 < 4000; await sleep(20)) {
       const shown = await evalIn(c, `(() => { const el = document.querySelector('[data-card="${asleepId}"]'); return el.querySelector('img.board-screen-picture') ? "picture" : el.querySelector('.board-screen[data-waking]') ? "waking" : el.querySelector('iframe') ? "page" : "none"; })()`);
-      caught.push({ shown, png: r.data });
+      if (shown !== kinds.at(-1)) kinds.push(shown);
     }
+    await c.send("Page.stopScreencast");
     const over = await evalIn(c, `document.querySelector('.board-card:hover')?.dataset.card ?? null`);
-    for (const f of caught) {
-      const img = decodePng(Buffer.from(f.png, "base64")), k = img.w / wide;
-      f.tint = tinted(img, { x: face.x * k, y: face.y * k, width: face.width * k, height: face.height * k });
-    }
-    const kinds = [...new Set(caught.map((f) => f.shown))];
+    const tints = painted.map((data) => {
+      const img = decodePng(Buffer.from(data, "base64")), k = img.w / wide;
+      return tinted(img, { x: face.x * k, y: face.y * k, width: face.width * k, height: face.height * k });
+    });
     check("a sleeping screen woken by the pointer swaps picture for page with no blank frame between",
-      caught.some((f) => f.shown === "picture") && caught.at(-1).shown === "page" && caught.every((f) => f.tint > 0.02),
-      { frames: caught.length, kinds, over, asked: asleepId, least: Math.min(...caught.map((f) => f.tint)).toFixed(3) });
+      js(kinds) === js(["picture", "page"]) && tints.length >= 2 && tints.every((t) => t > 0.02),
+      { frames: tints.length, kinds, over, asked: asleepId, least: Math.min(...tints).toFixed(3) });
     // The least shown sleep; hovering one wakes it, and another sleeps in its place.
     const asleep = { id: asleepId };
     const woke = await until(async () => { const f = await note(); return f.some((x) => x.card === asleep.id) ? f : null; }, 10000, "the hovered screen").catch(() => note());
