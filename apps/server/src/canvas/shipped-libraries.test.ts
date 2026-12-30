@@ -125,8 +125,8 @@ describe("the iPhone kit", () => {
     const roots = { board: tempDir("shipped-screen-"), userImport: new Set<string>(), imported: null, shipped };
     const page = await fillInstances(
       `<div data-rc="iphone/Screen"><div slot="bottom" data-rc="iphone/TabBar" data-variant="Items=3"></div><h2 class="mine">Today</h2></div>`, roots);
-    expect(page.html).toMatch(/class="ip-screen-bottom"><div slot="bottom" data-rc="iphone\/TabBar"/);
-    expect(page.html).toMatch(/class="ip-screen-content"><h2 class="mine"/);
+    expect(page.html).toMatch(/class="ip-screen-bottom"[^>]*><div slot="bottom" data-rc="iphone\/TabBar"/);
+    expect(page.html).toMatch(/class="ip-screen-content"[^>]*><h2 class="mine"/);
     expect(page.html).toContain("ip-status-bar");
     expect(page.css).toContain("--color-tint");
   });

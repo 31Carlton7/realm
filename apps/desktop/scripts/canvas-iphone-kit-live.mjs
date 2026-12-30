@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
@@ -81,9 +81,27 @@ const clickAt = async (x, y) => {
   await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
   await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
 };
-const picture = async (file, w, h) => {
-  const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: w, height: h, scale: 2 } });
-  for (const dir of outs) fs.writeFileSync(path.join(dir, file), Buffer.from(shot.data, "base64"));
+/** A card's own debug connection, with Reduce Transparency off: GitHub's Macs have it on, and the page's setting does not reach a frame in its own process. */
+const glassOn = async (origin) => {
+  const t = await until(async () => (await app.targets()).find((x) => x.type === "iframe" && x.url.startsWith(origin)) ?? null, 10_000, "the card's own target");
+  const frame = await cdp(t.webSocketDebuggerUrl);
+  await frame.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+};
+/**
+ * A card at twice its size, zoomed as a board zooms it: a capture scaled by the debugger draws glass
+ * wrong. A picture taller than 8,192 pixels repeats from the top, so a tall card is taken in parts.
+ */
+const PART = 4000;
+const picture = async (name, file, w, h) => {
+  const zoom = (z) => ev(`(() => { const f = document.querySelector(${js(`iframe[data-card="${name}"]`)}); f.style.transformOrigin = "0 0"; f.style.transform = ${z === 1 ? '""' : js(`scale(${z})`)}; return true; })()`);
+  await zoom(2);
+  await sleep(600);
+  for (let top = 0, n = 1; top < h; top += PART, n++) {
+    const clip = { x: 20, y: 20 + top * 2, width: w * 2, height: Math.min(PART, h - top) * 2, scale: 1 };
+    const shot = await input("Page.captureScreenshot", { format: "png", clip });
+    for (const dir of outs) fs.writeFileSync(path.join(dir, `${file}${h > PART ? `-${n}` : ""}.png`), Buffer.from(shot.data, "base64"));
+  }
+  await zoom(1);
 };
 
 /* ── The cards: made-up content of a generic habit tracker ── */
@@ -165,6 +183,7 @@ try {
     fs.writeFileSync(path.join(boardDir, "cards", `gallery-${mode}.html`), gallery(mode.toLowerCase(), lib));
     const g = await card(`gallery-${mode}.html`);
     await mount("gallery", g.url, { h: 900 });
+    await glassOn(g.origin);
     const seen = await until(async () => {
       const r = await inCard(g.origin, `(() => {
         const items = document.querySelectorAll(".g-item");
@@ -184,7 +203,7 @@ try {
     row(`gallery ${mode}: controls are at least 44 points`, seen.small.length === 0, seen.small.slice(0, 10));
     await ev(`(() => { const f = document.querySelector('iframe[data-card="gallery"]'); f.style.height = "${Math.min(seen.height, 16000)}px"; return true; })()`);
     await sleep(800);
-    await picture(`gallery-${mode.toLowerCase()}.png`, 390, Math.min(seen.height, 16000));
+    await picture("gallery", `gallery-${mode.toLowerCase()}`, 390, Math.min(seen.height, 16000));
     await unmount("gallery");
     await api.call("apps.release", { url: g.url });
   }
@@ -196,6 +215,7 @@ try {
       fs.writeFileSync(path.join(boardDir, "cards", file), make(mode));
       const s = await card(file);
       await mount(name, s.url);
+      await glassOn(s.origin);
       const seen = await until(async () => {
         const r = await inCard(s.origin, `(() => {
           const sc = document.querySelector(".ip-screen");
@@ -208,7 +228,7 @@ try {
       }, 20_000, name);
       row(`${name} ${mode}: a whole screen from the kit, 390 by 844, nothing past its edge`, seen.missing === 0 && seen.width === 390 && seen.height === 844 && seen.over.length === 0, seen);
       await sleep(1500);
-      await picture(`${name}-${mode.toLowerCase()}.png`, 390, 844);
+      await picture(name, `${name}-${mode.toLowerCase()}`, 390, 844);
 
       if (name === "settings" && mode === "Light") {
         const read = `(() => document.querySelector(".ip-switch input").checked)()`;
