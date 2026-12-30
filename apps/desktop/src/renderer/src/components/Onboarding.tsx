@@ -342,7 +342,7 @@ export function Onboarding() {
     if (busy || (signingIn && !set)) return;
     if (step === "agent") {
       setPicked(agent);
-      if (settingUp) return;
+      if (!set && settingUp) return;
       if (!set && needs(agent)) { setUp(agent); return; }
     }
     if (step === "import" && bring && work.state === "found" && !underway) {
