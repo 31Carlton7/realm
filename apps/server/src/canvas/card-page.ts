@@ -353,7 +353,7 @@ const PRELUDE = `(() => {
     try {
       const d = read.call(el);
       if (!d.selector || d.selector.length > ${PICK_SELECTOR_MAX}) return null;
-      return { selector: d.selector, rect: d.rect, text: String(d.text).slice(0, ${PICK_TEXT_MAX}), inspection: d.inspection };
+      return { selector: d.selector, tag: el.tagName.toLowerCase(), rect: d.rect, text: String(d.text).slice(0, ${PICK_TEXT_MAX}), inspection: d.inspection };
     } catch (e) { return null; }
   };
   const find = (selector) => { try { return document.querySelector(selector); } catch (e) { return null; } };

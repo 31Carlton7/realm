@@ -62,10 +62,11 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const pictures = usePictureBase(documentsId);
   const [selected, setSelected] = useState<string[]>([]);
   /** Inside a screen: the element under the pointer, and the one picked, whose fields the column shows. */
-  const [over, setOver] = useState<{ card: string; rect: Rect; name: string } | null>(null);
+  const [over, setOver] = useState<{ card: string; rect: Rect } | null>(null);
   const [picked, setPicked] = useState<{ card: string; element: DesignElement } | null>(null);
-  /** Why the last edit was not saved, in the service's own words. */
+  /** Why the last edit was not saved, in the service's own words; `reread` counts refusals, so the column reads the element again. */
   const [refused, setRefused] = useState<string | null>(null);
+  const [reread, setReread] = useState(0);
   /** Where the cards a gesture or the arrows are moving are drawn until the board holds them there. */
   const [placing, setPlacing] = useState<Map<string, Rect> | null>(null);
   /** The box being drawn on the ground, in the ground's pixels. */
@@ -387,7 +388,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (gesture.current?.pointer === e.pointerId) dropGesture();
   };
 
-  /** A double-click on a live screen gives its page the pointer. */
+  /** A double-click on a live screen goes inside it, where a click picks an element of its page. */
   const onDoubleClick = () => {
     const id = pressed.current;
     if (id && live.has(id)) { setSelected([id]); setUsing(id); }
@@ -402,14 +403,14 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   /** What a screen's page said, already checked to be from its own frame and of a known shape. */
   const heard = (id: string, m: CardFrameMessage) => {
     if (m.type === CARD_FRAME_ESCAPE) { if (using === id) stepOut(); return; }
-    if (m.type === CARD_FRAME_HOVER) { if (using === id) setOver({ card: id, rect: m.rect, name: elementName(m.selector).name }); return; }
+    if (m.type === CARD_FRAME_HOVER) { if (using === id) setOver({ card: id, rect: m.rect }); return; }
     if (m.type === CARD_FRAME_RECT) { setPicked((p) => (p && p.card === id ? { ...p, element: { ...p.element, rect: m.rect } } : p)); return; }
     if (m.type !== CARD_FRAME_PICK) return;
     setSelected([id]);
-    if (using === id && m.inspection) {
-      setPicked({ card: id, element: { ...m.inspection, selector: m.selector, url: "", text: m.text, rect: m.rect } });
-      setRefused(null);
-    } else if (m.clicks >= 2) setUsing(id);
+    if (using !== id) { setUsing(m.clicks >= 2 ? id : null); return; }
+    if (!m.inspection) return;
+    setPicked({ card: id, element: { ...m.inspection, selector: m.selector, tag: m.tag, url: "", text: m.text, rect: m.rect } });
+    setRefused(null);
   };
 
   /** The picked element's page, told what the column changes so it shows at once. */
@@ -418,19 +419,27 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     frame?.contentWindow?.postMessage(command, "*");
   };
 
-  /** An edit from the column: shown in the page now, saved into the card's file, and put back in the page when refused. */
+  /** The picked element's text as the file will hold it, so the next keystroke's edit says what it was. */
+  const retext = (card: string, selector: string, text: string) =>
+    setPicked((p) => (p && p.card === card && p.element.selector === selector ? { ...p, element: { ...p.element, text } } : p));
+
+  /** An edit from the column: shown in the page now, saved into the card's file, and put back in the
+   *  page and the column when refused. */
   const edit = (edits: DesignEdit[]) => {
     if (!picked) return;
     const { card, element } = picked;
     const styles = edits.filter((e): e is DesignEdit & { prop: Exclude<DesignEdit["prop"], "text"> } => e.prop !== "text");
     const text = edits.find((e) => e.prop === "text");
     tellPage(card, { type: CARD_FRAME_STYLE, selector: element.selector, edits });
+    if (text) retext(card, element.selector, text.value);
     const op: BoardOp = text
       ? { op: "card.edit", id: card, selector: element.selector, text: { was: element.text, to: text.value } }
       : { op: "card.edit", id: card, selector: element.selector, styles };
     send([op], ([r]) => {
       if (!r?.refused) { setRefused(null); return; }
       setRefused(r.refused);
+      setReread((n) => n + 1);
+      if (text) retext(card, element.selector, element.text);
       tellPage(card, { type: CARD_FRAME_STYLE, selector: element.selector, edits: edits.map((e) => (e.prop === "text" ? { prop: "text", value: element.text } : { prop: e.prop, value: "" })) });
     });
   };
@@ -474,6 +483,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const dots = groundDots(shown);
   const empty = state !== null && cards.length === 0;
   const chosen = near.filter((c) => selected.includes(c.id));
+  const pickedName = picked && elementName(picked.element.selector, picked.element.tag);
+  /** Where an element of a screen's page is drawn over the ground: its rect is in the page's own pixels, from the card's corner. */
+  const elementBox = ({ card, rect }: { card: string; rect: Rect }): CSSProperties => {
+    const c = placed.find((k) => k.id === card), at = toScreen(shown, { x: (c?.x ?? 0) + rect.x, y: (c?.y ?? 0) + rect.y });
+    return { left: at.x, top: at.y, width: rect.w * shown.scale, height: rect.h * shown.scale };
+  };
 
   return (
     <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
@@ -520,7 +535,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                 frame={served && card.kind === "screen" && card.file
                   ? <ScreenFace spaceId={spaceId} board={served} file={card.file} title={card.title} size={kept.get(card.id) ?? card}
                       version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={bodies[card.id] && `${bodies[card.id]!.hash}${bodies[card.id]!.look ?? ""}`}
-                      using={false} onMessage={(m) => heard(card.id, m)} />
+                      using={using === card.id} onMessage={(m) => heard(card.id, m)} />
                   : null}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />
             ))}
@@ -538,17 +553,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                 </div>
               );
             })}
-            {using && [over, picked && { card: picked.card, rect: picked.element.rect, name: elementName(picked.element.selector, picked.element.tag).name }].map((o, i) => {
-              const c = o && cards.find((k) => k.id === o.card);
-              if (!o || !c) return null;
-              const at = toScreen(shown, { x: c.x + o.rect.x, y: c.y + o.rect.y });
-              return (
-                <div key={i ? "picked" : "over"} className="board-el" data-picked={i ? "" : undefined}
-                  style={{ left: at.x, top: at.y, width: o.rect.w * shown.scale, height: o.rect.h * shown.scale }}>
-                  {i === 1 && <span className="board-el-name">{o.name}</span>}
-                </div>
-              );
-            })}
+            {using && over && hovered === using && <div className="board-el" style={elementBox(over)} />}
+            {picked && pickedName && using === picked.card && (
+              <div className="board-el" data-picked="" style={elementBox({ card: picked.card, rect: picked.element.rect })}>
+                <span className="board-el-name">{pickedName.name}</span>
+              </div>
+            )}
             {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
           {empty && (
@@ -569,13 +579,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           </div>
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
-        {picked && using === picked.card && (
+        {picked && pickedName && using === picked.card && (
           <aside className="board-inspector dm-insp" aria-label="Inspector">
             <div className="dm-head">
-              <div className="dm-name">{elementName(picked.element.selector, picked.element.tag).name}<span className="dm-tagchip">{elementName(picked.element.selector, picked.element.tag).tag}</span></div>
+              <div className="dm-name">{pickedName.name}<span className="dm-tagchip">{pickedName.tag}</span></div>
             </div>
             {refused && <div className="board-refused" role="status"><Icon name="alert" size={12} /><span>{refused}</span></div>}
-            <InspectorFields key={`${picked.card}\n${picked.element.selector}`} element={picked.element} onEdit={(_, change) => edit(change.edits)} />
+            <InspectorFields key={`${picked.card}\n${picked.element.selector}\n${reread}`} element={picked.element} onEdit={(_, change) => edit(change.edits)} />
           </aside>
         )}
       </div>

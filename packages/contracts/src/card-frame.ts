@@ -29,9 +29,10 @@ export const CARD_FRAME_RECT = "realm-card:rect";
 const RectSchema = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
 const SelectorSchema = z.string().min(1).max(PICK_SELECTOR_MAX);
 
-/** An element the pointer is over or clicked: its selector, rect, text and the design inspection. */
+/** An element the pointer is over or clicked: its selector, tag, rect, text and the design inspection. */
 const CardElementSchema = z.object({
   selector: SelectorSchema,
+  tag: z.string().max(40).optional(),
   rect: RectSchema,
   text: z.string().max(PICK_TEXT_MAX),
   inspection: BrowserInspectionSchema.optional(),

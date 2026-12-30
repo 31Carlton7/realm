@@ -7,12 +7,10 @@
 .board-el[data-picked] { border-width: 1.5px; }
 .board-el-name { position: absolute; left: -1.5px; bottom: 100%; margin-bottom: var(--sp-1); padding: 0 var(--sp-1); height: var(--h-xs);
   display: inline-flex; align-items: center; border-radius: var(--r-xs); background: var(--accent-fill); color: var(--on-accent);
-  font-size: var(--t-micro); font-weight: 500; white-space: nowrap; }
+  font-size: var(--t-micro); font-weight: var(--t-weight-medium); white-space: nowrap; }
 
-/* Design mode's column, beside the ground rather than over it. */
-.board-inspector { border-left: var(--hairline-w) solid var(--line); }
-.board-refused { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-2); font-size: var(--t-small); color: var(--ink-2); }
+.board-refused { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-3); font-size: var(--t-small); color: var(--ink-2); }
 .board-refused > svg { flex: none; color: var(--orange); }
 
-/* A white page on the light ground needs an edge; the face's own fill gives none. */
-.board-screen::after { content: ""; position: absolute; inset: 0; border: var(--hairline-w) solid var(--line); pointer-events: none; }
+/* A white page on the light ground needs an edge; the face's own fill gives none. One stroke on the face's own curve. */
+.board-screen::after { content: ""; position: absolute; inset: 0; border: var(--hairline-w) solid var(--line); border-radius: inherit; corner-shape: inherit; pointer-events: none; }
