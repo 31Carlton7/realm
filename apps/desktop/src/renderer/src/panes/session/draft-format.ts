@@ -305,12 +305,14 @@ export const isChipKind = (kind: SegmentKind | null): kind is SegmentKind => kin
  * like a chip" one set instead of two: `highlightSegments` drops a token that loses an overlap, so
  * `@mac` inside backticks paints as code — and a click there must place an ordinary caret, because a
  * pill is the only thing on screen promising otherwise.
+ *
+ * `links`: a URL is a chip too, in the rich box, where it is drawn as the sent message draws it.
  */
-export function chipSpans(segments: readonly Segment[]): ChipSpan[] {
+export function chipSpans(segments: readonly Segment[], links = false): ChipSpan[] {
   const out: ChipSpan[] = [];
   let at = 0;
   for (const s of segments) {
-    if (isChipKind(s.kind)) out.push({ kind: s.kind, start: at, end: at + s.text.length });
+    if (isChipKind(s.kind) || (links && s.kind === "link")) out.push({ kind: s.kind, start: at, end: at + s.text.length });
     at += s.text.length;
   }
   return out;

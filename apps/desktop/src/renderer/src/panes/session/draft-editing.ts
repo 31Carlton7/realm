@@ -5,6 +5,7 @@ import { Fragment, Slice, type Mark, type MarkType, type Node as PMNode, type Re
 import { Plugin, PluginKey, TextSelection, type Command, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { findWrapping } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
+import { deleteChip, stepOver, undoChips } from "./draft-chips";
 import { closesFence, draftSchema, fenceOf, parseDraft, serializeDraft } from "./draft-doc";
 
 /**
@@ -325,18 +326,25 @@ function copiedText(slice: Slice): string {
 
 const enter = chainCommands(enterInCode, enterFence, liftEmptyBlock, splitBlock);
 
-export function draftPlugins(): Plugin[] {
+/** The editor's behaviour. `extra` goes in ahead of the base keys: the chips' plugin, in the prompter. */
+export function draftPlugins(extra: readonly Plugin[] = []): Plugin[] {
   return [
     rulesPlugin(),
     history(),
+    ...extra,
     keymap({
-      "Mod-z": chainCommands(undoRule, undo),
+      "Mod-z": chainCommands(undoRule, undoChips, undo),
       "Shift-Mod-z": redo,
       "Mod-y": redo,
-      Backspace: chainCommands(undoRule, liftOutOfQuote, backOutOfCode),
+      Backspace: chainCommands(undoRule, liftOutOfQuote, backOutOfCode, deleteChip(-1)),
+      Delete: deleteChip(1),
       Enter: enter,
       "Shift-Enter": enter,
       ArrowDown: downOutOfCode,
+      ArrowLeft: stepOver(-1, false),
+      ArrowRight: stepOver(1, false),
+      "Shift-ArrowLeft": stepOver(-1, true),
+      "Shift-ArrowRight": stepOver(1, true),
     }),
     keymap(baseKeymap),
     new Plugin({ props: { handlePaste: (view, event) => pasteMarkdown(view, event), clipboardTextSerializer: copiedText } }),
