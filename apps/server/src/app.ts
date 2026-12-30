@@ -75,6 +75,7 @@ import { createComputerAgentProvider } from "./computer/agent-tools";
 import { DecisionLog } from "./laya/log";
 import { LayaService } from "./laya/service";
 import { aws, AwsProvider, type Aws } from "./cloud/aws";
+import { az, AzureProvider, type Az } from "./cloud/azure";
 import { bl, blaxelAuth, BlaxelProvider, blaxelWorkspace, type BlaxelAuth } from "./cloud/blaxel";
 import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudAccounts } from "./cloud/accounts";
@@ -103,7 +104,7 @@ import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
-import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
+import { AZURE_SUBSCRIPTION_KEY, CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
 import { HostOutboxStore } from "./store/host-outbox";
 import { HostSessionsStore } from "./store/host-sessions";
@@ -1008,6 +1009,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   ssh?: { shell(hostId: string): Promise<Shell>; spawn: NonNullable<TunnelOptions["spawn"]>; answers(target: SshTarget): Promise<boolean> };
   /** The aws CLI that EC2 machines are made through. Absent, the user's own `aws` on the PATH. */
   aws?: Aws;
+  /** The az CLI that Azure machines are made through. Absent, the user's own `az` on the PATH. */
+  az?: Az;
   /** The Blaxel sign-in and API cloud sandboxes are made through. Absent, the user's own bl sign-in. */
   blaxel?: { auth: BlaxelAuth; workspace: () => string | null; http?: typeof fetch };
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
@@ -1056,6 +1059,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const cloudHosts = new CloudHostsStore(db);
   const awsCli = opts.aws ?? aws;
   const ec2 = new AwsProvider(awsCli);
+  const azCli = opts.az ?? az;
+  const azure = new AzureProvider(azCli, () => { const s = settings.get(AZURE_SUBSCRIPTION_KEY); return typeof s === "string" ? s : null; });
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const disconnectedAccounts = new DisconnectedAccounts(settings);
@@ -1068,14 +1073,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // A live check names the providers it wants stood in for by machines that make and bill nothing.
   const fakeCloud = fakeCloudProviders(process.env);
   const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? fakeProvider(id, process.env.REALM_FAKE_CLOUD_TROUBLE) : real);
-  const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
+  const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel), azure: standIn("azure", azure) }, storedProvider));
   // Without a Keychain there is no key to make, so a machine is made as before and not set up.
   const cloudHostService = new CloudHostService(cloudHosts, cloudProviders, undefined, undefined, opts.computerSecrets ? {
     key: (hostId) => makeSshKey(hostId, opts.computerSecrets!),
     made: (hostId) => { setupRunner.start(hostId, "machine"); },
   } : null);
   const cloud = new CloudService({
-    gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
+    gcloud: gcloudCli, aws: awsCli, az: azCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
     keyName: (provider) => cloudSpend.service(provider),

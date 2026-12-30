@@ -2202,7 +2202,8 @@ export const Methods = {
   /**
    * Delete Realm's own Keychain item for a provider (`realm-cloud-<provider>`) and forget what was
    * read with it. The gcloud, aws and bl sign-ins, their config files and the provider's machines are
-   * left alone. AWS is refused unless the server runs with REALM_AWS_HOSTS=1.
+   * left alone. AWS is refused unless the server runs with REALM_AWS_HOSTS=1, and Azure unless
+   * it runs with REALM_AZURE_HOSTS=1.
    */
   "cloud.disconnect": {
     params: z.object({ provider: CloudSpendProviderIdSchema }),
@@ -2291,6 +2292,9 @@ export const Methods = {
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
+  /** The Azure subscription Realm's machines go on, one the az sign-in lists as enabled. Refused
+   *  unless the server runs with REALM_AZURE_HOSTS=1. */
+  "cloud.azure.choose": { params: z.object({ subscription: z.string().min(1) }), result: CloudStatusSchema },
   "cloud.hosts.add": { params: z.object({ provider: DriverIdSchema, spaceId: IdSchema.nullable(), spec: CloudHostSpecSchema.optional(), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
   "cloud.hosts.update": { params: z.object({ id: IdSchema, spec: CloudHostSpecSchema }), result: CloudStatusSchema },
   "cloud.hosts.answers": { params: z.object({ id: IdSchema }), result: z.object({ answers: z.boolean() }) },
