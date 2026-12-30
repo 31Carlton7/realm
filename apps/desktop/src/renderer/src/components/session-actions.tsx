@@ -203,15 +203,15 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     disabled: peek || undefined,
     onSelect: () => write(() => archiveItem(item.id, !item.archived)),
   };
-  /* Unread is a mark on the session, so it is read off the session row the sidebar draws its dot from. A
+  /* Unread is a mark on the session, so it is read off the session row the sidebar draws. A
      session with under two events has nothing to be behind, and the row says so rather than going. */
   const unread = row !== undefined && isUnread(row);
   const tooShort = row === undefined || (!unread && row.lastEventSeq < 2);
   const markUnread: MenuItem = unread
-    ? { label: "Mark as read", letter: "U", icon: <Icon name="check" size={16} />, ...off, title: peek ? PEEK_REASON : "Clear the dot: this session's news counts as read",
+    ? { label: "Mark as read", letter: "U", icon: <Icon name="check" size={16} />, ...off, title: peek ? PEEK_REASON : "This session's news counts as read",
         onSelect: () => run(() => markSessionRead(item.refId)) }
     : { label: "Mark as unread", letter: "U", icon: <Icon name="mail" size={16} />,
-        title: peek ? PEEK_REASON : tooShort ? "Nothing to come back to yet: the session has said less than two things" : "Show the dot again until you leave this session and come back",
+        title: peek ? PEEK_REASON : tooShort ? "Nothing to come back to yet: the session has said less than two things" : "Bold in the sidebar again, until you leave this session and come back",
         disabled: peek || tooShort || undefined, onSelect: () => run(() => markSessionUnread(item.refId)) };
   /* Two steps unless the person turned the asking off: the first press arms the row in place. */
   const trash = <Icon name="trash" size={16} />;
