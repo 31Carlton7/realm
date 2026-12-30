@@ -168,7 +168,7 @@ struct LibraryView: View {
         .listStyle(.plain)
         .listSectionSpacing(HomeView.sectionSpacing)
         .scrollContentBackground(.hidden)
-        .background { HomeDither() }
+        .background(Ground.transcript)
         .tabEdges()
         .overlay {
             if let problem, saved == nil, shelves.isEmpty {
