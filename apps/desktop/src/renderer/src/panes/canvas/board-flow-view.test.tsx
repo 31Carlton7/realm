@@ -237,13 +237,13 @@ describe("arrows", () => {
 
   it("a label longer than its line's straight run stands aside", async () => {
     arrows = [{ id: "a00001", from: "aaaaaa", to: "bbbbbb", label: "Send code" }];
-    // The run between the two notes is 80 pixels: a 40 pixel label leaves the line showing, a 70 pixel one does not.
+    // The run between the two notes is 80 pixels: a 40 pixel label leaves the line showing, a 76 pixel one would all but cover it.
     const wide = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(40);
     try {
       await open();
       const label = await waitFor(() => document.querySelector<HTMLElement>(".board-arrow-label")!);
       expect(label.hasAttribute("data-cramped")).toBe(false);
-      wide.mockReturnValue(70);
+      wide.mockReturnValue(76);
       const [x, y] = screenOf(250, 53);
       click(ground(), x, y);
       await waitFor(() => expect(document.querySelector('[data-arrow="a00001"]')!.hasAttribute("data-chosen")).toBe(true));

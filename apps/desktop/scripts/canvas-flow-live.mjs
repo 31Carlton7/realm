@@ -244,9 +244,10 @@ try {
   at("drawn");
   await until(() => ev(`document.querySelectorAll('.board-arrows g[data-arrow]').length === 5`), 10_000, "five arrows");
   const drawn = await ev(`({ sections: [...document.querySelectorAll('.board-section[data-section]')].map((s) => s.querySelector('.board-section-name')?.textContent),
-    arrows: document.querySelectorAll('.board-arrows g[data-arrow]').length, label: document.querySelector('.board-arrow-label')?.textContent ?? null })`);
+    arrows: document.querySelectorAll('.board-arrows g[data-arrow]').length, label: document.querySelector('.board-arrow-label')?.textContent ?? null,
+    shown: getComputedStyle(document.querySelector('.board-arrow-label')).visibility })`);
   row("both sections and all five arrows are drawn, the label on its line",
-    js(drawn.sections) === js(["Onboarding", "Daily use"]) && drawn.arrows === 5 && drawn.label === "Send code", drawn);
+    js(drawn.sections) === js(["Onboarding", "Daily use"]) && drawn.arrows === 5 && drawn.label === "Send code" && drawn.shown === "visible", drawn);
   const ends = await arrowEnds();
   const faces = Object.fromEntries(await Promise.all(CARDS.map(async (c) => [c.id, await faceRect(c.id)])));
   const clear = ends.every((e) => { const a = ARROWS.find((x) => x.id === e.id); return !inside(e.from, faces[a.from]) && !inside(e.to, faces[a.to]) && !inside(e.from, faces[a.to]) && !inside(e.to, faces[a.from]); });
@@ -257,7 +258,8 @@ try {
   at("zoom");
   const sizes = () => ev(`({ name: getComputedStyle(document.querySelector('.board-section-name')).fontSize,
     stroke: getComputedStyle(document.querySelector('.board-arrow-line')).strokeWidth,
-    nameHeight: document.querySelector('.board-section-name').getBoundingClientRect().height })`);
+    nameHeight: document.querySelector('.board-section-name').getBoundingClientRect().height,
+    label: getComputedStyle(document.querySelector('.board-arrow-label')).visibility })`);
   const at1 = await sizes();
   await focusBoard();
   await key("-", "Minus", 189);
@@ -266,6 +268,7 @@ try {
   const out = await sizes(), outScale = await scale();
   row("zoomed out, a section's name and an arrow's line keep their size on screen",
     outScale < 1 && out.name === at1.name && out.stroke === at1.stroke && Math.abs(out.nameHeight - at1.nameHeight) < 1, { at1, out, outScale });
+  row("zoomed out past where it fits, the label stands aside and leaves its line showing", at1.label === "visible" && out.label === "hidden", { at1: at1.label, out: out.label });
   await pictures("k6-flow-zoomed-out");
   await at100();
 

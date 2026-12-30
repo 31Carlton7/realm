@@ -17,7 +17,7 @@ type Gesture =
   | { kind: "arrow"; pointer: number; from: string; now: Point };
 
 /** The line a label leaves showing either side of it, in pixels, before it stands aside. */
-const LABEL_MARGIN = 24;
+const LABEL_MARGIN = 8;
 /** Under this many pixels a drawn section is a click, and draws nothing. */
 const LEAST_DRAWN = 16;
 const DIRECTIONS: Record<string, Point> = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, up: { x: 0, y: -1 }, down: { x: 0, y: 1 } };
