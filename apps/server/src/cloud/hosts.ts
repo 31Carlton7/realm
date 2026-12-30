@@ -38,6 +38,11 @@ export class CloudHostService {
 
   countOn(accountId: string): number { return this.store.countOn(accountId); }
 
+  /** The row made as the provider's `ref`, unless it is being removed. */
+  rowOf(ref: string): CloudHost | null {
+    return this.store.list().find((h) => h.providerRef === ref && h.lastState !== "destroying") ?? null;
+  }
+
   /** Makes a machine of `spec`, or of the default shape, as `account`: who the CLI is signed in as, or
    *  the stored account `accountId`. The row is written first, so a create that fails or never returns
    *  still leaves a record of what may be billing. */

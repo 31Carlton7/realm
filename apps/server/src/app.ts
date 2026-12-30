@@ -1061,7 +1061,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const awsCli = opts.aws ?? aws;
   const ec2 = new AwsProvider(awsCli);
   const azCli = opts.az ?? az;
-  const azure = new AzureProvider(azCli, () => { const s = settings.get(AZURE_SUBSCRIPTION_KEY); return typeof s === "string" ? s : null; });
+  const azure = new AzureProvider(azCli, () => { const s = settings.get(AZURE_SUBSCRIPTION_KEY); return typeof s === "string" ? s : null; }, {
+    rowOf: (ref): { id: string } | null => cloudHostService.rowOf(ref),
+    log: (hostId, line) => computerLog.write(hostId, line),
+  });
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const disconnectedAccounts = new DisconnectedAccounts(settings);

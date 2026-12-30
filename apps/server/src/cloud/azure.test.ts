@@ -10,7 +10,7 @@ import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
 import { AwsProvider } from "./aws";
-import { AZURE_NOT_BUILT, AzureProvider, azIn, withoutSecrets, type Az } from "./azure";
+import { AZURE_NOT_BUILT, AzureProvider, START_GRACE_MS, azIn, withoutSecrets, type Az, type AzureRows } from "./azure";
 import { BlaxelProvider } from "./blaxel";
 import { GcpProvider } from "./gcp";
 import { CloudHostService } from "./hosts";
@@ -391,11 +391,178 @@ describe("Azure state", () => {
     expect(store.get("h1")).not.toBeNull();
   });
 
-  it("still refuses to start, stop or remove", async () => {
-    const { p } = provider();
-    for (const call of [p.start(REF), p.pause(REF), p.destroy(REF)]) {
-      await expect(call).rejects.toMatchObject({ code: "CLOUD_AZURE_NOT_BUILT", message: AZURE_NOT_BUILT });
-    }
+  it("still refuses to remove, and says only that", async () => {
+    const { p, calls } = provider();
+    await expect(p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_AZURE_NOT_BUILT", message: AZURE_NOT_BUILT });
+    expect(AZURE_NOT_BUILT).toBe("Realm cannot remove Azure machines yet.");
+    expect(calls).toEqual([]);
+  });
+});
+
+/** An Azure VM whose power state a test sets, answering start and deallocate as `o` says, on a row `h1`. */
+function powered(o: { power?: string; deallocate?: () => Promise<unknown>; start?: () => Promise<unknown> } = {}) {
+  const vm = { power: o.power ?? "stopped" };
+  const deallocates: string[][] = [];
+  const starts: string[][] = [];
+  const az = fakeAz({
+    more: async (args) => {
+      if (args[0] === "group" && args[1] === "show") return { tags: { "made-by": "realm" } };
+      if (args[0] === "vm" && args[1] === "get-instance-view") return { instanceView: { statuses: [{ code: `PowerState/${vm.power}` }] } };
+      if (args[0] === "vm" && args[1] === "deallocate") { deallocates.push(args); return o.deallocate ? o.deallocate() : null; }
+      if (args[0] === "vm" && args[1] === "start") { starts.push(args); return o.start ? o.start() : null; }
+      throw new Error(`unexpected az ${args.join(" ")}`);
+    },
+  });
+  const logged: [string, string][] = [];
+  const row: { id: string } | null = { id: "h1" };
+  const rows: AzureRows & { row: { id: string } | null } = {
+    row,
+    rowOf(ref) { return ref === REF ? this.row : null; },
+    log: (hostId, line) => { logged.push([hostId, line]); },
+  };
+  let now = 1_000_000;
+  const clock = { advance: (ms: number) => { now += ms; } };
+  const p = new AzureProvider(az.run, () => SUBSCRIPTION, rows, () => now);
+  return { p, vm, rows, logged, deallocates, starts, calls: az.calls, clock };
+}
+
+const IN_GROUP = ["--resource-group", "realm-x", "--name", "realm-x", "--subscription", SUBSCRIPTION];
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+describe("Azure stop and start", () => {
+  it("stops by deallocating, never by vm stop, on the machine's own subscription", async () => {
+    const { p, calls } = powered({ power: "running" });
+    await p.pause(REF);
+    expect(calls).toEqual([["vm", "deallocate", ...IN_GROUP]]);
+    expect(everyArgv.some((a) => a[0] === "vm" && a[1] === "stop")).toBe(false);
+  });
+
+  it("starts on the machine's own subscription", async () => {
+    const { p, calls } = powered({ power: "deallocated" });
+    await p.start(REF);
+    expect(calls).toEqual([["vm", "start", ...IN_GROUP]]);
+  });
+
+  it("passes on Azure's own words when a start is refused", async () => {
+    const said = "(ZonalAllocationFailed) Allocation failed. We do not have sufficient capacity for the requested VM size in this zone.";
+    const { p } = powered({ power: "deallocated", start: async () => { throw new CtlError("CLOUD_PROVIDER_FAILED", said); } });
+    await expect(p.start(REF)).rejects.toMatchObject({ code: "CLOUD_PROVIDER_FAILED", message: said });
+  });
+});
+
+describe("Azure backstop from this Mac", () => {
+  it("deallocates a machine of Realm's that reads stopped, which still bills, and keeps showing it as stopping", async () => {
+    const { p, deallocates, logged } = powered();
+    expect(await p.state(REF)).toBe("pausing");
+    await settle();
+    expect(deallocates).toEqual([["vm", "deallocate", ...IN_GROUP]]);
+    expect(logged).toEqual([["h1", expect.stringMatching(/stopped, which still bills for compute, so Realm deallocated it/)]]);
+  });
+
+  it("deallocates once in a stopped spell, and again in the next one", async () => {
+    const { p, vm, deallocates } = powered();
+    await p.state(REF);
+    await settle();
+    await p.state(REF);
+    await p.state(REF);
+    await settle();
+    expect(deallocates).toHaveLength(1);
+    vm.power = "deallocated";
+    await p.state(REF);
+    vm.power = "running";
+    await p.state(REF);
+    vm.power = "stopped";
+    await p.state(REF);
+    await settle();
+    expect(deallocates).toHaveLength(2);
+  });
+
+  it("asks once when two reads see stopped while the first deallocate is still running", async () => {
+    let finish = () => {};
+    const { p, deallocates } = powered({ deallocate: () => new Promise<void>((r) => { finish = r; }) });
+    await Promise.all([p.state(REF), p.state(REF)]);
+    await p.state(REF);
+    expect(deallocates).toHaveLength(1);
+    finish();
+    await settle();
+    await p.state(REF);
+    expect(deallocates).toHaveLength(1);
+  });
+
+  it("logs a failed deallocate without failing the read, and tries again on a later read", async () => {
+    let fail = true;
+    const { p, deallocates, logged } = powered({
+      deallocate: async () => { if (fail) throw new CtlError("CLOUD_PROVIDER_FAILED", "(AuthorizationFailed) no deallocate/action"); },
+    });
+    await expect(p.state(REF)).resolves.toBe("pausing");
+    await settle();
+    expect(logged).toEqual([["h1", expect.stringMatching(/could not deallocate it: \(AuthorizationFailed\) no deallocate\/action/)]]);
+    fail = false;
+    await p.state(REF);
+    await settle();
+    expect(deallocates).toHaveLength(2);
+    expect(logged[1]![1]).toMatch(/so Realm deallocated it/);
+  });
+
+  it.each(["stopping", "deallocating", "deallocated", "starting", "running", "something-new"])("leaves a machine that reads %s alone", async (power) => {
+    const { p, deallocates } = powered({ power });
+    await p.state(REF);
+    await settle();
+    expect(deallocates).toEqual([]);
+  });
+
+  it("leaves a machine with no row of Realm's alone", async () => {
+    const { p, rows, deallocates } = powered();
+    rows.row = null;
+    expect(await p.state(REF)).toBe("pausing");
+    await settle();
+    expect(deallocates).toEqual([]);
+  });
+
+  it("never deallocates from a look-up by name", async () => {
+    const { p, deallocates } = powered();
+    expect((await p.findByName("realm-x"))?.state).toBe("pausing");
+    await settle();
+    expect(deallocates).toEqual([]);
+  });
+
+  it("never undoes a start that still reads stopped, during it or just after", async () => {
+    let finish = () => {};
+    const { p, deallocates, clock } = powered({ start: () => new Promise<void>((r) => { finish = r; }) });
+    const starting = p.start(REF);
+    clock.advance(START_GRACE_MS * 2);
+    await p.state(REF);
+    finish();
+    await starting;
+    clock.advance(START_GRACE_MS - 1);
+    await p.state(REF);
+    await settle();
+    expect(deallocates).toEqual([]);
+    clock.advance(1);
+    await p.state(REF);
+    await settle();
+    expect(deallocates).toHaveLength(1);
+  });
+
+  it("does not deallocate again while Stop is deallocating", async () => {
+    let finish = () => {};
+    const { p, vm, deallocates } = powered({ power: "running", deallocate: () => new Promise<void>((r) => { finish = r; }) });
+    const stopping = p.pause(REF);
+    vm.power = "stopped";
+    await p.state(REF);
+    finish();
+    await stopping;
+    expect(deallocates).toHaveLength(1);
+  });
+
+  it("finds the row by ref through Realm's hosts, and none for a row being removed", async () => {
+    const { store, hosts } = setup();
+    store.insert({ id: "h1", spaceId: null, name: "realm-x", spec });
+    store.setCreated("h1", REF, null, null);
+    expect(hosts.rowOf(REF)?.id).toBe("h1");
+    expect(hosts.rowOf(REF.replace("realm-x", "realm-y"))).toBeNull();
+    store.setState("h1", "destroying", Date.now());
+    expect(hosts.rowOf(REF)).toBeNull();
   });
 });
 
