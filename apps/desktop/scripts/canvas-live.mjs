@@ -907,8 +907,15 @@ async function main() {
     check("once the saved page has loaded again the element is still picked, its outline on it", (await inside()).picked === "Button" && offSaved !== null && offSaved <= 1, { off: offSaved });
     // Picked again with the pointer, the board has the keyboard: ⌘Z and ⇧⌘Z are its own, and the column shows what the file has.
     const fillField = () => evalIn(c, `document.querySelector('.board-inspector input[aria-label="Fill"]')?.value ?? null`);
+    const boardHasKeys = () => until(() => evalIn(c, `document.activeElement?.classList.contains('board-ground') || null`), 4000, "the board's keyboard").catch(() => false);
     await clickAt(c, await buttonMiddle());
-    await until(() => evalIn(c, `document.activeElement?.classList.contains('board-ground') || null`), 5000, "the board's keyboard").catch(() => {});
+    // Where the runner's window manager keeps a click from moving the keyboard into the page, the frame is focused as Tab would, and clicked again.
+    let keys = await boardHasKeys() ? "click" : null;
+    if (!keys) {
+      await evalIn(c, `document.querySelector('[data-card="${first}"] iframe').focus()`);
+      await clickAt(c, await buttonMiddle());
+      keys = await boardHasKeys() ? "frame focused first" : "not on the board";
+    }
     const inColumn = await fillField();
     // Sent as it is, without giving the board the keyboard first: the pick has to have done that.
     await sendKey(c, "z", "KeyZ", 90, 4);
@@ -916,7 +923,7 @@ async function main() {
     await drawnAgain();
     const plain = await paintedAt(await buttonFill());
     check("⌘Z with the element picked puts the fill back in the file, the page and the column", fs.readFileSync(cardFile, "utf8") === unedited && back === "0A84FF" && !!plain && plain[2] > 200 && plain[0] < 90,
-      { inColumn, back, painted: plain });
+      { keys, inColumn, back, painted: plain });
     await sendKey(c, "z", "KeyZ", 90, 12);
     const refilled = await until(async () => ((await fillField()) === "FF3B30" ? "FF3B30" : null), 15000, "the redo in the column").catch(fillField);
     check("⇧⌘Z changes it again", refilled === "FF3B30" && fs.readFileSync(cardFile, "utf8") === saved, { refilled });
