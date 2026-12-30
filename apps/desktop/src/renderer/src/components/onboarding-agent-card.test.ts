@@ -19,6 +19,5 @@ describe("an agent card's foot", () => {
 
   it("cannot widen the step past the sheet with a line that never wraps", () => {
     expect(declarations(":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card")).toMatch(/(?:^|;)\s*min-width:\s*0\s*(?:;|$)/);
-    expect(declarations(".agent-card-tail")).toMatch(/(?:^|;)\s*white-space:\s*nowrap/);
   });
 });

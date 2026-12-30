@@ -154,7 +154,9 @@ export function OnboardingExtras({ visible, profileId, onOpenLibrary }: { visibl
     }
   };
 
+  // Setup says a failure in plain words; what went wrong goes to the console.
   const failure = error ?? progress?.error;
+  useEffect(() => { if (failure) console.error(failure); }, [failure]);
   const done = progress?.phase === "completed";
   const title = failure ? "Couldn’t import past sessions"
     : done ? `Imported ${progress.imported} ${progress.imported === 1 ? "session" : "sessions"} from ${progress.projectsImported} ${progress.projectsImported === 1 ? "project" : "projects"}`
@@ -185,7 +187,7 @@ export function OnboardingExtras({ visible, profileId, onOpenLibrary }: { visibl
         <OnboardingDialog title={title} onClose={close}>
           <span className={done ? "import-glyph done" : "import-glyph"}><Glyph name={done ? "Tick02" : "Download01"} size={23} /></span>
           <h2>{title}</h2>
-          {failure ? <p role="alert">{failure}</p> : <p>{
+          {failure ? <p role="alert">Something stopped the import. Close this and try again.</p> : <p>{
             scanning ? "Looking for coding agent history on this Mac. Source files are read-only."
               : done ? "Your past sessions are ready to open in Library."
               : active ? "You can keep setting up Realm while the import finishes." : ""
