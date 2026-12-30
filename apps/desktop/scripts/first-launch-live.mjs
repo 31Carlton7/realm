@@ -57,13 +57,14 @@ async function launch(name, env = {}, scratch = null) {
   });
 }
 
+const setMotion = (c, motion) => c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
 /** The window's page, told the motion the check wants and that it is in front. */
 async function windowPage(app, motion = "no-preference") {
   const t = await until(() => windowTarget(app), 45_000, "the window's page");
   const c = await attach(t);
   // A page still loading drops it, so it is told again until the loaded page answers.
   await until(async () => {
-    await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
+    await setMotion(c, motion);
     return c.eval(`document.readyState === "complete" && matchMedia("(prefers-reduced-motion: ${motion})").matches`);
   }, 30_000, "the page to take the motion setting");
   await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -134,7 +135,11 @@ async function playedThrough() {
     await win.eval(`localStorage.setItem("realm.openingClock", "1"), window.__openingAt = 0, true`);
     // The handover: the window shows, told it was not skipped.
     const early = await app.main.eval(`${win.inMain}.isVisible()`);
-    const state = await until(() => layer.eval(`window.__openingState.handedAt === null ? null : { ...window.__openingState }`), 30_000, "the handover");
+    // Told again until then: on a slow start the window can lose the motion setting while it boots, and the sheet reads it at the handover.
+    const state = await until(async () => {
+      await setMotion(win, "no-preference");
+      return layer.eval(`window.__openingState.handedAt === null ? null : { ...window.__openingState }`);
+    }, 30_000, "the handover");
     const visible = await until(() => app.main.eval(`${win.inMain}.isVisible()`), 2000, "the window to show").catch(() => false);
     row("the window shows at the handover, and not before it", !early && visible, { early, visible });
     row("the layer hands over when the burst ends, at 4.5 s or once Realm was ready", state.handedAt >= 4500 && !state.skipped,
