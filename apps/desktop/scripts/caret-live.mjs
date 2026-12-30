@@ -116,10 +116,11 @@ globalThis.__live ??= {
   },
   keepKey() {
     const root = document.documentElement;
-    root.removeAttribute('data-window-inactive');
+    const awake = () => { root.removeAttribute('data-window-inactive'); root.removeAttribute('data-quiet'); };
+    awake();
     if (!globalThis.__keepKey) {
-      globalThis.__keepKey = new MutationObserver(() => { if (root.hasAttribute('data-window-inactive')) root.removeAttribute('data-window-inactive'); });
-      globalThis.__keepKey.observe(root, { attributes: true, attributeFilter: ['data-window-inactive'] });
+      globalThis.__keepKey = new MutationObserver(awake);
+      globalThis.__keepKey.observe(root, { attributes: true, attributeFilter: ['data-window-inactive', 'data-quiet'] });
     }
     return true;
   },
