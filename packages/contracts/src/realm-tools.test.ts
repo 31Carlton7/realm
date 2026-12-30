@@ -17,6 +17,7 @@ describe("REALM_READ_ONLY_TOOLS", () => {
       "realm-goal__goal_status",
       "realm-schedule__run_list",
       "realm-workspace__environment_list", "realm-workspace__worktree_status",
+      "realm-workspace__connection_list", "realm-workspace__connection_tools",
     ]);
   });
 
@@ -34,6 +35,7 @@ describe("REALM_READ_ONLY_TOOLS", () => {
       "realm-schedule__run_cancel", "realm-schedule__run_retry",
       "realm-workspace__worktree_create", "realm-workspace__worktree_remove",
       "realm-workspace__notify_user",
+      "realm-workspace__connection_test", "realm-workspace__connection_set_enabled", "realm-workspace__connection_add",
     ]) expect(REALM_READ_ONLY_TOOLS).not.toContain(changes);
   });
 
