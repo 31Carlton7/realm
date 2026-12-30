@@ -1,0 +1,52 @@
+/* Laying a flow out on a board (panes/canvas/use-flow.tsx): sections under the cards, arrows over
+   them. Both are drawn over the ground in its own pixels, so a name and a line keep their size at any
+   zoom, and both stay quieter than the cards they gather and join. */
+
+.board-ground[data-tool="section"], .board-ground[data-tool="arrow"] { cursor: crosshair; }
+
+.board-flow-under, .board-flow-over { position: absolute; inset: 0; pointer-events: none; --board-handle-r: 2px; }
+
+/* A section: a soft ground under its cards, a step under the board's own (the card is a step over it),
+   with its name over its top-left corner in the cards' label type, a step larger. */
+.board-section { position: absolute; pointer-events: auto; outline: none; background: var(--page);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="light"] .board-section { background: var(--fill-1); }
+.board-section[data-draft] { background: var(--accent-tint); border: 1px solid var(--accent); pointer-events: none; }
+.board-section[data-chosen]::after { content: ""; position: absolute; inset: -1.5px; border: 1.5px solid var(--accent); pointer-events: none;
+  border-radius: inherit; corner-shape: inherit; }
+.board-section:focus-visible { box-shadow: var(--ring-focus); }
+.board-section-name { position: absolute; left: 0; bottom: calc(100% + var(--sp-1-5)); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-small)/var(--t-body-line) var(--font-ui); color: var(--ink-2); }
+.board-section[data-chosen] > .board-section-name { color: var(--accent-ink); }
+.board-section-name[data-naming] { overflow: visible; }
+/* The corners size the section alone: the card selection's drawing, held to the section's own corner. */
+.board-section-corner { position: absolute; width: 8px; height: 8px; background: var(--on-media); border: 1.5px solid var(--accent); border-radius: var(--board-handle-r); }
+.board-section-corner::before { content: ""; position: absolute; inset: -8px; }
+.board-section-corner.tl { left: -4px; top: -4px; cursor: nwse-resize; }
+.board-section-corner.tr { right: -4px; top: -4px; cursor: nesw-resize; }
+.board-section-corner.bl { left: -4px; bottom: -4px; cursor: nesw-resize; }
+.board-section-corner.br { right: -4px; bottom: -4px; cursor: nwse-resize; }
+
+/* An arrow: one quiet line of one weight with soft bends and a small head, the accent once chosen. */
+.board-arrows { position: absolute; inset: 0; overflow: visible; }
+.board-arrows g { outline: none; }
+.board-arrow-line { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.board-arrow-head { fill: var(--ink-3); }
+.board-arrows [data-chosen] .board-arrow-line, .board-arrows [data-drawing] .board-arrow-line { stroke: var(--accent); }
+.board-arrows [data-chosen] .board-arrow-head, .board-arrows [data-drawing] .board-arrow-head { fill: var(--accent); }
+/* The label sits on the line, on the board's own ground, so the line stops at its edges. */
+.board-arrow-label { position: absolute; translate: -50% -50%; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 0 var(--sp-1-5); border-radius: var(--r-xs); background: var(--canvas);
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
+:root[data-mode="light"] .board-arrow-label { background: var(--page); }
+.board-arrow-label[data-chosen] { color: var(--accent-ink); }
+
+/* The handle an arrow is drawn from, on a chosen card's right edge past its selection line. */
+.board-arrow-from { position: absolute; width: 10px; height: 10px; translate: 6px -50%; pointer-events: auto; cursor: crosshair;
+  background: var(--on-media); border: 1.5px solid var(--accent); border-radius: var(--r-pill); }
+.board-arrow-from::before { content: ""; position: absolute; inset: -8px; }
+
+/* Renaming a section or labelling an arrow, in place: the words where they were, on a field's fill. */
+.board-flow-field { pointer-events: auto; width: 14rem; max-width: 100%; height: var(--h-sm); margin: 0; padding: 0 var(--sp-1-5); border: 0; outline: none;
+  background: var(--fill-2); box-shadow: var(--ring-focus-field); border-radius: var(--r-xs);
+  font: inherit; color: var(--ink); caret-color: var(--accent); }
