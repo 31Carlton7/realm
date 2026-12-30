@@ -69,7 +69,7 @@ export type DoneGroup = { title: string; rows: DoneRow[]; take?: boolean };
 export const DONE_ROWS = 3;
 
 /** Layers that come in as Figma's picture as a matter of course: nothing a person needs to hear about. */
-const ORDINARY = new Set(["vector", "boolean operation", "mask", "star", "line", "ellipse", "regular polygon", "rectangle"]);
+const ORDINARY = new Set(["vector", "boolean operation", "star", "line", "regular polygon", "mask"]);
 const FONT = /^font not on this Mac: (.+)$/;
 
 /** Why a layer came in as Figma's picture, as a sentence; null for what is ordinary. */

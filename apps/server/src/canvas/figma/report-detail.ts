@@ -99,13 +99,12 @@ export function pictureDetail(c: Component): { failed: number; variants: number;
   }
   if (!starts.length) return null;
   let worst: (Miss & { name: string }) | null = null;
-  starts.forEach((s, i) => {
+  for (const [i, s] of starts.entries()) {
     const text = why.slice(s.at + label(s.v).length + 2, starts[i + 1]?.at ?? why.length).trim();
     const miss = variantMiss(text);
     if (!worst || miss.weight > worst.weight) worst = { ...miss, name: Object.values(s.v.props).join(" / ") || c.name };
-  });
-  const w = worst as (Miss & { name: string }) | null;
-  return { failed: starts.length, variants: c.variants.length, worst: { name: w!.name, what: w!.what } };
+  }
+  return { failed: starts.length, variants: c.variants.length, worst: { name: worst!.name, what: worst!.what } };
 }
 
 /** The name Figma gives a top-level node, where it is not the name the import made from it. */
