@@ -374,7 +374,7 @@ async function main() {
   console.log(`SENT ${JSON.stringify(sent)}`);
   check("the typed message is sent with the teammate named and the inline code as typed",
     /^@\S*ground\S* ship `x` now$/.test(sent.trim()), sent);
-  check("the box is empty once it has sent", await (await evalIn(c, prompter(".session-pane").draft())) === "");
+  check("the box is empty once it has sent", (await evalIn(c, prompter(".session-pane").draft())) === "");
 
   const errs = c.events.filter((e) => !e.includes("Autofill"));
   check("no renderer console errors", errs.length === 0, errs.slice(0, 5));
