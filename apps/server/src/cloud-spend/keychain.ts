@@ -11,7 +11,7 @@ import { defaultRealmHome } from "../paths";
  * own item (`cloudAccountKeychainService`), which Realm adds and deletes itself. Every name goes through
  * `keychainService` for the server's home before it reaches the Keychain.
  */
-export const KEYCHAIN_SERVICE = { gcp: "realm-cloud-gcp", aws: "realm-cloud-aws", blaxel: "realm-cloud-blaxel" } as const;
+export const KEYCHAIN_SERVICE = { gcp: "realm-cloud-gcp", aws: "realm-cloud-aws", blaxel: "realm-cloud-blaxel", azure: "realm-cloud-azure" } as const;
 
 const resolveHome = (home: string): string => {
   try { return realpathSync(home); } catch { return home.replace(/(.)\/+$/, "$1"); }

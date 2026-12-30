@@ -96,7 +96,7 @@ function setup(opts: { awsAccount?: string | null } = {}) {
   const blaxel = new BlaxelProvider(async () => ({ workspace: "stub-workspace", token: "cli-token" }), http);
   const standIns = new Set<string>();
   const cloud = new CloudService({
-    gcloud: cliGcloud, aws: async () => ({ Account: "000000000000" }), settings, gcp, ec2, blaxel, blaxelWorkspace: () => "stub-workspace",
+    gcloud: cliGcloud, aws: async () => ({ Account: "000000000000" }), az: async () => { throw new Error("unexpected az"); }, settings, gcp, ec2, blaxel, blaxelWorkspace: () => "stub-workspace",
     disconnected: new DisconnectedAccounts(settings), accounts, standIn: (p) => standIns.has(p),
     hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, aws: ec2, blaxel }, (id) => {
       const a = accounts.get(id);
@@ -208,7 +208,7 @@ describe("CloudAccounts", () => {
     const { accounts, keys, home } = setup();
     const account = await accounts.add({ provider: "blaxel", method: "key", keyId: "stub-workspace", secret: "k1" });
     accounts.setDefault("blaxel", account.id);
-    expect(accounts.defaults()).toEqual({ gcp: "cli", aws: "cli", blaxel: account.id });
+    expect(accounts.defaults()).toEqual({ gcp: "cli", aws: "cli", blaxel: account.id, azure: "cli" });
     await accounts.remove(account.id);
     expect(keys.items.size).toBe(0);
     expect(existsSync(join(home, "cloud-accounts", account.id))).toBe(false);

@@ -194,7 +194,11 @@ const BLOCKS: Record<string, string> = {
     "To wait for a pull request's checks or its merge, call `pr_wait` once, and `pr_status` for where requests stand " +
     "now, never `gh pr checks`, `gh run watch` or a sleep loop: every agent shares one GitHub limit, and those spend it. " +
     "Working without the user watching, `notify_user` sends them a notification from this session for something " +
-    "they should come back for (blocked, finished, a result to look at), at most five an hour; clicking it opens this session.",
+    "they should come back for (blocked, finished, a result to look at), at most five an hour; clicking it opens this session. " +
+    "`connection_list` names this space's connections (the user's MCP servers) and their state, `connection_tools` " +
+    "the tools each offers, and `connection_test` reaches one now; `connection_set_enabled` switches one in this space " +
+    "and `connection_add` adds one, both in a turn the user started, with their card unless you are on Full access. " +
+    "Never put a key in `connection_add`'s arguments: name it in `keys` and the user types it on Realm's own card.",
 
   "realm-memory":
     "- **Memory repo.** `memory_index`, `memory_read` and `memory_search` read what agents have learned about the " +
