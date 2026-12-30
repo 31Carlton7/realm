@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import type { AzureSubscription, CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, SshTarget } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
-import type { CloudProvider, CreatedHost } from "./provider";
+import { consoleHostKeys, hostKeyOf } from "./console-host-keys";
+import type { CloudProvider, CreateAccess, CreatedHost, FoundHost } from "./provider";
 
 /** Runs `az <args>` as the user's own sign-in and hands back its JSON output. Realm never reads or
  *  writes the CLI's credentials itself, never runs `az account set`, and never registers, requests or
@@ -66,16 +67,56 @@ export async function azureSubscriptions(run: Az): Promise<AzureSubscription[]> 
  *  need on the subscription. */
 export const AZURE_RESOURCE_PROVIDERS = ["Microsoft.Compute", "Microsoft.Network"];
 
-export const AZURE_NOT_BUILT = "Realm cannot make or drive Azure machines yet.";
+export const AZURE_NOT_BUILT = "Realm cannot start, stop or remove Azure machines yet.";
 const notBuilt = () => new CtlError("CLOUD_AZURE_NOT_BUILT", AZURE_NOT_BUILT);
+
+/** The admin user Realm logs in as, the same name as on Google Cloud. */
+const AZURE_LOGIN_USER = "realm";
+/** Debian 12 as Debian publishes it on Azure. Arm sizes carry a `p` among their feature letters
+ *  (Standard_D4ps_v6, Standard_B2pls_v2). */
+const DEBIAN_ARM64 = "Debian:debian-12:12-arm64:latest";
+const DEBIAN_X64 = "Debian:debian-12:12-gen2:latest";
+const isArm = (size: string) => /^Standard_[A-Z]+\d+[a-z]*p[a-z]*_v\d+$/.test(size);
+
+const MADE_BY_REALM = "made-by=realm";
+/** Azure's power states, and what each means for the bill. A VM that is `stopped` is still allocated
+ *  and billed for compute, so it is never shown as paused: only `deallocated` is. */
+const POWER: Record<string, CloudHostState> = {
+  running: "running", starting: "starting", stopping: "pausing", stopped: "pausing", deallocating: "pausing", deallocated: "paused",
+};
+
+/** A machine's ref is its VM's ARM id, which names the subscription and the machine's own resource group. */
+const vmRef = (subscription: string, group: string, name: string) =>
+  `/subscriptions/${subscription}/resourceGroups/${group}/providers/Microsoft.Compute/virtualMachines/${name}`;
+
+function parseRef(ref: string): { subscription: string; group: string; name: string } {
+  const m = /^\/subscriptions\/([^/]+)\/resourceGroups\/([^/]+)\/providers\/Microsoft\.Compute\/virtualMachines\/([^/]+)$/i.exec(ref);
+  if (!m) throw new CtlError("CLOUD_HOST_GONE", `${ref} is not an Azure virtual machine`);
+  return { subscription: m[1]!, group: m[2]!, name: m[3]! };
+}
+
+const vmArgs = (ref: string) => {
+  const { subscription, group, name } = parseRef(ref);
+  return ["--resource-group", group, "--name", name, "--subscription", subscription];
+};
+
+const notFound = (e: unknown) => e instanceof CtlError && /\b(ResourceGroupNotFound|ResourceNotFound)\b/.test(e.message);
+
+/** The keys a Run Command reply printed on its stdout, which Azure puts between `[stdout]` and `[stderr]`. */
+function runCommandKeys(reply: unknown): string[] {
+  const message = (reply as { value?: { message?: string }[] } | null)?.value?.map((v) => v.message ?? "").join("\n") ?? "";
+  const stdout = /\[stdout\]([^]*?)(?:\[stderr\]|$)/.exec(message)?.[1] ?? "";
+  return stdout.split(/\r?\n/).flatMap((l) => hostKeyOf(l) ?? []);
+}
 
 type Usage = { name?: { value?: string; localizedValue?: string }; currentValue?: number | string; limit?: number | string };
 type Sku = { name?: string; family?: string; capabilities?: { name?: string; value?: string }[]; restrictions?: { type?: string; reasonCode?: string }[] };
 
 /**
- * Virtual machines on the user's az sign-in, on the subscription they chose in Settings. This build
- * signs in, lists subscriptions and runs the read-only checks Add needs; making, starting, stopping
- * and deleting machines come later and refuse with CLOUD_AZURE_NOT_BUILT until then.
+ * Virtual machines on the user's az sign-in, on the subscription they chose in Settings, each in a
+ * resource group of its own. Realm logs in as `realm` with the computer's own key and pins the host
+ * keys Azure's API shows. Starting, stopping and deleting machines come later and refuse with
+ * CLOUD_AZURE_NOT_BUILT until then.
  */
 export class AzureProvider implements CloudProvider {
   readonly id = "azure" as const;
@@ -95,7 +136,7 @@ export class AzureProvider implements CloudProvider {
    * region, and both the region's total vCPU quota and the size family's have room for it. Realm
    * never registers a provider or asks for quota itself; it says who can and where.
    */
-  async check(spec: CloudHostSpec): Promise<void> {
+  async check(spec: CloudHostSpec): Promise<string> {
     const subscription = await this.enabledSubscription();
     const on = ["--subscription", subscription];
     for (const namespace of AZURE_RESOURCE_PROVIDERS) {
@@ -123,13 +164,52 @@ export class AzureProvider implements CloudProvider {
           `This subscription can run ${Math.max(0, left)} more ${what} in ${spec.region}; ${spec.size} needs ${vcpus}. Pick a smaller size or another region, or ask for more in the portal under Quotas.`);
       }
     }
+    return subscription;
   }
 
-  /** Runs the checks, so a person trying it learns what Azure would refuse, then refuses: making a
-   *  machine comes in a later build. */
-  async create(_name: string, spec: CloudHostSpec): Promise<CreatedHost> {
-    await this.check(spec);
-    throw notBuilt();
+  /**
+   * Makes the machine in a resource group of its own, named after it, piece by piece so each piece
+   * carries Realm's tag: virtual network, network security group and its SSH rule, a static public IP,
+   * NIC, then the VM, whose OS disk and NIC go with it when it is deleted. The computer's key is the
+   * VM's own SSH login setting, so there is no custom data. A create that fails part way leaves the
+   * group, which `findByName` finds.
+   */
+  async create(name: string, spec: CloudHostSpec, access?: CreateAccess): Promise<CreatedHost> {
+    const key = access?.sshPublicKey.trim();
+    if (!key) throw new CtlError("CLOUD_PROVIDER_FAILED", "Realm needs the computer's SSH key to make an Azure machine");
+    if (/[\r\n]/.test(key)) throw new CtlError("CLOUD_PROVIDER_FAILED", "The computer's SSH key is not one line");
+    const subscription = await this.check(spec);
+    const tags = ["--tags", MADE_BY_REALM];
+    const inGroup = ["--resource-group", name, "--location", spec.region, "--subscription", subscription];
+    const vnet = `${name}-vnet`, nsg = `${name}-nsg`, ip = `${name}-ip`, nic = `${name}-nic`, disk = `${name}-disk`;
+    await this.run(["group", "create", "--name", name, "--location", spec.region, "--subscription", subscription, "--tags", MADE_BY_REALM, `realm-host=${name}`]);
+    await this.run(["network", "vnet", "create", ...inGroup, "--name", vnet, "--address-prefixes", "10.0.0.0/16", "--subnet-name", "default", "--subnet-prefixes", "10.0.0.0/24", ...tags]);
+    await this.run(["network", "nsg", "create", ...inGroup, "--name", nsg, ...tags]);
+    // Realm logs in over SSH and reaches realm serve through a tunnel, so port 22 is the only port
+    // open. It is open to any address, as Google Cloud's default network and Realm's AWS group open it.
+    await this.run([
+      "network", "nsg", "rule", "create", "--resource-group", name, "--nsg-name", nsg, "--name", "ssh", "--subscription", subscription,
+      "--priority", "1000", "--direction", "Inbound", "--access", "Allow", "--protocol", "Tcp",
+      "--source-address-prefixes", "*", "--source-port-ranges", "*", "--destination-address-prefixes", "*", "--destination-port-ranges", "22",
+    ]);
+    await this.run(["network", "public-ip", "create", ...inGroup, "--name", ip, "--sku", "Standard", "--allocation-method", "Static", ...tags]);
+    await this.run([
+      "network", "nic", "create", ...inGroup, "--name", nic, "--vnet-name", vnet, "--subnet", "default",
+      "--network-security-group", nsg, "--public-ip-address", ip, "--accelerated-networking", "true", ...tags,
+    ]);
+    await this.run([
+      "vm", "create", ...inGroup, "--name", name, "--nics", nic,
+      "--image", isArm(spec.size) ? DEBIAN_ARM64 : DEBIAN_X64, "--size", spec.size,
+      "--admin-username", AZURE_LOGIN_USER, "--authentication-type", "ssh", "--ssh-key-values", key,
+      "--os-disk-name", disk, "--os-disk-size-gb", String(spec.diskGb), "--storage-sku", "StandardSSD_LRS",
+      // The CLI's default keeps the OS disk and NIC when the VM is deleted.
+      "--os-disk-delete-option", "Delete", "--nic-delete-option", "Delete",
+      ...(spec.spot ? ["--priority", "Spot", "--eviction-policy", "Deallocate", "--max-price", "-1"] : []),
+      ...tags, `realm-host=${name}`,
+    ]);
+    // The VM's create is not documented to tag the OS disk it makes.
+    await this.run(["disk", "update", "--resource-group", name, "--name", disk, "--subscription", subscription, "--set", "tags.made-by=realm"]);
+    return { providerRef: vmRef(subscription, name, name), endpoint: null };
   }
 
   async start(_ref: string): Promise<void> { throw notBuilt(); }
@@ -139,18 +219,89 @@ export class AzureProvider implements CloudProvider {
   /** Never resolves: Remove keeps the row unless the provider has deleted the machine. */
   async destroy(_ref: string): Promise<void> { throw notBuilt(); }
 
-  /** Never null, which would tell Remove the machine is gone and drop its row. */
-  async state(_ref: string): Promise<CloudHostState | null> { throw notBuilt(); }
+  /**
+   * The VM's power state (`POWER`). Null only when Azure says neither the VM nor its group exists. A
+   * group whose VM is missing is a create that failed part way, and its pieces may still bill, so it
+   * is `failed`. Any other failure throws.
+   */
+  async state(ref: string): Promise<CloudHostState | null> {
+    let view: { instanceView?: { statuses?: { code?: string }[] } } | null;
+    try {
+      view = await this.run(["vm", "get-instance-view", ...vmArgs(ref)]) as typeof view;
+    } catch (e) {
+      if (!notFound(e)) throw e;
+      const { subscription, group } = parseRef(ref);
+      return await this.group(subscription, group) === null ? null : "failed";
+    }
+    const power = view?.instanceView?.statuses?.find((s) => s.code?.startsWith("PowerState/"))?.code?.slice("PowerState/".length);
+    return POWER[power ?? ""] ?? "unknown";
+  }
+
+  /** The machine Realm made as `name`: its resource group, tagged as Realm's, and the VM in it. A group
+   *  with no VM is still found, so a create that failed part way keeps a ref Remove can use. */
+  async findByName(name: string): Promise<FoundHost | null> {
+    const subscription = this.subscription();
+    if (subscription === null) throw new CtlError("CLOUD_NO_PROJECT", "Choose the Azure subscription for Realm's machines in Settings ▸ Devices.");
+    const group = await this.group(subscription, name);
+    if (group === null) return null;
+    if (group.tags?.["made-by"] !== "realm") {
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `The resource group ${name} does not carry Realm's made-by tag, so Realm leaves it alone`);
+    }
+    const providerRef = vmRef(subscription, name, name);
+    return { providerRef, endpoint: null, state: await this.state(providerRef) ?? "failed" };
+  }
 
   /** Reached through the SSH tunnel, never at an address of its own. */
   async endpoint(_ref: string): Promise<CloudHostEndpoint | null> { return null; }
 
-  async target(_ref: string): Promise<SshTarget | null> { throw notBuilt(); }
+  /** The machine's static public IP, which Realm made with it. */
+  async target(ref: string): Promise<SshTarget | null> {
+    const { subscription, group, name } = parseRef(ref);
+    try {
+      const ip = await this.run(["network", "public-ip", "show", "--resource-group", group, "--name", `${name}-ip`, "--subscription", subscription]) as { ipAddress?: string } | null;
+      return ip?.ipAddress ? { host: ip.ipAddress, port: 22, user: AZURE_LOGIN_USER } : null;
+    } catch (e) {
+      if (notFound(e)) return null;
+      throw e;
+    }
+  }
 
-  async hostKeys(_ref: string): Promise<string[]> { throw notBuilt(); }
+  /**
+   * The VM's host keys, read through Azure's signed-in API: Run Command prints the key files through
+   * the VM agent, and the boot log is read for cloud-init's key block when Run Command shows none.
+   * Empty while neither shows any. When both calls fail, Run Command's error is thrown.
+   */
+  async hostKeys(ref: string): Promise<string[]> {
+    const args = vmArgs(ref);
+    let failed: unknown = null;
+    try {
+      const keys = runCommandKeys(await this.run(["vm", "run-command", "invoke", ...args, "--command-id", "RunShellScript", "--scripts", "cat /etc/ssh/ssh_host_*_key.pub"]));
+      if (keys.length > 0) return keys;
+    } catch (e) {
+      if (notFound(e)) return [];
+      failed = e;
+    }
+    try {
+      const log = await this.run(["vm", "boot-diagnostics", "get-boot-log", ...args]);
+      return consoleHostKeys(typeof log === "string" ? log : "");
+    } catch (e) {
+      if (failed === null && notFound(e)) return [];
+      throw failed ?? e;
+    }
+  }
 
   estimate(_spec: CloudHostSpec): CloudEstimate {
     throw new CtlError("CLOUD_NO_PRICE", "Realm has no Azure list prices yet");
+  }
+
+  /** The resource group, null when Azure says there is none. */
+  private async group(subscription: string, name: string): Promise<{ tags?: Record<string, string> } | null> {
+    try {
+      return await this.run(["group", "show", "--name", name, "--subscription", subscription]) as { tags?: Record<string, string> } | null;
+    } catch (e) {
+      if (notFound(e)) return null;
+      throw e;
+    }
   }
 
   /** The subscription chosen in Settings, while the sign-in still lists it as enabled. */
