@@ -462,6 +462,9 @@ const PRELUDE = `(() => {
     if (editing !== null && e.type === "pointerdown" && !(e.target instanceof Node && editing.contains(e.target))) stopTyping(true);
     if (!theirs(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
+  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend"]) {
+    addEventListener(type, keep, { capture: true, passive: false });
+  }
   let over = null;
   let picked = null;
   addEventListener("keydown", (e) => { if (e.key === "Escape" && editing === null) post({ type: ${JSON.stringify(CARD_FRAME_ESCAPE)} }); }, true);
