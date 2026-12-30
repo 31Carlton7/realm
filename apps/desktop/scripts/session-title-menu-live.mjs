@@ -413,7 +413,7 @@ try {
     const steps = (await main.eval(`globalThis.__shareSteps`)).map(({ step, at, ...rest }) => ({ step, ms: at - pressed, ...rest }));
     console.log(`TIME ${look}: share steps after the press ${JSON.stringify(steps)}`);
     row(`${look}: Share writes <title>.pdf in this Realm's share folder, a real PDF, with the sheet stubbed`, made && head === "%PDF-", { pdf, head, folder, steps, why });
-    if (fs.existsSync(pageCopy)) {
+    if (look === "dark" && fs.existsSync(pageCopy)) {
       const probes = await main.eval(`(${printProbes})(require, ${JSON.stringify(pageCopy)})`);
       for (const p of probes) console.log(`PROBE ${look}: ${JSON.stringify(p)}`);
     }
