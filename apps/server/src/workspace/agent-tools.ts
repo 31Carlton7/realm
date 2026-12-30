@@ -322,7 +322,7 @@ const HANDLERS: Record<string, Handler> = {
   },
 };
 
-/** How many of a session's messages are looked through for the one that names a session to pick up. */
+/** How many of a session's newest messages are looked through for the one that names a session to pick up. */
 const PICK_UP_LOOK = 200;
 
 /**
@@ -333,7 +333,7 @@ const PICK_UP_LOOK = 200;
 function pickedUpHere(d: WorkspaceToolsDeps, s: Session, ctx: ProviderCallContext): boolean {
   if (s.dispatchedBy?.kind !== "import" || d.sessions.get(ctx.sessionId)?.dispatchedBy !== null) return false;
   if (d.spaces.get(s.spaceId)?.profileId !== d.spaces.get(ctx.spaceId)?.profileId) return false;
-  return d.events.listOfTypes(ctx.sessionId, ["user_message"], { afterSeq: 0, limit: PICK_UP_LOOK }).some(({ event }) => {
+  return d.events.listOfTypes(ctx.sessionId, ["user_message"], { limit: PICK_UP_LOOK }).some(({ event }) => {
     if (event.type !== "user_message") return false;
     const { text, from, goal, scheduled, delegation, fromView } = event.payload;
     return !from && !goal && !scheduled && !delegation && !fromView && text.includes(s.id);
