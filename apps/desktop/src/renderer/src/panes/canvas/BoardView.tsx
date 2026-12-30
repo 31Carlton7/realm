@@ -233,7 +233,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   };
 
   const typing = useTyping({
-    bodies, apply, stack, send, run, refresh: (ids) => refresh(ids),
+    bodies, apply, stack, send, run, refresh,
     page: {
       mayFocus: (card) => { const a = document.activeElement; return a === ground.current || a === frameOf(card) || a === document.body; },
       focusFrame: (card) => frameOf(card)?.focus({ preventScroll: true }),
@@ -622,7 +622,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
               const k = placed.find((x) => x.id === c.card);
               if (!k) return null;
               const at = toScreen(shown, k);
-              return <ChangedBar key={c.card} changed={c} style={{ left: at.x, top: at.y, width: Math.max(k.w * shown.scale, 0) }}
+              return <ChangedBar key={c.card} changed={c} style={{ left: at.x, top: at.y, width: k.w * shown.scale }}
                 onKeep={() => typing.keepMine(c.card)} onTake={() => typing.takeTheirs(c.card)} />;
             })}
             {marquee && <div className="board-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
