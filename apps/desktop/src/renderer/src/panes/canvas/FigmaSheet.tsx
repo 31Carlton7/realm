@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import { SYSTEM_BROWSER_FRAME, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaStatus } from "@realm/contracts";
+import { SYSTEM_BROWSER_FRAME, figmaSinceLine, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaRefreshResult, type FigmaStatus } from "@realm/contracts";
 import { Sheet } from "../../components/Sheet";
 import { SearchField } from "../../components/SearchField";
 import { Radio } from "../../components/Radio";
@@ -18,7 +18,14 @@ export type FigmaApi = {
   look: (link: string) => Promise<FigmaLookResult>;
   start: (p: { link: string; nodes: string[]; keep: "board" | "mine"; replace?: string[] }) => Promise<{ job: string }>;
   cancel: (job: string) => Promise<{ cancelled: boolean }>;
+  refresh: (target: { library: string } | { card: string }) => Promise<FigmaRefreshResult>;
 };
+
+/**
+ * Get the latest from Figma before it has a job: Figma being asked for the file's version, Connect to
+ * be done first, the file as it was (`since` it last changed), or a refusal.
+ */
+export type Latest = { state: "asking" } | { state: "connect" } | { state: "same"; since: string | null } | { state: "refused"; why: string };
 
 /** What the Pick step holds, kept by the board's hook so closing the sheet does not lose it. */
 export type PickDraft = { link: string; look: FigmaLookResult | null; ticked: Set<string>; keep: "board" | "mine" };
@@ -30,7 +37,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
  * time, then Pick, Working while the job runs and Done once it lands. The job is the server's, so the
  * sheet can be closed while it runs and opened again on it.
  */
-export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, onTakeFigmas }: {
+export function FigmaSheet({ api, job, seen, draft, onDraft, latest = null, refreshing = false, onConnected, onClose, onDone, onTakeFigmas }: {
   api: FigmaApi;
   /** The board's latest import, from `canvas.figmaJob` and `canvas.figma.progress`. */
   job: FigmaJob | null;
@@ -38,6 +45,12 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, on
   seen: string | null;
   draft: PickDraft;
   onDraft: (d: PickDraft) => void;
+  /** Get the latest from Figma, until its job starts. */
+  latest?: Latest | null;
+  /** The job on the sheet is Get the latest's own. */
+  refreshing?: boolean;
+  /** Figma was connected here: Get the latest goes on from there. */
+  onConnected?: () => void;
   onClose: () => void;
   onDone: (job: FigmaJob) => void;
   /** Write Figma's over a component kept as it was changed here. Rejects when the import could not start. */
@@ -53,15 +66,25 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, on
 
   const view = status ? sheetView(status.connected, job, seen) : null;
   const finished = view === "done" && job ? job : null;
+  // Get the latest holds the sheet until its job starts, except where Figma has to be connected first.
+  const asking = latest && view !== null && view !== "connect" && view !== "working" ? latest : null;
   const close = () => { if (finished) onDone(finished); else onClose(); };
 
   let body: ReactNode = <div className="figma-sheet-wait" aria-busy="true" />;
   let foot: ReactNode = null;
   if (view === "connect") {
-    body = <Connect api={api} trouble={trouble} onConnected={(s) => { setTrouble(null); setStatus(s); }} />;
+    body = <Connect api={api} trouble={trouble} onConnected={(s) => { setTrouble(null); setStatus(s); onConnected?.(); }} />;
     foot = <>
       <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
       <button type="submit" form="figma-connect" className="btn primary">Connect</button>
+    </>;
+  } else if (asking) {
+    body = <AskingFigma latest={asking} />;
+    foot = <>
+      <Account status={status!} api={api} onStatus={setStatus} quiet />
+      {asking.state === "asking"
+        ? <button type="button" className="btn ghost" autoFocus onClick={onClose}>Close</button>
+        : <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button>}
     </>;
   } else if (view === "pick") {
     const ended = job && job.job !== seen && (job.state === "failed" || job.state === "cancelled") ? job : null;
@@ -87,9 +110,9 @@ export function FigmaSheet({ api, job, seen, draft, onDraft, onClose, onDone, on
   }
 
   return (
-    <Sheet title="Bring in from Figma" onClose={close} width={600} footer={foot}
+    <Sheet title={latest || refreshing ? "Get the latest from Figma" : "Bring in from Figma"} onClose={close} width={600} footer={foot}
       titleAside={<Icon name="figma" size={14} colored />}>
-      <div className="figma-sheet" data-view={view ?? "wait"}>{body}</div>
+      <div className="figma-sheet" data-view={asking ? "latest" : view ?? "wait"}>{body}</div>
     </Sheet>
   );
 }
@@ -300,6 +323,14 @@ function Working({ job }: { job: FigmaJob }) {
       <p className="figma-quiet">You can close this. The import goes on, and the Library shows how far it has got.</p>
     </div>
   );
+}
+
+/* ── Get the latest, before its job ──────────────────────────────────────────────────────────────── */
+
+function AskingFigma({ latest }: { latest: Latest }) {
+  if (latest.state === "same") return <p className="figma-done-line" role="status"><Icon name="check" size={16} />{figmaSinceLine(latest.since)}</p>;
+  if (latest.state === "refused") return <StatusRow>{latest.why}</StatusRow>;
+  return <div className="figma-working"><p className="figma-step" role="status"><Spinner size={14} />Asking Figma what changed</p></div>;
 }
 
 /* ── Done ────────────────────────────────────────────────────────────────────────────────────────── */

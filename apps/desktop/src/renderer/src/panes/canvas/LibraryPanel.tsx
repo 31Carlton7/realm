@@ -4,6 +4,7 @@ import { USER_IMPORT, type FigmaJob, type LibraryListing } from "@realm/contract
 import { rpc } from "../../rpc/client";
 import { thisComputer } from "../../platform";
 import { SearchField } from "../../components/SearchField";
+import { Menu } from "../../components/Menu";
 import { useDissolve } from "../../components/ScrollFades";
 import { PLACE_NAMES, cellBackground, instanceTexts, searchLibraries, type Instance } from "./library-panel";
 import { figmaSource, isRunning } from "./figma-sheet";
@@ -18,7 +19,8 @@ const sheets = new Map<string, Promise<Sheet | null>>();
  * from, and a tile per component drawn small from its library's one sheet. A tile pressed goes into
  * the chosen screen, or onto a new one; carried, it goes where it is dropped (`carry`, BoardView's).
  * With an instance chosen in a screen, the column heads with its axes, its texts and Detach. Under the
- * search, a row brings a Figma file in, and says how far an import under way has got.
+ * search, a row brings a Figma file in, and says how far an import under way has got. A library from
+ * Figma has a menu on its name, with Get the latest from Figma.
  *
  * `served` is the board as the screens' pages name it; without it the tiles are names alone.
  */
@@ -27,8 +29,8 @@ export function LibraryPanel({ spaceId, served, listing, instance, figma, onPut,
   /** `canvas.libraries` as read, or null while it is on its way. */
   listing: { libraries: LibraryListing[]; notices: string[] } | null;
   instance: (Instance & { listing: LibraryListing["components"][number] | null }) | null;
-  /** The board's latest Figma import, and what opens its sheet. */
-  figma: { job: FigmaJob | null; open: () => void };
+  /** The board's latest Figma import, what opens its sheet, and Get the latest for a library from Figma. */
+  figma: { job: FigmaJob | null; open: () => void; refresh: (library: string) => void };
   onPut: (component: string) => void;
   onCarry: (component: string, e: ReactPointerEvent) => void;
   onInstance: (variant: Record<string, string>, props: Record<string, string>) => void;
@@ -56,7 +58,7 @@ export function LibraryPanel({ spaceId, served, listing, instance, figma, onPut,
         )}
         {groups.map(({ library, components }) => (
           <section key={library.id} className="board-library-group" aria-label={library.name}>
-            <div className="board-library-name"><span>{library.name}</span><Place library={library} /></div>
+            <LibraryName library={library} onRefresh={() => figma.refresh(library.id)} />
             {library.license.scope === USER_IMPORT && <p className="board-library-line">Licensed for use on {thisComputer()} only.</p>}
             <div className="board-library-tiles">
               {components.map((c) => (
@@ -68,6 +70,29 @@ export function LibraryPanel({ spaceId, served, listing, instance, figma, onPut,
         ))}
       </div>
     </aside>
+  );
+}
+
+/** A library's name and where it came from; one from Figma has a menu, on ⋯ and on a right-click. */
+function LibraryName({ library, onRefresh }: { library: LibraryListing; onRefresh: () => void }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | "button" | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const fromFigma = figmaSource(library) !== null;
+  return (
+    <div className="board-library-name" data-figma={fromFigma || undefined} onContextMenu={fromFigma ? (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); } : undefined}>
+      <span>{library.name}</span>
+      <Place library={library} />
+      {fromFigma && (
+        <button ref={more} type="button" className="icon-btn board-library-more" aria-label={`More for ${library.name}`} title="More"
+          aria-haspopup="menu" aria-expanded={menu !== null} onClick={() => setMenu("button")}>
+          <Icon name="more" size={14} />
+        </button>
+      )}
+      {menu && (
+        <Menu items={[{ label: "Get the latest from Figma", icon: <Icon name="figma" size={14} colored />, onSelect: onRefresh }]}
+          {...(menu === "button" ? { anchorRef: more, align: "right" as const } : { at: menu })} returnFocusRef={more} label={library.name} onClose={() => setMenu(null)} />
+      )}
+    </div>
   );
 }
 

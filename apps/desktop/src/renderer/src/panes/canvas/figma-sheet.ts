@@ -1,4 +1,4 @@
-import { figmaLink, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaReport, type LibraryListing } from "@realm/contracts";
+import { figmaDoneLine, figmaLink, pickedPhrase, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaReport, type LibraryListing } from "@realm/contracts";
 import { thisComputer } from "../../platform";
 
 /** Where Figma makes a personal access token, opened in the person's own browser. */
@@ -27,10 +27,7 @@ export const count = (n: number, one: string, many = `${one}s`): string => `${n}
 
 const isComponent = (p: FigmaPick) => p.kind !== "frame";
 
-/** "12 components and 3 screens", "1 screen", or "" for nothing. */
-export function pickedPhrase(components: number, screens: number): string {
-  return [components ? count(components, "component") : "", screens ? count(screens, "screen") : ""].filter(Boolean).join(" and ");
-}
+export { pickedPhrase };
 
 /** What the import button says for what is ticked. */
 export function bringLabel(look: FigmaLookResult, ticked: ReadonlySet<string>): string {
@@ -62,14 +59,8 @@ export const firstTicked = (look: FigmaLookResult): Set<string> => new Set(look.
 /** "390 × 844", or nothing when Figma gave no size. */
 export const sizeOf = (p: FigmaPick): string => (p.width !== null && p.height !== null ? `${Math.round(p.width)} × ${Math.round(p.height)}` : "");
 
-/** The one sentence of a finished import. */
-export function doneSentence(job: FigmaJob): string {
-  const r = job.result!;
-  const components = r.reports.filter((x) => x.kind === "component" && x.outcome !== "gone").length;
-  const phrase = pickedPhrase(components, r.cards.length);
-  if (!phrase) return "Nothing new came in.";
-  return `${phrase} ${components + r.cards.length === 1 ? "is" : "are"} on your board.`;
-}
+/** The one sentence of a finished import, as the agent's `figma_refresh` says it too. */
+export const doneSentence = (job: FigmaJob): string => figmaDoneLine(job.result!);
 
 export type DoneRow = { key: string; name: string; why: string; node?: string };
 export type DoneGroup = { title: string; rows: DoneRow[]; take?: boolean };

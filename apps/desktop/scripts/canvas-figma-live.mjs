@@ -14,6 +14,9 @@
  *   kept      a component changed here comes back as "Kept as you changed it"; Take Figma's writes Figma's over it
  *   picture   a component that does not look like Figma's picture of it is under "Came in as a picture", with why
  *   library   the library says Figma beside its name, with the file in its title text
+ *   again     a component kept because it was changed here is offered again; with Figma's taken, nothing has changed
+ *   alone     Get the latest for one card keeps its button linked to the library's component
+ *   fills     the screen fills its card edge to edge, with nothing to scroll
  *   refused   a prototype link is refused in a status row
  *   token     the token reached the fake only in its header, and is in no file the board or the library holds
  *   errors    no renderer errors
@@ -25,7 +28,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
@@ -107,6 +110,7 @@ const DRAWN = [
   ["1:3", 120, 40, button(rgb(SET.children[1].fills[0]))],
   ["2:1", 96, 28, labelled(96, 28, 14, rgb(CHIP.fills[0]), 14, 5, 17, 13, 500, rgb(CHIP.children[0].fills[0]), "12 days")],
   ["redrawn", 120, 40, button("linear-gradient(90deg, #7a2be2, #ff7a00)")],
+  ["2:1 later", 96, 28, labelled(96, 28, 14, rgb(CHIP.fills[0]), 14, 5, 17, 13, 500, rgb(CHIP.children[0].fills[0]), "14 days")],
 ];
 
 const fake = { seen: [], gate: null, waitOnce: false };
@@ -364,6 +368,105 @@ try {
   // The first Done stays up until Take Figma's own job starts, so wait for a Done with nothing kept.
   await until(async () => ev(`document.querySelector('.figma-sheet')?.dataset.view === 'done' && !document.querySelector('.figma-note button')`), 30_000, "Done after Take Figma's");
   await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].find((b) => b.textContent === 'Done').click(); return true; })()`);
+
+  /* latest: the file moves on in Figma; Get the latest from the library's ⋯ updates the screen's card in place */
+  at("latest");
+  const screenCard = () => cardsOnDisk().find((c) => c.figma?.node === "3:1");
+  const before = await until(async () => screenCard() ?? null, 10_000, "the screen from Figma on the board");
+  const bodyOf = (c) => fs.readFileSync(path.join(boardDir, c.file), "utf8");
+  fs.writeFileSync(chipFile, fs.readFileSync(chipFile, "utf8").replace("</div>", "<b>mine</b></div>"));
+  Object.assign(FILE, { version: "43", lastModified: "2026-12-30T08:00:00Z" });
+  Object.assign(HOME.absoluteBoundingBox, { width: 402, height: 874 });
+  HOME.children[0].characters = "This week";
+  CHIP.children[0].characters = "14 days";
+  PNGS.set("2:1", PNGS.get("2:1 later"));
+  const openMenu = async () => {
+    await until(async () => ev(`(() => { const b = document.querySelector('.board-library-more'); if (!b) return false; b.click(); return true; })()`), 10_000, "the library's ⋯");
+    return until(async () => ev(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.trim()).join('|') || null`), 5000, "the library's menu");
+  };
+  for (const [mode, name] of [["light", "k4d-menu-one-light"], ["dark", "k4d-menu-atomize"]]) {
+    await look(mode);
+    const items = await openMenu();
+    if (mode === "light") row("a library from Figma has ⋯ with Get the latest from Figma", items === "Get the latest from Figma", items);
+    await shot(name);
+    await key("Escape", "Escape", 27);
+  }
+  await look("light");
+  const filesBefore = fake.seen.filter((s) => s.path === `/v1/files/${KEY}`).length;
+  gate();
+  await openMenu();
+  await press("Get the latest from Figma", "body");
+  await until(async () => (await view()) === "working", 20_000, "Working for the latest")
+    .catch(async (e) => { throw new Error(`${e.message}: ${js(await state())}`); });
+  const title = await ev(`document.querySelector('.figma-sheet')?.closest('[role=dialog]')?.getAttribute('aria-label') ?? null`);
+  row("Get the latest asks Figma's version once, then runs through Working", fake.seen.filter((s) => s.path === `/v1/files/${KEY}`).length - filesBefore === 1, { title });
+  await both("k4d-working");
+  ungate();
+  await until(async () => (await view()) === "done", 40_000, "Done for the latest");
+  const latestLine = await ev(`document.querySelector('.figma-done-line')?.textContent`);
+  row("Done says what was updated and what was kept", latestLine === "1 screen updated, 1 kept because you changed it here.", latestLine);
+  const keptRow = await ev(`[...document.querySelectorAll('.figma-note')].filter((n) => n.querySelector('button')?.textContent === 'Take Figma’s').map((n) => n.textContent)`);
+  row("the kept component has its own Take Figma's row", keptRow.length === 1 && keptRow[0].startsWith("StreakChipChanged here"), keptRow);
+  await both("k4d-done-kept");
+  const after = screenCard();
+  const cards = cardsOnDisk().length;
+  row("the screen's card is updated in place: same id, Figma's new size and words", after?.id === before.id && after.w === 402 && after.h === 874 && bodyOf(after).includes("This week") && cardsOnDisk().filter((c) => c.figma?.node === "3:1").length === 1,
+    { before: { id: before.id, w: before.w, h: before.h }, after: after && { id: after.id, w: after.w, h: after.h }, cards });
+  await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].find((b) => b.textContent === 'Done').click(); return true; })()`);
+
+  /* again: what was kept is offered again until Figma's is taken */
+  at("again");
+  await openMenu();
+  await press("Get the latest from Figma", "body");
+  await until(async () => ev(`document.querySelector('.figma-done-line')?.textContent === '1 kept because you changed it here.' && !!document.querySelector('.figma-note button')`), 40_000, "Done with the kept one again").then(
+    () => row("asked again, what was kept is offered again", true, {}),
+    async () => row("asked again, what was kept is offered again", false, await state()));
+  await ev(`(() => { [...document.querySelectorAll('.figma-note button')].find((b) => b.textContent === 'Take Figma’s').click(); return true; })()`);
+  await until(async () => ev(`document.querySelector('.figma-sheet')?.dataset.view === 'done' && !document.querySelector('.figma-note button')`), 30_000, "Done after Figma's was taken");
+  await ev(`(() => { [...document.querySelectorAll('.sheet-foot button')].find((b) => b.textContent === 'Done').click(); return true; })()`);
+
+  /* same: asked with nothing new in Figma, it says since when and brings nothing in */
+  at("same");
+  const seenBefore = fake.seen.length;
+  await openMenu();
+  await press("Get the latest from Figma", "body");
+  const since = await until(async () => ev(`(() => { const t = document.querySelector('.figma-sheet')?.textContent ?? ''; const m = /Nothing has changed since [^.]+\\./.exec(t); return m ? m[0] : null; })()`), 10_000, "the since line");
+  const asked = fake.seen.slice(seenBefore).map((s) => s.path);
+  row("with the same version it says Nothing has changed since, after one call", /^Nothing has changed since Dec 30/.test(since) && js(asked) === js([`/v1/files/${KEY}`]), { since, asked });
+  await both("k4d-same");
+  await key("Escape", "Escape", 27);
+  await until(async () => ev(`!document.querySelector('.figma-sheet')`), 5000, "the sheet closed");
+
+  /* undo: one ⌘Z puts the screen back as it was, on the same card */
+  at("latest undo");
+  await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
+  await key("z", "KeyZ", 90, MOD);
+  await until(async () => { const c = screenCard(); return c && c.w === before.w && !bodyOf(c).includes("This week") ? c : null; }, 10_000, "the screen as it was").then(
+    (c) => row("one ⌘Z puts the screen back as it was, on the same card", c.id === before.id && c.h === before.h, { id: c.id, w: c.w, h: c.h }),
+    () => { const c = screenCard(); row("one ⌘Z puts the screen back as it was, on the same card", false, c && { id: c.id, w: c.w, h: c.h }); });
+
+  /* alone: the card's own Get the latest, with the library left as it is */
+  at("latest alone");
+  await api.call("canvas.figmaRefresh", { spaceId: space.id, board: "boards/habits.board", card: before.id });
+  const alone = await until(async () => { const c = screenCard(); return c?.w === 402 && bodyOf(c).includes("This week") ? c : null; }, 40_000, "the card's latest");
+  const link = /data-rc="[^"]*"[^>]*/.exec(bodyOf(alone))?.[0] ?? null;
+  row("a card brought up to date alone keeps its button linked to the component", /\/PushButton" data-variant="State=Rest" data-prop-label="Start"/.test(link ?? ""), link);
+
+  /* fills: the page has no margin of its own, so nothing shows round the frame or scrolls */
+  at("fills");
+  const fills = await until(async () => {
+    const src = await ev(`document.querySelector('[data-card="${alone.id}"] iframe')?.getAttribute('src') ?? null`);
+    const target = src && (await app.targets()).find((x) => x.type === "iframe" && x.url === src);
+    if (!target) return null;
+    const page = await cdp(target.webSocketDebuggerUrl);
+    try {
+      // The card's page is replaced as its new body lands, and a page that has gone answers nothing.
+      const seen = await limit(page.eval(`(() => { const r = document.querySelector('[data-figma="3:1"]')?.getBoundingClientRect(), d = document.documentElement;
+        return r && { x: r.x, y: r.y, w: r.width, h: r.height, page: [d.clientWidth, d.clientHeight], scrolls: d.scrollWidth > d.clientWidth || d.scrollHeight > d.clientHeight }; })()`), 3000, "the screen's page");
+      return seen?.w === 402 ? seen : null;
+    } finally { page.close(); }
+  }, 20_000, "the screen's page");
+  row("an imported screen fills its card edge to edge, with nothing to scroll", js(fills) === js({ x: 0, y: 0, w: 402, h: 874, page: [402, 874], scrolls: false }), fills);
 
   /* refused: a prototype link */
   at("refused");

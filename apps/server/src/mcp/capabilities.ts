@@ -102,7 +102,8 @@ const BLOCKS: Record<string, string> = {
     "arranges and comments on. `board_state` lists the space's boards and what the user has selected; " +
     "`board_read` reads one, cards and open comments, and `card_picture` shows a screen card as it draws. `card_add` puts new cards on a board (making it) without " +
     "covering others, `card_update` changes a card's body, title or place, `card_remove` moves cards to the " +
-    "board's bin, `board_flow` lays a flow out in sections and arrows, and `comment_reply` answers or opens a comment thread. Change a board only through these: " +
+    "board's bin, `board_flow` lays a flow out in sections and arrows, `comment_reply` answers or opens a comment thread, and `figma_refresh` gets the latest from Figma " +
+    "for a library or a screen that came from it. Change a board only through these: " +
     "the user may be moving cards on it while you work. `docs_open` on the folder shows the board. Use a board " +
     "when the user asks for one or for options side by side, not for a single file.",
 

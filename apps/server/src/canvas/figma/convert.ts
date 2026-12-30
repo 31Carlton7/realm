@@ -44,8 +44,9 @@ export type ConvertInput = {
   /**
    * What an earlier import of the same file named each component, by Figma's key: its name, its
    * variants' files by their keys, its properties' slot names and its class. A component found again
-   * keeps them all, so every instance on every board still finds it and draws as before. Every name
-   * here is kept from new ones.
+   * keeps them all, so every instance on every board still finds it and draws as before, and one this
+   * import does not bring again is still what an instance of it links to. Every name here is kept from
+   * new ones.
    */
   previous?: Readonly<Record<string, PreviousComponent>>;
   /**
@@ -55,7 +56,14 @@ export type ConvertInput = {
   taken?: { components: readonly string[]; files: readonly string[]; classes?: readonly string[] };
 };
 
-export type PreviousComponent = { name: string; files: Readonly<Record<string, string>>; props: Readonly<Record<string, string>>; cls?: string };
+export type PreviousComponent = {
+  name: string;
+  files: Readonly<Record<string, string>>;
+  props: Readonly<Record<string, string>>;
+  cls?: string;
+  /** Each variant by its key: its axes as the library has them, and what each of its swaps holds at rest. */
+  variants?: Readonly<Record<string, { props: Readonly<Record<string, string>>; swaps: Readonly<Record<string, string>> }>>;
+};
 
 export type Island = { node: string; name: string; reason: string };
 
@@ -122,10 +130,20 @@ type Component = {
   propNames: Names;
 };
 
+/** The component an instance links to, and the variant of it: one of this import's, or one the library already holds. */
+type Linked = {
+  component: Pick<Component, "name" | "base" | "props" | "propNames">;
+  props: Readonly<Record<string, string>>;
+  swaps: Readonly<Record<string, string>>;
+};
+
 type Shared = {
   libId: string;
   prefix: string;
-  registry: Map<string, { component: Component; variant: Variant }>;
+  /** This import's variants, by node id. */
+  registry: Map<string, Linked>;
+  /** The variants of components this import does not bring again, by key. */
+  earlier: Map<string, Linked>;
   tokens: Tokens;
   input: ConvertInput;
   meta: Record<string, FigmaComponentMeta>;
@@ -183,6 +201,7 @@ export function convertFigma(input: ConvertInput): ConvertResult {
   for (const cls of input.taken?.classes ?? []) if (CLASS_NAME.test(cls)) classes.take(cls);
   const components: Component[] = [];
   const registry: Shared["registry"] = new Map();
+  const earlier: Shared["earlier"] = new Map();
   for (const g of groups.values()) {
     if (!g.nodes.length) continue;
     const before = g.key ? previous[g.key] : undefined;
@@ -219,12 +238,18 @@ export function convertFigma(input: ConvertInput): ConvertResult {
       const cls = classes.take(`${base}--${tail || "default"}`);
       const variant: Variant = { node, key, raw, props, file, cls };
       component.variants.push(variant);
-      registry.set(node.id, { component, variant });
+      registry.set(node.id, { component, props, swaps: swapsAtRest(node) });
     }
     components.push(component);
   }
+  for (const [key, p] of Object.entries(previous)) {
+    if (!p.cls || !CLASS_NAME.test(p.cls) || components.some((c) => c.key === key)) continue;
+    const component = { name: p.name, base: p.cls, props: new Map(Object.entries(p.props)), propNames: new Names() };
+    for (const name of component.props.values()) component.propNames.take(name);
+    for (const [k, v] of Object.entries(p.variants ?? {})) earlier.set(k, { component, ...v });
+  }
 
-  const shared: Shared = { libId, prefix, registry, tokens: new Tokens(styleMeta), input, meta, setMeta };
+  const shared: Shared = { libId, prefix, registry, earlier, tokens: new Tokens(styleMeta), input, meta, setMeta };
   const out = new Map<string, Uint8Array | string>();
   const reports: ConvertReport[] = [];
   const sheet: string[] = [];
@@ -251,7 +276,8 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     const base = classes.take(`${prefix}-${slug(frame.name ?? "", "screen", 32)}`);
     const ctx = newCtx(shared, null, base, `assets/${libId}/`, report);
     const body = element(frame, null, ctx, false, [base], ` data-figma="${escapeAttribute(frame.id)}"`);
-    const css = [...ctx.rules].map(([cls, rule]) => ruleText(`.${cls}`, rule)).concat(ctx.extra).filter(Boolean).join("\n");
+    // The frame fills its card, so the page keeps no margin round it.
+    const css = ["html, body { margin: 0; }", ...[...ctx.rules].map(([cls, rule]) => ruleText(`.${cls}`, rule)), ...ctx.extra].filter(Boolean).join("\n");
     screenOut.push({
       node: frame.id, title: frame.name ?? "", x: box.x, y: box.y, width: box.width, height: box.height,
       html: `<style>\n${css}\n</style>\n${body}\n`, assets: ctx.assets,
@@ -268,7 +294,7 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     components: components.map((c) => ({
       name: c.name,
       properties: c.properties,
-      variants: c.variants.map((v) => ({ props: v.props, file: v.file, figma: figmaRef(v.node.id, v.key) })),
+      variants: c.variants.map((v) => ({ props: v.props, file: v.file, figma: { ...figmaRef(v.node.id, v.key), swaps: swapsAtRest(v.node) } })),
       figma: { ...figmaRef(c.node, c.key), cls: c.base, props: Object.fromEntries(c.props) },
     })),
   });
@@ -408,7 +434,7 @@ const newCtx = (shared: Shared, component: Component | null, base: string, asset
 /** A class for a part of an element: `__stroke` on the root, `-stroke` on any other. */
 const part = (ctx: Ctx, cls: string, what: string): string => `${cls}${cls === ctx.base ? "__" : "-"}${what}`;
 
-const propName = (component: Component, key: string): string => {
+const propName = (component: Linked["component"], key: string): string => {
   if (!component.props.has(key)) component.props.set(key, component.propNames.take(slug(propertyName(key), "prop", 32)));
   return component.props.get(key)!;
 };
@@ -455,7 +481,8 @@ function element(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boole
   if (node.type === "TEXT") for (const f of textFamilies(node)) (ctx.shared.input.fonts.has(f) ? ctx.report.fontsUsed : ctx.report.fontsMissing).add(f);
 
   const reason = islandReason(node, ctx.shared.input.fonts, ctx.turned);
-  const found = node.type === "INSTANCE" && node.componentId ? ctx.shared.registry.get(node.componentId) : undefined;
+  const { registry, earlier, meta } = ctx.shared;
+  const found = node.type === "INSTANCE" && node.componentId ? registry.get(node.componentId) ?? earlier.get(meta[node.componentId]?.key ?? "") : undefined;
   const target = found && found.component !== ctx.component ? found : undefined;
   const unlinked = target ? uncarried(node) : null;
   if (unlinked) ctx.report.unlinked.set(node.id, { node: node.id, name: node.name ?? target!.component.name, reason: unlinked });
@@ -680,12 +707,12 @@ function island(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string
 }
 
 /**
- * An instance of a component in the same import, as Realm's own instance: its variant, its texts and
+ * An instance of a component in the library, as Realm's own instance: its variant, its texts and
  * booleans as `data-prop-*`, and a swapped-in instance as a child for that slot. Its size goes on the
  * element, and the component's root fills it.
  */
-function host(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, attrs: string, target: { component: Component; variant: Variant }, box: FigmaBox): string {
-  const { component, variant } = target;
+function host(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, attrs: string, target: Linked, box: FigmaBox): string {
+  const { component, props, swaps } = target;
   const css = placementCss(node, parent, box);
   ctx.rules.set(cls, css);
   const fill: Css = {};
@@ -696,17 +723,17 @@ function host(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, 
 
   const ref = `${ctx.shared.libId}/${component.name}`;
   let out = `<div ${attrs} data-rc="${escapeAttribute(ref)}"`;
-  const pairs = Object.entries(variant.props).map(([a, v]) => `${a}=${v}`);
+  const pairs = Object.entries(props).map(([a, v]) => `${a}=${v}`);
   if (pairs.length) out += ` data-variant="${escapeAttribute(pairs.join(", "))}"`;
   for (const [key, prop] of Object.entries(node.componentProperties ?? {})) {
     if (prop.type === "TEXT" && typeof prop.value === "string") out += ` data-prop-${propName(component, key)}="${escapeAttribute(prop.value)}"`;
     else if (prop.type === "BOOLEAN") out += ` data-prop-${propName(component, key)}="${prop.value === true || prop.value === "true"}"`;
   }
-  const swaps = swapsIn(node, node).filter(({ key, child }) => {
+  const swapped = swapsIn(node, node).filter(({ key, child }) => {
     const value = node.componentProperties?.[key]?.value;
-    return typeof value === "string" && value !== defaultSwap(variant.node, key) && child.componentId === value;
+    return typeof value === "string" && value !== swaps[key] && child.componentId === value;
   });
-  const kids = swaps.map(({ key, child, parent: p }) =>
+  const kids = swapped.map(({ key, child, parent: p }) =>
     element(child, p, ctx, false).replace(/^<div /, `<div slot="${propName(component, key)}" `)).join("");
   return `${out}>${kids}</div>`;
 }
@@ -745,15 +772,14 @@ function swapsIn(root: FigmaNode, node: FigmaNode): { key: string; child: FigmaN
   return out;
 }
 
-function defaultSwap(node: FigmaNode, key: string): string | undefined {
+/** What each of a variant's swap properties holds before an instance changes it, by the property's key. Not looked for inside nested instances. */
+function swapsAtRest(node: FigmaNode, out: Record<string, string> = {}): Record<string, string> {
   for (const child of node.children ?? []) {
-    if (child.componentPropertyReferences?.mainComponent === key) return child.componentId;
-    if (child.type !== "INSTANCE") {
-      const found = defaultSwap(child, key);
-      if (found) return found;
-    }
+    const key = child.componentPropertyReferences?.mainComponent;
+    if (key && child.componentId) out[key] ??= child.componentId;
+    else if (child.type !== "INSTANCE") swapsAtRest(child, out);
   }
-  return undefined;
+  return out;
 }
 
 /* ── Files ─────────────────────────────────────────────────────────────────────────────────────── */

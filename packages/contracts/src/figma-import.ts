@@ -55,8 +55,11 @@ export const FigmaReportSchema = z.object({
   kind: z.enum(["component", "screen"]),
   name: z.string(),
   node: z.string(),
-  /** `new`, `updated` in place, `kept` because it was edited here since the last import, or `gone` from Figma and kept. */
-  outcome: z.enum(["new", "updated", "kept", "gone", "added"]),
+  /**
+   * A component `new`, or a screen `added`; `updated` in place; `unchanged`, brought in again just as it
+   * was; `kept` because it was edited here since the last import; or `gone` from Figma and kept.
+   */
+  outcome: z.enum(["new", "updated", "unchanged", "kept", "gone", "added"]),
   islands: z.array(z.object({ node: z.string(), name: z.string(), reason: z.string() })),
   fontsUsed: z.array(z.string()),
   fontsMissing: z.array(z.string()),
@@ -70,9 +73,9 @@ export type FigmaReport = z.infer<typeof FigmaReportSchema>;
 
 export const FigmaImportResultSchema = z.object({
   library: z.object({ id: BoardSlugSchema, name: z.string(), keep: z.enum(["board", "mine"]) }),
-  /** The screen cards added, and the op that takes them all back as one step of ⌘Z. */
+  /** The screen cards added or updated, and the ops that take them all back as one step of ⌘Z, in the order they were sent. */
   cards: z.array(CardIdSchema),
-  undo: BoardOpSchema.nullable(),
+  undo: z.array(BoardOpSchema),
   reports: z.array(FigmaReportSchema),
   /** Sentences about the library as a whole, such as a styles.css edited here that was kept. */
   notices: z.array(z.string()),
@@ -98,3 +101,49 @@ export const FigmaJobSchema = z.object({
   error: z.string().nullable(),
 });
 export type FigmaJob = z.infer<typeof FigmaJobSchema>;
+
+/**
+ * Get the latest from Figma: import again exactly what a library and the board's screens came from.
+ * `library` names the board's library from Figma; `card` names one screen, and only its frame is asked
+ * for. The file's version is asked first, in one call: when it is the one already here, nothing is
+ * started and `since` says when that version was made.
+ */
+export const FigmaRefreshParamsSchema = BoardRefSchema.extend({ library: BoardSlugSchema.optional(), card: CardIdSchema.optional() });
+export const FigmaRefreshResultSchema = z.object({ job: z.string().nullable(), since: z.string().nullable() });
+export type FigmaRefreshResult = z.infer<typeof FigmaRefreshResultSchema>;
+
+const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** "12 components and 3 screens", "1 screen", or "" for nothing. */
+export function pickedPhrase(components: number, screens: number): string {
+  return [components ? counted(components, "component") : "", screens ? counted(screens, "screen") : ""].filter(Boolean).join(" and ");
+}
+
+/**
+ * A finished import in one line, the same in the sheet's Done and in the agent's answer. A first import
+ * says what is on the board; one that found earlier work here says what was updated, what is new and
+ * what was kept because it was changed here.
+ */
+export function figmaDoneLine(r: FigmaImportResult): string {
+  const n = (kind: FigmaReport["kind"], ...outcomes: FigmaReport["outcome"][]) => r.reports.filter((x) => x.kind === kind && outcomes.includes(x.outcome)).length;
+  const again = r.reports.some((x) => x.outcome !== "new" && x.outcome !== "added");
+  if (!again) {
+    const phrase = pickedPhrase(n("component", "new"), n("screen", "added"));
+    if (!phrase) return "Nothing new came in.";
+    return `${phrase} ${n("component", "new") + n("screen", "added") === 1 ? "is" : "are"} on your board.`;
+  }
+  const updated = pickedPhrase(n("component", "updated"), n("screen", "updated"));
+  const fresh = [n("component", "new") && counted(n("component", "new"), "new component"), n("screen", "added") && counted(n("screen", "added"), "new screen")].filter(Boolean).join(" and ");
+  const kept = r.reports.filter((x) => x.outcome === "kept").length;
+  const parts = [updated && `${updated} updated`, fresh, kept && `${kept} kept because you changed ${kept === 1 ? "it" : "them"} here`].filter(Boolean) as string[];
+  if (!parts.length) return "Figma's file changed, but nothing this board uses did.";
+  const line = parts.join(", ");
+  return `${line[0]!.toUpperCase()}${line.slice(1)}.`;
+}
+
+/** What Get the latest says when the file has not moved on: "Nothing has changed since Dec 30, 9:12 AM." */
+export function figmaSinceLine(since: string | null): string {
+  const at = since ? new Date(since) : null;
+  if (!at || Number.isNaN(at.getTime())) return "Nothing has changed in Figma since this was brought in.";
+  return `Nothing has changed since ${at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`;
+}

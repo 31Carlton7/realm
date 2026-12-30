@@ -2,12 +2,13 @@ import { mkdir, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { BOARD_SUFFIX, BoardOpSchema, CardIdSchema, fenceUntrusted, sectionAround, sectionsWithCards, shownArrows, shownSections, type BoardCard, type BoardOp, type BoardState, type CommentThread } from "@realm/contracts";
+import { BOARD_SUFFIX, BoardOpSchema, BoardSlugSchema, CardIdSchema, fenceUntrusted, figmaDoneLine, figmaSinceLine, sectionAround, sectionsWithCards, shownArrows, shownSections, type BoardCard, type BoardOp, type BoardState, type CommentThread } from "@realm/contracts";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import type { McpService } from "../mcp/service";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
 import { RpcError } from "../store/rows";
 import type { BoardService } from "./board-service";
+import type { FigmaImports } from "./figma/import";
 import { findOne } from "./html-edit";
 import { PICTURE_MAX_SIDE, pictureScale } from "./card-picture";
 
@@ -51,6 +52,8 @@ export type CanvasAgentToolsDeps = {
   };
   /** What a screen's `data-symbol` elements could not be drawn as, in one sentence, or null (`symbols.ts`). */
   symbolNotice?(spaceId: string, board: string, card: string): Promise<string | null>;
+  /** Getting the latest from Figma (`figma/import.ts`). Connecting and disconnecting are not reachable from here. */
+  figma?: Pick<FigmaImports, "refresh" | "ended">;
 };
 
 export function createCanvasAgentProvider(d: CanvasAgentToolsDeps): RealmToolProvider {
@@ -58,7 +61,7 @@ export function createCanvasAgentProvider(d: CanvasAgentToolsDeps): RealmToolPro
     name: CANVAS_PROVIDER_NAME,
     async tools(ctx: ProviderCallContext): Promise<Tool[]> {
       if (!d.mcp.providerEnabled(ctx.spaceId, CANVAS_PROVIDER_NAME)) return [];
-      return TOOLS;
+      return d.figma ? TOOLS : TOOLS.filter((t) => t.name !== "figma_refresh");
     },
     async call(ctx: ProviderCallContext, tool: string, args: unknown): Promise<CallToolResult> {
       if (!d.mcp.providerEnabled(ctx.spaceId, CANVAS_PROVIDER_NAME))
@@ -152,6 +155,17 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "figma_refresh",
+    description: "Get the latest from Figma for a library on a board that came from Figma (`library`, its id as board_read lists it) or for one screen card that did (`card`, only its frame). " +
+      "Asks Figma for the file's version first and stops there when nothing changed. Otherwise imports again exactly what the library and the board's screens from that file came from: a screen is updated where it stands, and one changed here since the last import is kept as it is. " +
+      "Waits for the import and answers with what changed. It cannot connect Figma: when Figma is not connected, the user connects it from the board's Library.",
+    inputSchema: {
+      type: "object",
+      properties: { board: BOARD_ARG, library: { type: "string" }, card: { type: "string" } },
+      required: ["board"], additionalProperties: false,
+    },
+  },
+  {
     name: "board_flow",
     description: "Lay a flow out on a board in one call: sections (a named area under the cards in it) and arrows (one card leads to another, with a short label). " +
       "A section without an `id` is added, round the `cards` you name or at `x`/`y`/`w`/`h`; with an `id` it is renamed or redrawn the same ways, and `remove` takes it away (its cards stay). " +
@@ -218,6 +232,8 @@ const UpdateArgs = z.object({
 }).strict();
 const PictureArgs = z.object({ board: Board, id: CardIdSchema, width: z.number().int().min(16).max(PICTURE_MAX_SIDE).optional() }).strict();
 const RemoveArgs = z.object({ board: Board, ids: z.array(CardIdSchema).min(1) }).strict();
+const FigmaArgs = z.object({ board: Board, library: BoardSlugSchema.optional(), card: CardIdSchema.optional() }).strict()
+  .refine((a) => (a.library === undefined) !== (a.card === undefined), "give `library` or `card`, not both");
 const CommentArgs = z.object({
   board: Board, text: z.string().min(1),
   thread: z.string().min(1).optional(), resolve: z.boolean().default(false),
@@ -291,6 +307,7 @@ const HANDLERS: Record<string, Handler> = {
         for (const c of lib.components) {
           const axes = Object.entries(c.properties).map(([axis, values]) => `${axis}=${values.join("|")}`).join(" ");
           out.push(`  ${lib.id}/${c.name}${axes ? ` ${axes}` : ""}`);
+          for (const [slot, use] of Object.entries(c.slots ?? {})) out.push(`    slot "${slot}": ${use}`);
         }
       }
     }
@@ -410,6 +427,21 @@ const HANDLERS: Record<string, Handler> = {
     if ("error" in p) return p.error;
     const r = await d.boards.apply(ctx.spaceId, p.value.board, { op: "card.remove", ids: p.value.ids }, author(d, ctx));
     return ok(`Moved ${r.cards.join(", ")} to the board's bin. The user can bring them back from the board's Removed cards.`);
+  },
+
+  async figma_refresh(d, ctx, raw) {
+    if (!d.figma) return err("this server cannot reach Figma");
+    const p = parseArgs(FigmaArgs, raw);
+    if ("error" in p) return p.error;
+    const { job, since } = await d.figma.refresh({ spaceId: ctx.spaceId, ...p.value });
+    if (!job) return ok(figmaSinceLine(since));
+    const ended = await d.figma.ended(job);
+    if (ended?.state === "done" && ended.result) {
+      const kept = ended.result.reports.filter((r) => r.outcome === "kept").map((r) => `${r.kind} ${r.name} (${r.node})`);
+      return ok([figmaDoneLine(ended.result), ...(kept.length ? [`Kept as changed here: ${kept.join(", ")}. The user can take Figma's from the import sheet.`] : [])].join("\n"));
+    }
+    if (ended?.state === "cancelled") return err("The import was cancelled before anything was written.");
+    return err(ended?.error ?? "The import did not finish.");
   },
 
   async board_flow(d, ctx, raw) {

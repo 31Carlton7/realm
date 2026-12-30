@@ -41,7 +41,7 @@ export function figmaCheck(d: FigmaCheckDeps): FigmaScore {
       const signal = AbortSignal.any([input.signal, gone.signal]);
       try {
         await mkdir(board, { recursive: true });
-        await writeLibrary(join(libraries, id), input.files, input.fonts);
+        await writeLibrary(join(libraries, id), input.folder, input.fonts);
         const result = await scoreImport({
           library: input.library, files: input.files, nodes: input.nodes, pngs: Object.fromEntries(input.pngs),
           svgs: input.svgs, islands: input.islands, signal, progress: input.progress,

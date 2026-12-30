@@ -1744,4 +1744,5 @@ export function registerMethods(d: Deps): void {
   reg("canvas.figmaImport", (p) => figma().start(p));
   reg("canvas.figmaJob", (p) => figma().job(p.spaceId, p.board));
   reg("canvas.figmaCancel", (p) => figma().cancel(p.job));
+  reg("canvas.figmaRefresh", (p) => figma().refresh(p));
 }
