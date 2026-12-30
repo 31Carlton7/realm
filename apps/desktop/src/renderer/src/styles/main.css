@@ -182,8 +182,9 @@ button.panel-title:hover { background: var(--fill-2); }
 /* Between one session's run of tabs and the next, while several share the strip: a hairline, the
    strip's own boundary, at the height of a tab's label rather than the bar's. */
 .pane-tab-run { flex: none; align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
-/* After the pinned tabs, the same hairline: what is before it stays put. */
-.pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
+/* After the pinned tabs, the same hairline: what is before it stays put. 8 from the last pin; the 3px
+   the next strip is padded by already gives the first tab nearly as much on the other side. */
+.pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; margin-left: var(--sp-1); background: var(--line-strong); }
 /* A pin is as wide as its name, up to its own cap, and never takes a share. */
 .pane-tab[data-pinned] { flex: none; width: auto; min-width: 0; max-width: var(--tab-w-pinned); }
 /* Show all tabs, after the "+", once the tabs are at their minimum and the strip scrolls. */

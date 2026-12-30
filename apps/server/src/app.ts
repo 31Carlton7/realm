@@ -1061,7 +1061,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const awsCli = opts.aws ?? aws;
   const ec2 = new AwsProvider(awsCli);
   const azCli = opts.az ?? az;
-  const azure = new AzureProvider(azCli, () => { const s = settings.get(AZURE_SUBSCRIPTION_KEY); return typeof s === "string" ? s : null; });
+  const azure = new AzureProvider(azCli, () => { const s = settings.get(AZURE_SUBSCRIPTION_KEY); return typeof s === "string" ? s : null; }, {
+    rowOf: (ref): { id: string } | null => cloudHostService.rowOf(ref),
+    log: (hostId, line) => computerLog.write(hostId, line),
+  });
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const disconnectedAccounts = new DisconnectedAccounts(settings);
@@ -1559,8 +1562,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // Google Fonts, downloaded once into ~/Realm/fonts.
   const fonts = new FontsService({ home: opts.home });
 
-  const installed = skills.installBundled();
+  const { installed, updated } = skills.installBundled();
   if (installed.length) console.error(`[skills] installed bundled skill(s): ${installed.join(", ")}`);
+  if (updated.length) console.error(`[skills] updated bundled skill(s): ${updated.join(", ")}`);
   const mcpServersStore = new McpServersStore(db);
   const mcpCalls = new McpCallLogStore(db);
   // The hub's live connection state per server row, read by `McpService.list` (via `statusOf`) so

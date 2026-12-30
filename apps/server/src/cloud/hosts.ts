@@ -7,7 +7,7 @@ import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
 import { variablesChanged } from "./blaxel";
-import type { CloudProvider, CloudProviders } from "./provider";
+import type { CloudProvider, CloudProviders, FoundHost } from "./provider";
 
 /** Setting Realm up on a machine: `key` makes the computer's own key and answers its public line, for
  *  one Realm logs in to over SSH, and `made` starts setup once the provider has made the machine. */
@@ -41,6 +41,11 @@ export class CloudHostService {
   claimUnowned(provider: string, account: string): void { this.store.claimUnowned(provider, account); }
 
   countOn(accountId: string): number { return this.store.countOn(accountId); }
+
+  /** The row made as the provider's `ref`, unless it is being removed. */
+  rowOf(ref: string): CloudHost | null {
+    return this.store.list().find((h) => h.providerRef === ref && h.lastState !== "destroying") ?? null;
+  }
 
   /** Makes a machine of `spec`, or of the default shape, as `account`: who the CLI is signed in as, or
    *  the stored account `accountId`. The row is written first, so a create that fails or never returns
@@ -195,8 +200,13 @@ export class CloudHostService {
     const host = this.store.get(id);
     if (!host) throw new NotFoundError("cloud host", id);
     if (host.providerRef === null) {
-      this.store.delete(id);
-      return;
+      const found = await this.madeWithoutRef(host);
+      if (found === null) {
+        this.store.delete(id);
+        return;
+      }
+      this.store.setCreated(id, found.providerRef, found.endpoint, null);
+      host.providerRef = found.providerRef;
     }
     const p = this.providers.get(host.provider, host.accountId);
     // A provider whose CLI is signed out can delete nothing, so the row stays as it was and says what
@@ -229,6 +239,29 @@ export class CloudHostService {
       this.store.delete(id);
     } finally {
       this.removing.delete(id);
+    }
+  }
+
+  /**
+   * A row with no ref whose create failed before the provider was asked for it by name, or whose
+   * look-up failed, may still have a machine billing. Its provider is asked now; a look-up that fails
+   * keeps the row. A row the provider already said it never made, or whose provider cannot look a
+   * machine up by name, has nothing to delete.
+   */
+  private async madeWithoutRef(host: CloudHost): Promise<FoundHost | null> {
+    if (host.neverMade) return null;
+    let p;
+    try {
+      p = this.providers.get(host.provider, host.accountId);
+    } catch {
+      return null;
+    }
+    if (!p.findByName) return null;
+    try {
+      return await p.findByName(host.name);
+    } catch (e) {
+      throw new CtlError("CLOUD_REMOVE_UNFINISHED",
+        `Realm could not ask whether ${host.name} was made, so it stays here and may still be billing. (${e instanceof Error ? e.message : String(e)})`);
     }
   }
 

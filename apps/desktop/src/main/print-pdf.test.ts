@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("electron", () => ({
   app: {}, BrowserWindow: class {}, dialog: {}, ipcMain: { handle: () => {} },
 }));
-const { PRINT_WINDOW, paperFor, printPage } = await import("./print-pdf");
+const { PRINT_WINDOW, paperFor, printPage, TOO_LARGE_TO_PRINT } = await import("./print-pdf");
 
 type Listener = (e: { preventDefault: () => void }) => void;
 type Answer = (r: { cancel: boolean }) => void;
@@ -86,5 +86,11 @@ describe("the paper a PDF is printed on", () => {
   it("is Letter where the Mac's region uses it, and A4 everywhere else", () => {
     expect(["US", "CA", "MX", "ph"].map(paperFor)).toEqual(["Letter", "Letter", "Letter", "Letter"]);
     expect(["GB", "DE", "FR", "JP", "IN", "AU", ""].map(paperFor)).toEqual(Array(7).fill("A4"));
+  });
+});
+
+describe("TOO_LARGE_TO_PRINT", () => {
+  it("names the size Download as PDF stops at", () => {
+    expect(TOO_LARGE_TO_PRINT).toBe("It is larger than the 2 MB Realm makes a PDF of.");
   });
 });

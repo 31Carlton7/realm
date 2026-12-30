@@ -1353,6 +1353,11 @@ export const Methods = {
   /** The inverse: pin a profile-scoped skill to `spaceId` alone (must be a space of its profile).
    *  This space's enable state is preserved; sibling spaces stop seeing it. */
   "skills.demote": { params: z.object({ spaceId: IdSchema, id: SkillIdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** Replace an edited bundled skill with the newer version Realm ships. The edited copy is moved to
+   *  `movedTo`, outside the library, never deleted. */
+  "skills.updateBundled": { params: z.object({ id: SkillIdSchema }), result: z.object({ movedTo: z.string() }) },
+  /** Keep an edited bundled skill and stop offering this version. A later version is offered again. */
+  "skills.keepEdited": { params: z.object({ id: SkillIdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * The directories this space's scan reads, with what each contributed — Realm's library, the agent
    * directories found on this machine, each installed Claude plugin, the space folder's own, and any
