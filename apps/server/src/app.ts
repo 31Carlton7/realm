@@ -250,6 +250,7 @@ import { ExecutionSandboxService } from "./sandbox/service";
 import { LatexService } from "./latex/service";
 import { latexBuildsDir } from "./latex/engine";
 import { BoardService } from "./canvas/board-service";
+import { importedLibrariesDir, shippedLibrariesDir } from "./canvas/library";
 import { createCanvasAgentProvider } from "./canvas/agent-tools";
 import { cardPage } from "./canvas/card-page";
 import { CardPictures } from "./canvas/card-picture";
@@ -1514,10 +1515,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     recorded: (abs) => artifacts.records(abs),
     guideProgressChanged: (abs) => { if (artifacts.records(abs)) libraryDetails.enqueue(abs); },
   });
+  const libraries = { imported: importedLibrariesDir(opts.home), shipped: shippedLibrariesDir() };
   // Boards: the one writer of every board's board.json and comments.json, in any of a space's folders.
   const canvas = new BoardService({
     folders: (spaceId) => ({ primary: documents.rootForSpace(spaceId), all: environments.list(spaceId).map((e) => e.path) }),
     publish: (event) => rpc.broadcast("canvas.changed", event),
+    libraries,
   });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.
@@ -2224,7 +2227,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // Boards: pictures of screen cards, drawn by main's hidden window and kept in Realm's cache.
   const cardPictures = new CardPictures({
     dir: join(opts.home, "cache", "card-pictures"),
-    page: (spaceId, board, card) => cardPage(documents.rootForSpace(spaceId), board, card),
+    page: (spaceId, board, card) => cardPage(documents.rootForSpace(spaceId), board, card, libraries),
     serve: (page) => appViewServer.serveAgentView(page),
     release: (url) => appViewServer.release(url),
     snap: async (job) => Buffer.from(((await browserBridge.call("cardPicture", job)) as { png: string }).png, "base64"),

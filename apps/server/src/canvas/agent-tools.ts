@@ -12,6 +12,9 @@ import { PICTURE_MAX_SIDE, pictureScale } from "./card-picture";
 
 export const CANVAS_PROVIDER_NAME = "realm-canvas";
 
+/** How a screen uses a component, said once to every tool that writes one. */
+const INSTANCES = "A screen uses a library's component as an element: `<div data-rc=\"<library>/<Component>\" data-variant=\"Axis=Value,Axis=Value\" data-prop-<slot>=\"text\"></div>`, which Realm fills in when it draws the card (an axis left out takes its first value; board_read lists the libraries); colours and sizes come from the board's tokens as `var(--<group>-<name>)`, e.g. `var(--color-ink)`.";
+
 /** How much of a card's body `board_read` shows when the card's full body was not asked for. */
 const EXCERPT = 400;
 const GAP = 40;
@@ -30,7 +33,7 @@ const SKIP = new Set(["node_modules", "Pods", "DerivedData", "build", "dist"]);
  */
 export type CanvasAgentToolsDeps = {
   mcp: Pick<McpService, "providerEnabled">;
-  boards: Pick<BoardService, "read" | "apply">;
+  boards: Pick<BoardService, "read" | "apply" | "libraries">;
   /** The space's own folder and every folder of it a board may be in, as the service is given them. */
   folders(spaceId: string): { primary: string; all: string[] };
   /** The boards open in the space's Documents panes, as absolute paths, and whether each is showing. */
@@ -65,6 +68,8 @@ export function createCanvasAgentProvider(d: CanvasAgentToolsDeps): RealmToolPro
   };
 }
 
+const PLACES = { board: "in the board", imported: "imported on this Mac", realm: "Realm's" } as const;
+
 const BOARD_ARG = { type: "string", description: `the board folder, ending in ${BOARD_SUFFIX}: relative to the space's folder (e.g. "boards/settings${BOARD_SUFFIX}") or absolute inside one of its folders` };
 const CARD_FIELDS = {
   title: { type: "string" },
@@ -79,7 +84,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "board_read",
-    description: `One board: every card's id, kind, title, place, size, rev and author, an excerpt of each card's body, and the open comment threads. \`cards\` returns those cards' whole bodies. A card's file may also be edited directly with your own file tools. Read-only.`,
+    description: `One board: every card's id, kind, title, place, size, rev and author, an excerpt of each card's body, the open comment threads, and the component libraries its screens can use with each component's axes and values. \`cards\` returns those cards' whole bodies. A card's file may also be edited directly with your own file tools. Read-only.`,
     inputSchema: {
       type: "object",
       properties: { board: BOARD_ARG, cards: { type: "array", items: { type: "string" }, description: "card ids whose whole body to return" } },
@@ -98,7 +103,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "card_add",
-    description: `Add one card or many to a board in one change, making the board if it is not there yet. A screen's body is a whole HTML page (no network: pictures and fonts are files in the board); a note's is Markdown; an image names a picture already inside the board folder (\`file\`, e.g. "assets/logo.png"). Place them \`beside\` a card id or "selection" (\`side\` right or below), as a \`row\` or \`grid\`, or at exact \`x\`/\`y\`; with none of these they go right of everything on the board. Returns the new ids.`,
+    description: `Add one card or many to a board in one change, making the board if it is not there yet. A screen's body is a whole HTML page (no network: pictures and fonts are files in the board); a note's is Markdown; an image names a picture already inside the board folder (\`file\`, e.g. "assets/logo.png"). Place them \`beside\` a card id or "selection" (\`side\` right or below), as a \`row\` or \`grid\`, or at exact \`x\`/\`y\`; with none of these they go right of everything on the board. Returns the new ids. ${INSTANCES}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -120,7 +125,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "card_update",
-    description: "Change one card: its body (whole, or `find`/`replace` as an Edit tool does), title, `x`, `y`, `w`, `h` or `z`. With `rev` (from board_read) it refuses if the card changed since.",
+    description: `Change one card: its body (whole, or \`find\`/\`replace\` as an Edit tool does), title, \`x\`, \`y\`, \`w\`, \`h\` or \`z\`. With \`rev\` (from board_read) it refuses if the card changed since. ${INSTANCES}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -227,6 +232,17 @@ const HANDLERS: Record<string, Handler> = {
       out.push("", `## ${c.id} ${c.kind}${c.title ? ` "${c.title}"` : ""} at ${c.x},${c.y} ${c.w}×${c.h} z ${c.z}, rev ${c.rev}, by ${c.by}${c.file ? `, file ${c.file}` : ""}`);
       const body = bodies.get(c.id);
       if (body !== undefined) out.push(p.value.cards.includes(c.id) ? body : clip(body, EXCERPT));
+    }
+    const { libraries, notices } = await d.boards.libraries(ctx.spaceId, p.value.board);
+    if (libraries.length || notices.length) {
+      out.push("", "## Libraries", ...notices);
+      for (const lib of libraries) {
+        out.push(`- ${lib.id} "${lib.name}" (${PLACES[lib.place]}, license ${lib.license.id}${lib.license.scope === "user-import" ? ", for this Mac only" : ""}):`);
+        for (const c of lib.components) {
+          const axes = Object.entries(c.properties).map(([axis, values]) => `${axis}=${values.join("|")}`).join(" ");
+          out.push(`  ${lib.id}/${c.name}${axes ? ` ${axes}` : ""}`);
+        }
+      }
     }
     const open = s.comments.threads.filter((t) => !t.resolved);
     if (open.length) {

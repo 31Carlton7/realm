@@ -31,7 +31,8 @@
  *              window; a changed file gives a new picture; a sleeping screen woken by the pointer is
  *              caught frame by frame across the swap and no frame is blank; a screen that reaches for
  *              the network, its parent, storage, a popup and the top window gets none of them there;
- *              a picture asked for at once comes at twice the card's size; every address the hidden
+ *              a picture asked for at once comes at twice the card's size; a component from an imported
+ *              library is in the picture; every address the hidden
  *              window was given answers 404 after; the window goes once it has been idle. How long a
  *              picture takes and what the window costs in memory are printed as INFO
  *
@@ -315,7 +316,7 @@ async function boot() {
     reapPort(SERVER_PORT);
     try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.log(`left ${scratch}: ${e.message}`); }
   };
-  return { c, api, space, stop, pid: electron.pid };
+  return { c, api, space, stop, pid: electron.pid, libraries: path.join(home, "libraries") };
 }
 
 /* ── Reading and driving the board ─────────────────────────────────────────────────────────────── */
@@ -392,7 +393,7 @@ async function shot(c, name) {
 }
 
 async function main() {
-  const { c, api, space, stop, pid } = await boot();
+  const { c, api, space, stop, pid, libraries } = await boot();
   const root = space.folderPath;
   const boards = path.join(root, "boards");
   writeBoard(path.join(boards, "launch.board"), "launch", LAUNCH);
@@ -837,6 +838,17 @@ async function main() {
     const halves = [rgb(tall, tall.w / 2, 100), rgb(tall, tall.w / 2, tall.h - 100)];
     check("a very tall card is drawn whole in a picture 8192 pixels high",
       tall.w === 205 && tall.h === 8192 && halves[0][0] > 150 && halves[1][2] > 150, { w: tall.w, h: tall.h, halves });
+
+    // A component from a library the person imported, which is in Realm's home and not in the board.
+    const kit = path.join(libraries, "livekit");
+    fs.mkdirSync(path.join(kit, "c"), { recursive: true });
+    fs.writeFileSync(path.join(kit, "library.json"), js({ id: "livekit", name: "Live kit", source: { kind: "file" }, license: { id: "test", scope: "board" },
+      components: [{ name: "Block", variants: [{ file: "c/block.html" }] }] }));
+    fs.writeFileSync(path.join(kit, "c", "block.html"), `<div style="height:100px;background:rgb(30,160,90)"></div>`);
+    fs.writeFileSync(path.join(boards, "reach.board", "cards", "kit.html"), `<style>body{margin:0}</style><div data-rc="livekit/Block"></div>`);
+    const block = decodePng(Buffer.from((await api.call("canvas.cardPicture", { spaceId: space.id, board: "boards/reach.board", card: "cards/kit.html", w: 100, h: 100, urgent: true })).png, "base64"));
+    const filled = [rgb(block, 20, 20), rgb(block, block.w / 2, block.h / 2), rgb(block, block.w - 20, block.h - 20)];
+    check("a picture draws a component from an imported library", filled.every(([r, g, b]) => g > 120 && r < 80 && b < 130), filled);
 
     // Its window goes once it has been idle, and with it what it cost.
     const withWindow = treeMb(pid);

@@ -473,7 +473,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                 using={using === card.id}
                 frame={served && card.kind === "screen" && card.file
                   ? <ScreenFace spaceId={spaceId} board={served} file={card.file} title={card.title} size={kept.get(card.id) ?? card}
-                      version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={bodies[card.id]?.hash}
+                      version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={bodies[card.id] && `${bodies[card.id]!.hash}${bodies[card.id]!.look ?? ""}`}
                       using={using === card.id} onMessage={(m) => heard(card.id, m)} />
                   : null}
                 picture={card.kind === "image" && pictures && card.file ? pictureUrl(pictures, path, card.file, versions[card.id] ?? 0) : null} />

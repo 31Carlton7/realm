@@ -59,7 +59,7 @@ import { UnlockedEggPackSchema } from "./egg-pack";
 import { FailoverPolicySchema } from "./failover";
 import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema } from "./session-move";
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
-import { BoardApplyResultSchema, BoardStateSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
+import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
@@ -2878,6 +2878,13 @@ export const Methods = {
   "canvas.apply": { params: CanvasApplyParamsSchema, result: BoardApplyResultSchema },
   "canvas.select": { params: CanvasSelectParamsSchema, result: z.object({ ok: z.literal(true) }) },
   "canvas.restore": { params: CanvasRestoreParamsSchema, result: BoardStateSchema },
+  /**
+   * The component libraries a board's screens can use (`canvas/library.ts`): each id once, from the
+   * place that wins (the board's own, then the person's imports on this Mac, then Realm's kits), with
+   * its license and its components' axes and values. `notices` names libraries the board lists that
+   * are not on this Mac.
+   */
+  "canvas.libraries": { params: BoardRefSchema, result: CanvasLibrariesResultSchema },
   /**
    * A board's screen card, served as an agent view is (`canvas/card-page.ts`): a host of its own, the
    * fixed policy, the board's own pictures and fonts written in, and the board's first script. `board`
