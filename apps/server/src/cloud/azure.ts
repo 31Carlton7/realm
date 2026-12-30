@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
-import type { AzureSubscription, CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, SshTarget } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type AzureSubscription, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type SshTarget } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
+import { AZURE_PRICED_REGIONS, azureEstimate } from "./azure-prices";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
 import type { CloudProvider, CreatedHost } from "./provider";
 
@@ -70,7 +71,7 @@ export const AZURE_NOT_BUILT = "Realm cannot make or drive Azure machines yet.";
 const notBuilt = () => new CtlError("CLOUD_AZURE_NOT_BUILT", AZURE_NOT_BUILT);
 
 type Usage = { name?: { value?: string; localizedValue?: string }; currentValue?: number | string; limit?: number | string };
-type Sku = { name?: string; family?: string; capabilities?: { name?: string; value?: string }[]; restrictions?: { type?: string; reasonCode?: string }[] };
+type Sku = { name?: string; family?: string; capabilities?: { name?: string; value?: string }[]; locations?: string[]; restrictions?: { type?: string; values?: string[]; reasonCode?: string }[] };
 
 /**
  * Virtual machines on the user's az sign-in, on the subscription they chose in Settings. This build
@@ -81,12 +82,48 @@ export class AzureProvider implements CloudProvider {
   readonly id = "azure" as const;
   readonly pauseKind = "stop" as const;
 
+  /** Each subscription's regions, read once and kept while Realm runs. A failed read is not kept. */
+  private regionsOf = new Map<string, Promise<string[]>>();
+
   constructor(private run: Az, private subscription: () => string | null) {}
 
   async connect(): Promise<CloudAccount> {
     if (await azureAccount(this.run) === null) throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to Azure. Run az login.");
     const subscription = await this.enabledSubscription();
-    return { provider: "azure", label: subscription, regions: ["eastus"] };
+    return { provider: "azure", label: subscription, regions: await this.regions(subscription) };
+  }
+
+  /**
+   * The regions Realm has prices for where `vm list-skus` offers this subscription the default size,
+   * so its family. A failed read, or one offering none of them, throws rather than answering with no
+   * regions.
+   */
+  private regions(subscription: string): Promise<string[]> {
+    let regions = this.regionsOf.get(subscription);
+    if (!regions) {
+      regions = this.readRegions(subscription);
+      regions.catch(() => this.regionsOf.delete(subscription));
+      this.regionsOf.set(subscription, regions);
+    }
+    return regions;
+  }
+
+  private async readRegions(subscription: string): Promise<string[]> {
+    const size = DEFAULT_CLOUD_HOST_SPECS.azure.size;
+    let skus: Sku[] | null;
+    try {
+      skus = await this.run(["vm", "list-skus", "--resource-type", "virtualMachines", "--size", size, "--subscription", subscription]) as Sku[] | null;
+    } catch (e) {
+      if (e instanceof CtlError && e.code === "CLOUD_SIGNED_OUT") throw e;
+      throw new CtlError("CLOUD_PROVIDER_FAILED", `Azure did not say which regions this subscription can use: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const offered = new Set((skus ?? []).filter((s) => s.name === size).flatMap((s) => {
+      const barred = (s.restrictions ?? []).filter((r) => r.type === "Location").flatMap((r) => r.values ?? []).map((l) => l.toLowerCase());
+      return (s.locations ?? []).map((l) => l.toLowerCase()).filter((l) => !barred.includes(l));
+    }));
+    const regions = AZURE_PRICED_REGIONS.filter((r) => offered.has(r));
+    if (regions.length === 0) throw new CtlError("CLOUD_PROVIDER_FAILED", `This Azure subscription is offered ${size} in none of the regions Realm has prices for`);
+    return regions;
   }
 
   /**
@@ -149,8 +186,8 @@ export class AzureProvider implements CloudProvider {
 
   async hostKeys(_ref: string): Promise<string[]> { throw notBuilt(); }
 
-  estimate(_spec: CloudHostSpec): CloudEstimate {
-    throw new CtlError("CLOUD_NO_PRICE", "Realm has no Azure list prices yet");
+  estimate(spec: CloudHostSpec): CloudEstimate {
+    return azureEstimate(spec);
   }
 
   /** The subscription chosen in Settings, while the sign-in still lists it as enabled. */
