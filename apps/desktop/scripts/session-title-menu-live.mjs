@@ -119,8 +119,8 @@ function timeSteps(require, pageCopy) {
   const loadFile = BrowserWindow.prototype.loadFile;
   BrowserWindow.prototype.loadFile = function (file, ...rest) {
     if (!String(file).includes("realm-pdf-")) return loadFile.call(this, file, ...rest);
-    fs.copyFileSync(file, pageCopy);
-    log("loadFile", { bytes: fs.statSync(file).size });
+    if (!fs.existsSync(pageCopy)) fs.copyFileSync(file, pageCopy);
+    log("loadFile", { bytes: fs.statSync(file).size, lazy: fs.readFileSync(file, "utf8").split('loading="lazy"').length - 1 });
     return loadFile.call(this, file, ...rest).then((v) => { log("loaded"); return v; }, (e) => { log("load failed", { e: String(e) }); throw e; });
   };
   const proto = Object.getPrototypeOf(BrowserWindow.getAllWindows()[0].webContents);
@@ -395,6 +395,7 @@ try {
     for (const [k, value] of Object.entries(settings)) await api.call("settings.set", { key: k, value });
     await sleep(600);
     await main.eval(`globalThis.__shareSteps.length = 0`);
+    fs.rmSync(pageCopy, { force: true });
     fs.rmSync(pdf, { force: true });
     await openTitleMenu();
     await pickRow("Share");
