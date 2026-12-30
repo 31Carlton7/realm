@@ -493,6 +493,7 @@ describe("an import", () => {
       expect(styles.startsWith(`@import url("mine.css");\n:root { --mine: 1px; }`)).toBe(true);
       expect(styles.split(":root { --mine: 1px; }")).toHaveLength(2);
       expect(styles.split("/* My overrides */\n.mine { gap: var(--mine); }")).toHaveLength(2);
+      expect(styles.split("@font-face")).toHaveLength(css.split("@font-face").length);
       expect(styles).toContain("rgb(255 0 0)");
       expect(await readFile(at("mine.css"), "utf8")).toBe(".more { gap: 2px; }\n");
       expect(await readFile(at("Read me first.md"), "utf8")).toBe("Notes of my own\n");
