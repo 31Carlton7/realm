@@ -68,9 +68,9 @@ export const BASE_CSS = `
   outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 :where(input, textarea)::placeholder { color: var(--text-3); opacity: 1; }
 :where(select) { appearance: none; padding-right: 28px; cursor: pointer;
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-image: linear-gradient(45deg, transparent 36%, var(--text-2) 40% 60%, transparent 64%), linear-gradient(135deg, transparent 36%, var(--text-2) 40% 60%, transparent 64%);
   background-position: calc(100% - 15px) 14px, calc(100% - 11px) 14px; background-size: 4px 4px; background-repeat: no-repeat; }
-:where(input[type=checkbox]:not([role=switch])) { appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0 8px 0 0; vertical-align: -3px;
+:where(input[type=checkbox]:not([role=switch])) { appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0 9px 0 1px; vertical-align: -3px;
   border: 1.5px solid var(--realm-line-strong, var(--line)); border-radius: 10px; corner-shape: superellipse(0.94); background: var(--surface); cursor: pointer; }
 :where(input[type=checkbox]:not([role=switch]))::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px;
   border: solid var(--on-accent); border-width: 0 1.5px 1.5px 0; rotate: 45deg; opacity: 0; }
@@ -101,10 +101,11 @@ export const BASE_CSS = `
 :where(input[type=range]):where(:focus-visible) { outline: none; }
 :where(input[type=range]):where(:focus-visible)::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 :where(input[type=range]):where(:disabled) { opacity: 0.45; cursor: default; }
-:where(progress, meter) { appearance: none; height: 6px; border: 0; border-radius: 999px; overflow: hidden; background: var(--surface-2); vertical-align: middle; }
-:where(progress)::-webkit-progress-bar { background: var(--surface-2); }
+:where(progress, meter) { appearance: none; height: 6px; border: 0; border-radius: 999px; overflow: hidden;
+  background: var(--line); box-shadow: inset 0 0 0 0.5px var(--realm-line-strong, var(--line)); vertical-align: middle; }
+:where(progress)::-webkit-progress-bar { background: none; }
 :where(progress)::-webkit-progress-value { border-radius: 999px; background: var(--accent); }
-:where(meter)::-webkit-meter-bar { height: 6px; border: 0; border-radius: 999px; background: var(--surface-2); }
+:where(meter)::-webkit-meter-bar { height: 6px; border: 0; border-radius: 999px; background: none; }
 :where(meter)::-webkit-meter-optimum-value { background: var(--green, var(--accent)); }
 :where(meter)::-webkit-meter-suboptimum-value { background: var(--orange, var(--accent)); }
 :where(meter)::-webkit-meter-even-less-good-value { background: var(--red, var(--accent)); }
