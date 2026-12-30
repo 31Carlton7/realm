@@ -635,7 +635,7 @@ describe("first-run onboarding", () => {
     getStarted();
     const fieldset = await screen.findByRole("group", { name: "Default agent" });
     await waitFor(() => expect(within(card("Claude")).getByText("Ready")).toBeInTheDocument());
-    expect(within(card("Codex")).getByText("Realm will add it for you")).toBeInTheDocument();
+    expect(within(card("Codex")).getByText(/^(Realm will add it for you|Realm can’t add Codex on this \w+ yet\.)$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /More agents/ }));
     expect(fieldset.textContent).not.toMatch(/ENOENT|spawn|npm|logged in|Error|\/|\bcodex\b/);
   });

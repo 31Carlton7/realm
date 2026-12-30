@@ -6,6 +6,7 @@ import { GALLERY } from "../panes/session/backdrop-gallery";
 import { SessionBackdrop } from "../panes/session/HeroBackdrop";
 import { LookThumb } from "./settings/BackgroundPicker";
 import { RadioMark } from "./Radio";
+import { ms } from "./edge-blur";
 
 export const THEME_CHOICES: Record<ThemePref, string> = { system: "Match the Mac", light: "Light", dark: "Dark" };
 
@@ -45,7 +46,7 @@ export async function washTo(origin: Element | null, apply: () => Promise<unknow
       const css = getComputedStyle(root);
       const reach = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
       root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] }, {
-        duration: parseFloat(css.getPropertyValue("--dur-wallpaper")) || 420,
+        duration: ms(css.getPropertyValue("--dur-wallpaper")) || 420,
         easing: css.getPropertyValue("--ease-out").trim() || "ease-out",
         pseudoElement: "::view-transition-new(root)",
       });
