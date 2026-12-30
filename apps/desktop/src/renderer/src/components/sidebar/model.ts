@@ -324,6 +324,30 @@ export function newestRows(rows: readonly SessionRow[], limit = SECTION_ROWS): L
   return spaceRows(rows).sort((a, b) => b.at - a.at).slice(0, limit);
 }
 
+/**
+ * A space's rows cut by the sections the person filed them under: each section by name with its rows,
+ * then the rows in none, for the plain list. A section holding no row is not a section any more, so
+ * it is never returned empty.
+ */
+export function splitBySection<R extends { item: Pick<Item, "section"> }>(rows: readonly R[]): { sections: [string, R[]][]; rest: R[] } {
+  const sections = new Map<string, R[]>();
+  const rest: R[] = [];
+  for (const r of rows) {
+    const name = r.item.section;
+    if (!name) rest.push(r);
+    else if (sections.has(name)) sections.get(name)!.push(r);
+    else sections.set(name, [r]);
+  }
+  return { sections: [...sections].sort(([a], [b]) => a.localeCompare(b)), rest };
+}
+
+/** The sections of a space that the sidebar shows, by name: the ones a live session's row is in. */
+export function sectionNames(items: readonly Pick<Item, "spaceId" | "kind" | "archived" | "section">[], spaceId: string): string[] {
+  const names = new Set<string>();
+  for (const i of items) if (i.spaceId === spaceId && i.kind === "session" && !i.archived && i.section) names.add(i.section);
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
 /** The two sides of a space's Sessions | Scheduled switch. */
 export type SessionSide = "sessions" | "scheduled";
 

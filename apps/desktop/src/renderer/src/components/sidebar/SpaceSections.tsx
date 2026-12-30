@@ -4,10 +4,11 @@ import type { Space } from "@realm/contracts";
 import { useApp, useProfileSpaces } from "../../state/store";
 import { teammateOfHome } from "../../state/teammates-slice";
 import {
-  LOCAL_HOST, newestRows, newRunsOn, pinnedItems, rowsByHost, SECTION_ROWS, splitBySide, teammateSessionRows,
+  LOCAL_HOST, newestRows, newRunsOn, pinnedItems, rowsByHost, SECTION_ROWS, splitBySection, splitBySide, teammateSessionRows,
   type SessionRow, type SessionSide, type SidebarState,
 } from "./model";
 import { ListRowView } from "./SessionRows";
+import { SessionSection } from "./SessionSection";
 import { TeamSection } from "./TeamSection";
 import { needsYouOf, useNewSessionIn } from "./use-sidebar-model";
 
@@ -18,7 +19,8 @@ import { needsYouOf, useNewSessionIn } from "./use-sidebar-model";
  *
  * "Group sessions by" in the title's menu changes how the sessions under the team are cut: one list
  * (Project), a list per computer they run on (Where it runs), or each teammate's own under its row
- * and then yours (Teammate).
+ * and then yours (Teammate). Whatever the cut, the sections the person filed sessions under come first,
+ * and a session in one is listed there rather than in the cut below.
  */
 export function SpaceSections({ state, rows, onChanged }: { state: SidebarState; rows: SessionRow[]; onChanged: () => void }) {
   const space = useApp((s) => s.spaces.find((sp) => sp.id === s.activeSpaceId));
@@ -35,9 +37,10 @@ export function SpaceSections({ state, rows, onChanged }: { state: SidebarState;
   const teamSessions = useMemo(() => grouping === "teammate"
     ? { of: (id: string) => teammateSessionRows(state, id), onChanged } : undefined, [grouping, state, onChanged]);
   const chosen = useApp((s) => (s.activeSpaceId ? s.sidebarSides[s.activeSpaceId] : undefined));
-  const own = useMemo(() => (space ? rows.filter((r) => r.spaceId === space.id) : []), [rows, space]);
+  const inSpace = useMemo(() => (space ? rows.filter((r) => r.spaceId === space.id) : []), [rows, space]);
+  const { sections, rest: own } = useMemo(() => splitBySection(inSpace), [inSpace]);
   // Each side's rows across the whole space, for the switch: whether there is one, and its marks.
-  const sides = useMemo(() => splitBySide(listedOf(own, asking)), [own, asking]);
+  const sides = useMemo(() => splitBySide(listedOf(inSpace, asking)), [inSpace, asking]);
   if (!space) return null;
   // No run listed, no switch: the caption reads as it always has. The choice is kept for when one lands.
   const switchable = sides.scheduled.length > 0;
@@ -50,6 +53,9 @@ export function SpaceSections({ state, rows, onChanged }: { state: SidebarState;
   return (
     <section className="sb-section" key={space.id} aria-label={space.name}>
       <TeamSection spaceId={space.id} pinned={pinned} sessions={teamSessions} />
+      {sections.map(([name, members]) => (
+        <SessionSection key={name} spaceId={space.id} name={name} rows={members} asking={asking} onChanged={onChanged} />
+      ))}
       {grouping === "host" ? (
         <>
           {/* One switch over every computer's group, each group listing the side it chose. */}

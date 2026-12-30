@@ -43,7 +43,7 @@ const openMenu = async (title: HTMLElement) => {
   return screen.findByRole("menu", { name: "Actions for Wants a yes" });
 };
 const rowNames = (menu: HTMLElement) =>
-  [...menu.querySelectorAll('[role^="menuitem"]')].map((r) => r.querySelector(".menu-label")?.textContent);
+  [...menu.querySelectorAll<HTMLElement>("[role^=menuitem]")].map((r) => r.querySelector(".menu-label")?.textContent);
 
 /** The session's sidebar row, opened the way the sidebar opens it. */
 function RowMenu() {
@@ -68,7 +68,7 @@ describe("the session title", () => {
     expect(title.querySelector(".panel-title-chevron")).not.toBeNull();
     const menu = await openMenu(title);
     expect(title).toHaveAttribute("aria-expanded", "true");
-    expect(rowNames(menu)).toEqual(["Pin", "Rename", "Share", "Copy", "Move to project", "Fork", "Open in new window", "Archive", "Delete"]);
+    expect(rowNames(menu)).toEqual(["Pin", "Rename", "Share", "Copy", "Mark as unread", "Move to project", "Move to section", "Fork", "Open in new window", "Archive", "Delete"]);
     expect(within(menu).getAllByRole("separator")).toHaveLength(4);
   });
 
@@ -150,6 +150,20 @@ describe("its rows", () => {
     expect(share).toBeDisabled();
     expect(share).toHaveAttribute("title", "Nothing to share until the session has run");
     expect(within(menu).getByRole("menuitem", { name: /Fork/ })).toHaveAttribute("title", "Fork once the session has run");
+  });
+
+  it("Mark as unread waits until the session has said two things, then puts its dot up and offers Mark as read", async () => {
+    const quiet = await mount();
+    const off = within(await openMenu(quiet.title)).getByRole("menuitem", { name: /Mark as unread/ });
+    expect(off).toBeDisabled();
+    expect(off).toHaveAttribute("aria-keyshortcuts", "U");
+    cleanup();
+    const { api, store, title } = await mount({ started: true });
+    store.setState({ sessions: { se1: { ...store.getState().sessions["se1"]!, seenSeq: 4 } } });
+    fireEvent.click(within(await openMenu(title)).getByRole("menuitem", { name: /Mark as unread/ }));
+    await waitFor(() => expect(api.calls).toContain("markSessionUnread:se1"));
+    expect(store.getState().sessions["se1"]).toMatchObject({ seenSeq: 3, lastEventSeq: 4 });
+    expect(within(await openMenu(title)).getByRole("menuitem", { name: /Mark as read/ })).toBeEnabled();
   });
 
   it("Fork makes a fork of the session as it stands", async () => {

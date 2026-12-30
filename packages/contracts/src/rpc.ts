@@ -7,7 +7,7 @@ import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerE
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
-import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, HostProjectSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
+import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, SectionNameSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, HostProjectSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
@@ -697,6 +697,11 @@ export const Methods = {
   "items.create": { params: z.object({ spaceId: IdSchema, kind: ItemKindSchema, title: z.string(), refId: IdSchema }), result: ItemSchema },
   "items.update": { params: z.object({ id: IdSchema, title: z.string().optional(), pinned: z.boolean().optional(), archived: z.boolean().optional(), sortOrder: z.number().int().optional() }), result: ItemSchema },
   "items.delete": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** File a session's row under a sidebar section, or back in the plain list with `null`. */
+  "items.setSection": { params: z.object({ id: IdSchema, section: SectionNameSchema.nullable() }), result: ItemSchema },
+  /** Rename a section across a space: every row under `from` moves to `to`, or back to the plain list
+   *  with `null` (Remove section). No session is deleted. `count` is how many rows moved. */
+  "items.renameSection": { params: z.object({ spaceId: IdSchema, from: z.string().min(1), to: SectionNameSchema.nullable() }), result: z.object({ count: z.number().int() }) },
 
   /** `command`: run this one command line in the terminal instead of an interactive shell. The pty
    *  ends when the command does, and `terminals.list` reports how — the shape `realm run` drives an
@@ -2484,6 +2489,13 @@ export const Methods = {
    * session somebody has already caught up on.
    */
   "sessions.markSeen": { params: z.object({ id: IdSchema, seq: z.number().int() }), result: z.object({ ok: z.literal(true) }) },
+  /**
+   * The person's word that a session still has something to read: the read mark goes to one below the
+   * newest event (at least 1, since 0 means never opened and draws nothing). `markSeen` still never
+   * moves a mark back; this is the one call that does, because the person asked. A session with fewer
+   * than two events is left as it is. Told to every client as `session.seen`, like a read.
+   */
+  "sessions.markUnread": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   "sessions.get":    { params: z.object({ id: IdSchema }), result: SessionSchema },
   /** `environmentId` pins the session to an existing checkout (the seam W2 uses to open one in a
    *  worktree). Omitted, the session lands in the project's checkout, or the space's primary.
@@ -2878,8 +2890,10 @@ export const Events = {
   "session.event":    StoredSessionEventSchema.extend({ ephemeral: z.boolean() }),
   "session.status":   z.object({ sessionId: IdSchema, status: SessionStatusSchema }),
   /** Somebody read this session further — in this window, another one, or on the phone
-   *  (`sessions.markSeen`). `seenSeq` is the read mark as it now stands. Only sent when the mark moved. */
-  "session.seen":     z.object({ sessionId: IdSchema, seenSeq: z.number().int() }),
+   *  (`sessions.markSeen`). `seenSeq` is the read mark as it now stands. Only sent when the mark moved.
+   *  `unread` is set when it moved back on the person's word (`sessions.markUnread`): a client takes
+   *  the mark as given, where a read it merely hears of only ever moves it on. */
+  "session.seen":     z.object({ sessionId: IdSchema, seenSeq: z.number().int(), unread: z.literal(true).optional() }),
   /** This session's queue changed — a message was queued, sent now, dropped, or drained into a turn.
    *  Carries the whole list rather than a delta: it is a handful of short strings, and a prompter that
    *  applied deltas would have to reason about one arriving before its initial `sessions.queued` read.
