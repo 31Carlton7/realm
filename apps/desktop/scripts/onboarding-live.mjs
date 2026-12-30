@@ -38,7 +38,7 @@ async function checkLayout(size, step) {
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  for (const step of ["welcome", "agent", "space", "appearance", "extras"]) {
+  for (const step of ["welcome", "import", "agent", "space", "appearance", "extras"]) {
     await waitForSetup(page, step);
     for (const [size, width, height] of sizes) {
       await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
@@ -47,16 +47,17 @@ try {
         await sleep(250);
         const geometry = await page.eval(`(() => {
           const art = document.querySelector(".ob-main .onboarding-art img");
+          const backdrop = document.querySelector(".ob-main .ob-backdrop .hero-backdrop");
           return {
             mode: document.documentElement.dataset.mode,
-            fullBleed: art.naturalWidth > 0 && getComputedStyle(art).objectFit === "cover",
+            fullBleed: art ? art.naturalWidth > 0 && getComputedStyle(art).objectFit === "cover" : !!backdrop,
             focused: document.activeElement?.labels?.[0]?.textContent,
           };
         })()`);
         assert.equal(geometry.mode, mode);
         await checkLayout(size, step);
         assert.equal(geometry.fullBleed, true);
-        if (step === "space") assert.equal(geometry.focused, "Space name");
+        if (step === "space") assert.equal(geometry.focused, "Name");
         console.log(await app.screenshot(path.join(out, `onboarding-${step}-${size}-${mode}.png`)));
       }
     }

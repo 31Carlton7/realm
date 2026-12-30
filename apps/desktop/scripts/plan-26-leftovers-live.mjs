@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -200,12 +201,7 @@ async function main() {
 
   // Onboarding makes the space. Its first session would run a REAL engine; it is moved to the fake
   // before anything is sent, and nothing is ever typed into a composer.
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Live");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
+  await setupLiveSpace({ eval: (js) => evalIn(c, js) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30_000, "composer");
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;

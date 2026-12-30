@@ -43,7 +43,7 @@ function Tile({ value, chosen, name, title, moves, onPick, picture, group = "set
 
 /** A gallery look's tile: the look as it prints in this window's palette, or its picture as it is
  *  for a colour-kept look (and wherever WebGL is not there to print it). */
-function LookThumb({ look, mode }: { look: GalleryLook; mode: Mode }) {
+export function LookThumb({ look, mode }: { look: GalleryLook; mode: Mode }) {
   const src = mode === "dark" ? look.dark : look.light;
   // Undefined while it prints, so the tile never flashes the source first.
   const [url, setUrl] = useState<string | null | undefined>(undefined);

@@ -20,6 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.REALM_DEVTOOLS_PORT ?? 9273), SERVER_PORT = Number(process.env.REALM_PORT ?? 8833);
@@ -150,12 +151,7 @@ async function main() {
   /* ── Boot one: onboarding, then the spaces and sessions over RPC ── */
   log("boot one");
   let c = await boot();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    set.call(input, 'Realm'); input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.closest('form').requestSubmit(); return true; })()`);
+  await setupLiveSpace({ eval: (js) => evalIn(c, js) }, 'Realm');
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30000, "composer");
   const r = rpc(await daemonToken(HOME));
   await r.ready;

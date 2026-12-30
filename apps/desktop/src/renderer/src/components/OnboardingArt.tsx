@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useRef, type RefObject } fr
 
 export const OnboardingArtContext = createContext<RefObject<HTMLImageElement | null> | null>(null);
 
-export function OnboardingArt({ src, ready = false }: { src: string; ready?: boolean }) {
+export function OnboardingArt({ src }: { src: string }) {
   const shared = useContext(OnboardingArtContext);
   const local = useRef<HTMLImageElement>(null);
   const artwork = shared ?? local;
@@ -19,5 +19,5 @@ export function OnboardingArt({ src, ready = false }: { src: string; ready?: boo
     image.src = src;
   }, [artwork, src]);
 
-  return <div ref={host} className={ready ? "onboarding-art onboarding-ready-art" : "onboarding-art"} aria-hidden="true" />;
+  return <div ref={host} className="onboarding-art" aria-hidden="true" />;
 }

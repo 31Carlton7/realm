@@ -31,6 +31,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { takeSetupDefaults } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9358), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8924);
@@ -200,10 +201,7 @@ async function main() {
 
   // The first run is a few steps of one form, each taking its defaults; it ends on its space's session.
   await until(() => evalIn(c, `!!document.querySelector('form.onboarding')`), 30000, "first run");
-  for (let i = 0; i < 10 && await evalIn(c, `!!document.querySelector('form.onboarding')`); i++) {
-    await evalIn(c, `(document.querySelector('form.onboarding')?.requestSubmit(), true)`);
-    await sleep(1500);
-  }
+  await takeSetupDefaults({ eval: (js) => evalIn(c, js) });
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   await sleep(400);

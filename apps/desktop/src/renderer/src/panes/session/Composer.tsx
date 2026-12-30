@@ -1,5 +1,4 @@
 import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGlyph";
-import realmMark from "../../assets/realm-mark.svg";
 import { LINK_SERVICE_META, LOCAL_HOST, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup, type Host, type HostProject, type CloneSource } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
@@ -1888,14 +1887,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
 
   const dock = (
     <div ref={dockRef} className="composer-dock" data-layout={lifted ? "lifted" : undefined} data-prompter={oneRow ? prompterLayout : undefined}>
-      {onboardingReady && (
-        <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>
-          <img src={realmMark} alt="" width={44} style={{ height: 53 }} draggable={false} />
-          <h1>Your space is ready</h1>
-          <p>{onboardingInstall ? `Set up ${AGENT_META[kind].label} to send your first prompt.`
-            : "Send the draft, pick a first ask below, or write your own."}</p>
-          {onboardingInstall}
-        </div>
+      {onboardingReady && onboardingInstall && (
+        <div className="hero-greeting onboarding-ready" data-yield={greetingYields || undefined}>{onboardingInstall}</div>
       )}
       {hero && !onboardingReady && (
         /* The place the line names is a link to the space's page: a real button, so the keyboard

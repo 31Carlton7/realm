@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { reapPort, spawnLiveElectron } from "./lib/live-app.mjs";
+import { takeSetupDefaults } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -176,10 +177,7 @@ async function main() {
 
   // The first run is a form of several steps; each submit takes the default and moves on.
   await until(() => evalIn(c, `!!document.querySelector('form.onboarding')`), 60_000, "first run");
-  for (let i = 0; i < 10 && await evalIn(c, `!!document.querySelector('form.onboarding')`); i++) {
-    await evalIn(c, `(() => { document.querySelector('form.onboarding')?.requestSubmit(); return true; })()`);
-    await sleep(1500);
-  }
+  await takeSetupDefaults({ eval: (js) => evalIn(c, js) });
   await until(() => evalIn(c, `!document.querySelector('form.onboarding') && !!document.querySelector('.rail, nav')`), 60_000, "the window after first run");
   await evalIn(c, awake);
 
