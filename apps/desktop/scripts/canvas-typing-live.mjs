@@ -140,9 +140,11 @@ async function inScreen(selector) {
 /** The page has drawn, and answers the pointer: a click into a frame just drawn can miss. */
 const screenDrawn = () => until(() => ev(`(() => { const el = document.querySelector('[data-card="f10002"]'); return !!el?.querySelector('iframe') && !el.querySelector('.board-screen[data-waking]'); })()`), 15_000, "the screen's page");
 
+/** The board's pane alone, or the whole window when there is none yet. */
 const shot = async (name) => {
   await sleep(500);
-  const { data } = await input("Page.captureScreenshot", { format: "png" });
+  const r = await ev(`(() => { const r = document.querySelector('.documents-pane')?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, width: r.width, height: r.height, scale: 1 } : null; })()`).catch(() => null);
+  const { data } = await input("Page.captureScreenshot", { format: "png", ...(r ? { clip: r } : {}) });
   for (const dir of outs) fs.writeFileSync(path.join(dir, `${name}.png`), Buffer.from(data, "base64"));
   console.log(`SCREENSHOT ${name}.png`);
 };
@@ -178,6 +180,7 @@ try {
   app = await launchLiveApp({ name: "canvas-typing", inspect: true, args: UNTHROTTLED });
   fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
   fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+  app.page.on("Runtime.consoleAPICalled", (p) => { if (p.type === "error" || p.type === "warning") console.log(`CONSOLE ${p.type} ${p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 400)}`); });
   app.page.on("Runtime.exceptionThrown", (p) => thrown.push((p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).slice(0, 300)));
   await input("Emulation.setFocusEmulationEnabled", { enabled: true });
   await input("Emulation.setDeviceMetricsOverride", { width: 1800, height: 1000, deviceScaleFactor: 2, mobile: false });
@@ -220,6 +223,10 @@ try {
   await ev(`(() => { document.querySelector('.board-ground').focus(); return true; })()`);
   await key("0", "Digit0", 48);
   await sleep(500);
+  // Both cards inside the pane, with room around them for the choice under a card.
+  const middle = await centre(".board-ground");
+  await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: middle.x, y: middle.y, deltaX: -220, deltaY: 120 });
+  await sleep(500);
 
   /* ── note ── */
   at("note");
@@ -235,7 +242,9 @@ try {
 
   await typeText("Pitch the App Store feature by 27 Oct.");
   const typed = NOTE + "Pitch the App Store feature by 27 Oct.";
+  const typedAt = Date.now();
   const savedTyping = await until(() => (read(noteFile) === typed ? true : null), 5_000, "the note saved as typed").catch(() => false);
+  console.log(`TIMING note saved ${savedTyping} after ${Date.now() - typedAt} ms; field ${js((await state()).field)}`);
   row("what is typed is in the note's file a pause after the last key, with the field still open", savedTyping && (await state()).field === typed, { file: read(noteFile) });
   await escape();
   const left = await until(async () => { const s = await state(); return s.field === null ? s : null; }, 5_000, "the note left").catch(state);
@@ -387,6 +396,7 @@ try {
 } catch (e) {
   row("the check ran to the end", false, `${step}: ${String(e?.stack ?? e).slice(0, 600)}`);
   if (app) await shot("failed-here").catch(() => {});
+  console.log(`THROWN ${js(thrown.slice(0, 6))}`);
   if (app) console.log(`LISTED ${js(await ev(`[...document.querySelectorAll('.documents-pane [role=listitem]')].map((x) => x.textContent.trim().slice(0, 40))`).catch(() => null))}`);
 } finally {
   pageTarget.conn?.close();
