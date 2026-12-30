@@ -651,5 +651,6 @@ function errorText(e: unknown): string {
 
 function asRpc(e: unknown, token: string): Error {
   if (e instanceof FigmaError) return new RpcError(`FIGMA_${e.code}`, hide(e.message, token));
-  return e instanceof Error ? new Error(hide(e.message, token)) : new Error("Figma could not be reached.");
+  if (e instanceof RpcError) return e;
+  return new Error(hide((e as Error)?.message ?? String(e), token));
 }
