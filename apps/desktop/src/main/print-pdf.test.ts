@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("electron", () => ({
   app: {}, BrowserWindow: class {}, dialog: {}, ipcMain: { handle: () => {} },
 }));
-const { PRINT_WINDOW, paperFor, printPage } = await import("./print-pdf");
+const { PRINT_WINDOW, paperFor, printPage, tooLargeToPrint } = await import("./print-pdf");
 
 type Listener = (e: { preventDefault: () => void }) => void;
 type Answer = (r: { cancel: boolean }) => void;
@@ -86,5 +86,12 @@ describe("the paper a PDF is printed on", () => {
   it("is Letter where the Mac's region uses it, and A4 everywhere else", () => {
     expect(["US", "CA", "MX", "ph"].map(paperFor)).toEqual(["Letter", "Letter", "Letter", "Letter"]);
     expect(["GB", "DE", "FR", "JP", "IN", "AU", ""].map(paperFor)).toEqual(Array(7).fill("A4"));
+  });
+});
+
+describe("tooLargeToPrint", () => {
+  it("names the documents pane's ceiling for the file, as a size", () => {
+    expect(tooLargeToPrint("/w/notes.md")).toBe("It is larger than the 2 MB the documents pane opens.");
+    expect(tooLargeToPrint("/w/data.csv")).toBe("It is larger than the 2 MB the documents pane opens.");
   });
 });

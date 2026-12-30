@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chmod, lstat, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { DOCUMENT_MAX_BYTES } from "@realm/contracts";
+import { DOCUMENT_MAX_BYTES, GUIDE_MAX_BYTES } from "@realm/contracts";
 import { TEXT_SNIFF_BYTES, hashText, isTempArtifact, readDocument, readIfExists, renameDocument, textRefusal, writeAtomic, writeDocument } from "./files";
 
 let dir: string;
@@ -36,6 +36,19 @@ describe("readDocument", () => {
     await writeFile(p("plots.md"), body);
     await expect(readDocument(p("plots.ipynb"))).resolves.toEqual({ text: body, hash: hashText(body) });
     await expect(readDocument(p("plots.md"))).rejects.toThrow(/document pane opens up to/);
+  });
+
+  it("opens an 11.6 MB HTML page, the size the owner hit, and no Markdown that size", async () => {
+    const body = `<p>${"x".repeat(11_600_000)}</p>`;
+    await writeFile(p("page.html"), body);
+    await writeFile(p("page.md"), body);
+    await expect(readDocument(p("page.html"))).resolves.toEqual({ text: body, hash: hashText(body) });
+    await expect(readDocument(p("page.md"))).rejects.toThrow(/document pane opens up to/);
+  });
+
+  it("refuses an HTML page past its own ceiling", async () => {
+    await writeFile(p("huge.html"), "x".repeat(GUIDE_MAX_BYTES + 1));
+    await expect(readDocument(p("huge.html"))).rejects.toThrow(/document pane opens up to/);
   });
 
   it("accepts a file exactly at the ceiling", async () => {

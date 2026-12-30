@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOCUMENT_MAX_BYTES, NOTEBOOK_MAX_BYTES, documentExtension, documentKindFor, documentMaxBytes, documentStem, documentTemplate, freeFileName, isPictureFile, refineDocumentKind, shouldSurfaceWrite, writtenPathOf } from "./documents";
+import { DOCUMENT_MAX_BYTES, GUIDE_MAX_BYTES, NOTEBOOK_MAX_BYTES, documentExtension, documentKindFor, documentMaxBytes, documentStem, documentTemplate, freeFileName, isPictureFile, megabytes, refineDocumentKind, shouldSurfaceWrite, writtenPathOf } from "./documents";
 
 describe("documentKindFor", () => {
   it("routes each extension to its editor", () => {
@@ -88,10 +88,21 @@ describe("notebooks", () => {
     expect(documentKindFor("ipynb")).toBe("unsupported");
   });
 
-  it("holds a notebook to its own ceiling and every other file to the pane's", () => {
+  it("holds a notebook and an HTML page to their own ceilings and every other file to the pane's", () => {
     expect(documentMaxBytes("/w/a.ipynb")).toBe(NOTEBOOK_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.html")).toBe(GUIDE_MAX_BYTES);
+    expect(documentMaxBytes("/w/A.HTM")).toBe(GUIDE_MAX_BYTES);
     expect(documentMaxBytes("/w/a.md")).toBe(DOCUMENT_MAX_BYTES);
     expect(documentMaxBytes("/w/a.json")).toBe(DOCUMENT_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.csv")).toBe(DOCUMENT_MAX_BYTES);
+  });
+
+  it("reads the ceilings in whole megabytes, as the pane says them", () => {
+    // The sizes are the measured ones (an 11.6 MB page is what the owner hit), so a change to any of
+    // them is a change to what the pane promises, and lands here first.
+    expect(megabytes(DOCUMENT_MAX_BYTES)).toBe("2 MB");
+    expect(megabytes(GUIDE_MAX_BYTES)).toBe("12 MB");
+    expect(megabytes(NOTEBOOK_MAX_BYTES)).toBe("64 MB");
   });
 });
 

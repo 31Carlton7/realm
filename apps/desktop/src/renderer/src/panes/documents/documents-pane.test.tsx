@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { CARET_DEFAULT, platformCapabilities, type Item } from "@realm/contracts";
+import { CARET_DEFAULT, DOCUMENT_MAX_BYTES, platformCapabilities, type Item } from "@realm/contracts";
 
 /** The pane subscribes to `documents.fileChanged` through the rpc singleton, which needs a real
  *  server port. Mocked here so the test can also FIRE that event — live reload and conflict handling
@@ -441,11 +441,31 @@ describe("a notebook", () => {
   });
 });
 
+describe("an HTML page longer than the editors take", () => {
+  it("shows its source read-only, and a page within the ceiling stays editable", async () => {
+    // THE MUTANT: the source textarea editable at any length, where a 10 MB page took 3 s a keystroke.
+    const big = `<p>${"x".repeat(DOCUMENT_MAX_BYTES)}</p>`;
+    const { api } = renderPane({ "big.html": big, "small.html": "<p>s</p>" }, ["big.html", "small.html"], "big.html");
+    await useSource();
+    const source = await screen.findByLabelText("Read big.html");
+    expect(source).toHaveAttribute("readonly");
+    expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+    expect(screen.getByRole("status")).toHaveAttribute("title", "The pane edits files up to 2 MB. Open this one in another editor to change it.");
+    fireEvent.change(source, { target: { value: "typed" } });
+    expect(api.calls.some((c) => c.startsWith("writeDocument"))).toBe(false);
+
+    fireEvent.click(screen.getByTitle("small.html"));
+    expect(await screen.findByLabelText("Edit small.html")).not.toHaveAttribute("readonly");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Read-only");
+  });
+});
+
 describe("a file the pane cannot show", () => {
   it("says why in a sentence, from the read's refusal", () => {
     const err = (code: string, message = "x") => Object.assign(new Error(message), { code });
     expect(unshownReason("/a/huge.md", err("TOO_LARGE"))).toEqual({ says: "huge.md is too large to show here. The pane opens files up to 2 MB.", gone: false });
     expect(unshownReason("/a/plots.ipynb", err("TOO_LARGE"))).toEqual({ says: "plots.ipynb is too large to show here. The pane opens notebooks up to 64 MB.", gone: false });
+    expect(unshownReason("/a/scan.html", err("TOO_LARGE"))).toEqual({ says: "scan.html is too large to show here. The pane opens HTML pages up to 12 MB.", gone: false });
     expect(unshownReason("/a/blob.json", err("BINARY"))).toEqual({ says: "blob.json is not text, so the pane cannot show it.", gone: false });
     expect(unshownReason("/a/latin.ts", err("NOT_UTF8"))).toEqual({ says: "latin.ts is not UTF-8 text, so the pane cannot show it.", gone: false });
     expect(unshownReason("/a/gone.md", err("INTERNAL", "ENOENT: no such file or directory, stat '/a/gone.md'"))).toEqual({ says: "gone.md is no longer on disk.", gone: true });

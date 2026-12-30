@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, type BrowserWindowConstructorOptions } from "electron";
-import { documentStem, printsAsPdf } from "@realm/contracts";
+import { documentMaxBytes, documentStem, megabytes, printsAsPdf } from "@realm/contracts";
 import { existingPath, statFile } from "./attachments";
 import { askInSheet } from "./message-box";
 import { readTextFile } from "./read-text";
@@ -102,6 +102,9 @@ export async function readImageBeside(docPath: string, href: string): Promise<st
   return `data:${type};base64,${(await readFile(file.path)).toString("base64")}`;
 }
 
+/** Why a file past the documents pane's ceiling has no PDF, with that ceiling's size. */
+export const tooLargeToPrint = (path: string): string => `It is larger than the ${megabytes(documentMaxBytes(path))} the documents pane opens.`;
+
 /** Renderer → main: make a PDF of the file at `path` and save it where the user says. Answers the
  *  saved path, or null when nothing was saved. A failure is said in a sheet on the window. */
 export function registerPdfExport(): void {
@@ -116,7 +119,7 @@ export function registerPdfExport(): void {
     };
     const read = await readTextFile(path);
     if (!read) return fail("It is no longer on disk.");
-    if (!read.ok) return fail(read.reason === "large" ? "It is larger than the 2 MB the documents pane opens." : "It is not text.");
+    if (!read.ok) return fail(read.reason === "large" ? tooLargeToPrint(path) : "It is not text.");
     const ask = { defaultPath: join(app.getPath("downloads"), `${documentStem(name)}.pdf`), filters: [{ name: "PDF", extensions: ["pdf"] }] };
     const where = await (win ? dialog.showSaveDialog(win, ask) : dialog.showSaveDialog(ask));
     if (where.canceled || !where.filePath) return null;

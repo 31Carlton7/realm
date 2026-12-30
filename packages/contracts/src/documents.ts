@@ -2,10 +2,11 @@ import { z } from "zod";
 import type { DocumentKind } from "./entities";
 
 /**
- * The largest file the document pane will open (2 MiB). The editors hold the whole text in memory in
- * the renderer and re-serialize it on every save, so this is a responsiveness ceiling, not a storage
- * one. Files above it are listed by the picker but refuse to open, with the size shown — silently
- * opening a 40 MB CSV and freezing the window is the failure this prevents.
+ * The largest file the document pane will open in an editor (2 MiB). The editors hold the whole text
+ * in memory in the renderer and re-serialize it on every save, so this is a responsiveness ceiling,
+ * not a storage one. Files above it are listed by the picker but refuse to open, with the size shown:
+ * silently opening a 40 MB CSV and freezing the window is the failure this prevents. A notebook and
+ * an HTML page, which are drawn rather than edited, have higher ceilings of their own below.
  */
 export const DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -15,6 +16,15 @@ export const DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
  * ceiling above would refuse most real notebooks.
  */
 export const NOTEBOOK_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * The largest guide, or any HTML page, Realm reads (12 MiB). A page is drawn by the browser in its own
+ * frame rather than held in an editor, and carries its pictures inline as base64, so a guide with a few
+ * dozen screenshots is past 2 MiB while it still opens and scrolls at once: a 12.2 MB page with 53
+ * inline pictures painted in half a second in the built app, with no long task in the window or the
+ * frame. Its source is another matter, and past `DOCUMENT_MAX_BYTES` the pane shows it read-only.
+ */
+export const GUIDE_MAX_BYTES = 12 * 1024 * 1024;
 
 /** Extensions the sheet editor claims. Kept separate so `documents.list` can filter with the same set. */
 const SHEET_EXT = new Set(["csv", "tsv"]);
@@ -127,8 +137,14 @@ export function documentKindFor(path: string): DocumentKind {
 
 export const isNotebookPath = (path: string): boolean => documentKindFor(path) === "notebook";
 
-/** The ceiling a read of this file is held to: a notebook's, or every other document's. */
-export const documentMaxBytes = (path: string): number => isNotebookPath(path) ? NOTEBOOK_MAX_BYTES : DOCUMENT_MAX_BYTES;
+/** The ceiling a read of this file is held to: a notebook's, an HTML page's, or every other document's. */
+export const documentMaxBytes = (path: string): number => {
+  const kind = documentKindFor(path);
+  return kind === "notebook" ? NOTEBOOK_MAX_BYTES : kind === "html" ? GUIDE_MAX_BYTES : DOCUMENT_MAX_BYTES;
+};
+
+/** One of these ceilings as a person reads it: "12 MB". */
+export const megabytes = (bytes: number): string => `${bytes / (1024 * 1024)} MB`;
 
 /** The kinds Download as PDF prints: the text the documents pane draws, as prose, a table or code. A
  *  guide (`html`) is left out because it is drawn by its own scripts, and the print window runs none. */
