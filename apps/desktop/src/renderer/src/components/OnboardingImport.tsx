@@ -14,7 +14,7 @@ export const IMPORT_FAILED = `Some past sessions could not be brought over. Try 
 const sessions = (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`;
 
 /** A source with past sessions to bring, and how many an import would bring now. */
-export type FoundSource = { source: ImportSource; sessions: number };
+type FoundSource = { source: ImportSource; sessions: number };
 
 /** What setup found of the agents' past sessions on this Mac: still looking, the sources that hold
  *  some, or none. The scan is a pure read of their folders; nothing is brought over until Continue. */
@@ -49,7 +49,7 @@ export type ImportRun =
 
 const active = (job: SessionImportProgress) => job.phase === "scanning" || job.phase === "importing";
 
-export function importRun(job: SessionImportProgress | null): ImportRun {
+function importRun(job: SessionImportProgress | null): ImportRun {
   if (!job || job.phase === "cancelled") return { phase: "idle" };
   const total = job.sources.reduce((n, s) => n + s.total, 0);
   const failed = job.sources.reduce((n, s) => n + s.failed, 0);

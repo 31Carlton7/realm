@@ -71,15 +71,16 @@ let serial = 0;
 const id = (prefix) => `${prefix}-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
 const jsonl = (lines) => lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
 
-function claudeSession(h, prompt, reply = "Done.") {
+/** A Claude Code transcript of `turns` exchanges. */
+function claudeSession(h, prompt, reply = "Done.", turns = 1) {
   const sid = id("00000000");
   const base = { sessionId: sid, cwd: h.work, isSidechain: false };
   const dir = path.join(h.CLAUDE, "projects", h.work.replace(/[^a-zA-Z0-9]/g, "-"));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, `${sid}.jsonl`), jsonl([
-    { ...base, type: "user", timestamp: "2026-11-02T10:00:00.000Z", message: { role: "user", content: [{ type: "text", text: prompt }] } },
-    { ...base, type: "assistant", timestamp: "2026-11-02T10:00:05.000Z", message: { id: `m${serial}`, model: "claude-opus-5", content: [{ type: "text", text: reply }] } },
-  ]));
+  fs.writeFileSync(path.join(dir, `${sid}.jsonl`), jsonl(Array.from({ length: turns }, (_, t) => [
+    { ...base, type: "user", timestamp: "2026-11-02T10:00:00.000Z", message: { role: "user", content: [{ type: "text", text: t ? `${prompt}, again` : prompt }] } },
+    { ...base, type: "assistant", timestamp: "2026-11-02T10:00:05.000Z", message: { id: `m${serial}-${t}`, model: "claude-opus-5", content: [{ type: "text", text: reply }] } },
+  ]).flat()));
 }
 
 /** A Codex thread, and optionally the shorter copy Codex leaves when the thread is resumed. */
@@ -99,7 +100,8 @@ function codexSession(h, prompt, { resumed = false } = {}) {
 /** A Cursor chat store, laid out as Cursor lays one out: a hex meta row, a root blob listing the chain
  *  and one blob per message. */
 function cursorSession(h, prompt) {
-  const dir = path.join(h.CURSOR, "acp-sessions", id("c0000000"));
+  const agentId = id("c0000000");
+  const dir = path.join(h.CURSOR, "acp-sessions", agentId);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "meta.json"), js({ schemaVersion: 1, cwd: h.work }));
   const db = new DatabaseSync(path.join(dir, "store.db"));
@@ -110,7 +112,7 @@ function cursorSession(h, prompt) {
   const rootId = Buffer.alloc(32, 0xee).toString("hex");
   insert.run(rootId, Buffer.concat(ids.flatMap((blob) => [Buffer.from([0x0a, 32]), blob])));
   db.prepare("INSERT INTO meta (key, value) VALUES ('0', ?)")
-    .run(Buffer.from(js({ agentId: "a", latestRootBlobId: rootId, name: prompt, createdAt: 1_780_000_000_000 })).toString("hex"));
+    .run(Buffer.from(js({ agentId, latestRootBlobId: rootId, name: prompt, createdAt: 1_780_000_000_000 })).toString("hex"));
   db.close();
 }
 
@@ -216,6 +218,8 @@ const engines = (s) => {
   const h = fakeHome("three");
   // Enough Claude Code history that the look and the import take a moment, as a real one does.
   for (let i = 0; i < 2500; i++) claudeSession(h, `Fix the build, take ${i}`);
+  // And some long ones, so the look and the import last long enough to be seen.
+  for (let i = 0; i < 40; i++) claudeSession(h, `Port the scheduler, part ${i}`, "Ported.", 4000);
   codexSession(h, "Read the notes", { resumed: true });
   for (let i = 0; i < 12; i++) cursorSession(h, `Tidy the styles, pass ${i}`);
   const disk = onDisk(h);
