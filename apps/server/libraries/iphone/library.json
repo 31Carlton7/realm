@@ -1,0 +1,2726 @@
+{
+  "id": "iphone",
+  "name": "Realm iPhone",
+  "source": {
+    "kind": "realm"
+  },
+  "license": {
+    "id": "MIT",
+    "scope": "any",
+    "url": "https://opensource.org/license/mit"
+  },
+  "styles": "styles.css",
+  "components": [
+    {
+      "name": "Screen",
+      "properties": {
+        "Background": [
+          "Grouped",
+          "Plain"
+        ],
+        "Mode": [
+          "Light",
+          "Dark"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Background": "Grouped",
+            "Mode": "Light"
+          },
+          "file": "c/screen-grouped-light.html"
+        },
+        {
+          "props": {
+            "Background": "Grouped",
+            "Mode": "Dark"
+          },
+          "file": "c/screen-grouped-dark.html"
+        },
+        {
+          "props": {
+            "Background": "Plain",
+            "Mode": "Light"
+          },
+          "file": "c/screen-plain-light.html"
+        },
+        {
+          "props": {
+            "Background": "Plain",
+            "Mode": "Dark"
+          },
+          "file": "c/screen-plain-dark.html"
+        }
+      ]
+    },
+    {
+      "name": "StatusBar",
+      "properties": {},
+      "variants": [
+        {
+          "props": {},
+          "file": "c/statusbar.html"
+        }
+      ]
+    },
+    {
+      "name": "HomeIndicator",
+      "properties": {},
+      "variants": [
+        {
+          "props": {},
+          "file": "c/homeindicator.html"
+        }
+      ]
+    },
+    {
+      "name": "Keyboard",
+      "properties": {
+        "Return": [
+          "Return",
+          "Search",
+          "Done"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Return": "Return"
+          },
+          "file": "c/keyboard-return.html"
+        },
+        {
+          "props": {
+            "Return": "Search"
+          },
+          "file": "c/keyboard-search.html"
+        },
+        {
+          "props": {
+            "Return": "Done"
+          },
+          "file": "c/keyboard-done.html"
+        }
+      ]
+    },
+    {
+      "name": "ToolbarButton",
+      "properties": {
+        "Kind": [
+          "Icon",
+          "Text",
+          "Prominent"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Kind": "Icon"
+          },
+          "file": "c/toolbarbutton-icon.html"
+        },
+        {
+          "props": {
+            "Kind": "Text"
+          },
+          "file": "c/toolbarbutton-text.html"
+        },
+        {
+          "props": {
+            "Kind": "Prominent"
+          },
+          "file": "c/toolbarbutton-prominent.html"
+        }
+      ]
+    },
+    {
+      "name": "ToolbarGroup",
+      "properties": {
+        "Items": [
+          "2",
+          "3"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Items": "2"
+          },
+          "file": "c/toolbargroup-2.html"
+        },
+        {
+          "props": {
+            "Items": "3"
+          },
+          "file": "c/toolbargroup-3.html"
+        }
+      ]
+    },
+    {
+      "name": "NavigationBar",
+      "properties": {
+        "Style": [
+          "Large title",
+          "Inline",
+          "Inline with back"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Large title"
+          },
+          "file": "c/navigationbar-large-title.html"
+        },
+        {
+          "props": {
+            "Style": "Inline"
+          },
+          "file": "c/navigationbar-inline.html"
+        },
+        {
+          "props": {
+            "Style": "Inline with back"
+          },
+          "file": "c/navigationbar-inline-with-back.html"
+        }
+      ]
+    },
+    {
+      "name": "TabItem",
+      "properties": {
+        "Selected": [
+          "No",
+          "Yes"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Selected": "No"
+          },
+          "file": "c/tabitem-no.html"
+        },
+        {
+          "props": {
+            "Selected": "Yes"
+          },
+          "file": "c/tabitem-yes.html"
+        }
+      ]
+    },
+    {
+      "name": "TabBar",
+      "properties": {
+        "Items": [
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "Search": [
+          "No",
+          "Yes"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Items": "2",
+            "Search": "No"
+          },
+          "file": "c/tabbar-2-no.html"
+        },
+        {
+          "props": {
+            "Items": "2",
+            "Search": "Yes"
+          },
+          "file": "c/tabbar-2-yes.html"
+        },
+        {
+          "props": {
+            "Items": "3",
+            "Search": "No"
+          },
+          "file": "c/tabbar-3-no.html"
+        },
+        {
+          "props": {
+            "Items": "3",
+            "Search": "Yes"
+          },
+          "file": "c/tabbar-3-yes.html"
+        },
+        {
+          "props": {
+            "Items": "4",
+            "Search": "No"
+          },
+          "file": "c/tabbar-4-no.html"
+        },
+        {
+          "props": {
+            "Items": "4",
+            "Search": "Yes"
+          },
+          "file": "c/tabbar-4-yes.html"
+        },
+        {
+          "props": {
+            "Items": "5",
+            "Search": "No"
+          },
+          "file": "c/tabbar-5-no.html"
+        },
+        {
+          "props": {
+            "Items": "5",
+            "Search": "Yes"
+          },
+          "file": "c/tabbar-5-yes.html"
+        }
+      ]
+    },
+    {
+      "name": "SearchField",
+      "properties": {
+        "Place": [
+          "Content",
+          "Bar"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Place": "Content"
+          },
+          "file": "c/searchfield-content.html"
+        },
+        {
+          "props": {
+            "Place": "Bar"
+          },
+          "file": "c/searchfield-bar.html"
+        }
+      ]
+    },
+    {
+      "name": "BottomToolbar",
+      "properties": {
+        "Layout": [
+          "Leading and trailing",
+          "Trailing",
+          "Centered"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Layout": "Leading and trailing"
+          },
+          "file": "c/bottomtoolbar-leading-and-trailing.html"
+        },
+        {
+          "props": {
+            "Layout": "Trailing"
+          },
+          "file": "c/bottomtoolbar-trailing.html"
+        },
+        {
+          "props": {
+            "Layout": "Centered"
+          },
+          "file": "c/bottomtoolbar-centered.html"
+        }
+      ]
+    },
+    {
+      "name": "Button",
+      "properties": {
+        "Style": [
+          "Filled",
+          "Tinted",
+          "Gray",
+          "Plain",
+          "Destructive",
+          "Glass",
+          "Prominent glass"
+        ],
+        "Size": [
+          "Medium",
+          "Small",
+          "Large"
+        ],
+        "State": [
+          "Enabled",
+          "Disabled"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Medium",
+            "State": "Enabled"
+          },
+          "file": "c/button-filled-medium-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Medium",
+            "State": "Disabled"
+          },
+          "file": "c/button-filled-medium-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Small",
+            "State": "Enabled"
+          },
+          "file": "c/button-filled-small-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Small",
+            "State": "Disabled"
+          },
+          "file": "c/button-filled-small-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Large",
+            "State": "Enabled"
+          },
+          "file": "c/button-filled-large-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Large",
+            "State": "Disabled"
+          },
+          "file": "c/button-filled-large-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Medium",
+            "State": "Enabled"
+          },
+          "file": "c/button-tinted-medium-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Medium",
+            "State": "Disabled"
+          },
+          "file": "c/button-tinted-medium-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Small",
+            "State": "Enabled"
+          },
+          "file": "c/button-tinted-small-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Small",
+            "State": "Disabled"
+          },
+          "file": "c/button-tinted-small-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Large",
+            "State": "Enabled"
+          },
+          "file": "c/button-tinted-large-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Large",
+            "State": "Disabled"
+          },
+          "file": "c/button-tinted-large-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Medium",
+            "State": "Enabled"
+          },
+          "file": "c/button-gray-medium-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Medium",
+            "State": "Disabled"
+          },
+          "file": "c/button-gray-medium-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Small",
+            "State": "Enabled"
+          },
+          "file": "c/button-gray-small-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Small",
+            "State": "Disabled"
+          },
+          "file": "c/button-gray-small-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Large",
+            "State": "Enabled"
+          },
+          "file": "c/button-gray-large-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Large",
+            "State": "Disabled"
+          },
+          "file": "c/button-gray-large-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Medium",
+            "State": "Enabled"
+          },
+          "file": "c/button-plain-medium-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Medium",
+            "State": "Disabled"
+          },
+          "file": "c/button-plain-medium-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Small",
+            "State": "Enabled"
+          },
+          "file": "c/button-plain-small-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Small",
+            "State": "Disabled"
+          },
+          "file": "c/button-plain-small-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Large",
+            "State": "Enabled"
+          },
+          "file": "c/button-plain-large-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Large",
+            "State": "Disabled"
+          },
+          "file": "c/button-plain-large-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Destructive",
+            "Size": "Medium",
+            "State": "Enabled"
+          },
+          "file": "c/button-destructive-medium-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Destructive",
+            "Size": "Medium",
+            "State": "Disabled"
+          },
+          "file": "c/button-destructive-medium-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Destructive",
+            "Size": "Small",
+            "State": "Enabled"
+          },
+          "file": "c/button-destructive-small-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Destructive",
+            "Size": "Small",
+            "State": "Disabled"
+          },
+          "file": "c/button-destructive-small-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Destructive",
+            "Size": "Large",
+            "State": "Enabled"
+          },
+          "file": "c/button-destructive-large-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Destructive",
+            "Size": "Large",
+            "State": "Disabled"
+          },
+          "file": "c/button-destructive-large-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Medium",
+            "State": "Enabled"
+          },
+          "file": "c/button-glass-medium-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Medium",
+            "State": "Disabled"
+          },
+          "file": "c/button-glass-medium-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Small",
+            "State": "Enabled"
+          },
+          "file": "c/button-glass-small-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Small",
+            "State": "Disabled"
+          },
+          "file": "c/button-glass-small-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Large",
+            "State": "Enabled"
+          },
+          "file": "c/button-glass-large-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Large",
+            "State": "Disabled"
+          },
+          "file": "c/button-glass-large-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Prominent glass",
+            "Size": "Medium",
+            "State": "Enabled"
+          },
+          "file": "c/button-prominent-glass-medium-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Prominent glass",
+            "Size": "Medium",
+            "State": "Disabled"
+          },
+          "file": "c/button-prominent-glass-medium-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Prominent glass",
+            "Size": "Small",
+            "State": "Enabled"
+          },
+          "file": "c/button-prominent-glass-small-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Prominent glass",
+            "Size": "Small",
+            "State": "Disabled"
+          },
+          "file": "c/button-prominent-glass-small-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Prominent glass",
+            "Size": "Large",
+            "State": "Enabled"
+          },
+          "file": "c/button-prominent-glass-large-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Prominent glass",
+            "Size": "Large",
+            "State": "Disabled"
+          },
+          "file": "c/button-prominent-glass-large-disabled.html"
+        }
+      ]
+    },
+    {
+      "name": "IconButton",
+      "properties": {
+        "Style": [
+          "Glass",
+          "Filled",
+          "Tinted",
+          "Gray",
+          "Plain"
+        ],
+        "Size": [
+          "Medium",
+          "Small",
+          "Large"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Medium"
+          },
+          "file": "c/iconbutton-glass-medium.html"
+        },
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Small"
+          },
+          "file": "c/iconbutton-glass-small.html"
+        },
+        {
+          "props": {
+            "Style": "Glass",
+            "Size": "Large"
+          },
+          "file": "c/iconbutton-glass-large.html"
+        },
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Medium"
+          },
+          "file": "c/iconbutton-filled-medium.html"
+        },
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Small"
+          },
+          "file": "c/iconbutton-filled-small.html"
+        },
+        {
+          "props": {
+            "Style": "Filled",
+            "Size": "Large"
+          },
+          "file": "c/iconbutton-filled-large.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Medium"
+          },
+          "file": "c/iconbutton-tinted-medium.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Small"
+          },
+          "file": "c/iconbutton-tinted-small.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted",
+            "Size": "Large"
+          },
+          "file": "c/iconbutton-tinted-large.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Medium"
+          },
+          "file": "c/iconbutton-gray-medium.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Small"
+          },
+          "file": "c/iconbutton-gray-small.html"
+        },
+        {
+          "props": {
+            "Style": "Gray",
+            "Size": "Large"
+          },
+          "file": "c/iconbutton-gray-large.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Medium"
+          },
+          "file": "c/iconbutton-plain-medium.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Small"
+          },
+          "file": "c/iconbutton-plain-small.html"
+        },
+        {
+          "props": {
+            "Style": "Plain",
+            "Size": "Large"
+          },
+          "file": "c/iconbutton-plain-large.html"
+        }
+      ]
+    },
+    {
+      "name": "List",
+      "properties": {
+        "Style": [
+          "Inset grouped",
+          "Plain"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Inset grouped"
+          },
+          "file": "c/list-inset-grouped.html"
+        },
+        {
+          "props": {
+            "Style": "Plain"
+          },
+          "file": "c/list-plain.html"
+        }
+      ]
+    },
+    {
+      "name": "ListRow",
+      "properties": {
+        "Leading": [
+          "None",
+          "Icon tile",
+          "Avatar"
+        ],
+        "Accessory": [
+          "Chevron",
+          "None",
+          "Value and chevron",
+          "Value",
+          "Switch",
+          "Check",
+          "Button"
+        ],
+        "Lines": [
+          "One",
+          "Two"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Chevron",
+            "Lines": "One"
+          },
+          "file": "c/listrow-none-chevron-one.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Chevron",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-none-chevron-two.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "None",
+            "Lines": "One"
+          },
+          "file": "c/listrow-none-none-one.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "None",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-none-none-two.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Value and chevron",
+            "Lines": "One"
+          },
+          "file": "c/listrow-none-value-and-chevron-one.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Value and chevron",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-none-value-and-chevron-two.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Value",
+            "Lines": "One"
+          },
+          "file": "c/listrow-none-value-one.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Value",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-none-value-two.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Switch",
+            "Lines": "One"
+          },
+          "file": "c/listrow-none-switch-one.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Switch",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-none-switch-two.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Check",
+            "Lines": "One"
+          },
+          "file": "c/listrow-none-check-one.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Check",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-none-check-two.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Button",
+            "Lines": "One"
+          },
+          "file": "c/listrow-none-button-one.html"
+        },
+        {
+          "props": {
+            "Leading": "None",
+            "Accessory": "Button",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-none-button-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Chevron",
+            "Lines": "One"
+          },
+          "file": "c/listrow-icon-tile-chevron-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Chevron",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-icon-tile-chevron-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "None",
+            "Lines": "One"
+          },
+          "file": "c/listrow-icon-tile-none-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "None",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-icon-tile-none-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Value and chevron",
+            "Lines": "One"
+          },
+          "file": "c/listrow-icon-tile-value-and-chevron-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Value and chevron",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-icon-tile-value-and-chevron-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Value",
+            "Lines": "One"
+          },
+          "file": "c/listrow-icon-tile-value-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Value",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-icon-tile-value-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Switch",
+            "Lines": "One"
+          },
+          "file": "c/listrow-icon-tile-switch-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Switch",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-icon-tile-switch-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Check",
+            "Lines": "One"
+          },
+          "file": "c/listrow-icon-tile-check-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Check",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-icon-tile-check-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Button",
+            "Lines": "One"
+          },
+          "file": "c/listrow-icon-tile-button-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Icon tile",
+            "Accessory": "Button",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-icon-tile-button-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Chevron",
+            "Lines": "One"
+          },
+          "file": "c/listrow-avatar-chevron-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Chevron",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-avatar-chevron-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "None",
+            "Lines": "One"
+          },
+          "file": "c/listrow-avatar-none-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "None",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-avatar-none-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Value and chevron",
+            "Lines": "One"
+          },
+          "file": "c/listrow-avatar-value-and-chevron-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Value and chevron",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-avatar-value-and-chevron-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Value",
+            "Lines": "One"
+          },
+          "file": "c/listrow-avatar-value-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Value",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-avatar-value-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Switch",
+            "Lines": "One"
+          },
+          "file": "c/listrow-avatar-switch-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Switch",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-avatar-switch-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Check",
+            "Lines": "One"
+          },
+          "file": "c/listrow-avatar-check-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Check",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-avatar-check-two.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Button",
+            "Lines": "One"
+          },
+          "file": "c/listrow-avatar-button-one.html"
+        },
+        {
+          "props": {
+            "Leading": "Avatar",
+            "Accessory": "Button",
+            "Lines": "Two"
+          },
+          "file": "c/listrow-avatar-button-two.html"
+        }
+      ]
+    },
+    {
+      "name": "ListHeader",
+      "properties": {
+        "Style": [
+          "Grouped",
+          "Prominent"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Grouped"
+          },
+          "file": "c/listheader-grouped.html"
+        },
+        {
+          "props": {
+            "Style": "Prominent"
+          },
+          "file": "c/listheader-prominent.html"
+        }
+      ]
+    },
+    {
+      "name": "ListFooter",
+      "properties": {},
+      "variants": [
+        {
+          "props": {},
+          "file": "c/listfooter.html"
+        }
+      ]
+    },
+    {
+      "name": "Sheet",
+      "properties": {
+        "Detent": [
+          "Medium",
+          "Large"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Detent": "Medium"
+          },
+          "file": "c/sheet-medium.html"
+        },
+        {
+          "props": {
+            "Detent": "Large"
+          },
+          "file": "c/sheet-large.html"
+        }
+      ]
+    },
+    {
+      "name": "Alert",
+      "properties": {
+        "Buttons": [
+          "Two",
+          "One",
+          "Three"
+        ],
+        "Field": [
+          "No",
+          "Yes"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Buttons": "Two",
+            "Field": "No"
+          },
+          "file": "c/alert-two-no.html"
+        },
+        {
+          "props": {
+            "Buttons": "Two",
+            "Field": "Yes"
+          },
+          "file": "c/alert-two-yes.html"
+        },
+        {
+          "props": {
+            "Buttons": "One",
+            "Field": "No"
+          },
+          "file": "c/alert-one-no.html"
+        },
+        {
+          "props": {
+            "Buttons": "One",
+            "Field": "Yes"
+          },
+          "file": "c/alert-one-yes.html"
+        },
+        {
+          "props": {
+            "Buttons": "Three",
+            "Field": "No"
+          },
+          "file": "c/alert-three-no.html"
+        },
+        {
+          "props": {
+            "Buttons": "Three",
+            "Field": "Yes"
+          },
+          "file": "c/alert-three-yes.html"
+        }
+      ]
+    },
+    {
+      "name": "ActionSheet",
+      "properties": {
+        "Actions": [
+          "Two",
+          "Three"
+        ],
+        "Destructive": [
+          "Yes",
+          "No"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Actions": "Two",
+            "Destructive": "Yes"
+          },
+          "file": "c/actionsheet-two-yes.html"
+        },
+        {
+          "props": {
+            "Actions": "Two",
+            "Destructive": "No"
+          },
+          "file": "c/actionsheet-two-no.html"
+        },
+        {
+          "props": {
+            "Actions": "Three",
+            "Destructive": "Yes"
+          },
+          "file": "c/actionsheet-three-yes.html"
+        },
+        {
+          "props": {
+            "Actions": "Three",
+            "Destructive": "No"
+          },
+          "file": "c/actionsheet-three-no.html"
+        }
+      ]
+    },
+    {
+      "name": "Menu",
+      "properties": {
+        "Items": [
+          "Three",
+          "Five"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Items": "Three"
+          },
+          "file": "c/menu-three.html"
+        },
+        {
+          "props": {
+            "Items": "Five"
+          },
+          "file": "c/menu-five.html"
+        }
+      ]
+    },
+    {
+      "name": "Popover",
+      "properties": {},
+      "variants": [
+        {
+          "props": {},
+          "file": "c/popover.html"
+        }
+      ]
+    },
+    {
+      "name": "Scrim",
+      "properties": {},
+      "variants": [
+        {
+          "props": {},
+          "file": "c/scrim.html"
+        }
+      ]
+    },
+    {
+      "name": "TextField",
+      "properties": {
+        "Style": [
+          "Rounded",
+          "Row"
+        ],
+        "State": [
+          "Enabled",
+          "Disabled"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Rounded",
+            "State": "Enabled"
+          },
+          "file": "c/textfield-rounded-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Rounded",
+            "State": "Disabled"
+          },
+          "file": "c/textfield-rounded-disabled.html"
+        },
+        {
+          "props": {
+            "Style": "Row",
+            "State": "Enabled"
+          },
+          "file": "c/textfield-row-enabled.html"
+        },
+        {
+          "props": {
+            "Style": "Row",
+            "State": "Disabled"
+          },
+          "file": "c/textfield-row-disabled.html"
+        }
+      ]
+    },
+    {
+      "name": "TextArea",
+      "properties": {},
+      "variants": [
+        {
+          "props": {},
+          "file": "c/textarea.html"
+        }
+      ]
+    },
+    {
+      "name": "Switch",
+      "properties": {
+        "State": [
+          "On",
+          "Off"
+        ],
+        "Enabled": [
+          "Yes",
+          "No"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "State": "On",
+            "Enabled": "Yes"
+          },
+          "file": "c/switch-on-yes.html"
+        },
+        {
+          "props": {
+            "State": "On",
+            "Enabled": "No"
+          },
+          "file": "c/switch-on-no.html"
+        },
+        {
+          "props": {
+            "State": "Off",
+            "Enabled": "Yes"
+          },
+          "file": "c/switch-off-yes.html"
+        },
+        {
+          "props": {
+            "State": "Off",
+            "Enabled": "No"
+          },
+          "file": "c/switch-off-no.html"
+        }
+      ]
+    },
+    {
+      "name": "Segmented",
+      "properties": {
+        "Segments": [
+          "2",
+          "3",
+          "4",
+          "5"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Segments": "2"
+          },
+          "file": "c/segmented-2.html"
+        },
+        {
+          "props": {
+            "Segments": "3"
+          },
+          "file": "c/segmented-3.html"
+        },
+        {
+          "props": {
+            "Segments": "4"
+          },
+          "file": "c/segmented-4.html"
+        },
+        {
+          "props": {
+            "Segments": "5"
+          },
+          "file": "c/segmented-5.html"
+        }
+      ]
+    },
+    {
+      "name": "Slider",
+      "properties": {
+        "Value": [
+          "50",
+          "0",
+          "25",
+          "75",
+          "100"
+        ],
+        "Icons": [
+          "No",
+          "Yes"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Value": "50",
+            "Icons": "No"
+          },
+          "file": "c/slider-50-no.html"
+        },
+        {
+          "props": {
+            "Value": "50",
+            "Icons": "Yes"
+          },
+          "file": "c/slider-50-yes.html"
+        },
+        {
+          "props": {
+            "Value": "0",
+            "Icons": "No"
+          },
+          "file": "c/slider-0-no.html"
+        },
+        {
+          "props": {
+            "Value": "0",
+            "Icons": "Yes"
+          },
+          "file": "c/slider-0-yes.html"
+        },
+        {
+          "props": {
+            "Value": "25",
+            "Icons": "No"
+          },
+          "file": "c/slider-25-no.html"
+        },
+        {
+          "props": {
+            "Value": "25",
+            "Icons": "Yes"
+          },
+          "file": "c/slider-25-yes.html"
+        },
+        {
+          "props": {
+            "Value": "75",
+            "Icons": "No"
+          },
+          "file": "c/slider-75-no.html"
+        },
+        {
+          "props": {
+            "Value": "75",
+            "Icons": "Yes"
+          },
+          "file": "c/slider-75-yes.html"
+        },
+        {
+          "props": {
+            "Value": "100",
+            "Icons": "No"
+          },
+          "file": "c/slider-100-no.html"
+        },
+        {
+          "props": {
+            "Value": "100",
+            "Icons": "Yes"
+          },
+          "file": "c/slider-100-yes.html"
+        }
+      ]
+    },
+    {
+      "name": "Stepper",
+      "properties": {
+        "Limit": [
+          "None",
+          "Minimum",
+          "Maximum"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Limit": "None"
+          },
+          "file": "c/stepper-none.html"
+        },
+        {
+          "props": {
+            "Limit": "Minimum"
+          },
+          "file": "c/stepper-minimum.html"
+        },
+        {
+          "props": {
+            "Limit": "Maximum"
+          },
+          "file": "c/stepper-maximum.html"
+        }
+      ]
+    },
+    {
+      "name": "Checkmark",
+      "properties": {
+        "State": [
+          "On",
+          "Off"
+        ],
+        "Style": [
+          "Circle",
+          "Check"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "State": "On",
+            "Style": "Circle"
+          },
+          "file": "c/checkmark-on-circle.html"
+        },
+        {
+          "props": {
+            "State": "On",
+            "Style": "Check"
+          },
+          "file": "c/checkmark-on-check.html"
+        },
+        {
+          "props": {
+            "State": "Off",
+            "Style": "Circle"
+          },
+          "file": "c/checkmark-off-circle.html"
+        },
+        {
+          "props": {
+            "State": "Off",
+            "Style": "Check"
+          },
+          "file": "c/checkmark-off-check.html"
+        }
+      ]
+    },
+    {
+      "name": "DateRow",
+      "properties": {
+        "Show": [
+          "Date and time",
+          "Date",
+          "Time"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Show": "Date and time"
+          },
+          "file": "c/daterow-date-and-time.html"
+        },
+        {
+          "props": {
+            "Show": "Date"
+          },
+          "file": "c/daterow-date.html"
+        },
+        {
+          "props": {
+            "Show": "Time"
+          },
+          "file": "c/daterow-time.html"
+        }
+      ]
+    },
+    {
+      "name": "WheelPicker",
+      "properties": {
+        "Columns": [
+          "Three",
+          "One",
+          "Two"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Columns": "Three"
+          },
+          "file": "c/wheelpicker-three.html"
+        },
+        {
+          "props": {
+            "Columns": "One"
+          },
+          "file": "c/wheelpicker-one.html"
+        },
+        {
+          "props": {
+            "Columns": "Two"
+          },
+          "file": "c/wheelpicker-two.html"
+        }
+      ]
+    },
+    {
+      "name": "Card",
+      "properties": {
+        "Style": [
+          "Filled",
+          "Tinted",
+          "Glass"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Filled"
+          },
+          "file": "c/card-filled.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted"
+          },
+          "file": "c/card-tinted.html"
+        },
+        {
+          "props": {
+            "Style": "Glass"
+          },
+          "file": "c/card-glass.html"
+        }
+      ]
+    },
+    {
+      "name": "Avatar",
+      "properties": {
+        "Size": [
+          "Medium",
+          "Small",
+          "Large"
+        ],
+        "Content": [
+          "Initials",
+          "Icon"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Size": "Medium",
+            "Content": "Initials"
+          },
+          "file": "c/avatar-medium-initials.html"
+        },
+        {
+          "props": {
+            "Size": "Medium",
+            "Content": "Icon"
+          },
+          "file": "c/avatar-medium-icon.html"
+        },
+        {
+          "props": {
+            "Size": "Small",
+            "Content": "Initials"
+          },
+          "file": "c/avatar-small-initials.html"
+        },
+        {
+          "props": {
+            "Size": "Small",
+            "Content": "Icon"
+          },
+          "file": "c/avatar-small-icon.html"
+        },
+        {
+          "props": {
+            "Size": "Large",
+            "Content": "Initials"
+          },
+          "file": "c/avatar-large-initials.html"
+        },
+        {
+          "props": {
+            "Size": "Large",
+            "Content": "Icon"
+          },
+          "file": "c/avatar-large-icon.html"
+        }
+      ]
+    },
+    {
+      "name": "AvatarStack",
+      "properties": {
+        "Count": [
+          "Three",
+          "Two",
+          "Four"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Count": "Three"
+          },
+          "file": "c/avatarstack-three.html"
+        },
+        {
+          "props": {
+            "Count": "Two"
+          },
+          "file": "c/avatarstack-two.html"
+        },
+        {
+          "props": {
+            "Count": "Four"
+          },
+          "file": "c/avatarstack-four.html"
+        }
+      ]
+    },
+    {
+      "name": "Badge",
+      "properties": {
+        "Style": [
+          "Count",
+          "Dot"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Count"
+          },
+          "file": "c/badge-count.html"
+        },
+        {
+          "props": {
+            "Style": "Dot"
+          },
+          "file": "c/badge-dot.html"
+        }
+      ]
+    },
+    {
+      "name": "Chip",
+      "properties": {
+        "Style": [
+          "Gray",
+          "Tinted",
+          "Selected"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Style": "Gray"
+          },
+          "file": "c/chip-gray.html"
+        },
+        {
+          "props": {
+            "Style": "Tinted"
+          },
+          "file": "c/chip-tinted.html"
+        },
+        {
+          "props": {
+            "Style": "Selected"
+          },
+          "file": "c/chip-selected.html"
+        }
+      ]
+    },
+    {
+      "name": "ProgressBar",
+      "properties": {
+        "Value": [
+          "50",
+          "0",
+          "25",
+          "75",
+          "100"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Value": "50"
+          },
+          "file": "c/progressbar-50.html"
+        },
+        {
+          "props": {
+            "Value": "0"
+          },
+          "file": "c/progressbar-0.html"
+        },
+        {
+          "props": {
+            "Value": "25"
+          },
+          "file": "c/progressbar-25.html"
+        },
+        {
+          "props": {
+            "Value": "75"
+          },
+          "file": "c/progressbar-75.html"
+        },
+        {
+          "props": {
+            "Value": "100"
+          },
+          "file": "c/progressbar-100.html"
+        }
+      ]
+    },
+    {
+      "name": "Spinner",
+      "properties": {
+        "Size": [
+          "Medium",
+          "Large"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Size": "Medium"
+          },
+          "file": "c/spinner-medium.html"
+        },
+        {
+          "props": {
+            "Size": "Large"
+          },
+          "file": "c/spinner-large.html"
+        }
+      ]
+    },
+    {
+      "name": "PageDots",
+      "properties": {
+        "Count": [
+          "Three",
+          "Four",
+          "Five"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Count": "Three"
+          },
+          "file": "c/pagedots-three.html"
+        },
+        {
+          "props": {
+            "Count": "Four"
+          },
+          "file": "c/pagedots-four.html"
+        },
+        {
+          "props": {
+            "Count": "Five"
+          },
+          "file": "c/pagedots-five.html"
+        }
+      ]
+    },
+    {
+      "name": "Notification",
+      "properties": {
+        "Lines": [
+          "Two",
+          "One"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Lines": "Two"
+          },
+          "file": "c/notification-two.html"
+        },
+        {
+          "props": {
+            "Lines": "One"
+          },
+          "file": "c/notification-one.html"
+        }
+      ]
+    },
+    {
+      "name": "EmptyState",
+      "properties": {
+        "Action": [
+          "Yes",
+          "No"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Action": "Yes"
+          },
+          "file": "c/emptystate-yes.html"
+        },
+        {
+          "props": {
+            "Action": "No"
+          },
+          "file": "c/emptystate-no.html"
+        }
+      ]
+    },
+    {
+      "name": "Tip",
+      "properties": {},
+      "variants": [
+        {
+          "props": {},
+          "file": "c/tip.html"
+        }
+      ]
+    },
+    {
+      "name": "Icon",
+      "properties": {
+        "Name": [
+          "caret-left",
+          "caret-right",
+          "caret-down",
+          "caret-up",
+          "caret-up-down",
+          "check",
+          "x",
+          "plus",
+          "minus",
+          "magnifying-glass",
+          "microphone",
+          "dots-three",
+          "dots-three-circle",
+          "export",
+          "gear-six",
+          "bell",
+          "heart",
+          "star",
+          "trash",
+          "pencil-simple",
+          "note-pencil",
+          "calendar-blank",
+          "clock",
+          "house",
+          "chart-bar",
+          "user",
+          "users",
+          "list-bullets",
+          "squares-four",
+          "flame",
+          "drop",
+          "moon",
+          "sun",
+          "sparkle",
+          "info",
+          "question",
+          "warning",
+          "check-circle",
+          "circle",
+          "plus-circle",
+          "envelope",
+          "chat-circle",
+          "phone",
+          "camera",
+          "image",
+          "folder",
+          "link",
+          "lock",
+          "globe",
+          "airplane",
+          "wifi-high",
+          "bluetooth",
+          "arrow-up",
+          "arrow-down",
+          "arrow-clockwise",
+          "paper-plane-tilt",
+          "bookmark-simple",
+          "funnel",
+          "sliders-horizontal",
+          "cloud",
+          "target",
+          "trophy",
+          "barbell",
+          "book-open",
+          "leaf",
+          "person-simple-run",
+          "share-fat",
+          "copy",
+          "eye",
+          "hand-heart",
+          "house-fill",
+          "chart-bar-fill",
+          "user-fill",
+          "users-fill",
+          "squares-four-fill",
+          "flame-fill",
+          "heart-fill",
+          "star-fill",
+          "bell-fill",
+          "calendar-blank-fill",
+          "gear-six-fill",
+          "check-circle-fill",
+          "x-circle-fill",
+          "trophy-fill",
+          "magnifying-glass-fill",
+          "wifi-high-fill",
+          "cell-signal-full-fill",
+          "microphone-fill",
+          "info-fill",
+          "drop-fill"
+        ]
+      },
+      "variants": [
+        {
+          "props": {
+            "Name": "caret-left"
+          },
+          "file": "c/icon-caret-left.html"
+        },
+        {
+          "props": {
+            "Name": "caret-right"
+          },
+          "file": "c/icon-caret-right.html"
+        },
+        {
+          "props": {
+            "Name": "caret-down"
+          },
+          "file": "c/icon-caret-down.html"
+        },
+        {
+          "props": {
+            "Name": "caret-up"
+          },
+          "file": "c/icon-caret-up.html"
+        },
+        {
+          "props": {
+            "Name": "caret-up-down"
+          },
+          "file": "c/icon-caret-up-down.html"
+        },
+        {
+          "props": {
+            "Name": "check"
+          },
+          "file": "c/icon-check.html"
+        },
+        {
+          "props": {
+            "Name": "x"
+          },
+          "file": "c/icon-x.html"
+        },
+        {
+          "props": {
+            "Name": "plus"
+          },
+          "file": "c/icon-plus.html"
+        },
+        {
+          "props": {
+            "Name": "minus"
+          },
+          "file": "c/icon-minus.html"
+        },
+        {
+          "props": {
+            "Name": "magnifying-glass"
+          },
+          "file": "c/icon-magnifying-glass.html"
+        },
+        {
+          "props": {
+            "Name": "microphone"
+          },
+          "file": "c/icon-microphone.html"
+        },
+        {
+          "props": {
+            "Name": "dots-three"
+          },
+          "file": "c/icon-dots-three.html"
+        },
+        {
+          "props": {
+            "Name": "dots-three-circle"
+          },
+          "file": "c/icon-dots-three-circle.html"
+        },
+        {
+          "props": {
+            "Name": "export"
+          },
+          "file": "c/icon-export.html"
+        },
+        {
+          "props": {
+            "Name": "gear-six"
+          },
+          "file": "c/icon-gear-six.html"
+        },
+        {
+          "props": {
+            "Name": "bell"
+          },
+          "file": "c/icon-bell.html"
+        },
+        {
+          "props": {
+            "Name": "heart"
+          },
+          "file": "c/icon-heart.html"
+        },
+        {
+          "props": {
+            "Name": "star"
+          },
+          "file": "c/icon-star.html"
+        },
+        {
+          "props": {
+            "Name": "trash"
+          },
+          "file": "c/icon-trash.html"
+        },
+        {
+          "props": {
+            "Name": "pencil-simple"
+          },
+          "file": "c/icon-pencil-simple.html"
+        },
+        {
+          "props": {
+            "Name": "note-pencil"
+          },
+          "file": "c/icon-note-pencil.html"
+        },
+        {
+          "props": {
+            "Name": "calendar-blank"
+          },
+          "file": "c/icon-calendar-blank.html"
+        },
+        {
+          "props": {
+            "Name": "clock"
+          },
+          "file": "c/icon-clock.html"
+        },
+        {
+          "props": {
+            "Name": "house"
+          },
+          "file": "c/icon-house.html"
+        },
+        {
+          "props": {
+            "Name": "chart-bar"
+          },
+          "file": "c/icon-chart-bar.html"
+        },
+        {
+          "props": {
+            "Name": "user"
+          },
+          "file": "c/icon-user.html"
+        },
+        {
+          "props": {
+            "Name": "users"
+          },
+          "file": "c/icon-users.html"
+        },
+        {
+          "props": {
+            "Name": "list-bullets"
+          },
+          "file": "c/icon-list-bullets.html"
+        },
+        {
+          "props": {
+            "Name": "squares-four"
+          },
+          "file": "c/icon-squares-four.html"
+        },
+        {
+          "props": {
+            "Name": "flame"
+          },
+          "file": "c/icon-flame.html"
+        },
+        {
+          "props": {
+            "Name": "drop"
+          },
+          "file": "c/icon-drop.html"
+        },
+        {
+          "props": {
+            "Name": "moon"
+          },
+          "file": "c/icon-moon.html"
+        },
+        {
+          "props": {
+            "Name": "sun"
+          },
+          "file": "c/icon-sun.html"
+        },
+        {
+          "props": {
+            "Name": "sparkle"
+          },
+          "file": "c/icon-sparkle.html"
+        },
+        {
+          "props": {
+            "Name": "info"
+          },
+          "file": "c/icon-info.html"
+        },
+        {
+          "props": {
+            "Name": "question"
+          },
+          "file": "c/icon-question.html"
+        },
+        {
+          "props": {
+            "Name": "warning"
+          },
+          "file": "c/icon-warning.html"
+        },
+        {
+          "props": {
+            "Name": "check-circle"
+          },
+          "file": "c/icon-check-circle.html"
+        },
+        {
+          "props": {
+            "Name": "circle"
+          },
+          "file": "c/icon-circle.html"
+        },
+        {
+          "props": {
+            "Name": "plus-circle"
+          },
+          "file": "c/icon-plus-circle.html"
+        },
+        {
+          "props": {
+            "Name": "envelope"
+          },
+          "file": "c/icon-envelope.html"
+        },
+        {
+          "props": {
+            "Name": "chat-circle"
+          },
+          "file": "c/icon-chat-circle.html"
+        },
+        {
+          "props": {
+            "Name": "phone"
+          },
+          "file": "c/icon-phone.html"
+        },
+        {
+          "props": {
+            "Name": "camera"
+          },
+          "file": "c/icon-camera.html"
+        },
+        {
+          "props": {
+            "Name": "image"
+          },
+          "file": "c/icon-image.html"
+        },
+        {
+          "props": {
+            "Name": "folder"
+          },
+          "file": "c/icon-folder.html"
+        },
+        {
+          "props": {
+            "Name": "link"
+          },
+          "file": "c/icon-link.html"
+        },
+        {
+          "props": {
+            "Name": "lock"
+          },
+          "file": "c/icon-lock.html"
+        },
+        {
+          "props": {
+            "Name": "globe"
+          },
+          "file": "c/icon-globe.html"
+        },
+        {
+          "props": {
+            "Name": "airplane"
+          },
+          "file": "c/icon-airplane.html"
+        },
+        {
+          "props": {
+            "Name": "wifi-high"
+          },
+          "file": "c/icon-wifi-high.html"
+        },
+        {
+          "props": {
+            "Name": "bluetooth"
+          },
+          "file": "c/icon-bluetooth.html"
+        },
+        {
+          "props": {
+            "Name": "arrow-up"
+          },
+          "file": "c/icon-arrow-up.html"
+        },
+        {
+          "props": {
+            "Name": "arrow-down"
+          },
+          "file": "c/icon-arrow-down.html"
+        },
+        {
+          "props": {
+            "Name": "arrow-clockwise"
+          },
+          "file": "c/icon-arrow-clockwise.html"
+        },
+        {
+          "props": {
+            "Name": "paper-plane-tilt"
+          },
+          "file": "c/icon-paper-plane-tilt.html"
+        },
+        {
+          "props": {
+            "Name": "bookmark-simple"
+          },
+          "file": "c/icon-bookmark-simple.html"
+        },
+        {
+          "props": {
+            "Name": "funnel"
+          },
+          "file": "c/icon-funnel.html"
+        },
+        {
+          "props": {
+            "Name": "sliders-horizontal"
+          },
+          "file": "c/icon-sliders-horizontal.html"
+        },
+        {
+          "props": {
+            "Name": "cloud"
+          },
+          "file": "c/icon-cloud.html"
+        },
+        {
+          "props": {
+            "Name": "target"
+          },
+          "file": "c/icon-target.html"
+        },
+        {
+          "props": {
+            "Name": "trophy"
+          },
+          "file": "c/icon-trophy.html"
+        },
+        {
+          "props": {
+            "Name": "barbell"
+          },
+          "file": "c/icon-barbell.html"
+        },
+        {
+          "props": {
+            "Name": "book-open"
+          },
+          "file": "c/icon-book-open.html"
+        },
+        {
+          "props": {
+            "Name": "leaf"
+          },
+          "file": "c/icon-leaf.html"
+        },
+        {
+          "props": {
+            "Name": "person-simple-run"
+          },
+          "file": "c/icon-person-simple-run.html"
+        },
+        {
+          "props": {
+            "Name": "share-fat"
+          },
+          "file": "c/icon-share-fat.html"
+        },
+        {
+          "props": {
+            "Name": "copy"
+          },
+          "file": "c/icon-copy.html"
+        },
+        {
+          "props": {
+            "Name": "eye"
+          },
+          "file": "c/icon-eye.html"
+        },
+        {
+          "props": {
+            "Name": "hand-heart"
+          },
+          "file": "c/icon-hand-heart.html"
+        },
+        {
+          "props": {
+            "Name": "house-fill"
+          },
+          "file": "c/icon-house-fill.html"
+        },
+        {
+          "props": {
+            "Name": "chart-bar-fill"
+          },
+          "file": "c/icon-chart-bar-fill.html"
+        },
+        {
+          "props": {
+            "Name": "user-fill"
+          },
+          "file": "c/icon-user-fill.html"
+        },
+        {
+          "props": {
+            "Name": "users-fill"
+          },
+          "file": "c/icon-users-fill.html"
+        },
+        {
+          "props": {
+            "Name": "squares-four-fill"
+          },
+          "file": "c/icon-squares-four-fill.html"
+        },
+        {
+          "props": {
+            "Name": "flame-fill"
+          },
+          "file": "c/icon-flame-fill.html"
+        },
+        {
+          "props": {
+            "Name": "heart-fill"
+          },
+          "file": "c/icon-heart-fill.html"
+        },
+        {
+          "props": {
+            "Name": "star-fill"
+          },
+          "file": "c/icon-star-fill.html"
+        },
+        {
+          "props": {
+            "Name": "bell-fill"
+          },
+          "file": "c/icon-bell-fill.html"
+        },
+        {
+          "props": {
+            "Name": "calendar-blank-fill"
+          },
+          "file": "c/icon-calendar-blank-fill.html"
+        },
+        {
+          "props": {
+            "Name": "gear-six-fill"
+          },
+          "file": "c/icon-gear-six-fill.html"
+        },
+        {
+          "props": {
+            "Name": "check-circle-fill"
+          },
+          "file": "c/icon-check-circle-fill.html"
+        },
+        {
+          "props": {
+            "Name": "x-circle-fill"
+          },
+          "file": "c/icon-x-circle-fill.html"
+        },
+        {
+          "props": {
+            "Name": "trophy-fill"
+          },
+          "file": "c/icon-trophy-fill.html"
+        },
+        {
+          "props": {
+            "Name": "magnifying-glass-fill"
+          },
+          "file": "c/icon-magnifying-glass-fill.html"
+        },
+        {
+          "props": {
+            "Name": "wifi-high-fill"
+          },
+          "file": "c/icon-wifi-high-fill.html"
+        },
+        {
+          "props": {
+            "Name": "cell-signal-full-fill"
+          },
+          "file": "c/icon-cell-signal-full-fill.html"
+        },
+        {
+          "props": {
+            "Name": "microphone-fill"
+          },
+          "file": "c/icon-microphone-fill.html"
+        },
+        {
+          "props": {
+            "Name": "info-fill"
+          },
+          "file": "c/icon-info-fill.html"
+        },
+        {
+          "props": {
+            "Name": "drop-fill"
+          },
+          "file": "c/icon-drop-fill.html"
+        }
+      ]
+    }
+  ]
+}
