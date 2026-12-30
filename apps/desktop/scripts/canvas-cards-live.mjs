@@ -471,14 +471,14 @@ try {
 
   /* ── slots ── */
   at("slots");
-  put("c/sheet.html", `<section class="rk-sheet"><h1><slot name="title">Sheet</slot></h1><div class="rk-body"><slot></slot></div></section>`);
+  put("c/sheet.html", `<section class="rk-sheet"><header class="rk-title"><slot name="title">Sheet</slot></header><div class="rk-body"><slot></slot></div></section>`);
   put("c/list.html", `<div class="rk-list"><slot></slot></div>`);
   const lib = JSON.parse(fs.readFileSync(path.join(kit, "library.json"), "utf8"));
   lib.components.push({ name: "Sheet", variants: [{ file: "c/sheet.html" }] }, { name: "List", variants: [{ file: "c/list.html" }] });
   put("library.json", js(lib));
   put("styles.css", fs.readFileSync(path.join(kit, "styles.css"), "utf8") + "\n" + [
     ".rk-sheet { box-sizing: border-box; width: 350px; margin: 20px; padding: 16px; border-radius: 16px; background: #f2f2f7; }",
-    ".rk-sheet h1 { margin: 0 0 12px; font: 700 20px system-ui; } .rk-list { display: grid; gap: 8px; }",
+    ".rk-title { margin: 0 0 12px; } .rk-title h2 { margin: 0; font: 700 20px system-ui; } .rk-list { display: grid; gap: 8px; }",
     ".rk-list button { height: 44px; border: 0; border-radius: 10px; background: #fff; font: 15px system-ui; }",
   ].join("\n"));
   const NEST = `<style>body { margin: 0; }</style><div data-rc="rowkit/Sheet" data-prop-title="Not this"><h2 slot="title">Wi-Fi</h2>` +
@@ -489,7 +489,7 @@ try {
   const nestDrawn = await until(async () => {
     const d = await inCard(nest.origin, `(() => {
       const b = [...document.querySelectorAll(".rk-sheet .rk-list button")];
-      return b.length ? { title: document.querySelector(".rk-sheet h1 h2")?.textContent, buttons: b.map((x) => [x.textContent, Math.round(x.getBoundingClientRect().height)]) } : null;
+      return b.length ? { title: document.querySelector(".rk-sheet .rk-title h2")?.textContent, buttons: b.map((x) => [x.textContent, Math.round(x.getBoundingClientRect().height)]) } : null;
     })()`);
     return d && typeof d === "object" ? d : null;
   }, 15_000, "the sheet screen");
@@ -544,7 +544,16 @@ try {
     fs.writeFileSync(path.join(boardDir, "cards", `glass-${mode}.html`), glassCard(mode));
     const g = await card(`glass-${mode}.html`);
     await mount(`glass-${mode}`, g.url, { h: 300 });
-    const filter = await until(async () => { const f = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent")).backdropFilter`); return typeof f === "string" && f.includes("url(") ? f : null; }, 15_000, "the glass filter");
+    const filter = await until(async () => { const f = await inCard(g.origin, `getComputedStyle(document.querySelector("#bent")).backdropFilter`); return typeof f === "string" && f.includes("url(") ? f : null; }, 15_000, "the glass filter").catch(() => null);
+    if (!filter) {
+      const why = await inCard(g.origin, `({ on: document.documentElement.hasAttribute("data-glass-on"), inline: document.querySelector("#bent").getAttribute("style"),
+        computed: getComputedStyle(document.querySelector("#bent")).backdropFilter, filters: document.querySelectorAll("svg filter").length,
+        supports: CSS.supports("backdrop-filter", "url(#x) brightness(1.06)"), reduced: matchMedia("(prefers-reduced-transparency: reduce)").matches,
+        scripts: document.scripts.length, glassScript: [...document.scripts].some((s) => s.textContent.includes("feDisplacementMap")) })`);
+      row(`glass (${mode}): the filter is set`, false, why);
+      await unmount(`glass-${mode}`);
+      continue;
+    }
     await sleep(800);
     const first = await bending(24, 144);
     row(`glass (${mode}): the ground is bent at the rim and not in the middle`, first.rim > 60 && first.middle < 30, { ...first, filter });
