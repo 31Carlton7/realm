@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { BoardSchema, type BoardApplyResult, type BoardOp, type BoardState } from "@realm/contracts";
 
 /* A board service in miniature: it applies each op to `cards` and answers with the op that takes it back. */
-type Card = { id: string; kind: string; file?: string; title?: string; x: number; y: number; w: number; h: number; z?: number };
+type Card = { id: string; kind: string; file?: string; title?: string; x: number; y: number; w: number; h: number; z?: number; rev?: number };
 let cards: Card[] = [];
 let bin: Card[] = [];
 let broken: BoardState["broken"] = null;
@@ -21,6 +21,7 @@ function applyOp(op: BoardOp): BoardApplyResult {
       const before: Record<string, unknown> = {};
       for (const k of Object.keys(op.fields)) before[k] = (c as Record<string, unknown>)[k];
       Object.assign(c, op.fields);
+      c.rev = (c.rev ?? 1) + 1;
       return done([op.id], { op: "card.set", id: op.id, fields: before });
     }
     case "card.remove":
@@ -214,6 +215,23 @@ describe("moving and sizing", () => {
     await waitFor(() => expect(applied()).toEqual([{ op: "card.set", id: "aaaaaa", fields: { x: 2, y: 10 } }]));
   });
 
+  it("a drag whose pointer capture is lost, or whose window goes to the back, ends as Escape ends it", async () => {
+    await open();
+    pointer(face("aaaaaa"), "pointerdown", 10, 10);
+    pointer(ground(), "pointermove", 60, 10);
+    expect(document.querySelector<HTMLElement>('[data-card="aaaaaa"]')!.style.left).toBe("50px");
+    fireEvent(ground(), new MouseEvent("lostpointercapture", { bubbles: true }));
+    expect(document.querySelector<HTMLElement>('[data-card="aaaaaa"]')!.style.left).toBe("0px");
+    pointer(ground(), "pointerup", 60, 10);
+    pointer(face("aaaaaa"), "pointerdown", 10, 10);
+    pointer(ground(), "pointermove", 60, 10);
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    expect(document.querySelector<HTMLElement>('[data-card="aaaaaa"]')!.style.left).toBe("0px");
+    pointer(ground(), "pointerup", 60, 10);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(applied()).toEqual([]);
+  });
+
   it("a refused move puts the card back and says why", async () => {
     const store = await open();
     refuse = "aaaaaa";
@@ -293,6 +311,65 @@ describe("undo", () => {
     key("z", "KeyZ", { metaKey: true });
     await new Promise((r) => setTimeout(r, 20));
     expect(applied()).toHaveLength(before + 1);
+  });
+
+  it("never takes back an agent's change to the same card: ⌘Z after an agent moved it leaves it there", async () => {
+    await open();
+    drag(face("aaaaaa"), [10, 10], [20, 10]);
+    await waitFor(() => expect(at("aaaaaa").x).toBe(10));
+    const agent = cards.find((c) => c.id === "aaaaaa")!;
+    agent.x = 999;
+    agent.rev = (agent.rev ?? 1) + 1;
+    act(() => listeners.get("canvas.changed")!({ spaceId: "s1", board: "boards/b.board", rev: 3, cards: ["aaaaaa"], broken: null }));
+    await waitFor(() => expect(document.querySelector<HTMLElement>('[data-card="aaaaaa"]')?.style.left).toBe("999px"));
+    const before = applied().length;
+    key("z", "KeyZ", { metaKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(applied()).toHaveLength(before);
+    expect(at("aaaaaa").x).toBe(999);
+  });
+});
+
+describe("keys in a text field", () => {
+  const field = () => {
+    const input = document.createElement("input");
+    document.querySelector(".board-pane")!.append(input);
+    return input;
+  };
+  const moved = async () => {
+    await open();
+    drag(face("aaaaaa"), [10, 10], [60, 10]);
+    await waitFor(() => expect(at("aaaaaa").x).toBe(50));
+    return applied().length;
+  };
+
+  it("⌘Z typed in a field on the board is the field's", async () => {
+    const before = await moved();
+    fireEvent.keyDown(field(), { key: "z", code: "KeyZ", metaKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(applied()).toHaveLength(before);
+  });
+
+  it("⌘Z with the pointer resting on a field on the board is the field's", async () => {
+    const before = await moved();
+    fireEvent.pointerOver(field());
+    key("z", "KeyZ", { metaKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(applied()).toHaveLength(before);
+    // Moved off it, onto the board, ⌘Z is the board's again.
+    fireEvent.pointerOver(face("bbbbbb"));
+    key("z", "KeyZ", { metaKey: true });
+    await waitFor(() => expect(applied()).toHaveLength(before + 1));
+  });
+
+  it("a field elsewhere in the window under the pointer, such as the chat box, leaves ⌘Z the board's", async () => {
+    const before = await moved();
+    const chat = document.createElement("textarea");
+    document.body.append(chat);
+    fireEvent.pointerOver(chat);
+    key("z", "KeyZ", { metaKey: true });
+    await waitFor(() => expect(applied()).toHaveLength(before + 1));
+    chat.remove();
   });
 });
 

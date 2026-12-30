@@ -44,7 +44,7 @@ type Tool = "select" | "hand";
 export function BoardView({ spaceId, documentsId, board, path }: {
   spaceId: string; documentsId: string; board: string; path: string;
 }) {
-  const { state, error, bodies, versions, want, restore, apply, refresh, select } = useBoard(spaceId, board);
+  const { state, error, bodies, versions, want, restore, apply, refresh, revs, select } = useBoard(spaceId, board);
   const run = useApp((s) => s.run);
   const ground = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
@@ -62,6 +62,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [cardMenu, setCardMenu] = useState<Point | null>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** Whether the pointer rests on a text field inside the board, which keeps ⌘Z and the arrows for itself. */
+  const overField = useRef(false);
   const nudge = useRef<Point | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const stack = useMemo(() => {
@@ -138,10 +140,11 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
-  /* Space held is the hand, as in the viewer and every canvas app: not while anyone types. */
+  /* Space held is the hand, as in the viewer and every canvas app: not while anyone types. The window
+     going to the back lets go of it, and ends a gesture as Escape does, since its pointer-up may never come. */
   useEffect(() => {
     const up = (e: KeyboardEvent) => { if (e.key === " ") setSpace(false); };
-    const off = () => setSpace(false);
+    const off = () => { setSpace(false); endGesture.current(); };
     window.addEventListener("keyup", up);
     window.addEventListener("blur", off);
     return () => { window.removeEventListener("keyup", up); window.removeEventListener("blur", off); };
@@ -162,13 +165,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const send = (ops: BoardOp[], then?: (results: BoardApplyResult[]) => void) => {
     if (ops.length === 0) { setPlacing(null); return; }
     serial(async () => {
-      const results = await stack.run(ops, apply);
+      const results = await stack.run(ops, { apply, revs });
       then?.(results);
     });
   };
 
-  const undo = () => serial(() => stack.undo(apply));
-  const redo = () => serial(() => stack.redo(apply));
+  const undo = () => serial(() => stack.undo({ apply, revs }));
+  const redo = () => serial(() => stack.redo({ apply, revs }));
   const remove = () => { if (selected.length) send([{ op: "card.remove", ids: selected }], () => setSelected([])); };
   const order = (to: "front" | "back") => send(orderOps(cards, selected, to));
   const duplicate = () => {
@@ -178,7 +181,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       const worded = cards.filter((c) => ids.includes(c.id) && (c.kind === "note" || c.kind === "screen")).map((c) => c.id);
       const texts = worded.length ? await refresh(worded) : {};
       const op = duplicateOp(cards, ids, texts);
-      if (op) setSelected((await stack.run([op], apply))[0]!.cards);
+      if (op) setSelected((await stack.run([op], { apply, revs }))[0]!.cards);
     });
   };
 
@@ -208,7 +211,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
      field, ⌘Z and the rest are the field's. */
   const onKeyDown = (e: ReactKeyboardEvent) => {
     // A menu's keys reach here through its portal; they are the menu's.
-    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || pointerInField()) return;
+    if (!e.currentTarget.contains(e.target as Node) || isEditableTarget(e.target) || overField.current) return;
     const chord = chordFromEvent(e.nativeEvent);
     const busy = gesture.current !== null && gesture.current.kind !== "pan";
     const edits = !readOnly && !busy;
@@ -329,9 +332,14 @@ export function BoardView({ spaceId, documentsId, board, path }: {
       else if (g.alone) setSelected([g.alone]);
     } else if (g.to) send(placeOps(cards, new Map([[g.id, g.to]])));
   };
+  /** A gesture whose pointer went away (cancelled, its capture lost, the window left) ends as Escape ends it. */
+  const dropGesture = () => {
+    if (gesture.current?.kind === "pan") { gesture.current = null; setPanning(false); } else cancelGesture();
+  };
+  const endGesture = useRef(dropGesture);
+  endGesture.current = dropGesture;
   const onPointerCancel = (e: ReactPointerEvent) => {
-    if (gesture.current?.pointer !== e.pointerId) return;
-    if (gesture.current.kind === "pan") { gesture.current = null; setPanning(false); } else cancelGesture();
+    if (gesture.current?.pointer === e.pointerId) dropGesture();
   };
 
   const onContextMenu = (e: ReactMouseEvent) => {
@@ -365,7 +373,8 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const chosen = near.filter((c) => selected.includes(c.id));
 
   return (
-    <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}>
+    <div className="board-pane" onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={endNudge}
+      onPointerOver={(e) => { overField.current = isEditableTarget(e.target); }} onPointerLeave={() => { overField.current = false; }}>
       <div className="board-bar">
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
@@ -393,6 +402,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           data-tool={tool === "hand" || space ? "hand" : "select"} data-panning={panning || undefined}
           style={{ backgroundSize: `${dots.size}px ${dots.size}px`, backgroundPosition: `${dots.x}px ${dots.y}px` }}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
+          onLostPointerCapture={onPointerCancel}
           onContextMenu={onContextMenu}>
           <div className="board-layer" data-mounted={near.length}
             style={{ transform: `translate(${shown.left}px, ${shown.top}px) scale(${shown.scale})` }}>
@@ -439,9 +449,6 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     </div>
   );
 }
-
-/** Whether the pointer rests on a text field, which keeps ⌘Z and the arrows for itself. */
-const pointerInField = (): boolean => document.querySelector("input:hover, textarea:hover, [contenteditable='true']:hover") !== null;
 
 /** The documents' preview server, which serves a board's pictures as it serves any file in the folder. */
 function usePictureBase(documentsId: string): string | null {
