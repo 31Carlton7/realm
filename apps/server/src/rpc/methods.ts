@@ -472,6 +472,17 @@ export function registerMethods(d: Deps): void {
     skillsScopeChanged();
     return { ok: true as const };
   });
+  // The library is one folder for every space, so every space's list is told.
+  reg("skills.updateBundled", (p) => {
+    const result = d.skills.updateBundled(p.id);
+    skillsScopeChanged();
+    return result;
+  });
+  reg("skills.keepEdited", (p) => {
+    d.skills.keepEdited(p.id);
+    skillsScopeChanged();
+    return { ok: true as const };
+  });
   // Both read one skill's directory, and both go through the service's `list` so scope reach is
   // decided in exactly one place. A space that does not exist is a NOT_FOUND here as it is above.
   reg("skills.read", (p) => {

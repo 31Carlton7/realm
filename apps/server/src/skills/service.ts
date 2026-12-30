@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -10,6 +10,7 @@ import type { SkillsInjection } from "@realm/adapters";
 import { RpcError } from "../store/rows";
 import type { SettingsStore } from "../store/settings";
 import { parseFrontmatter, parseSkillDocument } from "./frontmatter";
+import { PAST_BUNDLED, skillHash } from "./bundled";
 
 /** Realm's library lives here and nowhere else. Nothing is ever written into `~/.claude`, `~/.codex`,
  *  `~/.cursor` or `~/.agents` — see `SkillsInjection` for the two per-invocation routes that replace it. */
@@ -36,9 +37,19 @@ const externalEnabledKey = (spaceId: string): string => `skills.external:${space
 /** User-added directories to scan, absolute paths, global (not per-space): the question "where do I
  *  keep skills" is about the machine, not about one space. */
 const SCAN_ROOTS_KEY = "skills.scanRoots";
-/** Bundled ids already installed once. Install-once, not sync: a bundled skill the user deletes stays
- *  deleted, and a bundled skill the user edits is never overwritten from under them. */
+/** Bundled ids Realm has seen in the library. A bundled skill the user deletes stays deleted. */
 const INSTALLED_KEY = "skills.bundledInstalled";
+
+/**
+ * id → `skillHash` of the copy Realm last put in the library, or null for a folder of that name the
+ * person had before Realm shipped one. A copy that still hashes to its entry is unedited and follows
+ * new bundled versions; one that does not is theirs, and is only ever offered the new version.
+ */
+const HASHES_KEY = "skills.bundledHashes";
+
+/** id → the bundled hash the person chose to keep their edited copy over. Offered again only when a
+ *  newer version ships. */
+const KEPT_KEY = "skills.bundledKept";
 
 /**
  * Bundled ids whose default follows the space's kind (`STARTER_SKILLS`) instead of being on everywhere.
@@ -135,6 +146,8 @@ export class SkillsService {
      *  Optional on the same terms as `scopes`: unwired, no space contributes project roots and the
      *  scan is the user- and plugin-level one. Never a reason to fail a list. */
     spaces?: { folderPathOf(spaceId: string): string | null; projectRootsOf?(spaceId: string): string[] };
+    /** Hashes of bundled versions shipped before installs were hashed. Tests pass their own. */
+    pastBundled?: Readonly<Record<string, readonly string[]>>;
   }) {
     this.root = skillsRoot(d.home);
   }
@@ -240,33 +253,106 @@ export class SkillsService {
     this.d.settings.set(SCOPES_KEY, { ...this.scopeMap(), [id]: scope });
   }
 
+  /** Edited bundled skills with a newer bundled version, id → that version's hash. Found on boot. */
+  private offers = new Map<string, string>();
+
   /**
-   * Copy repo-shipped skills into the library, once each, on boot.
+   * Bring the library's bundled skills up to the ones this build ships, on boot.
+   *
+   * A bundled skill missing from the library is copied in once; deleted later, it stays deleted. One
+   * still exactly as Realm last installed it is replaced with the new version. One the person edited
+   * is left alone and offered the new version instead (`updateBundled`, `keepEdited`).
    *
    * Copies rather than symlinks on purpose: `~/Realm/skills` is the user's folder, and a skill they can
-   * open but not edit — or that changes under them on the next `git pull` — is not theirs. Returns the ids
-   * it installed, which is only ever non-empty on the first boot after a skill ships.
+   * open but not edit is not theirs.
    */
-  installBundled(): string[] {
-    const src = this.d.bundledDir === undefined ? bundledSkillsDir() : this.d.bundledDir;
-    if (!src) return [];
-    const already = new Set(this.d.settings.getIds(INSTALLED_KEY));
+  installBundled(): { installed: string[]; updated: string[] } {
     const installed: string[] = [];
-    try { mkdirSync(this.root, { recursive: true }); } catch { return []; }
+    const updated: string[] = [];
+    const src = this.bundledDir();
+    if (!src) return { installed, updated };
+    const already = new Set(this.d.settings.getIds(INSTALLED_KEY));
+    const hashes = this.hashMap(HASHES_KEY);
+    const kept = this.hashMap(KEPT_KEY);
+    const past = this.d.pastBundled ?? PAST_BUNDLED;
+    try { mkdirSync(this.root, { recursive: true }); } catch { return { installed, updated }; }
+    this.offers.clear();
     for (const id of this.dirNames(src)) {
-      if (already.has(id)) continue;
       const from = join(src, id);
       if (!existsSync(join(from, "SKILL.md"))) continue;
-      already.add(id); // recorded even if the copy fails, so a broken bundle is not retried every boot
       const to = join(this.root, id);
-      if (existsSync(to)) continue;
-      try { cpSync(from, to, { recursive: true }); installed.push(id); }
-      catch (e) { console.error(`[skills] could not install bundled skill ${id}: ${e instanceof Error ? e.message : String(e)}`); }
+      let bundledHash: string;
+      try { bundledHash = skillHash(from); } catch { continue; }
+      if (!already.has(id)) {
+        already.add(id); // recorded even if the copy fails, so a broken bundle is not retried every boot
+        if (existsSync(to)) { hashes[id] = null; continue; }
+        try { cpSync(from, to, { recursive: true }); hashes[id] = bundledHash; installed.push(id); }
+        catch (e) { console.error(`[skills] could not install bundled skill ${id}: ${e instanceof Error ? e.message : String(e)}`); }
+        continue;
+      }
+      if (!existsSync(to) || hashes[id] === null) continue;
+      let current: string | null;
+      try { current = skillHash(to); } catch { current = null; }
+      if (current === bundledHash) { hashes[id] = bundledHash; continue; }
+      const recorded = hashes[id] ?? (current && past[id]?.includes(current) ? current : undefined);
+      if (current !== null && current === recorded) {
+        try { this.replace(id, from); hashes[id] = bundledHash; updated.push(id); }
+        catch (e) { console.error(`[skills] could not update bundled skill ${id}: ${e instanceof Error ? e.message : String(e)}`); }
+      } else if (bundledHash !== recorded && kept[id] !== bundledHash) {
+        this.offers.set(id, bundledHash);
+      }
     }
     this.d.settings.set(INSTALLED_KEY, [...already].sort());
+    this.d.settings.set(HASHES_KEY, hashes);
     if (installed.length) this.d.settings.set(STARTER_KEY, [...new Set([...this.d.settings.getIds(STARTER_KEY), ...installed])].sort());
     this.invalidate(); // a freshly copied skill must not wait out the memo before it can be listed
-    return installed;
+    return { installed, updated };
+  }
+
+  /**
+   * Take the offered bundled version of an edited skill. The person's copy is moved, not deleted, to
+   * `~/Realm/skills-replaced/<id>-<time>`: outside the library, so it does not list as a second skill.
+   */
+  updateBundled(id: string): { movedTo: string } {
+    const src = this.bundledDir();
+    if (!this.offers.has(id) || !src || !existsSync(join(this.root, id))) throw new RpcError("NOT_FOUND", `no new version of "${id}" to update to`);
+    const movedTo = join(this.d.home, "skills-replaced", `${id}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    mkdirSync(dirname(movedTo), { recursive: true });
+    renameSync(join(this.root, id), movedTo);
+    cpSync(join(src, id), join(this.root, id), { recursive: true });
+    this.d.settings.set(HASHES_KEY, { ...this.hashMap(HASHES_KEY), [id]: skillHash(join(this.root, id)) });
+    this.offers.delete(id);
+    this.invalidate();
+    return { movedTo };
+  }
+
+  /** Keep the edited copy and stop offering this bundled version. */
+  keepEdited(id: string): void {
+    const hash = this.offers.get(id);
+    if (!hash) throw new RpcError("NOT_FOUND", `no new version of "${id}" to decline`);
+    this.d.settings.set(KEPT_KEY, { ...this.hashMap(KEPT_KEY), [id]: hash });
+    this.offers.delete(id);
+  }
+
+  private bundledDir(): string | null {
+    return this.d.bundledDir === undefined ? bundledSkillsDir() : this.d.bundledDir;
+  }
+
+  /** Swap an unedited library copy for the bundled one. The new copy is built beside it first, so a
+   *  failed copy leaves the old skill in place. */
+  private replace(id: string, from: string): void {
+    const to = join(this.root, id);
+    const next = join(this.root, `.${id}.next`);
+    rmSync(next, { recursive: true, force: true });
+    cpSync(from, next, { recursive: true });
+    rmSync(to, { recursive: true, force: true });
+    renameSync(next, to);
+  }
+
+  private hashMap(key: string): Record<string, string | null> {
+    const v = this.d.settings.get(key);
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, string | null] => typeof e[1] === "string" || e[1] === null));
   }
 
   /**
@@ -293,7 +379,10 @@ export class SkillsService {
       // The polarities meet here and nowhere else: library skills are on unless disabled, starter skills
       // follow the space's kind until switched, and everything discovered elsewhere is off unless
       // enabled. See `externalEnabledKey` and `STARTER_KEY` for why they differ.
-      .map((e) => this.read(e, e.origin.kind === "library" ? libraryOn(e.id) : external.has(e.id), scopes[e.id] ?? LEGACY_SPACE_SCOPE));
+      .map((e) => {
+        const row = this.read(e, e.origin.kind === "library" ? libraryOn(e.id) : external.has(e.id), scopes[e.id] ?? LEGACY_SPACE_SCOPE);
+        return e.origin.kind === "library" && this.offers.has(e.id) ? { ...row, updateAvailable: true } : row;
+      });
     return { root: this.root, skills };
   }
 

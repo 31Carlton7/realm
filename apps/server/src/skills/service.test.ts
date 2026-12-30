@@ -6,6 +6,7 @@ import { openDatabase } from "../db/database";
 import { SettingsStore } from "../store/settings";
 import { RpcError } from "../store/rows";
 import { STARTER_SKILLS, SkillsService, bundledSkillsDir, skillsRoot } from "./service";
+import { PAST_BUNDLED, skillHash } from "./bundled";
 
 let home: string;
 let bundled: string;
@@ -164,7 +165,7 @@ describe("SkillsService.injectionFor", () => {
 describe("SkillsService.installBundled", () => {
   it("copies a repo-shipped skill into the library on first boot", () => {
     skill(bundled, "mac");
-    expect(service.installBundled()).toEqual(["mac"]);
+    expect(service.installBundled().installed).toEqual(["mac"]);
     expect(byId("mac").valid).toBe(true);
     // Copied, not linked: `~/Realm/skills` is the user's folder, and a skill they cannot edit is not theirs.
     expect(readFileSync(join(service.root, "mac", "SKILL.md"), "utf8")).toContain("name: mac");
@@ -172,9 +173,9 @@ describe("SkillsService.installBundled", () => {
 
   it("installs once — a skill the user deletes stays deleted", () => {
     skill(bundled, "mac");
-    expect(service.installBundled()).toEqual(["mac"]);
+    expect(service.installBundled().installed).toEqual(["mac"]);
     rmSync(join(service.root, "mac"), { recursive: true, force: true });
-    expect(service.installBundled()).toEqual([]);
+    expect(service.installBundled().installed).toEqual([]);
     expect(ids()).toEqual([]);
   });
 
@@ -182,9 +183,9 @@ describe("SkillsService.installBundled", () => {
     skill(bundled, "mac");
     skill(service.root, "mac", "---\nname: mac\ndescription: mine now.\n---\n");
     // Present already but not yet recorded: it must be adopted, not clobbered.
-    expect(service.installBundled()).toEqual([]);
+    expect(service.installBundled().installed).toEqual([]);
     expect(byId("mac").description).toBe("mine now.");
-    expect(service.installBundled()).toEqual([]);
+    expect(service.installBundled().installed).toEqual([]);
   });
 
   it("copies the whole skill directory, not just SKILL.md", () => {
@@ -196,13 +197,160 @@ describe("SkillsService.installBundled", () => {
   });
 
   it("does nothing when there are no bundled skills", () => {
-    expect(new SkillsService({ home, settings, bundledDir: null }).installBundled()).toEqual([]);
-    expect(service.installBundled()).toEqual([]); // empty bundle dir
+    expect(new SkillsService({ home, settings, bundledDir: null }).installBundled().installed).toEqual([]);
+    expect(service.installBundled().installed).toEqual([]); // empty bundle dir
   });
 
   it("ignores a bundled directory with no SKILL.md", () => {
     mkdirSync(join(bundled, "scripts"), { recursive: true });
-    expect(service.installBundled()).toEqual([]);
+    expect(service.installBundled().installed).toEqual([]);
+  });
+});
+
+describe("bundled skills that update", () => {
+  const v1 = "---\nname: mac\ndescription: version one.\n---\n";
+  const v2 = "---\nname: mac\ndescription: version two.\n---\n";
+  const v3 = "---\nname: mac\ndescription: version three.\n---\n";
+  const mine = "---\nname: mac\ndescription: mine now.\n---\n";
+  const installedText = () => readFileSync(join(service.root, "mac", "SKILL.md"), "utf8");
+  /** A restart: a new service over the same home and settings, the way the app boots. */
+  const reboot = (pastBundled?: Record<string, string[]>) =>
+    (service = new SkillsService({ home, settings, bundledDir: bundled, ...(pastBundled ? { pastBundled } : {}) }));
+
+  it("replaces an unedited install with the new bundled version", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    skill(bundled, "mac", v2);
+    expect(reboot().installBundled()).toEqual({ installed: [], updated: ["mac"] });
+    expect(installedText()).toBe(v2);
+    expect(byId("mac").updateAvailable).toBeFalsy();
+    expect(reboot().installBundled()).toEqual({ installed: [], updated: [] });
+  });
+
+  it("brings files added to and removed from the bundled skill along", () => {
+    skill(bundled, "mac", v1);
+    writeFileSync(join(bundled, "mac", "old.md"), "old");
+    service.installBundled();
+    rmSync(join(bundled, "mac", "old.md"));
+    writeFileSync(join(bundled, "mac", "new.md"), "new");
+    reboot().installBundled();
+    expect(readdirSync(join(service.root, "mac")).sort()).toEqual(["SKILL.md", "new.md"]);
+  });
+
+  it("keeps an edited install and offers the new version instead", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    writeFileSync(join(service.root, "mac", "SKILL.md"), mine);
+    skill(bundled, "mac", v2);
+    expect(reboot().installBundled()).toEqual({ installed: [], updated: [] });
+    expect(installedText()).toBe(mine);
+    expect(byId("mac").updateAvailable).toBe(true);
+  });
+
+  it("counts a file the person added as an edit, and Finder's .DS_Store as nothing", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    writeFileSync(join(service.root, "mac", ".DS_Store"), "finder");
+    skill(bundled, "mac", v2);
+    expect(reboot().installBundled().updated).toEqual(["mac"]);
+    writeFileSync(join(service.root, "mac", "notes.md"), "mine");
+    skill(bundled, "mac", v3);
+    expect(reboot().installBundled().updated).toEqual([]);
+    expect(readFileSync(join(service.root, "mac", "notes.md"), "utf8")).toBe("mine");
+    expect(byId("mac").updateAvailable).toBe(true);
+  });
+
+  it("offers nothing for an edit when Realm has no new version", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    writeFileSync(join(service.root, "mac", "SKILL.md"), mine);
+    reboot().installBundled();
+    expect(byId("mac").updateAvailable).toBeFalsy();
+  });
+
+  it("updates an install from before hashes were kept when it matches a version Realm shipped", () => {
+    // The previous state, written by hand: the install-once list and the copy, no hashes key.
+    settings.set("skills.bundledInstalled", ["mac"]);
+    skill(service.root, "mac", v1);
+    const past = skillHash(join(service.root, "mac"));
+    skill(bundled, "mac", v2);
+    expect(reboot({ mac: [past] }).installBundled().updated).toEqual(["mac"]);
+    expect(installedText()).toBe(v2);
+  });
+
+  it("treats an install from before hashes were kept that matches no shipped version as edited", () => {
+    settings.set("skills.bundledInstalled", ["mac"]);
+    skill(service.root, "mac", mine);
+    skill(bundled, "mac", v2);
+    expect(reboot({ mac: [] }).installBundled().updated).toEqual([]);
+    expect(installedText()).toBe(mine);
+    expect(byId("mac").updateAvailable).toBe(true);
+  });
+
+  it("ships a past-version table for every bundled skill", () => {
+    const real = bundledSkillsDir()!;
+    for (const id of readdirSync(real).filter((n) => existsSync(join(real, n, "SKILL.md")))) {
+      expect(PAST_BUNDLED[id]?.length, id).toBeGreaterThan(0);
+    }
+  });
+
+  it("never offers over a folder of the same name the person made first", () => {
+    skill(service.root, "mac", mine);
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    skill(bundled, "mac", v2);
+    expect(reboot().installBundled().updated).toEqual([]);
+    expect(installedText()).toBe(mine);
+    expect(byId("mac").updateAvailable).toBeFalsy();
+  });
+
+  it("leaves a deleted bundled skill deleted when a new version ships", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    rmSync(join(service.root, "mac"), { recursive: true });
+    skill(bundled, "mac", v2);
+    expect(reboot().installBundled()).toEqual({ installed: [], updated: [] });
+    expect(existsSync(join(service.root, "mac"))).toBe(false);
+  });
+
+  it("updates an edited skill only when asked, setting the person's copy aside", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    writeFileSync(join(service.root, "mac", "SKILL.md"), mine);
+    skill(bundled, "mac", v2);
+    reboot().installBundled();
+    const { movedTo } = service.updateBundled("mac");
+    expect(installedText()).toBe(v2);
+    expect(readFileSync(join(movedTo, "SKILL.md"), "utf8")).toBe(mine);
+    expect(movedTo.startsWith(`${service.root}/`)).toBe(false); // out of the library, or it would list twice
+    expect(byId("mac").updateAvailable).toBeFalsy();
+    // Realm's copy again, so the next version updates it in place.
+    skill(bundled, "mac", v3);
+    expect(reboot().installBundled().updated).toEqual(["mac"]);
+  });
+
+  it("refuses to update a skill that has no offer", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    expect(() => service.updateBundled("mac")).toThrow(RpcError);
+    expect(() => service.updateBundled("nope")).toThrow(RpcError);
+  });
+
+  it("keeps the person's version when they say so, until the next version ships", () => {
+    skill(bundled, "mac", v1);
+    service.installBundled();
+    writeFileSync(join(service.root, "mac", "SKILL.md"), mine);
+    skill(bundled, "mac", v2);
+    reboot().installBundled();
+    service.keepEdited("mac");
+    expect(byId("mac").updateAvailable).toBeFalsy();
+    reboot().installBundled();
+    expect(byId("mac").updateAvailable).toBeFalsy();
+    expect(installedText()).toBe(mine);
+    skill(bundled, "mac", v3);
+    reboot().installBundled();
+    expect(byId("mac").updateAvailable).toBe(true);
+    expect(installedText()).toBe(mine);
   });
 });
 
@@ -247,7 +395,7 @@ describe("starter skills by space kind", () => {
     settings.set("skills.bundledInstalled", ["lecture-notes", "mac"]);
     skill(service.root, "lecture-notes");
     skill(service.root, "mac");
-    expect(service.installBundled()).toEqual(["deslop", "swiftui"]);
+    expect(service.installBundled().installed).toEqual(["deslop", "swiftui"]);
     expect(on()).toEqual(["lecture-notes", "mac"]);
   });
 

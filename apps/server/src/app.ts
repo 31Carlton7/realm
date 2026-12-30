@@ -1553,8 +1553,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // Google Fonts, downloaded once into ~/Realm/fonts.
   const fonts = new FontsService({ home: opts.home });
 
-  const installed = skills.installBundled();
+  const { installed, updated } = skills.installBundled();
   if (installed.length) console.error(`[skills] installed bundled skill(s): ${installed.join(", ")}`);
+  if (updated.length) console.error(`[skills] updated bundled skill(s): ${updated.join(", ")}`);
   const mcpServersStore = new McpServersStore(db);
   const mcpCalls = new McpCallLogStore(db);
   // The hub's live connection state per server row, read by `McpService.list` (via `statusOf`) so

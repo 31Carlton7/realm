@@ -3,6 +3,7 @@ import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../state/store";
 import { Menu } from "../../components/Menu";
+import { NEWER_VERSION_NOTE, useBundledUpdate } from "../../components/settings/bundled-update";
 import { MoveScopeConfirm, SCOPE_LABEL, scopeGroupOf } from "../../components/scoped/ScopeGroups";
 import { SkillsDetails } from "../../components/settings/SkillsPanel";
 
@@ -104,6 +105,7 @@ function SpaceSkillRow({ spaceId, skill: sk, onOpen }: { spaceId: string; skill:
   const promoteSkill = useApp((s) => s.promoteSkill);
   const demoteSkill = useApp((s) => s.demoteSkill);
   const run = useApp((s) => s.run);
+  const update = useBundledUpdate(spaceId, sk);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
@@ -116,6 +118,7 @@ function SpaceSkillRow({ spaceId, skill: sk, onOpen }: { spaceId: string; skill:
       <div className="txt">
         <button type="button" className="name skill-open" onClick={onOpen}>{sk.name}</button>
         <div className={sk.valid ? "what" : "what space-skill-problem"}>{sk.valid ? sk.description : sk.reason}</div>
+        {sk.updateAvailable && <div className="what">{NEWER_VERSION_NOTE}</div>}
       </div>
       {confirming ? (
         <div className="scope-confirm-slot">
@@ -136,8 +139,9 @@ function SpaceSkillRow({ spaceId, skill: sk, onOpen }: { spaceId: string; skill:
       )}
       {menuOpen && (
         <Menu anchorRef={menuBtn} align="right" label={`Actions for ${sk.name}`} onClose={() => setMenuOpen(false)}
-          items={[{ label: inherited ? "Move to this space…" : "Move to profile…", noAgent: "skill reach", onSelect: () => setConfirming(true) }]} />
+          items={[...update.items, { label: inherited ? "Move to this space…" : "Move to profile…", noAgent: "skill reach", onSelect: () => setConfirming(true) }]} />
       )}
+      {update.sheet}
     </li>
   );
 }
