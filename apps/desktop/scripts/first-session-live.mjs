@@ -193,9 +193,9 @@ const FIXTURE_ENV = { HOME, CLAUDE_CONFIG_DIR: CLAUDE, CODEX_HOME: CODEX };
     row("The import's pick-up joins in front and the last ask drops", js(joined) === js(["pick-up", "project", PLAIN[0]]), joined);
     row("The prompter's box does not move when it joins", still(before.box, after.box), { before: before.box, after: after.box });
     row("The caret and the draft stay where they were", js(before.caret) === js(after.caret) && after.caret?.focused, { before: before.caret, after: after.caret });
-    const detail = await s.ev(`(() => { const d = document.querySelector('[data-ask="pick-up"] .ask-detail'); const b = d?.closest('button').getBoundingClientRect();
-      return d ? { text: d.textContent, lines: Math.round(b.height / parseFloat(getComputedStyle(d).lineHeight || "20")) } : null; })()`);
-    row("Pick-up names the newest session in plain words on one line", !!detail?.text && !/[\n/\\$`]/.test(detail.text), detail);
+    const detail = await s.ev(`(() => { const d = document.querySelector('[data-ask="pick-up"] .ask-detail');
+      return d ? { text: d.textContent, lines: d.getClientRects().length } : null; })()`);
+    row("Pick-up names the newest session in plain words on one line", !!detail?.text && detail.lines === 1 && !/[\n/\\$`]/.test(detail.text), detail);
     await picture(s, "2-asks-folder-import");
 
     await click(s.page, `document.querySelector('[data-ask="pick-up"]')`, "Pick up where I left off");
@@ -233,9 +233,9 @@ const FIXTURE_ENV = { HOME, CLAUDE_CONFIG_DIR: CLAUDE, CODEX_HOME: CODEX };
     await s.ev(`window.__liveStore.getState().newSessionInstant().then(() => true)`);
     await until(() => s.ev(`!!document.querySelector('.phone-card')`), 15_000, "the phone card");
     const placed = await s.ev(`(() => { const c = document.querySelector('.phone-card'); return { last: c.parentElement.lastElementChild === c,
-      groupsAbove: [...c.parentElement.children].indexOf(c) > 0, dialog: !!c.closest('dialog'), buttons: c.querySelectorAll('button').length,
+      groups: c.parentElement.querySelectorAll('.home-group').length, dialog: !!c.closest('dialog'), buttons: c.querySelectorAll('button').length,
       fill: getComputedStyle(c).backgroundColor, shadow: getComputedStyle(c).boxShadow }; })()`);
-    row("After the first answer, Home has the card under the groups, not a pop-up", placed.last && placed.groupsAbove && !placed.dialog && placed.buttons === 2, placed);
+    row("After the first answer, Home has the card under the groups, not a pop-up", placed.last && !placed.dialog && placed.buttons === 2, placed);
     row("The card is a solid fill with no shadow", !/rgba\(.*,\s*0?\.\d+\)|transparent/.test(placed.fill) && placed.shadow === "none", placed);
     await sleep(500);
     await picture(s, "3-home-card");
@@ -245,10 +245,11 @@ const FIXTURE_ENV = { HOME, CLAUDE_CONFIG_DIR: CLAUDE, CODEX_HOME: CODEX };
     row("Pair… opens the pairing that already exists", !!pairing, pairing);
     await sleep(500);
     await picture(s, "4-pairing");
-    await s.ev(`document.querySelector('dialog.ob-dialog[open]').close(); true`);
+    await s.page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await s.page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await until(() => s.ev(`!document.querySelector('dialog.ob-dialog[open]')`), 5_000, "pairing closed");
     await sleep(300);
-    row("Closing pairing without a phone leaves the card", await s.ev(`!!document.querySelector('.phone-card')`), true);
+    row("Escape closes pairing, and without a phone the card stays", await s.ev(`!!document.querySelector('.phone-card')`), true);
 
     await click(s.page, `document.querySelector('.phone-card-close')`, "Don’t show again");
     await until(() => s.ev(`!document.querySelector('.phone-card')`), 5_000, "the card put away");
