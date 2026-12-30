@@ -9,7 +9,7 @@
  * on disk, as a real agent's is. Checks:
  *   1. a change on disk with no agent call marks nothing
  *   2. the agent's Edit: its line green with a "+" by the number, the pill's words and Undo, and once
- *      the next PDF is in, a green ring on the passage and a green tick on the page map
+ *      the next PDF is in, a green ring on the passage; with the PDF alone, a green tick on the page map
  *   3. Undo puts the file on disk back byte for byte, keeping what was typed elsewhere
  *   4. typed inside the agent's lines, Undo changes nothing and says why
  *   5. an Edit naming the file by a path relative to the session's folder is the agent's too
@@ -350,16 +350,23 @@ async function main() {
       check("its number carries a green \"+\"", edited.gutter.length === 1 && edited.gutter[0].plus === '"+"' && edited.gutter[0].color === edited.green && Number(edited.gutter[0].n) === ADDED_LINE, edited.gutter);
       check("the pill says \"1 line added by the agent\" with Undo", edited.pill.text === "1 line added by the agent" && edited.pill.undo, edited.pill);
       if (WIRED) check("the head reads \"Edited by the agent\"", edited.head?.startsWith("Edited by the agent · "), edited.head);
-      const ringed = await until(async () => { const m = await marks(c); return m.ring && m.tick ? m : null; }, 60000, "the green ring and tick").catch(stalled);
+      const ringed = await until(async () => { const m = await marks(c); return m.ring ? m : null; }, 60000, "the green ring").catch(stalled);
       const box = await api.call("latex.syncToPdf", { spaceId: space.id, project: dir, main: "main.tex", file: main, line: ADDED_LINE });
       const mid = box && { x: (box.x + box.w / 2) / 612, y: (box.y + box.h / 2) / 792 };
       const r = ringed.ring;
       results.ring = { ring: r, place: box, mid };
       check("the ring is green", r.color === ringed.green, { ring: r.color, green: ringed.green });
       check("the ring is round the edited passage in the new PDF", !!mid && r.page === box.page && mid.x >= r.x && mid.x <= r.x + r.w && mid.y >= r.y - 0.005 && mid.y <= r.y + r.h + 0.005, results.ring);
-      check("the page map has a green tick", ringed.tick === ringed.green, { tick: ringed.tick, green: ringed.green });
       await upToDate();
       await paneShot(c, "agent-edit-realm-dark");
+      // The page map stands only beside a PDF 560 px wide or more, which Both is not at this width.
+      results.mapInBoth = { map: ringed.map, pdfWidth: await evalIn(c, `Math.round(document.querySelector('.latex-pdf-side')?.getBoundingClientRect().width ?? 0)`) };
+      console.log("MAP_IN_BOTH " + js(results.mapInBoth));
+      await pick(c, "PDF");
+      const ticked = await until(async () => { const m = await marks(c); return m.tick ? m : null; }, 20000, "the tick with the PDF alone").catch(stalled);
+      check("with the PDF alone, the ring stays and the page map has a green tick", ticked.ring !== null && ticked.tick === ticked.green, { ring: !!ticked.ring, tick: ticked.tick, green: ticked.green });
+      await paneShot(c, "agent-edit-pdf-realm-dark");
+      await pick(c, "Both");
       await look("light");
       await paneShot(c, "agent-edit-realm-light");
       const light = await marks(c);
@@ -439,10 +446,14 @@ async function main() {
       await pick(c, "Both");
       await upToDate();
       await send(here, "AE1 add the halving line");
-      const atomize = await until(async () => { const m = await marks(c); return m.ring && m.tick && m.pill ? m : null; }, 60000, "Atomize's ring").catch(stalled);
-      check("in Atomize the line, ring and tick are the theme's green", atomize.lineGround === atomize.tint && atomize.ring.color === atomize.green && atomize.tick === atomize.green, { ground: atomize.lineGround, tint: atomize.tint, ring: atomize.ring.color, tick: atomize.tick, green: atomize.green });
+      const atomize = await until(async () => { const m = await marks(c); return m.ring && m.pill ? m : null; }, 60000, "Atomize's ring").catch(stalled);
+      check("in Atomize the line and ring are the theme's green", atomize.lineGround === atomize.tint && atomize.ring.color === atomize.green, { ground: atomize.lineGround, tint: atomize.tint, ring: atomize.ring.color, green: atomize.green });
       await upToDate();
       await paneShot(c, "agent-edit-atomize");
+      await pick(c, "PDF");
+      const atomizeTick = await until(async () => { const m = await marks(c); return m.tick ? m : null; }, 20000, "Atomize's tick").catch(stalled);
+      check("in Atomize the tick is the theme's green", atomizeTick.tick === atomizeTick.green, { tick: atomizeTick.tick, green: atomizeTick.green });
+      await paneShot(c, "agent-edit-pdf-atomize");
 
       const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
       check("no renderer errors", errs.length === 0, errs.slice(0, 6));
