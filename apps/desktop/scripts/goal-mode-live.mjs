@@ -232,7 +232,7 @@ async function main() {
   await sleep(200);
   await evalIn(c, `__live.pick("goal")`);
   await until(async () => (await evalIn(c, `__live.mode()`)) === "goal", 8000, "goal mode");
-  const left = await evalIn(c, `document.querySelector('.composer-input').value`);
+  const left = await evalIn(c, prompter().draft());
   check("/goal puts the prompter in Goal mode and leaves the box empty", left === "", { left });
   check("…and nothing has been started yet", (await api.call("goals.get", { sessionId: sid })).goal === null);
 

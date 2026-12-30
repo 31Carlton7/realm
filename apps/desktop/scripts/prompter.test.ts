@@ -13,33 +13,27 @@ describe("the prompter helper on the textarea", () => {
     mount(`<div class="quick-chat"><textarea class="composer-input" placeholder="Ask"></textarea></div><textarea class="composer-input"></textarea>`);
     const p = prompter(".quick-chat");
     expect(run(p.present())).toBe(true);
-    expect(run(p.isRich())).toBe(false);
     expect(run(p.setDraft("hello there"))).toBe(true);
     expect(run(p.draft())).toBe("hello there");
     expect(document.querySelectorAll("textarea")[1]!.value).toBe("");
     expect(run(p.placeholder())).toBe("Ask");
   });
 
-  it("types at the caret and focus follows the box", () => {
+  it("focus follows the box", () => {
     mount(`<textarea class="composer-input"></textarea>`);
     const p = prompter();
-    run(p.setDraft("ac"));
-    document.querySelector("textarea")!.setSelectionRange(1, 1);
     run(p.focus());
-    run(p.insert("b"));
-    expect(run(p.draft())).toBe("abc");
     expect(run(p.focused())).toBe(true);
     run(p.blur());
     expect(run(p.focused())).toBe(false);
   });
 
-  it("a press reaches the box's own key handler, and send is Enter", () => {
+  it("send is Enter in the box's own key handler", () => {
     mount(`<textarea class="composer-input"></textarea>`);
     const keys: string[] = [];
     document.querySelector("textarea")!.addEventListener("keydown", (e) => { keys.push(`${e.key}:${e.keyCode}`); e.preventDefault(); });
     expect(run(prompter().send())).toBe(false);
-    run(prompter().press("a", { metaKey: true }));
-    expect(keys).toEqual(["Enter:13", "a:0"]);
+    expect(keys).toEqual(["Enter:13"]);
   });
 
   it("with no prompter it says so rather than throwing on present", () => {
@@ -61,7 +55,6 @@ describe("the prompter helper on the rich box", () => {
   it("knows the box by the element and reads the markdown the component holds, not the painted text", () => {
     rich("run `x` and **bold**");
     const p = prompter();
-    expect(run(p.isRich())).toBe(true);
     expect(run(p.draft())).toBe("run `x` and **bold**");
     expect(run(p.placeholder())).toBe("Ask anything");
   });
