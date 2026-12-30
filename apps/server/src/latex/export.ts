@@ -157,9 +157,9 @@ export function collect(p: ExportedPaper): { taken: Taken[]; left: LatexLeftOut[
     const rel = relInRoot(p.project, real);
     if (rel === null || rel === "") { leave(shown(abs), "outside"); return; }
     if (isSecretPath(real)) { leave(shown(abs), "private"); return; }
-    if (search.allowed(real) === null) { leave(shown(abs), "outside"); return; }
     const fd = openFile(real);
     if (fd === null) { leave(shown(abs), "missing"); return; }
+    if (search.allowed(real) === null) { closeQuietly(fd.fd); leave(shown(abs), "outside"); return; }
     seen.add(real);
     taken.push({ name: rel.split(sep).join("/"), fd: fd.fd, mtime: fd.mtime });
   };

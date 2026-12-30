@@ -150,7 +150,7 @@ export class LatexService {
   }
 
   /** The paper as a ZIP in its own build folder (export.ts), with the same checks as a compile. */
-  exportPaper(p: LatexExportPaperParams): Promise<LatexExportPaper> {
+  async exportPaper(p: LatexExportPaperParams): Promise<LatexExportPaper> {
     const { project, main } = this.paper(p);
     const roots = this.spaceFolders(p.spaceId).map(realOrNull).filter((r): r is string => r !== null);
     return exportPaper({ project, main, roots, build: this.compiler.buildOf(p.spaceId, project, relative(project, main)), facts: this.facts });
