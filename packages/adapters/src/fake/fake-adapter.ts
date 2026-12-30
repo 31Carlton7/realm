@@ -10,6 +10,9 @@ export type FakeStep =
    *  arrive. Without it the whole message lands in one burst, which is all a test needs and too
    *  fast for anything that animates arrival (the prose's fade) to be seen doing it. */
   | { kind: "text"; text: string; paceMs?: number }
+  /** A thought, whole, as every real agent's mapper hands one over: `thinking` has no streaming form.
+   *  `holdMs` waits that long before the next step, so a check sees the thought before what follows. */
+  | { kind: "thinking"; text: string; holdMs?: number }
   /** Say back the message exactly as the adapter was handed it, with the files attached to it — what
    *  a scripted turn whose text matched a trigger needs to show what reached the engine. */
   | { kind: "echo" }
@@ -192,6 +195,11 @@ export class FakeAdapter implements AgentAdapter {
           // transcript. Real agents keep this to themselves; the scripted one is there to be looked at.
           const notices = "notices" in answer && answer.notices ? `\n\n(${answer.notices} progress notice${answer.notices === 1 ? "" : "s"} came before this answer)` : "";
           q.push(sessionEvent("tool_result", { toolUseId, content: answer.text + notices, isError: answer.isError }));
+          continue;
+        }
+        if (st.kind === "thinking") {
+          q.push(sessionEvent("thinking", { messageId: newId(), text: st.text }));
+          if (st.holdMs) await new Promise((r) => setTimeout(r, st.holdMs));
           continue;
         }
         if (st.kind === "text") {
