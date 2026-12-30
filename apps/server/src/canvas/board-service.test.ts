@@ -394,6 +394,22 @@ describe("component libraries", () => {
     await expect(apply("settings.board", { op: "card.set", id: "aaaaaa", fields: { uses: [] } })).rejects.toMatchObject({ code: "BAD_FIELD" });
   });
 
+  it("keeps an outside board.json that lands with a screen's file, and names both files' cards", async () => {
+    await apply("settings.board", { op: "card.add", cards: [screen("aaaaaa", `<p>none</p>`)] });
+    await read("settings.board", ["aaaaaa"]);
+    events.length = 0;
+    const doc = JSON.parse(await text("settings.board", "board.json"));
+    doc.cards.find((c: { id: string }) => c.id === "9b03de").x = 999;
+    await put(file("settings.board", "cards", "aaaaaa.html"), `<span data-rc="kit/Icon"></span>`);
+    await put(file("settings.board", "board.json"), JSON.stringify(doc));
+    await waitFor(async () => (await usesIn("aaaaaa")) !== undefined);
+    await quiet();
+    const after = JSON.parse(await text("settings.board", "board.json"));
+    expect(after.cards.find((c: { id: string }) => c.id === "9b03de").x).toBe(999);
+    expect(await usesIn("aaaaaa")).toEqual([{ component: "kit/Icon", variant: {} }]);
+    expect(events.flatMap((e) => e.cards)).toEqual(expect.arrayContaining(["aaaaaa", "9b03de"]));
+  });
+
   it("loads again only the screens drawn from a changed component or the tokens", async () => {
     await writeFile(file("settings.board", "tokens.json"), JSON.stringify({ color: { ink: "#111" } }));
     await apply("settings.board", { op: "card.add", cards: [

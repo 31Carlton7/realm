@@ -217,18 +217,19 @@ export class BoardService {
       const wasBroken = b.broken;
       await this.refresh(b);
       const rel = inBoard(b.dir, abs);
+      // The read above can take in more than the file heard: a git checkout writes board.json and a card's file together.
+      const cards = b.broken ? [] : changedCards(before, b.good);
+      if (rel === BOARD_JSON || cards.length) await this.watchCards(b);
       if (rel === BOARD_JSON) {
         if (b.broken && wasBroken) return;
-        const cards = b.broken ? [] : changedCards(before, b.good);
-        await this.watchCards(b);
         this.changed(b, cards);
       } else if (rel === COMMENTS_JSON) {
-        this.changed(b, []);
+        this.changed(b, cards);
       } else {
         const card = b.good?.cards.find((c) => c.file === rel);
-        if (!card) return;
-        await this.followUses(b, card.id, abs);
-        this.changed(b, [card.id]);
+        if (card) await this.followUses(b, card.id, abs);
+        const named = new Set(card ? [card.id, ...cards] : cards);
+        if (named.size) this.changed(b, [...named]);
       }
     });
   }
