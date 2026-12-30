@@ -4,7 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   IMPORTED_SPACE_NAME, ImportSourceSchema, SkillIdSchema, newId, sessionEvent, withImportedMemory,
-  type ImportMatch, type ImportNewSpace, type ImportRefileCandidate, type ImportRefileResult, type Session, type SessionEvent, type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
+  type ImportMatch, type ImportNewSpace, type ImportRefileCandidate, type ImportRefileResult, type Session, type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
   type ImportSessionCandidate, type ImportSource, type ImportSkillCandidate, type ImportSourceReport,
   type SessionImportProgress, type SessionImportStatus, type Space,
 } from "@realm/contracts";
