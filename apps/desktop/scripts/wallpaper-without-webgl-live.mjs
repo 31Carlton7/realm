@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-wallpaper-without-webgl-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -87,18 +87,19 @@ try {
   const [space] = await api.call("spaces.list", {});
   row("the window has no WebGL", await ev(`!document.createElement("canvas").getContext("webgl2")`), null);
 
-  const make = async (title) => api.call("sessions.create", { spaceId: space.id, agentKind: "fake", permissionMode: "default", title });
-  const open = async (itemId) => until(() => ev(`(async () => { const s = ${STORE}.getState(); if (!s.items.some((i) => i.id === ${js(itemId)})) return false; await s.openItem(${js(itemId)}); return true; })()`), 20_000, "the session");
-  const empty = await make("New"), chat = await make("Billing tests");
-  await api.call("sessions.send", { id: chat.session.id, text: "Plan the billing tests", attachments: [], mentions: [] });
-  await until(async () => (await api.call("sessions.get", { id: chat.session.id })).status === "idle", 45_000, "the reply");
+  const open = async (id) => until(() => ev(`(async () => { const s = ${STORE}.getState(), i = s.items.find((x) => x.refId === ${js(id)}); if (!i) return false; await s.openItem(i.id); return true; })()`), 20_000, "the session");
+  // Setup's own session goes first: while it is open the window keeps first-run's look, in Realm's colours.
+  const chat = await openFakeSession(page, api.call, "Billing tests");
+  const { session: empty } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", permissionMode: "default", title: "New" });
+  await api.call("sessions.send", { id: chat.id, text: "Plan the billing tests", attachments: [], mentions: [] });
+  await until(async () => (await api.call("sessions.get", { id: chat.id })).status === "idle", 45_000, "the reply");
 
   for (const [mode, theme] of [["light", "one"], ["dark", "realm"]]) {
     await ev(`(async () => { const s = ${STORE}.getState(); await s.setThemeName(${js(mode)}, ${js(theme)}); await s.setThemePref(${js(mode)}); await s.setBackground("haze"); await s.setPaneAlpha(0); return true; })()`);
     await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, `${mode} mode`);
     const surfaces = [
-      ["an empty session", '.session-pane[data-composer="hero"]', () => open(empty.itemId)],
-      ["a chat", '.session-pane:not([data-composer="hero"])', () => open(chat.itemId)],
+      ["an empty session", '.session-pane[data-composer="hero"]', () => open(empty.id)],
+      ["a chat", '.session-pane:not([data-composer="hero"])', () => open(chat.id)],
       ["a page", ".page-wall-host", () => ev(`(() => { ${STORE}.getState().openSettingsPage("appearance"); return true; })()`)],
     ];
     for (const [name, sel, show] of surfaces) {
