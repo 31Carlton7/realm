@@ -35,7 +35,8 @@
 /* The pinned files take what of that share the Library leaves, and scroll past it (PaneTabs' pins). */
 .documents-tabs-pinned { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
+/* The hairline gets a step of its own either side of the row's gap: 8 from the book and from the first tab's pill. */
+.documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; margin: 0 var(--sp-1); background: var(--line-strong); }
 .documents-tabs-scroll { display: flex; align-items: center; gap: var(--tab-gap); flex: 1 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 /* The open files fill the row and share it evenly, as the panel's own tabs do (main.css, `.pane-tab`),

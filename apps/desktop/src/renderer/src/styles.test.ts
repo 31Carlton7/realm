@@ -8000,4 +8000,10 @@ describe("the session pane's top over its wall", () => {
     expect(wash).toMatch(/, transparent calc\(var\(--fade-top-h\) \* 2\)\);?$/);
     expect(bodiesFor('[data-dissolve~="start"]').join(" ")).toContain("--dissolve-top: var(--fade-top-h");
   });
+
+  it("gives the tab strips' dividers room from the tab pills beside them", () => {
+    // Mutants: the margin dropped from either rule puts the hairline 4px from a pill again.
+    expect(bodiesFor(".documents-tabs-divider").join(" ")).toContain("margin: 0 var(--sp-1);");
+    expect(bodiesFor(".pane-tabs-divider").join(" ")).toContain("margin-left: var(--sp-1);");
+  });
 });
