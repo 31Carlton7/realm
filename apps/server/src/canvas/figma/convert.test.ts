@@ -140,6 +140,27 @@ describe("an import of the same file again", () => {
     expect(c!.variants[0]!.file).toBe("c/1-0-push-button-rest-2.html");
   });
 
+  it("gives two names that clean to one class a class each, and an earlier import's class stays its component's", () => {
+    const tag = (id: string, name: string, key: string) => ({ document: frame(id, name, box(0, 0, 40, 20), { type: "COMPONENT", fills: [INK] }), components: { [id]: { key, name } } });
+    const first = convert({ "5:1": tag("5:1", "Tag!", "tag-a"), "5:2": tag("5:2", "tag", "tag-b") });
+    const classes = (r: ReturnType<typeof convert>) => Object.fromEntries(r.library.components.map((c) => [(c as { figma?: { key?: string } }).figma!.key!, (c as { figma?: { cls?: string } }).figma!.cls!]));
+    expect(classes(first)).toEqual({ "tag-a": "made-up-tag", "tag-b": "made-up-tag-2" });
+    expect(body(first, 1)).toContain('class="made-up-tag-2 ');
+    expect(css(first)).toMatch(/^\.made-up-tag-2 \{/m);
+
+    // Again, in the other order: each keeps its class, so no instance on a board changes its look.
+    const previous = Object.fromEntries(first.library.components.map((c) => {
+      const ref = (c as { figma: { key: string; cls: string } }).figma;
+      return [ref.key, { name: c.name, files: {}, props: {}, cls: ref.cls }];
+    }));
+    const again = convert({ "5:2": tag("5:2", "tag", "tag-b"), "5:1": tag("5:1", "Tag!", "tag-a") }, { previous });
+    expect(classes(again)).toEqual({ "tag-a": "made-up-tag", "tag-b": "made-up-tag-2" });
+
+    // A new component never takes the class of one this import does not bring again.
+    const third = convert({ "5:3": tag("5:3", "TAG", "tag-c") }, { taken: ["made-up-tag", "made-up-tag-2"] });
+    expect(classes(third)).toEqual({ "tag-c": "made-up-tag-3" });
+  });
+
   it("takes no earlier file name that is not one the converter makes", () => {
     const r = convert(nodes(), { previous: { "set-key": { name: "PushButton", files: { "rest-key": "../../escape.html" }, props: {} } } });
     expect(r.library.components[0]!.variants[0]!.file).toBe("c/1-0-push-button-rest.html");
@@ -411,7 +432,8 @@ describe("what X5's ten did not have", () => {
     const tilt = rule(sheet, ".made-up-thing__tilt");
     expect(tilt).toContain("width: 40px;");
     expect(tilt).toContain("height: 10px;");
-    expect(tilt).toContain(`transform: rotate(${+(-angle).toFixed(5)}rad);`);
+    // Figma's REST API turns clockwise for a positive rotation, as CSS does.
+    expect(tilt).toContain(`transform: rotate(${+angle.toFixed(5)}rad);`);
   });
 
   it("a turned frame is drawn flat: its paint a turned layer under its children, its clip the turned rectangle", () => {
@@ -427,11 +449,14 @@ describe("what X5's ten did not have", () => {
     const paint = rule(sheet, ".made-up-thing__card-paint");
     expect(paint).toContain("width: 40px; height: 20px;");
     expect(paint).toContain("background-color: rgb(26 26 26);");
-    expect(rule(sheet, ".made-up-thing__card")).toContain("clip-path: polygon(");
+    // Turned clockwise, the card's top right corner meets the right side of its box, 20 px down.
+    const corners = /clip-path: polygon\(([^)]*)\)/.exec(rule(sheet, ".made-up-thing__card"))![1]!.split(", ").map((p) => p.split(" ").map(parseFloat));
+    expect(corners[1]![0]).toBeCloseTo(40 * c + 20 * s, 1);
+    expect(corners[1]![1]).toBeCloseTo(20, 1);
     expect(rule(sheet, ".made-up-thing__card")).not.toContain("background");
     // What it holds turns with it: the chip's own turn is relative to the card.
     expect(rule(sheet, ".made-up-thing__chip")).toMatch(/width: 12px; .*height: 6px;/);
-    expect(rule(sheet, ".made-up-thing__chip")).toContain(`rotate(${+(-angle).toFixed(5)}rad)`);
+    expect(rule(sheet, ".made-up-thing__chip")).toContain(`rotate(${+angle.toFixed(5)}rad)`);
   });
 
   it("a turned auto-layout frame, or one turned 45 degrees, is a picture", () => {

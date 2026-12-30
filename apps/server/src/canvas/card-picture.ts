@@ -51,31 +51,28 @@ export class CardPictures {
   /**
    * A PNG of a page served as a card is, such as a library's sheet (`libraryPage`) or one component
    * of a library being imported. With `bounds` the picture is their size, the card inside it where
-   * they say.
+   * they say. With `keep: false` the picture is drawn every time and never kept: a component being
+   * imported is drawn once, from a page no board holds.
    */
-  async pictureOf(page: CardPageServed, o: { w: number; h: number; scale?: number; urgent?: boolean; bounds?: PictureBounds }): Promise<Buffer> {
+  async pictureOf(page: CardPageServed, o: { w: number; h: number; scale?: number; urgent?: boolean; bounds?: PictureBounds; keep?: boolean }): Promise<Buffer> {
     const w = Math.max(1, Math.round(o.w)), h = Math.max(1, Math.round(o.h));
     const scale = o.bounds ? pictureScale(o.bounds.w, o.bounds.h, o.scale) : pictureScale(w, h, o.scale);
+    const job = { w, h, scale, urgent: o.urgent === true, ...(o.bounds ? { bounds: o.bounds } : {}) };
+    if (o.keep === false) return this.draw(page, job);
     const key = pictureKey(page, w, h, scale, o.bounds);
     const file = join(this.d.dir, `${key}.png`);
     const kept = await readFile(file).catch(() => null);
     if (kept) return kept;
     let made = this.making.get(key);
     if (!made) {
-      made = this.make(page, { w, h, scale, urgent: o.urgent === true, ...(o.bounds ? { bounds: o.bounds } : {}) }, file).finally(() => this.making.delete(key));
+      made = this.make(page, job, file).finally(() => this.making.delete(key));
       this.making.set(key, made);
     }
     return made;
   }
 
-  private async make(page: CardPageServed, job: { w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds }, file: string): Promise<Buffer> {
-    const { url } = this.d.serve(page);
-    let png: Buffer;
-    try {
-      png = await this.d.snap({ url, ...job });
-    } finally {
-      this.d.release(url);
-    }
+  private async make(page: CardPageServed, job: SnapSize, file: string): Promise<Buffer> {
+    const png = await this.draw(page, job);
     await mkdir(this.d.dir, { recursive: true });
     // Written beside and renamed, so a picture read while another is written is never half of one.
     const part = `${file}.${randomBytes(4).toString("hex")}.part`;
@@ -83,7 +80,19 @@ export class CardPictures {
     await rename(part, file);
     return png;
   }
+
+  /** Serves the page only while it is drawn. */
+  private async draw(page: CardPageServed, job: SnapSize): Promise<Buffer> {
+    const { url } = this.d.serve(page);
+    try {
+      return await this.d.snap({ url, ...job });
+    } finally {
+      this.d.release(url);
+    }
+  }
 }
+
+type SnapSize = { w: number; h: number; scale: number; urgent: boolean; bounds?: PictureBounds };
 
 /** What a picture is kept by: how it is drawn, the served page and its policy with their nonce taken out, its size, scale and bounds. */
 export function pictureKey(page: CardPageServed, w: number, h: number, scale: number, bounds?: PictureBounds): string {

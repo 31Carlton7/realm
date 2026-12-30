@@ -142,7 +142,7 @@ describe("scoreImport", () => {
   it("says how far it has got, and stops when told", async () => {
     const seen: string[] = [];
     await scoreImport(setup({ progress: (done, total) => seen.push(`${done}/${total}`) }).input);
-    expect(seen).toEqual(["1/3", "2/3", "3/3"]);
+    expect(seen).toEqual(["1/2", "2/2"]);
 
     const stop = new AbortController();
     const r = scoreImport(setup({ signal: stop.signal, draw: async () => { stop.abort(); throw new Error("stopped"); } }).input);

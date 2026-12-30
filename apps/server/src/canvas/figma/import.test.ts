@@ -10,7 +10,7 @@ import { waitFor } from "../../test-utils";
 import { BoardService } from "../board-service";
 import { FigmaClient, fetchPicture } from "./client";
 import { Fonts } from "./fonts";
-import { FIGMA_TOKEN_SERVICE, FigmaImports, readLink } from "./import";
+import { FIGMA_TOKEN_SERVICE, FigmaImports, NOT_CHECKED, NotChecked, readLink, type FigmaScore } from "./import";
 import type { FigmaBox, FigmaNode, FigmaNodes } from "./types";
 
 /*
@@ -491,6 +491,88 @@ describe("an import", () => {
     expect(await everything(libraryDir())).toBe(before);
     expect(await readdir(join(home, "libraries"))).toEqual(["made-up-kit"]);
     failing.close();
+  });
+});
+
+describe("the fidelity check", () => {
+  type Run = Parameters<FigmaScore["run"]>[0];
+  /** A check that marks the Chip as Figma's picture and keeps the rest, and what it was handed. */
+  const check = (o: { ready?: boolean; run?: (input: Run) => ReturnType<FigmaScore["run"]> } = {}) => {
+    const handed: Run[] = [];
+    const score: FigmaScore = {
+      ready: () => o.ready ?? true,
+      run: async (input) => {
+        handed.push(input);
+        if (o.run) return o.run(input);
+        input.progress(1, 2);
+        input.progress(2, 2);
+        const library = structuredClone(input.library);
+        (library.components[1] as Record<string, unknown>).picture = { why: "Chip: it does not look like Figma's." };
+        return { library, files: input.files, scores: new Map([["1:1", { kind: "editable" as const, why: "Every variant looks like Figma's." }], ["2:1", { kind: "picture" as const, why: "Chip: it does not look like Figma's." }]]) };
+      },
+    };
+    return { score, handed };
+  };
+  const pngCalls = () => fake.seen.filter((s) => s.path.startsWith("/v1/images/") && s.query.get("format") === "png");
+
+  it("scores every component against Figma's picture of each variant, and says how far it has got", async () => {
+    await connected();
+    const { score, handed } = check();
+    const svc = service({ score });
+    const job = await importInto(BOARD, ["1:1", "2:1"], "mine", svc);
+    expect(job.state).toBe("done");
+    expect(pngCalls()[0]!.query.get("ids")!.split(",").sort()).toEqual(["1:2", "1:3", "2:1"]);
+    expect([...handed[0]!.pngs.keys()].sort()).toEqual(["1:2", "1:3", "2:1"]);
+    expect(jobs.filter((j) => j.step.startsWith("Checking")).map((j) => [j.step, j.done, j.total])).toEqual([
+      ["Checking 0 of 2 components", 0, 2], ["Checking 1 of 2 components", 1, 2], ["Checking 2 of 2 components", 2, 2],
+    ]);
+    expect(job.result!.reports.map((r) => [r.name, r.score?.kind])).toEqual([["PushButton", "editable"], ["Chip", "picture"]]);
+    expect(job.result!.notices).not.toContain(NOT_CHECKED);
+    const saved = LibraryFileSchema.parse(JSON.parse(await readFile(join(home, "libraries/made-up-kit/library.json"), "utf8")));
+    expect(saved.components[1]).toHaveProperty("picture");
+    svc.close();
+  });
+
+  it("with no window to draw in, asks Figma for no picture and brings the components in as converted, saying so once", async () => {
+    await connected();
+    const { score, handed } = check({ ready: false });
+    const svc = service({ score });
+    const job = await importInto(BOARD, ["1:1", "2:1"], "mine", svc);
+    expect(job.state).toBe("done");
+    expect(handed).toEqual([]);
+    expect(pngCalls()).toEqual([]);
+    expect(job.result!.notices.filter((n) => n === NOT_CHECKED)).toHaveLength(1);
+    expect(job.result!.reports.every((r) => r.score === undefined)).toBe(true);
+    svc.close();
+  });
+
+  it("goes on as converted when the window goes while it checks", async () => {
+    await connected();
+    const { score } = check({ run: async () => { throw new NotChecked("gone"); } });
+    const svc = service({ score });
+    const job = await importInto(BOARD, ["1:1", "2:1"], "mine", svc);
+    expect(job.state).toBe("done");
+    expect(job.result!.notices).toContain(NOT_CHECKED);
+    svc.close();
+  });
+
+  it("stops when cancelled while it checks, and writes nothing", async () => {
+    await connected();
+    let started!: () => void;
+    const checking = new Promise<void>((r) => { started = r; });
+    const { score } = check({
+      run: (input) => new Promise((_, reject) => {
+        started();
+        input.signal.addEventListener("abort", () => reject(input.signal.reason), { once: true });
+      }),
+    });
+    const svc = service({ score });
+    const { job } = await svc.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1", "2:1"], keep: "mine" });
+    await checking;
+    expect(svc.cancel(job)).toEqual({ cancelled: true });
+    expect((await finished(job)).state).toBe("cancelled");
+    expect(await readdir(join(home, "libraries"))).toEqual([]);
+    svc.close();
   });
 });
 

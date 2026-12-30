@@ -44,6 +44,22 @@ describe("CardPictures", () => {
     expect((await readdir(join(dir, "cache", "card-pictures"))).filter((f) => f.endsWith(".png"))).toHaveLength(1);
   });
 
+  it("draws a page it is told not to keep every time, lets it go once drawn, and keeps nothing", async () => {
+    for (const fail of [false, true]) {
+      const h = harness({}, { fail });
+      const page = served("<div>importing</div>");
+      const bounds = { w: 44, h: 24, x: 2, y: 1 };
+      for (let i = 0; i < 2; i++) {
+        const drawn = h.pictures.pictureOf(page, { w: 40, h: 20, scale: 2, bounds, urgent: true, keep: false });
+        if (fail) await expect(drawn).rejects.toThrow("the window is gone"); else await drawn;
+      }
+      expect(h.drawn).toHaveLength(2);
+      expect(h.drawn[0]).toMatchObject({ w: 40, h: 20, scale: 2, urgent: true, bounds });
+      expect(h.live.size).toBe(0);
+      expect(await readdir(join(dir, "cache", "card-pictures")).catch(() => [])).toEqual([]);
+    }
+  });
+
   it("draws a changed file again rather than showing its old picture", async () => {
     const h = harness({ "cards/a.html": "<h1>A</h1>" });
     await h.pictures.picture("sp", "b.board", "cards/a.html", { w: 390, h: 844 });

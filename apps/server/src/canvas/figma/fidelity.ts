@@ -138,7 +138,7 @@ export type FidelityInput = {
   /** Where the scoring runs; `serverScorer()` unless a test hands another. */
   score?: Scorer;
   signal?: AbortSignal;
-  /** After each variant, for the import's progress. */
+  /** After each component, for the import's progress: components checked of all of them. */
   progress?(done: number, total: number): void;
 };
 
@@ -173,8 +173,6 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
   const ctx: Ctx = { input, byId, islands, scale, score };
   const files = new Map(input.files);
   const library = structuredClone(input.library);
-  const total = library.components.reduce((n, c) => n + c.variants.length, 0);
-  let done = 0;
   const out: ComponentFidelity[] = [];
 
   for (const component of library.components) {
@@ -184,7 +182,6 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
       // Drawn one at a time; each is scored while the next is drawn.
       const drawn = await drawVariant(variant.file, figmaNode(variant), component.name, variant.props, ctx);
       results.push("ours" in drawn ? scoreVariant(drawn, ctx) : Promise.resolve(drawn));
-      input.progress?.(++done, total);
     }
     const variants = await Promise.all(results);
     input.signal?.throwIfAborted();
@@ -208,6 +205,7 @@ export async function scoreImport(input: FidelityInput): Promise<FidelityResult>
     } else {
       out.push({ name: component.name, kind: "editable", variants, why: "Every variant looks like Figma's." });
     }
+    input.progress?.(out.length, library.components.length);
   }
 
   const parsed = LibraryFileSchema.parse(library);
