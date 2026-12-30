@@ -242,6 +242,35 @@ describe("instances", () => {
     expect(r.reports[0]!.drawnOut).toEqual(["Push Button"]);
   });
 
+  it("of a component an earlier import wrote stay linked to it, by its key", () => {
+    const meta = { components: { "1:3": { key: "pressed-key", componentSetId: "1:1" } }, componentSets: { "1:1": { key: "set-key", name: "1.0 Push Button" } } };
+    const earlier = { name: "MyButton", cls: "made-up-button", files: { "pressed-key": "c/my-button-pressed.html" }, props: { "Label#1:0": "caption" }, variants: { "pressed-key": { props: { State: "Down" }, swaps: {} } } };
+    const r = convert(one(card(instanceOf("1:3")), meta), { previous: { "set-key": earlier } });
+    expect(body(r)).toContain('data-rc="made-up/MyButton" data-variant="State=Down" data-prop-caption="Send &lt;now&gt;"></div>');
+    expect(css(r)).toContain(".made-up-card__push-button > .made-up-button { width: 100%; height: 100%; }");
+    expect(r.reports[0]!.drawnOut).toEqual([]);
+
+    // Brought again without that variant, the component no longer has it to link to.
+    const rest = { ...one(button("1:2", "State=Rest", 0, "Go", INK), { ...meta, components: { ...meta.components, "1:2": { key: "rest-key", componentSetId: "1:1" } } }), ...one(card(instanceOf("1:3")), meta) };
+    const again = convert(rest, { previous: { "set-key": earlier } });
+    expect(file(again, again.library.components.find((c) => c.name === "Card")!.variants[0]!.file)).not.toContain("data-rc");
+  });
+
+  it("of a component an earlier import wrote carry a swap only when it is not what the component holds", () => {
+    const glyph = (componentId: string) => frame("I5:2;6:2", "Glyph", box(5, 115, 16, 16), { type: "INSTANCE", componentId, componentPropertyReferences: { mainComponent: "Icon#6:9" }, fills: [INK] });
+    const tag = (icon: string) => frame("5:2", "Tag", box(0, 110, 60, 24), {
+      type: "INSTANCE", componentId: "6:1", componentProperties: { "Icon#6:9": { type: "INSTANCE_SWAP", value: icon } }, children: [glyph(icon)],
+    });
+    const meta = { components: { "6:1": { key: "tag-key", name: "Tag" } } };
+    const first = convert(one(button("6:1", "Tag", 0, "Tag", INK, { children: [{ ...glyph("7:1"), id: "6:2" }] }), meta));
+    const ref = first.library.components[0]!.variants[0] as unknown as { figma: { swaps: Record<string, string> } };
+    expect(ref.figma.swaps).toEqual({ "Icon#6:9": "7:1" });
+
+    const previous = { "tag-key": { name: "Tag", cls: "made-up-tag", files: {}, props: { "Icon#6:9": "icon" }, variants: { "tag-key": { props: {}, swaps: ref.figma.swaps } } } };
+    expect(body(convert(one(card(tag("7:1")), meta), { previous }))).toMatch(/data-rc="made-up\/Tag"><\/div>/);
+    expect(body(convert(one(card(tag("7:2")), meta), { previous }))).toMatch(/data-rc="made-up\/Tag"><div slot="icon"/);
+  });
+
   it("swapped by a property sit in a slot of that name", () => {
     const icon = frame("6:2", "Glyph", box(5, 5, 16, 16), { type: "INSTANCE", componentId: "7:1", componentPropertyReferences: { mainComponent: "Icon#6:9" }, fills: [INK] });
     const r = convert(one(button("6:1", "Tag", 0, "Tag", INK, { children: [icon] })));
@@ -260,6 +289,8 @@ describe("a frame", () => {
     expect(s).toMatchObject({ node: "8:1", title: "Home", width: 390, height: 844 });
     expect(s!.html).toMatch(/^<style>\n/);
     expect(s!.html).toContain("width: 390px; height: 844px;");
+    // Edge to edge in its card: a page's own margin would show round it and make it scroll.
+    expect(s!.html).toContain("html, body { margin: 0; }");
     expect(s!.html).toContain("overflow: hidden;");
     expect(s!.html).toContain('data-rc="made-up/PushButton" data-variant="State=Rest"');
     expect(s!.html).toContain("left: 20px; width: 120px; top: 100px; height: 40px;");

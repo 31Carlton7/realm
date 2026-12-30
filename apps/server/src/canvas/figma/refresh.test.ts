@@ -218,6 +218,49 @@ describe("get the latest", () => {
     expect(outcomes(again)).toEqual([["screen", "Home", "updated"]]);
   });
 
+  it("keeps a card's components linked when the card is brought up to date alone", async () => {
+    await first();
+    const card = await home1();
+    fake.kit = kit({ homeWidth: 402, version: "43" });
+    await latest({ card: card.id });
+    const { doc, bodies } = await read([card.id]);
+    expect(doc.cards.find((c) => c.id === card.id)).toMatchObject({ w: 402, uses: [{ component: "made-up-kit/PushButton", variant: { State: "Pressed" } }] });
+    expect(bodies[0]!.text).toContain('data-rc="made-up-kit/PushButton" data-variant="State=Pressed" data-prop-label="Send"');
+  });
+
+  it("still gets the rest of the library after one frame alone was brought up to date", async () => {
+    const one = await first();
+    const library = one.result!.library.id;
+    fake.kit = kit({ homeWidth: 402, version: "43" });
+    await latest({ card: (await home1()).id });
+    const again = await latest({ library });
+    expect(outcomes(again)).toEqual([["component", "PushButton", "unchanged"], ["component", "Chip", "unchanged"], ["screen", "Home", "unchanged"]]);
+    expect(await figma.refresh({ spaceId: SPACE, board: BOARD, library })).toMatchObject({ job: null });
+  });
+
+  it("still gets the screens after a component alone was brought in at the newer version", async () => {
+    const one = await first();
+    fake.kit = kit({ homeWidth: 402, version: "43" });
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1", "2:1"], keep: "board" });
+    await finished(job);
+    expect(outcomes(await latest({ library: one.result!.library.id }))).toContainEqual(["screen", "Home", "updated"]);
+  });
+
+  it("offers Figma's again for what was kept, and not for what is gone", async () => {
+    const one = await first();
+    const library = one.result!.library.id;
+    const card = await home1();
+    const was = (await read([card.id])).bodies[0]!;
+    await boards.apply(SPACE, BOARD, { op: "card.body", id: card.id, text: `${was.text}<!-- mine -->`, baseHash: was.hash }, "you");
+    fake.kit = kit({ homeWidth: 402, version: "43" });
+    await latest({ library });
+    expect(outcomes(await latest({ library }))).toContainEqual(["screen", "Home", "kept"]);
+
+    fake.kit = kit({ home: false, version: "44" });
+    await latest({ library });
+    expect(await figma.refresh({ spaceId: SPACE, board: BOARD, library })).toMatchObject({ job: null });
+  });
+
   it("refuses a card or a library that did not come from Figma, and one named both ways", async () => {
     const note = (await boards.apply(SPACE, BOARD, { op: "card.add", cards: [{ card: { kind: "note", title: "n", x: 0, y: 0, w: 10, h: 10, z: 0, by: "you" }, body: "n" }] }, "you")).cards[0]!;
     await expect(figma.refresh({ spaceId: SPACE, board: BOARD, card: note })).rejects.toThrow("That card did not come from Figma.");

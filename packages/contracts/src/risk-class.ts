@@ -242,7 +242,7 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-canvas__comment_reply": internal,
   // Imports again from the Figma file a board's library or screen came from, with the token the person
   // connected: the token stays in the server and goes only to Figma's own API, and what changes is the
-  // board's cards and library, each change one ⌘Z away. It cannot connect or disconnect Figma.
+  // board's own cards and library. It cannot connect or disconnect Figma.
   "realm-canvas__figma_refresh": internal,
 };
 

@@ -14,6 +14,8 @@
  *   kept      a component changed here comes back as "Kept as you changed it"; Take Figma's writes Figma's over it
  *   picture   a component that does not look like Figma's picture of it is under "Came in as a picture", with why
  *   library   the library says Figma beside its name, with the file in its title text
+ *   alone     Get the latest for one card keeps its button linked to the library's component
+ *   fills     the screen fills its card edge to edge, with nothing to scroll
  *   refused   a prototype link is refused in a status row
  *   token     the token reached the fake only in its header, and is in no file the board or the library holds
  *   errors    no renderer errors
@@ -25,7 +27,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
@@ -430,6 +432,28 @@ try {
   await until(async () => { const c = screenCard(); return c && c.w === before.w && !bodyOf(c).includes("This week") ? c : null; }, 10_000, "the screen as it was").then(
     (c) => row("one ⌘Z puts the screen back as it was, on the same card", c.id === before.id && c.h === before.h, { id: c.id, w: c.w, h: c.h }),
     () => { const c = screenCard(); row("one ⌘Z puts the screen back as it was, on the same card", false, c && { id: c.id, w: c.w, h: c.h }); });
+
+  /* alone: the card's own Get the latest, with the library left as it is */
+  at("latest alone");
+  await api.call("canvas.figmaRefresh", { spaceId: space.id, board: "boards/habits.board", card: before.id });
+  const alone = await until(async () => { const c = screenCard(); return c?.w === 402 && bodyOf(c).includes("This week") ? c : null; }, 40_000, "the card's latest");
+  const link = /data-rc="[^"]*"[^>]*/.exec(bodyOf(alone))?.[0] ?? null;
+  row("a card brought up to date alone keeps its button linked to the component", /\/PushButton" data-variant="State=Rest" data-prop-label="Start"/.test(link ?? ""), link);
+
+  /* fills: the page has no margin of its own, so nothing shows round the frame or scrolls */
+  at("fills");
+  const fills = await until(async () => {
+    const src = await ev(`document.querySelector('[data-card="${alone.id}"] iframe')?.getAttribute('src') ?? null`);
+    const target = src && (await app.targets()).find((x) => x.type === "iframe" && x.url === src);
+    if (!target) return null;
+    const page = await cdp(target.webSocketDebuggerUrl);
+    try {
+      const seen = await page.eval(`(() => { const r = document.querySelector('[data-figma="3:1"]')?.getBoundingClientRect(), d = document.documentElement;
+        return r && { x: r.x, y: r.y, w: r.width, h: r.height, page: [d.clientWidth, d.clientHeight], scrolls: d.scrollWidth > d.clientWidth || d.scrollHeight > d.clientHeight }; })()`);
+      return seen?.w === 402 ? seen : null;
+    } finally { page.close(); }
+  }, 20_000, "the screen's page");
+  row("an imported screen fills its card edge to edge, with nothing to scroll", js(fills) === js({ x: 0, y: 0, w: 402, h: 874, page: [402, 874], scrolls: false }), fills);
 
   /* refused: a prototype link */
   at("refused");

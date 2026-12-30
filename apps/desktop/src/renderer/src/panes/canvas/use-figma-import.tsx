@@ -46,6 +46,8 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
   const [latestJob, setLatestJob] = useState<string | null>(null);
   const watched = useRef(new Set<string>());
   const told = useRef(new Set<string>());
+  /** Which Get the latest the sheet is on: an answer to an earlier one, or to one closed, changes nothing. */
+  const asked = useRef(0);
   const handlers = useRef({ onLanded, onDone });
   handlers.current = { onLanded, onDone };
 
@@ -77,10 +79,10 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
     return () => { live = false; off(); };
   }, [spaceId, board]);
 
+  const settle = () => { asked.current++; setLatest(null); setLatestJob(null); };
   const open = (link?: string) => {
     if (link) setDraft((d) => (d.link === link && d.look ? d : { ...d, link, look: null, ticked: new Set() }));
-    setLatest(null);
-    setLatestJob(null);
+    settle();
     setShown(true);
   };
   /**
@@ -89,17 +91,21 @@ export function useFigmaImport({ spaceId, board, libraries, onLanded, onDone, ap
    * once Figma is connected.
    */
   const refresh = (target: RefreshTarget) => {
+    const ask = ++asked.current;
     setLatest({ state: "asking", target });
     setShown(true);
     api.refresh(target).then(({ job: started, since }) => {
-      if (started) { watched.current.add(started); setLatestJob(started); }
+      if (started) watched.current.add(started);
+      if (ask !== asked.current) return;
+      if (started) setLatestJob(started);
       else setLatest({ state: "same", since, target });
     }, (e: unknown) => {
+      if (ask !== asked.current) return;
       if (e instanceof RpcError && e.code === "FIGMA_NOT_CONNECTED") setLatest({ state: "connect", target });
       else setLatest({ state: "refused", why: e instanceof Error ? e.message : String(e), target });
     });
   };
-  const close = () => { setShown(false); setLatest(null); setLatestJob(null); };
+  const close = () => { setShown(false); settle(); };
   const finish = (j: FigmaJob) => {
     setSeen(j.job);
     close();

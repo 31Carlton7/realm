@@ -5,7 +5,7 @@ import { BoardSchema, figmaSinceLine, type BoardOp, type BoardState, type FigmaJ
 /* The server in miniature: an empty board, a connected Figma, and the progress events a test sends. */
 let cards: { id: string; kind: string; file?: string; title: string; x: number; y: number; w: number; h: number; figma?: { file: string; node: string; version: string | null; hash: string } }[] = [];
 let libraries: unknown[] = [];
-let refreshed: { job: string | null; since: string | null } = { job: null, since: null };
+let refreshed: { job: string | null; since: string | null } | Promise<{ job: string | null; since: string | null }> = { job: null, since: null };
 const applied: BoardOp[] = [];
 const called: { method: string; params: any }[] = [];
 let latestJob: FigmaJob | null = null;
@@ -167,6 +167,21 @@ describe("getting the latest from Figma", () => {
     await waitFor(() => expect(called.find((c) => c.method === "canvas.figmaRefresh")?.params).toEqual({ spaceId: "s1", board: BOARD, library: "kit" }));
     const dialog = await screen.findByRole("dialog", { name: "Get the latest from Figma" });
     expect(await within(dialog).findByText(figmaSinceLine("2026-12-30T17:12:00Z"))).toBeTruthy();
+  });
+
+  it("an answer that comes after the sheet was closed does not land on Bring in from Figma", async () => {
+    libraries = [FROM_FIGMA];
+    let answer!: (r: { job: null; since: string }) => void;
+    refreshed = new Promise((r) => { answer = r; });
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: "More for Kit" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Get the latest from Figma/ }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Get the latest from Figma" })).getByText("Close"));
+    fireEvent.click(row());
+    await screen.findByRole("dialog", { name: "Bring in from Figma" });
+    await act(async () => { answer({ job: null, since: "2026-12-30T17:12:00Z" }); });
+    expect(screen.getByRole("dialog", { name: "Bring in from Figma" })).toBeTruthy();
+    expect(screen.queryByText(figmaSinceLine("2026-12-30T17:12:00Z"))).toBeNull();
   });
 
   it("a library of Realm's own has no menu", async () => {

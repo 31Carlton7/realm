@@ -62,9 +62,10 @@ export const BoardCardSchema = z.object({
   /** A variant of a screen: the id of the card it is a copy of. Any string, so a hand-written one never breaks the board. */
   of: z.string().optional(),
   /**
-   * A screen a Figma import placed: the file and frame it came from, the file's version then, the
-   * frame's name then, and `hash`, the hash of the body the import wrote. A later import of the same
-   * frame updates the card in place while its body still has that hash, and keeps it when it does not.
+   * A screen a Figma import placed: the file and frame it came from, the file's version it is up to
+   * date with, the frame's name then, and `hash`, the hash of the body the import wrote. A later import of
+   * the same frame updates the card in place while its body still has that hash, and keeps it when it does
+   * not.
    */
   figma: z.object({ file: z.string(), node: z.string(), version: z.string().nullable(), hash: z.string(), name: z.string().optional() }).passthrough().optional(),
 }).passthrough();

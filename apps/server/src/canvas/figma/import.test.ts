@@ -500,6 +500,45 @@ describe("the fidelity check", () => {
   };
   const pngCalls = () => fake.seen.filter((s) => s.path.startsWith("/v1/images/") && s.query.get("format") === "png");
 
+  it("draws a component brought in alone with those the library already holds, and leaves theirs whole", async () => {
+    await connected();
+    const styled = (chip: boolean) => {
+      const styles = { "S:1": { key: "s1", name: "Brand", styleType: "FILL" }, "S:2": { key: "s2", name: "Quiet", styleType: "FILL" } };
+      const { file, nodes } = kit();
+      for (const v of nodes["1:1"]!.document.children!) v.styles = { fill: "S:1" };
+      const doc = nodes["2:1"]!.document;
+      doc.styles = { fill: "S:2" };
+      if (chip) doc.children = [frame("2:2", "Push Button", box(0, 100, 80, 24), { type: "INSTANCE", componentId: "1:2", componentProperties: { "Label#1:0": { type: "TEXT", value: "Hi" } } })];
+      for (const id of ["1:1", "2:1"]) nodes[id]!.styles = styles;
+      return { file, nodes };
+    };
+    fake.kit = styled(false);
+    const { score, handed } = check({ run: async (input) => ({ library: input.library, files: input.files, scores: new Map() }) });
+    const svc = service({ score });
+    await importInto(BOARD, ["1:1", "2:1"], "mine", svc);
+    const before = await libraryJson();
+    fake.kit = styled(true);
+    await importInto(BOARD, ["2:1"], "mine", svc);
+
+    const { files, folder, fonts } = handed[1]!;
+    const text = (path: string) => Buffer.from(folder.get(path) ?? "").toString("utf8");
+    const button = before.components[0]!;
+    expect(text("c/chip.html")).toContain('data-rc="made-up-kit/PushButton"');
+    expect(LibraryFileSchema.parse(JSON.parse(text("library.json"))).components.map((c) => c.name)).toEqual(["Chip", "PushButton"]);
+    for (const v of button.variants) expect(text(v.file)).toBe(await readFile(join(libraryDir(), v.file), "utf8"));
+    expect([...folder.keys()].filter((f) => f.endsWith(".svg"))).toHaveLength(1);
+    expect(text("styles.css")).toContain("/* PushButton */");
+    expect(fonts.map((f) => f.family)).toEqual(["Inter"]);
+    expect([...files.keys()]).not.toContain(button.variants[0]!.file);
+
+    // What the button is drawn with is still there: its font, and the token only it names.
+    const styles = await readFile(join(libraryDir(), "styles.css"), "utf8");
+    expect(styles.split("@font-face")).toHaveLength(2);
+    const tokens = JSON.parse(await readFile(join(libraryDir(), "tokens.json"), "utf8")) as { color: Record<string, string> };
+    expect(Object.keys(tokens.color).sort()).toEqual(["brand", "quiet"]);
+    svc.close();
+  });
+
   it("scores every component against Figma's picture of each variant, and says how far it has got", async () => {
     await connected();
     const { score, handed } = check();

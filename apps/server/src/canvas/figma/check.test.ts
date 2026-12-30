@@ -42,7 +42,7 @@ function setup(o: { ready?: () => boolean; fail?: boolean } = {}) {
     },
   });
   const input = {
-    library: converted.library, files: converted.files, nodes: NODES, pngs: new Map([["1:1", BLUE], ["2:1", BLUE]]),
+    library: converted.library, files: converted.files, folder: converted.files, nodes: NODES, pngs: new Map([["1:1", BLUE], ["2:1", BLUE]]),
     svgs: {}, islands: new Set<string>(), fonts: [], signal: new AbortController().signal, progress: () => {},
   };
   return { scratch, check, input, drawn };
