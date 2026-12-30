@@ -200,8 +200,10 @@ async function add(d: ConnectionToolsDeps, ctx: ProviderCallContext, raw: unknow
   const notTheirs = refuseUnlessPersonTurn(d, ctx.sessionId, { rule: "Connections are added", where: "this chat", nothing });
   if (notTheirs) return notTheirs;
   const where = transport === "stdio" ? command! : previewUrl(url!);
+  // Always covers this exact command line or address, never another server the agent adds later.
   const denied = await askCard(d, ctx.sessionId, {
-    toolKey: "connection_add",
+    toolKey: `connection_add:${JSON.stringify(transport === "stdio" ? [transport, command, ...argv] : [transport, url])}`,
+    toolName: "connection_add",
     title: `Add the connection ${name} (${where}) to this space${keys.length ? `, with ${keys.join(", ")} for you to fill in` : ""}`,
     input: { name, transport, ...(command ? { command, args: argv } : { url }), keys },
   });
