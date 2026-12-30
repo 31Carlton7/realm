@@ -48,6 +48,8 @@ import { heardPieces, paintRange, placeDictation, spliceRun } from "../../voice/
 import { prefersReducedMotion } from "../../reduced-motion";
 import { MachineChip } from "./MachineChip";
 import { ComposerTextarea, type ComposerInput } from "./ComposerInput";
+import { ComposerRichInput, type ComposerRichHandle } from "./ComposerRichInput";
+import { formatCommandFor } from "./draft-keys";
 
 /** Stable default for the `usage` prop — a fresh object per render would make the under-strip's ring
  *  re-render on every keystroke for no change. No `contextTokens`, so it draws no ring at all. */
@@ -554,7 +556,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, onPickHost, hostProjects = null, onPickHostProject, cloneSource = null, onCloneRepo, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, hostNote = null, prompterLayout = "one-row-below" }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, onPickHost, hostProjects = null, onPickHostProject, cloneSource = null, onCloneRepo, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", formatAsYouType = false, eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, hostNote = null, prompterLayout = "one-row-below" }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -734,6 +736,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** Which key sends the draft (Settings ▸ General). Default "enter": plain Enter sends. "cmdEnter":
    *  only ⌘/Ctrl+Enter sends, plain Enter inserts a newline. */
   submitKey?: SubmitKey;
+  /** Settings ▸ General ▸ Format as you type: the rich box (`ComposerRichInput`) in the textarea's
+   *  place. Off by default, and the textarea is exactly as it was. */
+  formatAsYouType?: boolean;
   /** Whether the easter eggs are on. Passed straight to the model picker. */
   eggs?: boolean;
   /** The session-derived suggested prompt (`prompt-hint.ts`), or null when there is nothing specific
@@ -785,7 +790,17 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** The + menu's Select in Realm (app-pick/): put the in-app element picker up for this prompter. */
   selectInRealm?: { onSelect: () => void; kbd?: string };
 }) {
-  const input = useRef<ComposerInput>(null);
+  const input = useRef<ComposerInput & Partial<ComposerRichHandle>>(null);
+  /* Turning the setting over swaps one box for the other with a draft open: the draft is the store's,
+     so it stays, and the caret and the keyboard are carried across here. Read while the old box is
+     still on screen, which is during the render that swaps it. */
+  const shownBox = useRef(formatAsYouType);
+  const carryFocus = useRef<boolean | null>(null);
+  if (shownBox.current !== formatAsYouType) {
+    shownBox.current = formatAsYouType;
+    const el = input.current?.element;
+    carryFocus.current = !!el && el.contains(document.activeElement);
+  }
   /** The box, for the `@` and `/` lists to open from. */
   const inputBox = useMemo(() => ({ get current() { return input.current?.element ?? null; } }), []);
   const firstSessionScroll = useRef<HTMLDivElement>(null);
@@ -1055,6 +1070,15 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const mentionOpen = mentionToken !== null && mentionMatches.length > 0 && mentionDismissed !== mentionToken.start;
   // Leaving the token (or deleting it) clears the dismissal, so a fresh `@` in the same spot reopens.
   useEffect(() => { if (mentionToken === null && mentionDismissed !== null) setMentionDismissed(null); }, [mentionToken, mentionDismissed]);
+  useLayoutEffect(() => {
+    const focused = carryFocus.current;
+    if (focused === null) return;
+    carryFocus.current = null;
+    const field = input.current;
+    if (!field) return;
+    if (focused) field.focus();
+    field.select(caret, selEnd);
+  }, [formatAsYouType]);
   useLayoutEffect(() => {
     if (pendingSel.current === null) return;
     const sel = pendingSel.current; pendingSel.current = null;
@@ -1363,6 +1387,13 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // window level in the keymap (keys/) — consuming it here would turn dispatch into a plain send.
     // Option likewise: ⌥⌘↩ allows the front approval popup (`approvals.allowFront`).
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) { e.preventDefault(); send(); return; }
+    /* The rich box's formatting keys. ⌘E is find's "Use Selection" everywhere else; taken here, the
+       keymap's window listener sees it handled and leaves it. */
+    const format = input.current?.run ? formatCommandFor(e) : null;
+    if (format) { e.preventDefault(); input.current!.run!(format); return; }
+    /* In a code block Enter is a new line whatever sends, and the list keys stay out: a `- ` there is
+       code. The box makes the line itself. */
+    const inCode = input.current?.inCodeBlock?.() ?? false;
     // ⌫ behind and ⌦ in front of an element chip take the whole token (see `deleteChipAt` for why
     // only that kind). A collapsed selection and no modifiers: ⌥⌫ and a live selection are the user
     // already being specific, and guessing wider destroys text they can no longer see.
@@ -1420,13 +1451,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // Tab shifts a list item a level — but ONLY inside one. `indentList` returns null on a plain
     // draft, which leaves Tab as Tab: stealing it unconditionally would trap keyboard users in the
     // textarea. The picker above already claimed Tab when it is open.
-    if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey && !inCode) {
       const edit = indentList(draft, sel.start, sel.end, e.shiftKey ? -1 : 1);
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
     }
     // A newline landing in a list carries the list on. This is exactly the Enter that would INSERT
     // one — Shift+Enter in either mode, plus plain Enter under "cmdEnter" — so list continuation can
     // never eat a send. A non-empty selection falls through: Enter there means "replace this".
+    if (e.key === "Enter" && inCode) return;
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && (e.shiftKey || submitKey === "cmdEnter")) {
       const edit = sel.start === sel.end ? continueList(draft, sel.start) : null;
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
@@ -1592,9 +1624,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     };
   }, [lifted]);
 
+  /* The two boxes take the same props; the rich one draws the draft itself and ignores the mirror. */
+  const DraftBox = (formatAsYouType ? ComposerRichInput : ComposerTextarea) as typeof ComposerTextarea;
   const editor = (
     <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
-      <ComposerTextarea ref={input} value={draft} heard={dictating?.text ?? null} onEdit={applyEdit}
+      <DraftBox ref={input} value={draft} heard={dictating?.text ?? null} onEdit={applyEdit}
         placeholder={hint ? [""] : goalMode === "armed" ? ["Describe the goal to work toward"] : hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder]}
         onChange={(value, sel) => { onDraftChange(value); setCaret(sel.start); setSelEnd(sel.end); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
         onSelect={(sel) => { setCaret(sel.start); setSelEnd(sel.end); }}
@@ -1672,7 +1706,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {/* A draft ending in a newline: the block would drop that last empty line, and the mirror
             would sit one line short of the textarea from there down. */}
         {draft.endsWith("\n") && "\n"}
-      </ComposerTextarea>
+      </DraftBox>
       {/* The hovered chip's × — its mark, turned into a button for as long as the pointer is on
           the chip. Out of the tab order: it exists only under a pointer, and the keyboard already
           has the chip whole (a click or an arrow selects it, ⌫ takes an element chip in one). */}

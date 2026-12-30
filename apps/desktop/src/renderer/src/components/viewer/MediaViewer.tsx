@@ -11,6 +11,7 @@ import { canQuickLook, canShare, quickLook, shareFile } from "../file-actions";
 import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
 import { ViewerChat } from "./ViewerChat";
 import { ViewerStage, typingIn } from "./ViewerStage";
+import { emptyPrompter } from "../../panes/session/ComposerInput";
 import { FileManagerMark } from "../FileManagerMark";
 
 /** What main said about the file on show. `null` is "not there"; facts of null are a renderer with no
@@ -55,7 +56,7 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
     return () => { delete document.body.dataset["mediaViewer"]; };
   }, []);
   useEffect(() => {
-    (ref.current?.querySelector<HTMLElement>("textarea.composer-input") ?? ref.current)?.focus();
+    (ref.current?.querySelector<HTMLElement>(".composer-input") ?? ref.current)?.focus();
     // A playing video goes on playing behind an overlay, and its sound does not care that it cannot be seen.
     for (const v of Array.from(document.querySelectorAll<HTMLVideoElement>(".app video"))) v.pause();
     const back = opener.current;
@@ -102,8 +103,7 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
          caret, the scrubber seeks. The prompter starts empty and focused, so from the first frame they
          walk — and stop the moment there is a word to edit. */
       const t = e.target;
-      const emptyPrompter = t instanceof HTMLTextAreaElement && t.value === "" && t.closest(".media-viewer-chat") !== null;
-      if (typingIn(t) && !emptyPrompter) return;
+      if (typingIn(t) && !(emptyPrompter(t) && t.closest(".media-viewer-chat"))) return;
       // A video with the keyboard seeks with them, as every player does; the step buttons still walk.
       if (t instanceof Element && t.closest(".video-player")) return;
       e.preventDefault();

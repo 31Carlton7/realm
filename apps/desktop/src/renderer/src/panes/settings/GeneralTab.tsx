@@ -110,6 +110,8 @@ const MID_TURN_CHOICES: { mode: MidTurnMode; label: string }[] = [
 export function GeneralTab() {
   const submitKey = useApp((s) => s.submitKey);
   const setSubmitKey = useApp((s) => s.setSubmitKey);
+  const formatAsYouType = useApp((s) => s.formatAsYouType);
+  const setFormatAsYouType = useApp((s) => s.setFormatAsYouType);
   const prompterLayout = useApp((s) => s.prompterLayout);
   const setPrompterLayout = useApp((s) => s.setPrompterLayout);
   const prefs = useApp((s) => s.settingsPrefs);
@@ -163,6 +165,16 @@ export function GeneralTab() {
               </label>
             ))}
           </fieldset>
+        </div>
+        <div className="settings-row" data-setting="format-as-you-type"
+          title="A quote, inline code and a code block look in the prompter as they will once sent. The agent is sent exactly the markdown you typed, either way.">
+          <div className="settings-row-main">
+            <span className="settings-row-name">Format as you type</span>
+            <span className="settings-row-detail">Quotes and code look in the prompter as they will once sent</span>
+          </div>
+          <input type="checkbox" role="switch" className="switch" aria-label="Format as you type"
+            checked={formatAsYouType}
+            onChange={(e) => run(() => setFormatAsYouType(e.target.checked))} />
         </div>
         <div className="settings-row" data-setting="prompter-layout"
           title="Classic is the prompter as it is. One row keeps the card to the add button, your words, the mic and send, and puts the model, access, computer and context on a second row, inside the card or under it.">
