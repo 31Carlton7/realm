@@ -91,11 +91,11 @@ import type { SecretStore } from "./computers/secrets";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
 import { signInCommand } from "./computers/clone";
 import { shellQuote } from "./ctl/commands";
-import { RpcError } from "./store/rows";
+import { NotFoundError, RpcError } from "./store/rows";
 import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
 import { TunnelManager, type TunnelOptions } from "./computers/tunnels";
 import type { Shell } from "./computers/driver";
-import { SERVER_INSTALL } from "./computers/install-file";
+import { SERVER_INSTALL, serverCacheDir, thisMacApp, zipMacApp } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
 import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox } from "./computers/setup";
@@ -226,6 +226,8 @@ import { PortAllocator } from "./workspace/ports";
 import { WorktreeService, listBranches } from "./workspace/worktrees";
 import { EnvironmentService } from "./environments/service";
 import { createEnvironmentTools } from "./environments/agent-tools";
+import { createNotifyTools } from "./notifications/agent-tools";
+import { createConnectionTools } from "./mcp/connection-tools";
 import { CheckpointsStore } from "./store/checkpoints";
 import { CheckpointGit } from "./workspace/checkpoints";
 import { CheckpointService } from "./checkpoints/service";
@@ -1205,6 +1207,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       client.close();
     }
   };
+  const macApp = thisMacApp();
   const setupRunner = new SetupRunner({
     store: computerSetup,
     sandbox: isSandbox,
@@ -1247,7 +1250,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       },
     },
     // A live check points computers at a stand-in for the GitHub release, serving the CI artifact.
-    install: { version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined },
+    install: {
+      version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined,
+      macApp: macApp ? (signal) => zipMacApp(macApp, serverCacheDir(), SERVER_VERSION, signal) : undefined,
+    },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
@@ -1308,10 +1314,24 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  Realm has no key of its own, and a computer the person has still takes theirs. */
   const signInTerminal = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
     const target = cloudHosts.sshTarget(hostId);
-    if (!target) throw new RpcError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer");
+    if (!target) return signInOverLink(hostId, spaceId, what);
     const link = !computerSecrets && computerSetup.driver(hostId) === EXISTING_DRIVER.id ? await ownLink(hostId, target) : await sshLink(hostId, target);
     const command = [SSH, ...sshArgv(link, ["-t"], `sh -c ${shellQuote(signInCommand(what))}`)].map(shellQuote).join(" ");
     return terminals.open({ spaceId, cols: 100, rows: 30, command });
+  };
+  /** The same sign-in on a computer Realm reaches over its own link and not over SSH (a Blaxel
+   *  sandbox): the terminal runs in Realm there, and its pane here shows it. */
+  const signInOverLink = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
+    if (!spaces.get(spaceId)) throw new NotFoundError("space", spaceId);
+    if (!realmRuns(computerSetup.setup(hostId).state)) throw new RpcError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer");
+    const size = { cols: 100, rows: 30 };
+    const remote = await hostRouter.signIn(hostId, spaceId, what, size);
+    try {
+      return terminals.openRemote({ spaceId, title: "Sign in", ...size, command: signInCommand(what), remote });
+    } catch (e) {
+      remote.kill();
+      throw e;
+    }
   };
   /** The computers an add is recording right now, by where Realm logs in to them, since making the
    *  key waits and a second add of the same one must not get past the check before the first inserts. */
@@ -2276,6 +2296,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     }),
     createEnvironmentTools({
       environments: envService, sessions, broker: browserBroker, rpc,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    }),
+    createNotifyTools({ notifications, sessions: sessionsStore, settings }),
+    createConnectionTools({
+      mcp, sessions, broker: browserBroker, rpc,
+      policyChanged: (spaceId) => mcpGateway.notifyPolicyChanged(spaceId),
       turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
     }),
   ]));

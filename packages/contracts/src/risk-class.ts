@@ -235,6 +235,17 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-workspace__worktree_status": read,
   "realm-workspace__worktree_create": internal,
   "realm-workspace__worktree_remove": internal,
+
+  // `notify_user` raises a notification on the user's screen, so it is never a promptless read.
+  "realm-workspace__notify_user": internal,
+
+  // `connection_list` and `connection_tools` read this space's connections by name, state and key names;
+  // never a key's value, address or command line.
+  "realm-workspace__connection_list": read,
+  "realm-workspace__connection_tools": read,
+  "realm-workspace__connection_test": readAsking("it starts a connection's command or calls its address with its stored keys"),
+  "realm-workspace__connection_set_enabled": internal,
+  "realm-workspace__connection_add": internal,
 };
 
 /* ─────────────────────────────── names and verbs ─────────────────────────────── */

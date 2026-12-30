@@ -75,6 +75,7 @@ on:
           - empty-pane-ground-live.mjs
           - fast-bolt-live.mjs
           - file-cards-live.mjs
+          - find-hit-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
           - floating-pane-live.mjs

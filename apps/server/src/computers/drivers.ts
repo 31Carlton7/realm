@@ -77,8 +77,8 @@ function defaultPreset(spec: (typeof DEFAULT_CLOUD_HOST_SPECS)[keyof typeof DEFA
 }
 
 /** Small, Medium and Large (SPEC decision 3), Medium being the default shape. */
-const gcpPreset = (id: string, label: string, size: string, vcpu: number, memoryGb: number) => {
-  const { provider: _, ...options } = DEFAULT_CLOUD_HOST_SPECS.gcp;
+const sizePreset = (provider: "gcp" | "aws", id: string, label: string, size: string, vcpu: number, memoryGb: number) => {
+  const { provider: _, ...options } = DEFAULT_CLOUD_HOST_SPECS[provider];
   return { id, label, vcpu, memoryGb, options: { ...options, size } };
 };
 
@@ -96,17 +96,33 @@ export const GCP_DRIVER: DriverMeta = {
   id: "gcp", kind: "machine", name: "Google Cloud", logo: "googleCloud",
   options: vmOptions("Machine type").map((o): DriverOption => (o.key === "size" ? { ...o, type: "choice", choices: GCP_MACHINE_TYPES, mutable: "restart" } : o)),
   presets: [
-    gcpPreset("small", "Small", "e2-standard-2", 2, 8),
-    gcpPreset("medium", "Medium", DEFAULT_CLOUD_HOST_SPECS.gcp.size, 4, 16),
-    gcpPreset("large", "Large", "e2-standard-8", 8, 32),
+    sizePreset("gcp", "small", "Small", "e2-standard-2", 2, 8),
+    sizePreset("gcp", "medium", "Medium", DEFAULT_CLOUD_HOST_SPECS.gcp.size, 4, 16),
+    sizePreset("gcp", "large", "Large", "e2-standard-8", 8, 32),
   ],
   capabilities: { ...VM_CAPABILITIES, resize: "cold" },
 };
 
+/** The Graviton types Realm has list prices for (`aws.ts`), arm64 like the Debian image it boots.
+ *  Setup asks of the instance only arm64 and 5 GB free on its volume, which the disk size sets. The
+ *  t4g types are burstable, for a light computer. */
+const AWS_INSTANCE_TYPES = [
+  { value: "t4g.small", label: "t4g.small · 2 burstable vCPU, 2 GB" },
+  { value: "t4g.medium", label: "t4g.medium · 2 burstable vCPU, 4 GB" },
+  { value: "m7g.large", label: "m7g.large · 2 vCPU, 8 GB" },
+  { value: "m7g.xlarge", label: "m7g.xlarge · 4 vCPU, 16 GB" },
+  { value: "m7g.2xlarge", label: "m7g.2xlarge · 8 vCPU, 32 GB" },
+];
+
+/** Its instance type is fixed once made. */
 export const AWS_DRIVER: DriverMeta = {
   id: "aws", kind: "machine", name: "AWS", logo: "aws",
-  options: vmOptions("Instance type"),
-  presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.aws, 4, 16)],
+  options: vmOptions("Instance type").map((o): DriverOption => (o.key === "size" ? { ...o, type: "choice", choices: AWS_INSTANCE_TYPES } : o)),
+  presets: [
+    sizePreset("aws", "small", "Small", "m7g.large", 2, 8),
+    sizePreset("aws", "medium", "Medium", DEFAULT_CLOUD_HOST_SPECS.aws.size, 4, 16),
+    sizePreset("aws", "large", "Large", "m7g.2xlarge", 8, 32),
+  ],
   capabilities: VM_CAPABILITIES,
 };
 
