@@ -1288,6 +1288,13 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   beside the live composer until the first prompt lands. Probe the two lead cards ahead of the
   agents behind the fold, because a card that says "Checking…" until
   every agent has answered is waiting on the slowest one to say nothing about it.
+- Setup's steps each ask one thing and say one thing back. An agent card has one status in plain
+  words ("Ready", "On this Mac, sign in to use it", "Realm will add it for you"); the version, the
+  command and the install's log are Settings' to show, never setup's. A step with nothing to offer
+  (no past sessions found) is left off the short path, and Choose each step still shows it, saying
+  plainly that nothing was found. A choice of look is shown by making it: the window repaints behind
+  the opaque panel as each one is picked, washing out from the choice, so the person judges the
+  real thing rather than a swatch. Enter always continues and the primary button shows the key.
 - A state on a settings card is its word, and the one amber dot joins it only where the card needs
   you or a check failed (Signed out, Couldn't check). Ready wore a green dot and every missing engine
   an orange stripe down its edge, so a page of twelve read as a dashboard of alarms over engines

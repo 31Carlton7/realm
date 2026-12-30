@@ -70,9 +70,9 @@ describe.each(ids)("the shipped library %s", (id) => {
     for (const s of sources) {
       const text = s.text.replace(/\/\*[\s\S]*?\*\//g, "");
       expect(text.match(COLOUR_LITERAL)?.[0], s.file).toBeUndefined();
-      for (const [, name] of text.matchAll(/var\(\s*(--[\w-]+)/g)) {
-        // `--glass-*` are the settings of Realm's own glass (glass.ts).
-        if (name!.startsWith("--glass-")) continue;
+      for (const [, name, after] of text.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)) {
+        // `--glass-*` are the settings of Realm's own glass (glass.ts). A var() with a fallback is a knob a card may set.
+        if (name!.startsWith("--glass-") || after === ",") continue;
         expect(tokens.has(name!) || declared.has(name!), `${s.file} reads ${name}`).toBe(true);
       }
     }
