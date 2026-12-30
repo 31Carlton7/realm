@@ -39,11 +39,15 @@ export function useBoardOwner(documentsId: string): BoardOwner | null {
     if (!board || !s.layout) return null;
     const session = (id: string | null) => s.items.find((i) => i.id === id && i.kind === "session") ?? null;
     const owner = ownerOfTab(s.layout, board.id);
-    if (owner) { const item = session(owner); return item && { item, own: true }; }
+    if (owner) return session(owner);
     const beside = primaryLeaves(s.layout).map((leaf) => session(leaf.itemId)).filter((i) => i !== null);
-    return beside.length === 1 ? { item: beside[0]!, own: false } : null;
+    return beside.length === 1 ? beside[0]! : null;
   });
-  return found && { id: found.item.refId, title: found.item.title, own: found.own };
+  const own = useApp((s) => {
+    const board = s.items.find((i) => i.kind === "documents" && i.refId === documentsId);
+    return !!board && !!s.layout && ownerOfTab(s.layout, board.id) !== null;
+  });
+  return found && { id: found.refId, title: found.title, own };
 }
 
 /** What a box is about: a card, or an element of a screen card's page. Its draft is kept under this key. */

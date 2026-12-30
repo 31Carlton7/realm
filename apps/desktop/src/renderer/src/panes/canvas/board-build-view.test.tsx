@@ -125,6 +125,6 @@ describe("Build this", () => {
     choose("aaaaaa");
     menu("Build this");
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("createSession"))).toBe(true));
-    await waitFor(() => expect(Object.values(store.getState().drafts).some((t) => t.includes("Build this screen"))).toBe(true));
+    await waitFor(() => expect(Object.values(store.getState().drafts).some((t) => t.includes("in this project."))).toBe(true));
   });
 });
