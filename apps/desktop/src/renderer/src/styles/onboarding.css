@@ -592,7 +592,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   inset-block: 0;
   inset-inline-start: 0;
   width: var(--sidebar-w);
-  z-index: 1;
+  z-index: var(--z-local-overlay);
   display: flex;
   background: var(--page);
   pointer-events: none;
