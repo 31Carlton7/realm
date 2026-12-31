@@ -28,6 +28,7 @@ import { homeKeyFile } from "./remote/home-key";
 import { clearCaptureLeftovers } from "./remote/screens";
 import { machineAccounts } from "./accounts/probe";
 import { keychainSecrets } from "./computers/secrets";
+import { fakeFigma } from "./canvas/figma/fake-figma";
 import { agentChildren } from "@realm/adapters";
 import { daemonLog, exitOnSignals, onFatal } from "./daemon/shutdown";
 import { AgentLedger, agentLedgerFile, realPs } from "./daemon/agent-ledger";
@@ -119,6 +120,8 @@ try {
     userHome: homedir(), codexHome: process.env.CODEX_HOME || undefined,
     // A computer with no Keychain keeps its host tokens in the home's 0600 file.
     computerSecrets: process.platform === "darwin" ? keychainSecrets(home) : undefined,
+    // A live check's fake Figma on this Mac, in place of api.figma.com and the Keychain. Only under the scripted agent.
+    fakeFigma: fakeFigma(process.env, home),
     // Settings ▸ Storage: the app's `diskusage` helper and Chromium's user data folder, as handed over.
     storage: { diskUsageBin: process.env.REALM_DISKUSAGE_BIN && existsSync(process.env.REALM_DISKUSAGE_BIN) ? process.env.REALM_DISKUSAGE_BIN : null, browserDataDir: process.env.REALM_BROWSER_DATA || null },
     // The accounts each CLI runs on are asked about, signed out of and carried between only here, for

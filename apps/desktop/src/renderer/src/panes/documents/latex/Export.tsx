@@ -100,16 +100,21 @@ export function LatexExport({ head, fold, spaceId, file, pdf, makePdf, paper, sa
   save: () => Promise<unknown>;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const openings = useRef(0);
+  /** The open menu's opening id, and (when a PDF made for an export failed) the last PDF that worked.
+   *  Each opening mounts its own `<Menu>` so reopening while the previous one is still fading out
+   *  cancels its exit timer instead of reusing an inert, closing menu. */
+  const [menuState, setMenuState] = useState<{ id: number; last: string | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  /** A PDF made for this export failed, and this, the last one that worked, is offered instead. */
-  const [last, setLast] = useState<string | null>(null);
   const say = useApp((s) => s.toast);
+  const open = menuState !== null;
+  const last = menuState?.last ?? null;
+  const openMenu = (offered: string | null = null) => setMenuState({ id: ++openings.current, last: offered });
   const shown = head !== null && canSave();
   const folds = shown && fold;
   useEffect(() => {
     if (!folds) return;
-    folded.set(file, { busy, open: (el) => { anchor.current = el as HTMLButtonElement; setOpen(true); } });
+    folded.set(file, { busy, open: (el) => { anchor.current = el as HTMLButtonElement; setMenuState({ id: ++openings.current, last: null }); } });
     foldedChanged();
     return () => { folded.delete(file); foldedChanged(); };
   }, [folds, file, busy]);
@@ -121,7 +126,7 @@ export function LatexExport({ head, fold, spaceId, file, pdf, makePdf, paper, sa
   };
   const name = file.slice(file.lastIndexOf("/") + 1);
   const pdfRow: MenuItem = last
-    ? { label: "Last PDF that worked", detail: "The paper does not compile now", onSelect: () => { setLast(null); work("Exporting…", async () => { await saveOut(last, say); }); } }
+    ? { label: "Last PDF that worked", detail: "The paper does not compile now", onSelect: () => work("Exporting…", async () => { await saveOut(last, say); }) }
     : pdf.kind === "off" ? { label: "PDF", detail: pdf.why, disabled: true, onSelect: () => {} }
     : pdf.kind === "last" ? { label: "Last PDF that worked", detail: "The paper does not compile now", onSelect: () => work("Exporting…", async () => {
         const made = await makePdf();
@@ -131,8 +136,7 @@ export function LatexExport({ head, fold, spaceId, file, pdf, makePdf, paper, sa
         const made = await makePdf();
         if (made.fresh) { await saveOut(made.pdf, say); return; }
         if (!made.pdf) { say({ tone: "error", text: `There is no PDF to save yet. ${made.error}` }); return; }
-        setLast(made.pdf);
-        setOpen(true);
+        openMenu(made.pdf);
       }) };
   const items: MenuItem[] = [
     pdfRow,
@@ -142,12 +146,15 @@ export function LatexExport({ head, fold, spaceId, file, pdf, makePdf, paper, sa
       await saveZip(paper ?? await paperOf(spaceId, file), say);
     }) },
   ];
-  const menu = open ? <Menu anchorRef={anchor} align="right" label="Export" items={items} onClose={() => { setOpen(false); setLast(null); }} /> : null;
+  const menu = menuState ? (
+    <Menu key={menuState.id} anchorRef={anchor} returnFocusRef={anchor} align="right" label="Export" items={items}
+      onClose={() => setMenuState((cur) => (cur?.id === menuState.id ? null : cur))} />
+  ) : null;
   if (fold) return menu;
   return createPortal(
     <>
       <button ref={anchor} type="button" className="btn ghost sm latex-export" aria-haspopup="menu" aria-expanded={open}
-        disabled={busy !== null} aria-busy={busy !== null || undefined} onClick={() => setOpen(true)}>{busy ?? "Export"}</button>
+        disabled={busy !== null} aria-busy={busy !== null || undefined} onClick={() => openMenu()}>{busy ?? "Export"}</button>
       {menu}
     </>,
     head,

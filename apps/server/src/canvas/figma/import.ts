@@ -3,8 +3,10 @@ import { cp, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "n
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   BoardSlugSchema, FigmaFileKeySchema, FigmaNodeIdSchema, LibraryComponentSchema, LibraryFileSchema, USER_IMPORT, figmaLink,
-  type BoardLibrary, type FigmaImportResult, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaReport, type FigmaStatus, type LibraryFile,
+  type BoardCard, type BoardLibrary, type BoardOp, type FigmaImportResult, type FigmaJob, type FigmaLookResult, type FigmaPick, type FigmaRefreshResult, type FigmaReport,
+  type FigmaStatus, type LibraryFile,
 } from "@realm/contracts";
+import { hashText } from "../../documents/files";
 import type { SecretStore } from "../../computers/secrets";
 import { RpcError } from "../../store/rows";
 import type { BoardService } from "../board-service";
@@ -13,6 +15,7 @@ import { FigmaClient, FigmaError, fetchPicture, type FigmaFile, type PictureKind
 import { convertFigma, islandsOf, type ConvertReport, type ConvertResult, type PreviousComponent } from "./convert";
 import { Fonts, carriedFonts, fontFace, type CarriedFont } from "./fonts";
 import { slug } from "./names";
+import { figmaNameOf, pictureDetail, withHidden } from "./report-detail";
 import type { FigmaNode, FigmaNodes } from "./types";
 
 /** The secret store's name for the Figma token. */
@@ -30,6 +33,8 @@ export type FigmaScore = {
   run(input: {
     library: LibraryFile;
     files: Map<string, Uint8Array | string>;
+    /** The library's whole folder to draw from: `files`, with the components it already held. */
+    folder: ReadonlyMap<string, Uint8Array | string>;
     nodes: FigmaNodes;
     pngs: ReadonlyMap<string, Uint8Array>;
     svgs: Readonly<Record<string, string>>;
@@ -62,11 +67,11 @@ export type FigmaImportsDeps = {
   now?: () => number;
 };
 
-type Job = FigmaJob & { abort: AbortController; dir: string; committing: boolean; token: string };
+type Job = FigmaJob & { abort: AbortController; dir: string; committing: boolean; token: string; ended: Promise<FigmaJob>; end: (j: FigmaJob) => void };
 type Link = { key: string; node: string | null };
 
 /** How many pictures are fetched at once. */
-const PICTURES_AT_ONCE = 6;
+const PICTURES_AT_ONCE = 16;
 /** How long a look's reading of a file stands in for an import's, so an import right after it calls Figma once less. */
 const LOOK_KEPT_MS = 10 * 60_000;
 /** The gap between what a board already holds and the screens an import places. */
@@ -182,25 +187,90 @@ export class FigmaImports {
   /* ── Import ────────────────────────────────────────────────────────────────────────────────────── */
 
   /** Starts an import into a board and answers at once with its job. One import per board at a time. */
-  async start(p: { spaceId: string; board: string; link: string; nodes: string[]; keep: "board" | "mine" }): Promise<{ job: string }> {
+  async start(p: { spaceId: string; board: string; link: string; nodes: string[]; keep: "board" | "mine"; replace?: string[] }): Promise<{ job: string }> {
     const link = readLink(p.link);
     const token = await this.token();
     const dir = await this.d.boards.folder(p.spaceId, p.board);
     if ([...this.jobs.values()].some((j) => j.dir === dir)) throw new RpcError("BUSY", "An import into this board is already running.");
+    let end!: (j: FigmaJob) => void;
+    const ended = new Promise<FigmaJob>((r) => { end = r; });
     const job: Job = {
       job: randomBytes(6).toString("hex"), spaceId: p.spaceId, board: p.board, state: "running", step: "Reading the file", done: 0, total: 0,
-      waitUntil: null, result: null, error: null, abort: new AbortController(), dir, committing: false, token,
+      waitUntil: null, result: null, error: null, abort: new AbortController(), dir, committing: false, token, ended, end,
     };
     this.jobs.set(job.job, job);
     this.latest.set(dir, job);
     this.publish(job);
-    void this.run(job, link, [...new Set(p.nodes)], p.keep).then(
+    void this.run(job, link, [...new Set(p.nodes)], p.keep, new Set(p.replace)).then(
       (result) => this.finish(job, { state: "done", step: "Done", result }),
       (e: unknown) => this.finish(job, job.abort.signal.aborted && !job.committing
         ? { state: "cancelled", step: "Cancelled", error: null }
         : { state: "failed", step: "Failed", error: hide(errorText(e), token) }),
     );
     return { job: job.job };
+  }
+
+  /**
+   * Get the latest from Figma for a library on a board, or for one screen card. Asks Figma for the
+   * file's version first, in one call: when every part is up to date with it, nothing is started
+   * and `since` says when it was made. The library's own version is not enough: an import of one
+   * frame or one component moves it on for the rest. Otherwise imports again exactly the nodes the library's components
+   * and the board's screens from that file came from (only the card's frame, for a card), into the
+   * place the library is kept, and answers with the job.
+   */
+  async refresh(p: { spaceId: string; board: string; library?: string; card?: string }): Promise<FigmaRefreshResult> {
+    if ((p.library === undefined) === (p.card === undefined)) throw new RpcError("BAD_PARAMS", "Name a library or a card to get the latest of.");
+    const state = await this.d.boards.read(p.spaceId, p.board);
+    const fromFigma = (l: BoardLibrary): string | null => {
+      const source = l.source as { kind: string; file?: unknown };
+      return source.kind === "figma" && typeof source.file === "string" ? source.file : null;
+    };
+    let key: string;
+    let card: BoardCard | undefined;
+    if (p.card) {
+      card = state.doc.cards.find((c) => c.id === p.card);
+      if (!card?.figma) throw new RpcError("NOT_FROM_FIGMA", "That card did not come from Figma.");
+      key = card.figma.file;
+    } else {
+      const listed = state.doc.libraries.find((l) => l.id === p.library);
+      const file = listed ? fromFigma(listed) : null;
+      if (!file) throw new RpcError("NOT_FROM_FIGMA", "That library did not come from Figma.");
+      key = file;
+    }
+    if (!FigmaFileKeySchema.safeParse(key).success) throw new RpcError("BAD_LINK", "The Figma file this came from has a key Figma does not make.");
+    const keep = state.doc.libraries.find((l) => fromFigma(l) === key)?.license.scope === USER_IMPORT ? "mine" : "board";
+    const parent = keep === "mine" ? importedLibrariesDir(this.d.home) : join(await this.d.boards.folder(p.spaceId, p.board), "libraries");
+    const root = await realpath(parent).catch(() => null);
+    const before = root ? await figmaLibraryOf(root, key) : null;
+    const parts: { node?: string; version?: string | null }[] = (card ? [card.figma!] : [
+      ...(before?.file.components ?? []).map(refOf),
+      ...state.doc.cards.flatMap((c) => (c.figma?.file === key ? [c.figma] : [])),
+    ]).filter((f) => FigmaNodeIdSchema.safeParse(f.node).success);
+    const nodes = [...new Set(parts.map((f) => f.node!))];
+    if (!nodes.length) throw new RpcError("NOTHING_FROM_FIGMA", "Nothing on this board came from that Figma file's components or frames.");
+
+    const token = await this.token();
+    let file: FigmaFile;
+    try {
+      file = await this.client(token).file(key, 1);
+    } catch (e) {
+      throw asRpc(e, token);
+    }
+    const version = typeof file.version === "string" ? file.version : null;
+    if (version !== null && parts.every((f) => f.version === version)) {
+      const since = typeof file.lastModified === "string" ? file.lastModified : (before?.file.source as { importedAt?: unknown } | undefined)?.importedAt;
+      return { job: null, since: typeof since === "string" ? since : null };
+    }
+    // The import goes on from this reading of the file, so it asks Figma for it no second time.
+    this.looked.set(key, { at: this.now(), name: String(file.name ?? ""), version });
+    const { job } = await this.start({ spaceId: p.spaceId, board: p.board, link: `https://www.figma.com/design/${key}/`, nodes, keep });
+    return { job, since: null };
+  }
+
+  /** The job once it has ended: done, failed or cancelled. */
+  async ended(id: string): Promise<FigmaJob | null> {
+    const job = this.jobs.get(id) ?? [...this.latest.values()].find((j) => j.job === id);
+    return job ? job.ended : null;
   }
 
   async job(spaceId: string, board: string): Promise<FigmaJob | null> {
@@ -234,9 +304,10 @@ export class FigmaImports {
     Object.assign(job, { waitUntil: null, done: 0, total: 0 }, change);
     job.token = "";
     this.publish(job);
+    job.end(view(job));
   }
 
-  private async run(job: Job, link: Link, ids: string[], keep: "board" | "mine"): Promise<FigmaImportResult> {
+  private async run(job: Job, link: Link, ids: string[], keep: "board" | "mine", replace: ReadonlySet<string>): Promise<FigmaImportResult> {
     const signal = job.abort.signal;
     const client = this.client(job.token, {
       signal,
@@ -244,24 +315,32 @@ export class FigmaImports {
     });
     const fonts = this.fonts.families();
     const looked = this.looked.get(link.key);
-    const meta = looked && this.now() - looked.at < LOOK_KEPT_MS ? looked : await client.file(link.key, 1).then((f) => ({
-      name: String(f.name ?? ""), version: typeof f.version === "string" ? f.version : null,
-    }));
-
-    const nodes = await client.nodes(link.key, ids);
+    // The file's name and version and the nodes' trees need nothing of each other, so they are asked for together.
+    const [meta, nodes] = await Promise.all([
+      looked && this.now() - looked.at < LOOK_KEPT_MS ? looked : client.file(link.key, 1).then((f) => ({
+        name: String(f.name ?? ""), version: typeof f.version === "string" ? f.version : null,
+      })),
+      client.nodes(link.key, ids),
+    ]);
     const missing = ids.filter((id) => !nodes[id]?.document);
     const docs = ids.map((id) => nodes[id]?.document).filter((n): n is FigmaNode => !!n);
     const components = docs.filter((n) => n.type === "COMPONENT_SET" || n.type === "COMPONENT").length;
-    this.update(job, { step: `Reading ${count(components, "component")} and ${count(docs.length - components, "frame")}` });
-
+    if (!this.fonts.ready) this.update(job, { step: "Checking which fonts are installed" });
     const families = await fonts;
+    const frames = docs.length - components;
+    const reading = [components && count(components, "component"), frames && count(frames, "frame")].filter(Boolean).join(" and ");
+    this.update(job, { step: `Reading ${reading || "the file"}` });
     const islands = islandsOf(nodes, families);
     const refs = imageRefsIn(docs);
     const score = this.d.score?.ready() ? this.d.score : null;
     const variants = score ? docs.flatMap((n) => (n.type === "COMPONENT_SET" ? (n.children ?? []).filter((c) => c.type === "COMPONENT") : n.type === "COMPONENT" ? [n] : [])).map((n) => n.id) : [];
-    const svgUrls = islands.length ? await client.images(link.key, islands, "svg") : {};
-    const fillUrls = refs.size ? await client.imageFills(link.key) : {};
-    const pngUrls = variants.length ? await client.images(link.key, variants, "png", 2) : {};
+    // Where Figma put each kind of picture: three lists that need nothing of each other, asked for side by side.
+    const none: Readonly<Record<string, string | null>> = {};
+    const [svgUrls, fillUrls, pngUrls] = await Promise.all([
+      islands.length ? client.images(link.key, islands, "svg") : none,
+      refs.size ? client.imageFills(link.key) : none,
+      variants.length ? client.images(link.key, variants, "png", 2) : none,
+    ]);
     const wanted: { id: string; url: string; kind: PictureKind; into: "svg" | "fill" | "png" }[] = [
       ...Object.entries(svgUrls).filter(([, u]) => u).map(([id, url]) => ({ id, url: url!, kind: "svg" as const, into: "svg" as const })),
       ...[...refs].filter((r) => fillUrls[r]).map((id) => ({ id, url: fillUrls[id]!, kind: "image" as const, into: "fill" as const })),
@@ -297,29 +376,44 @@ export class FigmaImports {
         previous: before ? previousOf(before.file) : undefined,
         taken: before ? await ownNames(before) : undefined,
       });
+      // Figma's own name, emoji and path and all, is what the Library shows; the made name stays the id.
+      for (const c of converted.library.components) {
+        const ref = refOf(c);
+        const name = ref.node ? figmaNameOf(nodes, ref.node, c.name) : undefined;
+        if (name) (ref as { name?: string }).name = name;
+      }
       let scores: ReadonlyMap<string, NonNullable<FigmaReport["score"]>> = new Map();
       const checking = converted.library.components.length;
       let checked = false;
       if (score && checking) {
-        const step = (done: number) => this.update(job, { step: `Checking ${done} of ${count(checking, "component")}`, done, total: checking });
+        const step = (done: number) => this.update(job, { step: "Checking components against Figma", done, total: checking });
         step(0);
-        const fontsUsed = new Set(converted.reports.filter((r) => r.kind === "component").flatMap((r) => r.fontsUsed));
         const scored = await score.run({
           library: converted.library, files: converted.files, nodes, pngs, svgs, islands: new Set(islands), signal,
-          fonts: carriedFonts().filter((f) => fontsUsed.has(f.family)), progress: (done) => step(done),
+          folder: before ? await withEarlier(converted, before) : converted.files,
+          fonts: fontsFor(converted.reports.filter((r) => r.kind === "component"), before), progress: (done) => step(done),
         }).catch((e: unknown) => {
           if (e instanceof NotChecked && !signal.aborted) return null;
           throw e;
         });
         if (scored) {
           converted = { ...converted, library: scored.library, files: scored.files };
-          scores = scored.scores;
+          const detailed = new Map(scored.scores);
+          for (const c of scored.library.components) {
+            const node = refOf(c).node;
+            const detail = pictureDetail(c);
+            if (node && detail && detailed.get(node)?.kind === "picture") detailed.set(node, { ...detailed.get(node)!, ...detail });
+          }
+          scores = detailed;
           checked = true;
         }
         this.update(job, { step: "Writing the library", done: 0, total: 0 });
       }
-      const merged = await merge(converted, before, ids, missing, this.now());
+      const merged = await merge(converted, before, ids, missing, replace, this.now());
       if (this.d.score && checking && !checked) merged.notices.push(NOT_CHECKED);
+      // Figma gives no picture of some components (one that is all hidden, say), and those go unscored.
+      const unscored = checked ? merged.reports.filter((x) => x.kind === "component" && x.outcome !== "kept" && x.outcome !== "gone" && !scores.has(x.node)).map((x) => x.name) : [];
+      if (unscored.length) merged.notices.push(`Figma gave no picture of ${andList(unscored)}, so Realm could not check ${unscored.length === 1 ? "it" : "them"} against Figma.`);
       if (signal.aborted) throw new FigmaError("CANCELLED", "The import was cancelled.");
       job.committing = true;
       await stageAndSwap(root, id, merged.files, before && { dir: before.dir, without: merged.replaced }, this.d.beforeSwap);
@@ -331,29 +425,95 @@ export class FigmaImports {
     const libraries = state.doc.libraries.filter((l) => l.id !== listed.id).concat(listed);
     if (JSON.stringify(libraries) !== JSON.stringify(state.doc.libraries)) await this.d.boards.apply(job.spaceId, job.board, { op: "board.set", libraries }, "you");
 
-    let cards: string[] = [];
-    let undo: FigmaImportResult["undo"] = null;
-    if (written.screens.length) {
-      this.update(job, { step: `Placing ${count(written.screens.length, "screen")}` });
-      const assets = new Map<string, Uint8Array | string>();
-      const fontsUsed = new Set(written.screenReports.flatMap((r) => r.fontsUsed));
-      const carried = carriedFonts().filter((f) => fontsUsed.has(f.family));
-      for (const font of carried) assets.set(`assets/fonts/${font.name}`, await readFile(font.file));
-      for (const s of written.screens) for (const [rel, bytes] of s.assets) assets.set(rel, bytes);
-      if (assets.size) await this.d.boards.writeAssets(job.spaceId, job.board, assets);
-      const placed = place(written.screens, state.doc.cards);
-      const answer = await this.d.boards.apply(job.spaceId, job.board, {
+    const placed = await this.placeScreens(job, link.key, meta.version, written.screens, written.screenReports, state, missing, replace);
+    const notices = written.notices.filter((n) => !placed.gone.some((r) => n === goneLayer(r.node)));
+    const named = [...written.reports, ...placed.reports].map((r) => {
+      const figmaName = figmaNameOf(nodes, r.node, r.name);
+      return figmaName ? { ...r, figmaName } : r;
+    });
+    const reports = withHidden(named, nodes, svgs);
+    return { library: { id: written.id, name: written.library.name, keep }, cards: placed.cards, undo: placed.undo, reports, notices, calls: client.calls };
+  }
+
+  /**
+   * The screens onto the board. A frame whose card is on the board (found by the file and node on its
+   * `figma`) is updated where it stands: its body and size, and its title unless it was renamed here,
+   * with its id, place, comments, arrows and section left as they are. That happens only while the
+   * card's body is still what the last import wrote, or the frame is in `replace`; otherwise the card is
+   * kept and reported. Every other frame becomes a new card, placed to the right of what the board holds.
+   * A card in the bin is not on the board, so its frame comes in as a new one. A frame asked for that
+   * Figma no longer has keeps its card, and is reported. The ops are sent in order and taken back as one.
+   */
+  private async placeScreens(
+    job: Job, file: string, version: string | null, screens: readonly ConvertResult["screens"][number][], screenReports: readonly ConvertReport[],
+    state: Awaited<ReturnType<BoardService["read"]>>, missing: readonly string[], replace: ReadonlySet<string>,
+  ): Promise<{ cards: string[]; undo: BoardOp[]; reports: FigmaReport[]; gone: FigmaReport[] }> {
+    const here = new Map<string, BoardCard>();
+    for (const c of state.doc.cards) if (c.kind === "screen" && c.figma?.file === file && !here.has(c.figma.node)) here.set(c.figma.node, c);
+    // A card kept as it was changed here is not up to date: Get the latest asks again, and offers Figma's again.
+    const upToDate = async (c: BoardCard) => {
+      if (c.figma!.version !== version) await this.d.boards.apply(job.spaceId, job.board, { op: "card.set", id: c.id, fields: { figma: { ...c.figma!, version } } }, "you");
+    };
+    const gone: FigmaReport[] = [];
+    for (const node of missing) {
+      const c = here.get(node);
+      if (!c) continue;
+      await upToDate(c);
+      gone.push({ ...emptyReport(c.title, node), kind: "screen", outcome: "gone" });
+    }
+    if (!screens.length) return { cards: [], undo: [], reports: gone, gone };
+
+    this.update(job, { step: `Placing ${count(screens.length, "screen")}` });
+    const assets = new Map<string, Uint8Array | string>();
+    const fontsUsed = new Set(screenReports.flatMap((r) => r.fontsUsed));
+    const carried = carriedFonts().filter((f) => fontsUsed.has(f.family));
+    for (const font of carried) assets.set(`assets/fonts/${font.name}`, await readFile(font.file));
+    for (const s of screens) for (const [rel, bytes] of s.assets) assets.set(rel, bytes);
+    if (assets.size) await this.d.boards.writeAssets(job.spaceId, job.board, assets);
+
+    const { spaceId, board } = job;
+    const bodies = new Map((await this.d.boards.read(spaceId, board, [...here.values()].map((c) => c.id))).bodies.map((b) => [b.id, b]));
+    const undo: BoardOp[] = [];
+    const cards: string[] = [];
+    const outcomes = new Map<string, FigmaReport["outcome"]>();
+    const fresh: { s: ConvertResult["screens"][number]; body: string }[] = [];
+    for (const s of screens) {
+      const body = withFonts(s.html, carried, (f) => `assets/fonts/${f.name}`);
+      const card = here.get(s.node);
+      if (!card) { fresh.push({ s, body }); continue; }
+      const now = bodies.get(card.id);
+      if (!now || (now.hash !== card.figma!.hash && !replace.has(s.node))) { outcomes.set(s.node, "kept"); continue; }
+      const w = Math.max(1, s.width), h = Math.max(1, s.height);
+      // A title the person changed here stays theirs; one still as the last import named it follows Figma.
+      const title = card.figma!.name !== undefined && card.title === card.figma!.name ? s.title : card.title;
+      if (now.text === body && card.w === w && card.h === h && card.title === title) { await upToDate(card); outcomes.set(s.node, "unchanged"); continue; }
+      if (now.text !== body) {
+        const r = await this.d.boards.apply(spaceId, board, { op: "card.body", id: card.id, text: body, baseHash: now.hash }, "you");
+        // Changed here while the import ran: kept, as one changed before it.
+        if (r.conflict) { outcomes.set(s.node, "kept"); continue; }
+        if (r.inverse) undo.push(r.inverse);
+      }
+      const r = await this.d.boards.apply(spaceId, board, {
+        op: "card.set", id: card.id, fields: { w, h, title, figma: { file, node: s.node, version, hash: hashText(body), name: s.title } },
+      }, "you");
+      if (r.inverse) undo.push(r.inverse);
+      cards.push(card.id);
+      outcomes.set(s.node, "updated");
+    }
+    if (fresh.length) {
+      const at = place(fresh.map((f) => f.s), state.doc.cards);
+      const answer = await this.d.boards.apply(spaceId, board, {
         op: "card.add",
-        cards: written.screens.map((s, i) => ({
-          card: { kind: "screen", title: s.title, ...placed[i]!, z: 0, by: "you", rev: 1 },
-          body: withFonts(s.html, carried, (f) => `assets/fonts/${f.name}`),
+        cards: fresh.map(({ s, body }, i) => ({
+          card: { kind: "screen", title: s.title, ...at[i]!, z: 0, by: "you", rev: 1, figma: { file, node: s.node, version, hash: hashText(body), name: s.title } },
+          body,
         })),
       }, "you");
-      cards = answer.cards;
-      undo = answer.inverse;
+      cards.push(...answer.cards);
+      if (answer.inverse) undo.push(answer.inverse);
     }
-    const reports = [...written.reports, ...written.screenReports.map((r) => toReport(r, "added"))];
-    return { library: { id: written.id, name: written.library.name, keep }, cards, undo, reports, notices: written.notices, calls: client.calls };
+    const reports = screenReports.map((r) => toReport(r, outcomes.get(r.node) ?? "added"));
+    return { cards, undo, reports: [...reports, ...gone], gone };
   }
 
   /** One writer at a time into a libraries folder, so two imports never pick one id or swap one folder. */
@@ -385,7 +545,7 @@ type Before = { dir: string; file: LibraryFile; styles: string | null };
 /** `replaced`: the files an earlier import wrote that this one's take the place of. */
 type Merged = { library: LibraryFile; files: Map<string, Uint8Array | string>; replaced: Set<string>; reports: FigmaReport[]; notices: string[] };
 type LibraryComponent = LibraryFile["components"][number];
-type Ref = { node?: string; key?: string; hash?: string; css?: string; cls?: string; entry?: string; props?: Record<string, string> };
+type Ref = { node?: string; key?: string; hash?: string; css?: string; cls?: string; entry?: string; version?: string | null; props?: Record<string, string>; swaps?: Record<string, string> };
 
 /** The libraries folder, made if need be, links resolved; for a board's, refused when it leads out of the board. */
 async function libraryParent(parent: string, board: string | null): Promise<string> {
@@ -436,8 +596,14 @@ function previousOf(file: LibraryFile): Record<string, PreviousComponent> {
     const ref = refOf(c);
     if (!ref.key || out[ref.key]) continue;
     const files: Record<string, string> = {};
-    for (const v of c.variants) { const k = refOf(v).key; if (k) files[k] ??= v.file; }
-    out[ref.key] = { name: c.name, files, props: ref.props && typeof ref.props === "object" ? ref.props : {}, ...(typeof ref.cls === "string" ? { cls: ref.cls } : {}) };
+    const variants: Record<string, { props: Record<string, string>; swaps: Record<string, string> }> = {};
+    for (const v of c.variants) {
+      const { key, swaps } = refOf(v);
+      if (!key || files[key]) continue;
+      files[key] = v.file;
+      variants[key] = { props: v.props, swaps: swaps ?? {} };
+    }
+    out[ref.key] = { name: c.name, files, variants, props: ref.props && typeof ref.props === "object" ? ref.props : {}, ...(typeof ref.cls === "string" ? { cls: ref.cls } : {}) };
   }
   return out;
 }
@@ -476,6 +642,38 @@ function ownSections(before: Before): [string, string][] {
   return [...sections(before.styles)].filter(([name]) => !names.has(name));
 }
 
+/** The fonts Realm carries that these reports' text uses, or that the library held already for a component not among them. */
+function fontsFor(reports: readonly ConvertReport[], before: Before | null): CarriedFont[] {
+  const used = new Set(reports.flatMap((r) => r.fontsUsed));
+  return carriedFonts().filter((f) => used.has(f.family) || before?.styles?.includes(fontFace(f, `assets/${f.name}`)));
+}
+
+/**
+ * The library's folder as this import's components are drawn from while they are checked: its own, and
+ * what an earlier import wrote that it does not bring again, which one of them may nest.
+ */
+async function withEarlier(r: ConvertResult, before: Before): Promise<Map<string, Uint8Array | string>> {
+  const files = new Map(r.files);
+  const names = new Set(r.library.components.map((c) => c.name));
+  const rest = before.file.components.filter((c) => !names.has(c.name));
+  if (!rest.length) return files;
+  for (const rel of [...rest.flatMap((c) => c.variants.map((v) => v.file)), ...await listFiles(before.dir, "assets")]) {
+    const abs = files.has(rel) ? null : await insideFolder(before.dir, rel);
+    if (abs) files.set(rel, await readFile(abs));
+  }
+  const css = sections(before.styles);
+  files.set("styles.css", [r.files.get("styles.css"), ...rest.map((c) => css.get(c.name))].filter(Boolean).join("\n\n"));
+  files.set("library.json", JSON.stringify({ ...r.library, components: [...r.library.components, ...rest] }));
+  return files;
+}
+
+/** An earlier import's tokens with this one's laid over them, group by group. */
+function withTokens(old: string, now: string): string {
+  const out = JSON.parse(old) as Record<string, object>;
+  for (const [group, tokens] of Object.entries(JSON.parse(now) as Record<string, object>)) out[group] = { ...out[group], ...tokens };
+  return `${JSON.stringify(out, null, 2)}\n`;
+}
+
 /** What styles.css says before its first part, without the font faces an import puts there. */
 function ownHead(css: string | null): string {
   if (!css) return "";
@@ -490,10 +688,11 @@ function ownHead(css: string | null): string {
  * updated in place, unless a person edited it here since (one of its files, its part of styles.css or
  * its entry in library.json no longer has the hash the import wrote): then it is kept as it is, and the
  * report says so. A component the import does not bring again is kept; one whose node was asked for and
- * Figma no longer has is reported as gone. Whatever else is in the folder is the owner's and stays:
- * `stageAndSwap` carries over every file that is neither in `files` nor in `replaced`.
+ * Figma no longer has is reported as gone. One named in `replace` is written over with Figma's, edited
+ * or not. Whatever else is in the folder is the owner's and stays: `stageAndSwap` carries over every
+ * file that is neither in `files` nor in `replaced`.
  */
-async function merge(r: ConvertResult, before: Before | null, asked: readonly string[], missing: readonly string[], now: number): Promise<Merged> {
+async function merge(r: ConvertResult, before: Before | null, asked: readonly string[], missing: readonly string[], replace: ReadonlySet<string>, now: number): Promise<Merged> {
   const files = new Map([...r.files].filter(([path]) => !path.startsWith("c/") && path !== "styles.css" && path !== "library.json" && path !== "tokens.json"));
   const fresh = sections(r.files.get("styles.css") as string | undefined ?? null);
   const old = sections(before?.styles ?? null);
@@ -521,7 +720,7 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
     const report = reportOf.get(ref.node ?? "");
     if (was) {
       used.add(was);
-      if (await editedHere(was, before!, old)) {
+      if (!replace.has(ref.node ?? "") && await editedHere(was, before!, old)) {
         carry(was);
         if (report) reports.push(toReport(report, "kept"));
         continue;
@@ -533,7 +732,8 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
     newlyWritten.add(c.name);
     const part = fresh.get(c.name);
     if (part) css.push(part);
-    if (report) reports.push(toReport(report, was ? "updated" : "new"));
+    // Taking Figma's writes over a change made here, so it is an update even when Figma's is as the last import wrote it.
+    if (report) reports.push(toReport(report, !was ? "new" : !replace.has(ref.node ?? "") && sameAsBefore(c, was, part, r.files) ? "unchanged" : "updated"));
   }
   for (const c of before?.file.components ?? []) {
     const ref = refOf(c);
@@ -545,10 +745,9 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
   for (const c of components) if (!newlyWritten.has(c.name)) for (const v of c.variants) replaced.delete(v.file);
   // A picture is named by its content, so one already there under the same name is the same or was edited here.
   for (const rel of before ? await listFiles(before.dir, "assets") : []) files.delete(rel);
-  for (const id of missing) if (!reports.some((x) => x.node === id)) notices.push(`Figma has no layer ${id} in this file any more.`);
+  for (const id of missing) if (!reports.some((x) => x.node === id)) notices.push(goneLayer(id));
 
-  const fontsUsed = new Set(r.reports.flatMap((x) => x.fontsUsed));
-  const carried = carriedFonts().filter((f) => fontsUsed.has(f.family));
+  const carried = fontsFor(r.reports, before);
   for (const font of carried) files.set(`assets/${font.name}`, await readFile(font.file));
   const head = carried.map((f) => fontFace(f, `assets/${f.name}`)).join("\n");
   // The owner's own head goes first, where an @import still counts.
@@ -564,12 +763,19 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
     files.set("tokens.json", oldTokensText);
     tokensKept = true;
     notices.push("tokens.json was edited here since the last import, so Realm kept it as it is.");
-  } else if (tokens !== undefined) files.set("tokens.json", tokens);
+  } else if (tokens !== undefined) {
+    // A component this import does not bring again may be drawn from tokens it does not name.
+    const partial = components.some((c) => !newlyWritten.has(c.name) && !used.has(c));
+    files.set("tokens.json", partial && oldTokensText !== null ? withTokens(oldTokensText, tokens.toString()) : tokens);
+  }
 
-  // The hashes of what this import wrote, so the next one can tell an edit here from its own work.
-  const stamped = components.map((c) => !newlyWritten.has(c.name) ? c : ({
+  // The version each part is up to date with, for Get the latest: a kept one's stays, one gone from Figma
+  // has nothing newer. And the hashes of what this import wrote, so the next one can tell an edit here
+  // from its own work.
+  const version = (r.library.source as { version?: string }).version;
+  const stamped = components.map((c) => !newlyWritten.has(c.name) ? (!used.has(c) && asked.includes(refOf(c).node ?? "") ? { ...c, figma: { ...refOf(c), version } } : c) : ({
     ...c,
-    figma: { ...refOf(c), css: sha(css.find((p) => p.startsWith(`/* ${c.name} */`)) ?? ""), entry: entryHash(c) },
+    figma: { ...refOf(c), version, css: sha(css.find((p) => p.startsWith(`/* ${c.name} */`)) ?? ""), entry: entryHash(c) },
     variants: c.variants.map((v) => ({ ...v, figma: { ...refOf(v), hash: sha(files.get(v.file) ?? "") } })),
   }));
   const tokensOut = files.get("tokens.json");
@@ -584,6 +790,15 @@ async function merge(r: ConvertResult, before: Before | null, asked: readonly st
   });
   files.set("library.json", `${JSON.stringify(library, null, 2)}\n`);
   return { library, files, replaced, reports, notices };
+}
+
+/** Whether a component brought in again is just what the last import wrote: its files, its part of styles.css and its entry. */
+function sameAsBefore(c: LibraryComponent, was: LibraryComponent, part: string | undefined, files: ReadonlyMap<string, Uint8Array | string>): boolean {
+  if (sha(part ?? "") !== refOf(was).css || entryHash(c) !== refOf(was).entry || c.variants.length !== was.variants.length) return false;
+  return c.variants.every((v) => {
+    const old = was.variants.find((o) => o.file === v.file);
+    return old !== undefined && refOf(old).hash === sha(files.get(v.file) ?? "");
+  });
 }
 
 /** A component's entry in library.json, without what an import stamps on it. */
@@ -715,6 +930,11 @@ const emptyReport = (name: string, node: string): Omit<FigmaReport, "outcome"> =
   ({ kind: "component", name, node, islands: [], fontsUsed: [], fontsMissing: [], drawnOut: [], unlinked: [], leftOut: [] });
 
 const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** "Button", "Button and Chip", "Button, Chip and Card". */
+const andList = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+const goneLayer = (id: string): string => `Figma has no layer ${id} in this file any more.`;
 
 const clock = (at: number): string => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 

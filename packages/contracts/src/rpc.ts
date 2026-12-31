@@ -61,7 +61,7 @@ import { MoveOptionsSchema, MoveTargetSchema, MoveWhenSchema, PendingMoveSchema 
 import { LayaModeSchema, LayaStatusSchema } from "./laya";
 import { BoardApplyResultSchema, BoardRefSchema, BoardStateSchema, CanvasLibrariesResultSchema, CanvasLibraryPictureResultSchema, CanvasApplyParamsSchema, CanvasChangedSchema, CanvasReadParamsSchema, CanvasRestoreParamsSchema, CanvasSelectParamsSchema } from "./canvas";
 import { CanvasAskParamsSchema } from "./board-ask";
-import { FigmaConnectParamsSchema, FigmaImportParamsSchema, FigmaJobSchema, FigmaLookParamsSchema, FigmaLookResultSchema, FigmaStatusSchema } from "./figma-import";
+import { FigmaConnectParamsSchema, FigmaImportParamsSchema, FigmaJobSchema, FigmaLookParamsSchema, FigmaLookResultSchema, FigmaRefreshParamsSchema, FigmaRefreshResultSchema, FigmaStatusSchema } from "./figma-import";
 import { LatexCompileParamsSchema, LatexCompileResultSchema, LatexEngineStatusSchema, LatexExportPaperParamsSchema, LatexExportPaperSchema, LatexMainFileParamsSchema, LatexMainFileSchema, LatexPdfPlaceSchema, LatexSourcePlaceSchema, LatexSyncToPdfParamsSchema, LatexSyncToSourceParamsSchema } from "./latex";
 import { LatexNewDocumentParamsSchema, LatexPaperFilesParamsSchema, LatexPaperFilesSchema } from "./latex-outline";
 import { CellRunStateSchema, KernelStateSchema, NotebookKernelSchema, NotebookOutputSchema, NotebookSetupSchema } from "./notebooks";
@@ -2939,6 +2939,8 @@ export const Methods = {
    * components and frames a person can pick, the link's own node first. `figmaImport` starts a
    * background job, one per board, and answers at once; `canvas.figma.progress` carries it, and
    * `figmaJob` reads the board's latest. `figmaCancel` stops a job before anything is written.
+   * `figmaRefresh` gets the latest of what a library or a screen came from: it asks for the file's
+   * version first, and starts an import only when that has moved on.
    */
   "canvas.figmaStatus": { params: z.object({}), result: FigmaStatusSchema },
   "canvas.figmaConnect": { params: FigmaConnectParamsSchema, result: FigmaStatusSchema },
@@ -2947,6 +2949,7 @@ export const Methods = {
   "canvas.figmaImport": { params: FigmaImportParamsSchema, result: z.object({ job: z.string() }) },
   "canvas.figmaJob": { params: BoardRefSchema, result: FigmaJobSchema.nullable() },
   "canvas.figmaCancel": { params: z.object({ job: z.string().min(1) }), result: z.object({ cancelled: z.boolean() }) },
+  "canvas.figmaRefresh": { params: FigmaRefreshParamsSchema, result: FigmaRefreshResultSchema },
 } as const;
 
 export type MethodName = keyof typeof Methods;

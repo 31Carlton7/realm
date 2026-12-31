@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { mkdir, readdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -11,133 +9,7 @@ import { BoardService } from "../board-service";
 import { FigmaClient, fetchPicture } from "./client";
 import { Fonts } from "./fonts";
 import { FIGMA_TOKEN_SERVICE, FigmaImports, NOT_CHECKED, NotChecked, readLink, type FigmaScore } from "./import";
-import type { FigmaBox, FigmaNode, FigmaNodes } from "./types";
-
-/*
- * A made-up Figma file served by the test on localhost. Nothing here is from a real file, and no call
- * leaves this computer.
- */
-
-const SPACE = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-const TOKEN = "figd_made-up-token-0123456789";
-const KEY = "MadeUpFileKey0123456789";
-const LINK = `https://www.figma.com/design/${KEY}/Made-Up-Kit?node-id=1-1`;
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M0 0h16v16z"/></svg>';
-
-const box = (x: number, y: number, width: number, height: number): FigmaBox => ({ x, y, width, height });
-const solid = (r: number, g: number, b: number) => ({ type: "SOLID", color: { r, g, b, a: 1 } });
-const frame = (id: string, name: string, b: FigmaBox, extra: Partial<FigmaNode> = {}): FigmaNode =>
-  ({ id, name, type: "FRAME", absoluteBoundingBox: b, fills: [], strokes: [], effects: [], ...extra });
-
-const variant = (id: string, name: string, x: number, fill: ReturnType<typeof solid>): FigmaNode => frame(id, name, box(x, 0, 120, 40), {
-  type: "COMPONENT", fills: [fill], cornerRadius: 8,
-  children: [
-    { id: `${id}1`, name: "Label", type: "TEXT", characters: "Go", absoluteBoundingBox: box(x + 40, 9, 40, 22), fills: [solid(1, 1, 1)],
-      style: { fontFamily: "Inter", fontWeight: 500, fontSize: 14, lineHeightPx: 22, textAutoResize: "WIDTH_AND_HEIGHT" },
-      componentPropertyReferences: { characters: "Label#1:0" } },
-    { id: `${id}2`, name: "Arrow", type: "VECTOR", absoluteBoundingBox: box(x + 90, 12, 16, 16), fills: [solid(1, 1, 1)] },
-  ],
-});
-
-type Kit = { buttonFill: ReturnType<typeof solid>; buttonName: string; chip: boolean };
-
-function kit(k: Partial<Kit> = {}): { file: unknown; nodes: FigmaNodes } {
-  const { buttonFill = solid(0, 0.4, 1), buttonName = "Push Button", chip = true } = k;
-  const set: FigmaNode = {
-    id: "1:1", name: buttonName, type: "COMPONENT_SET", absoluteBoundingBox: box(0, 0, 400, 40),
-    componentPropertyDefinitions: { State: { type: "VARIANT", variantOptions: ["Rest", "Pressed"] }, "Label#1:0": { type: "TEXT", defaultValue: "Go" } },
-    children: [variant("1:2", "State=Rest", 0, buttonFill), variant("1:3", "State=Pressed", 200, solid(0, 0.2, 0.6))],
-  };
-  const chipNode = frame("2:1", "Chip", box(0, 100, 80, 24), { type: "COMPONENT", fills: [solid(0.9, 0.9, 0.9)] });
-  const screen = frame("3:1", "Home", box(1000, 0, 390, 844), {
-    fills: [{ type: "IMAGE", imageRef: "abcdef0123456789", scaleMode: "FILL" }],
-    children: [frame("3:2", "Push Button", box(1020, 100, 120, 40), {
-      type: "INSTANCE", componentId: "1:3",
-      componentProperties: { State: { type: "VARIANT", value: "Pressed" }, "Label#1:0": { type: "TEXT", value: "Send" } },
-    })],
-  });
-  const meta = {
-    components: { "1:2": { key: "k-rest", name: "State=Rest", componentSetId: "1:1" }, "1:3": { key: "k-pressed", name: "State=Pressed", componentSetId: "1:1" }, "2:1": { key: "k-chip", name: "Chip" } },
-    componentSets: { "1:1": { key: "k-button", name: buttonName } },
-  };
-  const nodes: FigmaNodes = {
-    "1:1": { document: set, ...meta },
-    ...(chip ? { "2:1": { document: chipNode, ...meta } } : {}),
-    "3:1": { document: screen, ...meta },
-  };
-  const file = {
-    name: "Made Up Kit", version: "42", lastModified: "2026-12-30T00:00:00Z",
-    document: { children: [
-      { id: "0:1", name: "Components", type: "CANVAS", children: [
-        { id: "1:1", name: buttonName, type: "COMPONENT_SET", absoluteBoundingBox: box(0, 0, 400, 40) },
-        { id: "2:1", name: "Chip", type: "COMPONENT", absoluteBoundingBox: box(0, 100, 80, 24) },
-        { id: "9:9", name: "Note", type: "TEXT" },
-      ] },
-      { id: "0:2", name: "Screens", type: "CANVAS", children: [{ id: "3:1", name: "Home", type: "FRAME", absoluteBoundingBox: box(1000, 0, 390, 844) }] },
-    ] },
-    ...meta,
-  };
-  return { file, nodes };
-}
-
-/* ── The fake Figma ────────────────────────────────────────────────────────────────────────────── */
-
-type Seen = { path: string; query: URLSearchParams; token: string | undefined };
-type Fake = {
-  url: string; seen: Seen[];
-  kit: { file: unknown; nodes: FigmaNodes };
-  /** Answers a call before the normal route does; return true when it answered. */
-  before?: (req: IncomingMessage, res: ServerResponse, url: URL) => boolean | Promise<boolean>;
-  /** Where the picture routes point; `localhost` by default. */
-  pictureUrl?: (path: string) => string;
-  scopes: Set<string>;
-  close(): Promise<void>;
-};
-
-async function fakeFigma(): Promise<Fake> {
-  const fake = { seen: [] as Seen[], kit: kit(), scopes: new Set(["file_content:read", "library_content:read", "current_user:read"]) } as Fake;
-  const json = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
-  const server: Server = createServer(async (req, res) => {
-    const url = new URL(req.url!, "http://localhost");
-    const token = req.headers["x-figma-token"] as string | undefined;
-    fake.seen.push({ path: url.pathname, query: url.searchParams, token });
-    if (fake.before && await fake.before(req, res, url)) return;
-    const p = url.pathname;
-    if (p.startsWith("/pictures/")) {
-      const body = p.endsWith(".svg") ? SVG : PNG;
-      res.writeHead(200); res.end(body); return;
-    }
-    // Figma's own words echo what it was sent, to prove Realm never passes them on with the token in.
-    if (token !== TOKEN) return json(res, 403, { status: 403, err: `Invalid token ${token ?? ""}` });
-    const need = (scope: string) => { if (fake.scopes.has(scope)) return false; json(res, 403, { status: 403, err: `Invalid scope(s): this endpoint requires the ${scope} scope` }); return true; };
-    const picture = (path: string) => (fake.pictureUrl ?? ((x: string) => `http://localhost:${port}${x}`))(path);
-    if (p === "/v1/me") { if (need("current_user:read")) return; return json(res, 200, { handle: "made-up maker", email: "maker@example.com" }); }
-    const m = /^\/v1\/(files|images)\/([^/]+)(\/[a-z_]+)?$/.exec(p);
-    if (!m) return json(res, 404, { status: 404, err: "Not found" });
-    const [, kind, key, tail] = m;
-    if (tail === "/components") { if (need("library_content:read")) return; }
-    else if (need("file_content:read")) return;
-    if (key !== KEY) return json(res, 404, { status: 404, err: "Not found" });
-    if (kind === "files" && !tail) return json(res, 200, fake.kit.file);
-    if (tail === "/nodes") {
-      const ids = url.searchParams.get("ids")!.split(",");
-      return json(res, 200, { name: "Made Up Kit", nodes: Object.fromEntries(ids.map((id) => [id, fake.kit.nodes[id] ?? null])) });
-    }
-    if (tail === "/images") return json(res, 200, { error: false, status: 200, meta: { images: { abcdef0123456789: picture("/pictures/fill.png"), ffffffffffffffff: picture("/pictures/unused.png") } } });
-    if (kind === "images") {
-      const ids = url.searchParams.get("ids")!.split(",");
-      const ext = url.searchParams.get("format") === "svg" ? "svg" : "png";
-      return json(res, 200, { err: null, images: Object.fromEntries(ids.map((id) => [id, picture(`/pictures/${encodeURIComponent(id)}.${ext}`)])) });
-    }
-    json(res, 404, { status: 404, err: "Not found" });
-  });
-  await new Promise<void>((r) => server.listen(0, r));
-  const port = (server.address() as AddressInfo).port;
-  fake.url = `http://localhost:${port}`;
-  fake.close = () => new Promise((r) => { server.closeAllConnections(); server.close(() => r()); });
-  return fake;
-}
+import { KEY, LINK, PNG, SPACE, SVG, TOKEN, box, fakeFigma, frame, kit, solid, type Fake } from "./figma-fixture";
 
 /* ── The service under test ────────────────────────────────────────────────────────────────────── */
 
@@ -295,11 +167,12 @@ describe("an import", () => {
     const job = await importInto();
     expect(job.state).toBe("done");
     const api = fake.seen.filter((s) => s.path.startsWith("/v1/"));
-    expect(api.map((s) => `${s.path} ${[...s.query].map(([k, v]) => `${k}=${v}`).join("&")}`)).toEqual([
+    // The calls that need nothing of each other go side by side, so only which calls were made is fixed, not their order.
+    expect(api.map((s) => `${s.path} ${[...s.query].map(([k, v]) => `${k}=${v}`).join("&")}`).sort()).toEqual([
       `/v1/files/${KEY} depth=1`,
+      `/v1/files/${KEY}/images `,
       `/v1/files/${KEY}/nodes ids=1:1,2:1,3:1`,
       `/v1/images/${KEY} ids=1:22,1:32&format=svg&svg_include_id=false&svg_simplify_stroke=true`,
-      `/v1/files/${KEY}/images `,
     ]);
     expect(api.every((s) => s.token === TOKEN)).toBe(true);
     const pictures = fake.seen.filter((s) => s.path.startsWith("/pictures/"));
@@ -322,15 +195,32 @@ describe("an import", () => {
     const [screen] = state.doc.cards;
     expect(screen).toMatchObject({ kind: "screen", title: "Home", x: 0, y: 0, w: 390, h: 844, uses: [{ component: "made-up-kit/PushButton", variant: { State: "Pressed" } }] });
     expect(job.result!.cards).toEqual([screen!.id]);
-    expect(BoardOpSchema.parse(job.result!.undo)).toEqual({ op: "card.remove", ids: [screen!.id] });
+    expect(job.result!.undo.map((op) => BoardOpSchema.parse(op))).toEqual([{ op: "card.remove", ids: [screen!.id] }]);
     expect(job.result!.reports.map((r) => [r.kind, r.name, r.outcome])).toEqual([
       ["component", "PushButton", "new"], ["component", "Chip", "new"], ["screen", "Home", "added"],
     ]);
+    // Figma's own name goes with a part whose made name differs, for the Done list and the Library to show.
+    expect(job.result!.reports.map((r) => r.figmaName)).toEqual(["Push Button", undefined, undefined]);
+    expect(lib.components.map((c) => (c as { figma?: { name?: string } }).figma?.name)).toEqual(["Push Button", undefined]);
     const steps = jobs.map((j) => j.step);
     expect(steps).toContain("Reading 2 components and 1 frame");
     expect(steps).toContain("Drawing pictures");
     expect(jobs.some((j) => j.step === "Drawing pictures" && j.done === 3 && j.total === 3)).toBe(true);
     expect(steps).toContain("Placing 1 screen");
+  });
+
+  it("says it is checking the fonts only while the answer is still on its way", async () => {
+    let answer!: (names: string[]) => void;
+    figma = service({ fonts: new Fonts(() => new Promise((r) => { answer = r; })) });
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1"], keep: "mine" });
+    await waitFor(() => jobs.at(-1)?.step === "Checking which fonts are installed");
+    answer(["Plain Sans"]);
+    expect((await finished(job)).state).toBe("done");
+    expect(jobs.map((j) => j.step)).toContain("Reading 1 component");
+
+    jobs = [];
+    await importInto(BOARD, ["2:1"], "mine", figma);
+    expect(jobs.map((j) => j.step)).not.toContain("Checking which fonts are installed");
   });
 
   it("kept in the board writes the library into the board's own libraries folder", async () => {
@@ -364,6 +254,63 @@ describe("an import", () => {
     expect(job.state).toBe("done");
     expect(jobs.some((j) => j.state === "waiting" && /Figma asked Realm to wait/.test(j.step) && j.waitUntil === 1_767_000_001_000)).toBe(true);
     expect(fake.seen.filter((s) => s.path.endsWith("/nodes"))).toHaveLength(2);
+  });
+
+  it("asks for the file and its nodes, then the three lists of pictures, side by side", async () => {
+    const asked = (path: string) => fake.seen.some((s) => s.path === path);
+    const alongside: string[] = [];
+    fake.before = async (_req, _res, url) => {
+      // Each holds its answer until the call it needs nothing of has been asked: one after another, it never is.
+      const other = url.pathname === `/v1/files/${KEY}/nodes` ? `/v1/files/${KEY}`
+        : url.pathname === `/v1/images/${KEY}` ? `/v1/files/${KEY}/images` : null;
+      if (other) await waitFor(() => asked(other), { timeout: 2_000 }).then(() => alongside.push(url.pathname), () => {});
+      return false;
+    };
+    const job = await importInto();
+    expect(job.state).toBe("done");
+    expect(alongside).toEqual([`/v1/files/${KEY}/nodes`, `/v1/images/${KEY}`]);
+  });
+
+  it("waits once for every call Figma refused at the same time, and each goes on after it", async () => {
+    const refused = new Set<string>();
+    fake.before = (_req, res, url) => {
+      if (!url.pathname.endsWith("/images") && !url.pathname.startsWith("/v1/images/")) return false;
+      if (refused.has(url.pathname)) return false;
+      refused.add(url.pathname);
+      res.writeHead(429, { "retry-after": "1" });
+      res.end();
+      return true;
+    };
+    const job = await importInto();
+    expect(job.state).toBe("done");
+    expect(refused.size).toBe(2);
+    expect(jobs.filter((j) => j.state === "waiting").map((j) => j.waitUntil)).toEqual([1_767_000_001_000]);
+    expect(fake.seen.filter((s) => s.path === `/v1/images/${KEY}`)).toHaveLength(2);
+    expect(fake.seen.filter((s) => s.path === `/v1/files/${KEY}/images`)).toHaveLength(2);
+  });
+
+  it("cancelled while Figma asked it to wait, stops every call that waits", async () => {
+    fake.before = (_req, res, url) => {
+      if (!url.pathname.endsWith("/images") && !url.pathname.startsWith("/v1/images/")) return false;
+      res.writeHead(429, { "retry-after": "60" });
+      res.end();
+      return true;
+    };
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1", "2:1", "3:1"], keep: "mine" });
+    await waitFor(() => jobs.some((j) => j.state === "waiting"));
+    const sent = fake.seen.length;
+    expect(figma.cancel(job)).toEqual({ cancelled: true });
+    expect((await finished(job)).state).toBe("cancelled");
+    expect(fake.seen.length).toBe(sent);
+  });
+
+  it("never runs its progress backwards", async () => {
+    const job = await importInto();
+    expect(job.state).toBe("done");
+    for (const step of new Set(jobs.map((j) => j.step))) {
+      const counts = jobs.filter((j) => j.step === step && j.total > 0).map((j) => j.done);
+      expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    }
   });
 
   it("stops past two minutes of waiting and says when to try again", async () => {
@@ -477,8 +424,8 @@ describe("an import", () => {
     expect(await readFile(chipFile, "utf8")).toBe(edited);
     expect(job.result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "updated"], ["Chip", "kept"]]);
 
-    // Edited here still: imported again while Figma has it, it is kept again.
-    expect((await importInto(BOARD, ["1:1", "2:1"])).result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "updated"], ["Chip", "kept"]]);
+    // Edited here still: imported again while Figma has it, it is kept again, and the button Figma left as it was is unchanged.
+    expect((await importInto(BOARD, ["1:1", "2:1"])).result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "unchanged"], ["Chip", "kept"]]);
     expect(await readFile(chipFile, "utf8")).toBe(edited);
 
     // Then the chip is gone from Figma: it stays, and the report says so.
@@ -487,6 +434,22 @@ describe("an import", () => {
     expect((await libraryJson()).components.map((c) => c.name)).toEqual(["PushButton", "Chip"]);
     expect(third.result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "updated"], ["Chip", "gone"]]);
     expect(await readFile(chipFile, "utf8")).toBe(edited);
+  });
+
+  it("with Take Figma's writes over a component edited here, and keeps every other as it was", async () => {
+    await importInto(BOARD, ["1:1", "2:1"]);
+    const first = await libraryJson();
+    const chipFile = join(libraryDir(), first.components[1]!.variants[0]!.file);
+    const fromFigma = await readFile(chipFile, "utf8");
+    await writeFile(chipFile, fromFigma.replace("</div>", "<b>mine</b></div>"));
+    const buttonFile = join(libraryDir(), first.components[0]!.variants[0]!.file);
+    await writeFile(buttonFile, (await readFile(buttonFile, "utf8")).replace("</div>", "<b>mine too</b></div>"));
+
+    const { job } = await figma.start({ spaceId: SPACE, board: BOARD, link: LINK, nodes: ["1:1", "2:1"], keep: "mine", replace: ["2:1"] });
+    const done = await finished(job);
+    expect(done.result!.reports.map((r) => [r.name, r.outcome])).toEqual([["PushButton", "kept"], ["Chip", "updated"]]);
+    expect(await readFile(chipFile, "utf8")).toBe(fromFigma);
+    expect(await readFile(buttonFile, "utf8")).toContain("<b>mine too</b>");
   });
 
   it("again keeps everything in the library that no import wrote", async () => {
@@ -598,6 +561,47 @@ describe("the fidelity check", () => {
   };
   const pngCalls = () => fake.seen.filter((s) => s.path.startsWith("/v1/images/") && s.query.get("format") === "png");
 
+  it("draws a component brought in alone with those the library already holds, and leaves theirs whole", async () => {
+    await connected();
+    const styled = (chip: boolean) => {
+      const styles = { "S:1": { key: "s1", name: "Brand", styleType: "FILL" }, "S:2": { key: "s2", name: "Quiet", styleType: "FILL" } };
+      const { file, nodes } = kit();
+      const icon = (id: string) => frame(id, "Icon", box(0, 0, 8, 8), { type: "INSTANCE", componentId: "9:1", fills: [solid(1, 1, 1)], componentPropertyReferences: { mainComponent: "Icon#1:9" } });
+      for (const v of nodes["1:1"]!.document.children!) Object.assign(v, { styles: { fill: "S:1" }, children: [...v.children!, icon(`${v.id}9`)] });
+      const doc = nodes["2:1"]!.document;
+      doc.styles = { fill: "S:2" };
+      if (chip) doc.children = [frame("2:2", "Push Button", box(0, 100, 80, 24), { type: "INSTANCE", componentId: "1:2", componentProperties: { "Label#1:0": { type: "TEXT", value: "Hi" }, "Icon#1:9": { type: "INSTANCE_SWAP", value: "9:1" } }, children: [icon("I2:2;1:29")] })];
+      for (const id of ["1:1", "2:1"]) nodes[id]!.styles = styles;
+      return { file, nodes };
+    };
+    fake.kit = styled(false);
+    const { score, handed } = check({ run: async (input) => ({ library: input.library, files: input.files, scores: new Map() }) });
+    const svc = service({ score });
+    await importInto(BOARD, ["1:1", "2:1"], "mine", svc);
+    const before = await libraryJson();
+    fake.kit = styled(true);
+    await importInto(BOARD, ["2:1"], "mine", svc);
+
+    const { files, folder, fonts } = handed[1]!;
+    const text = (path: string) => Buffer.from(folder.get(path) ?? "").toString("utf8");
+    const button = before.components[0]!;
+    // The icon is the one the button holds, so the instance need not say it.
+    expect(text("c/chip.html")).toMatch(/data-rc="made-up-kit\/PushButton" data-variant="State=Rest" data-prop-label="Hi"><\/div>/);
+    expect(LibraryFileSchema.parse(JSON.parse(text("library.json"))).components.map((c) => c.name)).toEqual(["Chip", "PushButton"]);
+    for (const v of button.variants) expect(text(v.file)).toBe(await readFile(join(libraryDir(), v.file), "utf8"));
+    expect([...folder.keys()].filter((f) => f.endsWith(".svg"))).toHaveLength(1);
+    expect(text("styles.css")).toContain("/* PushButton */");
+    expect(fonts.map((f) => f.family)).toEqual(["Inter"]);
+    expect([...files.keys()]).not.toContain(button.variants[0]!.file);
+
+    // What the button is drawn with is still there: its font, and the token only it names.
+    const styles = await readFile(join(libraryDir(), "styles.css"), "utf8");
+    expect(styles.split("@font-face")).toHaveLength(2);
+    const tokens = JSON.parse(await readFile(join(libraryDir(), "tokens.json"), "utf8")) as { color: Record<string, string> };
+    expect(Object.keys(tokens.color).sort()).toEqual(["brand", "quiet"]);
+    svc.close();
+  });
+
   it("scores every component against Figma's picture of each variant, and says how far it has got", async () => {
     await connected();
     const { score, handed } = check();
@@ -607,9 +611,12 @@ describe("the fidelity check", () => {
     expect(pngCalls()[0]!.query.get("ids")!.split(",").sort()).toEqual(["1:2", "1:3", "2:1"]);
     expect([...handed[0]!.pngs.keys()].sort()).toEqual(["1:2", "1:3", "2:1"]);
     expect(jobs.filter((j) => j.step.startsWith("Checking")).map((j) => [j.step, j.done, j.total])).toEqual([
-      ["Checking 0 of 2 components", 0, 2], ["Checking 1 of 2 components", 1, 2], ["Checking 2 of 2 components", 2, 2],
+      ["Checking components against Figma", 0, 2], ["Checking components against Figma", 1, 2], ["Checking components against Figma", 2, 2],
     ]);
     expect(job.result!.reports.map((r) => [r.name, r.score?.kind])).toEqual([["PushButton", "editable"], ["Chip", "picture"]]);
+    // A picture says how many of its variants did not match and which differed most.
+    expect(job.result!.reports[1]!.score).toMatchObject({ failed: 1, variants: 1, worst: { name: "Chip", what: "it does not look like Figma's" } });
+    expect(job.result!.reports[0]!.score).not.toHaveProperty("failed");
     expect(job.result!.notices).not.toContain(NOT_CHECKED);
     const saved = LibraryFileSchema.parse(JSON.parse(await readFile(join(home, "libraries/made-up-kit/library.json"), "utf8")));
     expect(saved.components[1]).toHaveProperty("picture");
@@ -660,6 +667,20 @@ describe("the fidelity check", () => {
 });
 
 describe("the client", () => {
+  it("keeps to four calls in flight however many are asked for", async () => {
+    let now = 0, most = 0;
+    fake.before = async () => {
+      most = Math.max(most, ++now);
+      await new Promise((r) => setTimeout(r, 20));
+      now--;
+      return false;
+    };
+    const client = new FigmaClient({ token: TOKEN, base: fake.url });
+    await Promise.all(Array.from({ length: 10 }, () => client.nodes(KEY, ["1:1"])));
+    expect(most).toBe(4);
+    expect(client.calls).toBe(10);
+  });
+
   it("never puts the token in what it throws, even when Figma's answer holds it", async () => {
     fake.before = (_req, res) => {
       res.writeHead(500, { "content-type": "application/json" });

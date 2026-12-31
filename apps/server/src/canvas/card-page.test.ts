@@ -6,7 +6,7 @@ import { createContext, runInContext } from "node:vm";
 import { tempDir } from "@realm/test-utils";
 import { AGENT_VIEW_FILL_MESSAGE, AGENT_VIEW_SEND_MESSAGE, AGENT_VIEW_STATE_MESSAGE, AGENT_VIEW_LIVE_MESSAGE, CARD_FRAME_MODE, CARD_FRAME_PLACES, CARD_FRAME_WHERE, agentViewCsp } from "@realm/contracts";
 import { AppViewServer } from "../apps/server";
-import { cardDocument, cardPage, inlineAssets } from "./card-page";
+import { cardDocument, cardPage, inlineAssets, libraryPage } from "./card-page";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const SECRET = "outside-the-board-secret";
@@ -164,6 +164,32 @@ describe("a screen card's page", () => {
       }
       expect(res.headers["set-cookie"]).toBeUndefined();
     } finally { await server.close(); }
+  });
+
+  it("widens a library tile wrapper when a component overflows its cap", async () => {
+    writeFileSync(join(board, "board.json"), JSON.stringify({ format: "realm-board/1", title: "Options", cards: [] }));
+    const lib = join(board, "libraries", "wide");
+    mkdirSync(join(lib, "c"), { recursive: true });
+    writeFileSync(join(lib, "library.json"), JSON.stringify({
+      id: "wide", name: "Wide", source: { kind: "file" }, license: { id: "test", scope: "board" }, styles: "styles.css",
+      components: [{ name: "Banner", properties: {}, variants: [{ props: {}, file: "c/banner.html" }] }],
+    }));
+    writeFileSync(join(lib, "styles.css"), "");
+    writeFileSync(join(lib, "c", "banner.html"), `<div style="width: 500px; height: 40px">Banner</div>`);
+    const page = await libraryPage(space, "boards/options.board", "wide", { imported: null, shipped: null });
+    const scripts = [...page.html.matchAll(/<script nonce="[^"]+">([\s\S]*?)<\/script>/g)];
+    const fit = scripts.at(-1)![1]!;
+    const style: Record<string, string> = {};
+    const f = {
+      scrollWidth: 500, clientWidth: 390, scrollHeight: 40, style,
+      parentElement: { clientWidth: 260, clientHeight: 160, getBoundingClientRect: () => ({ left: 0, width: 260 }) },
+      querySelectorAll: () => [],
+      getBoundingClientRect: () => ({ width: 500 }),
+    };
+    runInContext(fit, createContext({ document: { querySelectorAll: () => [f] } }));
+    expect(style.maxWidth).toBe("none");
+    expect(style.width).toBe("500px");
+    expect(Number(style.zoom)).toBeCloseTo((260 - 24) / 500, 4);
   });
 
   it("is refused for a card outside the board, or a board outside the space", async () => {

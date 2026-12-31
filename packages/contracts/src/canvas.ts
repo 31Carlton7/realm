@@ -61,6 +61,13 @@ export const BoardCardSchema = z.object({
   uses: z.array(CardUseSchema).optional(),
   /** A variant of a screen: the id of the card it is a copy of. Any string, so a hand-written one never breaks the board. */
   of: z.string().optional(),
+  /**
+   * A screen a Figma import placed: the file and frame it came from, the file's version it is up to
+   * date with, the frame's name then, and `hash`, the hash of the body the import wrote. A later import of
+   * the same frame updates the card in place while its body still has that hash, and keeps it when it does
+   * not.
+   */
+  figma: z.object({ file: z.string(), node: z.string(), version: z.string().nullable(), hash: z.string(), name: z.string().optional() }).passthrough().optional(),
 }).passthrough();
 export type BoardCard = z.infer<typeof BoardCardSchema>;
 
@@ -248,6 +255,8 @@ export const BoardTokensSchema = z.object({
 export const LibraryComponentSchema = z.object({
   name: z.string().min(1),
   properties: z.record(z.string(), z.array(z.string())).default({}),
+  /** What a named slot is for, by slot name, as an agent reads it: `{ "bottom": "floating controls ..." }`. */
+  slots: z.record(z.string(), z.string()).optional(),
   variants: z.array(z.object({ props: z.record(z.string(), z.string()).default({}), file: z.string().min(1) }).passthrough()).default([]),
 }).passthrough();
 export const LibraryFileSchema = BoardLibrarySchema.extend({
@@ -269,7 +278,10 @@ export const LibraryListingSchema = z.object({
   /** `texts`: the slots a component's bodies hold words in, which an instance fills with `data-prop-<name>`; `when` names the variants that have one, where not all do. */
   components: z.array(z.object({
     name: z.string(), properties: z.record(z.string(), z.array(z.string())),
+    /** For a component from Figma, the name Figma gives it, emoji, path and all; `name` is what ids are made from. */
+    figmaName: z.string().optional(),
     texts: z.array(z.object({ name: z.string(), words: z.string(), when: z.array(z.record(z.string(), z.string())).optional() })).default([]),
+    slots: z.record(z.string(), z.string()).optional(),
   })),
 });
 export type LibraryListing = z.infer<typeof LibraryListingSchema>;

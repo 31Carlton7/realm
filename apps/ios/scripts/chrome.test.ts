@@ -76,13 +76,32 @@ describe("the iPhone's chrome", () => {
     expect(sources.filter(({ text }) => /UITabBar(Appearance|\.appearance)|UITabBarItem\.appearance/.test(text)).map(({ path }) => path)).toEqual([]);
     const content = tabs.match(/func inMainTab\(\) -> some View \{[\s\S]*?\n    }\n/)![0];
     expect(content).toContain(".toolbarVisibility(.hidden, for: .tabBar)");
-    // A bar of the tab's own: the list's scroll edge blur reaches up behind a bar, not behind an overlay.
+    // A bar of the tab's own: the list's scroll edge blur reaches up behind a bar, not behind an overlay
+    // (a clear bar of the same height under one shared strip lost the blur).
     expect(content).toMatch(/\.safeAreaBar\(edge: \.bottom[^{]*\{\s*TabStrip\(\)\s*\}/);
     expect(tabs.match(/\.inMainTab\(\)/g)).toHaveLength(4);
+    expect(tabs.match(/TabStrip\(\)/g)).toHaveLength(1);
     const strip = tabs.match(/struct TabStrip: View \{[\s\S]*?\n}\n/)![0];
-    // Glass on the selected tab alone, and no fill or material under the row.
-    expect(strip).toMatch(/if tab == selection \{\s*Color\.clear\.glassEffect\(/);
+    // One glass lens. A strip coming in with its tab draws it on the tab just left for its first frame,
+    // then slides it to the selected one on the app's spring, which under Reduce Motion is no animation at
+    // all. No fill or material under the row.
     expect(strip.match(/glassEffect\(/g)).toHaveLength(1);
+    expect(strip).not.toMatch(/if tab == selection \{\s*Color\.clear\.glassEffect\(/);
+    expect(strip).toMatch(/\.background \{\s*Color\.clear\s*\.glassEffect\([^\n]*\)\s*\.matchedGeometryEffect\(id: arrived \? selection : model\.tabBefore, in: slots, isSource: false\)\s*\.animation\(Motion\.animation\(reduceMotion\), value: arrived\)/);
+    expect(strip).toContain(".onAppear { Task { arrived = true } }");
+    expect(strip).toContain(".onDisappear { arrived = false }");
+    const app = sources.find(({ path }) => path === "AppModel.swift")!.text;
+    expect(app).toMatch(/var tab = MainTab\.home \{\s*didSet \{ if tab != oldValue \{ tabBefore = oldValue \} \}/);
+    expect(strip).toMatch(/\.matchedGeometryEffect\(id: tab, in: slots\)/);
+    expect(strip).toContain("@Environment(\\.accessibilityReduceMotion) private var reduceMotion");
+    const motion = sources.find(({ path }) => path === "Theme/Motion.swift")!.text;
+    expect(motion).toMatch(/static func animation\(_ reduceMotion: Bool\) -> Animation\? \{\s*reduceMotion \? nil : spring\s*\}/);
+    // The keyboard covers the tabs, as it covers the system's tab bar: the strip folds away while it is up.
+    expect(strip).toMatch(/if !keyboardShown \{\s*tabs\s*\}/);
+    expect(strip).toContain("keyboardWillShowNotification)) { _ in keyboardShown = true }");
+    expect(strip).toContain("keyboardWillHideNotification)) { _ in keyboardShown = false }");
+    // VoiceOver reads each tab as "tab, 1 of 4".
+    expect(strip).toMatch(/\.accessibilityElement\(children: \.contain\)\s*\.accessibilityAddTraits\(\.isTabBar\)/);
     expect(strip).not.toMatch(/Material\b|\.toolbarBackground\(/);
     expect(strip.match(/\.background\(/g)).toHaveLength(1);
     expect(strip).toContain(".background(Theme.needsYou, in: .capsule)");
@@ -100,13 +119,16 @@ describe("the iPhone's chrome", () => {
     }
   });
 
-  it("draws new chat's glyph as the tab bar draws its tabs'", () => {
-    // The tabs draw each Hugeicons drawing at its own size; new chat is the same size beside them.
+  it("draws the tabs' glyphs at the system tab bar's size, and new chat's to match", () => {
+    // The owner, 12-30: the icons bigger, "not too big but make it look the same as other apps". At their
+    // drawn 16 points they were well under a system app's tab glyphs.
     const tabs = sources.find(({ path }) => path === "Views/MainTabs.swift")!.text;
+    expect(tabs).toContain("static let iconSize: CGFloat = 27");
+    const sized = /\s*\.resizable\(\)\s*\.frame\(width: (Self|TabStrip)\.iconSize, height: (Self|TabStrip)\.iconSize\)\s*\.foregroundStyle/;
     const button = tabs.match(/struct NewChatButton: View \{[\s\S]*?\n}\n/)![0];
-    expect(button).toMatch(/Image\("Icons\/edit"\)\s*\.foregroundStyle/);
+    expect(button).toMatch(new RegExp(/Image\("Icons\/edit"\)/.source + sized.source));
     expect(button).not.toContain("Hugeicon(");
-    expect(tabs).toMatch(/Image\(tab\.icon\)\s*\.foregroundStyle/);
+    expect(tabs).toMatch(new RegExp(/Image\(tab\.icon\)/.source + sized.source));
     expect(tabs).toContain('case .home: "Icons/home"');
   });
 

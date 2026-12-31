@@ -3,6 +3,7 @@ import { parseFragment } from "parse5";
 import { LibraryFileSchema } from "@realm/contracts";
 import { tokensCss } from "../library";
 import { convertFigma, islandsOf, type ConvertInput } from "./convert";
+import { instanceOf } from "./figma-fixture";
 import type { FigmaBox, FigmaNode, FigmaNodes, FigmaPaint } from "./types";
 
 /*
@@ -66,6 +67,19 @@ const buttonSet = (): FigmaNode => ({
 });
 
 describe("a component set", () => {
+  it("starts with the variant Figma shows by default, wherever the set lists it", () => {
+    const set = buttonSet();
+    const first = (value?: string | boolean) => {
+      set.componentPropertyDefinitions!.State!.defaultValue = value;
+      const [c] = convert(one(set)).library.components;
+      return [c!.properties.State, c!.variants.map((v) => v.props.State)];
+    };
+    expect(first("Pressed")).toEqual([["Pressed", "Rest"], ["Pressed", "Rest"]]);
+    expect(first("Rest")).toEqual([["Rest", "Pressed"], ["Rest", "Pressed"]]);
+    expect(first("Gone")).toEqual([["Rest", "Pressed"], ["Rest", "Pressed"]]);
+    expect(first(undefined)).toEqual([["Rest", "Pressed"], ["Rest", "Pressed"]]);
+  });
+
   it("becomes one file per variant, its axes as properties, under the library's format", () => {
     const r = convert(one(buttonSet()));
     expect(LibraryFileSchema.parse(JSON.parse(file(r, "library.json")))).toEqual(r.library);
@@ -198,15 +212,19 @@ describe("instances", () => {
   const card = (instance: FigmaNode): FigmaNode => frame("5:1", "Card", box(0, 100, 300, 200), {
     type: "COMPONENT", fills: [solid(1, 1, 1)], layoutMode: "VERTICAL", paddingTop: 10, children: [instance],
   });
-  const instanceOf = (componentId: string, extra: Partial<FigmaNode> = {}): FigmaNode => frame("5:2", "Push Button", box(0, 110, 120, 40), {
-    type: "INSTANCE", componentId, layoutSizingHorizontal: "FIXED", layoutSizingVertical: "FIXED",
-    componentProperties: { State: { type: "VARIANT", value: "Pressed" }, "Label#1:0": { type: "TEXT", value: "Send <now>" } },
-    children: [text("I5:2;1:3t", "Label", "Send <now>", box(40, 119, 40, 22))],
-    ...extra,
-  });
+  /** The pressed button with its own label, as the card holds it. */
+  const send = (extra: Partial<FigmaNode> = {}, label: Partial<FigmaNode> = {}): FigmaNode => {
+    const node = instanceOf(buttonSet().children![1]!, "5:2", box(0, 110, 120, 40), {
+      name: "Push Button",
+      componentProperties: { State: { type: "VARIANT", value: "Pressed" }, "Label#1:0": { type: "TEXT", value: "Send <now>" } },
+      ...extra,
+    });
+    Object.assign(node.children![0]!, { characters: "Send <now>" }, label);
+    return node;
+  };
 
   it("of a component in the same import become Realm instances with their variant and texts", () => {
-    const nodes: FigmaNodes = { ...one(buttonSet()), ...one(card(instanceOf("1:3"))) };
+    const nodes: FigmaNodes = { ...one(buttonSet()), ...one(card(send())) };
     const r = convert(nodes);
     const html = file(r, r.library.components.find((c) => c.name === "Card")!.variants[0]!.file);
     expect(html).toContain('data-rc="made-up/PushButton" data-variant="State=Pressed" data-prop-label="Send &lt;now&gt;"');
@@ -218,7 +236,7 @@ describe("instances", () => {
   });
 
   it("whose overrides a data-rc cannot carry are drawn out in place, with the reason in the report", () => {
-    const recoloured = instanceOf("1:3", { overrides: [{ id: "I5:2;1:3t", overriddenFields: ["fills", "characters"] }] });
+    const recoloured = send({ overrides: [{ id: "I5:2;1:3t", overriddenFields: ["fills", "characters"] }] }, { fills: [solid(1, 0, 0)] });
     const r = convert({ ...one(buttonSet()), ...one(card(recoloured)) });
     const html = file(r, r.library.components.find((c) => c.name === "Card")!.variants[0]!.file);
     expect(html).not.toContain("data-rc");
@@ -229,17 +247,96 @@ describe("instances", () => {
   });
 
   it("that only move, resize themselves or set their texts and variant stay linked", () => {
-    const placed = instanceOf("1:3", { overrides: [{ id: "5:2", overriddenFields: ["width", "height", "layoutSizingHorizontal"] }, { id: "I5:2;1:3t", overriddenFields: ["characters"] }] });
+    const placed = send({ overrides: [{ id: "5:2", overriddenFields: ["width", "height", "layoutSizingHorizontal"] }, { id: "I5:2;1:3t", overriddenFields: ["characters"] }] });
     const r = convert({ ...one(buttonSet()), ...one(card(placed)) });
     expect(file(r, r.library.components.find((c) => c.name === "Card")!.variants[0]!.file)).toContain('data-rc="made-up/PushButton"');
     expect(r.reports.find((x) => x.name === "Card")!.unlinked).toEqual([]);
   });
 
+  const inCard = (instance: FigmaNode, set: FigmaNode = buttonSet()) => {
+    const r = convert({ ...one(set), ...one(card(instance)) });
+    return { html: file(r, r.library.components.find((c) => c.name === "Card")!.variants[0]!.file), why: r.reports.find((x) => x.name === "Card")!.unlinked.map((u) => u.reason) };
+  };
+
+  it("are drawn out when they look different and Figma's list of overrides does not say so", () => {
+    const red = solid(1, 0, 0);
+    // The component around it recoloured the label: nothing is listed on the instance.
+    expect(inCard(send({}, { fills: [red] }))).toEqual({ html: expect.not.stringContaining("data-rc"), why: [expect.stringContaining("It changes fills beyond")] });
+    // A new fill style is listed by its style alone.
+    expect(inCard(send({ fills: [red], overrides: [{ id: "5:2", overriddenFields: ["inheritFillStyleId"] }] })).why).toEqual([expect.stringContaining("changes fills beyond")]);
+    expect(inCard(send({ cornerRadius: 20, paddingLeft: 4 })).why).toEqual([expect.stringContaining("changes cornerRadius, paddingLeft beyond")]);
+    expect(inCard(send({}, { visible: false })).why).toEqual([expect.stringContaining("changes visible beyond")]);
+    const extra = send();
+    extra.children!.push(text("I5:2;9:9", "New", "New", box(0, 110, 20, 20)));
+    expect(inCard(extra).why).toEqual([expect.stringContaining("changes children beyond")]);
+  });
+
+  it("stay linked when they only list a change, or look the same from another variable", () => {
+    const listed = send({ overrides: [{ id: "5:2", overriddenFields: ["fills", "inheritFillStyleId", "strokes"] }] });
+    expect(inCard(listed)).toEqual({ html: expect.stringContaining("data-rc"), why: [] });
+    const blue = { ...solid(0, 0.2, 0.60000001), boundVariables: { color: { type: "VARIABLE_ALIAS", id: "VariableID:1:1" } } };
+    expect(inCard(send({ fills: [blue] })).why).toEqual([]);
+    // What a hidden layer would look like is not drawn.
+    const set = buttonSet();
+    set.children![1]!.children!.push(frame("1:9", "Badge", box(300, 0, 8, 8), { visible: false, fills: [INK] }));
+    const node = instanceOf(set.children![1]!, "5:2", box(0, 110, 120, 40), { componentProperties: send().componentProperties });
+    node.children![1]!.fills = [solid(1, 0, 0)];
+    expect(inCard(node, set).why).toEqual([]);
+  });
+
+  it("are drawn out when a text or a component inside changed that no property of theirs sets", () => {
+    const set = buttonSet();
+    const pressed = set.children![1]!;
+    pressed.children!.push(text("1:8", "Hint", "Fixed", box(300, 0, 20, 20)), frame("1:9", "Glyph", box(320, 0, 8, 8), { type: "INSTANCE", componentId: "7:1" }));
+    const node = (hint: string, glyph: string) => {
+      const n = instanceOf(pressed, "5:2", box(0, 110, 120, 40), { componentProperties: send().componentProperties });
+      n.children![1]!.characters = hint;
+      n.children![2]!.componentId = glyph;
+      return n;
+    };
+    expect(inCard(node("Fixed", "7:1"), set).why).toEqual([]);
+    expect(inCard(node("Changed", "7:1"), set).why).toEqual([expect.stringContaining("changes characters beyond")]);
+    expect(inCard(node("Fixed", "7:2"), set).why).toEqual([expect.stringContaining("changes mainComponent beyond")]);
+  });
+
   it("of any other component are drawn out in place, and the report says so", () => {
-    const r = convert({ ...one(card(instanceOf("9:9"))) }, {});
+    const r = convert({ ...one(card(send({ componentId: "9:9" }))) }, {});
     expect(body(r)).not.toContain("data-rc");
     expect(body(r)).toContain("Send &lt;now&gt;");
     expect(r.reports[0]!.drawnOut).toEqual(["Push Button"]);
+  });
+
+  it("of a component an earlier import wrote stay linked to it, by its key", () => {
+    const meta = { components: { "1:3": { key: "pressed-key", componentSetId: "1:1" } }, componentSets: { "1:1": { key: "set-key", name: "1.0 Push Button" } } };
+    const earlier = { name: "MyButton", cls: "made-up-button", files: { "pressed-key": "c/my-button-pressed.html" }, props: { "Label#1:0": "caption" }, variants: { "pressed-key": { props: { State: "Down" }, swaps: {} } } };
+    const r = convert(one(card(send()), meta), { previous: { "set-key": earlier } });
+    expect(body(r)).toContain('data-rc="made-up/MyButton" data-variant="State=Down" data-prop-caption="Send &lt;now&gt;"></div>');
+    expect(css(r)).toContain(".made-up-card__push-button > .made-up-button { width: 100%; height: 100%; }");
+    expect(r.reports[0]!.drawnOut).toEqual([]);
+
+    // There is no variant to compare with, so a listed style counts as a change.
+    const restyled = convert(one(card(send({ overrides: [{ id: "5:2", overriddenFields: ["inheritFillStyleId"] }] })), meta), { previous: { "set-key": earlier } });
+    expect(body(restyled)).not.toContain("data-rc");
+
+    // Brought again without that variant, the component no longer has it to link to.
+    const rest = { ...one(button("1:2", "State=Rest", 0, "Go", INK), { ...meta, components: { ...meta.components, "1:2": { key: "rest-key", componentSetId: "1:1" } } }), ...one(card(send()), meta) };
+    const again = convert(rest, { previous: { "set-key": earlier } });
+    expect(file(again, again.library.components.find((c) => c.name === "Card")!.variants[0]!.file)).not.toContain("data-rc");
+  });
+
+  it("of a component an earlier import wrote carry a swap only when it is not what the component holds", () => {
+    const glyph = (componentId: string) => frame("I5:2;6:2", "Glyph", box(5, 115, 16, 16), { type: "INSTANCE", componentId, componentPropertyReferences: { mainComponent: "Icon#6:9" }, fills: [INK] });
+    const tag = (icon: string) => frame("5:2", "Tag", box(0, 110, 60, 24), {
+      type: "INSTANCE", componentId: "6:1", componentProperties: { "Icon#6:9": { type: "INSTANCE_SWAP", value: icon } }, children: [glyph(icon)],
+    });
+    const meta = { components: { "6:1": { key: "tag-key", name: "Tag" } } };
+    const first = convert(one(button("6:1", "Tag", 0, "Tag", INK, { children: [{ ...glyph("7:1"), id: "6:2" }] }), meta));
+    const ref = first.library.components[0]!.variants[0] as unknown as { figma: { swaps: Record<string, string> } };
+    expect(ref.figma.swaps).toEqual({ "Icon#6:9": "7:1" });
+
+    const previous = { "tag-key": { name: "Tag", cls: "made-up-tag", files: {}, props: { "Icon#6:9": "icon" }, variants: { "tag-key": { props: {}, swaps: ref.figma.swaps } } } };
+    expect(body(convert(one(card(tag("7:1")), meta), { previous }))).toMatch(/data-rc="made-up\/Tag"><\/div>/);
+    expect(body(convert(one(card(tag("7:2")), meta), { previous }))).toMatch(/data-rc="made-up\/Tag"><div slot="icon"/);
   });
 
   it("swapped by a property sit in a slot of that name", () => {
@@ -253,13 +350,15 @@ describe("a frame", () => {
   it("becomes a screen card at the frame's size, with its own styles and instances of the import's components", () => {
     const screen = frame("8:1", "Home", box(0, 500, 390, 844), {
       fills: [solid(1, 1, 1)], clipsContent: true,
-      children: [frame("8:2", "Go", box(20, 600, 120, 40), { type: "INSTANCE", componentId: "1:2", constraints: { horizontal: "LEFT", vertical: "TOP" } })],
+      children: [instanceOf(buttonSet().children![0]!, "8:2", box(20, 600, 120, 40), { name: "Go", constraints: { horizontal: "LEFT", vertical: "TOP" } })],
     });
     const r = convert({ ...one(buttonSet()), ...one(screen) });
     const [s] = r.screens;
     expect(s).toMatchObject({ node: "8:1", title: "Home", width: 390, height: 844 });
     expect(s!.html).toMatch(/^<style>\n/);
     expect(s!.html).toContain("width: 390px; height: 844px;");
+    // Edge to edge in its card: a page's own margin would show round it and make it scroll.
+    expect(s!.html).toContain("html, body { margin: 0; }");
     expect(s!.html).toContain("overflow: hidden;");
     expect(s!.html).toContain('data-rc="made-up/PushButton" data-variant="State=Rest"');
     expect(s!.html).toContain("left: 20px; width: 120px; top: 100px; height: 40px;");
@@ -369,6 +468,65 @@ describe("X5's nine rules", () => {
     expect(rule(css(r), ".made-up-bar__notch-picture")).toContain("left: -1px; top: -1px; width: 22px; height: 12px;");
     const path = /src="(assets\/[0-9a-f]{16}\.svg)"/.exec(body(r))![1]!;
     expect(file(r, path)).toContain("<path");
+  });
+
+  it("6b. a text's SVG, which Figma scales up to a whole pixel, is drawn at the text's own size and place", () => {
+    const place = (rendered: FigmaBox | null, svg: string) => {
+      const glyph = text("14:2", "Icon", "\uf004", box(0, 0, 20, 20), { style: { fontFamily: "Icon Font", fontSize: 16 }, absoluteRenderBounds: rendered });
+      const r = convert(one(frame("14:1", "Like", box(0, 0, 20, 20), { type: "COMPONENT", children: [glyph] })), { svgs: { "14:2": svg } });
+      return rule(css(r), ".made-up-like__icon-picture");
+    };
+    const svg = (w: number, h: number) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><path d="M0 0h9v9z"/></svg>`;
+    expect(place(box(2.25, 3, 12.5, 10), svg(15, 12))).toContain("left: 2.25px; top: 3px; width: 12.5px; height: 10px;");
+    expect(place(box(2.25, 3, 10, 12.5), svg(12, 15))).toContain("left: 2.25px; top: 3px; width: 10px; height: 12.5px;");
+    // An SVG of another shape is not the text's ink scaled, so it keeps its own size.
+    expect(place(box(2, 3, 10, 10), svg(20, 12))).toContain("width: 20px; height: 12px;");
+    expect(place(null, svg(12, 12))).toContain("left: 4px; top: 4px; width: 12px; height: 12px;");
+  });
+
+  it("6c. a slice of an ellipse or a ring is a picture island, a whole one is not", () => {
+    const arc = (startingAngle: number, endingAngle: number, innerRadius: number): FigmaNode =>
+      frame("15:2", "Spinner", box(0, 0, 20, 20), { type: "ELLIPSE", fills: [INK], arcData: { startingAngle, endingAngle, innerRadius } });
+    const islands = (node: FigmaNode) => convert(one(frame("15:1", "Bar", box(0, 0, 20, 20), { type: "COMPONENT", children: [node] }))).reports[0]!.islands.map((i) => i.reason);
+    expect(islands(arc(0, 2 * Math.PI, 0))).toEqual([]);
+    expect(islands(arc(-Math.PI, Math.PI, 0))).toEqual([]);
+    expect(islands(arc(0, 2 * Math.PI, 0.8))).toEqual(["arc"]);
+    expect(islands(arc(0, 1.5, 0))).toEqual(["arc"]);
+  });
+
+  it("6d. a clip that cuts nothing does not cut the frame's own outside gradient stroke", () => {
+    const paint = (extra: Partial<FigmaPaint> = {}): FigmaPaint => ({
+      type: "GRADIENT_LINEAR", gradientHandlePositions: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }],
+      gradientStops: [{ color: { r: 1, g: 1, b: 1, a: 1 }, position: 0 }, { color: { r: 0, g: 0, b: 0, a: 1 }, position: 1 }], ...extra,
+    });
+    const clipped = (dot: FigmaBox, extra: Partial<FigmaNode> = {}) => rule(css(convert(one(frame("13:1", "Ring", box(0, 0, 40, 40), {
+      type: "COMPONENT", clipsContent: true, cornerRadius: 8, strokes: [paint()], strokeWeight: 2, strokeAlign: "OUTSIDE",
+      children: [frame("13:2", "Dot", dot, { fills: [INK] })], ...extra,
+    })))), ".made-up-ring");
+    expect(clipped(box(10, 10, 10, 10))).not.toContain("overflow");
+    expect(clipped(box(35, 10, 10, 10))).toContain("overflow: hidden;");
+    // In the corner the box holds it and the rounding would cut it.
+    expect(clipped(box(0, 0, 10, 10))).toContain("overflow: hidden;");
+    expect(clipped(box(10, 10, 10, 10), { strokeAlign: "INSIDE" })).toContain("overflow: hidden;");
+    expect(clipped(box(10, 10, 10, 10), { strokes: [INK] })).toContain("overflow: hidden;");
+  });
+
+  it("6e. a stroke on some sides only is drawn where Figma puts it", () => {
+    const line = (strokeAlign: string) => rule(css(convert(one(frame("13:1", "Tab", box(0, 0, 40, 40), {
+      type: "COMPONENT", fills: [INK], strokes: [solid(0, 0, 0)], strokeAlign, individualStrokeWeights: { top: 0, right: 0, bottom: 2, left: 4 },
+    })))), ".made-up-tab");
+    expect(line("INSIDE")).toContain("box-shadow: inset 0 -2px 0 0 rgb(0 0 0), inset 4px 0 0 0 rgb(0 0 0);");
+    expect(line("OUTSIDE")).toContain("box-shadow: 0 2px 0 0 rgb(0 0 0), -4px 0 0 0 rgb(0 0 0);");
+    expect(line("CENTER")).toContain("box-shadow: inset 0 -1px 0 0 rgb(0 0 0), inset 2px 0 0 0 rgb(0 0 0), 0 1px 0 0 rgb(0 0 0), -2px 0 0 0 rgb(0 0 0);");
+  });
+
+  it("6f. a component and a screen smooth their text as Figma does, and what is inside inherits it", () => {
+    const smooth = "-webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;";
+    const label = text("19:2", "Label", "Hi", box(0, 0, 20, 20));
+    const sheet = css(convert(one(frame("19:1", "Note", box(0, 0, 20, 20), { type: "COMPONENT", children: [label] }))));
+    expect(rule(sheet, ".made-up-note")).toContain(smooth);
+    expect(rule(sheet, ".made-up-note__label")).not.toContain("smoothing");
+    expect(convert(one(frame("19:1", "Page", box(0, 0, 20, 20), { children: [label] }))).screens[0]!.html).toContain(smooth);
   });
 
   it("7. quotes in a font name or a feature tag cannot end an attribute or a rule", () => {
@@ -564,7 +722,7 @@ describe("safety", () => {
 
   it("an instance's text is escaped in its data-prop", () => {
     const html = convert({ ...one(buttonSet()), ...one(frame("31:1", "S", box(0, 0, 100, 100), {
-      children: [frame("31:2", "B", box(0, 0, 120, 40), { type: "INSTANCE", componentId: "1:2", componentProperties: { "Label#1:0": { type: "TEXT", value: '"><img src=x onerror=alert(1)>' } } })],
+      children: [instanceOf(buttonSet().children![0]!, "31:2", box(0, 0, 120, 40), { name: "B", componentProperties: { "Label#1:0": { type: "TEXT", value: '"><img src=x onerror=alert(1)>' } } })],
     })) }).screens[0]!.html;
     expect(html).toContain('data-prop-label="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"');
   });

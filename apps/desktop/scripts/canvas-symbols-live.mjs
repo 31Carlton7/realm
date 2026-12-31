@@ -89,16 +89,13 @@ const rc = (ref, variant = "", inner = "", attrs = "") => `<div data-rc="iphone/
 const sym = (name, weight = "", extra = "") => `<span data-symbol="${name}"${weight ? ` data-symbol-weight="${weight}"` : ""}${extra ? ` ${extra}` : ""}></span>`;
 const listRow = (title, symbol, tone) => rc("ListRow", "Leading=Icon tile,Accessory=Chevron",
   `${sym(symbol, "", 'slot="icon"')}<span slot="title">${title}</span>`, `style="--ip-tile: var(--color-${tone})"`);
-const tab = (symbol, label, on) => `<div class="tab${on ? " on" : ""}"><span class="glyph">${sym(symbol, on ? "semibold" : "regular")}</span><span>${label}</span></div>`;
+const tab = (symbol, label, on) => rc("TabItem", `Selected=${on ? "Yes" : "No"}`, `${sym(symbol, on ? "semibold" : "regular", 'slot="icon"')}<span slot="label">${label}</span>`);
 const STYLE = `<style>html, body { margin: 0; } body { width: 390px; }
   .tb { display: flex; align-items: center; gap: 22px; font-size: 22px; color: var(--color-blue); }
   .samples { margin: 8px 16px 20px; padding: 14px 16px; border-radius: 12px; background: var(--color-secondary-grouped-background); color: var(--color-label); }
   .samples p { margin: 0 0 10px; font-family: -apple-system, system-ui, sans-serif; }
   .s17 { font-size: 17px; } .s28 { font-size: 28px; font-weight: 600; } .weights { font-size: 28px; word-spacing: 10px; }
-  .base { display: inline-block; width: 0; height: 0; }
-  .tabs { display: flex; justify-content: space-around; padding: 8px 0 28px; border-top: 0.5px solid var(--color-separator); background: var(--color-secondary-grouped-background); }
-  .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 500 10px -apple-system, system-ui, sans-serif; color: var(--color-secondary-label); }
-  .glyph { display: flex; align-items: center; justify-content: center; height: 30px; font-size: 24px; } .tab.on { color: var(--color-blue); }</style>`;
+  .base { display: inline-block; width: 0; height: 0; }</style>`;
 const SCREEN = (mode) => STYLE + rc("Screen", `Background=Grouped,Mode=${mode}`,
   rc("NavigationBar", "Style=Large title", `<span slot="title">Notes</span><div slot="trailing" class="tb">` +
     `${sym("magnifyingglass", "light", 'aria-label="Search"')}${sym("square.and.pencil", "regular", 'aria-label="New note"')}${sym("ellipsis.circle", "bold", 'aria-label="More"')}</div>`) +
@@ -109,7 +106,7 @@ const SCREEN = (mode) => STYLE + rc("Screen", `Background=Grouped,Mode=${mode}`,
   `<p class="s17">Not on any Mac: ${sym(UNKNOWN, "", 'id="unknown"')}</p>` +
   `</div>` +
   rc("List", "Style=Inset grouped", listRow("All iCloud", "tray.full.fill", "blue") + listRow("Shared", "person.2.fill", "orange") + listRow("Recently Deleted", "trash.fill", "red")) +
-  `<nav class="tabs" slot="bottom">${tab("note.text", "Notes", true)}${tab("folder", "Folders")}${tab("magnifyingglass", "Search")}${tab("gearshape", "Settings")}</nav>`);
+  rc("TabBar", "Items=4,Search=No", tab("note.text", "Notes", true) + tab("folder", "Folders") + tab("magnifyingglass", "Search") + tab("gearshape", "Settings"), 'slot="bottom"'));
 
 const ATOMIZE = {
   id: "atomize-color-theme", label: "Atomize", mode: "dark",

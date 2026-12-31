@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { USER_IMPORT, type LibraryListing } from "@realm/contracts";
+import { Icon } from "@realm/ui";
+import { USER_IMPORT, figmaShownNames, type FigmaJob, type LibraryListing } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
+import { thisComputer } from "../../platform";
 import { SearchField } from "../../components/SearchField";
+import { Menu } from "../../components/Menu";
 import { useDissolve } from "../../components/ScrollFades";
 import { PLACE_NAMES, cellBackground, instanceTexts, searchLibraries, type Instance } from "./library-panel";
+import { figmaSource, isRunning } from "./figma-sheet";
 
 type Sheet = { url: string; names: string[]; columns: number };
 
@@ -14,15 +18,19 @@ const sheets = new Map<string, Promise<Sheet | null>>();
  * The board's Library column: a search, then a group per library this board can use with where it is
  * from, and a tile per component drawn small from its library's one sheet. A tile pressed goes into
  * the chosen screen, or onto a new one; carried, it goes where it is dropped (`carry`, BoardView's).
- * With an instance chosen in a screen, the column heads with its axes, its texts and Detach.
+ * With an instance chosen in a screen, the column heads with its axes, its texts and Detach. Under the
+ * search, a row brings a Figma file in, and says how far an import under way has got. A library from
+ * Figma has a menu on its name, with Get the latest from Figma.
  *
  * `served` is the board as the screens' pages name it; without it the tiles are names alone.
  */
-export function LibraryPanel({ spaceId, served, listing, instance, onPut, onCarry, onInstance, onDetach }: {
+export function LibraryPanel({ spaceId, served, listing, instance, figma, onPut, onCarry, onInstance, onDetach }: {
   spaceId: string; served: string | null;
   /** `canvas.libraries` as read, or null while it is on its way. */
   listing: { libraries: LibraryListing[]; notices: string[] } | null;
   instance: (Instance & { listing: LibraryListing["components"][number] | null }) | null;
+  /** The board's latest Figma import, what opens its sheet, and Get the latest for a library from Figma. */
+  figma: { job: FigmaJob | null; open: () => void; refresh: (library: string) => void };
   onPut: (component: string) => void;
   onCarry: (component: string, e: ReactPointerEvent) => void;
   onInstance: (variant: Record<string, string>, props: Record<string, string>) => void;
@@ -41,32 +49,86 @@ export function LibraryPanel({ spaceId, served, listing, instance, onPut, onCarr
       <div className="board-library-head">
         <SearchField aria-label="Search components" placeholder="Search components" value={query} onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />
+        <FigmaRow job={figma.job} onOpen={figma.open} />
       </div>
       <div ref={scroller} className="board-library-scroll">
         {notices.map((n) => <p key={n} className="board-library-line">{n}</p>)}
         {libraries && groups.length === 0 && (
           <p className="board-library-line">{query.trim() ? `No components match “${query.trim()}”.` : "This board has no component libraries yet."}</p>
         )}
-        {groups.map(({ library, components }) => (
+        {groups.map(({ library, components }) => { const label = tileLabels(library); return (
           <section key={library.id} className="board-library-group" aria-label={library.name}>
-            <div className="board-library-name"><span>{library.name}</span><span className="board-library-place">{PLACE_NAMES[library.place]}</span></div>
-            {library.license.scope === USER_IMPORT && <p className="board-library-line">Licensed for use on this Mac only.</p>}
+            <LibraryName library={library} onRefresh={() => figma.refresh(library.id)} />
+            {library.license.scope === USER_IMPORT && <p className="board-library-line">Licensed for use on {thisComputer()} only.</p>}
             <div className="board-library-tiles">
               {components.map((c) => (
-                <Tile key={c.name} spaceId={spaceId} served={served} library={library} name={c.name}
+                <Tile key={c.name} spaceId={spaceId} served={served} library={library} name={c.name} label={label(c)}
                   onPut={() => onPut(`${library.id}/${c.name}`)} onCarry={(e) => onCarry(`${library.id}/${c.name}`, e)} />
               ))}
             </div>
           </section>
-        ))}
+        ); })}
       </div>
     </aside>
   );
 }
 
+/** A library's name and where it came from; one from Figma has a menu, on ⋯ and on a right-click. */
+function LibraryName({ library, onRefresh }: { library: LibraryListing; onRefresh: () => void }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | "button" | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const fromFigma = figmaSource(library) !== null;
+  return (
+    <div className="board-library-name" data-figma={fromFigma || undefined} onContextMenu={fromFigma ? (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); } : undefined}>
+      <span>{library.name}</span>
+      <Place library={library} />
+      {fromFigma && (
+        <button ref={more} type="button" className="icon-btn board-library-more" aria-label={`More for ${library.name}`} title="More"
+          aria-haspopup="menu" aria-expanded={menu !== null} onClick={() => setMenu("button")}>
+          <Icon name="more" size={14} />
+        </button>
+      )}
+      {menu && (
+        <Menu items={[{ label: "Get the latest from Figma", icon: <Icon name="figma" size={14} colored />, onSelect: onRefresh }]}
+          {...(menu === "button" ? { anchorRef: more, align: "right" as const } : { at: menu })} returnFocusRef={more} label={library.name} onClose={() => setMenu(null)} />
+      )}
+    </div>
+  );
+}
+
+/** Where a library came from: Figma's mark and its name for an imported file, else its place. */
+function Place({ library }: { library: LibraryListing }) {
+  const figma = figmaSource(library);
+  if (!figma) return <span className="board-library-place">{PLACE_NAMES[library.place]}</span>;
+  return <span className="board-library-place" title={figma.title}><Icon name="figma" size={12} colored />{figma.label}</span>;
+}
+
+/** "Bring in from Figma", or while an import runs, its step and count; either opens the sheet. */
+function FigmaRow({ job, onOpen }: { job: FigmaJob | null; onOpen: () => void }) {
+  const running = isRunning(job) ? job : null;
+  const progress = running ? (running.state === "waiting" ? "Waiting on Figma" : running.total > 0 ? `${running.done} of ${running.total}` : "Working") : null;
+  return (
+    <button type="button" className="board-figma-row" aria-label={running ? `Bringing in from Figma: ${running.step}` : "Bring in from Figma"}
+      title={running ? running.step : "Bring components and screens in from a Figma file"} onClick={onOpen}>
+      <Icon name="figma" size={14} colored />
+      <span className="board-figma-row-name">{running ? "Bringing in from Figma" : "Bring in from Figma"}</span>
+      {progress && <span className="board-figma-row-meta">{progress}</span>}
+    </button>
+  );
+}
+
+/** What a library's tiles say: Figma's own name, shown as the Done list shows it, for a library from Figma; the name itself otherwise. */
+function tileLabels(library: LibraryListing): (c: LibraryListing["components"][number]) => string {
+  if ((library.source as { kind: string }).kind !== "figma") return (c) => c.name;
+  const shown = figmaShownNames(library.components.map((c) => c.figmaName ?? c.name));
+  return (c) => shown.get(c.figmaName ?? c.name) ?? c.name;
+}
+
 /** A component's tile: its cell of the library's sheet, asked for only once the tile comes into view. */
-function Tile({ spaceId, served, library, name, onPut, onCarry }: {
+function Tile({ spaceId, served, library, name, label, onPut, onCarry }: {
   spaceId: string; served: string | null; library: LibraryListing; name: string;
+  /** The name the tile shows; `name` is what the library's sheet and an instance know it by. */
+  label: string;
   onPut: () => void; onCarry: (e: ReactPointerEvent) => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -82,7 +144,8 @@ function Tile({ spaceId, served, library, name, onPut, onCarry }: {
   }, [seen]);
   useEffect(() => {
     if (!seen || !served) return;
-    const key = `${spaceId}\n${served}\n${library.id}`;
+    // A library imported again draws a new sheet.
+    const key = `${spaceId}\n${served}\n${library.id}\n${String(library.source.importedAt ?? "")}`;
     let asked = sheets.get(key);
     if (!asked) {
       asked = rpc().call("canvas.libraryPicture", { spaceId, board: served, library: library.id })
@@ -92,15 +155,15 @@ function Tile({ spaceId, served, library, name, onPut, onCarry }: {
     let live = true;
     void asked.then((s) => { if (live) setSheet(s); });
     return () => { live = false; };
-  }, [seen, served, spaceId, library.id]);
+  }, [seen, served, spaceId, library.id, library.source.importedAt]);
   const index = sheet ? sheet.names.indexOf(name) : -1;
   const cell = sheet && index >= 0 ? cellBackground(index, sheet.columns, sheet.names.length) : null;
   return (
-    <button ref={ref} type="button" className="board-library-tile" title={`${name}: press to put it in, or drag it onto a screen`}
+    <button ref={ref} type="button" className="board-library-tile" title={`${label}: press to put it in, or drag it onto a screen`}
       onPointerDown={onCarry} onClick={(e) => { if (e.detail === 0) onPut(); }}>
       <span className="board-library-picture" data-drawn={cell ? "" : undefined}
         style={cell ? { backgroundImage: `url("${sheet!.url}")`, backgroundSize: cell.size, backgroundPosition: cell.position } : undefined} />
-      <span className="board-library-tile-name">{name}</span>
+      <span className="board-library-tile-name">{label}</span>
     </button>
   );
 }

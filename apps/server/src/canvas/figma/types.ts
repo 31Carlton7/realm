@@ -75,6 +75,8 @@ export type FigmaNode = {
   blendMode?: string;
   clipsContent?: boolean;
   isMask?: boolean;
+  /** An ellipse's slice, in radians, and its hole as a share of its radius. */
+  arcData?: { startingAngle: number; endingAngle: number; innerRadius: number };
   rotation?: number;
   constraints?: { horizontal?: string; vertical?: string };
   layoutMode?: string;

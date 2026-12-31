@@ -42,7 +42,7 @@ function setup(o: { ready?: () => boolean; fail?: boolean } = {}) {
     },
   });
   const input = {
-    library: converted.library, files: converted.files, nodes: NODES, pngs: new Map([["1:1", BLUE], ["2:1", BLUE]]),
+    library: converted.library, files: converted.files, folder: converted.files, nodes: NODES, pngs: new Map([["1:1", BLUE], ["2:1", BLUE]]),
     svgs: {}, islands: new Set<string>(), fonts: [], signal: new AbortController().signal, progress: () => {},
   };
   return { scratch, check, input, drawn };
@@ -63,6 +63,30 @@ describe("figmaCheck", () => {
     expect(drawn[0]!.o).toEqual({ w: 40, h: 20, scale: 2, bounds: { w: 40, h: 20, x: 0, y: 0 }, urgent: true, keep: false });
     // The library was only ever in a scratch folder, and that is gone.
     expect(await readdir(scratch)).toEqual([]);
+  });
+
+  it("draws a part whose shadow or ring reaches past its box on a page as big as Figma's picture", async () => {
+    const { check, input, drawn } = setup();
+    const doc = NODES["1:1"]!.document;
+    const nodes = { ...NODES, "1:1": { ...NODES["1:1"]!, document: { ...doc, absoluteRenderBounds: { x: doc.absoluteBoundingBox!.x - 3, y: doc.absoluteBoundingBox!.y - 2.5, width: 46, height: 28 } } } };
+    const pngs = new Map([...input.pngs, ["1:1", flat(92, 56, [51, 102, 204])]]);
+    await check.run({ ...input, nodes, pngs });
+    expect(drawn[0]!.o).toMatchObject({ w: 46, h: 28, bounds: { w: 46, h: 28, x: 0, y: 0 } });
+    expect(drawn[0]!.html).toContain('<div style="position: absolute; left: 3px; top: 2.5px; width: 40px; height: 20px"><div data-rc="made-up/Tag"');
+  });
+
+  it("draws a component with one the library already held inside it, and scores only the import's", async () => {
+    const { check, input, drawn } = setup();
+    const { library, files } = input;
+    const tag = library.components[0]!.variants[0]!.file;
+    files.set(tag, String(files.get(tag)).replace("></div>", '><div data-rc="made-up/Old" data-variant=""></div></div>'));
+    const old = { name: "Old", properties: {}, variants: [{ props: {}, file: "c/old.html" }] };
+    const folder = new Map([...files, ["c/old.html", "<i>held already</i>"], ["library.json", JSON.stringify({ ...library, components: [...library.components, old] })]] as [string, string][]);
+    const r = await check.run({ ...input, folder });
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0]!.html).toContain("held already</i>");
+    expect(r.library.components.map((c) => c.name)).toEqual(["Tag", "Dot"]);
+    expect(r.files.has("c/old.html")).toBe(false);
   });
 
   it("writes the fonts Realm carries for the library beside it, as the import does", async () => {

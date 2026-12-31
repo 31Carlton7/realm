@@ -10,7 +10,7 @@ import { isEditableTarget } from "../../keys/commands";
 import { BoardCardView } from "./BoardCard";
 import { fitView, groundDots, nearCards, panView, stepView, toBoard, toScreen, zoomAround, type Box, type Point, type Rect, type View } from "./board-geometry";
 import { CLICK_SLOP, CORNERS, cardsInBox, duplicateOp, movedBy, orderOps, placeOps, resizedBy, spanOf, toggled, type Corner } from "./board-arrange";
-import { LICENSED_HERE_ONLY, licensedHereOnly, liveScreens, pictureName } from "./board-screens";
+import { licensedHereNote, licensedHereOnly, liveScreens, pictureName } from "./board-screens";
 import { ScreenFace } from "./ScreenFrame";
 import { useBoard } from "./use-board";
 import { UndoStack } from "./undo";
@@ -21,6 +21,8 @@ import { BoardAsk, askKey, boardAsk, useBoardOwner, type AskTarget } from "./boa
 import { LibraryPanel } from "./LibraryPanel";
 import { instanceAt } from "./library-panel";
 import { useLibraryCarry } from "./use-library-carry";
+import { useFigmaImport } from "./use-figma-import";
+import { pastedFigmaLink } from "./figma-sheet";
 import { useFlow, type FlowTool } from "./use-flow";
 import { useComments, type CommentTool } from "./use-comments";
 import { useBuild } from "./use-build";
@@ -104,6 +106,9 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const nudge = useRef<Point | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [libraryOpen, setLibraryOpen] = useState(false);
+  /** Counts Figma imports that landed, so the Library reads its libraries again; `bring` is the screens Done puts in view. */
+  const [landed, setLanded] = useState(0);
+  const [bring, setBring] = useState<string[] | null>(null);
   const stack = useMemo(() => {
     let s = stacks.get(board);
     if (!s) stacks.set(board, (s = new UndoStack()));
@@ -527,7 +532,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
 
   /** Components from the Library column: pressed into the chosen screen, carried onto a screen or the ground. */
   const library = useLibraryCarry({
-    open: libraryOpen, spaceId, board, ground, view: shown, cards: placed, live, selected, readOnly,
+    open: libraryOpen, reread: landed, spaceId, board, ground, view: shown, cards: placed, live, selected, readOnly,
     tellPage: (card, x, y) => tellPage(card, { type: CARD_FRAME_DROP, x, y }),
     send: (ops, then) => send(ops, (results) => {
       const refusal = results.find((r) => r.refused)?.refused;
@@ -536,6 +541,20 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     }),
     select: setSelected,
   });
+
+  const figma = useFigmaImport({
+    spaceId, board, libraries: library.libraries?.libraries ?? null,
+    onLanded: (r) => { setLanded((n) => n + 1); stack.record(...r.undo); },
+    onDone: (ids) => { if (ids.length) { setBring(ids); void refresh().catch(() => {}); } },
+  });
+  // The screens an import placed are chosen and in view once the board holds them.
+  useEffect(() => {
+    const those = bring && cards.filter((c) => bring.includes(c.id));
+    if (!bring || !box || !those || those.length < bring.length) return;
+    setBring(null);
+    setSelected(bring);
+    setView(fitView(those, box));
+  }, [bring, cards, box]);
 
   /** The picked element as an instance of a component, read from the screen's file, with what its library says of it. */
   const pickedText = picked ? bodies[picked.card]?.text : undefined;
@@ -579,11 +598,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     if (!pictured?.file || !served || !state) return;
     const r = await rpc().call("canvas.cardPicture", { spaceId, board: served, card: pictured.file, w: pictured.w, h: pictured.h, urgent: true });
     const bytes = Uint8Array.from(atob(r.png), (c) => c.charCodeAt(0));
-    const note = licensedHereOnly(pictured, state.doc.libraries) ? LICENSED_HERE_ONLY : undefined;
+    const note = licensedHereOnly(pictured, state.doc.libraries) ? licensedHereNote() : undefined;
     await window.realm?.files?.saveImage?.(bytes, pictureName(pictured.title), note);
   };
+  const fromFigma = selected.length === 1 && !readOnly ? cards.find((c) => c.id === selected[0] && c.kind === "screen" && c.figma) : undefined;
   const cardItems: MenuItem[] = [
     ...build.menuItems,
+    ...(fromFigma ? [{ label: "Get the latest from Figma", onSelect: () => figma.refresh({ card: fromFigma.id }) }, { kind: "separator" as const }] : []),
     ...(pictured ? [{ label: "Save picture…", onSelect: () => run(savePicture) }, { kind: "separator" as const }] : []),
     { label: "Duplicate", kbd: "⌘D", onSelect: duplicate },
     ...flow.cardItems,
@@ -647,7 +668,11 @@ export function BoardView({ spaceId, documentsId, board, path }: {
         // Back on the board from the page in use: its element is no longer under the pointer.
         if (card !== using) setOver(null);
       }}
-      onPointerLeave={() => { overField.current = null; setHovered(null); }}>
+      onPointerLeave={() => { overField.current = null; setHovered(null); }}
+      onPaste={(e) => {
+        const link = !readOnly && !isEditableTarget(e.target) ? pastedFigmaLink(e.clipboardData.getData("text/plain")) : null;
+        if (link) { e.preventDefault(); figma.open(link); }
+      }}>
       <div className="board-bar">
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
@@ -770,7 +795,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
         {libraryOpen && state && (
-          <LibraryPanel spaceId={spaceId} served={served} listing={library.libraries} instance={chosenInstance}
+          <LibraryPanel spaceId={spaceId} served={served} listing={library.libraries} instance={chosenInstance} figma={{ job: figma.job, open: () => figma.open(), refresh: (id) => figma.refresh({ library: id }) }}
             onPut={library.put} onCarry={library.carry} onInstance={changeInstance} onDetach={detach} />
         )}
         {!libraryOpen && comments.column}
@@ -787,6 +812,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
         )}
       </div>
       {library.ghost}
+      {figma.sheet}
       {cardMenu && <Menu items={cardItems} at={cardMenu} label={selected.length > 1 ? `${selected.length} cards` : "Card"} onClose={() => setCardMenu(null)} />}
     </div>
   );

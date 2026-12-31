@@ -130,6 +130,13 @@ describe("finding a library", () => {
     expect(libraries.find((l) => l.id === "tabs")!.components[0]!.texts).toEqual([{ name: "first", words: "Day" }, { name: "second", words: "A & B", when: [{ Count: "2" }] }]);
   });
 
+  it("lists what a component says its slots are for", async () => {
+    kit(shipped, "screens", { name: "Screens", components: [{ name: "Screen", slots: { bottom: "floating controls" }, variants: [{ props: {}, file: "c/s.html" }] }],
+      files: { "c/s.html": `<div><slot name="bottom"></slot><slot></slot></div>` } });
+    const { libraries } = await listLibraries(roots());
+    expect(libraries.find((l) => l.id === "screens")!.components[0]!.slots).toEqual({ bottom: "floating controls" });
+  });
+
   it("lists every library once, with its components and the values each axis takes", async () => {
     kit(shipped, "kit", { name: "Realm kit" });
     kit(shipped, "realm-web", { name: "Realm web" });

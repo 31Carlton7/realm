@@ -5,7 +5,7 @@ import { autoLayoutCss, hasAutoLayout, placementCss, turnOf, unturnedSize } from
 import { Names, escapeAttribute, escapeText, pascal, propertyName, safeLink, slug, variantText } from "./names";
 import {
   CSS_BLEND, effectsCss, imageLayer, isVisible, layersCss, linearGradient, px, radialGradient, radiusCss, rgba, solidLayer,
-  strokeOverlayCss, strokeShadows, type Css, type Layer,
+  strokeOverlayCss, strokeReachesOut, strokeShadows, type Css, type Layer,
 } from "./paint";
 import { cleanSvg, svgSize } from "./svg";
 import { linesOf, runsOf, textBoxCss, textFamilies, typeCss } from "./text";
@@ -44,8 +44,9 @@ export type ConvertInput = {
   /**
    * What an earlier import of the same file named each component, by Figma's key: its name, its
    * variants' files by their keys, its properties' slot names and its class. A component found again
-   * keeps them all, so every instance on every board still finds it and draws as before. Every name
-   * here is kept from new ones.
+   * keeps them all, so every instance on every board still finds it and draws as before, and one this
+   * import does not bring again is still what an instance of it links to. Every name here is kept from
+   * new ones.
    */
   previous?: Readonly<Record<string, PreviousComponent>>;
   /**
@@ -55,7 +56,14 @@ export type ConvertInput = {
   taken?: { components: readonly string[]; files: readonly string[]; classes?: readonly string[] };
 };
 
-export type PreviousComponent = { name: string; files: Readonly<Record<string, string>>; props: Readonly<Record<string, string>>; cls?: string };
+export type PreviousComponent = {
+  name: string;
+  files: Readonly<Record<string, string>>;
+  props: Readonly<Record<string, string>>;
+  cls?: string;
+  /** Each variant by its key: its axes as the library has them, and what each of its swaps holds at rest. */
+  variants?: Readonly<Record<string, { props: Readonly<Record<string, string>>; swaps: Readonly<Record<string, string>> }>>;
+};
 
 export type Island = { node: string; name: string; reason: string };
 
@@ -122,10 +130,22 @@ type Component = {
   propNames: Names;
 };
 
+/** The component an instance links to, and the variant of it: one of this import's, or one the library already holds. */
+type Linked = {
+  component: Pick<Component, "name" | "base" | "props" | "propNames">;
+  props: Readonly<Record<string, string>>;
+  swaps: Readonly<Record<string, string>>;
+  /** The variant itself, when this import brings it. */
+  node?: FigmaNode;
+};
+
 type Shared = {
   libId: string;
   prefix: string;
-  registry: Map<string, { component: Component; variant: Variant }>;
+  /** This import's variants, by node id. */
+  registry: Map<string, Linked>;
+  /** The variants of components this import does not bring again, by key. */
+  earlier: Map<string, Linked>;
   tokens: Tokens;
   input: ConvertInput;
   meta: Record<string, FigmaComponentMeta>;
@@ -183,6 +203,7 @@ export function convertFigma(input: ConvertInput): ConvertResult {
   for (const cls of input.taken?.classes ?? []) if (CLASS_NAME.test(cls)) classes.take(cls);
   const components: Component[] = [];
   const registry: Shared["registry"] = new Map();
+  const earlier: Shared["earlier"] = new Map();
   for (const g of groups.values()) {
     if (!g.nodes.length) continue;
     const before = g.key ? previous[g.key] : undefined;
@@ -199,7 +220,9 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     const values = new Map(axes.map((a) => [a, new Map<string, string>()]));
     const valueNames = new Map(axes.map((a) => [a, new Names(" ")]));
     for (const a of axes) component.properties[safeAxis.get(a)!] = [];
-    for (const node of g.nodes) {
+    // The first variant is the one Figma shows when nothing is chosen; its list starts with the last one drawn.
+    const isDefault = (n: FigmaNode) => axes.length > 0 && axes.every((a) => parseVariantName(n, axes)[a] === g.defs[a]?.defaultValue);
+    for (const node of [...g.nodes.filter(isDefault), ...g.nodes.filter((n) => !isDefault(n))]) {
       const raw = axes.length ? parseVariantName(node, axes) : {};
       const props: Record<string, string> = {};
       for (const a of axes) {
@@ -219,12 +242,18 @@ export function convertFigma(input: ConvertInput): ConvertResult {
       const cls = classes.take(`${base}--${tail || "default"}`);
       const variant: Variant = { node, key, raw, props, file, cls };
       component.variants.push(variant);
-      registry.set(node.id, { component, variant });
+      registry.set(node.id, { component, props, swaps: swapsAtRest(node), node });
     }
     components.push(component);
   }
+  for (const [key, p] of Object.entries(previous)) {
+    if (!p.cls || !CLASS_NAME.test(p.cls) || components.some((c) => c.key === key)) continue;
+    const component = { name: p.name, base: p.cls, props: new Map(Object.entries(p.props)), propNames: new Names() };
+    for (const name of component.props.values()) component.propNames.take(name);
+    for (const [k, v] of Object.entries(p.variants ?? {})) earlier.set(k, { component, ...v });
+  }
 
-  const shared: Shared = { libId, prefix, registry, tokens: new Tokens(styleMeta), input, meta, setMeta };
+  const shared: Shared = { libId, prefix, registry, earlier, tokens: new Tokens(styleMeta), input, meta, setMeta };
   const out = new Map<string, Uint8Array | string>();
   const reports: ConvertReport[] = [];
   const sheet: string[] = [];
@@ -251,7 +280,8 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     const base = classes.take(`${prefix}-${slug(frame.name ?? "", "screen", 32)}`);
     const ctx = newCtx(shared, null, base, `assets/${libId}/`, report);
     const body = element(frame, null, ctx, false, [base], ` data-figma="${escapeAttribute(frame.id)}"`);
-    const css = [...ctx.rules].map(([cls, rule]) => ruleText(`.${cls}`, rule)).concat(ctx.extra).filter(Boolean).join("\n");
+    // The frame fills its card, so the page keeps no margin round it.
+    const css = ["html, body { margin: 0; }", ...[...ctx.rules].map(([cls, rule]) => ruleText(`.${cls}`, rule)), ...ctx.extra].filter(Boolean).join("\n");
     screenOut.push({
       node: frame.id, title: frame.name ?? "", x: box.x, y: box.y, width: box.width, height: box.height,
       html: `<style>\n${css}\n</style>\n${body}\n`, assets: ctx.assets,
@@ -268,7 +298,7 @@ export function convertFigma(input: ConvertInput): ConvertResult {
     components: components.map((c) => ({
       name: c.name,
       properties: c.properties,
-      variants: c.variants.map((v) => ({ props: v.props, file: v.file, figma: figmaRef(v.node.id, v.key) })),
+      variants: c.variants.map((v) => ({ props: v.props, file: v.file, figma: { ...figmaRef(v.node.id, v.key), swaps: swapsAtRest(v.node) } })),
       figma: { ...figmaRef(c.node, c.key), cls: c.base, props: Object.fromEntries(c.props) },
     })),
   });
@@ -408,7 +438,7 @@ const newCtx = (shared: Shared, component: Component | null, base: string, asset
 /** A class for a part of an element: `__stroke` on the root, `-stroke` on any other. */
 const part = (ctx: Ctx, cls: string, what: string): string => `${cls}${cls === ctx.base ? "__" : "-"}${what}`;
 
-const propName = (component: Component, key: string): string => {
+const propName = (component: Linked["component"], key: string): string => {
   if (!component.props.has(key)) component.props.set(key, component.propNames.take(slug(propertyName(key), "prop", 32)));
   return component.props.get(key)!;
 };
@@ -416,9 +446,27 @@ const propName = (component: Component, key: string): string => {
 const hasOwnPaint = (node: FigmaNode): boolean =>
   node.type !== "TEXT" && ((node.fills ?? []).some(isVisible) || (node.strokes ?? []).some(isVisible));
 
+/** A slice of an ellipse, or a ring: `border-radius` only draws whole, filled ones. */
+function isArc(node: FigmaNode): boolean {
+  const arc = node.type === "ELLIPSE" ? node.arcData : undefined;
+  return !!arc && (arc.innerRadius > 0 || Math.abs(arc.endingAngle - arc.startingAngle) < 2 * Math.PI - 0.001);
+}
+
+/** Whether all a frame shows lies inside its box and clear of its rounded corners, so its clip cuts nothing. */
+function holdsAll(node: FigmaNode, box: FigmaBox): boolean {
+  const radius = Math.min(Math.max(node.cornerRadius ?? 0, ...(node.rectangleCornerRadii ?? [])), box.width / 2, box.height / 2);
+  const inset = radius * (1 - Math.SQRT1_2);
+  return (node.children ?? []).filter(isVisible).every((c) => {
+    const b = c.absoluteRenderBounds ?? c.absoluteBoundingBox;
+    return !b || (b.x >= box.x + inset && b.y >= box.y + inset
+      && b.x + b.width <= box.x + box.width - inset && b.y + b.height <= box.y + box.height - inset);
+  });
+}
+
 /** Why a node must come in as Figma's SVG, or null when CSS draws it. */
 function islandReason(node: FigmaNode, fonts: ReadonlySet<string>, turned: number): string | null {
   if (VECTOR_TYPES.has(node.type)) return node.type.toLowerCase().replace(/_/g, " ");
+  if (isArc(node)) return "arc";
   if (node.type === "TEXT") {
     const missing = textFamilies(node).find((f) => !fonts.has(f));
     if (missing) return `font not on this Mac: ${missing}`;
@@ -455,15 +503,19 @@ function element(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boole
   if (node.type === "TEXT") for (const f of textFamilies(node)) (ctx.shared.input.fonts.has(f) ? ctx.report.fontsUsed : ctx.report.fontsMissing).add(f);
 
   const reason = islandReason(node, ctx.shared.input.fonts, ctx.turned);
-  const found = node.type === "INSTANCE" && node.componentId ? ctx.shared.registry.get(node.componentId) : undefined;
+  const { registry, earlier, meta } = ctx.shared;
+  const found = node.type === "INSTANCE" && node.componentId ? registry.get(node.componentId) ?? earlier.get(meta[node.componentId]?.key ?? "") : undefined;
   const target = found && found.component !== ctx.component ? found : undefined;
-  const unlinked = target ? uncarried(node) : null;
+  const unlinked = target ? uncarried(node, target.node) : null;
   if (unlinked) ctx.report.unlinked.set(node.id, { node: node.id, name: node.name ?? target!.component.name, reason: unlinked });
   const html = reason ? island(node, parent, ctx, cls, attrs, reason, box)
     : target && !unlinked ? host(node, parent, ctx, cls, attrs, target, box)
     : drawn(node, parent, ctx, own, cls, attrs, box);
   return refs.mainComponent && ctx.component ? `<slot name="${propName(ctx.component, refs.mainComponent)}">${html}</slot>` : html;
 }
+
+/** Text as Figma draws it. A Mac's own smoothing makes the same weight a fifth heavier. */
+const FIGMA_TEXT: Css = { "-webkit-font-smoothing": "antialiased", "text-rendering": "geometricPrecision" };
 
 /** A node CSS draws: its box, layout, paint, effects, text and children. */
 function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean, cls: string, attrs: string, box: FigmaBox): string {
@@ -496,6 +548,7 @@ function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean
     paint = css;
   }
   ctx.rules.set(cls, css);
+  if (!parent) Object.assign(css, FIGMA_TEXT);
 
   if (node.type !== "TEXT") Object.assign(paint, background(node, ctx, size === box ? box : { ...box, ...size }));
   Object.assign(paint, radiusCss(node));
@@ -507,7 +560,7 @@ function drawn(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, own: boolean
   if (fx.backdrop) paint["backdrop-filter"] = fx.backdrop;
   if (node.strokeDashes?.length) notes.add("A dashed stroke is drawn solid.");
   if (node.opacity !== undefined && node.opacity < 1) css.opacity = String(+node.opacity.toFixed(4));
-  if (node.clipsContent) {
+  if (node.clipsContent && !(strokeReachesOut(node) && holdsAll(node, box))) {
     if (paint === css) css.overflow = "hidden";
     else css["clip-path"] = turnedClip(box, size, angle);
   }
@@ -656,7 +709,7 @@ function linked(link: { type?: string; url?: string } | undefined, html: string,
   return `<a class="${ctx.link}" href="${escapeAttribute(href)}">${html}</a>`;
 }
 
-/** A node drawn as Figma's own SVG, at the SVG's own size: Figma grows it by outside strokes, not by the render bounds. */
+/** A node drawn as Figma's own SVG, at the SVG's own size: Figma grows it by outside strokes, not by the render bounds. A text is the exception. */
 function island(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, attrs: string, reason: string, box: FigmaBox): string {
   ctx.report.islands.push({ node: node.id, name: node.name ?? "", reason });
   ctx.rules.set(cls, placementCss(node, parent, box));
@@ -672,7 +725,12 @@ function island(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string
   const near = (a: number, b: number) => Math.abs(a - b) < 0.6;
   let left = (box.width - size.width) / 2;
   let top = (box.height - size.height) / 2;
-  if (near(size.width, box.width) && near(size.height, box.height)) { left = 0; top = 0; }
+  // Figma scales the SVG of a text up until one side is a whole pixel; it is drawn back at the text's own size.
+  const grown = node.type === "TEXT" && node.absoluteRenderBounds ? Math.min(size.width / rb.width, size.height / rb.height) : 0;
+  if (grown > 0.99 && size.width - rb.width * grown < 1 && size.height - rb.height * grown < 1) {
+    size.width /= grown; size.height /= grown;
+    left = rb.x - box.x; top = rb.y - box.y;
+  } else if (near(size.width, box.width) && near(size.height, box.height)) { left = 0; top = 0; }
   else if (near(size.width, rb.width) && near(size.height, rb.height)) { left = rb.x - box.x; top = rb.y - box.y; }
   const picture = ctx.classes.take(part(ctx, cls, "picture"));
   ctx.rules.set(picture, { position: "absolute", left: px(left), top: px(top), width: px(size.width), height: px(size.height), "max-width": "none" });
@@ -680,12 +738,12 @@ function island(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string
 }
 
 /**
- * An instance of a component in the same import, as Realm's own instance: its variant, its texts and
+ * An instance of a component in the library, as Realm's own instance: its variant, its texts and
  * booleans as `data-prop-*`, and a swapped-in instance as a child for that slot. Its size goes on the
  * element, and the component's root fills it.
  */
-function host(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, attrs: string, target: { component: Component; variant: Variant }, box: FigmaBox): string {
-  const { component, variant } = target;
+function host(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, attrs: string, target: Linked, box: FigmaBox): string {
+  const { component, props, swaps } = target;
   const css = placementCss(node, parent, box);
   ctx.rules.set(cls, css);
   const fill: Css = {};
@@ -696,17 +754,17 @@ function host(node: FigmaNode, parent: FigmaNode | null, ctx: Ctx, cls: string, 
 
   const ref = `${ctx.shared.libId}/${component.name}`;
   let out = `<div ${attrs} data-rc="${escapeAttribute(ref)}"`;
-  const pairs = Object.entries(variant.props).map(([a, v]) => `${a}=${v}`);
+  const pairs = Object.entries(props).map(([a, v]) => `${a}=${v}`);
   if (pairs.length) out += ` data-variant="${escapeAttribute(pairs.join(", "))}"`;
   for (const [key, prop] of Object.entries(node.componentProperties ?? {})) {
     if (prop.type === "TEXT" && typeof prop.value === "string") out += ` data-prop-${propName(component, key)}="${escapeAttribute(prop.value)}"`;
     else if (prop.type === "BOOLEAN") out += ` data-prop-${propName(component, key)}="${prop.value === true || prop.value === "true"}"`;
   }
-  const swaps = swapsIn(node, node).filter(({ key, child }) => {
+  const swapped = swapsIn(node, node).filter(({ key, child }) => {
     const value = node.componentProperties?.[key]?.value;
-    return typeof value === "string" && value !== defaultSwap(variant.node, key) && child.componentId === value;
+    return typeof value === "string" && value !== swaps[key] && child.componentId === value;
   });
-  const kids = swaps.map(({ key, child, parent: p }) =>
+  const kids = swapped.map(({ key, child, parent: p }) =>
     element(child, p, ctx, false).replace(/^<div /, `<div slot="${propName(component, key)}" `)).join("");
   return `${out}>${kids}</div>`;
 }
@@ -719,15 +777,57 @@ const OWN_PLACE = new Set([
   "layoutSizingHorizontal", "layoutSizingVertical", "minWidth", "maxWidth", "minHeight", "maxHeight",
 ]);
 
+/** What is drawn of a node beside its size and place. */
+const LOOK = [
+  "fills", "strokes", "strokeWeight", "individualStrokeWeights", "strokeAlign", "strokeDashes", "effects", "cornerRadius", "rectangleCornerRadii",
+  "opacity", "blendMode", "style", "characterStyleOverrides", "styleOverrideTable", "layoutMode", "itemSpacing", "paddingTop", "paddingRight",
+  "paddingBottom", "paddingLeft", "primaryAxisAlignItems", "counterAxisAlignItems",
+] as const satisfies readonly (keyof FigmaNode)[];
+const COMPARED = new Set<string>(LOOK);
+
+/** A value as it is drawn: without the variable it came from, and with a float's noise rounded off. */
+const drawnValue = (value: unknown) =>
+  JSON.stringify(value, (key, v) => (key === "boundVariables" ? undefined : typeof v === "number" ? +v.toFixed(4) : v));
+
+/**
+ * What an instance draws differently from its variant, other than through its own properties. The
+ * instance's `overrides` cannot say: a change made by the component around it is not listed, and a new
+ * fill style is listed as `inheritFillStyleId` alone.
+ */
+function changesIn(root: FigmaNode, node: FigmaNode, main: FigmaNode, out = new Set<string>()): Set<string> {
+  const refs = main.componentPropertyReferences ?? {};
+  const carried = (field: string) => (refs[field] ?? "") in (root.componentProperties ?? {});
+  if (node !== root) {
+    if (isVisible(node) !== isVisible(main) && !carried("visible")) out.add("visible");
+    if (node.componentId !== main.componentId) {
+      if (!carried("mainComponent")) out.add("mainComponent");
+      return out;
+    }
+  }
+  if (!isVisible(node)) return out;
+  if (node.characters !== main.characters && !carried("characters")) out.add("characters");
+  for (const field of LOOK) if (drawnValue(node[field]) !== drawnValue(main[field])) out.add(field);
+  // A node inside an instance is named after it: `5:6` in the component is `I<instance>;5:6` here.
+  const inside = root.id.replace(/^I?/, "I").length + 1;
+  const mains = new Map((main.children ?? []).map((c) => [c.id.replace(/^I/, ""), c]));
+  for (const child of node.children ?? []) {
+    const twin = mains.get(child.id.slice(inside));
+    if (twin) changesIn(root, child, twin, out);
+    else if (isVisible(child)) out.add("children");
+  }
+  return out;
+}
+
 /**
  * Why a `data-rc` could not draw this instance as Figma does, or null when it can: a child recoloured,
  * resized or otherwise changed beyond the component's properties, or the instance's own paint changed.
  */
-function uncarried(node: FigmaNode): string | null {
-  const changes = new Set<string>();
+function uncarried(node: FigmaNode, main: FigmaNode | undefined): string | null {
+  const changes = main ? changesIn(node, node, main) : new Set<string>();
   for (const o of node.overrides ?? []) {
     for (const f of o.overriddenFields ?? []) {
-      if (CARRIED.has(f) || f.startsWith("inherit") || (o.id === node.id && OWN_PLACE.has(f))) continue;
+      if (CARRIED.has(f) || (o.id === node.id && OWN_PLACE.has(f))) continue;
+      if (main && (COMPARED.has(f) || f.startsWith("inherit"))) continue;
       changes.add(f);
     }
   }
@@ -745,15 +845,14 @@ function swapsIn(root: FigmaNode, node: FigmaNode): { key: string; child: FigmaN
   return out;
 }
 
-function defaultSwap(node: FigmaNode, key: string): string | undefined {
+/** What each of a variant's swap properties holds before an instance changes it, by the property's key. Not looked for inside nested instances. */
+function swapsAtRest(node: FigmaNode, out: Record<string, string> = {}): Record<string, string> {
   for (const child of node.children ?? []) {
-    if (child.componentPropertyReferences?.mainComponent === key) return child.componentId;
-    if (child.type !== "INSTANCE") {
-      const found = defaultSwap(child, key);
-      if (found) return found;
-    }
+    const key = child.componentPropertyReferences?.mainComponent;
+    if (key && child.componentId) out[key] ??= child.componentId;
+    else if (child.type !== "INSTANCE") swapsAtRest(child, out);
   }
-  return undefined;
+  return out;
 }
 
 /* ── Files ─────────────────────────────────────────────────────────────────────────────────────── */

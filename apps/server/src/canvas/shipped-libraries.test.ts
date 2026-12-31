@@ -40,6 +40,14 @@ describe.each(ids)("the shipped library %s", (id) => {
     expect(new Set(lib.components.map((c) => c.name)).size).toBe(lib.components.length);
   });
 
+  it("says what a slot is for only of a slot every variant has", () => {
+    for (const c of lib.components) {
+      for (const slot of Object.keys(c.slots ?? {})) {
+        for (const v of c.variants) expect(readFileSync(join(dir, v.file), "utf8"), `${c.name} ${v.file}`).toContain(`<slot name="${slot}">`);
+      }
+    }
+  });
+
   it("has a file for every variant, and a variant for every value of every axis", () => {
     for (const c of lib.components) {
       expect(c.variants.length, c.name).toBeGreaterThan(0);
