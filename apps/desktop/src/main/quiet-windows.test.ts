@@ -68,7 +68,8 @@ const globalShortcut = { register: (accelerator: string, _press?: () => void) =>
 
 class FakeView { addChildView() {} removeChildView() {} setBounds() {} setVisible() {} }
 
-vi.mock("electron", () => ({ app, BrowserWindow: FakeWindow, View: FakeView, Notification: FakeNotification, shell, dialog, systemPreferences, Menu: FakeMenu, webContents, globalShortcut }));
+class FakeShareMenu { popup() {} }
+vi.mock("electron", () => ({ app, BrowserWindow: FakeWindow, View: FakeView, Notification: FakeNotification, shell, dialog, systemPreferences, Menu: FakeMenu, ShareMenu: FakeShareMenu, webContents, globalShortcut }));
 const { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, quietKeyable, quietWindowsLog, quietWindowsOn } = await import("./quiet-windows");
 
 describe("quietWindowsOn", () => {
@@ -365,7 +366,8 @@ describe("installQuietWindows", () => {
     expect(realAbout).not.toHaveBeenCalled();
     expect(await systemPreferences.askForMediaAccess()).toBe(false);
     new FakeMenu().popup();
-    expect(quietWindowsLog.map((e) => e.what)).toEqual(expect.arrayContaining(["notification", "open external", "show in folder", "beep", "about panel", "media access prompt"]));
+    new FakeShareMenu().popup();
+    expect(quietWindowsLog.map((e) => e.what)).toEqual(expect.arrayContaining(["notification", "open external", "show in folder", "beep", "about panel", "media access prompt", "share menu"]));
   });
 
   it("answers every dialog with its Cancel", async () => {

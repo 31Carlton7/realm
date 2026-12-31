@@ -251,6 +251,8 @@ export type Api = TeammatesApi & {
   reorderSpaces(ids: string[]): Promise<void>;
   deleteSpace(id: string): Promise<void>;
   createProject(spaceId: string, name: string, rootPath: string): Promise<Project>;
+  /** `environments.forProject` — the project's own checkout, made on first use. */
+  projectCheckout(projectId: string): Promise<Environment>;
   /** `cwd`: the checkout the shell starts in — the server's primary one when absent. */
   createTerminal(spaceId: string, cwd?: string): Promise<{ terminalId: string; itemId: string }>;
   /** `browsers.create` — row + item; the native view is the pane's own business (Plan 11 W1). An
@@ -392,6 +394,8 @@ export type Api = TeammatesApi & {
   /** `sessions.fork` (Plan 16 W3): a new worktree restored to the checkpoint + a new session carrying
    *  the ancestor transcript as text. The ancestor is untouched. */
   forkSession(checkpointId: string, agentKind?: AgentKind): Promise<{ session: Session; itemId: string; environment: Environment }>;
+  /** `sessions.forkNow`: a fork of the session as its files stand now. */
+  forkSessionNow(id: string): Promise<{ session: Session; itemId: string; environment: Environment }>;
   /** `skills.list` for a space: the library folder and every skill in it, valid or not — the mention
    *  picker (W4) reads the skills, the settings panel (W5) also shows the root and the invalid rows. */
   listSkills(spaceId: string): Promise<{ root: string; skills: Skill[] }>;
@@ -2683,8 +2687,14 @@ export type AppState = TeammatesSlice & {
    *  Resolves the saved path, or null when they cancelled — and null too where there is no bridge to
    *  ask with (jsdom, and a renderer that loaded before the preload). */
   exportSession(id: string): Promise<string | null>;
+  /** The whole conversation as the Markdown `exportSession` writes, or null for a session not here. */
+  sessionMarkdown(id: string): Promise<string | null>;
   /** The Share sheet for a session — `/share`, and the session's ⋯ menu. */
   shareSession(id: string): void;
+  /** Share from the title menu: the chat printed to a PDF and handed to the share sheet at `at`, or
+   *  saved where the person says where there is no share sheet. False when no PDF was made; a
+   *  failure is said in a toast. */
+  shareSessionPdf(id: string, at?: { x: number; y: number }): Promise<boolean>;
   /** What a shared page of the session is built from, read whole from the server and the disk
    *  (share/gather.ts). Null for a session this window does not know. */
   gatherShare(id: string): Promise<SharedSession | null>;
@@ -2750,6 +2760,8 @@ export type AppState = TeammatesSlice & {
    *  selector, Plan 12 W1). Same server guard as the agent switch — after the first event the chip is a
    *  label, so this is only ever called while it is legal. */
   setSessionEnvironment(id: string, environmentId: string): Promise<void>;
+  /** The id of a project's own checkout, made if no session has run there yet. */
+  projectCheckout(projectId: string): Promise<string>;
   /** The selector's "New worktree…": make the worktree (titled from the draft's first words, or the
    *  server's "session" default) AND move the session into it — one action, so creating without
    *  selecting cannot happen. */
@@ -3630,6 +3642,8 @@ export type AppState = TeammatesSlice & {
    *  closes the sheet. The ancestor session and its checkout are untouched — workspace fork only.
    *  `agentKind` forks onto a DIFFERENT agent; omitted keeps the ancestor's. */
   forkFromCheckpoint(checkpointId: string, agentKind?: AgentKind): Promise<void>;
+  /** The session's ⋯ Fork: a fork of it as it stands, opened like any new session. */
+  forkSessionNow(sessionId: string): Promise<void>;
   /** Re-fetch this space's MCP servers. Called on `McpSection` mount (sheet open) and on `mcp.changed`
    *  while that space's settings sheet is the one showing. Applies the result only if the sheet is
    *  still open for this exact space — a slow response after the user closed or switched must not
@@ -7912,20 +7926,37 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * pane's error toast for a reason the user cannot act on.
        */
       async exportSession(id) {
+        const text = await get().sessionMarkdown(id);
+        if (text === null) return null;
+        const title = get().items.find((i) => i.kind === "session" && i.refId === id)?.title ?? get().sessions[id]?.title ?? "";
+        return (await window.realm?.saveText?.({ name: exportFileName(title, Date.now()), text })) ?? null;
+      },
+      async sessionMarkdown(id) {
         // The whole conversation, not the stretch the pane has read so far.
         await get().loadEventsThrough(id, 0);
         const t = get().transcripts[id]?.t;
         const session = get().sessions[id];
         if (!t || !session) return null;
         const title = get().items.find((i) => i.kind === "session" && i.refId === id)?.title ?? session.title;
-        const now = Date.now();
-        const text = exportSessionMarkdown({
+        return exportSessionMarkdown({
           title, transcript: t, agentLabel: AGENT_META[session.agentKind].label,
-          model: session.model, cwd: session.cwd, now,
+          model: session.model, cwd: session.cwd, now: Date.now(),
         });
-        return (await window.realm?.saveText?.({ name: exportFileName(title, now), text })) ?? null;
       },
       shareSession(id) { get().openSheet({ kind: "share-session", sessionId: id }); },
+      async shareSessionPdf(id, at) {
+        const failed = () => { get().toast({ tone: "warning", text: "Realm could not make a PDF of this chat." }); return false; };
+        try {
+          const [shared, { buildSharePage }] = await Promise.all([get().gatherShare(id), import("../panes/session/share/page")]);
+          if (!shared) return failed();
+          const page = buildSharePage(shared, undefined, "print");
+          const made = await window.realm?.shareSessionPdf?.(page.title, page.html, at);
+          if (made && !made.ok) return failed();
+          return !!made;
+        } catch {
+          return failed();
+        }
+      },
       /**
        * Everything the shared page is built from, read FRESH rather than off the pane's transcript —
        * unlike the Markdown export above. The page carries what the pane cannot: each answered
@@ -8155,6 +8186,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // what was persisted, never what was hoped.
         mergeSession(await api.setSessionEnvironment(id, environmentId));
         refreshGitFor(id); // a different checkout: the branch/diff chips must describe THAT tree now
+      },
+      async projectCheckout(projectId) {
+        const env = await api.projectCheckout(projectId);
+        if (inProfile(env.spaceId)) set({ environments: { ...get().environments, [env.id]: env } });
+        return env.id;
       },
       async moveSessionToNewWorktree(sessionId) {
         const s = get().sessions[sessionId]; if (!s) return;
@@ -10315,6 +10351,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           set({ environments: { ...get().environments, [environment.id]: environment } });
         }
         set({ sheet: null });
+        await adoptItem(session.spaceId, itemId, null);
+        await get().openSession(session.id);
+      },
+      async forkSessionNow(sessionId) {
+        const { session, itemId, environment } = await api.forkSessionNow(sessionId);
+        if (inProfile(session.spaceId)) {
+          mergeSession(session);
+          set({ environments: { ...get().environments, [environment.id]: environment } });
+        }
         await adoptItem(session.spaceId, itemId, null);
         await get().openSession(session.id);
       },

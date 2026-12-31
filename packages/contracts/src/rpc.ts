@@ -486,6 +486,9 @@ export const Methods = {
   /** Every checkout the space knows about — its primary, plus any project root or worktree (W2). */
   "environments.list": { params: z.object({ spaceId: IdSchema }), result: z.array(EnvironmentSchema) },
   "environments.get":  { params: z.object({ id: IdSchema }), result: EnvironmentSchema },
+  /** A project's own checkout, made on first use the way a session created in the project makes it.
+   *  PATH_NOT_DIRECTORY when the project's folder is gone. */
+  "environments.forProject": { params: z.object({ projectId: IdSchema }), result: EnvironmentSchema },
   /** Forget an environment. Refused while any session still references it (ENVIRONMENT_IN_USE) and for a
    *  space's primary checkout (ENVIRONMENT_PRIMARY) — deleting the last session never removes one by
    *  itself. Removes the row only: taking a worktree off disk is W2's job, with its own safety prompts. */

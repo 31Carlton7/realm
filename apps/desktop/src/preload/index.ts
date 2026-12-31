@@ -226,6 +226,10 @@ contextBridge.exposeInMainWorld("realm", {
   /** A picture for a shared page as a data: URL main re-encoded at the page's size, or null for
    *  anything that is not a readable image. The renderer never reads the file's own bytes. */
   shareImage: (path: string): Promise<string | null> => ipcRenderer.invoke("share:image", path),
+  /** Print a chat's page as `<name>.pdf` and open the share sheet on it at `at`; where there is no
+   *  share sheet, save it where the person says (main/share-pdf.ts). Null when nothing was made. */
+  shareSessionPdf: (name: string, html: string, at?: { x: number; y: number }): Promise<{ ok: true; path: string; via: "menu" | "saved" } | { ok: false; reason: string } | null> =>
+    ipcRenderer.invoke("session:share-pdf", name, html, at),
   /** Single-image picker for the icon picker's "Uploaded" tab; null when cancelled. */
   pickIconImage: (): Promise<PickedFile | null> => ipcRenderer.invoke("pick-icon-image"),
   compressIconImage: (path: string): Promise<PickedFile | null> => ipcRenderer.invoke("compress-icon-image", path),

@@ -173,6 +173,7 @@ interface Window {
     saveText?(input: { name: string; text: string }): Promise<string | null>;
     /** A picture for a shared page, re-encoded by main at the page's size; null when it is not one. */
     shareImage?(path: string): Promise<string | null>;
+    shareSessionPdf?(name: string, html: string, at?: { x: number; y: number }): Promise<{ ok: true; path: string; via: "menu" | "saved" } | { ok: false; reason: string } | null>;
     /** Single-image picker for the icon picker's "Uploaded" tab; null when cancelled. */
     describePaths(paths: string[]): Promise<PickedFile[]>;
     pickIconImage(): Promise<PickedFile | null>;

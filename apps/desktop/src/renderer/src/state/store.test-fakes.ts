@@ -1236,6 +1236,17 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const pr: Project = { id: `pr${++n}`, spaceId, name, rootPath, defaultBranch: "main", createdAt: 0, updatedAt: 0 };
       (data.projects[spaceId] ??= []).push(pr); return pr;
     },
+    projectCheckout: async (projectId) => {
+      calls.push(`projectCheckout:${projectId}`);
+      const project = Object.values(data.projects).flat().find((p) => p.id === projectId);
+      if (!project) throw new Error(`no project ${projectId}`);
+      const { spaceId, rootPath } = project;
+      const known = (data.environments[spaceId] ??= []);
+      const env = known.find((e) => e.path === rootPath)
+        ?? { id: `env${++n}`, spaceId, path: rootPath, branch: null, kind: "checkout" as const, portBlockStart: null, createdAt: 0, updatedAt: 0 };
+      if (!known.includes(env)) known.push(env);
+      return env;
+    },
     createTerminal: async (sid, cwd) => {
       calls.push(`createTerminal:${sid}${cwd ? `:${cwd}` : ""}`);
       const it = item(`i${++n}`, sid, { title: "Terminal" }); (data.items[sid] ??= []).push(it);
@@ -1498,6 +1509,19 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       data.sessions.push(sess);
       const it = item(`i${n}`, spaceId, { kind: "session", refId: sess.id, title: sess.title });
       (data.items[spaceId] ??= []).push(it);
+      return { session: sess, itemId: it.id, environment: env };
+    },
+    forkSessionNow: async (id) => {
+      calls.push(`forkSessionNow:${id}`);
+      const source = data.sessions.find((x) => x.id === id)!;
+      const env: Environment = { id: `env${++n}`, spaceId: source.spaceId, path: `/tmp/worktrees/${source.spaceId}/fork`, branch: "realm/fork",
+        kind: "worktree", portBlockStart: null, createdAt: 0, updatedAt: 0 };
+      (data.environments[source.spaceId] ??= []).push(env);
+      const sess = session(`se${++n}`, source.spaceId, { environmentId: env.id, cwd: env.path, agentKind: source.agentKind,
+        title: `Fork: ${source.title}`, dispatchedBy: { kind: "fork", sessionId: id }, forkedFrom: { sessionId: id, seq: source.lastEventSeq } });
+      data.sessions.push(sess);
+      const it = item(`i${n}`, source.spaceId, { kind: "session", refId: sess.id, title: sess.title });
+      (data.items[source.spaceId] ??= []).push(it);
       return { session: sess, itemId: it.id, environment: env };
     },
     listThemes: async () => { calls.push("listThemes"); return { root: "/realm-home/themes", themes: [...data.customThemes] }; },
