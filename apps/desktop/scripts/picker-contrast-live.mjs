@@ -173,7 +173,7 @@ try {
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
 
-  await advanceSetup(page, "welcome");
+  await advanceSetup(page, "import");
   await waitForSetup(page, "agent");
   await advanceSetup(page, "agent");
   await waitForSetup(page, "space");

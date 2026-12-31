@@ -4,8 +4,8 @@
  *   pnpm build && node apps/desktop/scripts/setup-steps-live.mjs
  *
  * Three runs:
- *   1. Keyboard, on an empty home: Enter from Welcome to the first session on Continue's path, which
- *      skips Bring your work with you because nothing is found. Back, the dots, the plain agent
+ *   1. Keyboard, on an empty home: Enter from Your work to the first session with no past sessions. Back,
+ *      the dots, the plain agent
  *      statuses and the live repaint on Make it yours are checked on the way. Quit at Space and
  *      opened again, setup is back on Space.
  *   2. Mouse, on the import fixture home (scripts/lib/import-fixture.mjs): Choose each step walks
@@ -132,23 +132,17 @@ let scratch = null;
   const s = await open("setup-steps-keys", bare);
   scratch = s.app.scratch;
   try {
-    await waitForSetup(s.page, "welcome");
-    // Until the look for past sessions answers, Your work stays on the path; on an empty home it goes.
-    const t0 = Date.now();
-    await until(async () => !(await sidebar(s.ev)).includes("Your work"), 60_000, "the look for past sessions");
-    console.log(`the look for past sessions answered in about ${Date.now() - t0} ms`);
-    await until(() => s.ev(`document.querySelector('.ob-mark .ob-plane:last-child') && getComputedStyle(document.querySelector('.ob-mark .ob-plane:last-child')).opacity === "1"`), 5_000, "mark drawn");
-    row("Welcome draws the three-plane mark, hidden from a screen reader",
-      await s.ev(`(() => { const m = document.querySelector('.ob-mark'); return m?.getAttribute('aria-hidden') === 'true' && m.querySelectorAll('.ob-plane').length === 3; })()`), true);
+    await waitForSetup(s.page, "import");
+    await until(() => s.ev(`document.querySelector('.onboarding-hero p')?.textContent?.includes('found no past sessions')`), 60_000, "the look for past sessions");
     const dots = await s.ev(`(() => { const d = document.querySelector('.ob-dots'); return { hidden: d?.getAttribute('aria-hidden'), n: d?.querySelectorAll('i').length, at: d?.querySelectorAll('i[data-at]').length }; })()`);
     row("Dots sit at the foot, aria-hidden, one marked as here", dots.hidden === "true" && dots.n === 4 && dots.at === 1, dots);
-    row("Nothing found: Continue's path skips Bring your work with you", js(await sidebar(s.ev)) === js(["Welcome", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
+    row("Your work is first even when nothing is found", js(await sidebar(s.ev)) === js(["Your work", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
     row("The primary button shows Enter", await s.ev(`${button("Continue")}?.querySelector('kbd')?.textContent === '↵'`), true);
 
     await s.ev(`document.activeElement?.blur(); true`);
     await key(s.page);
     await reach(s.ev, "agent");
-    row("Enter from the page itself continues from Welcome", true, "agent");
+    row("Enter from the page itself continues from Your work", true, "agent");
     await until(() => s.ev(`!document.querySelector('.agent-card[aria-busy], .onboarding-step[aria-busy]')`), 20_000, "agents probed");
     const statuses = await s.ev(`[...document.querySelectorAll('.agent-card .row-copy small')].map((e) => e.textContent.trim())`);
     row("Each agent card says one plain status, no path, command or error", statuses.length === 2 && statuses.every((t) => t && !/[\\/]|ENOENT|npm|spawn|Error|\bexit\b/.test(t)), statuses);
@@ -233,14 +227,11 @@ let scratch = null;
   const s = await open("setup-steps-mouse", { HOME, CLAUDE_CONFIG_DIR: CLAUDE, CODEX_HOME: CODEX });
   try {
     await faces(s.api, s.app);
-    await waitForSetup(s.page, "welcome");
-    await until(() => s.ev(`document.querySelectorAll('.onboarding-progress li').length === 6`), 30_000, "the look for past sessions");
-    await sleep(1200);
-    await picture(s, "1-welcome");
+    await waitForSetup(s.page, "import");
     await click(s.page, button("Choose each step"), "Choose each step");
-    await reach(s.ev, "import");
+    row("Choose each step stays selected on Your work", await s.ev(`${button("Choose each step")}?.getAttribute("aria-pressed")`) === "true", true);
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 30_000, "what was found");
-    row("Choose each step walks every step", js(await sidebar(s.ev)) === js(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
+    row("The setup sidebar starts with Your work", js(await sidebar(s.ev)) === js(["Your work", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
     const found = await s.ev(`[...document.querySelectorAll('.import-found .import-card strong')].map((e) => e.textContent)`);
     row("Bring your work with you lists what it found", js(found) === js(["Claude Code", "Codex"]), found);
     row("Start fresh sits beside Continue", await s.ev(`!!${button("Start fresh")}`), true);
@@ -324,11 +315,8 @@ let scratch = null;
   const { HOME, CLAUDE, CODEX } = writeImportFixture();
   const s = await open("setup-steps-fresh", { HOME, CLAUDE_CONFIG_DIR: CLAUDE, CODEX_HOME: CODEX });
   try {
-    await waitForSetup(s.page, "welcome");
-    await until(() => s.ev(`document.querySelectorAll('.onboarding-progress li').length === 6`), 30_000, "the look for past sessions");
-    row("Found work puts Bring your work with you on Continue's path", js(await sidebar(s.ev)) === js(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
-    await click(s.page, button("Continue"), "Continue");
-    await reach(s.ev, "import");
+    await waitForSetup(s.page, "import");
+    row("Found work puts Bring your work with you on Continue's path", js(await sidebar(s.ev)) === js(["Your work", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 30_000, "what was found");
     await settled();
     await click(s.page, button("Start fresh"), "Start fresh");

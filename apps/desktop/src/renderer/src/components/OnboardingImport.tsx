@@ -20,7 +20,7 @@ type FoundSource = { source: ImportSource; sessions: number };
  *  some, or none. The scan is a pure read of their folders; nothing is brought over until Continue. */
 export type PastWork = { state: "looking" } | { state: "found"; sources: FoundSource[] } | { state: "none" };
 
-/** Starts looking as setup opens, on Welcome, so Bring your work with you is ready when it is reached.
+/** Starts looking as setup opens, so the import step can show what it finds.
  *  A new `again` looks once more, keeping the last answer up until the new one is in. */
 export function usePastWork(again = ""): PastWork {
   const importScan = useApp((s) => s.importScan);
