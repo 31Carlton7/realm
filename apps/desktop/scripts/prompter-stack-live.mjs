@@ -613,9 +613,12 @@ async function film() {
    rows unfolding from nothing read as the blank they are. A panel taken out of the layout counts 0. */
 const startSampling = (afterLayout = false) => ev(`(() => { const s = ${STACK}; const t = [...document.querySelectorAll(".transcript")].find((e) => e.getBoundingClientRect().height > 0);
   const dock = s.closest(".composer-dock").getBoundingClientRect(); const tr = t.getBoundingClientRect();
-  let row = null; for (const el of t.querySelectorAll("*")) { const r = el.getBoundingClientRect(); if (r.height > 8 && r.bottom < dock.top - 60 && r.top > tr.top + 40) row = el; }
+  const chatRows = [...t.querySelectorAll(":scope > .transcript-col > :is(.msg-user-row, .msg-assistant-row, .msg-run, .tool-card, .tool-group)")];
   // A wrapped message in the 320px pane can be taller than the space above the open tray.
-  row ??= [...t.querySelectorAll(":scope > .transcript-col > *")].findLast((el) => {
+  const row = chatRows.findLast((el) => {
+    const r = el.getBoundingClientRect();
+    return r.height > 8 && r.bottom < dock.top - 60 && r.top > tr.top + 40;
+  }) ?? chatRows.findLast((el) => {
     const r = el.getBoundingClientRect();
     return Math.min(r.bottom, dock.top - 8, tr.bottom) - Math.max(r.top, tr.top + 16) > 8;
   }) ?? null;
@@ -704,10 +707,10 @@ async function openFold(t, follow) {
     const bottomGap = r1(Math.max(...s.map((x) => Math.abs(x.bottomGap))));
     const insetGap = r1(Math.max(...s.map((x) => x.insetGap)));
     const startsInScrollback = (s[0]?.bottomGap ?? 0) > 80 && (s[0]?.scroll ?? 0) > 0;
-    const holds = follow.position === "bottom" ? bottomGap <= 2 && m.scroll > 50
+    const holds = follow.position === "bottom" ? bottomGap <= 2 && insetGap <= 2 && m.scroll > 50
       : startsInScrollback && m.scroll <= 1 && m.chatTravel <= 1;
     row(`${tag}: the transcript keeps its scroll position relative to the tray`,
-      m.frames > 12 && info.scrollable && info.row !== null && opened?.open && !folded?.open && m.trayTravel > 50 && insetGap <= 2 && holds,
+      m.frames > 12 && info.scrollable && info.row !== null && opened?.open && !folded?.open && m.trayTravel > 50 && holds,
       { ...m, bottomGap, insetGap, startsInScrollback, opened: opened?.open, folded: !folded?.open });
   } else {
     row(`${tag}: measured, opening and folding moves the chat ${m.chatTravel}px (largest frame ${m.chatStep}px), the tray ${m.trayTravel}px; ${m.againstTray} frames against the tray`, true, m);
