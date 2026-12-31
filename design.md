@@ -1951,6 +1951,13 @@ state change.
   mark 4px from the fill's edge and 8 from its top, and read as clipped (the owner, 11-10). A new row
   kind leads with the shared slot and the row's three numbers, and `styles.test.ts` fails one that
   does not.
+- A thought is the title of what it led to (the owner, 12-29, picking it over a chip that hid the
+  thought and a quiet line above the run). A thought followed by calls is one block: its words are the
+  title, on the tool rows' edge and in body ink; the line under them is what the run would have said,
+  failures included; and one click opens the calls. One call opens straight onto its details, with no
+  second row to click. A thought with nothing after it keeps the same grid and loses only the line
+  under it. The title holds still while its run arrives, works and opens, because the block is keyed
+  on the thought, so nothing is remounted.
 - The lead's Agents tab is where its sub-agents are run from, not only watched: a card each, saying
   where it stands, what it runs on, in which checkout and mode, and how much of its budget of working
   time is spent. A card waiting on a request is open with the request in it, answered there through

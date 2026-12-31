@@ -38,7 +38,7 @@ export const isHarnessLaunch = (b: ToolBlock): boolean => SUBAGENT_TOOLS.has(b.n
  *  "Worked for 8s" once it settles, which hid the one thing a reader of a delegation wants to see:
  *  each sub-agent, and how it ended. A call that drew a view is the same case: the view is what the
  *  call was for, and a ledger line is no place to keep it. */
-const standsAlone = (b: ToolBlock): boolean => isDelegationLine(b) || isDelegationWait(b) || isTeammateCall(b) || isHarnessLaunch(b) || b.view !== undefined;
+export const standsAlone = (b: ToolBlock): boolean => isDelegationLine(b) || isDelegationWait(b) || isTeammateCall(b) || isHarnessLaunch(b) || b.view !== undefined;
 
 const VIEWER_GROUP_VERBS = new Set(["Read", "Search", "Find files", "Search web"]);
 

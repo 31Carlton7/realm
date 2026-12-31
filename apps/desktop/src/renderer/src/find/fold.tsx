@@ -28,10 +28,12 @@ export function useFinding(wrap: RefObject<HTMLElement | null>): boolean {
 
 const openers = new WeakMap<Element, () => void>();
 
-/** How to open the fold whose body is `el`, or null when it is not a fold or is open already. */
+/** How to open the fold whose body is `el`, or null when it is not a fold or is open already. A body
+ *  drawn cut short rather than hidden (a thought's title past its third line) says so with
+ *  `data-folded`. */
 export function foldOpener(el: Element): (() => void) | null {
   const open = openers.get(el);
-  return open && (el.hasAttribute("hidden") || el.hasAttribute("inert")) ? open : null;
+  return open && (el.hasAttribute("hidden") || el.hasAttribute("inert") || el.hasAttribute("data-folded")) ? open : null;
 }
 
 /** For a fold that hides its body some other way than `hidden` (a tool card's `inert` clip): whether

@@ -806,10 +806,6 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 /* The note a switch wrote, as a link set into the seam: the seam's size, the link's ink. */
 .msg-handoff-link { font: inherit; color: var(--accent); font-weight: var(--t-weight-medium); padding: 0; background: none; }
 .msg-handoff-link:hover { text-decoration: underline; text-underline-offset: 2px; }
-.msg-thinking { font-size: var(--t-meta); }
-.thinking-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
-.thinking-toggle:hover { background: var(--fill-2); color: var(--ink-2); }
-.md.thinking-body { margin-top: 4px; padding: 8px 10px; border-left: 2px solid var(--line); color: var(--ink-2); }
 .msg-error { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--canvas)); }
 .msg-error pre { margin: 0; white-space: pre-wrap; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); max-height: 240px; overflow: auto; --fade-h: 24px; --fade-top-h: 16px; }
 .msg-error-text { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); }
