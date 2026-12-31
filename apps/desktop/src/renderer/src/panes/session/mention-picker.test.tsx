@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import type { DelegatedChild, InstalledApp, LibraryEntry, Skill } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -6,6 +6,10 @@ import { fakeApi, item, session, skillRow, type FakeData } from "../../state/sto
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
 import { mentionQueryAt } from "./MentionPicker";
+import { BOXES, box, boxValue, chipMark, typeAt } from "./prompter-box.test-helpers";
+
+/** Which box the prompter draws, set per run of the suites below (Format as you type). */
+let rich = false;
 
 /** Library: two mentionable skills, one disabled, one invalid — the last two must NEVER be offered. */
 const LIBRARY = [
@@ -33,7 +37,7 @@ async function mount(agentKind: "claude" | "acp:cursor" = "claude", skills: Skil
   });
   const store = createAppStore(api);
   await store.getState().boot();
-  store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+  store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, formatAsYouType: rich });
   const view = () => <StoreContext.Provider value={store}><SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "s" })} visible /></StoreContext.Provider>;
   const r = render(view());
   // The pane's openSession is what fetches the library for a skills-capable agent.
@@ -43,16 +47,18 @@ async function mount(agentKind: "claude" | "acp:cursor" = "claude", skills: Skil
   return { api, store, view, ...r };
 }
 
-const box = () => screen.getByRole("textbox", { name: /message/i }) as HTMLTextAreaElement;
 /** Type, then let the two answers that come over the wire (files, Library) land. */
 const type = async (value: string) => {
-  fireEvent.change(box(), { target: { value } });
+  typeAt(value);
   await act(async () => { await new Promise((res) => setTimeout(res, 0)); });
 };
 const picker = () => screen.queryByRole("listbox", { name: "Mentions" });
 const names = () => (picker() ? Array.from(picker()!.querySelectorAll("[role=option] .mention-row-name")).map((el) => el.textContent) : null);
 const heads = () => Array.from(picker()?.querySelectorAll(".mention-head") ?? []).map((el) => el.textContent);
 const row = (name: string) => Array.from(picker()!.querySelectorAll<HTMLElement>("[role=option]")).find((el) => el.querySelector(".mention-row-name")?.textContent === name)!;
+
+describe.each(BOXES)("in $name", (b) => {
+beforeEach(() => { rich = b.rich; });
 
 describe("the prompter's @ list — skills (Plan 8 W4)", () => {
   it("typing @ lists ONLY enabled, valid skills — name and description — and filters as you type", async () => {
@@ -110,7 +116,8 @@ describe("the prompter's @ list — skills (Plan 8 W4)", () => {
     await type("@notes list my notes");
     unmount();
     const r2 = render(view());
-    expect((await r2.findByRole("textbox", { name: /message/i }) as HTMLTextAreaElement).value).toBe("@notes list my notes");
+    await r2.findByRole("textbox", { name: /message/i });
+    expect(boxValue()).toBe("@notes list my notes");
     expect(store.getState().draftMentions.se1).toEqual(["notes"]);
   });
 
@@ -193,8 +200,9 @@ describe("the @ list — files, the Library, apps and @Mac", () => {
     fireEvent.click(row("Messages"));
     expect(store.getState().drafts.se1).toBe("text mom on @[Messages] ");
     expect(store.getState().draftRefs.se1).toEqual([{ kind: "app", label: "Messages", name: "Messages", bundleId: "com.apple.MobileSMS", path: "/Applications/Messages.app" }]);
-    const chip = container.querySelector<HTMLElement>(".composer-highlight .ch-element[data-ref=app]")!;
-    expect(chip.querySelector("img.chip-app")).toHaveAttribute("src", "data:image/png;base64,TUVTUw==");
+    const chip = container.querySelector<HTMLElement>(".composer-editor .ch-element[data-ref=app]")!;
+    expect(chipMark(chip)).toHaveAttribute("src", "data:image/png;base64,TUVTUw==");
+    expect(chipMark(chip)).toHaveClass("chip-app");
     expect(chip.hasAttribute("data-warn")).toBe(false);
     await type("text mom on ");
     expect(store.getState().draftRefs.se1).toEqual([]);
@@ -205,7 +213,7 @@ describe("the @ list — files, the Library, apps and @Mac", () => {
     await type("@messag");
     await waitFor(() => expect(row("Messages").querySelector(".mention-row-desc")!.textContent).toBe("Computer use · needs Accessibility"));
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(container.querySelector(".composer-highlight .ch-element[data-ref=app]")).toHaveAttribute("data-warn");
+    expect(container.querySelector(".composer-editor .ch-element[data-ref=app]")).toHaveAttribute("data-warn");
     expect(screen.getByText("Computer use cannot drive Messages until macOS gives Realm Accessibility.")).toBeInTheDocument();
     // The fix is a click from where it was missed: the same Allow the Settings row carries.
     fireEvent.click(screen.getByRole("button", { name: "Allow in System Settings" }));
@@ -222,7 +230,7 @@ describe("the @ list — files, the Library, apps and @Mac", () => {
     // Recognised (and so declared at send) even with the skill off and an agent that takes no skills:
     // the server hands it over by its instructions where it cannot invoke it.
     expect(store.getState().draftMentions.se1).toEqual(["mac"]);
-    expect(container.querySelector(".composer-highlight .ch-mention [data-brand=apple]")).not.toBeNull();
+    expect(chipMark(container.querySelector(".composer-editor .ch-mention")!)).toHaveAttribute("data-brand", "apple");
     expect(screen.queryByText(/sent as plain text/i)).toBeNull();
   });
 });
@@ -312,6 +320,7 @@ describe("the @ and / popovers dissolve their rows, never their surface", () => 
     fireEvent.mouseMove(last, { screenX: 304, screenY: 501 });
     expect(last).toHaveAttribute("data-active");
   });
+});
 });
 
 describe("mentionQueryAt", () => {
