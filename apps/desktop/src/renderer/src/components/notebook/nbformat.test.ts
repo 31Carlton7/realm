@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { applyCarriageReturns, isNotebookProblem, notebookHeadOf, parseNotebook, type NbCell, type NbOutput, type ParsedNotebook } from "./nbformat";
 
-const fixture = (name: string) => readFileSync(join(dirname(new URL(import.meta.url).pathname), "fixtures", name), "utf8");
+const fixture = (name: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", name), "utf8");
 
 function parsed(text: string): ParsedNotebook {
   const nb = parseNotebook(text);

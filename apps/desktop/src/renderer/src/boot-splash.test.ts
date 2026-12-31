@@ -1,11 +1,12 @@
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { BOOT_SPLASH_LIMIT_MS, armBootSplashLimit, bootColors, dismissBootSplash, dismissBootSplashOncePainted, resetBootSplashForTests } from "./boot-splash";
 import { bootColorsCss } from "../../main/boot-colors";
 import { REALM_MARK_PATH } from "./components/RealmMark";
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(join(here, "../index.html"), "utf8");
 const style = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
 const bootSvg = html.slice(html.indexOf('<svg class="boot-mark"'), html.indexOf("</svg>", html.indexOf('<svg class="boot-mark"')));
