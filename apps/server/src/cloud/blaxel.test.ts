@@ -294,6 +294,15 @@ describe("BlaxelProvider", () => {
     ["memory for files", { diskPercent: 50 }, (b) => b.spec.runtime.diskPercent, 50],
     ["kernel", { kernel: ["iptables", "tun"] }, (b) => b.spec.runtime.extraArgs, { iptables: "enabled", tun: "enabled" }],
     ["scratch disk", { scratchGb: 20, scratchPath: "/scratch" }, (b) => b.spec.volumes[1], { name: "scratch", mountPath: "/scratch", type: "ephemeral", sizeMb: 20 * 1024 }],
+    ["VPC", { network: { vpc: "vpc-a" } }, (b) => b.spec.vpc, "vpc-a"],
+    ["subnet", { network: { subnet: "sub-a" } }, (b) => b.spec.network?.subnet, "sub-a"],
+    ["egress gateway", { network: { egressGateway: "gw-a", egressMode: "dedicated" } }, (b) => b.spec.network?.egress, { gateway: "gw-a", mode: "dedicated" }],
+    ["allowlist", { network: { allowedDomains: ["*.example.com"] } }, (b) => b.spec.network?.proxy?.allowedDomains, ["*.example.com"]],
+    ["denylist", { network: { forbiddenDomains: ["bad.example.org"] } }, (b) => b.spec.network?.proxy?.forbiddenDomains, ["bad.example.org"]],
+    ["proxy bypass", { network: { bypass: ["*.s3.example.com"] } }, (b) => b.spec.network?.proxy?.bypass, ["*.s3.example.com"]],
+    ["proxy routing", { network: { routing: [{ destinations: ["api.example.com"], headers: { "X-Team": "one" }, body: { team: "one" } }] } },
+      (b) => b.spec.network?.proxy?.routing, [{ destinations: ["api.example.com"], headers: { "X-Team": "one" }, body: { team: "one" } }]],
+    ["firewall", { network: { firewall: ["proxy"] } }, (b) => b.spec.network?.firewall, { rulesets: ["proxy"] }],
   ];
 
   it.each(OPTIONS)("sends the %s at create and again unchanged in a PUT", async (_what, option, at, expected) => {
@@ -319,6 +328,35 @@ describe("BlaxelProvider", () => {
         volumes: [{ name: "realm-h1-home", mountPath: BLAXEL_HOME, readOnly: false }],
       },
     });
+  });
+
+  const WITH_SECRET = { network: { routing: [{ destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, secrets: [{ name: "key-one", value: "s3cr3t-v4lue" }] }] } };
+
+  it("sends a proxy secret's value at create, the one time Realm has it", async () => {
+    const made = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } } });
+    await new BlaxelProvider(signedIn, made.http).create("realm-h1", { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse(WITH_SECRET) });
+    expect((made.calls[1]!.body as { spec: { network: unknown } }).spec.network).toEqual({ proxy: { routing: [{
+      destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, secrets: { "key-one": "s3cr3t-v4lue" } }] } });
+  });
+
+  it("refuses a proxy secret with no value before asking Blaxel anything", async () => {
+    const b = fakeBlaxel({});
+    const spec = { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse({ network: { routing: [{ destinations: ["api.example.com"], secrets: [{ name: "key-one" }] }] } }) };
+    await expect(new BlaxelProvider(signedIn, b.http).create("realm-h1", spec)).rejects.toThrow("The proxy secret key-one needs a value");
+    expect(b.calls).toEqual([]);
+  });
+
+  it("leaves Blaxel's answer, and so the secret, out of a refused create", async () => {
+    const echoing = (async (url: string, init: RequestInit) => (String(url).endsWith("/sandboxes") ? new Response(`bad ${init.body as string}`, { status: 400 }) : Response.json({}))) as unknown as typeof fetch;
+    const failed = await new BlaxelProvider(signedIn, echoing).create("realm-h1", { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse(WITH_SECRET) }).catch((e: Error) => e);
+    expect(String((failed as Error).message)).not.toContain("s3cr3t");
+  });
+
+  it("changes nothing on a sandbox with proxy secrets, since a PUT replaces the network whose secrets Realm does not keep", async () => {
+    const kept = { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse({ network: { routing: [{ destinations: ["api.example.com"], secrets: [{ name: "key-one" }] }] } }) };
+    const b = fakeBlaxel({});
+    await expect(new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...kept, size: "4096" }, kept)).rejects.toThrow("Realm does not keep their values");
+    expect(b.calls).toEqual([]);
   });
 
   it("makes the volume from a template, and grows it with the template still in its spec", async () => {

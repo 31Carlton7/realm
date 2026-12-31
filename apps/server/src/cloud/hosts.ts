@@ -6,7 +6,7 @@ import { refuseUnlisted } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
-import { variablesChanged } from "./blaxel";
+import { refuseOverProxySecrets, variablesChanged } from "./blaxel";
 import type { CloudProvider, CloudProviders, FoundHost } from "./provider";
 
 /** Setting Realm up on a machine: `key` makes the computer's own key and answers its public line, for
@@ -166,6 +166,7 @@ export class CloudHostService {
     const next = sandboxChange(host.spec, spec);
     const grows = next.diskGb > host.spec.diskGb;
     const rest = sandboxParts(host.spec, next);
+    if (rest.length > 0) refuseOverProxySecrets(host.spec);
     if (grows) {
       if (!p.growDisk) throw new CtlError("CLOUD_SPEC_FIXED", `${host.name}'s volume cannot grow`);
       try {
@@ -293,9 +294,13 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
 
 const STATE_WORD: Partial<Record<CloudHostState, string>> = { running: "running", paused: "stopped", starting: "starting", pausing: "stopping" };
 
-/** A spec as Realm keeps it: variable values go to the provider at create and are not written down. */
+/** A spec as Realm keeps it: variable and proxy secret values go to the provider at create and are
+ *  not written down. */
 function withoutEnvValues(spec: CloudHostSpec): CloudHostSpec {
-  return spec.blaxel ? { ...spec, blaxel: { ...spec.blaxel, envs: spec.blaxel.envs.map(({ name, secret }) => ({ name, secret })) } } : spec;
+  if (!spec.blaxel) return spec;
+  const { envs, network } = spec.blaxel;
+  return { ...spec, blaxel: { ...spec.blaxel, envs: envs.map(({ name, secret }) => ({ name, secret })),
+    ...(network && { network: { ...network, routing: network.routing.map((r) => ({ ...r, secrets: r.secrets.map(({ name }) => ({ name })) })) } }) } };
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -317,7 +322,8 @@ function sandboxChange(was: CloudHostSpec, spec: CloudHostSpec): CloudHostSpec {
     "standby grace": next.standbyGraceSeconds === before.standbyGraceSeconds, "termination grace": next.terminationGraceSeconds === before.terminationGraceSeconds,
     "memory for files": next.diskPercent === before.diskPercent, kernel: sameJson(next.kernel, before.kernel),
     "volume template": next.volumeTemplate === before.volumeTemplate,
-    "scratch disk": next.scratchGb === before.scratchGb && next.scratchPath === before.scratchPath };
+    "scratch disk": next.scratchGb === before.scratchGb && next.scratchPath === before.scratchPath,
+    network: sameJson(withoutEnvValues({ ...spec, blaxel: next }).blaxel!.network, withoutEnvValues({ ...was, blaxel: before }).blaxel!.network) };
   const changed = Object.entries(unchanged).filter(([, same]) => !same).map(([what]) => what);
   if (changed.length > 0) throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's ${changed.join(", ")} can only be chosen when it is made`);
   // Blaxel keeps the external id a PUT leaves out, so one cannot be taken away.
