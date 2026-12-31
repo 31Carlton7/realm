@@ -40,6 +40,9 @@ const lastTab = new Map<string, StackTab>();
 /** `--dur-exit`: how long the pill or sheet stays mounted during its exit. */
 const EXIT_MS = 140;
 
+/** `--dur-swap`: how long the sub-agents' list stays to fold away once the last wait is over. */
+const SWAP_MS = 180;
+
 /** How far, in px, the pointer goes from the click that opened the stack before a press on a row counts.
  *  The stack grows up from the card, so that click's spot ends up on a row's Send now. */
 const ROW_PRESS_SLOP = 4;
@@ -114,6 +117,9 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
   const startedAt = agents ? Math.min(...groups.map((group) => group.startedAt)) : 0;
   const elapsed = useElapsed(startedAt, agents);
   const time = agents ? formatDuration(elapsed) : null;
+  // The list the sub-agents' panel last drew, kept while it folds away after the last wait ends.
+  const lastAgents = useRef({ members, now: startedAt + elapsed });
+  if (agents) lastAgents.current = { members, now: startedAt + elapsed };
   const roll = rollup(states);
   const others = activeQueued.filter((q) => q.from);
   const own = activeQueued.length - others.length;
@@ -140,6 +146,27 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
     return () => clearTimeout(t);
   }, [leaving]);
   useEffect(() => { if (empty) setOpen(false); }, [empty]);
+
+  // The sub-agents' panel stays a moment after the last wait ends, so a sheet it held open folds down
+  // to the queue rather than dropping to it.
+  const [agentsLeaving, setAgentsLeaving] = useState(false);
+  const [hadAgents, setHadAgents] = useState(agents);
+  if (hadAgents !== agents) {
+    setHadAgents(agents);
+    setAgentsLeaving(!agents);
+  }
+  useEffect(() => {
+    if (!agentsLeaving) return;
+    const t = setTimeout(() => setAgentsLeaving(false), SWAP_MS);
+    return () => clearTimeout(t);
+  }, [agentsLeaving]);
+  // It folds to the queue's own height: folded to nothing, most of the fold would pass behind the queue
+  // and the sheet would drop in the first few frames.
+  useLayoutEffect(() => {
+    if (!agentsLeaving) return;
+    const queueHeight = queuedPanel.current?.firstElementChild?.getBoundingClientRect().height ?? 0;
+    agentsPanel.current?.style.setProperty("--fold-to", `${queueHeight}px`);
+  }, [agentsLeaving]);
 
   // Move focus between the compact pill and the open sheet's collapse button only on explicit user
   // toggle or Escape — never on AUTO_OPEN_ON_REQUEST, which must leave focus where the user is typing.
@@ -198,8 +225,10 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
     const chosen = seg.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     setThumb(chosen ? { x: chosen.offsetLeft, w: chosen.offsetWidth } : null);
   }, [shownTab, open, members.length, activeQueued.length]);
-  const body = useRef<HTMLDivElement>(null);
-  useDissolve(body);
+  const agentsPanel = useRef<HTMLDivElement>(null);
+  const queuedPanel = useRef<HTMLDivElement>(null);
+  useDissolve(agentsPanel);
+  useDissolve(queuedPanel);
 
   const shown = open && !empty;
   const showPill = enabled && !shown && (!empty || leaving === "pill");
@@ -317,13 +346,15 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
         onMouseDownCapture={(e) => { if (heldPress.current) e.preventDefault(); }}
         onClickCapture={holdClick}>
         <div className="prompter-stack-sheet-in">
-          <div ref={body} className="prompter-stack-body">
-            {agents && (
-              <div id={ids.agents} role={both ? "tabpanel" : undefined} className="prompter-stack-panel" hidden={tabShown !== "agents"}>
-                <SubagentList leadId={sessionId} members={members} subagents={subagents} now={startedAt + elapsed} onOpen={onOpenSubagent} />
+          <div className="prompter-stack-body">
+            {(agents || agentsLeaving) && (
+              <div ref={agentsPanel} id={ids.agents} role={both ? "tabpanel" : undefined} className="prompter-stack-panel"
+                data-shown={tabShown === "agents" || undefined} data-leaving={!agents || undefined} inert={tabShown !== "agents" || undefined}>
+                <SubagentList leadId={sessionId} members={lastAgents.current.members} subagents={subagents} now={lastAgents.current.now} onOpen={onOpenSubagent} />
               </div>
             )}
-            <div id={ids.queued} role={both ? "tabpanel" : undefined} className="prompter-stack-panel" hidden={tabShown !== "queued"}>
+            <div ref={queuedPanel} id={ids.queued} role={both ? "tabpanel" : undefined} className="prompter-stack-panel"
+              data-shown={tabShown === "queued" || undefined} inert={tabShown !== "queued" || undefined}>
               {queue}
             </div>
           </div>

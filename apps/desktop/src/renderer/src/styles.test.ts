@@ -1937,6 +1937,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The height the prompter's row of squares stood at when its last square left (Composer.tsx's
       // AttachmentRow), set inline for the fold to start from.
       "--fold-from",
+      // The queue's own height (PrompterStack.tsx), set inline as the sub-agents' list leaves: the tray folds to it.
+      "--fold-to",
       // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
       "--progress",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
@@ -6392,7 +6394,17 @@ describe("what stacks over the prompter, and its drop state", () => {
     // The head is the line, outside the list's box, so the list takes the line's height off the cap.
     expect(bodiesFor(".prompter-stack-sheet-in").join(" ")).toContain("max-height: calc(min(300px, 40cqh) - 36px)");
     expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("height: 36px");
-    expect(bodiesFor(".prompter-stack-body").join(" ")).toMatch(/overflow(-y)?: auto/);
+    expect(bodiesFor(".prompter-stack-panel").join(" ")).toMatch(/overflow(-y)?: auto/);
+  });
+
+  it("stands both of the sheet's lists in one cell and crosses them on one even fade", () => {
+    // THE MUTANTS: the lists stacked (the sheet changes height on a switch), one fade quicker than the
+    // other (the sheet dims between them), or keyframes again, which do not reverse on a quick click back.
+    expect(bodiesFor(".prompter-stack-body").join(" ")).toContain("grid-template: minmax(0, 1fr) / minmax(0, 1fr)");
+    const panel = bodiesFor(".prompter-stack-panel").join(" ");
+    expect(panel).toContain("grid-area: 1 / 1");
+    expect(panel).toContain("transition: opacity var(--dur-swap) var(--ease-fade)");
+    expect(bodiesFor(".prompter-stack-panel[data-shown]").join(" ")).not.toContain("transition");
   });
 
   it("keeps \"needs you\" whole on a narrow folded pill by dropping the time and the marks first", () => {

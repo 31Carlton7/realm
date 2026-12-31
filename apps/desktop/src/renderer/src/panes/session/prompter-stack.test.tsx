@@ -182,11 +182,70 @@ describe("the sheet", () => {
     fireEvent.click(pill()!);
     expect(pill()).toBeNull();
     fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
-    expect(stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")).not.toHaveAttribute("hidden");
-    expect(stack().querySelector(".stack-agents")!.closest(".prompter-stack-panel")).toHaveAttribute("hidden");
+    expect(stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")).toHaveAttribute("data-shown");
+    expect(stack().querySelector(".stack-agents")!.closest(".prompter-stack-panel")).not.toHaveAttribute("data-shown");
     fireEvent.click(line()!);
     expect(isOpen()).toBe(false);
     expect(pill()).not.toBeNull();
+  });
+
+  it("keeps both lists laid out on a switch, the one not shown out of reach", () => {
+    // THE MUTANTS: the `hidden` swap back (the sheet takes the other list's height and the chat moves),
+    // or the list not shown left reachable by the pointer, Tab and a screen reader.
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(pill()!);
+    const panels = [...stack().querySelectorAll<HTMLElement>(".prompter-stack-panel")];
+    expect(panels).toHaveLength(2);
+    const [agentsPanel, queuedPanel] = panels as [HTMLElement, HTMLElement];
+    for (const pick of ["Queued", "Sub-agents", "Queued"]) {
+      fireEvent.click(within(stack()).getByRole("tab", { name: new RegExp(pick) }));
+      const [shown, other] = pick === "Queued" ? [queuedPanel, agentsPanel] : [agentsPanel, queuedPanel];
+      for (const panel of panels) expect(panel).not.toHaveAttribute("hidden");
+      expect(shown).toHaveAttribute("data-shown");
+      expect(shown).not.toHaveAttribute("inert");
+      expect(other).not.toHaveAttribute("data-shown");
+      expect(other).toHaveAttribute("inert");
+    }
+  });
+
+  it("keeps every row's element through a switch, so no row plays its entrance again", () => {
+    // THE MUTANT: the inactive list unmounted, or keyed by tab, so a switch remounts its rows.
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"), member("y"))] });
+    fireEvent.click(pill()!);
+    const rows = () => [...stack().querySelectorAll(".stack-agent, .the-queue li")];
+    const before = rows();
+    expect(before).toHaveLength(3);
+    for (const pick of ["Queued", "Sub-agents", "Queued", "Sub-agents"]) {
+      fireEvent.click(within(stack()).getByRole("tab", { name: new RegExp(pick) }));
+      rows().forEach((row, i) => expect(row).toBe(before[i]));
+    }
+  });
+
+  it("scrolls each list in its own box, the dissolve on each", () => {
+    // THE MUTANT: one scroller round both, where the short list scrolls into empty space and keeps the
+    // other tab's offset.
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(pill()!);
+    for (const panel of stack().querySelectorAll(".prompter-stack-panel")) expect(panel).toHaveAttribute("data-dissolve");
+    expect(stack().querySelector(".prompter-stack-body")).not.toHaveAttribute("data-dissolve");
+  });
+
+  it("keeps the sub-agents' list a moment after the last wait ends, so the sheet folds to the queue", async () => {
+    // THE MUTANTS: the panel dropped in the render the waits end, and the sheet jumps to the queue's
+    // height; or folded to nothing, which passes that height in the first few frames.
+    const { rerender } = mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(pill()!);
+    fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
+    const list = stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")!.firstElementChild!;
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue({ height: 88 } as DOMRect);
+    rerender({ queued: [queuedOne("a")], groups: [] });
+    const leaving = stack().querySelector(".stack-agents")!.closest<HTMLElement>(".prompter-stack-panel")!;
+    expect(leaving).toHaveAttribute("data-leaving");
+    expect(leaving.style.getPropertyValue("--fold-to")).toBe("88px");
+    expect(leaving).toHaveAttribute("inert");
+    await act(async () => { await new Promise((res) => setTimeout(res, 250)); });
+    expect(stack().querySelector(".stack-agents")).toBeNull();
+    expect(stack().querySelectorAll(".prompter-stack-panel")).toHaveLength(1);
   });
 
   it("hands focus between the compact pill and the open head, supports Escape, and keeps aria-controls wired", () => {
