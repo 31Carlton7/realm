@@ -28,6 +28,8 @@
  * row) must never sum to a blank tray. It also measures opening and folding, and the sub-agents all
  * finishing while the shorter queue is shown, and keeps the frames of each switch with their times
  * (frames-tabs-<theme>/) to be joined into a film where ffmpeg is.
+ * "follow" checks the transcript's bottom pin and scrollback through open and close, both widths,
+ * both looks and Reduce Motion. It also checks tab switches at both widths.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -39,7 +41,7 @@ import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-prompter-stack-live");
 const PARTS = (process.env.LIVE_PARTS ?? "wide,420").split(",").map((p) => p.trim()).filter(Boolean);
-const FLAGS = new Set(PARTS.filter((p) => ["box", "filmheader", "before", "tabs"].includes(p)));
+const FLAGS = new Set(PARTS.filter((p) => ["box", "filmheader", "before", "tabs", "follow"].includes(p)));
 const TAG = process.env.LIVE_TAG ?? (FLAGS.has("before") ? "before" : "after");
 const BEFORE = TAG === "before";
 const FILM = process.env.LIVE_FILM === "1";
@@ -618,6 +620,7 @@ const startSampling = () => ev(`(() => { const s = ${STACK}; const t = [...docum
   const tick = () => { if (!window.__sampling) return; const seg = s.querySelector(".prompter-stack-seg");
     out.push({ t: Math.round(performance.now() - t0), top: s.getBoundingClientRect().top, seg: seg ? seg.getBoundingClientRect().top : null,
       row: row ? row.getBoundingClientRect().top : null, scroll: t.scrollTop, height: s.getBoundingClientRect().height,
+      bottomGap: t.scrollHeight - t.clientHeight - t.scrollTop,
       shown: [...s.querySelectorAll(".prompter-stack-panel")].reduce((sum, p) => sum + shows(p), 0) });
     requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return { row: row?.className ?? row?.tagName ?? null, scrollable: t.scrollHeight > t.clientHeight + 100 }; })()`);
@@ -662,20 +665,38 @@ async function tabsCase(t, name, mix) {
 }
 
 /* Opening and folding: does the chat jump, or move against the tray? */
-async function openFold(t) {
-  const tag = `${THEMES[t][0]}-${THEMES[t][1]}-openfold`;
+async function openFold(t, follow) {
+  const tag = `${THEMES[t][0]}-${THEMES[t][1]}-openfold${follow ? `-${follow.width}-${follow.position}-${follow.motion}` : ""}`;
   await seed(MIXES.both);
   await fold();
+  if (follow) await ev(`(() => {
+    const t = [...document.querySelectorAll(".transcript")].find((e) => e.getBoundingClientRect().height > 0);
+    t.scrollTop = ${follow.position === "bottom" ? "t.scrollHeight" : "(t.scrollHeight - t.clientHeight) / 2"};
+  })()`);
   await sleep(400);
-  await startSampling();
+  const info = await startSampling();
   await clickAt(await lineCentre()); await sleep(900);
+  const opened = await stackState();
+  if (follow?.position === "bottom" && follow.motion === "full") await app.screenshot(path.join(OUT, `${tag}-open.png`));
   await clickAt((await headPoints()).free); await sleep(900);
+  const folded = await stackState();
   const s = await stopSampling();
+  if (follow?.position === "bottom" && follow.motion === "full") await app.screenshot(path.join(OUT, `${tag}-folded.png`));
   const tops = s.map((x) => x.top), rows = s.map((x) => x.row), scrolls = s.map((x) => x.scroll);
   const m = { frames: s.length, trayTravel: spread(tops), trayStep: r1(biggestStep(tops)), chatTravel: spread(rows), chatStep: r1(biggestStep(rows)), scroll: spread(scrolls),
     againstTray: s.slice(1).filter((x, i) => Math.sign(x.row - s[i].row) !== 0 && Math.sign(x.top - s[i].top) !== 0 && Math.sign(x.row - s[i].row) !== Math.sign(x.top - s[i].top)).length };
   fs.writeFileSync(path.join(OUT, `${TAG}-tabs-${tag}-samples.json`), JSON.stringify(s));
-  row(`${tag}: measured, opening and folding moves the chat ${m.chatTravel}px (largest frame ${m.chatStep}px), the tray ${m.trayTravel}px; ${m.againstTray} frames against the tray`, true, m);
+  if (follow) {
+    const bottomGap = r1(Math.max(...s.map((x) => Math.abs(x.bottomGap))));
+    const startsInScrollback = (s[0]?.bottomGap ?? 0) > 80 && (s[0]?.scroll ?? 0) > 0;
+    const holds = follow.position === "bottom" ? bottomGap <= 2 && m.scroll > 50
+      : startsInScrollback && m.scroll <= 1 && m.chatTravel <= 1;
+    row(`${tag}: the transcript keeps its scroll position relative to the tray`,
+      m.frames > 12 && info.scrollable && info.row !== null && opened?.open && !folded?.open && m.trayTravel > 50 && holds,
+      { ...m, bottomGap, startsInScrollback, opened: opened?.open, folded: !folded?.open });
+  } else {
+    row(`${tag}: measured, opening and folding moves the chat ${m.chatTravel}px (largest frame ${m.chatStep}px), the tray ${m.trayTravel}px; ${m.againstTray} frames against the tray`, true, m);
+  }
 }
 
 /* The sub-agents all finish while the shorter queue is shown: the tray folds down, it does not drop. */
@@ -732,7 +753,7 @@ async function filmTabs(t) {
   console.log(`FILM tabs ${THEMES[t][1]} ${frames.length} frames`);
 }
 
-async function tabsPart() {
+async function fillTranscript() {
   // A chat long enough to scroll, so a move of the tray would move its rows.
   for (let i = 0; i < 6; i++) {
     await api.call("sessions.send", { id: lead, text: `Step ${i + 2}: ${QUEUED.join(" ")} ${QUEUED.join(" ")}`, attachments: [], mentions: [] });
@@ -740,6 +761,10 @@ async function tabsPart() {
   }
   await ev(`(() => { const t = [...document.querySelectorAll(".transcript")].find((e) => e.getBoundingClientRect().height > 0); t.scrollTop = t.scrollHeight; return true; })()`);
   await sleep(600);
+}
+
+async function tabsPart() {
+  await fillTranscript();
   for (const t of ["light", "atomize"]) {
     await theme(t);
     await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
@@ -748,6 +773,25 @@ async function tabsPart() {
     await openFold(t);
     await agentsFinish(t);
     await filmTabs(t);
+  }
+}
+
+async function followPart() {
+  await fillTranscript();
+  for (const t of ["light", "atomize"]) {
+    await theme(t);
+    for (const width of ["wide", "320"]) {
+      await narrow(width === "wide" ? 0 : Number(width));
+      for (const motion of ["full", "reduced"]) {
+        await ev(`window.realm.motion.set(${js(motion === "full" ? "off" : "on")})`);
+        await until(() => ev(`matchMedia("(prefers-reduced-motion: reduce)").matches === ${motion === "reduced"}`),
+          10_000, motion);
+        for (const position of ["bottom", "scrollback"]) await openFold(t, { width, position, motion });
+      }
+      await ev('window.realm.motion.set("off")');
+      await until(() => ev('!matchMedia("(prefers-reduced-motion: reduce)").matches'), 10_000, "motion on");
+      await tabsCase(t, `${width}-follow`, { queued: 3, agents: ["running", "waiting", "done", "running"] });
+    }
   }
 }
 
@@ -781,7 +825,8 @@ try {
   }
 
   if (FLAGS.has("tabs")) await tabsPart();
-  for (const t of FLAGS.has("tabs") ? [] : ["light", "rosepine"]) {
+  if (FLAGS.has("follow")) await followPart();
+  for (const t of FLAGS.has("tabs") || FLAGS.has("follow") ? [] : ["light", "rosepine"]) {
     await theme(t);
     for (const width of WIDTHS) {
       if (width.startsWith("peek")) { await shootPeek(t, Number(width.slice(4))); continue; }
