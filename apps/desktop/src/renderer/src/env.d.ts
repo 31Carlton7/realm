@@ -18,6 +18,8 @@ interface Window {
     surface?: string;
     /** The opening's layer and the window it hands over to (opening/types.ts). */
     opening?: import("./opening/types").OpeningBridge;
+    /** The session a session window holds alone, and its space; undefined in every other window. */
+    sessionWindow?: { sessionId: string; spaceId: string | null };
     /** The quick chat panel's meeting assistant: the menu bar's red mark while it listens, and the
      *  mark's Stop. Answered for the panel's own page only. */
     meetingAssistant?: {
@@ -57,6 +59,12 @@ interface Window {
       newWindow(): Promise<boolean>;
       /** First run's sign-in finished in the browser: this window comes forward if Realm is not in front. */
       raiseAfterSignIn?(): Promise<boolean>;
+      openSession?(sessionId: string, spaceId: string): Promise<boolean>;
+      focusSession?(sessionId: string): Promise<boolean>;
+      returnSession?(sessionId: string): Promise<void>;
+      sessionWindows?(): Promise<string[]>;
+      onSessionWindows?(cb: (sessionIds: string[]) => void): () => void;
+      setSessionTitle?(title: string): void;
       /** Once booted, at the next frame: the quick chat panel made ahead waits for it. */
       drawn(): void;
       /** Once booted: the agents' panes this window was opened for, told before it could hear them. */

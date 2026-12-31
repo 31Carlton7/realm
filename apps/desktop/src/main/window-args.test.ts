@@ -35,4 +35,13 @@ describe("windowArguments", () => {
       "--realm-port=8788", "--realm-home=/Users/me/Realm", "--realm-profile=p1", "--realm-space=s1", "--realm-land=s2",
     ]));
   });
+
+  it("names a session window's session and its space, and never a space or landing of its own", () => {
+    const boot = { ground: "#14161a", mark: "#2f3135", shine: "#686b71" };
+    const args = windowArguments({ ...info, session: "sess", boot });
+    expect(args).toEqual(expect.arrayContaining([
+      "--realm-profile=p1", "--realm-session=sess", "--realm-session-space=s1", "--realm-boot=#14161a,#2f3135,#686b71",
+    ]));
+    expect(args.some((a) => a.startsWith("--realm-space=") || a.startsWith("--realm-land="))).toBe(false);
+  });
 });

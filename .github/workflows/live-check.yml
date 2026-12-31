@@ -177,6 +177,7 @@ on:
           - session-menu-move-live.mjs
           - session-open-motion-live.mjs
           - session-title-menu-live.mjs
+          - session-window-live.mjs
           - settings-border-live.mjs
           - settings-set-live.mjs
           - setup-import-live.mjs

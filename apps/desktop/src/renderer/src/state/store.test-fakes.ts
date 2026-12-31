@@ -391,6 +391,10 @@ export type FakeData = {
   spacesInOtherWindows?: string[];
   /** What `newWindow` answers: false when every space is already open. */
   newWindowOpens?: boolean;
+  /** The session this fake window holds alone, when it is a session window. */
+  sessionWindow?: { sessionId: string; spaceId: string | null } | null;
+  /** Sessions open in (fake) windows of their own. */
+  sessionsInOwnWindows?: string[];
   /** Saved sign-ins. Each is profile p1's unless it names another `profileId` — sign-ins are a
    *  profile's own, and the fake answers each profile with its rows alone, as main does. */
   credentials?: (BrowserCredential & { profileId?: string })[];
@@ -619,6 +623,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     landingSpaceId: overrides.landingSpaceId ?? null,
     spacesInOtherWindows: overrides.spacesInOtherWindows ?? [],
     newWindowOpens: overrides.newWindowOpens ?? true,
+    sessionWindow: overrides.sessionWindow ?? null,
+    sessionsInOwnWindows: overrides.sessionsInOwnWindows ?? [],
     spaces: overrides.spaces ?? [space("s1", "p1", "Versed", { color: "#7c6cff" }), space("s2", "p1", "Homework", { color: "#3ddc97" })],
     items: overrides.items ?? { s1: [item("i1", "s1", { title: "Terminal" })] },
     projects: overrides.projects ?? {},
@@ -1066,6 +1072,16 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     },
     newWindow: async () => { calls.push("newWindow"); return data.newWindowOpens; },
     raiseAfterSignIn: async () => { calls.push("raiseAfterSignIn"); },
+    boundSessionWindow: () => data.sessionWindow,
+    openSessionWindow: async (sessionId, spaceId) => { calls.push(`openSessionWindow:${sessionId}:${spaceId}`); return true; },
+    focusSessionWindow: async (sessionId) => {
+      const open = data.sessionsInOwnWindows.includes(sessionId);
+      if (open) calls.push(`focusSessionWindow:${sessionId}`);
+      return open;
+    },
+    returnSessionWindow: async (sessionId) => { calls.push(`returnSessionWindow:${sessionId}`); },
+    listSessionWindows: async () => [...data.sessionsInOwnWindows],
+    setSessionWindowTitle: (title) => { calls.push(`setSessionWindowTitle:${title}`); },
     listSpaces: async () => { calls.push("listSpaces"); await wait("listSpaces"); return [...data.spaces]; },
     listItems: async (sid) => { calls.push(`listItems:${sid}`); await wait(`listItems:${sid}`); return data.items[sid] ?? []; },
     listAllItems: async () => {

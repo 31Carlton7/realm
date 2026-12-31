@@ -8,8 +8,7 @@
  *
  *   - the title's words sit where they sat before the chevron (against the crumb, by the bar's tokens), the
  *     bar still drags the window round the button, and the button is the menu's (`aria-haspopup`);
- *   - the menu opens on a press and on Down, and lists its rows in the reference's order. Rows of slices
- *     not on this branch yet (Mark as unread, Move to section, Open in new window) are skipped by name;
+ *   - the menu opens on a press and on Down, and lists its rows in the reference's order;
  *   - P pins and R starts the rename, by their letters; A archives, last, since it takes the pane;
  *   - each submenu opens, and each Copy row puts what it says on the clipboard;
  *   - Move to project moves the session, by the Move sheet, into a project nothing has run in yet;
@@ -32,9 +31,8 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-session-title-menu-live");
 fs.mkdirSync(OUT, { recursive: true });
 const TITLE = "Ship the streaming tokenizer";
-/** The reference's rows, in its order. The ones a later slice adds are skipped by name until they land. */
+/** The reference's rows, in its order. */
 const ROWS = ["Pin", "Rename", "Share", "Copy", "Mark as unread", "Move to project", "Move to section", "Fork", "Open in new window", "Archive", "Delete"];
-const LATER = new Set(["Mark as unread", "Move to section", "Open in new window"]);
 const SUBMENUS = ["Copy", "Move to project", "Move to section"];
 /** `LIVE_PARTS=share` runs Share alone. */
 const PARTS = new Set((process.env.LIVE_PARTS || "title,looks,letters,copy,share,move,archive").split(",").map((p) => p.trim()));
@@ -256,17 +254,15 @@ try {
     await until(() => menuOpen(), 5_000, `${look} menu by press`).catch(() => null);
     const seen = await listed();
     const names = seen.map((r) => r.name);
-    const expect = ROWS.filter((r) => !LATER.has(r) || names.includes(r));
-    row(`${look}: a press opens the menu, lit, with its rows in the reference's order`, JSON.stringify(names) === JSON.stringify(expect)
-      && await ev(`document.querySelector(${JSON.stringify(TITLE_BTN)}).getAttribute("aria-expanded") === "true"`), { names, skipped: ROWS.filter((r) => !names.includes(r)) });
-    row(`${look}: P, R, A and the later rows' U and W are drawn as keys; Delete has none`,
+    row(`${look}: a press opens the menu, lit, with its rows in the reference's order`, JSON.stringify(names) === JSON.stringify(ROWS)
+      && await ev(`document.querySelector(${JSON.stringify(TITLE_BTN)}).getAttribute("aria-expanded") === "true"`), { names });
+    row(`${look}: P, R, U, W and A are drawn as keys; Delete has none`,
       seen.find((r) => r.name === "Pin")?.key === "P" && seen.find((r) => r.name === "Rename")?.key === "R" && seen.find((r) => r.name === "Archive")?.key === "A"
       && seen.find((r) => r.name === "Delete")?.key === null
-      && (!names.includes("Mark as unread") || seen.find((r) => r.name === "Mark as unread")?.key === "U")
-      && (!names.includes("Open in new window") || seen.find((r) => r.name === "Open in new window")?.key === "W"), seen.map((r) => [r.name, r.key]));
+      && seen.find((r) => r.name === "Mark as unread")?.key === "U"
+      && seen.find((r) => r.name === "Open in new window")?.key === "W", seen.map((r) => [r.name, r.key]));
     await shot(`${look}-menu-open`);
     for (const sub of SUBMENUS) {
-      if (!names.includes(sub)) { console.log(`SKIP ${look}: ${sub} is not on this branch yet`); continue; }
       await openTitleMenu();
       await pickRow(sub);
       const opened = await until(() => menuOpen(sub), 5_000, `${look} ${sub}`).catch(() => false);
