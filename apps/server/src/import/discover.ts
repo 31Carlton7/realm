@@ -3,13 +3,13 @@ import { closeSync, copyFileSync, existsSync, openSync, mkdtempSync, readFileSyn
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AgentKind, ImportSource } from "@realm/contracts";
+import { ImportSourceSchema, type AgentKind, type ImportSource } from "@realm/contracts";
 import { parseFrontmatter } from "../skills/frontmatter";
 import { parseClaudeTranscript } from "./claude";
 import { parseCodexRollout } from "./codex";
 import { chainIds, parseCursorChain, parseCursorMeta } from "./cursor";
-import { decodeClaudeProjectSlug, type ImportRoots } from "./sources";
-import { jsonlFileRows, type ParsedTranscript } from "./transcript";
+import { decodeClaudeProjectSlug, isScratchPath, type ImportRoots } from "./sources";
+import { firstMessage, jsonlFileRows, type ParsedTranscript } from "./transcript";
 
 /**
  * Finding what is on disk, and reading one of it.
@@ -80,6 +80,33 @@ export function findCursorSessions(roots: ImportRoots): FoundSession[] {
   const chats = join(roots.cursor, "chats");
   for (const hash of dirs(chats)) for (const id of dirs(join(chats, hash))) add(join(chats, hash, id));
   return out;
+}
+
+/** Every transcript on disk, from all three sources or only the ones asked for: the one listing a scan
+ *  and an apply both build from, so a key offered by one is resolvable by the other. */
+export function findSessions(roots: ImportRoots, only?: ReadonlySet<ImportSource>): FoundSession[] {
+  const find = { claude: findClaudeSessions, codex: findCodexSessions, cursor: findCursorSessions };
+  return ImportSourceSchema.options.filter((source) => !only || only.has(source)).flatMap((source) => find[source](roots));
+}
+
+/** What a scan keeps of a transcript: everything but its events, which can run to hundreds of megabytes. */
+export type TranscriptSummary = Omit<ParsedTranscript, "events"> & { firstMessage: string | null };
+/** One file of a scan. `summary` is null when it could not be read. */
+export type ScannedSession = { found: FoundSession; summary: TranscriptSummary | null };
+
+/** One file read for a scan, or null for a Cursor directory that is only an empty shell. */
+export function scanSession(found: FoundSession, now: number): ScannedSession | null {
+  // Cursor keeps its cwd in a sibling `meta.json`, so a scratch session can be recognised without
+  // opening its SQLite store at all. Worth the special case: 1048 of those directories exist on
+  // this machine and all but 21 are empty shells.
+  if (found.source === "cursor") {
+    const quick = cursorMetaCwd(found.path);
+    if (quick && isScratchPath(quick) && !existsSync(join(found.path, "store.db"))) return null;
+  }
+  const t = loadTranscript(found, now);
+  if (!t) return { found, summary: null };
+  const { events, ...summary } = t;
+  return { found, summary: { ...summary, firstMessage: firstMessage(events) } };
 }
 
 /** One transcript, whichever source it came from. Null when it cannot be read or holds no
