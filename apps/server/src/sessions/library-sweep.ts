@@ -372,7 +372,10 @@ type Listing = { seq: number; stored: StoredPayload; payload: { files: { path?: 
  * before them finds the turn again. Returns how many event payloads changed and how many Library rows
  * went, the `files_made` ones and the deliverables' apart.
  */
-export async function removeWrongFiles(db: Db, turn: WrongTurn, breathe = paced()): Promise<{ events: number; madeRows: number; deliverableRows: number }> {
+export async function removeWrongFiles(
+  db: Db, turn: WrongTurn, breathe = paced(), stopped = () => false,
+): Promise<{ events: number; madeRows: number; deliverableRows: number } | null> {
+  if (stopped()) return null;
   const gone = new Set(turn.files.map((f) => f.path));
   const kept = new Set(turn.files.flatMap((f) => f.keptRow ?? []));
   const at = db.prepare("SELECT seq, payload_json FROM session_events WHERE seq = ?");
@@ -391,6 +394,7 @@ export async function removeWrongFiles(db: Db, turn: WrongTurn, breathe = paced(
     .filter(({ id }) => !kept.has(id));
   for (let i = 0; i < ids.length; i += ROWS_PER_COMMIT) {
     await breathe();
+    if (stopped()) return null;
     inTransaction(db, () => {
       for (const { id, made } of ids.slice(i, i + ROWS_PER_COMMIT)) {
         saveRow.run(id);
@@ -400,6 +404,7 @@ export async function removeWrongFiles(db: Db, turn: WrongTurn, breathe = paced(
     });
   }
   await breathe();
+  if (stopped()) return null;
   const saveEvent = db.prepare("INSERT OR IGNORE INTO library_sweep_events (seq, session_id, payload_json) VALUES (?, ?, ?)");
   const setEvent = db.prepare("UPDATE session_events SET payload_json = ? WHERE seq = ?");
   inTransaction(db, () => {
@@ -433,7 +438,8 @@ export async function runLibrarySweep(
     groups: { indexedElsewhere: 0, otherFolder: 0, dataVolume: 0 }, ms: 0,
   };
   for await (const turn of wrongTurnFiles(db, { home, stopped, groups, mtimeOf, onKept: (_, why) => result[why]++ })) {
-    const done = await removeWrongFiles(db, turn);
+    const done = await removeWrongFiles(db, turn, undefined, stopped);
+    if (!done) return null;
     result.turns++;
     result.files += turn.files.length;
     result.events += done.events;

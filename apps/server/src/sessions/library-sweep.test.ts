@@ -8,7 +8,7 @@ import { encodePayload, parsePayload, type StoredPayload } from "../store/event-
 import { ProfilesStore } from "../store/profiles";
 import { SettingsStore } from "../store/settings";
 import { SpacesStore } from "../store/spaces";
-import { LIBRARY_SWEEP_KEY, removeWrongFiles, runLibrarySweep, storedForm, undoLibrarySweep, wrongTurnFiles, type WrongGroup } from "./library-sweep";
+import { createSweepBackups, LIBRARY_SWEEP_KEY, removeWrongFiles, runLibrarySweep, storedForm, undoLibrarySweep, wrongTurnFiles, type WrongGroup } from "./library-sweep";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -16,6 +16,7 @@ type Any = any;
 const T = Date.UTC(2026, 10, 20, 12);
 const ALL: WrongGroup[] = ["indexedElsewhere", "otherFolder", "dataVolume"];
 let db: Db;
+let databasePath: string;
 let settings: SettingsStore;
 let artifacts: ArtifactsStore;
 let home: string;
@@ -110,14 +111,14 @@ function seed(
 const payload = (seq: number): Any => parsePayload((db.prepare("SELECT payload_json FROM session_events WHERE seq = ?").get(seq) as { payload_json: StoredPayload }).payload_json);
 const rowsOf = (seq: number) => (db.prepare("SELECT path FROM artifacts WHERE seq = ? ORDER BY path").all(seq) as { path: string }[]).map((r) => r.path);
 const dump = () => ({
-  events: db.prepare("SELECT seq, typeof(payload_json) AS t, hex(payload_json) AS h FROM session_events ORDER BY seq").all(),
+  events: db.prepare("SELECT seq, session_id, ts, type, typeof(payload_json) AS t, hex(payload_json) AS h FROM session_events ORDER BY seq").all(),
   artifacts: db.prepare("SELECT * FROM artifacts ORDER BY id").all(),
 });
 const found = async () => { const out = []; for await (const t of wrongTurnFiles(db, { home, groups: ALL })) out.push(t); return out; };
 
 beforeEach(() => {
-  const dir = tempDir("realm-library-sweep-");
-  db = openDatabase(join(dir, "realm.db"));
+  databasePath = join(tempDir("realm-library-sweep-"), "realm.db");
+  db = openDatabase(databasePath);
   settings = new SettingsStore(db);
   artifacts = new ArtifactsStore(db, settings);
   home = realpathSync(tempDir("realm-library-sweep-home-"));
@@ -447,6 +448,32 @@ describe("the #1271 Library sweep", () => {
     // Three batches, then the payload.
     expect(breaths).toBe(4);
     expect(payload(seq).files).toEqual([]);
+  });
+
+  it.each([500, 1204])("resumes after shutdown with %i rows committed and restores the original data", async (committed) => {
+    const paths = Array.from({ length: 1200 }, (_, i) => join(work, `theirs/many/${i}.png`));
+    seed({ extra: paths.map((path) => ({ path, mtime: T + 5000 })), theirsMade: paths });
+    const before = dump();
+    createSweepBackups(db);
+    const backupRows = () => db.prepare("SELECT COUNT(*) AS n FROM library_sweep_artifacts").get()?.n;
+    expect(await runLibrarySweep({ db, settings, home, groups: ALL, stopped: () => backupRows() === committed })).toBeNull();
+
+    db.close();
+    db = openDatabase(databasePath);
+    settings = new SettingsStore(db);
+    expect(backupRows()).toBe(committed);
+    expect(settings.has(LIBRARY_SWEEP_KEY)).toBe(false);
+    expect(dump().events).toEqual(before.events);
+    expect(dump().artifacts).toHaveLength(before.artifacts.length - committed);
+
+    expect(await runLibrarySweep({ db, settings, home, groups: ALL })).toMatchObject({ turns: 1, events: 2 });
+    expect(dump().artifacts).toHaveLength(before.artifacts.length - 1204);
+    expect(await runLibrarySweep({ db, settings, home, groups: ALL })).toBeNull();
+    expect(undoLibrarySweep(db, settings)).toEqual({ events: 2, rows: 1204 });
+    expect(dump()).toEqual(before);
+    expect(backupRows()).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM library_sweep_events").get()).toEqual({ n: 0 });
+    db.close();
   });
 
   it("stops when the app closes, without setting the key", async () => {
