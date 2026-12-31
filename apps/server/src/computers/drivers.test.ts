@@ -21,7 +21,7 @@ describe("driver choices", () => {
     const shape = (d: typeof GCP_DRIVER) => d.options.map((o) => `${o.key}:${o.type}:${o.mutable}`);
     const vm = ["region:string:no", "diskGb:size:no", "idleStopMinutes:duration:live", "spot:boolean:no", "labels:labels:live"];
     expect(shape(GCP_DRIVER)).toEqual([vm[0], "size:choice:restart", ...vm.slice(1)]);
-    expect(shape(AWS_DRIVER)).toEqual([vm[0], "size:string:no", ...vm.slice(1)]);
+    expect(shape(AWS_DRIVER)).toEqual([vm[0], "size:choice:no", ...vm.slice(1)]);
   });
 
   it("offers a sandbox's external id and record retention in Edit, and shows the other create options as fixed", () => {
