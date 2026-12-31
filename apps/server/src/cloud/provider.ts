@@ -5,8 +5,9 @@ import type { MachineDriverFactory, Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
 
 /** What create made: the provider's id for the machine, and where its realm-server answers when the
- *  provider knows that up front (a Blaxel preview URL does; a VM's tailnet name comes once it joins). */
-export type CreatedHost = { providerRef: string; endpoint: CloudHostEndpoint | null };
+ *  provider knows that up front (a Blaxel preview URL does; a VM's tailnet name comes once it joins).
+ *  `region` is where the provider put a machine asked for in its automatic region. */
+export type CreatedHost = { providerRef: string; endpoint: CloudHostEndpoint | null; region?: string };
 
 /** What a machine Realm sets up over SSH is made with: the public line of the computer's own key. */
 export type CreateAccess = { sshPublicKey: string };

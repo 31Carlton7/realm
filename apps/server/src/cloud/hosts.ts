@@ -71,6 +71,7 @@ export class CloudHostService {
       const access = bringUp && p.target ? { sshPublicKey: await bringUp.key(id) } : undefined;
       const made = await p.create(name, spec, access);
       this.store.setCreated(id, made.providerRef, made.endpoint, null);
+      if (made.region) this.store.setRegion(id, made.region);
       this.store.setState(id, "running", this.clock());
     } catch (e) {
       // A create can fail after the provider has made the machine, so ask for it by name before
@@ -313,9 +314,16 @@ function sandboxChange(was: CloudHostSpec, spec: CloudHostSpec): CloudHostSpec {
   }
   const next = parsed.data;
   const unchanged = { region: spec.region === was.region, ports: sameJson(next.ports, before.ports),
-    "standby grace": next.standbyGraceSeconds === before.standbyGraceSeconds, "termination grace": next.terminationGraceSeconds === before.terminationGraceSeconds };
+    "standby grace": next.standbyGraceSeconds === before.standbyGraceSeconds, "termination grace": next.terminationGraceSeconds === before.terminationGraceSeconds,
+    "memory for files": next.diskPercent === before.diskPercent, kernel: sameJson(next.kernel, before.kernel),
+    "volume template": next.volumeTemplate === before.volumeTemplate,
+    "scratch disk": next.scratchGb === before.scratchGb && next.scratchPath === before.scratchPath };
   const changed = Object.entries(unchanged).filter(([, same]) => !same).map(([what]) => what);
   if (changed.length > 0) throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's ${changed.join(", ")} can only be chosen when it is made`);
+  // Blaxel keeps the external id a PUT leaves out, so one cannot be taken away.
+  if (before.externalId !== null && next.externalId === null) {
+    throw new CtlError("CLOUD_SPEC_FIXED", `Blaxel keeps a sandbox's external id once it has one. Give it another instead of ${before.externalId}`);
+  }
   if (!Number.isInteger(spec.diskGb) || spec.diskGb < was.diskGb) {
     throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's volume can grow but never shrink: it has ${was.diskGb} GB`);
   }
@@ -338,6 +346,7 @@ function sandboxParts(was: CloudHostSpec, next: CloudHostSpec): string[] {
     ["memory", was.size !== next.size], ["image", a.image !== b.image], ["variables", variablesChanged(b, a)],
     ["name in Blaxel", a.displayName !== b.displayName], ["labels", !sameJson(a.labels, b.labels)],
     ["expiry", a.maxAge !== b.maxAge || a.idleDelete !== b.idleDelete || a.deleteAt !== b.deleteAt],
+    ["external id", a.externalId !== b.externalId], ["record after deletion", a.terminatedRetention !== b.terminatedRetention],
   ];
   return parts.filter(([, changed]) => changed).map(([what]) => what);
 }

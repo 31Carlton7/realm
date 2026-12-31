@@ -327,11 +327,38 @@ describe("CloudHostService", () => {
       [{ ...made.spec, blaxel: { ...o, ports: [] } }, /sandbox's ports can only be chosen when it is made/],
       [{ ...made.spec, blaxel: { ...o, standbyGraceSeconds: 5 } }, /sandbox's standby grace can only be chosen when it is made/],
       [{ ...made.spec, blaxel: { ...o, terminationGraceSeconds: 5 } }, /sandbox's termination grace can only be chosen when it is made/],
+      [{ ...made.spec, blaxel: { ...o, diskPercent: 50 } }, /sandbox's memory for files can only be chosen when it is made/],
+      [{ ...made.spec, blaxel: { ...o, kernel: ["tun"] } }, /sandbox's kernel can only be chosen when it is made/],
+      [{ ...made.spec, blaxel: { ...o, volumeTemplate: "tools:1" } }, /sandbox's volume template can only be chosen when it is made/],
+      [{ ...made.spec, blaxel: { ...o, scratchGb: 10, scratchPath: "/scratch" } }, /sandbox's scratch disk can only be chosen when it is made/],
       [{ ...made.spec, diskGb: 40 }, /volume can grow but never shrink: it has 50 GB/],
       [{ ...made.spec, diskGb: 60.5 }, /volume can grow but never shrink/],
     ];
     for (const [next, why] of changes) await expect(hosts.update(made.id, next)).rejects.toThrow(why);
     expect(blaxel.calls.filter((c) => /^(update|grow) /.test(c))).toEqual([]);
+  });
+
+  it("changes a sandbox's external id and how long its record is kept, but never takes the external id away", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, { ...SANDBOX, blaxel: { ...SANDBOX.blaxel!, externalId: "run-1" } });
+    const o = made.spec.blaxel!;
+    const changed = await hosts.update(made.id, { ...made.spec, blaxel: { ...o, externalId: "run-2", terminatedRetention: "1d" } });
+    expect(changed.spec.blaxel).toMatchObject({ externalId: "run-2", terminatedRetention: "1d" });
+    const updates = blaxel.calls.filter((c) => c.startsWith("update")).length;
+    await expect(hosts.update(made.id, { ...changed.spec, blaxel: { ...changed.spec.blaxel!, externalId: null } }))
+      .rejects.toThrow("Blaxel keeps a sandbox's external id once it has one. Give it another instead of run-2");
+    expect(blaxel.calls.filter((c) => c.startsWith("update")).length).toBe(updates);
+  });
+
+  it("keeps the region Blaxel picked for a sandbox made in the closest one, on the row and in its spec", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { store, hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, { ...SANDBOX, region: "auto" });
+    expect(made).toMatchObject({ region: "us-was-1", spec: { region: "us-was-1" } });
+    expect(store.get(made.id)).toMatchObject({ region: "us-was-1", spec: { region: "us-was-1", blaxel: { ports: [{ target: 3000, protocol: "HTTP" }] } } });
+    const vm = await hosts.add("gcp", null);
+    expect(vm.region).toBe("us-central1");
   });
 
   it("grows a sandbox's volume first, then sends the rest in one change, and keeps both", async () => {

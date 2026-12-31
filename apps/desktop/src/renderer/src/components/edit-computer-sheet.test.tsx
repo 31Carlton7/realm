@@ -217,6 +217,34 @@ describe("Edit computer sheet", () => {
     expect(sheet.getByLabelText("Variable 1 value")).toHaveAttribute("placeholder", "Unchanged");
   });
 
+  it("shows a sandbox's kernel, disk and scratch disk on the read-only line, and edits its external id and record retention", async () => {
+    const driver: DriverMeta = { ...BLAXEL, options: [...BLAXEL.options,
+      { key: "externalId", label: "External id", type: "string", group: "advanced", mutable: "live" },
+      { key: "terminatedRetention", label: "Keep its record after deletion", type: "duration", choices: [{ value: "", label: "5 minutes" }, { value: "1d", label: "1 day" }], group: "advanced", mutable: "live" },
+      { key: "diskPercent", label: "Memory for files, %", type: "number", group: "advanced", mutable: "no" },
+      { key: "kernel", label: "Kernel", type: "string", choices: [{ value: "iptables", label: "iptables" }, { value: "tun", label: "TUN" }], group: "advanced", mutable: "no" },
+      { key: "volumeTemplate", label: "Volume template", type: "string", group: "advanced", mutable: "no" },
+      { key: "scratchGb", label: "Scratch disk", type: "size", group: "advanced", mutable: "no" },
+      { key: "scratchPath", label: "Scratch disk at", type: "string", group: "advanced", mutable: "no" },
+    ] };
+    const made = { externalId: "run-1", terminatedRetention: null, diskPercent: 50, kernel: ["iptables", "tun"], volumeTemplate: "tools:3", scratchGb: 20, scratchPath: "/scratch" };
+    const { api, sheet } = await mount(sandbox({ driver, options: { ...sandbox().options, ...made } }));
+    const fixed = sheet.getByText("Set when it was made").parentElement!;
+    for (const said of ["Memory for files, % 50", "Kernel iptables, TUN", "Volume template tools:3", "Scratch disk 20 GB", "Scratch disk at /scratch"]) expect(fixed).toHaveTextContent(said);
+    expect(sheet.getByRole("combobox", { name: /Keep its record after deletion/ })).toHaveDisplayValue("5 minutes");
+    fireEvent.change(sheet.getByRole("textbox", { name: /External id/ }), { target: { value: "run-2" } });
+    fireEvent.change(sheet.getByRole("combobox", { name: /Keep its record after deletion/ }), { target: { value: "1d" } });
+    expect(sheet.queryByText(/Saving restarts/)).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { externalId: "run-2", terminatedRetention: "1d" } })}`));
+  });
+
+  it("shows a sandbox made before those options exactly as before", async () => {
+    const { sheet } = await mount(sandbox());
+    const fixed = sheet.getByText("Set when it was made").parentElement!;
+    expect(fixed.textContent).toBe("Region us-pdx-1Ports 3000 HTTPStandby grace, seconds 0Set when it was made");
+  });
+
   it("refuses a smaller volume before Save, and grows it with no restart", async () => {
     const { api, sheet } = await mount(sandbox());
     const volume = sheet.getByRole("spinbutton", { name: /Volume, GB/ });

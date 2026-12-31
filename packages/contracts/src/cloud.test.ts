@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BlaxelSandboxOptionsSchema, CloudHostEndpointSchema, CloudHostSpecSchema, DEFAULT_CLOUD_HOST_SPECS, StoredCloudHostSpecSchema, blaxelEstimate, isRealmVariable } from "./cloud";
+import {
+  BlaxelSandboxOptionsSchema, CloudHostEndpointSchema, CloudHostSpecSchema, DEFAULT_CLOUD_HOST_SPECS, StoredCloudHostSpecSchema, blaxelEstimate,
+  blaxelKernelProblem, isRealmVariable, type BlaxelKernelOption,
+} from "./cloud";
 
 describe("cloud contracts", () => {
   it("takes Realm's logging variable in any letter case or padding as Realm's, and nothing else", () => {
@@ -23,6 +26,7 @@ describe("cloud contracts", () => {
     expect(BlaxelSandboxOptionsSchema.parse({})).toEqual({
       image: "blaxel/base-image:latest", displayName: null, labels: {}, ports: [], envs: [],
       maxAge: null, idleDelete: null, deleteAt: null, standbyGraceSeconds: 0, terminationGraceSeconds: 0,
+      externalId: null, terminatedRetention: null, diskPercent: null, kernel: [], volumeTemplate: null, scratchGb: null, scratchPath: null,
     });
     expect(CloudHostSpecSchema.parse(DEFAULT_CLOUD_HOST_SPECS.blaxel).blaxel).toBeUndefined();
   });
@@ -36,6 +40,54 @@ describe("cloud contracts", () => {
     expect(problems({ maxAge: "24 hours" })).toHaveLength(1);
     expect(problems({ maxAge: "0m" })).toHaveLength(1);
     expect(problems({ maxAge: "30m", idleDelete: "2w", ports: [{ target: 3000 }] })).toEqual([]);
+  });
+
+  it("refuses the kernel choices Blaxel's reference says it refuses, naming both, and nothing it does not", () => {
+    const refused: [BlaxelKernelOption[], string][] = [
+      [["android", "nfs"], "Android cannot be used with NFS."],
+      [["landlock", "android"], "Landlock cannot be used with Android."],
+      [["landlock", "nfs"], "Landlock cannot be used with NFS."],
+      [["kernelPreview", "landlock"], "Preview kernel cannot be used with Landlock."],
+      [["kernelPreview", "nfs"], "Preview kernel cannot be used with NFS."],
+      [["kernelPreview", "tun"], "Preview kernel cannot be used with TUN unless Android is on too."],
+      [["kernelExtensions"], "Kernel extensions work only with Android."],
+      [["kernelExtensions", "tun"], "Kernel extensions work only with Android."],
+    ];
+    for (const [kernel, why] of refused) {
+      expect(blaxelKernelProblem(kernel)).toBe(why);
+      expect(BlaxelSandboxOptionsSchema.safeParse({ kernel }).error?.issues.map((i) => i.message)).toEqual([why.slice(0, -1)]);
+    }
+    const allowed: BlaxelKernelOption[][] = [[], ["iptables"], ["nfs", "iptables"], ["nfs", "tun"], ["tun", "iptables"], ["android", "kernelExtensions", "tun", "iptables"],
+      ["android", "kernelPreview", "tun"], ["kernelPreview", "iptables"], ["landlock", "tun", "iptables"]];
+    for (const kernel of allowed) {
+      expect(blaxelKernelProblem(kernel)).toBeNull();
+      expect(BlaxelSandboxOptionsSchema.safeParse({ kernel }).success).toBe(true);
+    }
+    expect(BlaxelSandboxOptionsSchema.safeParse({ kernel: ["gpu"] }).success).toBe(false);
+  });
+
+  it("takes an external id, a memory share and a scratch disk only as Blaxel and Realm's own volume allow", () => {
+    const problems = (o: object) => BlaxelSandboxOptionsSchema.safeParse(o).error?.issues.map((i) => i.message) ?? [];
+    expect(problems({ externalId: "Run-42" })).toEqual([]);
+    for (const externalId of ["run_42", "run 42", "a".repeat(65), ""]) expect(problems({ externalId })).toHaveLength(1);
+    expect(problems({ diskPercent: 10 })).toEqual([]);
+    expect(problems({ diskPercent: 95 })).toEqual([]);
+    for (const diskPercent of [9, 96, 50.5]) expect(problems({ diskPercent })).toHaveLength(1);
+    expect(problems({ terminatedRetention: "7d" })).toEqual([]);
+    expect(problems({ terminatedRetention: "a week" })).toHaveLength(1);
+    expect(problems({ volumeTemplate: "tools:latest" })).toEqual([]);
+    expect(problems({ volumeTemplate: "my tools" })).toHaveLength(1);
+    expect(problems({ scratchGb: 20, scratchPath: "/scratch" })).toEqual([]);
+    expect(problems({ scratchGb: 20, scratchPath: "/data/tmp/" })).toEqual([]);
+    expect(problems({ scratchGb: 20 })).toEqual(["A scratch disk needs both a size and a path"]);
+    expect(problems({ scratchPath: "/scratch" })).toEqual(["A scratch disk needs both a size and a path"]);
+    for (const scratchPath of ["/home/realm", "/home/realm/", "/home/realm/tmp", "/home", "/",
+      "//home/realm", "/home//realm", "/home/./realm", "/home/x/../realm", "/..", "/scratch/.."]) {
+      expect(problems({ scratchGb: 20, scratchPath }).join()).toMatch(/cannot go at|absolute path/);
+    }
+    expect(problems({ scratchGb: 20, scratchPath: "/home/realmish" })).toEqual([]);
+    expect(problems({ scratchGb: 20, scratchPath: "/home/realm/../../scratch" })).toEqual([]);
+    expect(problems({ scratchGb: 20, scratchPath: "scratch" })).toHaveLength(1);
   });
 
   it("refuses a duration under Blaxel's own minimum: a minute idle, five minutes of age", () => {

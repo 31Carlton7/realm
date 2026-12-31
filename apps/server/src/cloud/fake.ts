@@ -1,4 +1,4 @@
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type CloudPauseKind } from "@realm/contracts";
+import { BLAXEL_AUTO_REGION, DEFAULT_CLOUD_HOST_SPECS, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type CloudPauseKind } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import type { CloudProvider, CreatedHost, FoundHost, MadeThing } from "./provider";
 
@@ -44,7 +44,9 @@ export class FakeCloudProvider implements CloudProvider {
       : { kind: "tailnet", hostname: `${name}.fake.ts.net`, port: 443 };
     this.machines.set(ref, { name, spec, state: "running", endpoint });
     if (this.trouble.createThrows) throw new CtlError("CLOUD_CREATE_FAILED", `${this.id} timed out making ${name}`);
-    return { providerRef: ref, endpoint: this.pauseKind === "standby" ? endpoint : null };
+    // Blaxel's automatic region answers as the region it picked.
+    const placed = this.id === "blaxel" && spec.region === BLAXEL_AUTO_REGION ? { region: "us-was-1" } : {};
+    return { providerRef: ref, endpoint: this.pauseKind === "standby" ? endpoint : null, ...placed };
   }
 
   /** A machine Realm made and then lost track of: on the account with its label, and in no row. */
