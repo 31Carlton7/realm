@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  DIM_ALPHA, MARK_PLANES, OPENING, STILL_FADE_MS, STRIDE, frameAt, layoutGrains, makeFrame, revealInset, stillFrameAt, stillHandoverAt, timelineAt,
+  DIM_ALPHA, OPENING, STILL_FADE_MS, STRIDE, frameAt, layoutGrains, makeFrame, revealInset, stillFrameAt, stillHandoverAt, timelineAt,
   type MarkCells, type Stage, type Tones,
 } from "./timeline";
 
-/** A small mark: a 6 × 4 block, the top row the top plane, the rest split left and right. */
+/** A small solid mark covering six by four cells. */
 function mark(): MarkCells {
-  const xy: number[] = [], plane: number[] = [];
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) { xy.push(x, y); plane.push(y === 0 ? 0 : x < 3 ? 1 : 2); }
-  return { xy: Int16Array.from(xy), plane: Uint8Array.from(plane), w: 6, h: 4 };
+  const xy: number[] = [];
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) xy.push(x, y);
+  return { xy: Int16Array.from(xy), ink: [0.31, 0.55, 0.96], w: 6, h: 4 };
 }
 const stage = (over: Partial<Stage> = {}): Stage => ({ screen: { w: 1440, h: 900 }, cell: 1, window: null, mark: mark(), seed: 7, ...over });
-const tones: Tones = { accent: [0.2, 0.5, 1], planes: MARK_PLANES, far: [0.3, 0.3, 0.3] };
+const tones: Tones = { accent: [0.2, 0.5, 1], far: [0.3, 0.3, 0.3] };
 const window = { x: 220, y: 100, w: 1000, h: 700 };
 
 const grainsOf = (f: ReturnType<typeof makeFrame>) => Array.from({ length: f.count }, (_, i) => Array.from(f.data.subarray(i * STRIDE, i * STRIDE + STRIDE)));
@@ -33,11 +33,11 @@ describe("the opening's timeline", () => {
     const all = grainsOf(f);
     // Still below the mark, and none above the middle of the screen yet.
     expect(Math.min(...all.map(([, y]) => y!))).toBeGreaterThan(900 / 2 - 50);
-    // Accent, premultiplied: blue over red, nowhere near a plane's tone.
+    // Accent, premultiplied: blue over red, nowhere near the mark's ink.
     for (const [, , r, , b, a] of all) expect(b! / a!).toBeGreaterThan(r! / a! + 0.3);
   });
 
-  it("has every grain on its mark cell, in its plane's tone, while the mark holds", () => {
+  it("has every grain on its mark cell, in the flat logo's ink, while the mark holds", () => {
     const s = stage({ window });
     const g = layoutGrains(s);
     const f = frameAt(OPENING.hold - 1, g, tones, makeFrame(g), 0);
@@ -49,8 +49,10 @@ describe("the opening's timeline", () => {
     const xs = grainsOf(f).map(([x]) => x!), ys = grainsOf(f).map(([, y]) => y!);
     expect((Math.min(...xs) + Math.max(...xs) + 1) / 2).toBeCloseTo(window.x + window.w / 2, 0);
     expect((Math.min(...ys) + Math.max(...ys) + 1) / 2).toBeCloseTo(window.y + window.h / 2, 0);
-    const top = grainsOf(f).find((_, i) => g.plane[i] === 0 && i % 16 !== 0)!;
-    expect(top.slice(2, 5).map((v) => +v.toFixed(3))).toEqual(MARK_PLANES[0].map((v) => +v.toFixed(3)));
+    for (const [i, grain] of grainsOf(f).entries()) {
+      if (i % 16 === 0) continue; // The occasional glint is checked separately.
+      grain.slice(2, 5).forEach((channel, c) => expect(channel).toBeCloseTo(s.mark.ink[c]!));
+    }
   });
 
   it("bursts out to the window's edges and is gone at the burst's end, with the wall revealed whole", () => {

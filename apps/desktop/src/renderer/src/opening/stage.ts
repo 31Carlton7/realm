@@ -2,7 +2,7 @@ import { THREAD_LOOK } from "../panes/session/wall-gl";
 import { GrainRenderer } from "./grain-gl";
 import { markCells } from "./mark-cells";
 import { drawOpeningWall, wallFar } from "./opening-wall";
-import { DIM_ALPHA, MARK_PLANES, frameAt, layoutGrains, makeFrame, revealInset, stillFrameAt, type Frame, type Grains, type Stage, type Tones } from "./timeline";
+import { DIM_ALPHA, frameAt, layoutGrains, makeFrame, revealInset, stillFrameAt, type Frame, type Grains, type Stage, type Tones } from "./timeline";
 import type { OpeningPalette, OpeningRect } from "./types";
 
 /** The Mac's window corner (design.md, `--r-frame`): the wall in the layer is cut to it, as the window is. */
@@ -49,7 +49,7 @@ export async function createStage(host: HTMLElement, accent: [number, number, nu
   const stage: Stage = { screen, cell, window: expected, mark, seed };
   let grains: Grains = layoutGrains(stage);
   let frame = makeFrame(grains);
-  const tones: Tones = { accent, planes: MARK_PLANES, far: accent };
+  const tones: Tones = { accent, far: accent };
   const renderer = new GrainRenderer(grain, grains.n);
   let rect: OpeningRect | null = null;
 
