@@ -2,7 +2,7 @@ import { DrivenBySchema, RelayedSenderSchema } from "./app-drive";
 import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
-import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
+import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudPreviewInputSchema, CloudPreviewSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
 import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, SessionHeldSchema, ExistingCheckSchema, HostKeyCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
@@ -2322,6 +2322,12 @@ export const Methods = {
   "cloud.hosts.update": { params: z.object({ id: IdSchema, spec: CloudHostSpecSchema }), result: CloudStatusSchema },
   "cloud.hosts.answers": { params: z.object({ id: IdSchema }), result: z.object({ answers: z.boolean() }) },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
+  /** A sandbox's previews of its own ports, read from Blaxel each time and never kept. Add and remove
+   *  apply at once, outside Edit's Save. Realm's own preview, and a new one on a port Blaxel or Realm
+   *  keeps, are refused by the server whatever is sent. */
+  "cloud.previews.list": { params: z.object({ id: IdSchema }), result: z.object({ previews: z.array(CloudPreviewSchema) }) },
+  "cloud.previews.add": { params: z.object({ id: IdSchema, preview: CloudPreviewInputSchema }), result: z.object({ previews: z.array(CloudPreviewSchema) }) },
+  "cloud.previews.remove": { params: z.object({ id: IdSchema, name: z.string().min(1) }), result: z.object({ previews: z.array(CloudPreviewSchema) }) },
   /** Stop using the account the provider's CLI is signed in to, and delete Realm's own Keychain key
    *  for the provider if there is one. The CLI sign-in and its config are left alone. */
   /** `accountId` names an account Realm stores; without it, the CLI sign-in. */

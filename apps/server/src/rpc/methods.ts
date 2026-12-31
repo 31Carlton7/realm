@@ -1539,6 +1539,9 @@ export function registerMethods(d: Deps): void {
   reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec, p.accountId));
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
   reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
+  reg("cloud.previews.list", (p) => d.cloud.previews(p.id));
+  reg("cloud.previews.add", (p) => d.cloud.addPreview(p.id, p.preview));
+  reg("cloud.previews.remove", (p) => d.cloud.removePreview(p.id, p.name));
   reg("cloud.hosts.remove", async (p) => {
     const status = await d.cloud.remove(p.id);
     d.held?.removed(p.id);

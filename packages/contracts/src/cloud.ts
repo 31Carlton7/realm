@@ -589,3 +589,39 @@ export const CloudStatusSchema = z.object({
     .default({ gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT, azure: CLI_CLOUD_ACCOUNT }),
 });
 export type CloudStatus = z.infer<typeof CloudStatusSchema>;
+
+/** The name of Realm's own preview, in front of realm serve on 8787. */
+export const BLAXEL_REALM_PREVIEW = "realm";
+
+/** One of a sandbox's previews as Blaxel lists it now (docs.blaxel.ai/Sandboxes/Preview-url). Header
+ *  values can be credentials, so only their names are ever answered. `realm` is Realm's own, which
+ *  nobody changes or removes from Realm. */
+export const CloudPreviewSchema = z.object({
+  name: z.string(),
+  port: z.number().int().nullable(),
+  url: z.string().nullable(),
+  public: z.boolean(),
+  expires: z.string().nullable(),
+  ttl: z.string().nullable(),
+  headerNames: z.array(z.string()),
+  realm: z.boolean(),
+});
+export type CloudPreview = z.infer<typeof CloudPreviewSchema>;
+
+const headers = z.record(z.string().min(1), z.string()).refine((h) => Object.keys(h).length <= 20, "at most 20 headers");
+
+export const CloudPreviewPrefixSchema = z.string().regex(/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/, "lowercase letters, digits and dashes");
+
+/** A new preview, as Blaxel's create takes it: `ttl` or `expires`, never both. A request header named
+ *  X-Blaxel-* is Blaxel's own. */
+export const CloudPreviewInputSchema = z.object({
+  port: z.number().int().min(1).max(65_535),
+  public: z.boolean().default(false),
+  prefixUrl: CloudPreviewPrefixSchema.optional(),
+  customDomain: z.string().min(1).optional(),
+  requestHeaders: headers.refine((h) => !Object.keys(h).some((k) => /^x-blaxel-/i.test(k)), "X-Blaxel- headers are Blaxel's own").optional(),
+  responseHeaders: headers.optional(),
+  ttl: z.string().regex(/^[1-9]\d*[smhd]$/, "a duration such as 30m, 24h or 7d").optional(),
+  expires: z.string().datetime().optional(),
+}).refine((p) => !(p.ttl && p.expires), "an expiry is a duration or a date, not both");
+export type CloudPreviewInput = z.infer<typeof CloudPreviewInputSchema>;

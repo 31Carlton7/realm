@@ -1882,6 +1882,9 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       return data.cloud;
     },
     cloudHostAnswers: async (id) => { calls.push(`cloudHostAnswers:${id}`); return { answers: true }; },
+    cloudPreviews: async (id) => { calls.push(`cloudPreviews:${id}`); return { previews: [] }; },
+    cloudAddPreview: async (id, preview) => { calls.push(`cloudAddPreview:${id}:${preview.port}`); return { previews: [] }; },
+    cloudRemovePreview: async (id, name) => { calls.push(`cloudRemovePreview:${id}:${name}`); return { previews: [] }; },
     cloudRemoveHost: async (id) => {
       calls.push(`cloudRemoveHost:${id}`);
       data.cloud = { ...data.cloud, hosts: data.cloud.hosts.filter((h) => h.id !== id) };

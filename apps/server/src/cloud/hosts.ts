@@ -1,12 +1,13 @@
 import {
-  BLAXEL_LOGGING_VARIABLE, DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, isRealmVariable, newId,
+  BLAXEL_LOGGING_VARIABLE, BLAXEL_REALM_PREVIEW, BLAXEL_RESERVED_PORTS, DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, isRealmVariable, newId,
+  type CloudPreview, type CloudPreviewInput,
   type CloudHost, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
 import { refuseUnlisted } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
-import { refuseOverProxySecrets, variablesChanged } from "./blaxel";
+import { BLAXEL_REALM_PORT, refuseOverProxySecrets, variablesChanged } from "./blaxel";
 import type { CloudProvider, CloudProviders, FoundHost } from "./provider";
 
 /** Setting Realm up on a machine: `key` makes the computer's own key and answers its public line, for
@@ -185,6 +186,50 @@ export class CloudHostService {
     }
     this.store.setSpec(host.id, withoutEnvValues(next));
     return this.store.get(host.id)!;
+  }
+
+  /** The sandbox's previews as its provider lists them now. Realm's own is marked by name and by port. */
+  async previews(id: string): Promise<CloudPreview[]> {
+    const { ref, p } = this.previewing(id);
+    return (await p.listPreviews!(ref)).map((v) => ({ ...v, realm: isRealmPreview(v.name, v.port) }));
+  }
+
+  /** Makes a preview of one of the person's own ports. A port Blaxel or Realm keeps is refused, and so
+   *  is a port the live list already has a preview on, whatever the renderer believed. */
+  async addPreview(id: string, preview: CloudPreviewInput): Promise<CloudPreview[]> {
+    const { ref, p } = this.previewing(id);
+    if ((BLAXEL_RESERVED_PORTS as readonly number[]).includes(preview.port)) {
+      throw new CtlError("CLOUD_PREVIEW_RESERVED", preview.port === BLAXEL_REALM_PORT
+        ? `Port ${preview.port} is realm serve's, which only Realm's own private preview reaches`
+        : `Port ${preview.port} is Blaxel's own, so it cannot have a preview`);
+    }
+    const listed = await p.listPreviews!(ref);
+    const name = `port-${preview.port}`;
+    if (listed.some((v) => v.port === preview.port || v.name === name)) throw new CtlError("CLOUD_PREVIEW_TAKEN", `Port ${preview.port} already has a preview`);
+    await p.addPreview!(ref, name, preview);
+    return this.previews(id);
+  }
+
+  /** Removes one of the person's previews. Realm's own is refused by its name and by its port, as
+   *  Blaxel lists them now, so a renderer naming it differently changes nothing. */
+  async removePreview(id: string, name: string): Promise<CloudPreview[]> {
+    const { ref, p } = this.previewing(id);
+    const listed = (await p.listPreviews!(ref)).find((v) => v.name === name);
+    if (!listed) throw new CtlError("CLOUD_PREVIEW_GONE", `${name} is not one of the sandbox's previews`);
+    if (isRealmPreview(listed.name, listed.port) || (listed.port !== null && (BLAXEL_RESERVED_PORTS as readonly number[]).includes(listed.port))) {
+      throw new CtlError("CLOUD_PREVIEW_RESERVED", "Realm's own preview stays: Realm reaches the sandbox through it");
+    }
+    await p.removePreview!(ref, name);
+    return this.previews(id);
+  }
+
+  private previewing(id: string): { ref: string; p: CloudProvider } {
+    const host = this.store.get(id);
+    if (!host) throw new NotFoundError("cloud host", id);
+    if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
+    const p = this.providers.get(host.provider, host.accountId);
+    if (!p.listPreviews || !p.addPreview || !p.removePreview) throw new CtlError("CLOUD_SPEC_FIXED", `${host.name} has no previews`);
+    return { ref: host.providerRef, p };
   }
 
   /** Whether the machine itself answers, for the Restarting state after a sandbox's memory changes. A
@@ -376,3 +421,5 @@ function defaultSpec(provider: string): CloudHostSpec | undefined {
   const defaults: Record<string, CloudHostSpec> = DEFAULT_CLOUD_HOST_SPECS;
   return defaults[provider];
 }
+
+const isRealmPreview = (name: string, port: number | null) => name === BLAXEL_REALM_PREVIEW || port === BLAXEL_REALM_PORT;
