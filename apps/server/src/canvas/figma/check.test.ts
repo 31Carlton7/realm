@@ -65,6 +65,16 @@ describe("figmaCheck", () => {
     expect(await readdir(scratch)).toEqual([]);
   });
 
+  it("draws a part whose shadow or ring reaches past its box on a page as big as Figma's picture", async () => {
+    const { check, input, drawn } = setup();
+    const doc = NODES["1:1"]!.document;
+    const nodes = { ...NODES, "1:1": { ...NODES["1:1"]!, document: { ...doc, absoluteRenderBounds: { x: doc.absoluteBoundingBox!.x - 3, y: doc.absoluteBoundingBox!.y - 2.5, width: 46, height: 28 } } } };
+    const pngs = new Map([...input.pngs, ["1:1", flat(92, 56, [51, 102, 204])]]);
+    await check.run({ ...input, nodes, pngs });
+    expect(drawn[0]!.o).toMatchObject({ w: 46, h: 28, bounds: { w: 46, h: 28, x: 0, y: 0 } });
+    expect(drawn[0]!.html).toContain('<div style="position: absolute; left: 3px; top: 2.5px; width: 40px; height: 20px"><div data-rc="made-up/Tag"');
+  });
+
   it("draws a component with one the library already held inside it, and scores only the import's", async () => {
     const { check, input, drawn } = setup();
     const { library, files } = input;

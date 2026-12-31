@@ -113,20 +113,24 @@ export function strokeShadows(node: FigmaNode, color: string | null): string[] {
   if (!paint || paint.type !== "SOLID" || !color) return [];
   const align = strokeAlign(node);
   const overlay = strokeAboveChildren(node);
+  const out: string[] = [];
   if (node.individualStrokeWeights) {
-    if (overlay || align !== "INSIDE") return [];
     const s = node.individualStrokeWeights;
-    const out: string[] = [];
-    if (s.top) out.push(`inset 0 ${px(s.top)} 0 0 ${color}`);
-    if (s.bottom) out.push(`inset 0 ${px(-s.bottom)} 0 0 ${color}`);
-    if (s.left) out.push(`inset ${px(s.left)} 0 0 0 ${color}`);
-    if (s.right) out.push(`inset ${px(-s.right)} 0 0 0 ${color}`);
+    const inside = overlay ? 0 : { INSIDE: 1, CENTER: 0.5, OUTSIDE: 0 }[align] ?? 1;
+    const outside = { INSIDE: 0, CENTER: 0.5, OUTSIDE: 1 }[align] ?? 0;
+    // An inset shadow moves in from a side; an outside one is the box moved out past it.
+    for (const [share, kind] of [[inside, "inset "], [-outside, ""]] as const) {
+      if (!share) continue;
+      if (s.top) out.push(`${kind}0 ${px(s.top * share)} 0 0 ${color}`);
+      if (s.bottom) out.push(`${kind}0 ${px(-s.bottom * share)} 0 0 ${color}`);
+      if (s.left) out.push(`${kind}${px(s.left * share)} 0 0 0 ${color}`);
+      if (s.right) out.push(`${kind}${px(-s.right * share)} 0 0 0 ${color}`);
+    }
     return out;
   }
   const w = node.strokeWeight ?? 1;
   const inner = { INSIDE: w, CENTER: w / 2, OUTSIDE: 0 }[align] ?? w;
   const outer = { INSIDE: 0, CENTER: w / 2, OUTSIDE: w }[align] ?? 0;
-  const out: string[] = [];
   if (inner && !overlay) out.push(`inset 0 0 0 ${px(inner)} ${color}`);
   if (outer) out.push(`0 0 0 ${px(outer)} ${color}`);
   return out;
@@ -164,6 +168,12 @@ export function strokeOverlayCss(node: FigmaNode, color: string | null, w: numbe
     "background-image": image,
     "-webkit-mask": ring, "-webkit-mask-composite": "xor", mask: ring, "mask-composite": "exclude",
   };
+}
+
+/** Whether `strokeOverlayCss` paints past the node's box, where the node's own clip would cut it. */
+export function strokeReachesOut(node: FigmaNode): boolean {
+  const paint = strokePaint(node);
+  return !!paint && paint.type !== "SOLID" && strokeAlign(node) !== "INSIDE";
 }
 
 /**
