@@ -315,7 +315,7 @@ try {
   await page.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
   await sleep(300);
   const stops = (i) => ev(`(() => { const c = ${CARDS}[${i}]; const at = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-    const r = c.getBoundingClientRect(); return [{ x: r.left + 70, y: r.top + r.height / 2 }, at(c.querySelector(".end")), at(c.querySelector(".fc-reveal"))]; })()`);
+    const r = c.getBoundingClientRect(); return [{ x: r.left + 70, y: r.top + r.height / 2 }, at(c.querySelector(".fc-open-word")), at(c.querySelector(".fc-open-more"))]; })()`);
   let at = { x: (await onCard(0)).x - 200, y: (await onCard(0)).y - 40 };
   const glide = async (to, steps) => {
     for (let s = 1; s <= steps; s++) {

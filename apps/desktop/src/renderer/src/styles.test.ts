@@ -4566,6 +4566,27 @@ describe("one card", () => {
     for (const sel of [".delegation-group", ...CARDS]) expect(bodiesFor(sel).join(" "), sel).not.toMatch(EDGE);
   });
 
+  it("rings a card that stands on a wall with one hairline in --card-edge, and nothing else", () => {
+    // The owner, 12-29: over the dither a card's fill alone let it sink into the dots. THE MUTANTS: the
+    // edge taken off one of these cards, drawn in a second colour, or the token pointed at the ink.
+    expect(tokensCss).toContain("--card-edge: var(--line-strong);");
+    const IN_TRANSCRIPT = [".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request"];
+    const ON_WALL = [".fcs", ".sp-card", ".usage-card", ".stat-tile", ...IN_TRANSCRIPT];
+    const PAINTED = [".usage-card", ".stat-tile", ...IN_TRANSCRIPT];
+    const inList = (sel: string) => (r: (typeof RULES)[number]) =>
+      r.selectors.some((s) => s.replace(/^:root\[data-squircle\] /, "").startsWith(":is(") && s.split(/[(,)]/).map((p) => p.trim()).includes(sel));
+    for (const sel of ON_WALL) {
+      expect(RULES.filter(inList(sel)).map((r) => r.body).join(" "), sel).toContain("border: var(--hairline-w) solid var(--card-edge)");
+    }
+    for (const sel of PAINTED) {
+      const painted = RULES.filter(inList(sel)).filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]"))).map((r) => r.body).join(" ");
+      expect(painted, sel).toContain("--sq-ring: var(--card-edge)");
+      expect(painted, sel).toContain("--sq-ring-w: var(--hairline-w)");
+    }
+    // Only the hairline: none of them lifts.
+    for (const sel of ON_WALL) for (const body of RULES.filter(inList(sel)).map((r) => r.body)) expect(body, sel).not.toMatch(/box-shadow:(?!\s*none)/);
+  });
+
   it("gives each card its depth and the card's curve, declared for the Chromium that will draw it", () => {
     for (const sel of CARDS) {
       const body = bodiesFor(sel).join(" ");
