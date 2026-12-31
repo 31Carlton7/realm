@@ -38,6 +38,14 @@ describe("the plan card", () => {
     expect((await screen.findByText("Claude")).getAttribute("title")).toMatch(/^Claude Max/);
   });
 
+  it("gives Antigravity a card of its own, in its logo rather than a dot", async () => {
+    await mount([row({ agentKind: "acp:antigravity", windows: [win("gemini-weekly", "Weekly", 40)] })]);
+    const who = (await screen.findByText("Antigravity")).closest(".who")!;
+    expect(who.querySelector("svg")).not.toBeNull();
+    expect(who.querySelector(".dot")).toBeNull();
+    expect(meters().map((m) => m.getAttribute("aria-valuenow"))).toEqual(["40"]);
+  });
+
   it("draws each window as a meter carrying its real percentage", async () => {
     await mount([row({
       agentKind: "claude", subscriptionType: "max",

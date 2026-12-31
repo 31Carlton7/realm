@@ -1,7 +1,8 @@
 import { Icon } from "@realm/ui";
 import { MCP_SECRET_STORAGE_NOTE, SYSTEM_BROWSER_FRAME, connectorServerName, type Connector, type McpServer } from "@realm/contracts";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { EmptyState } from "../../components/EmptyState";
+import { useFindShortcut } from "../../components/use-find-shortcut";
 import { PageRail } from "../../components/page-nav";
 import { usePageSection } from "../../components/page-entrance";
 import { PageScroll } from "../../components/ScrollFades";
@@ -32,7 +33,7 @@ export const reachOf = (s: McpServer): "every" | "space" => (s.scope.kind === "p
  * has no second system for either. Realm's own toolsets and the CLI-login switch sit under the list:
  * they are not connections, but this page is where they were reached and stays where they are.
  */
-export function ConnectionsPage({ item }: PaneProps) {
+export function ConnectionsPage({ item, focused = false }: PaneProps) {
   const spaceId = item.spaceId;
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const servers = useApp((s) => s.mcpServers);
@@ -49,6 +50,8 @@ export function ConnectionsPage({ item }: PaneProps) {
 
   const [filter, setFilter] = useState<Filter>(() => (tab === "servers" ? { kind: "needs" } : { kind: "all" }));
   const [query, setQuery] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
+  useFindShortcut(searchField, focused);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState<{ url?: string; addTo: "every" | "space" } | null>(null);
@@ -140,7 +143,7 @@ export function ConnectionsPage({ item }: PaneProps) {
   const search = (
     <label className="cx-field">
       <Icon name="search" size={16} />
-      <input aria-label="Search connections" placeholder="Search connections" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input ref={searchField} aria-label="Search connections" placeholder="Search connections" value={query} onChange={(e) => setQuery(e.target.value)} />
     </label>
   );
   const group = (title: string, rows: ConnectionEntry[], compact: boolean) => rows.length > 0 && (

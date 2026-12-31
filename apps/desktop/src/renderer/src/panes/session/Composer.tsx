@@ -24,7 +24,7 @@ import { SkillPicker } from "./SkillPicker";
 import { ModelPicker, type AccountControl } from "./ModelPicker";
 import { ActiveAgents, useRowAgents } from "./ActiveAgents";
 import { delegationGroupSize } from "./DelegationGroupCard";
-import { PrompterStack } from "./PrompterStack";
+import { usePrompterStack } from "./PrompterStack";
 import type { SessionSubagent } from "./session-subagents";
 import { AddSubAgent } from "./AddSubAgent";
 import { CHILD_ORIGINS } from "../session-labels";
@@ -1592,6 +1592,17 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove}
       run={queueRun} />
   );
+  const stack = usePrompterStack({
+    enabled: !compact,
+    sessionId: session.id,
+    queued,
+    running,
+    groups: agentsBeside ? NO_GROUPS : waitingGroups,
+    subagents: waitSubagents,
+    onOpenSubagent,
+    queue: <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS}
+      run={queueRun} variant="stack" />,
+  });
 
   const dockRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -1978,10 +1989,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       )}
       {!compact && goal}
       {!compact && <TodoStrip todos={todos} />}
-      {(showWork || showReview || rowAgents.length > 0) && (
+      {(showWork || showReview || stack.showPill || rowAgents.length > 0) && (
         <div className="composer-overstrip">
           {showWork && <WorkingPill since={workingSince} />}
           {showReview && <WhatChanged changes={changes} onOpen={onOpenDiff} />}
+          {stack.pill}
           <ActiveAgents sessionId={session.id} agents={rowAgents} onMessage={mentions ? addressAgent : undefined} />
         </div>
       )}
@@ -1989,12 +2001,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       {!compact && pendingMove && (
         <ComposerQueue kind={kind} queued={NO_QUEUED} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove} />
       )}
-      {!compact && (
-        <PrompterStack sessionId={session.id} queued={queued} running={running} groups={agentsBeside ? NO_GROUPS : waitingGroups}
-          subagents={waitSubagents} onOpenSubagent={onOpenSubagent}
-          queue={<ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS}
-            run={queueRun} variant="stack" />} />
-      )}
+      {stack.sheet}
       {/* The whole card is the drop target — aiming at a 44px textarea with a file in hand is a chore.
           §6 forbids animating during a drag, so the state change is a static ring, not a transition. */}
       {/* The card wears the MODE. Ask and Plan both mean "the agent will not change anything", and

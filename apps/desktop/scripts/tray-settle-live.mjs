@@ -111,7 +111,7 @@ async function setMode(api, mode) {
 }
 
 /** The open tray's box, padded, for pictures. */
-const TRAY = `[...document.querySelectorAll('.prompter-stack')].find((e) => e.checkVisibility())`;
+const TRAY = `[...document.querySelectorAll('.prompter-stack')].find((e) => e.closest('.session-pane')?.checkVisibility())`;
 const trayClip = async () => {
   const b = await ev(`(() => { const t = ${TRAY}; if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
   return b && { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 16), width: b.width + 32, height: b.height + 32 };
@@ -244,7 +244,7 @@ async function leadWithTray(api, space, trigger = "TS lead") {
   await api.call("sessions.send", { id: session.id, text: trigger, attachments: [], mentions: [] });
   await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, `${title} settles`);
   await until(() => ev(`(() => { const b = [...document.querySelectorAll('.item-list .item-row')].find((x) => x.textContent.includes(${js(title)})); if (!b) return false; b.click(); return true; })()`), 20_000, `the row of ${title}`);
-  await until(() => ev(`(() => { const t = ${TRAY}; if (!t) return false; if (!t.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return t.hasAttribute('data-open') && t.querySelectorAll('.stack-agent').length === 4; })()`), 30_000, `the tray of ${title}`);
+  await until(() => ev(`(() => { const t = ${TRAY}; if (!t) return false; if (!t.hasAttribute('data-open')) t.parentElement.querySelector('.prompter-stack-pill')?.click(); return t.hasAttribute('data-open') && t.querySelectorAll('.stack-agent').length === 4; })()`), 30_000, `the tray of ${title}`);
   await until(() => ev(`[...${TRAY}.querySelectorAll('.stack-agent')].every((r) => r.dataset.state === 'working')`), 30_000, "four working rows");
   await sleep(900);
   await stub();

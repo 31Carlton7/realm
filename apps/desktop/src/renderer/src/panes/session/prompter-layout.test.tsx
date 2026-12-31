@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { act, render } from "@testing-library/react";
-import { sessionEvent } from "@realm/contracts";
-import { StoreContext, createAppStore, type PrompterLayout } from "../../state/store";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { sessionEvent, type DiffSummary } from "@realm/contracts";
+import { StoreContext, createAppStore, type PickedAttachment, type PrompterLayout } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 /**
  * Settings ▸ General ▸ Prompter layout. One row, under is the default: the settings row stands under
@@ -95,4 +97,114 @@ describe("One row", () => {
     run(store);
     expect(working()).toHaveTextContent("Working");
   });
+});
+
+describe("attachment gutter across prompter layouts", () => {
+  const shot = (n: number): PickedAttachment => ({ path: `/x/img-${n}.png`, mime: "image/png", name: `img-${n}.png`, size: 1 });
+
+  it.each<[PrompterLayout, boolean]>([
+    ["one-row-below", true],
+    ["one-row", true],
+    ["classic", false],
+  ])("exposes the gutter hook on %s (%s) with attachments and multi-line draft directly under .composer", async (layout, expectsGutter) => {
+    vi.stubGlobal("realm", { attachmentThumbnail: vi.fn(async () => null) });
+    const { store } = await mount(layout);
+    act(() => {
+      store.setState({
+        drafts: { se1: "Line one\nLine two\nLine three" },
+        pendingAttachments: { se1: [shot(1), shot(2)] },
+        draftTabs: { se1: [{ itemId: "t1", kind: "browser", title: "Spec", favicon: "", url: "https://example.com", card: { itemId: "t1", kind: "browser", title: "Spec", url: "https://example.com", bytes: 512, truncated: false } }] },
+      });
+    });
+    const d = dock();
+    const card = d.querySelector(":scope > .composer")!;
+    if (expectsGutter) expect(d).toHaveAttribute("data-prompter", layout);
+    else expect(d).not.toHaveAttribute("data-prompter");
+    expect(card.querySelector(":scope > .composer-files")).not.toBeNull();
+    expect(card.querySelector(":scope > .composer-tabs")).not.toBeNull();
+    expect(Boolean(card.querySelector(":scope > .composer-line"))).toBe(expectsGutter);
+  });
+
+  it("accounts for the wider + gutter padding when folding overflowing attachments on narrow panes", async () => {
+    vi.stubGlobal("realm", { attachmentThumbnail: vi.fn(async () => null) });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    // 382px row: 46px left gutter + 14px right inset leaves 322px (fits 3 tiles + "+2", whereas 14px or 0px left fits all 5).
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("composer-files") ? 382 : 0;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const width = this.parentElement?.classList.contains("composer-files") ? 64 : 0;
+      return { width, height: width, left: 0, top: 0, right: width, bottom: width, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => {
+      const cs = real(el);
+      if (!el.classList.contains("composer-files")) return cs;
+      return new Proxy(cs, {
+        get: (t, k) => (k === "paddingLeft" ? "46px" : k === "paddingRight" ? "14px" : k === "columnGap" ? "8px" : Reflect.get(t, k)),
+      });
+    });
+
+    const { store } = await mount("one-row-below");
+    act(() => {
+      store.setState({ pendingAttachments: { se1: [shot(1), shot(2), shot(3), shot(4), shot(5)] } });
+    });
+    const more = await screen.findByRole("button", { name: "Show 2 more attachments" });
+    expect(more.textContent).toBe("+2");
+    expect(document.querySelectorAll(".composer-files > .composer-attach-item:not([data-overflow])")).toHaveLength(3);
+
+    fireEvent.click(more);
+    expect(document.querySelector(".composer-files")).toHaveAttribute("data-expanded");
+    expect(document.querySelectorAll(".composer-files > .composer-attach-item:not([data-overflow])")).toHaveLength(5);
+  });
+});
+
+describe("compact tray pill beside Review across prompter layouts", () => {
+  const diff: DiffSummary = {
+    root: "/tmp", branch: "feat/x", totalFiles: 22, truncated: false,
+    files: [{ path: "src/app.ts", oldPath: null, status: "modified", staged: false, unstaged: true, binary: false, additions: 3, deletions: 1 }],
+  };
+  const fyi = {
+    id: "fyi-1", text: "From @review: Ready.", attachments: [], ts: 1, held: false, fyi: true as const,
+    from: { sessionId: "h1", title: "@review", teammateId: "t1" },
+  };
+
+  it.each<PrompterLayout>(["one-row-below", "one-row", "classic"])(
+    "seats the compact tray pill beside Review in %s, hides it while open, and works with Review absent",
+    async (layout) => {
+      const { store } = await mount(layout);
+      act(() => {
+        store.setState({
+          diffs: { "/tmp": diff },
+          sessionQueues: { se1: [fyi] },
+        });
+      });
+      const over = document.querySelector(".composer-overstrip")!;
+      expect(over.querySelector(".what-changed")).not.toBeNull();
+      const trayPill = over.querySelector<HTMLButtonElement>(".prompter-stack-pill")!;
+      expect(trayPill).not.toBeNull();
+      expect(trayPill).toHaveAccessibleName("1 FYI");
+      expect(document.querySelector(".prompter-stack")).not.toHaveAttribute("data-open");
+
+      // Opening hides the compact pill while leaving Review above the expanded sheet.
+      fireEvent.click(trayPill);
+      expect(document.querySelector(".prompter-stack")).toHaveAttribute("data-open");
+      expect(document.querySelector(".prompter-stack-pill")).toBeNull();
+      expect(document.querySelector(".composer-overstrip .what-changed")).not.toBeNull();
+
+      // Closing restores the compact pill beside Review.
+      fireEvent.click(document.querySelector(".prompter-stack-line")!);
+      expect(document.querySelector(".prompter-stack")).not.toHaveAttribute("data-open");
+      expect(document.querySelector(".composer-overstrip .prompter-stack-pill")).not.toBeNull();
+
+      // Review absent: compact tray pill stands alone in .composer-overstrip; opening removes the empty over-strip.
+      act(() => { store.setState({ diffs: { "/tmp": null } }); });
+      expect(document.querySelector(".composer-overstrip .what-changed")).toBeNull();
+      const soloPill = document.querySelector<HTMLButtonElement>(".composer-overstrip .prompter-stack-pill")!;
+      expect(soloPill).not.toBeNull();
+      fireEvent.click(soloPill);
+      expect(document.querySelector(".composer-overstrip")).toBeNull();
+      expect(document.querySelector(".prompter-stack")).toHaveAttribute("data-open");
+    },
+  );
 });

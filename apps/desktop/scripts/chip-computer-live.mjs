@@ -22,6 +22,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, handOverAppToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, electronBinary, freePort, launchLiveApp, serverEntry, sleep, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/chip-computer");
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -211,7 +212,7 @@ async function main() {
   // turn
   await press(menuRow("web-app"));
   await until(() => evalIn(`__live.shown('.strip-host-project')?.textContent.includes("web-app")`), 10_000, "the project chip on web-app");
-  await evalIn(`(() => { const t = document.querySelector('.composer-input'); t.focus(); return true; })()`);
+  await evalIn(prompter().focus());
   await app.page.send("Input.insertText", { text: "Where does the ranking model run?" });
   await press(`document.querySelector('.composer-send')`);
   const mirrored = async () => (await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 })).map((e) => e.event);

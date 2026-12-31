@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { terminalColors, terminalFont, TerminalHub, type HubTransport, type TerminalLike } from "./terminal-hub";
+import { terminalColors, terminalFindDecorations, terminalFont, TerminalHub, type HubTransport, type TerminalLike } from "./terminal-hub";
 
 type Listener = (payload: unknown) => void;
 
@@ -613,3 +613,15 @@ describe("the code face reaches a terminal that is already open", () => {
   });
 });
 
+describe("find marks", () => {
+  afterEach(() => document.documentElement.removeAttribute("data-mode"));
+
+  it("are solid #RRGGBB, the only form xterm draws, and the current one is deeper than the rest", () => {
+    for (const mode of ["dark", "light"]) {
+      document.documentElement.setAttribute("data-mode", mode);
+      const d = terminalFindDecorations();
+      for (const colour of [d.matchBackground, d.activeMatchBackground, d.activeMatchBorder]) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
+      expect(d.activeMatchBackground).not.toBe(d.matchBackground);
+    }
+  });
+});

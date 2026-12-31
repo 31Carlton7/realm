@@ -136,16 +136,12 @@
   pointer-events: none;
 }
 /* The column is opaque for now (the owner, 12-05: "I don't want any more transparent elements in the
-   app for now", glass included; maybe later). It stands on `--page`, the ground `--sidebar-ground`
-   comes to at 100% and under Reduce Transparency, so the Sidebar translucency slider still moves the
-   rail and the title row beside it and no longer the column. To bring the see-through column back,
-   put `--sidebar-ground` back in both rules. */
+   app for now", glass included; maybe later). It stands on `--canvas`, the panes' own face, so the
+   three sheets in the frame are one colour (the owner, 12-29: "the same color as the session and
+   documents pane"). To bring the see-through column back, put `--sidebar-ground` here. */
 .sidebar::before {
   inset: var(--frame-top) var(--sidebar-gap) var(--pane-gap) 0;
-  background: var(--page); border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
-}
-:root[data-mode="dark"] .sidebar::before {
-  background: linear-gradient(var(--fill-1), var(--fill-1)), var(--page);
+  background: var(--canvas); border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 /* The panes are a sheet of their own, floating as the side panel does (the owner, 12-24: "bottom
    corners here and margins similar to the right side"): the pane's corner on all four, the frame's
@@ -350,7 +346,7 @@ input.sb-space-name { flex: 1; }
 .sb-mate-tile { position: relative; display: grid; place-items: center; width: 40px; height: 40px;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); }
 .sb-mate-state { position: absolute; top: -3px; right: -3px; }
-.sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: var(--shadow-badge-cutout); }
+.sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: var(--shadow-dot-cutout); }
 .sb-mate-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--t-meta); color: var(--ink-2); }
 .sb-mate[data-unread] .sb-mate-name { color: var(--ink); font-weight: var(--t-weight-semibold); }

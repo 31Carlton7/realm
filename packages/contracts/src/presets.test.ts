@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SPACE_COLORS, SPACE_ICONS, pickSpaceColor, parseSpaceIcon, acpBuildMode, acpPlanMode, acpSessionConfig, acpWellKnownMode, parseAcpConfigOptions, AGENT_CLI_COMMANDS, AGENT_META, AGENT_MODELS, AGENT_LOGIN_HINTS, AGENT_NOTES, AGENT_SETUP, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, AGENT_SUPPORTS_PLAN_MODE, ASK_PERMISSION_MODE, ASKS_IN_FULL_ACCESS, fullAccessAllows, fullAccessLogLine, acpAskMode, isReadOnlyMode, sessionModeOf, modeWireValue, DEFAULT_MODEL_LABEL, PERMISSION_MODES, PLAN_PERMISSION_MODE, SELECTABLE_AGENT_KINDS, SESSION_MODES, AGENT_MIDTURN_DELIVERY, AGENT_SESSION_RESUME, MID_TURN_MODES, resolveMidTurnMode, steerNote, type AcpSessionMode } from "./presets";
+import { SPACE_COLORS, SPACE_ICONS, pickSpaceColor, parseSpaceIcon, acpBuildMode, acpPlanMode, acpSessionConfig, acpWellKnownMode, parseAcpConfigOptions, AGENT_CLI_COMMANDS, AGENT_META, AGENT_MODELS, AGENT_LOGIN_HINTS, AGENT_NOTES, AGENT_SETUP, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_FULL_ACCESS, AGENT_SUPPORTS_PERMISSION_MODES, AGENT_SUPPORTS_PLAN_MODE, ASK_PERMISSION_MODE, ASKS_IN_FULL_ACCESS, fullAccessAllows, fullAccessLogLine, acpAskMode, isReadOnlyMode, sessionModeOf, modeWireValue, DEFAULT_MODEL_LABEL, PERMISSION_MODES, PLAN_PERMISSION_MODE, SELECTABLE_AGENT_KINDS, SESSION_MODES, AGENT_MIDTURN_DELIVERY, AGENT_SESSION_RESUME, MID_TURN_MODES, resolveMidTurnMode, steerNote, type AcpSessionMode } from "./presets";
 import { AgentKindSchema } from "./entities";
 describe("presets", () => {
   it("has no duplicate icon names", () => { expect(new Set(SPACE_ICONS).size).toBe(SPACE_ICONS.length); });
@@ -115,8 +115,20 @@ describe("AGENT_SUPPORTS_PERMISSION_MODES", () => {
     // ACP mode ids are agent-defined, so Realm's own ids are never transmitted by AcpAdapter.start().
     expect(AGENT_SUPPORTS_PERMISSION_MODES["acp:cursor"]).toBe(false);
     expect(AGENT_SUPPORTS_PERMISSION_MODES["acp:gemini"]).toBe(false);
+    expect(AGENT_SUPPORTS_PERMISSION_MODES["acp:antigravity"]).toBe(false);
     expect(AGENT_SUPPORTS_PERMISSION_MODES.claude).toBe(true);
     expect(AGENT_SUPPORTS_PERMISSION_MODES.codex).toBe(true);
+  });
+});
+
+describe("AGENT_SUPPORTS_FULL_ACCESS", () => {
+  it("covers every agent kind and enables Realm-side Full access on ACP harnesses", () => {
+    for (const kind of AgentKindSchema.options) {
+      expect(typeof AGENT_SUPPORTS_FULL_ACCESS[kind], kind).toBe("boolean");
+      if (kind.startsWith("acp:") || AGENT_SUPPORTS_PERMISSION_MODES[kind]) {
+        expect(AGENT_SUPPORTS_FULL_ACCESS[kind], kind).toBe(true);
+      }
+    }
   });
 });
 

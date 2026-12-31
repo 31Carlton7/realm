@@ -35,7 +35,8 @@
 /* The pinned files take what of that share the Library leaves, and scroll past it (PaneTabs' pins). */
 .documents-tabs-pinned { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
+/* The hairline gets a step of its own either side of the row's gap: 8 from the book and from the first tab's pill. */
+.documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; margin: 0 var(--sp-1); background: var(--line-strong); }
 .documents-tabs-scroll { display: flex; align-items: center; gap: var(--tab-gap); flex: 1 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 /* The open files fill the row and share it evenly, as the panel's own tabs do (main.css, `.pane-tab`),
@@ -528,6 +529,17 @@ span.documents-name:hover { background: none; }
 .pdf-hit { border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .pdf-hit[data-current] { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .pdf-links { position: absolute; inset: 0; z-index: var(--z-local-control); pointer-events: none; }
+/* An agent's marks. The page is white paper in both faces, so the highlighter is a fixed yellow
+   (the light face's --yellow is an olive), multiplied so the words stay black. */
+.pdf-agent-marks { position: absolute; inset: 0; pointer-events: none; }
+.pdf-agent-highlight { position: absolute; border-radius: var(--r-xs); background: oklch(0.91 0.15 98); mix-blend-mode: multiply; }
+.pdf-agent-box { position: absolute; border-radius: var(--r-xs); corner-shape: var(--corner-sm); outline: 2px solid var(--accent); }
+.pdf-agent-note { position: absolute; max-width: 40%; padding: 4px 8px; border: 0; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+  background: var(--accent-fill); color: var(--on-accent); font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui);
+  text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; }
+.pdf-agent-note-folded { position: absolute; width: 14px; height: 14px; padding: 0; border: 0; border-radius: var(--r-xs); corner-shape: var(--corner-sm);
+  background: var(--accent-fill); pointer-events: auto; }
+.pdf-map-mark[data-kind="agent"] { fill: var(--yellow); }
 .pdf-link { position: absolute; pointer-events: auto; border-radius: var(--r-xs); }
 .pdf-link:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* The page strip: a column on the pane's own ground beside the pages, told apart by being its own

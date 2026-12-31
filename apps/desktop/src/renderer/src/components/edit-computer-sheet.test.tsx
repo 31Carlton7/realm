@@ -29,6 +29,30 @@ const SANDBOX: DriverMeta = {
   capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
 };
 
+/** Blaxel as the server lists it once a sandbox's own options can change. */
+const BLAXEL: DriverMeta = {
+  ...SANDBOX,
+  options: [
+    ...SANDBOX.options.filter((o) => o.key !== "labels"),
+    { key: "diskGb", label: "Volume", type: "size", group: "advanced", mutable: "live", min: 1 },
+    { key: "image", label: "Image", type: "string", choices: [{ value: "blaxel/base-image:latest", label: "blaxel/base-image:latest" }], group: "advanced", mutable: "restart" },
+    { key: "displayName", label: "Name in Blaxel", type: "string", group: "advanced", mutable: "live" },
+    { key: "ports", label: "Ports", type: "string", group: "advanced", mutable: "no" },
+    { key: "envs", label: "Variables", type: "secret", group: "advanced", mutable: "restart" },
+    { key: "maxAge", label: "Delete after", type: "duration", choices: [{ value: "", label: "Never" }, { value: "1d", label: "1 day" }, { value: "7d", label: "7 days" }], group: "advanced", mutable: "live" },
+    { key: "deleteAt", label: "Delete on", type: "date", group: "advanced", mutable: "live" },
+    { key: "standbyGraceSeconds", label: "Standby grace, seconds", type: "number", group: "advanced", mutable: "no" },
+    { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
+  ],
+  capabilities: { ...SANDBOX.capabilities, growDisk: "hot" },
+};
+const sandbox = (over: Partial<ComputerState> = {}) => computer({
+  name: "web-sbx", driver: BLAXEL, removes: [],
+  options: { region: "us-pdx-1", size: "8192", diskGb: 50, image: "blaxel/base-image:latest", displayName: null, ports: [{ target: 3000, protocol: "HTTP" }],
+    envs: [{ name: "TOKEN", secret: true }, { name: "MODE", secret: false }], maxAge: null, deleteAt: null, standbyGraceSeconds: 0 },
+  ...over,
+});
+
 /** Google Cloud as the server lists it: its machine type changes with a stop and start. */
 const GCP: DriverMeta = {
   ...VM,
@@ -175,6 +199,189 @@ describe("Edit computer sheet", () => {
     expect(sheet.getByText("· changed")).toBeInTheDocument();
     fireEvent.click(sheet.getByRole("button", { name: "Save and restart" }));
     await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { size: "16384" } })}`));
+  });
+
+  it("shows a sandbox's fixed options on the read-only line, and the rest as fields", async () => {
+    const { sheet } = await mount(sandbox());
+    const fixed = sheet.getByText("Set when it was made").parentElement!;
+    expect(fixed).toHaveTextContent("Ports 3000 HTTP");
+    expect(fixed).toHaveTextContent("Standby grace, seconds 0");
+    expect(fixed).not.toHaveTextContent(/Volume|Variables|Image/);
+    expect(sheet.getByRole("spinbutton", { name: /Volume, GB/ })).toHaveValue(50);
+    expect(sheet.getByRole("combobox", { name: /Delete after/ })).toHaveValue("");
+    expect(within(sheet.getByRole("combobox", { name: /Delete after/ })).getByRole("option", { name: "Never" })).toBeInTheDocument();
+    expect(sheet.getByLabelText(/Delete on/)).toHaveAttribute("type", "date");
+    expect(sheet.getByRole("group", { name: "Variables" })).toBeInTheDocument();
+    expect(sheet.getByRole("textbox", { name: "Variable 1 name" })).toHaveValue("TOKEN");
+    expect(sheet.getByLabelText("Variable 1 value")).toHaveValue("");
+    expect(sheet.getByLabelText("Variable 1 value")).toHaveAttribute("placeholder", "Unchanged");
+  });
+
+  it("shows a sandbox's kernel, disk and scratch disk on the read-only line, and edits its external id and record retention", async () => {
+    const driver: DriverMeta = { ...BLAXEL, options: [...BLAXEL.options,
+      { key: "externalId", label: "External id", type: "string", group: "advanced", mutable: "live" },
+      { key: "terminatedRetention", label: "Keep its record after deletion", type: "duration", choices: [{ value: "", label: "5 minutes" }, { value: "1d", label: "1 day" }], group: "advanced", mutable: "live" },
+      { key: "diskPercent", label: "Memory for files, %", type: "number", group: "advanced", mutable: "no" },
+      { key: "kernel", label: "Kernel", type: "string", choices: [{ value: "iptables", label: "iptables" }, { value: "tun", label: "TUN" }], group: "advanced", mutable: "no" },
+      { key: "volumeTemplate", label: "Volume template", type: "string", group: "advanced", mutable: "no" },
+      { key: "scratchGb", label: "Scratch disk", type: "size", group: "advanced", mutable: "no" },
+      { key: "scratchPath", label: "Scratch disk at", type: "string", group: "advanced", mutable: "no" },
+    ] };
+    const made = { externalId: "run-1", terminatedRetention: null, diskPercent: 50, kernel: ["iptables", "tun"], volumeTemplate: "tools:3", scratchGb: 20, scratchPath: "/scratch" };
+    const { api, sheet } = await mount(sandbox({ driver, options: { ...sandbox().options, ...made } }));
+    const fixed = sheet.getByText("Set when it was made").parentElement!;
+    for (const said of ["Memory for files, % 50", "Kernel iptables, TUN", "Volume template tools:3", "Scratch disk 20 GB", "Scratch disk at /scratch"]) expect(fixed).toHaveTextContent(said);
+    expect(sheet.getByRole("combobox", { name: /Keep its record after deletion/ })).toHaveDisplayValue("5 minutes");
+    fireEvent.change(sheet.getByRole("textbox", { name: /External id/ }), { target: { value: "run-2" } });
+    fireEvent.change(sheet.getByRole("combobox", { name: /Keep its record after deletion/ }), { target: { value: "1d" } });
+    expect(sheet.queryByText(/Saving restarts/)).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { externalId: "run-2", terminatedRetention: "1d" } })}`));
+  });
+
+  it("shows a sandbox made before those options exactly as before", async () => {
+    const { sheet } = await mount(sandbox());
+    const fixed = sheet.getByText("Set when it was made").parentElement!;
+    expect(fixed.textContent).toBe("Region us-pdx-1Ports 3000 HTTPStandby grace, seconds 0Set when it was made");
+  });
+
+  it("refuses a smaller volume before Save, and grows it with no restart", async () => {
+    const { api, sheet } = await mount(sandbox());
+    const volume = sheet.getByRole("spinbutton", { name: /Volume, GB/ });
+    fireEvent.change(volume, { target: { value: "40" } });
+    const problem = sheet.getByRole("alert");
+    expect(problem).toHaveTextContent("Volume only grows: 50 GB or more.");
+    // Said right under the volume, and read out with it.
+    expect(volume.closest("label")!.nextElementSibling).toBe(problem);
+    expect(volume).toHaveAttribute("aria-invalid", "true");
+    expect(volume).toHaveAttribute("aria-describedby", problem.id);
+    expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(volume, { target: { value: "80" } });
+    expect(sheet.queryByText(/Saving restarts/)).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { diskGb: 80 } })}`));
+  });
+
+  it("sends kept variables without a value, a typed one with its value, and leaves a removed one out", async () => {
+    const { api, sheet } = await mount(sandbox());
+    fireEvent.click(sheet.getByRole("button", { name: "Remove variable 2" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Add a variable" }));
+    fireEvent.change(sheet.getByRole("textbox", { name: "Variable 2 name" }), { target: { value: "NEW" } });
+    const problem = sheet.getByRole("alert");
+    expect(problem).toHaveTextContent("A new variable needs a name and a value.");
+    expect(problem.parentElement).toBe(sheet.getByRole("group", { name: "Variables" }));
+    expect(sheet.getByRole("group", { name: "Variables" })).toHaveAttribute("aria-describedby", problem.id);
+    expect(sheet.getByLabelText("Variable 2 value")).toHaveAttribute("aria-describedby", problem.id);
+    expect(sheet.getByRole("textbox", { name: "Variable 2 name" })).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(sheet.getByLabelText("Variable 2 value"), { target: { value: "n3w" } });
+    expect(sheet.queryByRole("alert")).toBeNull();
+    expect(sheet.getByText(/Changing its variables restarts it/)).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Save and restart" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { envs: [{ name: "TOKEN", secret: true }, { name: "NEW", value: "n3w", secret: false }] } })}`));
+  });
+
+  it("lets a kept variable turn secret only with a new value", async () => {
+    const { sheet } = await mount(sandbox());
+    const secret = within(sheet.getAllByText("Secret")[1]!.closest("label")!).getByRole("checkbox");
+    expect(secret).toBeDisabled();
+    fireEvent.change(sheet.getByLabelText("Variable 2 value"), { target: { value: "prod" } });
+    expect(secret).toBeEnabled();
+  });
+
+  it("refuses Realm's own logging variable, in any case, before Save", async () => {
+    const { sheet } = await mount(sandbox());
+    fireEvent.click(sheet.getByRole("button", { name: "Add a variable" }));
+    fireEvent.change(sheet.getByRole("textbox", { name: "Variable 3 name" }), { target: { value: "sandbox_disable_process_logging" } });
+    fireEvent.change(sheet.getByLabelText("Variable 3 value"), { target: { value: "false" } });
+    const problem = sheet.getByRole("alert");
+    expect(problem).toHaveTextContent("Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself, so Blaxel keeps no log of what runs there.");
+    expect(problem.parentElement).toBe(sheet.getByRole("group", { name: "Variables" }));
+    expect(sheet.getByRole("textbox", { name: "Variable 3 name" })).toHaveAttribute("aria-invalid", "true");
+    expect(sheet.getByRole("button", { name: "Save and restart" })).toBeDisabled();
+  });
+
+  it("names each change that restarts a sandbox before Save", async () => {
+    const { sheet } = await mount(sandbox());
+    fireEvent.change(sheet.getByRole("combobox", { name: /Memory/ }), { target: { value: "16384" } });
+    fireEvent.change(sheet.getByLabelText("Variable 1 value"), { target: { value: "t0ken" } });
+    expect(sheet.getByText("Changing its memory and variables restarts it. Save is refused while a turn is running there. Files on its volume stay. Anything installed outside its volume is lost.")).toBeInTheDocument();
+  });
+
+  it("says what a restart loses outside the volume as far as Blaxel's docs say it", async () => {
+    const { sheet } = await mount(sandbox());
+    fireEvent.change(sheet.getByRole("combobox", { name: /Image/ }), { target: { value: "blaxel/node:latest" } });
+    expect(sheet.getByText(/Changing its image restarts it/)).toHaveTextContent(/Files on its volume stay\. Anything installed outside its volume is lost\.$/);
+    fireEvent.change(sheet.getByRole("combobox", { name: /Image/ }), { target: { value: "blaxel/base-image:latest" } });
+    fireEvent.change(sheet.getByLabelText("Variable 1 value"), { target: { value: "t0ken" } });
+    expect(sheet.getByText(/Changing its variables restarts it/)).toHaveTextContent(/Files on its volume stay\. On some sandboxes, anything installed outside its volume is lost too\.$/);
+  });
+
+  it("sends a day to delete on as that day's local midnight, and Never as none", async () => {
+    const { api, sheet } = await mount(sandbox({ options: { ...sandbox().options, maxAge: "1d" } }));
+    fireEvent.change(sheet.getByLabelText(/Delete on/), { target: { value: "2027-02-01" } });
+    fireEvent.change(sheet.getByRole("combobox", { name: /Delete after/ }), { target: { value: "" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    const deleteAt = new Date("2027-02-01T00:00").toISOString();
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { maxAge: null, deleteAt } })}`));
+  });
+
+  it("waits for a restarted sandbox after Save, and says so while it restarts and when it never answers", async () => {
+    const { store, sheet } = await mount(sandbox());
+    const awaited: string[] = [];
+    act(() => store.setState({ awaitCloudRestart: async (id: string) => { awaited.push(id); } }));
+    fireEvent.change(sheet.getByRole("combobox", { name: /Memory/ }), { target: { value: "16384" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Save and restart" }));
+    await waitFor(() => expect(awaited).toEqual(["h1"]));
+    act(() => store.setState({ cloudRestarts: { h1: "restarting" } }));
+    expect(sheet.getByText("Restarting web-sbx")).toBeInTheDocument();
+    expect(sheet.getByText("Waiting for Realm on it to answer.")).toBeInTheDocument();
+    act(() => store.setState({ cloudRestarts: { h1: "unreachable" } }));
+    expect(sheet.queryByText("Restarting web-sbx")).toBeNull();
+    expect(sheet.getByText("web-sbx didn't answer after restarting")).toBeInTheDocument();
+    expect(sheet.getByText("Realm on it did not answer within 5 minutes.")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Check again" }));
+    expect(awaited).toEqual(["h1", "h1"]);
+    act(() => store.setState({ cloudRestarts: {} }));
+    expect(sheet.queryByText(/didn't answer after restarting/)).toBeNull();
+  });
+
+  it("does not wait for a restart after a change that does not restart it", async () => {
+    const { store, sheet } = await mount(sandbox());
+    const awaited: string[] = [];
+    act(() => store.setState({ awaitCloudRestart: async (id: string) => { awaited.push(id); } }));
+    fireEvent.change(sheet.getByRole("textbox", { name: /Name in Blaxel/ }), { target: { value: "Web" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled());
+    expect(awaited).toEqual([]);
+  });
+
+  it("says what a Save that did not finish changed, and shows what the sandbox has now", async () => {
+    const { api, sheet } = await mount(sandbox(), (a) => {
+      a.computerEdit = async (id) => {
+        a.calls.push(`computerEdit:${id}`);
+        throw new Error("Its volume grew to 80 GB. Its memory did not change. Blaxel refused PUT /sandboxes/realm-h1: 500");
+      };
+      const read = a.computerState;
+      a.computerState = async (id) => ({ ...await read(id), options: { ...sandbox().options, diskGb: 80 } });
+    });
+    fireEvent.change(sheet.getByRole("spinbutton", { name: /Volume, GB/ }), { target: { value: "80" } });
+    fireEvent.change(sheet.getByRole("combobox", { name: /Memory/ }), { target: { value: "16384" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Save and restart" }));
+    expect(await sheet.findByText("Save didn't finish")).toBeInTheDocument();
+    expect(sheet.getByText(/Its volume grew to 80 GB. Its memory did not change./)).toBeInTheDocument();
+    await waitFor(() => expect(sheet.getByRole("spinbutton", { name: /Volume, GB/ })).toHaveValue(80));
+    expect(api.calls).toContain("computerEdit:h1");
+  });
+
+  it("says a VM's refused Save in a notice, as before, and keeps its choice", async () => {
+    const { store, sheet } = await mount(computer({ driver: GCP, price: GCP_PRICE, status: "stopped" }), (a) => {
+      a.computerEdit = async () => { throw new Error("Google Cloud offers e2-micro as its machine type, not e2-small"); };
+    });
+    fireEvent.change(sheet.getByRole("combobox", { name: "Machine type" }), { target: { value: "e2-small" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(store.getState().toasts).toMatchObject([{ tone: "error", text: "Google Cloud offers e2-micro as its machine type, not e2-small" }]));
+    expect(sheet.queryByText("Save didn't finish")).toBeNull();
+    expect(sheet.getByRole("combobox", { name: /Machine type/ })).toHaveValue("e2-small");
   });
 
   it("changes a running VM's machine type with the new price, said to restart it and not mid-turn", async () => {

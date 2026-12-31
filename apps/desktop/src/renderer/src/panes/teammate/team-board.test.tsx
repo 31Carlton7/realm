@@ -235,3 +235,72 @@ describe("the board as columns", () => {
     expect(yours).toEqual([expect.stringMatching(/^Waiting on you, Pick a name, /), expect.stringMatching(/^Waiting on you, #8 /)]);
   });
 });
+
+describe("a card that changes column", () => {
+  /** Lays the board out as columns 200px apart and cards 100px apart, and records every animation started. */
+  function layout(reduced = false) {
+    const played: [string, Keyframe[]][] = [];
+    const real = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => el === document.documentElement
+      ? ({ getPropertyValue: (name: string) => ({ "--dur-move": "320ms", "--spring-smooth": "linear(0, 1)" })[name] ?? "" } as CSSStyleDeclaration)
+      : real(el, pseudo));
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: reduced && query.includes("reduce"), addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const col = this.closest(".tm-col");
+      if (!this.matches(".tm-col-card") || !col) return { left: 0, top: 0, width: 1000, height: 1000 } as DOMRect;
+      const x = [...col.parentElement!.children].indexOf(col) * 200, y = 40 + [...col.querySelectorAll(".tm-col-card")].indexOf(this) * 100;
+      return { left: x, top: y, width: 190, height: 90 } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(90);
+    HTMLElement.prototype.animate = vi.fn(function (this: HTMLElement, frames: Keyframe[]) { played.push([this.dataset.entry!, frames]); }) as unknown as HTMLElement["animate"];
+    return played;
+  }
+  afterEach(() => { vi.restoreAllMocks(); delete (HTMLElement.prototype as Partial<HTMLElement>).animate; });
+
+  const rows = () => [
+    boardRow(1, "s1", { pr: pr(1), checks: "running", movedAt: ago(30) }),
+    boardRow(2, "s1", { pr: pr(2), checks: "running", movedAt: ago(20) }),
+    boardRow(3, "s1", { pr: pr(3), checks: "passed", movedAt: ago(10) }),
+  ];
+  /** Row 2's checks pass, as the server says after teams.board.changed. */
+  async function pass(api: { calls: string[] }, store: Parameters<typeof subscribeTeamBoard>[0], board: BoardRow[]) {
+    let hear!: (p: { spaceId: string }) => void;
+    const stop = subscribeTeamBoard(store, (_event, fn) => { hear = fn as typeof hear; return () => {}; });
+    board[1] = { ...board[1]!, checks: "passed", movedAt: Date.now() };
+    await act(async () => { hear({ spaceId: "s1" }); });
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "In review" })).getAllByRole("button")).toHaveLength(2));
+    stop();
+  }
+
+  it("glides from its old place to its new one over the cards round it, which ease to theirs", async () => {
+    const played = layout();
+    const board = rows();
+    const { api, store } = await mount(board, [lead, cto], null);
+    expect(played).toEqual([]);
+    await pass(api, store, board);
+    expect(played).toEqual(expect.arrayContaining([
+      ["2", [{ transform: "translate(-200px, 0px)", zIndex: 3 }, { transform: "none", zIndex: 3 }]],
+      ["1", [{ transform: "translate(0px, 100px)", zIndex: 1 }, { transform: "none", zIndex: 1 }]],
+      ["3", [{ transform: "translate(0px, -100px)", zIndex: 2 }, { transform: "none", zIndex: 2 }]],
+    ]));
+    expect(played).toHaveLength(3);
+  });
+
+  it("simply appears in its new column under Reduce motion", async () => {
+    const played = layout(true);
+    const board = rows();
+    const { api, store } = await mount(board, [lead, cto], null);
+    await pass(api, store, board);
+    expect(played).toEqual([]);
+  });
+
+  it("does not move on the first paint or when the list turns back into columns", async () => {
+    const played = layout();
+    await mount(rows(), [lead, cto], null);
+    fireEvent.click(board().getByRole("radio", { name: "List" }));
+    await waitFor(() => expect(board().queryByRole("group", { name: "Working" })).toBeNull());
+    fireEvent.click(board().getByRole("radio", { name: "Board" }));
+    await screen.findByRole("group", { name: "Working" });
+    expect(played).toEqual([]);
+  });
+});

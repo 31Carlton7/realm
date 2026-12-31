@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -121,13 +122,6 @@ function rpc(port, token) {
 }
 
 /** A React-controlled field, filled the way typing fills it. */
-const fill = (selector, value) => `(() => {
-  const el = document.querySelector(${JSON.stringify(selector)});
-  if (!el) return false;
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(value)});
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  return true; })()`;
 const click = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`;
 async function key(c, k, code = k, vk = 0) {
   await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk });
@@ -164,10 +158,10 @@ const VIEWER = `(() => {
     zoom: v.querySelector('.media-viewer-zoom')?.textContent ?? null,
     img: img ? { src: img.getAttribute('src').slice(0, 64), natural: [img.naturalWidth, img.naturalHeight], shown: [Math.round(ib.width), Math.round(ib.height)], complete: img.complete } : null,
     video: !!v.querySelector('video'),
-    focusInPrompter: document.activeElement?.matches?.('.media-viewer textarea.composer-input') ?? false,
+    focusInPrompter: ${prompter(".media-viewer").focused()},
     actions: [...v.querySelectorAll('.media-viewer-actions button')].map((b) => b.getAttribute('aria-label')),
     thread: v.querySelector('.media-viewer-thread')?.textContent ?? null,
-    placeholder: v.querySelector('textarea.composer-input')?.getAttribute('placeholder') ?? null,
+    placeholder: ${prompter(".media-viewer").placeholder()},
   }; })()`;
 const viewer = (c) => evalIn(c, VIEWER);
 /** The viewer fades in, and a picture already in the cache is up before the fade is done: a capture
@@ -348,7 +342,7 @@ async function main() {
   // ── 4. Asking about it, and the new version ─────────────────────────────────────────────────────
   // The scripted command writes nothing, so the file it names is put where it says it put it.
   ff(["-f", "lavfi", "-i", "color=c=black:s=1600x1000", "-vf", sky(true), "-frames:v", "1", path.join(root, "hero-warm.png")]);
-  await evalIn(c, fill(".media-viewer textarea.composer-input", "Make the sky warmer"));
+  await evalIn(c, prompter(".media-viewer").setDraft("Make the sky warmer"));
   await key(c, "Enter", "Enter", 13);
   const answered = await until(async () => {
     const v = await viewer(c);
@@ -370,7 +364,7 @@ async function main() {
     note: document.querySelector('.media-viewer-marks-note')?.textContent ?? null })`);
   check("the pen draws on the picture, and the prompter says the marks will go", marked.marks === 1 && (marked.note ?? "").includes("hero-warm-marked.png"), marked);
   await shot(c, "5b-markup-dark");
-  await evalIn(c, fill(".media-viewer textarea.composer-input", "Brighten what I circled"));
+  await evalIn(c, prompter(".media-viewer").setDraft("Brighten what I circled"));
   await key(c, "Enter", "Enter", 13);
   const withMarks = await until(async () => {
     const evs = await api.call("sessions.events", { id: lead, afterSeq: 0, limit: 500 });
@@ -444,7 +438,7 @@ async function main() {
   await shot(c, "11-video-light");
   await key(c, "ArrowLeft", "ArrowLeft", 37);
   await pictureUp(c, "hero.png");
-  await evalIn(c, fill(".media-viewer textarea.composer-input", "Make the sky warmer"));
+  await evalIn(c, prompter(".media-viewer").setDraft("Make the sky warmer"));
   await key(c, "Enter", "Enter", 13);
   await until(async () => { const v = await viewer(c); return v?.thread?.includes("Warmed the sky") && v.name === "hero-warm.png" && v.img?.complete ? v : null; }, 20_000, "the answer, light");
   await sleep(500);

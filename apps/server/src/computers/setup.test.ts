@@ -4,12 +4,12 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { join } from "node:path";
 import { DAEMON_PROTOCOL, type ComputerSetup, type SetupStep, type SetupStepId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
-import { COMPUTER_FETCH_SECONDS, installFileName, type ServerInstall } from "./install-file";
+import { COMPUTER_FETCH_SECONDS, DOWNLOAD_PAUSED, installFileName, macAppFileName, type ServerInstall } from "./install-file";
 import { ComputerLog } from "./log";
-import { busyThrough, serveInSandbox, SetupRunner, STEP_TIMEOUT_MS, switchVersion, unpack, type SetupDeps, type SetupStore } from "./setup";
+import { busyThrough, MAC_PROBE, serveInSandbox, SetupRunner, STEP_TIMEOUT_MS, switchVersion, unpack, unzipApp, type SetupDeps, type SetupStore } from "./setup";
 import type { TunnelManager } from "./tunnels";
 
 const VERSION = "3.2.0";
@@ -428,6 +428,268 @@ function sandbox(rules: Rule[] = [], o: { deps?: Partial<SetupDeps>; env?: strin
   };
   return { ...t, files, spawned, stdins };
 }
+
+/** What the shared probe prints on a Mac: no os-release, ldd or systemctl. */
+const macUname = (uname = "Darwin arm64") => [uname, "---", "", "---", "501", "---", "/dev/disk3s5 482000000 300000000 90000000 77% /System/Volumes/Data", "---", "zsh: command not found: ldd", "---", ""].join("\n");
+/** A recorded MAC_PROBE, with made-up names: an Apple silicon Mac that never sleeps and logs devuser in. */
+const macOut = (o: Partial<Record<"version" | "df" | "atScreen" | "fileVault" | "autoLogin" | "pmset" | "xcode", string>> = {}) => {
+  const m = {
+    version: "15.2", df: "/dev/disk3s5 482000000 300000000 90000000 77% /System/Volumes/Data", atScreen: "devuser", fileVault: "FileVault is Off.", autoLogin: "devuser",
+    pmset: "System-wide power settings:\n SleepDisabled\t\t0\nCurrently in use:\n standby              1\n disksleep            10\n sleep                0\n displaysleep         10",
+    xcode: "/Library/Developer/CommandLineTools", ...o,
+  };
+  return `${[m.version, m.df, m.atScreen, m.fileVault, m.autoLogin, m.pmset, m.xcode].join("\n---\n")}\n`;
+};
+const onMac = (out: string | Partial<ShellResult> = macOut(), uname?: string): Rule[] => [
+  [/^uname -sm/, () => ({ stdout: macUname(uname) })],
+  [/^sw_vers/, () => (typeof out === "string" ? { stdout: out } : out)],
+];
+describe("Connect on another Mac", () => {
+  beforeEach(() => { vi.stubEnv("REALM_MAC_HOSTS", "1"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const connect = async (rules: Rule[]) => {
+    const run = setup(rules);
+    run.runner.start("h1", "attach");
+    await run.runner.settled("h1");
+    return { ...run, row: run.store.rows.get("connect") };
+  };
+
+  it("reads an Apple silicon Mac on macOS 14 or newer and passes Connect as macos, with nothing to warn of", async () => {
+    const { row, store, ran: cmds } = await connect(onMac());
+    expect(row).toMatchObject({ state: "done", error: null, fix: null });
+    expect(store.f).toMatchObject({ os: "macos", arch: "arm64" });
+    expect(cmds).toContain(MAC_PROBE);
+  });
+
+  it("asks only read-only commands, none with sudo", () => {
+    expect(MAC_PROBE).not.toMatch(/sudo|defaults write|pmset -[abcu]|systemsetup|launchctl/);
+  });
+
+  it("refuses another Mac at Connect with REALM_MAC_HOSTS off, as before, and reads nothing more", async () => {
+    vi.stubEnv("REALM_MAC_HOSTS", undefined);
+    const { row, store, ran: cmds } = await connect(onMac());
+    expect(row).toMatchObject({ state: "failed", error: "This Realm cannot set up another Mac yet" });
+    expect(cmds).not.toContain(MAC_PROBE);
+    expect(store.f.os).toBeUndefined();
+  });
+
+  it.each([
+    ["an Intel Mac", macOut(), "Darwin x86_64", "Realm needs a Mac with Apple silicon, and this Mac has an Intel processor"],
+    ["a Mac on macOS 13", macOut({ version: "13.6.1" }), undefined, "Realm needs macOS 14 or newer, and this Mac runs macOS 13.6.1"],
+  ])("refuses %s, saying what is needed and what it found", async (_what, out, uname, error) => {
+    const { row, store } = await connect(onMac(out, uname));
+    expect(row).toMatchObject({ state: "failed", error });
+    expect(stateOf(store)["add-key"]).toBe("waiting");
+  });
+
+  it("refuses a Mac with under 5 GB free, as it does Linux", async () => {
+    const { row } = await connect(onMac(macOut({ df: "/dev/disk3s5 482000000 478000000 4000000 99% /System/Volumes/Data" })));
+    expect(row).toMatchObject({ state: "failed", error: expect.stringMatching(/Only 3\.8 GB is free/) });
+  });
+
+  it.each([
+    ["FileVault on", { fileVault: "FileVault is On." }, "FileVault is on, so after a restart this Mac cannot be reached until someone unlocks it at its screen."],
+    ["a Mac that sleeps", { pmset: " SleepDisabled\t\t0\n sleep                10\n displaysleep         10" }, "This Mac sleeps after 10 idle minutes, and Realm cannot reach it while it sleeps. Set it never to sleep in System Settings, Energy."],
+    ["no auto-login", { autoLogin: "Error: Could not find key 'autoLoginUser' in domain 'com.apple.loginwindow'." }, "Nobody logs in to this Mac automatically, so after a restart Realm does not run there until someone logs in at its screen."],
+    ["nobody at the screen", { atScreen: "root" }, "Nobody is logged in at this Mac's screen, and Realm runs there only while someone is."],
+  ])("passes Connect with %s, warning of it on the step", async (_what, o, warning) => {
+    const { row, store, logFile } = await connect(onMac(macOut(o)));
+    expect(row).toMatchObject({ state: "done", error: null, fix: warning });
+    expect(store.f.os).toBe("macos");
+    expect(logFile()).toContain(warning);
+  });
+
+  it("does not warn of sleep when it is switched off for the whole Mac", async () => {
+    const { row } = await connect(onMac(macOut({ pmset: " SleepDisabled\t\t1\n sleep                10" })));
+    expect(row).toMatchObject({ state: "done", fix: null });
+  });
+
+  it("reads a command that is missing or refused as not known: no failure, and no good answer either", async () => {
+    const { row, store } = await connect(onMac(macOut({ fileVault: "", pmset: "zsh: command not found: pmset" })));
+    expect(row).toMatchObject({ state: "done", error: null, fix: "Realm could not read whether FileVault is on, when it sleeps there." });
+    expect(store.f.os).toBe("macos");
+  });
+
+  it("passes Connect saying nothing is known when the whole read fails", async () => {
+    const { row, store } = await connect(onMac({ code: 255, stdout: "", stderr: "refused" }));
+    expect(row).toMatchObject({ state: "done", error: null });
+    expect(row?.fix).toBe("Realm could not read its macOS version, its free space, who is logged in at its screen, whether FileVault is on, whether anyone logs in automatically, when it sleeps there.");
+    expect(store.f.os).toBe("macos");
+  });
+
+  it("reads a Linux computer as before with the switch on, asking none of the Mac's commands", async () => {
+    const { row, store, ran: cmds } = await connect([computerFetch]);
+    expect(row).toMatchObject({ state: "done", fix: null });
+    expect(store.f).toMatchObject({ os: "linux", arch: "x64" });
+    expect(cmds).not.toContain(MAC_PROBE);
+  });
+});
+
+describe("setting Realm up on another Mac", () => {
+  beforeEach(() => { vi.stubEnv("REALM_MAC_HOSTS", "1"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const macRealm = '"$HOME/.realm/app/current/Realm.app/Contents/Resources/bin/realm"';
+  /** This Mac's Realm.app, zipped: what `install.macApp` answers. */
+  const appZip = Buffer.from("this Mac's Realm.app, zipped");
+  const zipped = () => {
+    const file = join(tempDir("realm-mac-app-"), macAppFileName(VERSION));
+    writeFileSync(file, appZip);
+    return file;
+  };
+  /** A Mac at Connect onward, answering what setup asks there as a Mac would: no systemctl, no journalctl. */
+  const onAnotherMac = (rules: Rule[] = []): Rule[] => [
+    ...rules,
+    ...onMac(),
+    [/^printf %s "\$HOME"/, () => ({ stdout: "/Users/devuser" })],
+    [/nc -z -G 2 127\.0\.0\.1/, () => ({ stdout: "8788" })],
+    [/claude-agent-sdk-darwin-arm64/, () => ({ stdout: "2.1.0 (Claude Code)\n" })],
+    [/service install/, () => ({ stdout: JSON.stringify({ file: "/Users/devuser/Library/LaunchAgents/co.charmtechnologies.realm.server.1a2b3c4d.plist", linger: null }) })],
+  ];
+  const setUp = async (rules: Rule[] = [], deps: Partial<SetupDeps> = {}) => {
+    const run = setup(onAnotherMac(rules), { deps: { ...deps, install: { ...setup().deps.install, macApp: async () => zipped(), ...deps.install } } });
+    run.runner.start("h1", "attach");
+    await run.runner.settled("h1");
+    return run;
+  };
+
+  it("reaches Check with no systemctl, journalctl, linger or pinned claude, on a home and a free port of its own", async () => {
+    const { store, ran: cmds, put } = await setUp();
+    expect(store.state).toBe("ready");
+    expect(Object.values(stateOf(store)).every((s) => s === "done")).toBe(true);
+    expect(store.f).toEqual({ os: "macos", arch: "arm64", remotePort: 8788 });
+    // Connect's shared probe only asks whether systemctl is there.
+    expect(ran(cmds.filter((c) => !c.startsWith("uname")), /systemctl|journalctl|loginctl|apt-get|curl|linux/)).toEqual([]);
+    expect(ran(cmds, /service install/)).toEqual([`PATH="$HOME/.realm/bin:$PATH" REALM_HOME="$HOME/.realm/home" ${macRealm} service install --listen 127.0.0.1:8788 --json`]);
+    expect(ran(cmds, /token create/)).toEqual([`REALM_HOME="$HOME/.realm/home" ${macRealm} token revoke mac-h1 >/dev/null 2>&1; REALM_HOME="$HOME/.realm/home" ${macRealm} token create mac-h1 --json`]);
+    expect(put.map(([, remote]) => remote)).toEqual([`/Users/devuser/.realm/download/${macAppFileName(VERSION)}`]);
+    expect(store.rows.get("claude")).toMatchObject({ state: "done" });
+  });
+
+  it("never names ~/Realm or realm serve's own port there, where a Realm the person runs may be", async () => {
+    const { ran: cmds } = await setUp();
+    expect(cmds.filter((c) => /bin\/realm" (service|token|status)/.test(c) && !c.includes('REALM_HOME="$HOME/.realm/home"'))).toEqual([]);
+    expect(cmds.join("\n")).not.toMatch(/\$HOME\/Realm|127\.0\.0\.1:8787/);
+  });
+
+  it("checks the copy of this Mac's Realm.app there against its SHA-256, and unpacks nothing that does not match", async () => {
+    const sha256 = createHash("sha256").update(appZip).digest("hex");
+    const { store, ran: cmds } = await setUp([[/shasum -a 256 -c/, () => ({ code: 1, stderr: "FAILED" })]]);
+    expect(ran(cmds, /shasum -a 256 -c/)).toEqual([`echo '${sha256}  /Users/devuser/.realm/download/${macAppFileName(VERSION)}' | shasum -a 256 -c --status`]);
+    expect(store.rows.get("install")).toMatchObject({ state: "failed", error: "The copy of this Mac's Realm.app changed on its way there: FAILED" });
+    expect(ran(cmds, /ditto -x/)).toEqual([]);
+  });
+
+  it("removes the zip of this Mac's Realm.app once it is sent, and when sending it fails", async () => {
+    const zips: string[] = [];
+    const macApp = async () => { zips.push(zipped()); return zips.at(-1)!; };
+    const install = { ...setup().deps.install, macApp };
+    expect((await setUp([], { install })).store.state).toBe("ready");
+    const cut = setup(onAnotherMac(), { deps: { install } });
+    const open = cut.deps.shell;
+    cut.deps.shell = async (id) => ({ ...(await open(id)), put: async () => { throw new Error("the connection dropped"); } });
+    cut.runner.start("h1", "attach");
+    await cut.runner.settled("h1");
+    expect(cut.store.rows.get("install")).toMatchObject({ state: "failed" });
+    expect(zips).toHaveLength(2);
+    expect(zips.filter((z) => existsSync(z))).toEqual([]);
+  });
+
+  it("checks the release's zip against the hash this build was given when this Mac runs no Realm.app", async () => {
+    const good = Buffer.from("the release's zip");
+    const fromRelease = (body: Buffer) => {
+      const fetched: string[] = [];
+      const install = {
+        ...setup().deps.install, macApp: undefined, files: { ...files, sha256: { [macAppFileName(VERSION)]: createHash("sha256").update(good).digest("hex") } },
+        fetch: (async (url: string) => { fetched.push(url); return new Response(new Uint8Array(body)); }) as unknown as typeof fetch,
+      };
+      return { fetched, run: setup(onAnotherMac([computerFetch]), { deps: { install } }) };
+    };
+    const tampered = fromRelease(Buffer.from("something else"));
+    tampered.run.runner.start("h1", "attach");
+    await tampered.run.runner.settled("h1");
+    expect(tampered.fetched).toEqual([`https://downloads.invalid/realm/v${VERSION}/${macAppFileName(VERSION)}`]);
+    expect(ran(tampered.run.ran, /curl -fsSL/)[0]).toContain("shasum -a 256 -c --status");
+    expect(tampered.run.store.rows.get("install")).toMatchObject({ state: "failed", error: DOWNLOAD_PAUSED });
+    expect(ran(tampered.run.ran, /ditto -x/)).toEqual([]);
+
+    const whole = fromRelease(good);
+    whole.run.runner.start("h1", "attach");
+    await whole.run.runner.settled("h1");
+    expect(whole.run.store.rows.get("install")).toMatchObject({ state: "done" });
+    expect(ran(whole.run.ran, /ditto -x/)).toHaveLength(1);
+  });
+
+  it("refuses the release's zip when this build has no hash for it", async () => {
+    const { store, fetched } = await setUp([], { install: { ...setup().deps.install, macApp: undefined } });
+    expect(store.rows.get("install")).toMatchObject({ state: "failed", error: `This build of Realm has no checksum for ${macAppFileName(VERSION)}, so it cannot install Realm there` });
+    expect(fetched).toEqual([]);
+  });
+
+  it("says to log in at that Mac's screen when its launchd agent cannot start, with the home's own service.log", async () => {
+    const said = "Nobody is logged in at this Mac's screen, so its launchd agent cannot start. Log in at devuser's screen once, then try again.";
+    const { store, ran: cmds } = await setUp([
+      [/service install/, () => ({ code: 1, stdout: JSON.stringify({ error: { code: "SERVICE", message: said } }) })],
+      [/^tail -n 20/, () => ({ stdout: "realm serve: listening\n" })],
+    ]);
+    expect(store.rows.get("start")).toMatchObject({ state: "failed", error: `Realm's service did not start: ${said}\nrealm serve: listening` });
+    expect(ran(cmds, /service\.log/)).toEqual(['tail -n 20 "$HOME/.realm/home/logs/service.log" 2>&1']);
+  });
+
+  it("asks for the Command Line Tools in place of installing packages", async () => {
+    const { store, ran: cmds } = await setUp([[/^xcode-select -p$/, () => ({ code: 2, stderr: "xcode-select: error: unable to get active developer directory" })]]);
+    expect(store.rows.get("packages")).toMatchObject({ state: "failed", fix: "Run `xcode-select --install` at that Mac's screen, then Try again." });
+    expect(ran(cmds, /apt-get|dnf|pacman|sudo/)).toEqual([]);
+  });
+
+  it("unpacks Realm.app in place only once its signature checks", () => {
+    const script = unzipApp("/Users/devuser/.realm/download/r.zip", "/Users/devuser/.realm/app/3.2.0");
+    const at = (s: string) => script.indexOf(s);
+    expect(at("ditto -x -k")).toBeGreaterThan(-1);
+    expect(at("codesign --verify --deep --strict /Users/devuser/.realm/app/3.2.0.part/Realm.app")).toBeGreaterThan(at("ditto -x -k"));
+    expect(at("rm -rf /Users/devuser/.realm/app/3.2.0 ")).toBeGreaterThan(at("codesign"));
+  });
+
+  it("goes back to the Realm.app it had when an update's new one fails its check", async () => {
+    const home = tempDir("realm-mac-update-home-");
+    const app = join(home, ".realm", "app");
+    for (const [v, says] of [["3.1.0", "3.1.0"], [VERSION, "3.1.0"]] as const) {
+      const resources = join(app, v, "Realm.app", "Contents", "Resources");
+      mkdirSync(join(resources, "bin"), { recursive: true });
+      writeFileSync(join(resources, "bin", "realm"), "#!/bin/sh\n[ \"$1\" = service ] && echo '{\"linger\":null}'\nexit 0\n");
+      chmodSync(join(resources, "bin", "realm"), 0o755);
+      writeFileSync(join(resources, "VERSION"), says);
+      const sdk = join(resources, "server", "node_modules", "@anthropic-ai", "claude-agent-sdk-darwin-arm64");
+      mkdirSync(sdk, { recursive: true });
+      writeFileSync(join(sdk, "claude"), "#!/bin/sh\necho '2.1.0 (Claude Code)'\n");
+      chmodSync(join(sdk, "claude"), 0o755);
+    }
+    symlinkSync(join(app, "3.1.0"), join(app, "current"));
+    const shell: Shell = {
+      async run(cmd) {
+        if (cmd === "xcode-select -p") return { code: 0, stdout: "/Library/Developer/CommandLineTools", stderr: "" };
+        const r = spawnSync("sh", ["-c", cmd], { encoding: "utf8", env: { ...process.env, HOME: home } });
+        return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
+      },
+      async put() { throw new Error("nothing is uploaded: this version is already there"); },
+      async close() {},
+    };
+    const pointsAt = () => readlinkSync(join(app, "current")).split("/").pop();
+    const u = setup([], { deps: {
+      shell: async () => shell, busy: async () => false,
+      check: async () => ({ version: readFileSync(join(app, "current", "Realm.app", "Contents", "Resources", "VERSION"), "utf8"), protocol: DAEMON_PROTOCOL }),
+    } });
+    u.store.f = { os: "macos", arch: "arm64", remotePort: 8788 };
+    u.store.state = "needs-update";
+    u.runner.start("h1", "update");
+    await u.runner.settled("h1");
+    expect(u.store.state).toBe("rolled-back");
+    expect(stateOf(u.store)).toMatchObject({ install: "done", claude: "done", start: "done", check: "failed", rollback: "done" });
+    expect(pointsAt()).toBe("3.1.0");
+    expect(readdirSync(app).sort()).toEqual(["3.1.0", "current"]);
+  });
+});
 
 describe("setting Realm up in a sandbox", () => {
   it("reaches Check with no systemd: realm serve runs as the named process realm-serve on the sandbox's private address", async () => {
