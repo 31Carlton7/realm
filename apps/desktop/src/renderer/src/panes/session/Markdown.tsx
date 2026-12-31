@@ -90,7 +90,7 @@ const COPY_BUTTON_HTML = iconSvg("copy", 14, "copy-icon") + iconSvg("check", 14,
 const SOURCE_CODE_HTML = iconSvg("sourceCode", 16, "md-code-mark");
 
 /** The fence's logo as the file marks draw it (`FileMark`), or the `</>` glyph where the set has none. */
-function codeMark(doc: Document, lang: string): Element {
+export function codeMark(doc: Document, lang: string): Element {
   const mark = fenceMark(lang);
   const span = doc.createElement("span");
   if (!mark) {
