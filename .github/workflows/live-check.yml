@@ -181,6 +181,7 @@ on:
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
           - waiting-line-live.mjs
+          - wall-cards-live.mjs
           - wallpaper-without-webgl-live.mjs
           - water-usage-live.mjs
           - wave-background-live.mjs
