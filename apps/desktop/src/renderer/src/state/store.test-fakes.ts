@@ -1551,6 +1551,17 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       (data.items[source.spaceId] ??= []).push(it);
       return { session: sess, itemId: it.id, environment: env };
     },
+    sideChat: async (id) => {
+      calls.push(`sideChat:${id}`);
+      const source = data.sessions.find((x) => x.id === id)!;
+      const sess = session(`se${++n}`, source.spaceId, { environmentId: source.environmentId, cwd: source.cwd, agentKind: source.agentKind,
+        permissionMode: "plan", title: `Side chat: ${source.title}`, dispatchedBy: { kind: "side_chat", sessionId: id },
+        forkedFrom: { sessionId: id, seq: source.lastEventSeq } });
+      data.sessions.push(sess);
+      const it = item(`i${n}`, source.spaceId, { kind: "session", refId: sess.id, title: sess.title });
+      (data.items[source.spaceId] ??= []).push(it);
+      return { session: sess, itemId: it.id };
+    },
     listThemes: async () => { calls.push("listThemes"); return { root: "/realm-home/themes", themes: [...data.customThemes] }; },
     pickThemeFile: async () => { calls.push("pickThemeFile"); return data.pickedThemeFile; },
     importTheme: async (path) => {
@@ -1902,6 +1913,9 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       return data.cloud;
     },
     cloudHostAnswers: async (id) => { calls.push(`cloudHostAnswers:${id}`); return { answers: true }; },
+    cloudPreviews: async (id) => { calls.push(`cloudPreviews:${id}`); return { previews: [] }; },
+    cloudAddPreview: async (id, preview) => { calls.push(`cloudAddPreview:${id}:${preview.port}`); return { previews: [] }; },
+    cloudRemovePreview: async (id, name) => { calls.push(`cloudRemovePreview:${id}:${name}`); return { previews: [] }; },
     cloudRemoveHost: async (id) => {
       calls.push(`cloudRemoveHost:${id}`);
       data.cloud = { ...data.cloud, hosts: data.cloud.hosts.filter((h) => h.id !== id) };

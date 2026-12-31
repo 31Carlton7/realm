@@ -20,6 +20,7 @@ import {
 import { PANEL_ROOMY, isPanel, putPanelAway, usePanelFit } from "./quick-chat-panel-frame";
 import { answerPill } from "./quick-chat-answer";
 import { Spinner } from "./Spinner";
+import { focusAtEnd } from "../panes/session/ComposerInput";
 
 /** The window's size. Fixed rather than resizable: it is a corner of the screen you ask something
  *  in, and a chat you want to size is a chat that wanted a pane. */
@@ -73,6 +74,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
   const fastSupport = useApp((s) => s.fastSupport);
   const effortSupport = useApp((s) => s.effortSupport);
   const submitKey = useApp((s) => s.submitKey);
+  const formatAsYouType = useApp((s) => s.formatAsYouType);
   const pos = useApp((s) => s.quickChatPos);
   const setQuickChatPos = useApp((s) => s.setQuickChatPos);
   const closeQuickChat = useApp((s) => s.closeQuickChat);
@@ -134,7 +136,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
   useEffect(() => {
     if (typeKeyPresses === 0) return;
     setTarget("ask");
-    document.querySelector<HTMLTextAreaElement>(".quick-chat .composer-input")?.focus();
+    document.querySelector<HTMLElement>(".quick-chat .composer-input")?.focus();
   }, [typeKeyPresses]);
   /* A key typed over the answer is the start of the next question: the card opens with it in the
      prompter. */
@@ -155,9 +157,8 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
   useEffect(() => {
     if (!expanded || !typed.current) return;
     typed.current = false;
-    const input = document.querySelector<HTMLTextAreaElement>(".quick-chat .composer-input");
-    input?.focus();
-    input?.setSelectionRange(input.value.length, input.value.length);
+    const input = document.querySelector<HTMLElement>(".quick-chat .composer-input");
+    if (input) focusAtEnd(input);
   }, [expanded]);
 
   /* Saving is offered once there is an answer to keep, and from then on: a second question does not
@@ -406,7 +407,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
           onSend={(text) => (target === "ask" ? showing.ask(text) : showing.addContext(text))} accessory={<>{hints}{mic}</>}
           onStop={NOOP} onOptions={NOOP} onPickModel={NOOP} onMode={NOOP} planReturn={null} canSwitchAgent={false}
           agentProbe={agentProbe} modelFavorites={modelFavorites} modelInfo={modelInfo} onToggleModelFavorite={NOOP}
-          submitKey={submitKey} />
+          submitKey={submitKey} formatAsYouType={formatAsYouType} />
       ) : (
       <Composer compact session={session} status={status} gitInfo={null} hero={false} spaceName=""
         onOpenDiff={NOOP} draft={draft} onDraftChange={(t) => setDraft(sessionId, t)}
@@ -431,7 +432,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
         agentProbe={agentProbe} modelFavorites={modelFavorites} modelInfo={modelInfo}
         onToggleModelFavorite={(key) => run(() => toggleModelFavorite(key))}
         sessionInit={transcript.init} fastSupport={fastSupport} effortSupport={effortSupport}
-        submitKey={submitKey} accessory={<>{hints}{mic}</>} />
+        submitKey={submitKey} formatAsYouType={formatAsYouType} accessory={<>{hints}{mic}</>} />
       )}
       </>
       )}

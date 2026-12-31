@@ -448,6 +448,9 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
 .msg-goal-turn:hover { color: var(--ink-2); }
 .msg-goal-caret { transition: transform var(--dur-pop) var(--ease-out-strong); }
 .msg-goal-turn[aria-expanded="true"] .msg-goal-caret { transform: rotate(90deg); }
+/* A fork's result brought back: the goal turn's disclosure, read as a sentence, so a size up from it. */
+.msg-merge-line { max-width: 85%; font-size: var(--t-small); line-height: var(--t-small-line); }
+.msg-merge-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Opened, the prompt is what the agent was handed — not the user's voice, so it is not a bubble. */
 .msg-goal-prompt { white-space: pre-wrap; color: var(--ink-2); background: var(--page);
   border-radius: var(--r-panel); corner-shape: var(--corner-lg); padding: 10px 12px; font-size: var(--t-small); line-height: var(--t-small-line); }

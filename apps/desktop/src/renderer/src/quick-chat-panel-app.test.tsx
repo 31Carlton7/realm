@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { resetBootSplashForTests } from "./boot-splash";
 import { fakeApi, type FakeApi, type FakeData } from "./state/store.test-fakes";
@@ -166,7 +167,7 @@ describe("the quick chat panel's page", () => {
 describe("the panel page's boot mark", () => {
   /* The boot mark as index.html draws it, style and all: the page is loaded into a window main keeps
      hidden until the first open, and a mark left up there sweeps at the display's full rate unseen. */
-  const html = readFileSync(join(dirname(new URL(import.meta.url).pathname), "../index.html"), "utf8");
+  const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../index.html"), "utf8");
   const boot = () => document.getElementById("boot");
   const drawn = () => boot() !== null && getComputedStyle(boot()!).display !== "none";
 

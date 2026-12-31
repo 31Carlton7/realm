@@ -1,4 +1,4 @@
-import { BlaxelSandboxOptionsSchema, CloudHostSpecSchema, isRealmVariable, realmRuns, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, CloudHostSpecSchema, blaxelNetworkWords, isRealmVariable, realmRuns, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
 import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
@@ -165,17 +165,20 @@ export class ComputerEdits {
 
   /** A change that stops or restarts a running computer waits for no turn there, so none is cut off. A
    *  computer whose Realm cannot be asked could be running one, so it is refused too: one Realm stops
-   *  can change once stopped, and a sandbox once its Realm answers again. */
+   *  can change once stopped, and a sandbox once its Realm answers again. A sandbox Blaxel says is on
+   *  standby is asked too: Blaxel can say so for seconds after a request woke it. */
   private async refuseMidTurn(computer: Computer, driver: DriverMeta, what: string): Promise<void> {
     if (computer.providerRef === null || !realmRuns(this.d.setup(computer.id))) return;
-    if (await this.provider(computer).state(computer.providerRef) !== "running") return;
+    const p = this.provider(computer);
+    const state = await p.state(computer.providerRef);
+    if (state !== "running" && !(p.pauseKind === "standby" && state === "paused")) return;
     const change = `change its ${what.toLowerCase()}`;
     let busy: boolean;
     try {
       busy = await this.d.busy(computer.id);
     } catch {
       throw new CtlError("HOST_UNREACHABLE", `Realm on ${computer.name} did not answer, so it cannot tell whether a turn is running there. ${driver.capabilities.stop
-        ? `Stop ${computer.name}, then ${change}.` : `Try again once it answers, or ${change} while ${computer.name} is on standby.`}`);
+        ? `Stop ${computer.name}, then ${change}.` : `Try again once it answers.`}`);
     }
     if (busy) throw new CtlError("HOST_BUSY", `A turn is running on ${computer.name}. Changing its ${what.toLowerCase()} ${driver.capabilities.stop ? "stops" : "restarts"} it, so save again once the turn ends.`);
   }
@@ -260,8 +263,8 @@ function optionsOf(spec: CloudHostSpec): Record<string, unknown> {
   const { provider: _, blaxel, idleStopSet: __, ...own } = spec;
   const options = { ...own, idleStopMinutes: ownIdleStop(spec) };
   if (spec.provider !== "blaxel") return options;
-  const { labels: ___, envs, ...sandbox } = BlaxelSandboxOptionsSchema.parse(blaxel ?? {});
-  return { ...options, ...sandbox, envs: envs.filter((e) => !isRealmVariable(e.name)).map(({ name, secret }) => ({ name, secret })) };
+  const { labels: ___, envs, network, ...sandbox } = BlaxelSandboxOptionsSchema.parse(blaxel ?? {});
+  return { ...options, ...sandbox, network: blaxelNetworkWords(network), envs: envs.filter((e) => !isRealmVariable(e.name)).map(({ name, secret }) => ({ name, secret })) };
 }
 
 /** Whether an edited value is not the one a computer has: a variable list by its JSON, a number or

@@ -171,7 +171,7 @@ const durations = (presets: readonly (readonly [string, string])[]) => [{ value:
 /** What Blaxel lets change on a made sandbox, option by option from its docs: memory, image and
  *  variables restart it; the volume grows in place and never shrinks; the name in Blaxel, labels, the
  *  expiry, the external id and how long its record is kept apply at once. Region, ports, both graces,
- *  memory for files, kernel, volume template and scratch disk are fixed at create (`CloudHostService.update`). */
+ *  memory for files, kernel, volume template, scratch disk and network are fixed at create (`CloudHostService.update`). */
 export const BLAXEL_DRIVER: DriverMeta = {
   id: "blaxel", kind: "machine", name: "Blaxel", logo: "blaxel",
   options: [
@@ -196,9 +196,10 @@ export const BLAXEL_DRIVER: DriverMeta = {
     { key: "volumeTemplate", label: "Volume template", type: "string", group: "advanced", mutable: "no" },
     { key: "scratchGb", label: "Scratch disk", type: "size", group: "advanced", mutable: "no", min: 1 },
     { key: "scratchPath", label: "Scratch disk at", type: "string", group: "advanced", mutable: "no" },
+    { key: "network", label: "Network", type: "string", group: "advanced", mutable: "no" },
   ],
   presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.blaxel, 4, 8)],
-  capabilities: { stop: false, resize: "cold", growDisk: "hot", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
+  capabilities: { stop: false, resize: "cold", growDisk: "hot", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview", previews: true },
 };
 
 /** A computer the person already has, reached over SSH with their own keys first and Realm's after.

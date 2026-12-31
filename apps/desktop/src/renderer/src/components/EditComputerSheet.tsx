@@ -4,6 +4,7 @@ import { BLAXEL_LOGGING_VARIABLE, isRealmVariable, realmRuns, type ComputerLabel
 import { CLOUD_RESTART_LIMIT_MS, useApp } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { Frame, Status } from "./AddComputerSheet";
+import { ComputerPreviews } from "./ComputerPreviews";
 import { IdleStopRow } from "./IdleStopRow";
 import { Spinner } from "./Spinner";
 
@@ -313,6 +314,7 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
         line={driver.capabilities.stop ? "Realm stops it, changes it and starts it again, and not while a turn runs there. Files on its disk stay."
           : `Changing its ${restartWords} restarts it. Save is refused while a turn is running there. Files on its volume stay.${lost}`} />}
       {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="Save didn't finish" line={failure} />}
+      {driver.capabilities.previews && computer.status !== "not-found" && <ComputerPreviews computer={computer} />}
       {fixed.length > 0 && (
         <div className="cc-rorow">
           {fixed.map((f) => <span key={f.label}>{f.label} <b>{f.value}</b></span>)}

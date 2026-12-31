@@ -30,6 +30,18 @@
  *   sandbox-part-save   on a second app whose fake Blaxel refuses every change but a volume's growth:
  *                       Save didn't finish, naming what changed and what did not.
  *
+ * And its previews, read from the fake Blaxel each time Edit opens:
+ *
+ *   previews-list       Realm's own (private, no Remove) and two of the person's, one public.
+ *   previews-refused    port 8787 typed in Add: refused before it is sent. Over the socket the server
+ *                       refuses 8787, 80 and a remove of Realm's own whatever the page would send.
+ *   previews-public     public chosen: the sentence saying anyone with the address can reach the port.
+ *   previews-adding     a private preview with a prefix and a request header, before Add.
+ *   previews-remove     Remove's confirm naming the port and the address.
+ *   previews-empty      on the second app's sandbox, only Realm's own.
+ *   previews-unread     on a third app whose fake Blaxel will not list previews: said in the list,
+ *                       and the rest of Edit there.
+ *
  * Every capture is taken dark and light. PNGs and results.json go to LIVE_OUT_DIR.
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -75,7 +87,7 @@ function rpc(port, token) {
 }
 
 let app = null, api = null;
-const watchdog = setTimeout(() => { console.error("FAIL watchdog: eleven minutes"); void teardown().finally(() => process.exit(9)); }, 660_000);
+const watchdog = setTimeout(() => { console.error("FAIL watchdog: sixteen minutes"); void teardown().finally(() => process.exit(9)); }, 960_000);
 
 async function teardown() {
   clearTimeout(watchdog);
@@ -314,6 +326,96 @@ async function sandboxStates(look, sandbox, memory) {
   await closeEdit(SBX);
 }
 
+const previews = () => `${dialog(SBX)}.querySelector('[role="group"][aria-label="Previews"]')`;
+const refusedOverSocket = (method, params) => api.call(method, params).then(() => "made", (e) => e.message);
+
+async function previewStates(look, sandbox) {
+  if (look === "default") {
+    for (const port of [8787, 80]) {
+      for (const pub of [false, true]) {
+        const said = await refusedOverSocket("cloud.previews.add", { id: sandbox.id, preview: { port, public: pub } });
+        check(`the server refuses a ${pub ? "public" : "private"} preview on ${port}`, said !== "made" && /realm serve|Blaxel's own/.test(said), said);
+      }
+    }
+    const said = await refusedOverSocket("cloud.previews.remove", { id: sandbox.id, name: "realm" });
+    check("the server refuses to remove Realm's own preview", said !== "made" && said.includes("Realm's own preview stays"), said);
+    await api.call("cloud.previews.add", { id: sandbox.id, preview: { port: 3000, public: true, ttl: "24h" } });
+    await api.call("cloud.previews.add", { id: sandbox.id, preview: { port: 5173, public: false, requestHeaders: { Authorization: "Bearer stub-value" } } });
+  }
+  await openEdit(SBX);
+  await until(async () => (await dialogText(SBX)).includes("Port 5173"), 10_000, "the previews listed");
+  const list = await evalIn(`${previews()}.textContent`);
+  check(`${look}: Realm's own and two of the person's are listed`, ["Realm's own, private", "Port 3000 · public · for 24h", "Port 5173 · private · no expiry · headers Authorization"].every((t) => list.includes(t)), list);
+  check(`${look}: no header value reaches the window`, !(await dialogText(SBX)).includes("stub-value"));
+  check(`${look}: Realm's own has no Remove`, await evalIn(`!${named("Remove the preview of port 8787")} && !!${named("Remove the preview of port 3000")}`));
+  // Each row's text, measured as laid out, inside its row, and its own box as wide as its text. An
+  // .icon-btn's glyph box is wider than the button (34 px in 28) everywhere in Realm, so buttons are
+  // left out: they hold no text.
+  const fit = await evalIn(`(() => {
+    const rows = [...${previews()}.querySelectorAll('.cc-gone > div')];
+    const outside = rows.flatMap((row) => { const r = row.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(row.querySelector('span'));
+      return [...range.getClientRects()].filter((t) => t.right > r.right + 0.5 || t.left < r.left - 0.5).map((t) => ({ text: row.textContent.slice(0, 30), right: t.right, rowRight: r.right })); });
+    const wide = [...${previews()}.querySelectorAll('.cc-gone > div > span')].filter((n) => n.scrollWidth > n.clientWidth + 1)
+      .map((n) => ({ tag: n.tagName, cls: n.className?.baseVal ?? n.className, text: n.textContent.slice(0, 30), sw: n.scrollWidth, cw: n.clientWidth }));
+    return { outside, wide };
+  })()`);
+  check(`${look}: no preview row cuts off its text`, fit.outside.length === 0 && fit.wide.length === 0, fit);
+  await evalIn(`${previews()}.scrollIntoView({ block: 'center' }), true`);
+  await shots(`previews-list-${look}`, SBX);
+
+  await press(button("Add a preview", dialog(SBX)));
+  await setValue(fieldOf("Port"), "8787");
+  await until(async () => (await dialogText(SBX)).includes("realm serve's port"), 5_000, "8787 refused");
+  check(`${look}: 8787 is refused before it is sent`, await evalIn(`${button("Add preview", dialog(SBX))}.disabled`));
+  await evalIn(`${previews()}.querySelector('[role="alert"]').scrollIntoView({ block: 'center' }), true`);
+  await shots(`previews-refused-${look}`, SBX);
+
+  const port = look === "default" ? "8000" : "8001";
+  await setValue(fieldOf("Port"), port);
+  await setValue(fieldOf("Who can open it"), "public");
+  await until(async () => (await dialogText(SBX)).includes("Anyone with the address can reach this port."), 5_000, "public said");
+  await evalIn(`[...${dialog(SBX)}.querySelectorAll('*')].find((n) => n.textContent === "Anyone with the address can reach this port.")?.scrollIntoView({ block: 'center' }), true`);
+  await shots(`previews-public-${look}`, SBX);
+
+  await setValue(fieldOf("Who can open it"), "private");
+  await setValue(fieldOf("Address prefix"), "web-dev");
+  await press(button("Add a header", `${dialog(SBX)}.querySelector('[aria-label="Request headers"]')`));
+  await setValue(named("Request headers 1 name"), "Authorization");
+  await setValue(named("Request headers 1 value"), "Bearer stub-value");
+  await evalIn(`${named("New preview")}.scrollIntoView({ block: 'center' }), true`);
+  await shots(`previews-adding-${look}`, SBX);
+  const specOf = async () => js((await api.call("cloud.status", {})).hosts.find((h) => h.id === sandbox.id).spec);
+  const before = await specOf();
+  await press(button("Add preview", dialog(SBX)));
+  await until(async () => (await evalIn(`${previews()}.textContent`)).includes(`Port ${port} · private`), 10_000, "the new preview listed");
+  check(`${look}: the new preview is listed private, with no header value`, !(await dialogText(SBX)).includes("stub-value"));
+  check(`${look}: Add went outside Save and changed nothing on the sandbox's row`, await specOf() === before);
+
+  await press(button("Remove the preview of port 3000", dialog(SBX)));
+  await until(async () => (await dialogText(SBX)).includes("Remove the preview of port 3000?"), 5_000, "remove confirm");
+  const confirm = await evalIn(`${previews()}.textContent`);
+  check(`${look}: remove's confirm names the port and the address`, confirm.includes("Remove the preview of port 3000?") && /https:\/\/\S+ stops answering/.test(confirm), confirm);
+  await evalIn(`${previews()}.scrollIntoView({ block: 'center' }), true`);
+  await shots(`previews-remove-${look}`, SBX);
+  await press(button("Cancel", previews()));
+  await press(button(`Remove the preview of port ${port}`, dialog(SBX)));
+  await press(button("Remove", previews()));
+  await until(async () => !(await evalIn(`${previews()}.textContent`)).includes(`Port ${port}`), 10_000, "the preview removed");
+  const left = (await api.call("cloud.previews.list", { id: sandbox.id })).previews.map((p) => p.port);
+  check(`${look}: remove took only that preview`, js(left) === js([8787, 3000, 5173]), left);
+  await closeEdit(SBX);
+}
+
+/** A sandbox with only Realm's own preview, or one whose previews Blaxel will not list. */
+async function previewsAlone(tag, said) {
+  await openEdit(SBX);
+  await until(async () => (await dialogText(SBX)).includes(said), 10_000, said);
+  check(`${tag}: says ${said}, and the rest of Edit is there`, await evalIn(`!!${fieldOf("Volume")} && !!${button("Remove…", dialog(SBX))}`));
+  await evalIn(`${previews()}.scrollIntoView({ block: 'center' }), true`);
+  await shots(tag, SBX);
+  await closeEdit(SBX);
+}
+
 async function partSave(look, sandbox, gb) {
   await openEdit(SBX);
   const was = (await api.call("computers.state", { id: sandbox.id })).options;
@@ -438,16 +540,28 @@ async function main() {
 
   const made = await addSandbox(space);
   await sandboxStates("default", made, "16384");
+  await previewStates("default", made);
   await wearHisLook();
   await sandboxStates("his", made, "8192");
+  await previewStates("his", made);
 
   api.close();
   await app.stop();
   const second = await boot("blaxel:update-fails");
   const failing = await addSandbox(second);
+  await previewsAlone("previews-empty-default", "No previews of your own ports yet.");
   await partSave("default", failing, 80);
   await wearHisLook();
+  await previewsAlone("previews-empty-his", "No previews of your own ports yet.");
   await partSave("his", failing, 90);
+
+  api.close();
+  await app.stop();
+  const third = await boot("blaxel:previews-unreadable");
+  await addSandbox(third);
+  await previewsAlone("previews-unread-default", "Realm couldn't read this sandbox's previews");
+  await wearHisLook();
+  await previewsAlone("previews-unread-his", "Realm couldn't read this sandbox's previews");
 }
 
 /** For a failed run: what the window had on it, as text and as a picture. */

@@ -14,7 +14,10 @@
  *   kernel       iptables and TUN on, each saying the generation it needs.
  *   disk         memory for files, a volume template and a scratch disk with its path.
  *   refused      Android with NFS: the refusal under Kernel, both boxes marked, Add sandbox off.
- *   edit-fixed   the sandbox Add sandbox made, in Edit: its create-only options on the read-only line.
+ *   allowlist    an allowed domain that leaves out Realm's hosts: the warning under Network, Add sandbox on.
+ *   network      VPC, subnet, egress gateway and mode, forbidden and bypassed domains, a proxy rule with a secret.
+ *   firewall     a firewall with memory for files set: the refusal under Network, naming both.
+ *   edit-fixed   the sandbox Add sandbox made, in Edit: its create-only options, network included, on the read-only line.
  *
  * Each in the default look and in the owner's (Atomize by night, One by day), dark and light. PNGs and
  * results.json go to LIVE_OUT_DIR.
@@ -221,6 +224,7 @@ async function wearHisLook() {
 const ADD = "Add a Blaxel sandbox";
 const field = (label) => `${dialog(ADD)}.querySelector('[aria-label=${js(label)}]')`;
 const group = (label) => `${dialog(ADD)}.querySelector('[role="group"][aria-label=${js(label)}]')`;
+const firewallBox = (word) => `[...${group("Network")}.querySelectorAll('label')].find((l) => l.textContent.includes(${js(word)}))?.querySelector('input')`;
 const kernelBox = (word) => `[...${group("Kernel")}.querySelectorAll('label')].find((l) => l.textContent.startsWith(${js(word)}))?.querySelector('input')`;
 const inView = (find) => async () => { await evalIn(`(${find}).scrollIntoView({ block: 'start' }), true`); };
 
@@ -298,6 +302,43 @@ async function addStates(look, sessionId) {
   await press(kernelBox("Android"));
   await press(kernelBox("NFS"));
   await until(() => evalIn(`!${group("Kernel")}.querySelector('[role="alert"]')`), 5_000, "the refusal gone");
+
+  await setValue(field("Allowed domains"), "api.example.com, github.com");
+  await until(() => evalIn(`!!${group("Network")}.querySelector('[role="status"]')`), 5_000, "the allowlist warning");
+  const warning = await evalIn(`${group("Network")}.querySelector('[role="status"]').textContent`);
+  check(`${look}: an allowlist without Realm's hosts is warned about, naming them, and Add sandbox stays on`,
+    warning.includes("registry.npmjs.org") && warning.includes("api.anthropic.com") && !warning.includes("github.com,")
+    && await evalIn(`!${button("Add sandbox", dialog(ADD))}.disabled`), warning);
+  await shots(`allowlist-${look}`, ADD, inView(field("Allowed domains")));
+  await setValue(field("Allowed domains"), "");
+  await until(() => evalIn(`!${group("Network")}.querySelector('[role="status"]')`), 5_000, "the warning gone");
+
+  await setValue(field("VPC"), "vpc-a");
+  await setValue(field("Subnet"), "sub-a");
+  await setValue(field("Egress gateway"), "gw-a");
+  await setValue(field("Egress mode"), "dedicated");
+  await setValue(field("Forbidden domains"), "bad.example.org");
+  await setValue(field("Skip the proxy for"), "*.s3.example.com");
+  await press(button("Add a proxy rule", dialog(ADD)));
+  await until(() => evalIn(`!!${field("Proxy rule 1 domains")}`), 5_000, "the proxy rule");
+  await setValue(field("Proxy rule 1 domains"), "api.example.com");
+  await setValue(field("Proxy rule 1 header"), "Authorization: Bearer {{SECRET:key-one}}");
+  await setValue(field("Proxy rule 1 secret name"), "key-one");
+  await setValue(field("Proxy rule 1 secret value"), "made-up-value");
+  check(`${look}: the secret's value is masked and the sheet says Realm keeps only its name`,
+    await evalIn(`${field("Proxy rule 1 secret value")}.type === "password" && ${group("Network")}.textContent.includes("Realm keeps only the names")`));
+  check(`${look}: the filled network is fine`, await evalIn(`!${dialog(ADD)}.querySelector('[role="alert"]') && !${button("Add sandbox", dialog(ADD))}.disabled`));
+  await shots(`network-${look}`, ADD, inView(group("Network")));
+
+  await press(firewallBox("only through the proxy"));
+  await until(() => evalIn(`!!${group("Network")}.querySelector('[role="alert"]')`), 5_000, "the firewall refusal");
+  const firewall = await evalIn(`${group("Network")}.querySelector('[role="alert"]').textContent`);
+  check(`${look}: a firewall with memory for files set is refused under Network, naming both, once, Add sandbox off`,
+    firewall === "A firewall runs only on Mark 3.0, and memory for files needs Carbon."
+    && await evalIn(`[...${dialog(ADD)}.querySelectorAll('[role="alert"]')].length === 1 && ${button("Add sandbox", dialog(ADD))}.disabled`), firewall);
+  await shots(`firewall-${look}`, ADD, inView(firewallBox("only through the proxy")));
+  await press(firewallBox("only through the proxy"));
+  await until(() => evalIn(`!${group("Network")}.querySelector('[role="alert"]')`), 5_000, "the firewall refusal gone");
 }
 
 /** Edit, from the computer's row in Settings ▸ Devices, once its window says what is true now. */
@@ -313,7 +354,9 @@ async function editFixed(look, name) {
   await openEdit(name);
   const fixed = await evalIn(`${dialog(name)}.querySelector('.cc-rorow')?.textContent ?? ""`);
   check(`${look}: Edit puts each create-only option on the read-only line, the region where Blaxel put it`,
-    ["Region us-was-1", "Memory for files, % 50", "Kernel iptables, TUN", "Volume template tools:3", "Scratch disk 20 GB", "Scratch disk at /scratch", "Set when it was made"].every((t) => fixed.includes(t)), fixed);
+    ["Region us-was-1", "Memory for files, % 50", "Kernel iptables, TUN", "Volume template tools:3", "Scratch disk 20 GB", "Scratch disk at /scratch", "Set when it was made",
+      "Network VPC vpc-a; subnet sub-a; egress through gw-a (dedicated); forbids bad.example.org; bypasses *.s3.example.com; to api.example.com with secrets key-one"].every((t) => fixed.includes(t)), fixed);
+  check(`${look}: Edit shows no proxy secret value anywhere`, await evalIn(`!document.body.innerHTML.includes("made-up-value")`));
   check(`${look}: and its external id and record retention stay changeable`,
     await evalIn(`[...${dialog(name)}.querySelectorAll('.cc-fld .cc-lb')].map((l) => l.textContent).filter((t) => t.startsWith("External id") || t.startsWith("Keep its record")).length === 2`));
   await shots(`edit-fixed-${look}`, name, inView(`${dialog(name)}.querySelector('.cc-rorow')`));
@@ -335,6 +378,11 @@ async function main() {
     made.region === "us-was-1" && made.spec.region === "us-was-1" && b.externalId === "run-7" && b.terminatedRetention === "1d"
     && b.diskPercent === 50 && js(b.kernel) === js(["iptables", "tun"]) && b.volumeTemplate === "tools:3" && b.scratchGb === 20 && b.scratchPath === "/scratch"
     && b.standbyGraceSeconds === 15 && b.terminationGraceSeconds === 20, { region: made.region, spec: made.spec });
+  check("the row keeps the network with the proxy secret by name, and its value nowhere", js(b.network) === js({
+    vpc: "vpc-a", subnet: "sub-a", egressGateway: "gw-a", egressMode: "dedicated", allowedDomains: [], forbiddenDomains: ["bad.example.org"], bypass: ["*.s3.example.com"],
+    routing: [{ destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, body: {}, secrets: [{ name: "key-one" }] }], firewall: [],
+  }) && !js(await api.call("cloud.status", {})).includes("made-up-value")
+    && !execFileSync("sqlite3", [path.join(app.home, "realm.db"), ".dump cloud_hosts"]).toString().includes("made-up-value"), b.network);
   execFileSync("sqlite3", [path.join(app.home, "realm.db"), `UPDATE cloud_hosts SET name = 'opts-sbx' WHERE id = '${made.id}';`]);
   await reloadWindow();
   await editFixed("default", "opts-sbx");

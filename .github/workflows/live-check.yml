@@ -125,6 +125,7 @@ on:
           - pr-tab-live.mjs
           - prompter-fade-live.mjs
           - prompter-pin-live.mjs
+          - prompter-rich-live.mjs
           - composer-followups-live.mjs
           - mentions-live.mjs
           - dictation-live.mjs
@@ -152,6 +153,7 @@ on:
           - setup-node-notice-live.mjs
           - show-all-refresh-live.mjs
           - session-sections-live.mjs
+          - side-chat-live.mjs
           - sidebar-ground-live.mjs
           - sidebar-scheduled-switch-live.mjs
           - sidebar-subagents-cap-live.mjs
@@ -182,6 +184,7 @@ on:
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
           - waiting-line-live.mjs
+          - wall-cards-live.mjs
           - wallpaper-without-webgl-live.mjs
           - water-usage-live.mjs
           - wave-background-live.mjs

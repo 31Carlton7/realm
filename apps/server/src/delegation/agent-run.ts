@@ -617,16 +617,6 @@ export class AgentRunService {
     if (!placed.ok) return err(placed.message);
     const { kind: agentKind, model, label: modelLabel } = placed.choice;
 
-    // The child's mode: the lead's, unless the caller asked for less (min(parent, requested), Full
-    // access included). Decided after the harness, because a harness without general permission modes
-    // is refused a read-only child, keeps Full access when its adapter enforces it on Realm's side,
-    // and maps intermediate modes to `default` (`childPermissionMode`). A teammate's task runs in the
-    // teammate's mode, whatever its chat's chip was left on.
-    const leadMode = teammate?.permissionMode ?? parent.permissionMode;
-    const granted = childPermissionMode(leadMode, constraints?.permissionMode, agentKind);
-    if (!granted.ok) return err(granted.message);
-    const permissionMode = granted.mode;
-
     const skills = resolveSkillSubset(ctx.spaceId, constraints?.skills, this.d.skills);
     if (!skills.ok) return err(skills.message);
     const skillIds = skills.value;
@@ -646,13 +636,28 @@ export class AgentRunService {
     if (!env.ok) return err(env.message);
     const { environmentId, created: createdWorktree, start } = env.value;
 
+    // Environment creation can yield while the lead's access changes.
+    const currentTeammate = this.d.teammates?.childOf(ctx.sessionId) ?? null;
+    let leadMode;
+    try { leadMode = currentTeammate?.permissionMode ?? this.d.sessions.get(ctx.sessionId).permissionMode; }
+    catch {
+      await cleanupWorktree(createdWorktree, this.d.environments);
+      return err("the calling session no longer exists.");
+    }
+    const granted = childPermissionMode(leadMode, constraints?.permissionMode, agentKind);
+    if (!granted.ok) {
+      await cleanupWorktree(createdWorktree, this.d.environments);
+      return err(granted.message);
+    }
+    const permissionMode = granted.mode;
+
     let created;
     try {
       created = this.d.sessions.create({
         spaceId: ctx.spaceId, agentKind, projectId: null, environmentId, model, effort: null, permissionMode,
         title,
         dispatchedBy: { sessionId: ctx.sessionId, kind: "agent_run" },
-        teammate: teammate ? { id: teammate.teammateId, home: false, askedBy: teammate.askedBy } : null,
+        teammate: currentTeammate ? { id: currentTeammate.teammateId, home: false, askedBy: currentTeammate.askedBy } : null,
       });
     } catch (e) {
       await cleanupWorktree(createdWorktree, this.d.environments);

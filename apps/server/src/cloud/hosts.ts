@@ -1,12 +1,13 @@
 import {
-  BLAXEL_LOGGING_VARIABLE, DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, isRealmVariable, newId,
+  BLAXEL_LOGGING_VARIABLE, BLAXEL_REALM_PREVIEW, BLAXEL_RESERVED_PORTS, DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, isRealmVariable, newId,
+  type CloudPreview, type CloudPreviewInput,
   type CloudHost, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
 import { refuseUnlisted } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
-import { variablesChanged } from "./blaxel";
+import { BLAXEL_REALM_PORT, refuseOverProxySecrets, variablesChanged } from "./blaxel";
 import type { CloudProvider, CloudProviders, FoundHost } from "./provider";
 
 /** Setting Realm up on a machine: `key` makes the computer's own key and answers its public line, for
@@ -166,6 +167,7 @@ export class CloudHostService {
     const next = sandboxChange(host.spec, spec);
     const grows = next.diskGb > host.spec.diskGb;
     const rest = sandboxParts(host.spec, next);
+    if (rest.length > 0) refuseOverProxySecrets(host.spec);
     if (grows) {
       if (!p.growDisk) throw new CtlError("CLOUD_SPEC_FIXED", `${host.name}'s volume cannot grow`);
       try {
@@ -184,6 +186,50 @@ export class CloudHostService {
     }
     this.store.setSpec(host.id, withoutEnvValues(next));
     return this.store.get(host.id)!;
+  }
+
+  /** The sandbox's previews as its provider lists them now. Realm's own is marked by name and by port. */
+  async previews(id: string): Promise<CloudPreview[]> {
+    const { ref, p } = this.previewing(id);
+    return (await p.listPreviews!(ref)).map((v) => ({ ...v, realm: isRealmPreview(v.name, v.port) }));
+  }
+
+  /** Makes a preview of one of the person's own ports. A port Blaxel or Realm keeps is refused, and so
+   *  is a port the live list already has a preview on, whatever the renderer believed. */
+  async addPreview(id: string, preview: CloudPreviewInput): Promise<CloudPreview[]> {
+    const { ref, p } = this.previewing(id);
+    if ((BLAXEL_RESERVED_PORTS as readonly number[]).includes(preview.port)) {
+      throw new CtlError("CLOUD_PREVIEW_RESERVED", preview.port === BLAXEL_REALM_PORT
+        ? `Port ${preview.port} is realm serve's, which only Realm's own private preview reaches`
+        : `Port ${preview.port} is Blaxel's own, so it cannot have a preview`);
+    }
+    const listed = await p.listPreviews!(ref);
+    const name = `port-${preview.port}`;
+    if (listed.some((v) => v.port === preview.port || v.name === name)) throw new CtlError("CLOUD_PREVIEW_TAKEN", `Port ${preview.port} already has a preview`);
+    await p.addPreview!(ref, name, preview);
+    return this.previews(id);
+  }
+
+  /** Removes one of the person's previews. Realm's own is refused by its name and by its port, as
+   *  Blaxel lists them now, so a renderer naming it differently changes nothing. */
+  async removePreview(id: string, name: string): Promise<CloudPreview[]> {
+    const { ref, p } = this.previewing(id);
+    const listed = (await p.listPreviews!(ref)).find((v) => v.name === name);
+    if (!listed) throw new CtlError("CLOUD_PREVIEW_GONE", `${name} is not one of the sandbox's previews`);
+    if (isRealmPreview(listed.name, listed.port) || (listed.port !== null && (BLAXEL_RESERVED_PORTS as readonly number[]).includes(listed.port))) {
+      throw new CtlError("CLOUD_PREVIEW_RESERVED", "Realm's own preview stays: Realm reaches the sandbox through it");
+    }
+    await p.removePreview!(ref, name);
+    return this.previews(id);
+  }
+
+  private previewing(id: string): { ref: string; p: CloudProvider } {
+    const host = this.store.get(id);
+    if (!host) throw new NotFoundError("cloud host", id);
+    if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
+    const p = this.providers.get(host.provider, host.accountId);
+    if (!p.listPreviews || !p.addPreview || !p.removePreview) throw new CtlError("CLOUD_SPEC_FIXED", `${host.name} has no previews`);
+    return { ref: host.providerRef, p };
   }
 
   /** Whether the machine itself answers, for the Restarting state after a sandbox's memory changes. A
@@ -293,9 +339,13 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
 
 const STATE_WORD: Partial<Record<CloudHostState, string>> = { running: "running", paused: "stopped", starting: "starting", pausing: "stopping" };
 
-/** A spec as Realm keeps it: variable values go to the provider at create and are not written down. */
+/** A spec as Realm keeps it: variable and proxy secret values go to the provider at create and are
+ *  not written down. */
 function withoutEnvValues(spec: CloudHostSpec): CloudHostSpec {
-  return spec.blaxel ? { ...spec, blaxel: { ...spec.blaxel, envs: spec.blaxel.envs.map(({ name, secret }) => ({ name, secret })) } } : spec;
+  if (!spec.blaxel) return spec;
+  const { envs, network } = spec.blaxel;
+  return { ...spec, blaxel: { ...spec.blaxel, envs: envs.map(({ name, secret }) => ({ name, secret })),
+    ...(network && { network: { ...network, routing: network.routing.map((r) => ({ ...r, secrets: r.secrets.map(({ name }) => ({ name })) })) } }) } };
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -317,7 +367,8 @@ function sandboxChange(was: CloudHostSpec, spec: CloudHostSpec): CloudHostSpec {
     "standby grace": next.standbyGraceSeconds === before.standbyGraceSeconds, "termination grace": next.terminationGraceSeconds === before.terminationGraceSeconds,
     "memory for files": next.diskPercent === before.diskPercent, kernel: sameJson(next.kernel, before.kernel),
     "volume template": next.volumeTemplate === before.volumeTemplate,
-    "scratch disk": next.scratchGb === before.scratchGb && next.scratchPath === before.scratchPath };
+    "scratch disk": next.scratchGb === before.scratchGb && next.scratchPath === before.scratchPath,
+    network: sameJson(withoutEnvValues({ ...spec, blaxel: next }).blaxel!.network, withoutEnvValues({ ...was, blaxel: before }).blaxel!.network) };
   const changed = Object.entries(unchanged).filter(([, same]) => !same).map(([what]) => what);
   if (changed.length > 0) throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's ${changed.join(", ")} can only be chosen when it is made`);
   // Blaxel keeps the external id a PUT leaves out, so one cannot be taken away.
@@ -370,3 +421,5 @@ function defaultSpec(provider: string): CloudHostSpec | undefined {
   const defaults: Record<string, CloudHostSpec> = DEFAULT_CLOUD_HOST_SPECS;
   return defaults[provider];
 }
+
+const isRealmPreview = (name: string, port: number | null) => name === BLAXEL_REALM_PREVIEW || port === BLAXEL_REALM_PORT;

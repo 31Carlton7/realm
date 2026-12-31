@@ -247,12 +247,12 @@ export class SessionsStore {
       .run(spaceId, environmentId, projectId, now(), id);
     return this.get(id)!;
   }
-  /** Marks a session another machine made through its access token (`sessions.create` over a link). */
   /** Where a fork made of a session as it stood, or a side chat, forked from: the seq its source's
    *  transcript had reached. The source is the row's `dispatchedBy`. */
   markForkedFrom(id: string, seq: number): void {
     this.db.prepare("UPDATE sessions SET forked_from_seq = ? WHERE id = ?").run(seq, id);
   }
+  /** Marks a session another machine made through its access token (`sessions.create` over a link). */
   markMadeThroughLink(id: string): void {
     this.db.prepare("UPDATE sessions SET made_through_link = 1 WHERE id = ?").run(id);
   }

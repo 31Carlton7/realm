@@ -62,6 +62,7 @@ const BRIEF_SESSION = "01JBRIEF000000000000000000";
  *  TextEdit, which a phone is not shown. */
 /** The theme column forked from a phone. */
 const FORK = "01JFORK0000000000000000000";
+const SIDE_CHAT = "01JSIDECHAT000000000000000";
 const SIM = "01JSIMULATOR00000000000001";
 /** The Realm space's browser and terminal panes. */
 const DOCS = "01JBROWSER0000000000000001";
@@ -496,12 +497,17 @@ async function generate(): Promise<Record<string, unknown>> {
     "commands.expand": ((p: { args: string }) => ({ command: {}, text: `Write the changelog for ${p.args}.`, missing: [] })) as never,
     "goals.set": ((p: { status: Goal["status"]; note: string | null }) => ({ goal: { ...goal, status: p.status, note: p.note, updatedAt: 1_790_000_400_000 } })) as never,
     "goals.resume": (() => ({ goal: { ...blocked, status: "active", note: null, updatedAt: 1_790_000_400_000 } })) as never,
-    // The session actions: a fork of the session as it is now, a move to another space,
+    // The session actions: a fork of the session as it is now, a side chat of it, a move to another space,
     // a switch of agent and of account, and the theme column's one saved turn.
     "sessions.forkNow": (() => {
       sessions.push(session(FORK, "sp1", { title: "Fork: Theme column", lastEventSeq: 0, createdAt: 1_790_000_600_000, activityAt: 1_790_000_600_000, dispatchedBy: { kind: "fork", sessionId: S } }));
       items.push(item(FORK, "sp1", "Fork: Theme column"));
       return { session: sessions.at(-1), itemId: `i-${FORK}`, environment: {} };
+    }) as never,
+    "sessions.sideChat": (() => {
+      sessions.push(session(SIDE_CHAT, "sp1", { title: "Side chat: Theme column", permissionMode: "plan", lastEventSeq: 0, createdAt: 1_790_000_700_000, activityAt: 1_790_000_700_000, dispatchedBy: { kind: "side_chat", sessionId: S } }));
+      items.push(item(SIDE_CHAT, "sp1", "Side chat: Theme column"));
+      return { session: sessions.at(-1), itemId: `i-${SIDE_CHAT}` };
     }) as never,
     "sessions.moveToSpace": ((p: { id: string; spaceId: string }) => {
       const at = sessions.findIndex((x) => x.id === p.id);
@@ -688,6 +694,7 @@ async function generate(): Promise<Record<string, unknown>> {
       "session.switchAgent": await call("session.switchAgent", { id: OLDER[4]!, agent: "codex", model: "gpt-6-astra" }),
       "session.moveToSpace": await call("session.moveToSpace", { id: OLDER[0]!, spaceId: "sp2" }),
       "session.fork": await call("session.fork", { id: S }),
+      "session.sideChat": await call("session.sideChat", { id: S }),
       "session.uploadBegin": begun,
       "session.uploadChunk": chunked,
       "session.uploadStatus": await call("session.uploadStatus", { uploadId: begun.uploadId }),
