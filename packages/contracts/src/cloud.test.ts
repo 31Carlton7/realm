@@ -24,7 +24,7 @@ describe("cloud contracts", () => {
 
   it("asks Blaxel for no standby or delete signal unless the person does, since realm serve handles neither, and keeps a row written before the options parsing", () => {
     expect(BlaxelSandboxOptionsSchema.parse({})).toEqual({
-      image: "blaxel/base-image:latest", displayName: null, labels: {}, ports: [], envs: [],
+      image: "blaxel/ts-app:latest", displayName: null, labels: {}, ports: [], envs: [],
       maxAge: null, idleDelete: null, deleteAt: null, standbyGraceSeconds: 0, terminationGraceSeconds: 0,
       externalId: null, terminatedRetention: null, diskPercent: null, kernel: [], volumeTemplate: null, scratchGb: null, scratchPath: null,
       network: { vpc: null, subnet: null, egressGateway: null, egressMode: null, allowedDomains: [], forbiddenDomains: [], bypass: [], routing: [], firewall: [] },

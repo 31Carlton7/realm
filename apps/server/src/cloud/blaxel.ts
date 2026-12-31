@@ -4,14 +4,14 @@ import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  BLAXEL_AUTO_REGION, BLAXEL_HOME, BLAXEL_LOGGING_VARIABLE, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelHasProxySecrets, isRealmVariable,
+  BLAXEL_AUTO_REGION, BLAXEL_HOME, BLAXEL_LOGGING_VARIABLE, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelVolumePerMonth, blaxelHasProxySecrets, isRealmVariable,
   type BlaxelNetwork, type BlaxelSandboxOptions, type CloudPreviewInput, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
 import type { Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
 import { blaxelShell } from "./blaxel-shell";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
-import type { CloudProvider, CreatedHost, ListedPreview } from "./provider";
+import type { CloudProvider, CreatedHost, FoundHost, ListedPreview, MadeThing } from "./provider";
 
 export type BlaxelSignIn = { workspace: string; token: string };
 export type BlaxelAuth = () => Promise<BlaxelSignIn | null>;
@@ -80,8 +80,8 @@ const KEEP_AWAKE = "realm-keep-awake";
 /** Set on every sandbox Realm makes. Without it Blaxel exports each process's stdout and stderr as
  *  telemetry, and setup's commands run in processes (docs.blaxel.ai/Sandboxes/Processes). */
 export const PROCESS_LOGGING_OFF = { name: BLAXEL_LOGGING_VARIABLE, value: "true" } as const;
-/** How Blaxel answers every variable's value, and what it keeps a variable's value for when sent back
- *  (docs.blaxel.ai/Sandboxes/Variables-and-secrets; the SDK's updateEnvs sends the list read back). */
+/** How Blaxel answers a secret variable's value, and what it keeps any variable's value for when sent
+ *  back (seen on a real sandbox, Dec 29 2026). A plain variable's value is answered in clear. */
 const KEPT_VALUE = "****";
 const LABELS = { "made-by": "realm" };
 /** The scratch disk's name in the sandbox's volume list. */
@@ -96,8 +96,20 @@ const STATES: Record<string, CloudHostState> = {
   DELETING: "destroying", FAILED: "failed",
 };
 
-type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null; runtime?: { envs?: { name: string; secret?: boolean }[] | null } }; status?: string };
-type Volume = { spec?: { region?: string } };
+/** A deployed sandbox's `status` stays DEPLOYED through standby, and a separate `state` says RUNNING or
+ *  STANDBY. That `state` can still say STANDBY for seconds after a request woke it, so nothing that
+ *  could cut off a sandbox in use may act on paused alone. */
+function stateOf(sandbox: Sandbox): CloudHostState {
+  const state = STATES[sandbox.status ?? ""] ?? "unknown";
+  return state === "running" && sandbox.state === "STANDBY" ? "paused" : state;
+}
+
+type Sandbox = {
+  metadata: { name: string; url?: string; labels?: Record<string, string> | null };
+  spec: { volumes?: { name: string }[] | null; runtime?: { envs?: { name: string; secret?: boolean }[] | null; memory?: number } };
+  status?: string; state?: string;
+};
+type Volume = { metadata?: { name?: string; labels?: Record<string, string> | null }; spec?: { region?: string; size?: number }; state?: { attachedTo?: string | null } };
 type Preview = {
   metadata?: { name?: string };
   spec: { url?: string; public?: boolean; port?: number; expires?: string; ttl?: string; requestHeaders?: Record<string, string> | null; responseHeaders?: Record<string, string> | null };
@@ -139,7 +151,7 @@ export class BlaxelProvider implements CloudProvider {
     const unset = o.network.routing.flatMap((r) => r.secrets).find((s) => !s.value);
     if (unset) throw new CtlError("USAGE", `The proxy secret ${unset.name} needs a value`);
     const volume = blaxelVolumeName(name);
-    const madeVolume = await this.api("POST", "/volumes", volumeBody(volume, spec)) as Volume | null;
+    const madeVolume = await this.api("POST", "/volumes", volumeBody(volume, spec)).catch(overPlanLimit) as Volume | null;
     const placed = madeVolume?.spec?.region;
     const region = spec.region === BLAXEL_AUTO_REGION && placed && placed !== BLAXEL_AUTO_REGION ? placed : spec.region;
     try {
@@ -199,7 +211,7 @@ export class BlaxelProvider implements CloudProvider {
   async growDisk(ref: string, spec: CloudHostSpec): Promise<void> {
     const volume = blaxelVolumeName(ref);
     try {
-      await this.api("PUT", `/volumes/${volume}`, volumeBody(volume, spec));
+      await this.api("PUT", `/volumes/${volume}`, volumeBody(volume, spec)).catch(overPlanLimit);
     } catch (e) {
       if (e instanceof Missing) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no volume ${volume}`);
       throw e;
@@ -236,7 +248,43 @@ export class BlaxelProvider implements CloudProvider {
 
   async state(ref: string): Promise<CloudHostState | null> {
     const sandbox = await this.sandbox(ref);
-    return sandbox === null ? null : STATES[sandbox.status ?? ""] ?? "unknown";
+    return sandbox === null ? null : stateOf(sandbox);
+  }
+
+  /** The sandbox of that name when Realm made it. One that is someone else's is not Realm's to take
+   *  up, and a read that fails throws, so a sandbox that bills is never taken for none. */
+  async findByName(name: string): Promise<FoundHost | null> {
+    const sandbox = await this.sandbox(name);
+    if (sandbox === null || !madeByRealm(sandbox.metadata.labels)) return null;
+    return { providerRef: name, endpoint: await this.endpoint(name), state: stateOf(sandbox) };
+  }
+
+  /** Realm's sandboxes, and each volume Realm made whose sandbox is gone. A volume still attached is
+   *  its sandbox's, and one without Realm's label is never listed, since the workspace can hold the
+   *  person's own. Blaxel's list of volumes carries no labels, so each one left over is read. */
+  async listMade(): Promise<MadeThing[]> {
+    const [sandboxes, volumes] = await Promise.all([this.list<Sandbox>("/sandboxes"), this.list<Volume>("/volumes")]);
+    const live = sandboxes.filter((s) => s.status !== "TERMINATED");
+    const there = new Set(live.map((s) => s.metadata.name));
+    const made: MadeThing[] = live.filter((s) => madeByRealm(s.metadata.labels)).map((s) => ({
+      kind: "machine", name: s.metadata.name, ref: s.metadata.name, of: null,
+      perHour: blaxelEstimate({ size: String(s.spec.runtime?.memory ?? ""), diskGb: 0 })?.runningPerHour ?? null, perMonth: null, consoleUrl: null,
+    }));
+    for (const listed of volumes) {
+      const name = listed.metadata?.name;
+      if (!name || listed.state?.attachedTo) continue;
+      const of = name.endsWith("-home") ? name.slice(0, -"-home".length) : null;
+      if (of !== null && there.has(of)) continue;
+      const volume = await this.api("GET", `/volumes/${name}`).catch((e) => {
+        if (e instanceof Missing) return null;
+        throw e;
+      }) as Volume | null;
+      if (!volume || !madeByRealm(volume.metadata?.labels)) continue;
+      // In MB, as Realm sends it.
+      const mb = volume.spec?.size;
+      made.push({ kind: "volume", name, ref: name, of, perHour: null, perMonth: typeof mb === "number" ? blaxelVolumePerMonth(mb / 1024) : null, consoleUrl: null });
+    }
+    return made;
   }
 
   async endpoint(ref: string): Promise<CloudHostEndpoint | null> {
@@ -352,6 +400,19 @@ export class BlaxelProvider implements CloudProvider {
     } catch (e) {
       if (e instanceof Missing) return null;
       throw e;
+    }
+  }
+
+  /** Every item of a Blaxel list. Without a `Blaxel-Version` header Blaxel answers the whole list as an
+   *  array; a page with a cursor is followed too, should it answer one. */
+  private async list<T>(path: string): Promise<T[]> {
+    const items: T[] = [];
+    for (let cursor = ""; ;) {
+      const page = await this.api("GET", cursor ? `${path}?cursor=${encodeURIComponent(cursor)}` : path) as T[] | { data?: T[]; meta?: { hasMore?: boolean; nextCursor?: string } } | null;
+      if (page === null || Array.isArray(page)) return [...items, ...(page ?? [])];
+      items.push(...(page.data ?? []));
+      if (!page.meta?.hasMore || !page.meta.nextCursor) return items;
+      cursor = page.meta.nextCursor;
     }
   }
 
@@ -571,15 +632,54 @@ function previewEndpoint(preview: Preview): CloudHostEndpoint | null {
   return preview.spec.url ? { kind: "preview", url: preview.spec.url } : null;
 }
 
-/** A JSON request to Blaxel. A 404 throws `Missing`, so callers can tell "not there" from a failure. */
+const madeByRealm = (labels: Record<string, string> | null | undefined) => labels?.["made-by"] === LABELS["made-by"];
+
+/** Blaxel's refusal of a volume over the plan's limit in plain words, with its own message, which names
+ *  the size it refused. Any other failure is passed on as it was. */
+function overPlanLimit(e: unknown): never {
+  if (e instanceof Refused && e.answer.code === "REQUEST_EXCEEDS_LIMIT") {
+    const said = typeof e.answer.message === "string" ? ` (Blaxel says: ${e.answer.message})` : "";
+    throw new CtlError("CLOUD_OVER_LIMIT", `Blaxel's plan does not allow a volume that size${said}. Pick a smaller volume, or raise the plan's limit in Blaxel.`);
+  }
+  throw e;
+}
+
+/** Blaxel's refusal, with its answer read as JSON when it is, so a caller can tell one refusal from another. */
+class Refused extends CtlError {
+  constructor(message: string, readonly answer: { code?: unknown; message?: unknown }) {
+    super("CLOUD_PROVIDER_FAILED", message);
+  }
+}
+
+/** A JSON request to Blaxel. A 404 throws `Missing`, so callers can tell "not there" from a failure. A
+ *  redirect is refused, never followed: a PUT can carry variable values. */
 async function send(http: typeof fetch, method: string, base: string, path: string, headers: Record<string, string>, body?: unknown, echo = true): Promise<unknown> {
   const res = await http(`${base}${path}`, {
     method,
     headers: body === undefined ? headers : { ...headers, "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: "manual",
   });
+  if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+    throw new CtlError("CLOUD_PROVIDER_FAILED", `Blaxel answered ${method} ${path} with a redirect (${res.status}), which Realm does not follow`);
+  }
   const text = await res.text();
   if (res.status === 404) throw new Missing(`${method} ${path}`);
-  if (!res.ok) throw new CtlError("CLOUD_PROVIDER_FAILED", `Blaxel refused ${method} ${path}: ${res.status}${echo ? ` ${text.slice(0, 300)}` : ""}`);
-  return text === "" ? null : JSON.parse(text);
+  if (!res.ok) throw new Refused(`Blaxel refused ${method} ${path}: ${res.status}${echo ? ` ${text.slice(0, 300)}` : ""}`, answerOf(text));
+  if (text === "") return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // JSON.parse's own message quotes the text, which can hold a variable's value.
+    throw new CtlError("CLOUD_PROVIDER_FAILED", `Blaxel answered ${method} ${path} with something that is not JSON`);
+  }
+}
+
+function answerOf(text: string): { code?: unknown; message?: unknown } {
+  try {
+    const answer: unknown = JSON.parse(text);
+    return typeof answer === "object" && answer !== null ? answer as { code?: unknown; message?: unknown } : {};
+  } catch {
+    return {};
+  }
 }

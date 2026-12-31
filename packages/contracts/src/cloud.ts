@@ -80,6 +80,10 @@ export const blaxelMemoryWord = (mb: number) => {
   return `${mb / 1024} GB${cpus ? `, ${cpus} CPUs` : ""}`;
 };
 
+/** The image a new sandbox is made with. Rows from before it was the default were made with
+ *  `blaxel/base-image:latest`, and `StoredCloudHostSpecSchema` reads them so. */
+export const BLAXEL_DEFAULT_IMAGE = "blaxel/ts-app:latest";
+
 /** Blaxel's public sandbox images (docs.blaxel.ai/Sandboxes/Templates). Any other image the workspace
  *  can pull, one built with `bl deploy` included, is typed in instead. */
 export const BLAXEL_IMAGES = [
@@ -277,7 +281,8 @@ function resolvedPath(path: string): string {
  * Variable values are sent to Blaxel at create and never kept: a stored spec has only their names.
  */
 export const BlaxelSandboxOptionsSchema = z.object({
-  image: z.string().trim().min(1).default("blaxel/base-image:latest"),
+  /** Debian 12 with glibc, which Realm's own Node build needs (seen inside a real sandbox, Dec 29 2026). */
+  image: z.string().trim().min(1).default(BLAXEL_DEFAULT_IMAGE),
   /** What Blaxel's console shows instead of the sandbox's name. */
   displayName: z.string().max(63).nullable().default(null),
   labels: z.record(z.string()).default({}),
@@ -361,21 +366,24 @@ export const CloudHostSpecSchema = z.object({
 export type CloudHostSpec = z.infer<typeof CloudHostSpecSchema>;
 
 /** A spec as a row keeps it. A sandbox made before Realm gave sandboxes lifecycle graces was made with
- *  neither, so a grace its row does not have is 0, never today's default: every change sends the whole
- *  sandbox again from the row, and must not change what it was made with. */
+ *  neither, so a grace its row does not have is 0, never today's default, and one made before the
+ *  options existed was made on Blaxel's base image: every change sends the whole sandbox again from the
+ *  row, and must not change what it was made with. */
 export const StoredCloudHostSpecSchema = z.preprocess((raw) => {
   if (typeof raw !== "object" || raw === null || (raw as { provider?: unknown }).provider !== "blaxel") return raw;
   const spec = raw as { blaxel?: Record<string, unknown> };
-  return { ...spec, blaxel: { standbyGraceSeconds: 0, terminationGraceSeconds: 0, ...spec.blaxel } };
+  return { ...spec, blaxel: { standbyGraceSeconds: 0, terminationGraceSeconds: 0, image: "blaxel/base-image:latest", ...spec.blaxel } };
 }, CloudHostSpecSchema);
 
 /** What a new host is made as unless the user picks otherwise: a 4 vCPU / 16 GB VM with a 100 GB disk
- *  that stops after 30 idle minutes, or an 8 GB Blaxel sandbox with a 50 GB volume, which pauses by
- *  itself. Spot is opt-in everywhere. */
+ *  that stops after 30 idle minutes, or an 8 GB Blaxel sandbox with an 8 GB volume, which pauses by
+ *  itself. Blaxel refuses a volume over the plan's limit, and on the plan Realm was tried on 9 GB was
+ *  refused and 8 GB taken (Dec 29 2026), so the default fits it; any size can still be picked. Spot is
+ *  opt-in everywhere. */
 export const DEFAULT_CLOUD_HOST_SPECS = {
   gcp: { provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false },
   aws: { provider: "aws", region: "us-east-1", size: "m7g.xlarge", diskGb: 100, idleStopMinutes: 30, spot: false },
-  blaxel: { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false },
+  blaxel: { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 8, idleStopMinutes: null, spot: false },
   /** 64 GB, since a managed disk bills at its tier and 100 GB would bill as 128. */
   azure: { provider: "azure", region: "eastus", size: "Standard_D4ps_v6", diskGb: 64, idleStopMinutes: 30, spot: false },
 } as const satisfies Record<CloudAccountProvider, CloudHostSpec>;
@@ -386,6 +394,9 @@ const BLAXEL_PER_GB_SECOND = 0.0000115;
 const BLAXEL_VOLUME_PER_GB_MONTH = 0.12;
 const BLAXEL_SNAPSHOT_PER_GB_MONTH = 0.20;
 
+/** What a Blaxel volume of this many GB costs a month. */
+export const blaxelVolumePerMonth = (gb: number) => BLAXEL_VOLUME_PER_GB_MONTH * gb;
+
 /** What a Blaxel sandbox of this memory (MB, as the spec's `size`) and volume costs, or null for a
  *  size that is not a number of MB. Shared so the create sheet can price a choice as it is made. */
 export function blaxelEstimate(spec: Pick<CloudHostSpec, "size" | "diskGb">): CloudEstimate | null {
@@ -394,7 +405,7 @@ export function blaxelEstimate(spec: Pick<CloudHostSpec, "size" | "diskGb">): Cl
   const round = (n: number) => Math.round(n * 10_000) / 10_000;
   return {
     runningPerHour: round(BLAXEL_PER_GB_SECOND * 3600 * memoryGb),
-    pausedPerMonth: round(BLAXEL_VOLUME_PER_GB_MONTH * spec.diskGb + BLAXEL_SNAPSHOT_PER_GB_MONTH * memoryGb),
+    pausedPerMonth: round(blaxelVolumePerMonth(spec.diskGb) + BLAXEL_SNAPSHOT_PER_GB_MONTH * memoryGb),
     source: "Blaxel list price, Dec 2026",
   };
 }

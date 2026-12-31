@@ -332,7 +332,7 @@ describe("CloudHostService", () => {
       [{ ...made.spec, blaxel: { ...o, volumeTemplate: "tools:1" } }, /sandbox's volume template can only be chosen when it is made/],
       [{ ...made.spec, blaxel: { ...o, scratchGb: 10, scratchPath: "/scratch" } }, /sandbox's scratch disk can only be chosen when it is made/],
       [{ ...made.spec, blaxel: { ...o, network: { ...o.network, allowedDomains: ["api.example.com"] } } }, /sandbox's network can only be chosen when it is made/],
-      [{ ...made.spec, diskGb: 40 }, /volume can grow but never shrink: it has 50 GB/],
+      [{ ...made.spec, diskGb: 4 }, /volume can grow but never shrink: it has 8 GB/],
       [{ ...made.spec, diskGb: 60.5 }, /volume can grow but never shrink/],
     ];
     for (const [next, why] of changes) await expect(hosts.update(made.id, next)).rejects.toThrow(why);
@@ -432,7 +432,7 @@ describe("CloudHostService", () => {
     blaxel.growDisk = async () => { throw new CtlError("CLOUD_PROVIDER_FAILED", "Blaxel refused PUT /volumes/x: 500"); };
     await expect(hosts.update(made.id, { ...made.spec, diskGb: 80, size: "16384" }))
       .rejects.toMatchObject({ code: "CLOUD_PROVIDER_FAILED", message: "Its volume and memory did not change. Blaxel refused PUT /volumes/x: 500" });
-    expect(hosts.get(made.id)!.spec).toMatchObject({ diskGb: 50, size: SANDBOX.size });
+    expect(hosts.get(made.id)!.spec).toMatchObject({ diskGb: 8, size: SANDBOX.size });
     expect(blaxel.calls.filter((c) => c.startsWith("update"))).toEqual([]);
   });
 
