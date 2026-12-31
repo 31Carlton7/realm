@@ -611,17 +611,31 @@ async function film() {
 /* Started in the page: one sample per animation frame of where the tray, its tabs and the chat are, and
    how much of each list shows. A list counts as much as its panel's opacity times its most opaque row, so
    rows unfolding from nothing read as the blank they are. A panel taken out of the layout counts 0. */
-const startSampling = () => ev(`(() => { const s = ${STACK}; const t = [...document.querySelectorAll(".transcript")].find((e) => e.getBoundingClientRect().height > 0);
+const startSampling = (afterLayout = false) => ev(`(() => { const s = ${STACK}; const t = [...document.querySelectorAll(".transcript")].find((e) => e.getBoundingClientRect().height > 0);
   const dock = s.closest(".composer-dock").getBoundingClientRect(); const tr = t.getBoundingClientRect();
   let row = null; for (const el of t.querySelectorAll("*")) { const r = el.getBoundingClientRect(); if (r.height > 8 && r.bottom < dock.top - 60 && r.top > tr.top + 40) row = el; }
+  // A wrapped message in the 320px pane can be taller than the space above the open tray.
+  row ??= [...t.querySelectorAll(":scope > .transcript-col > *")].findLast((el) => {
+    const r = el.getBoundingClientRect();
+    return Math.min(r.bottom, dock.top - 8, tr.bottom) - Math.max(r.top, tr.top + 16) > 8;
+  }) ?? null;
   const shows = (p) => { if (p.hidden || getComputedStyle(p).display === "none") return 0; const rows = [...p.querySelectorAll(".stack-agent, .composer-queue-item")];
     const most = rows.length ? Math.max(...rows.map((r) => Number(getComputedStyle(r).opacity))) : 0; return Number(getComputedStyle(p).opacity) * most; };
+  const box = s.closest(".composer-dock");
+  const card = box.querySelector(":scope > .composer");
+  const wrap = t.parentElement;
   const out = []; window.__samples = out; window.__sampling = true; const t0 = performance.now();
-  const tick = () => { if (!window.__sampling) return; const seg = s.querySelector(".prompter-stack-seg");
+  const sample = () => { if (!window.__sampling) return; const seg = s.querySelector(".prompter-stack-seg");
     out.push({ t: Math.round(performance.now() - t0), top: s.getBoundingClientRect().top, seg: seg ? seg.getBoundingClientRect().top : null,
       row: row ? row.getBoundingClientRect().top : null, scroll: t.scrollTop, height: s.getBoundingClientRect().height,
       bottomGap: t.scrollHeight - t.clientHeight - t.scrollTop,
-      shown: [...s.querySelectorAll(".prompter-stack-panel")].reduce((sum, p) => sum + shows(p), 0) });
+      insetGap: Math.max(Math.abs(box.offsetHeight - (parseFloat(wrap.style.getPropertyValue("--composer-dock-height")) || 0)),
+        Math.abs((card?.offsetTop ?? 0) - (parseFloat(wrap.style.getPropertyValue("--composer-stack-height")) || 0))),
+      shown: [...s.querySelectorAll(".prompter-stack-panel")].reduce((sum, p) => sum + shows(p), 0) }); };
+  // A frame callback precedes ResizeObserver. The posted task samples the layout the frame drew.
+  const tick = () => { if (!window.__sampling) return;
+    if (${afterLayout}) setTimeout(sample, 0);
+    else sample();
     requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return { row: row?.className ?? row?.tagName ?? null, scrollable: t.scrollHeight > t.clientHeight + 100 }; })()`);
 const stopSampling = () => ev(`(() => { window.__sampling = false; return window.__samples; })()`);
@@ -674,26 +688,27 @@ async function openFold(t, follow) {
     t.scrollTop = ${follow.position === "bottom" ? "t.scrollHeight" : "(t.scrollHeight - t.clientHeight) / 2"};
   })()`);
   await sleep(400);
-  const info = await startSampling();
+  const info = await startSampling(!!follow);
   await clickAt(await lineCentre()); await sleep(900);
   const opened = await stackState();
-  if (follow?.position === "bottom" && follow.motion === "full") await app.screenshot(path.join(OUT, `${tag}-open.png`));
+  if (follow?.position === "bottom" && follow.motion === "full") await crop(`${tag}-open`);
   await clickAt((await headPoints()).free); await sleep(900);
   const folded = await stackState();
   const s = await stopSampling();
-  if (follow?.position === "bottom" && follow.motion === "full") await app.screenshot(path.join(OUT, `${tag}-folded.png`));
+  if (follow?.position === "bottom" && follow.motion === "full") await crop(`${tag}-folded`);
   const tops = s.map((x) => x.top), rows = s.map((x) => x.row), scrolls = s.map((x) => x.scroll);
   const m = { frames: s.length, trayTravel: spread(tops), trayStep: r1(biggestStep(tops)), chatTravel: spread(rows), chatStep: r1(biggestStep(rows)), scroll: spread(scrolls),
     againstTray: s.slice(1).filter((x, i) => Math.sign(x.row - s[i].row) !== 0 && Math.sign(x.top - s[i].top) !== 0 && Math.sign(x.row - s[i].row) !== Math.sign(x.top - s[i].top)).length };
   fs.writeFileSync(path.join(OUT, `${TAG}-tabs-${tag}-samples.json`), JSON.stringify(s));
   if (follow) {
     const bottomGap = r1(Math.max(...s.map((x) => Math.abs(x.bottomGap))));
+    const insetGap = r1(Math.max(...s.map((x) => x.insetGap)));
     const startsInScrollback = (s[0]?.bottomGap ?? 0) > 80 && (s[0]?.scroll ?? 0) > 0;
     const holds = follow.position === "bottom" ? bottomGap <= 2 && m.scroll > 50
       : startsInScrollback && m.scroll <= 1 && m.chatTravel <= 1;
     row(`${tag}: the transcript keeps its scroll position relative to the tray`,
-      m.frames > 12 && info.scrollable && info.row !== null && opened?.open && !folded?.open && m.trayTravel > 50 && holds,
-      { ...m, bottomGap, startsInScrollback, opened: opened?.open, folded: !folded?.open });
+      m.frames > 12 && info.scrollable && info.row !== null && opened?.open && !folded?.open && m.trayTravel > 50 && insetGap <= 2 && holds,
+      { ...m, bottomGap, insetGap, startsInScrollback, opened: opened?.open, folded: !folded?.open });
   } else {
     row(`${tag}: measured, opening and folding moves the chat ${m.chatTravel}px (largest frame ${m.chatStep}px), the tray ${m.trayTravel}px; ${m.againstTray} frames against the tray`, true, m);
   }
