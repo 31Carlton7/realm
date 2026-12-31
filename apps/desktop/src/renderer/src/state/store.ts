@@ -29,7 +29,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type MadeByRealm, type CloneSource, type ComputerAgent, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerSignIn, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type MadeByRealm, type CloneSource, type ComputerAgent, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerSignIn, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type DelegationStrain, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -492,6 +492,8 @@ export type Api = TeammatesApi & {
   /** `mentions.files` — the session's checkout ranked for the `@` list, secrets left out server-side. */
   mentionFiles(sessionId: string, query: string, limit?: number): Promise<ProjectFilesResult>;
   interruptSession(id: string): Promise<void>;
+  /** `sessions.interrupt` with `subAgents: "only"`: every sub-agent under the session, at any depth. */
+  stopSubagents(id: string): Promise<void>;
   /** `sessions.dequeue` — drop a queued message before its turn comes. */
   dequeuePrompt(id: string, queuedId: string): Promise<void>;
   /** `sessions.releaseQueued` — send one queued message now. Server-side by id, so the mentions and
@@ -1903,6 +1905,9 @@ export type AppState = TeammatesSlice & {
    *  array, so the map stays the size of the delegation actually happening. */
   delegatedRuns: Record<string, DelegatedRun[]>;
   delegationGroups: Record<string, DelegationGroup[]>;
+  /** What one more sub-agent of each session would be warned of, by DELEGATING session id, as
+   *  `delegation.changed` last said it. A session the server says nothing of holds no entry. */
+  delegationStrain: Record<string, DelegationStrain>;
   /** The sub-agents a lead session started (`delegation.children`), by LEAD session id, oldest first:
    *  what its Agents tab lists and its transcript's delegation lines read. The newest page, and each
    *  older page Show older asked for; besides those, any older one still running or that something
@@ -2683,6 +2688,8 @@ export type AppState = TeammatesSlice & {
    *  A no-op while a turn is live, and a no-op when the user has not sent anything yet. */
   retryLastTurn(id: string): Promise<void>;
   interruptSession(id: string): Promise<void>;
+  /** Stop every sub-agent under a session, at any depth, and leave the session itself alone. */
+  stopSubagents(id: string): Promise<void>;
   /** Write this session's transcript out as Markdown, to a file the USER names in a native dialog.
    *  Resolves the saved path, or null when they cancelled — and null too where there is no bridge to
    *  ask with (jsdom, and a renderer that loaded before the preload). */
@@ -3225,7 +3232,7 @@ export type AppState = TeammatesSlice & {
   refreshDelegatedRuns(sessionId: string): Promise<void>;
   /** The `delegation.changed` handler. The payload is the WHOLE set, so it replaces rather than
    *  merges; an empty one drops the key instead of parking an empty array nobody will clear. */
-  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true; group?: DelegationGroup }): void;
+  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true; group?: DelegationGroup; strain?: DelegationStrain | null }): void;
   retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** Re-read a lead's newest page of sub-agents into `subagents`, keeping the older pages held. */
   refreshSubagents(sessionId: string): Promise<void>;
@@ -4508,6 +4515,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (!held.some((c) => c.session.id === r.sessionId)) void get().run(() => get().loadSubagent(leadId, r.sessionId));
       }
     };
+    const setStrain = (sessionId: string, strain: DelegationStrain | null) => {
+      const { [sessionId]: _was, ...rest } = get().delegationStrain;
+      set({ delegationStrain: strain ? { ...rest, [sessionId]: strain } : rest });
+    };
     const setDelegation = (sessionId: string, running: DelegatedRun[], groups?: DelegationGroup[]) => {
       const { [sessionId]: _idle, ...rest } = get().delegatedRuns;
       const delegatedRuns = running.length === 0 ? rest : { ...rest, [sessionId]: running };
@@ -5635,7 +5646,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionTurnSince: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
-      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
+      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, delegationStrain: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
       hosts: [], computerDrivers: null, computerSetups: {}, sessionHeld: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
@@ -7912,6 +7923,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await api.sendMessage(id, msg.text, msg.attachments ?? [], mentions);
       },
       async interruptSession(id) { await api.interruptSession(id); },
+      async stopSubagents(id) { await api.stopSubagents(id); },
       /**
        * Export the transcript the pane is showing.
        *
@@ -9309,12 +9321,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       applyBrowserClosed(browserId) { api.destroyBrowserView(browserId); },
       async refreshDelegatedRuns(sessionId) {
-        const { running, groups } = await api.listDelegatedRuns(sessionId);
+        const { running, groups, strain } = await api.listDelegatedRuns(sessionId);
         setDelegation(sessionId, running, groups ?? []);
+        if (strain !== undefined) setStrain(sessionId, strain);
         readRunningSubagents(sessionId);
       },
       retryDelegationReports(sessionId, groupId) { return api.retryDelegationReports(sessionId, groupId); },
-      applyDelegationChanged({ sessionId, running, childId, placesOnly, group }) {
+      applyDelegationChanged({ sessionId, running, childId, placesOnly, group, strain }) {
+        if (strain !== undefined) setStrain(sessionId, strain);
         const groups = group ? [...(get().delegationGroups[sessionId] ?? [])] : undefined;
         if (group && groups) {
           const index = groups.findIndex((entry) => entry.id === group.id);

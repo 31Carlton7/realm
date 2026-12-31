@@ -36,7 +36,7 @@ import {
   GhStatusSchema, PrDetailSchema, PrLiveSchema, PrFilesSchema, PrPageSchema, PrPlaceSchema, PrRefSchema, PrReviewSchema, PrSectionSchema, PrSummarySchema,
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
-import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, DelegationReportSchema, SubagentIdSchema } from "./delegation";
+import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, DelegationStrainSchema, DelegationReportSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
 import { ImportNewSpaceSchema, ImportRefileCandidateSchema, ImportRefileResultSchema, ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
@@ -2127,7 +2127,9 @@ export const Methods = {
 
   /** Live runs and durable groups still waiting to deliver their report turn. Delivered reports
    *  remain in the session log as `delegation_completed` events. */
-  "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema), groups: z.array(DelegationGroupSchema).optional() }) },
+  "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema), groups: z.array(DelegationGroupSchema).optional(),
+    /** What one more of its sub-agents would be warned of, as `delegation.changed` carries it. */
+    strain: DelegationStrainSchema.nullable().optional() }) },
   /** Requeue a report turn whose last delivery could not be confirmed. */
   "delegation.retry": { params: z.object({ sessionId: IdSchema, groupId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** One member's full report; a group carries only its clipped `summary`. Null when the group is not this session's. */
@@ -2998,7 +3000,10 @@ export const Events = {
      *  when the whole set moved at once (the lead released, a teammate dismissed). */
     childId: IdSchema.optional(), group: DelegationGroupSchema.optional(),
     /** Only places in line moved: `running` says all of it, and no row needs reading again. */
-    placesOnly: z.literal(true).optional() }),
+    placesOnly: z.literal(true).optional(),
+    /** What one more of this session's sub-agents would be warned of (`DelegationStrain`): its Agents
+     *  tab shows `words`. Absent from a server before nesting, and where nothing measures it. */
+    strain: DelegationStrainSchema.nullable().optional() }),
   /** A mutating browser tool call SETTLED on this browser (Plan 11 W4) — the pane chrome's action
    *  ticker appends it. `text` is the same attributed description the permission card showed (page
    *  text only ever inside the `the page labels "…"` framing — never laundered into Realm's voice);

@@ -285,3 +285,15 @@ describe("Start the assistant when a call starts", () => {
     expect(row.textContent).toContain("Only after you have accepted the assistant's first-run sheet");
   });
 });
+
+describe("Sub-agents", () => {
+  it("is one section holding both rows, the nesting row first", async () => {
+    await general();
+    expect(screen.getAllByRole("heading", { name: "Sub-agents" })).toHaveLength(1);
+    const nest = screen.getByRole("switch", { name: "Sub-agents can start their own" });
+    const answer = screen.getByRole("switch", { name: "Let leads answer their sub-agents" });
+    expect(nest.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // #1603's row stays off until chosen.
+    expect(answer).not.toBeChecked();
+  });
+});

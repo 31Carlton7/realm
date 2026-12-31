@@ -326,6 +326,19 @@ it("Stop on the lead reaches each sub-agent under it on the computer, one this M
   await waitFor(() => !waiting(host, child.id) && !waiting(host, grandchild.id), { timeout: 10_000 });
 }, 40_000);
 
+it("Stop all from the Mac stops the sub-agents on the computer and leaves the lead waiting on them at work", async () => {
+  const { host, mac, c, lead, remoteLead } = await rig();
+  await c.call("sessions.send", { id: lead, text: "run-perm" });
+  await waitFor(() => askingOn(mac, lead), { timeout: 15_000 });
+  const remoteChild = childOn(host, remoteLead)!;
+
+  await c.call("sessions.interrupt", { id: lead, subAgents: "only" });
+  await waitFor(() => !waiting(host, remoteChild.id), { timeout: 10_000 });
+  // agent_run hands back the stopped sub-agent and the lead's turn ends on its own, never interrupted.
+  await waitFor(() => host.sessions.get(remoteLead).status === "idle", { timeout: 10_000 });
+  expect(eventsOf(host, remoteLead).filter((e) => e.type === "status" && e.payload.interrupted)).toEqual([]);
+}, 40_000);
+
 it("a Stop pressed while the link is down waits, and stops the sub-agents once the computer is back", async () => {
   const { host, mac, c, lead, remoteLead, wire } = await rig({ wire: true });
   await c.call("sessions.send", { id: lead, text: "start-perm" });
