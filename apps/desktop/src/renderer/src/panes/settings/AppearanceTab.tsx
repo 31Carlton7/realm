@@ -616,7 +616,7 @@ export function AppearanceTab() {
           onChange={(v) => run(() => setPaneAlpha(v))}
           title="How much of the desktop behind the window shows through the panes, all the way to none of the pane at all. Realm starts at the see-through end; over a bright or busy desktop, move it toward opaque to keep text easy to read. Reduce Transparency makes the panes opaque as well." />}
         {sliderRow("your-messages", "Your messages", tabs("Your messages", "settings-your-messages", themeBubble,
-          [[false, "See-through"], [true, "Theme colour"]], setThemeBubble, "See-through follows Pane translucency and over a background shows the picture. Theme colour keeps the theme's solid bubble."))}
+          [[false, "See-through"], [true, "Theme colour"]], setThemeBubble, "See-through follows Pane translucency, and shows a picture kept as it is. Over a dithered background it is solid, so no dots show through. Theme colour keeps the theme's own bubble."))}
         <BackgroundMotionRow />
         {/* The app's one motion mechanism is the system's `prefers-reduced-motion`, and this is an
             answer to that same question rather than a second one: main has the window report the
