@@ -23,6 +23,13 @@ function inCode(doc: PMNode, from: number, to: number): boolean {
   return code;
 }
 
+/** Whether a chip of the draft is in [from, to]: it draws itself, and takes no paint. */
+function holdsChip(doc: PMNode, from: number, to: number): boolean {
+  let found = doc.nodeAt(from)?.type.name === "chip";
+  if (!found && to > from) doc.nodesBetween(from, to, (node) => { if (node.type.name === "chip") found = true; return !found; });
+  return found;
+}
+
 /** The mark a chip wears, hung at the token's start. It takes no width, so no glyph moves. */
 function markOf(attrs: Record<string, string>, mark: { svg: string } | { src: string }): HTMLElement {
   const anchor = document.createElement("span");
@@ -44,12 +51,12 @@ export function paintDecorations(doc: PMNode, map: DraftMap, paint: readonly Dra
   for (const p of paint) {
     if ("mark" in p) {
       const at = map.posAt(p.at);
-      if (inCode(doc, at, at)) continue;
+      if (inCode(doc, at, at) || holdsChip(doc, at, at)) continue;
       out.push(Decoration.widget(at, () => markOf(p.attrs, p.mark), { side: 1, ignoreSelection: true, key: JSON.stringify(p) }));
       continue;
     }
     const from = map.posAt(p.from), to = map.posAt(p.to);
-    if (from >= to || inCode(doc, from, to)) continue;
+    if (from >= to || inCode(doc, from, to) || holdsChip(doc, from, to)) continue;
     out.push(Decoration.inline(from, to, p.attrs));
   }
   return out;

@@ -12,6 +12,14 @@
  * chevron, when a picture rewritten on disk changes the viewer by itself, when no "Refresh for latest"
  * pill comes, when its press does not show the new picture, or when its × does not put it away. Run on a
  * build from before the change, the same rows say what that build drew.
+ *
+ * The part "messages" reads your own messages in a session, over Ridges, Sky Canyon and no wallpaper: it
+ * fails when a bubble has no hairline, when the hairline changes the bubble's size, when dark over a
+ * picture wears the card's fainter line, when a message another session delivered loses its accent ring,
+ * or when the wallpaper's dots print through a bubble or the code in a reply. Each ground is captured as
+ * it is and, as "-without", with no hairline and the see-through bubble the app had before.
+ *
+ * LIVE_PARTS: "cards", "messages" narrow what runs (default both).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -22,6 +30,7 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-wall-cards-live");
 const TAG = process.env.LIVE_TAG ?? "run";
+const PARTS = (process.env.LIVE_PARTS || "cards,messages").split(",").map((p) => p.trim());
 fs.mkdirSync(OUT, { recursive: true });
 const REPO = path.resolve(import.meta.dirname, "../../..");
 
@@ -29,7 +38,13 @@ const FIRST = ["why-jesus-christ-is-real.pdf", "wide.png", "square.png"];
 const SECOND = ["why-mary-is-the-mother-of-god.pdf"];
 const fence = (names) => `\`\`\`realm-file\n${names.join("\n")}\n\`\`\`\n`;
 const write = (name) => ({ kind: "tool", name: "Write", input: { file_path: name, content: "" }, result: "ok" });
+const NOTES = [
+  ["Move the trip to the second week", "Done. The trip now starts on the 11th, and the two bookings that moved with it are listed under Changes."],
+  ["Can you check the train times too? We land at 9:40 and I'd rather not wait at the station for an hour, so anything that leaves between 10:30 and 11:15 is good.", "The 10:52 fits. It gets in at 12:20, with one change."],
+  ["Book it", "Booked, two seats together. The tickets are in `trip/tickets.pdf`."],
+];
 const SCRIPT = [
+  ...NOTES.map(([on, text]) => ({ on, emit: [{ kind: "text", text }] })),
   { on: "WC files", emit: [...[...FIRST, ...SECOND].map(write), { kind: "text",
     text: `The first guide now has two pages on the resurrection, and the pictures are its covers.\n\n${fence(FIRST)}\nThe second guide is new.\n\n${fence(SECOND)}` }] },
 ];
@@ -69,7 +84,9 @@ const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-wallcards-home-"))
 const W = 1440, H = 900;
 const app = await launchLiveApp({
   name: "wallcards", inspect: true, timeoutMs: 60_000,
-  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+    // The wallpaper is drawn with WebGL, and the Linux runners have no graphics card.
+    ...(process.platform === "linux" ? ["--enable-unsafe-swiftshader"] : [])],
   env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, REALM_HTML_MENUS: "1" },
 });
 const { page, main } = app;
@@ -102,11 +119,15 @@ async function emulate() {
     new MutationObserver(() => root.hasAttribute("data-window-inactive") && root.removeAttribute("data-window-inactive")).observe(root, { attributes: true }); return true; })()`);
 }
 
-async function openSession(title) {
+async function pickSession(title) {
   await ev(`(() => { ${STORE}.setState({ pageOverlay: null }); return true; })()`);
   await until(() => ev(`(() => { const r = [...document.querySelectorAll(".item-list .item-row")].find((x) => x.textContent.includes(${JSON.stringify(title)}));
     r?.click(); return !!r; })()`), 10_000, `${title} row`);
   await sleep(800);
+}
+
+async function openSession(title) {
+  await pickSession(title);
   await until(() => ev(`!!(${LOG})?.querySelector(".md-filecards[data-drawn]")`), 20_000, `${title} files`);
   await ev(`(() => { ${REPLY}?.scrollIntoView({ block: "center" }); return true; })()`);
   await sleep(600);
@@ -157,6 +178,60 @@ async function checkUsage(look) {
   row(`${look}: every Usage card wears a hairline in --card-edge`, edges.length > 0 && edges.every(hasEdge), edges);
   await ev(`(() => { ${STORE}.setState({ pageOverlay: null }); return true; })()`);
   await sleep(500);
+}
+
+const PLAIN = `document.getElementById("wc-plain")`;
+/** How far the brightness runs across each empty strip of the window: 0 on a solid, more over dots. */
+async function spread(strips) {
+  const out = [];
+  for (const clip of strips) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, clip: { ...clip, scale: 1 } });
+    out.push(await main.eval(`(() => { const b = require("electron").nativeImage.createFromBuffer(Buffer.from(${JSON.stringify(data)}, "base64")).toBitmap();
+      let lo = 255, hi = 0; for (let i = 0; i < b.length; i += 4) { const y = 0.0722 * b[i] + 0.7152 * b[i + 1] + 0.2126 * b[i + 2]; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      return Math.round((hi - lo) * 10) / 10; })()`));
+  }
+  return out;
+}
+/** The foot of each bubble under its last line, and the same strip of wall to its left. */
+const STRIPS = `(() => { const boxes = [...(${LOG}).querySelectorAll(".msg-user-row .msg-user")].map((el) => el.getBoundingClientRect());
+  return { inside: boxes.map((r) => ({ x: r.left + 24, y: r.bottom - 10, width: r.width - 48, height: 7 })),
+    beside: boxes.map((r) => ({ x: r.left - 150, y: r.bottom - 10, width: 120, height: 7 })) }; })()`;
+async function checkMessages(look, wall) {
+  const at = `${look}-messages-${wall}`;
+  await pickSession("Trip notes");
+  await until(() => ev(`(${LOG})?.querySelectorAll(".msg-user-row .msg-user").length === ${NOTES.length}`), 20_000, `${at} messages`);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: H - 5 });
+  const ground = await until(() => ev(`(() => { const c = [...document.querySelectorAll(".session-pane > .hero-backdrop")].filter((x) => x.checkVisibility());
+    if (${JSON.stringify(wall)} === "off") return c.length ? null : "none";
+    return c.length === 1 && c[0].hasAttribute("data-drawn") ? c[0].dataset.look : null; })()`), 15_000, `${at} wallpaper`).catch(() => null);
+  await sleep(1200);
+  row(`${at}: the session stands on that ground`, ground !== null, { ground });
+  const read = () => ev(`[...(${LOG}).querySelectorAll(".msg-user-row .msg-user")].map((el) => { const r = el.getBoundingClientRect();
+    return { shadow: getComputedStyle(el).boxShadow, w: r.width, h: r.height }; })`);
+  const edged = await read();
+  await shot(at, null);
+  const strips = await ev(STRIPS);
+  const inside = await spread(strips.inside), beside = await spread(strips.beside);
+  const code = await ev(`(() => { const c = (${LOG}).querySelector(".msg-assistant p code"); return c && getComputedStyle(c).backgroundColor; })()`);
+  await ev(`(() => { const s = document.createElement("style"); s.id = "wc-plain"; const veil = getComputedStyle(document.documentElement).getPropertyValue("--picture-veil");
+    s.textContent = ".msg-user { box-shadow: none !important; } .transcript-wrap { --picture-veil: " + veil + " !important; }"; document.head.append(s); return true; })()`);
+  await sleep(200);
+  const plain = await read();
+  await shot(`${at}-without`, null);
+  const veiled = await spread(strips.inside);
+  await ev(`(() => { ${PLAIN}?.remove(); return true; })()`);
+  const alphas = edged.map((e) => Number(/(?:\/ |, )(0?\.\d+)\)/.exec(e.shadow)?.[1] ?? NaN));
+  row(`${at}: every message wears an inset hairline`, edged.every((e) => /inset/.test(e.shadow) && / 0\.5px/.test(e.shadow)), edged);
+  if (wall !== "off") {
+    row(`${at}: no dot of the wallpaper shows through a message`, Math.max(...beside) > 6 && Math.max(...veiled) > 4 && inside.every((s) => s <= 1), { inside, beside, veiled });
+    row(`${at}: nor through the code in a reply`, !!code && !/rgba\(|\/ 0?\.\d/.test(code), { code });
+  }
+  row(`${at}: the hairline changes no size`, edged.every((e, i) => e.w === plain[i].w && e.h === plain[i].h), { edged, plain });
+  const want = look === "atomize" ? (wall === "off" ? 0.16 : 0.32) : 0.14;
+  row(`${at}: its ink is ${want}`, alphas.every((a) => Math.abs(a - want) < 0.005), { alphas });
+  const delivered = await ev(`(() => { const r = (${LOG}).querySelector(".msg-user-row"); const el = r.querySelector(".msg-user");
+    const own = getComputedStyle(el).boxShadow; r.setAttribute("data-from", ""); const from = getComputedStyle(el).boxShadow; r.removeAttribute("data-from"); return { own, from }; })()`);
+  row(`${at}: a message another session delivered keeps its accent ring`, delivered.from !== delivered.own && / 1px inset|inset.* 1px/.test(delivered.from), delivered);
 }
 
 /** Recut `to` from the painting with another crop, so its bytes and size change. */
@@ -224,9 +299,17 @@ try {
   }
   await api.call("sessions.send", { id: session.id, text: "WC files", attachments: [], mentions: [] });
   await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, "reply");
+  const { session: notes } = await api.call("sessions.create", { spaceId: atlas.id, agentKind: "claude", model: "claude-opus-5-5", permissionMode: "default", title: "Trip notes" });
+  for (const [text] of NOTES) {
+    await api.call("sessions.send", { id: notes.id, text, attachments: [], mentions: [] });
+    await sleep(300);
+    await until(async () => (await api.call("sessions.get", { id: notes.id })).status === "idle", 30_000, "note reply");
+  }
 
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.app') && !document.querySelector(".onboarding")`), 30_000, "app after reload");
+  /* A setting changed before the app has read its settings is read once and not heard, so wait for that. */
+  await until(() => ev(`${STORE}?.getState().booted === true`), 30_000, "app to boot");
 
   for (const [look, settings] of LOOKS) {
     for (const [key, value] of Object.entries(settings)) await api.call("settings.set", { key, value });
@@ -234,10 +317,18 @@ try {
     await emulate();
     await sleep(800);
     row(`${look}: the look is on`, true, { theme: await ev(`document.documentElement.dataset.theme ?? null`), wall: await ev(`!!document.querySelector(".hero-backdrop")`) });
-    await checkReply(look);
-    await checkUsage(look);
-    await openSession("Two guides");
-    await checkRefresh(look, cwd, session.id);
+    if (PARTS.includes("cards")) {
+      await checkReply(look);
+      await checkUsage(look);
+      await openSession("Two guides");
+      await checkRefresh(look, cwd, session.id);
+    }
+    if (PARTS.includes("messages")) {
+      for (const wall of ["ridges", "sky-canyon", "off"]) {
+        await ev(`(async () => { await ${STORE}.getState().setBackground(${JSON.stringify(wall)}); return true; })()`);
+        await checkMessages(look, wall);
+      }
+    }
   }
   api.close();
 } catch (err) {

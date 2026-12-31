@@ -10,6 +10,10 @@ import { Fragment, Schema, type Mark, type Node as PMNode } from "@tiptap/pm/mod
  * characters as typed. Every marker a node hides (a fence line, a quote's `> `, a mark's backticks or
  * asterisks) is kept on the node or mark as an attribute, so nothing is ever re-spelled.
  *
+ * A chip (a mention, a skill, a command, a picked element, a file, a link) is one inline atom that
+ * carries the exact characters it stands for. The draft does not know what is a chip: the prompter
+ * says so, as ranges of the markdown (`ChipRange`), read off the same runs its paint comes from.
+ *
  * The prompter talks in offsets into that markdown (its `@` and `/` lists, chips, dictation), so the
  * walk that writes the markdown also records where each piece of it sits in the document, and
  * `DraftMap` reads offsets both ways off that one record.
@@ -38,6 +42,15 @@ export const draftSchema = new Schema({
       parseDOM: [{ tag: "pre", preserveWhitespace: "full" }],
       toDOM: () => ["pre", { class: "cr-code-body" }, ["code", 0]],
     },
+    /** `text` is the token as typed (`@review`, `@[Thread 10:42]`, a URL), `kind` the run it is. One
+     *  place in the document, however long its markdown. */
+    chip: {
+      group: "inline", inline: true, atom: true, selectable: true, draggable: false,
+      attrs: { text: { default: "" }, kind: { default: "element" } },
+      parseDOM: [{ tag: "span[data-chip-text]", getAttrs: (el) => ({ text: el.getAttribute("data-chip-text"), kind: el.getAttribute("data-chip-kind") ?? "element" }) }],
+      toDOM: (node) => ["span", { "data-chip-text": node.attrs.text, "data-chip-kind": node.attrs.kind }, node.attrs.text],
+      leafText: (node) => node.attrs.text as string,
+    },
     text: { group: "inline" },
   },
   /* Schema order is nesting order when two marks open together: code is always the innermost.
@@ -64,7 +77,10 @@ export const draftSchema = new Schema({
   },
 });
 
-const { line: LINE, quote: QUOTE, code_block: CODE_BLOCK } = draftSchema.nodes;
+const { line: LINE, quote: QUOTE, code_block: CODE_BLOCK, chip: CHIP } = draftSchema.nodes;
+
+/** A run of the markdown the prompter draws as a chip: `start` and `end` are offsets into it. */
+export type ChipRange = { start: number; end: number; kind: string };
 const MARK = draftSchema.marks;
 const RANK = new Map(Object.values(MARK).map((type, i) => [type, i]));
 
@@ -97,12 +113,21 @@ export function fenceLanguage(open: string): string {
  *  inside the last, and a pasted line can hold thousands of `>`. */
 const QUOTE_DEPTH = 16;
 
-export function parseDraft(text: string): PMNode {
-  return draftSchema.nodes.doc!.create(null, parseBlocks(text.split("\n"), 0));
+/** The draft as a document, with each of `chips` that lies whole in a line's text (never in code, nor
+ *  across a marker) as one chip. */
+export function parseDraft(text: string, chips: readonly ChipRange[] = []): PMNode {
+  const lines: Line[] = [];
+  let at = 0;
+  for (const line of text.split("\n")) { lines.push({ text: line, at }); at += line.length + 1; }
+  return draftSchema.nodes.doc!.create(null, parseBlocks(lines, 0, chips));
 }
 
-function parseBlocks(lines: string[], depth: number): PMNode[] {
+/** A line of the markdown and where its first character sits in it. */
+type Line = { text: string; at: number };
+
+function parseBlocks(all: Line[], depth: number, chips: readonly ChipRange[]): PMNode[] {
   const out: PMNode[] = [];
+  const lines = all.map((l) => l.text);
   for (let i = 0; i < lines.length;) {
     const line = lines[i]!;
     const fence = fenceOf(line);
@@ -118,15 +143,18 @@ function parseBlocks(lines: string[], depth: number): PMNode[] {
     }
     if (depth < QUOTE_DEPTH && QUOTE_RE.test(line)) {
       const prefixes: string[] = [];
-      const inner: string[] = [];
+      const inner: Line[] = [];
       for (let m: RegExpExecArray | null; i < lines.length && (m = QUOTE_RE.exec(lines[i]!)); i++) {
         prefixes.push(m[0]);
-        inner.push(lines[i]!.slice(m[0].length));
+        inner.push({ text: lines[i]!.slice(m[0].length), at: all[i]!.at + m[0].length });
       }
-      out.push(QUOTE!.create({ prefixes }, parseBlocks(inner, depth + 1)));
+      out.push(QUOTE!.create({ prefixes }, parseBlocks(inner, depth + 1, chips)));
       continue;
     }
-    out.push(LINE!.create(null, parseInline(line)));
+    const at = all[i]!.at;
+    const own = chips.filter((c) => c.start >= at && c.end <= at + line.length && c.end > c.start)
+      .map((c) => ({ ...c, start: c.start - at, end: c.end - at }));
+    out.push(LINE!.create(null, parseInline(line, own)));
     i++;
   }
   return out;
@@ -141,16 +169,21 @@ type Span = { from: number; to: number; open: number; close: number; mark: Mark 
  * hold it. A span whose content is exactly one inner span keeps that inner one as literal text:
  * `**_a_**` and `_**a**_` would be the same document, and the markdown has to come back as typed.
  */
-function parseInline(line: string): PMNode[] {
+function parseInline(line: string, chipRanges: readonly ChipRange[] = []): PMNode[] {
   if (!line) return [];
   const spans: Span[] = [];
   const masked = line.split("");
-  for (const c of codeSpans(line)) {
+  const code = codeSpans(line);
+  for (const c of code) {
     spans.push({ from: c.from, to: c.to, open: c.ticks, close: c.ticks, mark: MARK.code!.create({ ticks: "`".repeat(c.ticks) }) });
     masked.fill("\u0001", c.from, c.to);
   }
+  /* A chip never forms in code, and no marker inside one is read: its characters are one word. */
+  const chips = chipRanges.filter((c) => !code.some((s) => c.start < s.to && c.end > s.from)).sort((a, b) => a.start - b.start)
+    .filter((c, i, all) => i === 0 || c.start >= all[i - 1]!.end);
+  for (const c of chips) masked.fill("\u0002", c.start, c.end);
   emphasis(masked.join(""), 0, line.length, ["bold", "italic"], spans);
-  if (!spans.length) return [draftSchema.text(line)];
+  if (!spans.length && !chips.length) return [draftSchema.text(line)];
   spans.sort((a, b) => a.from - b.from);
   const seams = { bold: 0, italic: 0, code: 0 } as Record<string, number>;
   for (const s of spans) {
@@ -169,8 +202,16 @@ function parseInline(line: string): PMNode[] {
   let run = "";
   let runMarks: readonly Mark[] = [];
   let runKey = "";
+  const chipAt = new Map(chips.map((c) => [c.start, c]));
   for (let k = 0; k < line.length; k++) {
     if (hidden[k]) continue;
+    const chip = chipAt.get(k);
+    if (chip) {
+      if (run) { nodes.push(draftSchema.text(run, runMarks)); run = ""; }
+      nodes.push(CHIP!.create({ text: line.slice(chip.start, chip.end), kind: chip.kind }, null, cover[k]!));
+      k = chip.end - 1;
+      continue;
+    }
     const key = cover[k]!.map((m) => `${m.type.name}${m.attrs.seam}`).join();
     if (run && key !== runKey) { nodes.push(draftSchema.text(run, runMarks)); run = ""; }
     if (!run) { runKey = key; runMarks = cover[k]!; }
@@ -246,7 +287,10 @@ function emphasisAt(m: string, i: number, from: number, to: number, kind: "bold"
  * `marks` counts the marks over visible text, so a caret between two marked runs can tell the outside
  * of a marker from the inside.
  */
-type Piece = { md: number; len: number; pos: number; marks: number };
+type Piece = { md: number; len: number; pos: number; marks: number; atom?: true };
+
+/** How many document positions a visible piece spans: a chip is one, whatever its markdown. */
+const span = (p: Piece) => (p.atom ? 1 : p.len);
 
 type Walked = { text: string; pieces: Piece[] };
 
@@ -255,6 +299,7 @@ class Writer {
   pieces: Piece[] = [];
   started = false;
   visible(s: string, pos: number, marks: number) { this.pieces.push({ md: this.text.length, len: s.length, pos, marks }); this.text += s; }
+  atom(s: string, pos: number, marks: number) { this.pieces.push({ md: this.text.length, len: s.length, pos, marks, atom: true }); this.text += s; }
   hidden(s: string) { if (s) { this.pieces.push({ md: this.text.length, len: s.length, pos: -1, marks: 0 }); this.text += s; } }
   /** A physical line begins: the newline before it, then each quote marker it sits inside. */
   line(prefix: (empty: boolean) => void, empty: boolean) {
@@ -336,7 +381,8 @@ function writeInline(node: PMNode, start: number, w: Writer): void {
     const reach = (m: Mark) => { let k = i; while (k < kids.length && m.isInSet(kids[k]!.node.marks)) k++; return k; };
     opening.sort((a, b) => reach(b) - reach(a) || RANK.get(a.type)! - RANK.get(b.type)!);
     for (const m of opening) { w.hidden(delimOf(m)); stack.push(m); }
-    w.visible(child.text ?? "", pos, stack.length);
+    if (child.type === CHIP) w.atom(child.attrs.text as string, pos, stack.length);
+    else w.visible(child.text ?? "", pos, stack.length);
   });
   for (let j = stack.length - 1; j >= 0; j--) w.hidden(delimOf(stack[j]!));
   w.visible("", start + node.content.size, 0);
@@ -377,7 +423,7 @@ export class DraftMap {
     doc.forEach((child, offset) => {
       if (parts.length) { this.pieces.push({ md, len: 1, pos: -1, marks: 0 }); md += 1; }
       const done = writeTop(child);
-      for (const p of done.pieces) this.pieces.push({ md: md + p.md, len: p.len, pos: p.pos < 0 ? -1 : p.pos + offset, marks: p.marks });
+      for (const p of done.pieces) this.pieces.push({ ...p, md: md + p.md, pos: p.pos < 0 ? -1 : p.pos + offset });
       parts.push(done.text);
       md += done.text.length;
     });
@@ -385,8 +431,8 @@ export class DraftMap {
     this.places = this.pieces.filter((p) => p.pos >= 0);
   }
 
-  /** The document position for a markdown offset. An offset inside a hidden marker goes to the
-   *  nearer of the two places a caret can be on either side of it. */
+  /** The document position for a markdown offset. An offset inside a hidden marker or a chip goes to
+   *  the nearer of the two places a caret can be on either side of it. */
   posAt(offset: number): number {
     const k = Math.max(0, Math.min(offset, this.text.length));
     const places = this.places;
@@ -396,12 +442,15 @@ export class DraftMap {
       if (places[mid]!.md + places[mid]!.len >= k) { after = mid; hi = mid - 1; } else lo = mid + 1;
     }
     const next = places[after];
-    if (next && next.md <= k) return next.pos + (k - next.md);
+    if (next && next.md <= k) {
+      if (!next.atom) return next.pos + (k - next.md);
+      return k - next.md <= next.md + next.len - k && k < next.md + next.len ? next.pos : next.pos + 1;
+    }
     const prev = places[after - 1];
     if (!prev) return next ? next.pos : 1;
-    if (!next) return prev.pos + prev.len;
+    if (!next) return prev.pos + span(prev);
     const end = prev.md + prev.len;
-    return k - end <= next.md - k ? prev.pos + prev.len : next.pos;
+    return k - end <= next.md - k ? prev.pos + span(prev) : next.pos;
   }
 
   /** The markdown offset for a document position. Where markers sit between two runs of text, the
@@ -411,11 +460,11 @@ export class DraftMap {
     let best: { md: number; marks: number } | null = null;
     let near: { md: number; dist: number } | null = null;
     for (const p of this.places) {
-      if (p.pos <= pos && pos <= p.pos + p.len) {
-        const md = p.md + (pos - p.pos);
+      if (p.pos <= pos && pos <= p.pos + span(p)) {
+        const md = p.md + (p.atom ? (pos > p.pos ? p.len : 0) : pos - p.pos);
         if (!best || p.marks < best.marks || (p.marks === best.marks && md > best.md)) best = { md, marks: p.marks };
       } else if (!best) {
-        const dist = pos < p.pos ? p.pos - pos : pos - (p.pos + p.len);
+        const dist = pos < p.pos ? p.pos - pos : pos - (p.pos + span(p));
         if (!near || dist < near.dist) near = { md: pos < p.pos ? p.md : p.md + p.len, dist };
       }
     }

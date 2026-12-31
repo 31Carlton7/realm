@@ -4,4 +4,6 @@
 :root[data-mode="light"] {
   --picture-tone: contrast(calc((1 - var(--picture-dim)) / (1 + var(--picture-dim)))) brightness(calc(1 + var(--picture-dim)));
   --picture-veil: rgb(255 255 255 / var(--picture-dim));
+  --picture-veil-solid: color-mix(in srgb, rgb(255 255 255) calc(var(--picture-dim) * 100%), var(--canvas));
+  --picture-edge: var(--card-edge);
 }

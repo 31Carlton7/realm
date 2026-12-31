@@ -36,7 +36,7 @@ export function tokenRun(raw: string, cx: Pick<UserTokens, "mentionIds" | "refs"
  *  app's own icon, @mac's Apple mark, a teammate's own icon. A mention shows the characters the user
  *  typed, `@` included; an element shows its label alone, because `@[` and `]` are delimiters, and the
  *  whole token stays on its `data-chip`, which is what a press reads back. */
-function token(doc: Document, run: ChipRun, cx: UserTokens): HTMLElement {
+export function drawToken(doc: Document, run: ChipRun, cx: UserTokens): HTMLElement {
   const chip = run.chip!;
   const ref = chip.kind === "element" ? cx.refs.get(chip.label) ?? null : null;
   const title = ref ? refTitle(ref) : run.text;
@@ -96,7 +96,7 @@ export function markUserTokens(html: string, cx: UserTokens): string {
     const runs = chipRuns(t.data, cx.mentionIds);
     if (!runs.some((r) => r.chip && r.chip.kind !== "link")) continue;
     const out = doc.createDocumentFragment();
-    for (const r of runs) out.append(r.chip && r.chip.kind !== "link" ? token(doc, r, cx) : r.text);
+    for (const r of runs) out.append(r.chip && r.chip.kind !== "link" ? drawToken(doc, r, cx) : r.text);
     t.replaceWith(out);
     drawn = true;
   }

@@ -1423,9 +1423,11 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)").join(" "))
       .toContain("text-indent: var(--command-indent)");
     for (const { selectors, body } of RULES) {
-      if (/text-indent/.test(body)) expect(selectors, body).toEqual([selectors[0]!.includes(".composer-rich")
-        // The rich box's lines are blocks: its first line takes the same indent.
-        ? ".composer-editor[data-opens-command] .composer-rich > .cr-line:first-child"
+      // A chip's name is a box of its own, and takes no indent from the line it is in.
+      if (/text-indent/.test(body) && !/text-indent: 0(;|$)/.test(body)) expect(selectors, body).toEqual([selectors[0]!.includes(".composer-rich")
+        // The rich box's lines are blocks: its first line takes the same indent, unless a chip opens
+        // it, whose mark is its own.
+        ? ".composer-editor[data-opens-command] .composer-rich > .cr-line:first-child:not(.cr-lead-chip)"
         : ".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)"]);
       if (selectors.some((sel) => /chip-mark|\.ch-/.test(sel))) {
         expect(body, selectors.join(", ")).not.toMatch(/(^|;)\s*(right|margin(-left)?|translate|transform):\s*-/);
@@ -2556,7 +2558,8 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
   it("a failed call and a failed run say so in one red pill, and a run's steps sit two apart", () => {
     const failed = bodiesFor(".tool-failed").join(" ");
     expect(failed).toContain("color: var(--red)");
-    expect(failed).toContain("background: var(--red-tint)");
+    // On the canvas, or the dither prints through the tint onto the word.
+    expect(failed).toContain("background: linear-gradient(var(--red-tint), var(--red-tint)), var(--canvas)");
     expect(failed).toContain("border-radius: var(--r-pill)");
     expect(bodiesFor(".tool-group-steps").join(" ")).toContain("gap: 2px");
     expect(bodiesFor(".tool-reason").join(" ")).toContain("calc(var(--tool-inset) + var(--tool-lead) + 8px)");

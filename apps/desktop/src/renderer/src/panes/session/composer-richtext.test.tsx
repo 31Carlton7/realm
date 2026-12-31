@@ -286,12 +286,13 @@ describe.each(BOXES)("chip interaction in the prompter, in $name", ({ rich }) =>
   });
 
   /* A range the user drew by hand is more specific than anything guessable from it. */
+  /* In the rich box a chip is one thing, so a drag that reaches into it takes it whole. */
   it("never widens a drag-selection to a chip", async () => {
     await mount("enter", rich);
     typeAt('make @[button "Sign in"] blue');
-    selectIn(10, 14);
+    selectIn(rich ? 2 : 10, rich ? 20 : 14);
     fireEvent.click(box());
-    expect(sel()).toEqual([10, 14]);
+    expect(sel()).toEqual(rich ? [2, 24] : [10, 14]);
   });
 
   it("crosses an element chip in one arrow press, in both directions", async () => {
@@ -303,14 +304,19 @@ describe.each(BOXES)("chip interaction in the prompter, in $name", ({ rich }) =>
     expect(sel()).toEqual([5, 5]);
   });
 
+  /* The textarea walks into a mention, which is how `@mac` is corrected there. In the rich box every
+     chip is one thing: the arrow steps over a mention too, and ⇧ takes it whole into the selection. */
   it("leaves the arrow alone at a mention, and whenever a modifier is down", async () => {
     await mount("enter", rich);
     typeAt("see @mac now", 4);
-    expect(fireEvent.keyDown(box(), { key: "ArrowRight" })).toBe(true);
+    expect(fireEvent.keyDown(box(), { key: "ArrowRight" })).toBe(!rich);
+    if (rich) expect(sel()).toEqual([8, 8]);
     typeAt('make @[button "Sign in"] blue', 5);
-    for (const mod of [{ shiftKey: true }, { altKey: true }, { metaKey: true }])
+    for (const mod of [{ altKey: true }, { metaKey: true }])
       expect(fireEvent.keyDown(box(), { key: "ArrowRight", ...mod }), JSON.stringify(mod)).toBe(true);
     expect(sel()).toEqual([5, 5]);
+    expect(fireEvent.keyDown(box(), { key: "ArrowRight", shiftKey: true })).toBe(!rich);
+    expect(sel()).toEqual(rich ? [5, 24] : [5, 5]);
   });
 
   it("Delete in front of an element chip takes the whole token", async () => {

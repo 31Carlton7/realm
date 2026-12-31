@@ -206,6 +206,9 @@ describe("the prompter over a picture", () => {
     // The bubble's veil is the same step as a fill: pure black or white at the same share.
     expect(token("--picture-veil")).toBe("rgb(0 0 0 / var(--picture-dim))");
     expect(token("--picture-veil", light)).toBe("rgb(255 255 255 / var(--picture-dim))");
+    // Over the dither it is that step with the canvas under it, so the bubble's brightness holds.
+    expect(token("--picture-veil-solid")).toBe("color-mix(in srgb, rgb(0 0 0) calc(var(--picture-dim) * 100%), var(--canvas))");
+    expect(token("--picture-veil-solid", light)).toBe("color-mix(in srgb, rgb(255 255 255) calc(var(--picture-dim) * 100%), var(--canvas))");
   });
 
   it("keeps the picture's own ground under the prompter's tabs", () => {
@@ -259,6 +262,20 @@ describe("your bubble follows the prompter's ground", () => {
       .toContain("--sq-fill: var(--picture-veil);");
     expect(rule(":root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)"))
       .toContain("background: var(--picture-veil);");
+  });
+
+  it("wears the cards' hairline inside a session, and twice the ink over a picture in dark", () => {
+    // THE mutants: the edge taken off, the picture's edge left on the card's line (which is the
+    // picture's own colour there), or the delivered message's accent ring lost to it.
+    expect(rule(".session-pane .transcript-col .msg-user")).toContain("--msg-edge: var(--shadow-message-edge); box-shadow: var(--msg-edge);");
+    for (const sel of [":root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)",
+                       ":root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)"]) {
+      expect(rule(sel), sel).toContain("--msg-edge: var(--shadow-message-edge-picture);");
+    }
+    expect(tokensCss).toContain("--shadow-message-edge: inset 0 0 0 var(--hairline-w) var(--card-edge);");
+    expect(tokensCss).toContain("--shadow-message-edge-picture: inset 0 0 0 var(--hairline-w) var(--picture-edge);");
+    expect([...tokensCss.matchAll(/--picture-edge: ([^;]+);/g)].map((m) => m[1])).toEqual(["rgb(var(--ink-rgb) / 0.32)", "var(--card-edge)"]);
+    expect(stylesCss).toMatch(/\.session-pane \.transcript-col \.msg-user-row\[data-from\] \.msg-user,\s*:root\[data-squircle\][^{]*\{\s*box-shadow: var\(--shadow-delivered-message-edge\);/);
   });
 
   it("keeps today's solid theme bubble under Theme colour, and quick chat's own step", () => {

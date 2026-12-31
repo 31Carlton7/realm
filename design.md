@@ -345,7 +345,17 @@ Rules:
   come up a bit more readable"), so the cards that stand on a page or a transcript (a reply's files,
   the Usage cards, a group of settings, the Edited card) wear one hairline in `--card-edge` on their
   own curve: fainter than a grey glyph, no lift, no lit edge, and under the pointer only the fill
-  answers. It is one token and one rule (controls.css, "A card on a wall"); a card joins by name. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
+  answers. It is one token and one rule (controls.css, "A card on a wall"); a card joins by name.
+  Your own message in a session wears the same line, inset so the bubble keeps its size (the owner,
+  12-29: "I just want it to look good and blend in, not like a really harsh, strict border"). Over a
+  picture in dark the bubble is darker than what is round it, and the card's line lands on the
+  picture's own colour and vanishes, so there it takes twice the ink (`--picture-edge`). Judge an edge
+  by the two colours it stands between, not by its alpha. The bubble is solid over the dither, as every
+  card there is, and keeps the brightness its veil had: a see-through fill lets the dots print through
+  the words, and they read as lying on top (the owner, 12-29: "the dither background effects should
+  always be behind the text, the cards, everything"). That holds for the small grounds too, the code in
+  a sentence and a red "Failed". Only a picture shown as it is, which has no dots, still comes through
+  the bubble. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
   behind them, and keep the floating lift.
 - For now, the sidebar's column, the browser pane (its strip included) and the edges beside them
   are opaque, under every look and both faces, Glass included (the owner, 12-05: "I don't want any

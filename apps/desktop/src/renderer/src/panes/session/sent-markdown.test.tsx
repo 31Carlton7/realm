@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { teammateIconSvg } from "@realm/ui";
 import type { MentionRef, Teammate } from "@realm/contracts";
 import { teammate } from "../../state/store.test-fakes";
+import { chipToken, type ChipLookContext } from "./chip-look";
+import { teammateHandles } from "./teammate-mentions";
 import { Transcript } from "./Transcript";
 import type { Block, Transcript as TranscriptModel } from "./transcript-model";
 
@@ -129,5 +131,52 @@ describe("a teammate named in your message or a reply", () => {
     expect(svg).not.toBe(teammateIconSvg({ shape: "circle", color: "red" }, 14, false, "light"));
     expect(svg).not.toContain("<mask");
     expect(teammateIconSvg({ shape: "circle", color: "red" }, 14, true, "dark")).toContain("<mask");
+  });
+});
+
+describe("the prompter's chip, drawn as the message draws the same token", () => {
+  const cx = (refs: MentionRef[] = []): ChipLookContext => ({
+    mentionIds: ["mac"], refs: new Map(refs.map((r) => [r.label, r])), appIcons: {}, handles: teammateHandles(TEAM),
+    links: new Map([["Thread 10:42", { label: "Thread 10:42", url: "https://acme.slack.com/archives/C1/p1712345678123456", service: "slack" as const }]]),
+    commandIcon: (id) => (id === "goal" ? "target" : null), appBlocked: false,
+  });
+  const role = (label: string, roleId: string): MentionRef => ({ kind: "role", label, roleId, sessionId: "home1", delivered: true });
+
+  it("is the message's token for a teammate: its own icon, the Lead's star in the picture, and its name", () => {
+    const sent = send("Hand it to @[polish] and @[captain]", { refs: [role("polish", "t1"), role("captain", "t2")] });
+    const fromMessage = [...sent.querySelectorAll<HTMLElement>(".msg-token")].map((t) => [t.dataset.teammate, t.textContent]);
+    const chips = ["polish", "captain"].map((name, i) => chipToken(document, `@[${name}]`, "element", cx([role(name, `t${i + 1}`)])));
+    expect(chips.map((t) => [t.dataset.teammate, t.textContent])).toEqual(fromMessage);
+    expect(chips[0]!.querySelector(".msg-token-sigil")).toHaveAttribute("aria-hidden", "true");
+    expect(chips[0]!.querySelector(".msg-token-sigil")).toHaveClass("chip-mark");
+    expect(ruleFor("t2").join("\n")).toContain(picture(teammateIconSvg(TEAM[1]!.icon, 14, true, "dark")));
+    expect(chips.every((t) => !t.hasAttribute("tabindex") && !t.hasAttribute("data-chip"))).toBe(true);
+  });
+
+  it("falls back to the generic mark for a teammate since deleted", () => {
+    const chip = chipToken(document, "@[gone]", "element", cx([role("gone", "t9")]));
+    expect(chip.dataset.teammate).toBeUndefined();
+    expect(chip.querySelector("svg.msg-token-mark")).not.toBeNull();
+    expect(chip.querySelector(".msg-token-name")?.textContent).toBe("gone");
+  });
+
+  it("names a link by its service and `describeLink` label, and leaves one Realm cannot name its URL", () => {
+    const pasted = chipToken(document, "@[Thread 10:42]", "element", cx());
+    expect(pasted.dataset.service).toBe("slack");
+    expect(pasted.querySelector(".msg-token-name")?.textContent).toBe("Thread 10:42");
+    const typed = chipToken(document, "https://github.com/acme/realm/pull/42", "link", cx());
+    expect(typed.dataset.service).toBe("github");
+    expect(typed.textContent).toBe("acme/realm#42");
+    expect(typed.querySelector(".chip-mark")).not.toBeNull();
+    const plain = chipToken(document, "https://example.com/a/long/path", "link", cx());
+    expect(plain.textContent).toBe("https://example.com/a/long/path");
+    expect(plain.querySelector(".chip-mark")).toBeNull();
+  });
+
+  it("draws a skill with its spark and a command with its own mark", () => {
+    expect(chipToken(document, "@mac", "mention", cx()).getAttribute("data-kind")).toBe("mention");
+    const command = chipToken(document, "/goal", "slash", cx());
+    expect(command.textContent).toBe("goal");
+    expect(command.querySelector(".chip-mark")).not.toBeNull();
   });
 });
