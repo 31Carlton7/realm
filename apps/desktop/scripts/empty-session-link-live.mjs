@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9365), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8965);
@@ -248,7 +249,7 @@ async function main() {
   await shot(c, "dark", around(read.lineBox));
 
   /* ── 2. The keyboard reaches it, and Enter opens the space's page ──────────────────────────────── */
-  await evalIn(c, `(() => { document.querySelector('.session-pane[data-focused] .composer-input').focus(); return true; })()`);
+  await evalIn(c, `${prompter(".session-pane[data-focused]").focus()}`);
   let reached = null;
   for (let i = 0; i < 20 && !reached; i++) {
     await press(c, "Tab", { shift: true });

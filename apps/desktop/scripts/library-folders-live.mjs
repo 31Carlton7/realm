@@ -136,7 +136,7 @@ try {
     await ev(`(async () => { const st = ${STORE}.getState(); await st.openItem(${JSON.stringify(launch.itemId)});
       await st.openDocuments(${JSON.stringify(launch.session.environmentId)}, null, { sessionId: ${JSON.stringify(launch.session.id)} }); return true; })()`);
     await until(() => ev(`!!${HOME}?.querySelector('.lib-bar')`), 20_000, "the Documents home");
-    await until(() => ev(`!${HOME}?.querySelector('.loading-mark') && !!${HOME}?.querySelector('section, .docs-home-note')`), 20_000, "the home's lists");
+    await until(() => ev(`!${HOME}?.querySelector('.pane-loader') && !!${HOME}?.querySelector('section, .docs-home-note')`), 20_000, "the home's lists");
     await sleep(700);
   };
   const pickLibrary = () => ev(`(() => { const o = [...(${HOME}?.querySelectorAll('.docs-home-switch .seg-opt') ?? [])].find((x) => x.textContent.startsWith("Library")); if (!o) return false; o.querySelector('input').click(); return true; })()`);

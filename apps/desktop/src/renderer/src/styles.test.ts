@@ -1937,6 +1937,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The height the prompter's row of squares stood at when its last square left (Composer.tsx's
       // AttachmentRow), set inline for the fold to start from.
       "--fold-from",
+      // The queue's own height (PrompterStack.tsx), set inline as the sub-agents' list leaves: the tray folds to it.
+      "--fold-to",
       // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
       "--progress",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
@@ -2441,7 +2443,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("gives the panes their own translucent ground below the title bar", () => {
     // The column and the rim's edge are opaque for now (12-05, theme/opaque-surfaces.test.ts).
-    expect(bodiesFor(".sidebar::before").join(" ")).toContain("var(--page)");
+    // The column's sheet is the panes' face in both modes, with nothing laid over it (the owner, 12-29).
+    // THE MUTANT: the dark lift back over the page, which read a shade lighter than the panes.
+    const sheet = RULES.filter((r) => r.selectors.some((s) => s.endsWith(".sidebar::before"))).flatMap((r) => [...r.body.matchAll(/background:\s*([^;]+);/g)]);
+    expect(sheet.map((m) => m[1])).toEqual(["var(--canvas)"]);
     expect(bodiesFor(".workspace-frame::before").join(" ")).toContain("solid var(--page)");
     // The ring of chrome round the panes — the title row, the rail and the frame's corners — is one ground.
     for (const selector of [".app::before", ".app-rail"]) {
@@ -2762,6 +2767,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
       expect(body, sel).toContain("box-shadow: none");
       if (sel.startsWith(":root")) expect(body, sel).toContain("--sq-ring-w: 0");
     }
+    // Nor does its fill: on the pane's prompter ground it was a band across the foot of the window.
+    expect(bodiesFor(':root:not([data-surface="quick-chat"]) .quick-chat').join(" ")).toContain("--prompter-ground: var(--canvas)");
     // The dissolve washes to the window's ground, not the pane's — on the wrong one it reads as a
     // block of off-tone above the prompter that comes and goes with the scroll.
     /* The sent bubble steps off THIS ground. `.msg-user` fills with `--fill-1`, and this window is
@@ -3039,7 +3046,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(glow).toContain("inset: 6px");
     // All four corners on the window's own curve less that inset — the bottom pair included, so the
     // ring reads as a rounded rectangle above the prompter and not a box the card has cut off.
-    expect(glow).toContain("border-radius: var(--r-md)");
+    expect(glow).toContain("border-radius: var(--r-lg)");
     // The stroke is the shared rule's, inherited rather than restated — one description of the ring.
     expect(bodiesFor(".session-drop").join(" ")).toContain("var(--shadow-selection-thin)");
     expect(bodiesFor(".session-drop").join(" ")).toContain("pointer-events: none");
@@ -3203,6 +3210,39 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(row).toContain("flex-wrap: nowrap");
     expect(row).toContain("overflow: hidden");
     expect(bodiesFor(".composer-files[data-expanded]").join(" ")).toContain("flex-wrap: wrap");
+  });
+
+  it("indents attachments, tabs, refs, and notes to the text column past the + gutter in one-row layouts only", () => {
+    const gutter = bodiesFor(".composer-dock[data-prompter]").join(" ");
+    expect(gutter).toContain("--composer-line-pad: var(--sp-2)");
+    expect(gutter).toContain("--composer-line-gap: var(--sp-1)");
+    expect(gutter).toContain("--composer-input-pad: var(--sp-1-5)");
+    expect(gutter).toContain("--composer-plus-size: var(--h-sm)");
+    expect(gutter).toContain("--composer-gutter: calc(var(--composer-line-pad) + var(--composer-plus-size) + var(--composer-line-gap) + var(--composer-input-pad))");
+
+    const line = bodiesFor(".composer-dock[data-prompter] .composer-line").join(" ");
+    expect(line).toContain("gap: var(--composer-line-gap)");
+    expect(line).toContain("padding: var(--composer-line-pad)");
+
+    const plus = bodiesFor(".composer-dock[data-prompter] .composer-line .composer-opts .composer-attach").join(" ");
+    expect(plus).toContain("width: var(--composer-plus-size)");
+    expect(plus).toContain("margin-inline-start: 0");
+
+    const input = bodiesFor(".composer-dock[data-prompter] .composer-line :is(.composer-highlight, .composer-input, .composer-hint)").join(" ");
+    expect(input).toContain("padding: var(--composer-text-inset) var(--composer-input-pad)");
+
+    const indented = bodiesFor(".composer-dock[data-prompter] .composer > :is(.composer-attachments, .composer-refs, .composer-attach-note)").join(" ");
+    expect(indented).toContain("padding-inline-start: var(--composer-gutter)");
+
+    // Classic keeps the concentric corner inset and never receives --composer-gutter.
+    const unguarded = RULES.filter((r) => r.body.includes("--composer-gutter") && r.selectors.some((s) => !s.includes("[data-prompter]")));
+    expect(unguarded).toEqual([]);
+
+    // The Quick Chat companion panel aligns attachments to column 2 past its grid-column-1 "+" button.
+    const panel = bodiesFor(':root[data-surface="quick-chat"] .quick-chat .composer > :is(.composer-attachments, .composer-refs, .composer-attach-note)').join(" ");
+    expect(panel).toContain("grid-column: 2 / -1");
+    expect(panel).toContain("padding-inline-start: var(--sp-2)");
+    expect(panel).toContain("-webkit-app-region: no-drag");
   });
 
   /* A file is one square wherever it travels with a message. THE mutants: the chip layout's rules
@@ -4818,7 +4858,6 @@ describe("light mode", () => {
     [".attach-ext", "on the attached page"], [".attach-play", "on a video frame"],
     // The Library tile's caption, which comes up over the file's own picture.
     [".library-tile-caption", "on the file's own picture"],
-    [".loading-mark-glow", "the white glow crossing the blue mark, white in both modes as the boot mark's is"],
     // HSV's square is white to the hue across and the colour to black down, in either mode: it is the colour space drawn, not ink.
     [".cp-field", "the colour picker's saturation and brightness field"],
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
@@ -6282,14 +6321,33 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(bodiesFor(".prompter-stack-head").join(" ")).toContain("white-space: nowrap");
     expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
     expect(narrow).toMatch(/\.prompter-stack-seg \.seg-opt \{[^}]*padding: 0 var\(--sp-1-5\)/);
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
-    // The folded line's count and its word are two items on a one-row line, so a word that does not fit
+    expect(narrow).toMatch(/\.prompter-stack-pill \.prompter-stack-roll \{\s*flex: none/);
+    // The folded pill's count and its word are two items on a one-row line, so a word that does not fit
     // wraps out of sight whole instead of ending in "8…".
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*flex-wrap: wrap[^}]*height: var\(--t-small-line\)[^}]*overflow: hidden/);
+    expect(narrow).toMatch(/\.prompter-stack-pill \.prompter-stack-agents b \{[^}]*flex-wrap: wrap[^}]*height: var\(--t-small-line\)[^}]*overflow: hidden/);
     expect(narrow).not.toMatch(/\.prompter-stack-agents b \{[^}]*text-overflow/);
     // Wrapped out of sight, the word kept its width in the count's box: "8", a gap, then "· 1 needs you".
     // THE MUTANT: `visibility: hidden` for `display: none`, and the gap is back.
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents\[data-word-hidden\] \.prompter-stack-agent-word \{\s*display: none/);
+    expect(narrow).toMatch(/\.prompter-stack-pill \.prompter-stack-agents\[data-word-hidden\] \.prompter-stack-agent-word \{\s*display: none/);
+  });
+
+  it("seats the folded tray pill beside Review with flat hover and collapses the closed sheet out of layout", () => {
+    const over = bodiesFor('.composer-dock[data-layout="lifted"] .composer-overstrip').join(" ");
+    expect(over).toContain("gap: var(--sp-2)");
+    expect(over).toContain("flex-wrap: wrap");
+    expect(bodiesFor(".composer-status").join(" ")).toContain("min-width: 0");
+    expect(bodiesFor(".composer-review").join(" ")).toContain("flex: none");
+    const pill = bodiesFor(".prompter-stack-pill").join(" ");
+    expect(pill).toContain("isolation: isolate");
+    expect(pill).toContain("overflow: hidden");
+    const pillHover = bodiesFor(".prompter-stack-pill::before").join(" ");
+    expect(pillHover).toContain("z-index: var(--z-local-background)");
+    expect(pillHover).toContain("background: var(--fill-2)");
+    expect(pillHover).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
+    const collapsed = bodiesFor('.composer-dock[data-layout="lifted"] .prompter-stack:not([data-open], [data-leaving])').join(" ");
+    expect(collapsed).toContain("height: 0");
+    expect(collapsed).toContain("margin: 0 16px calc(-1 * var(--composer-gap))");
+    expect(collapsed).toContain("box-shadow: none");
   });
 
   it("folds the open sheet from the whole head, the tabs apart, and leaves the line the same gap all round", () => {
@@ -6337,25 +6395,35 @@ describe("what stacks over the prompter, and its drop state", () => {
     // The head is the line, outside the list's box, so the list takes the line's height off the cap.
     expect(bodiesFor(".prompter-stack-sheet-in").join(" ")).toContain("max-height: calc(min(300px, 40cqh) - 36px)");
     expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("height: 36px");
-    expect(bodiesFor(".prompter-stack-body").join(" ")).toMatch(/overflow(-y)?: auto/);
+    expect(bodiesFor(".prompter-stack-panel").join(" ")).toMatch(/overflow(-y)?: auto/);
   });
 
-  it("keeps \"needs you\" whole on a narrow folded line by dropping the time and the marks first", () => {
+  it("stands both of the sheet's lists in one cell and crosses them on one even fade", () => {
+    // THE MUTANTS: the lists stacked (the sheet changes height on a switch), one fade quicker than the
+    // other (the sheet dims between them), or keyframes again, which do not reverse on a quick click back.
+    expect(bodiesFor(".prompter-stack-body").join(" ")).toContain("grid-template: minmax(0, 1fr) / minmax(0, 1fr)");
+    const panel = bodiesFor(".prompter-stack-panel").join(" ");
+    expect(panel).toContain("grid-area: 1 / 1");
+    expect(panel).toContain("transition: opacity var(--dur-swap) var(--ease-fade)");
+    expect(bodiesFor(".prompter-stack-panel[data-shown]").join(" ")).not.toContain("transition");
+  });
+
+  it("keeps \"needs you\" whole on a narrow folded pill by dropping the time and the marks first", () => {
     // THE MUTANTS: the time or the marks kept at 440px, and the yellow part squeezed to an ellipsis beside it.
     const narrow = css.slice(css.indexOf("@container (max-width: 440px)"));
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-time \{ display: none; \}/);
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-part > :is\(svg, \.spinner\) \{ display: none; \}/);
+    expect(narrow).toMatch(/\.prompter-stack-pill \.prompter-stack-time \{ display: none; \}/);
+    expect(narrow).toMatch(/\.prompter-stack-pill:has\(\.prompter-stack-rule\) \.prompter-stack-part > :is\(svg, \.spinner\) \{ display: none; \}/);
   });
 
-  it("only fades under Reduce motion: the stack, its sheet and a row's mark", () => {
+  it("only fades under Reduce motion: the pill, the stack, its sheet and a row's mark", () => {
     // THE MUTANT: the rise kept under Reduce motion — the stack still travels up from behind the card.
     const reduce = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)]
       .map((m) => m[1]!).find((block) => block.includes(".prompter-stack"));
     expect(reduce).toBeDefined();
     const animations = [...reduce!.matchAll(/animation:\s*([\w-]+)/g)].map((m) => m[1]);
-    expect(animations.length).toBeGreaterThanOrEqual(3);
+    expect(animations.length).toBeGreaterThanOrEqual(5);
     for (const name of animations) expect(name).toMatch(/^rl-fade-(in|out)$/);
-    for (const sel of ['.prompter-stack[data-leaving]', ".prompter-stack-body", ".stack-agent-mark"]) expect(reduce).toContain(sel);
+    for (const sel of [".prompter-stack-pill", ".prompter-stack-pill[data-leaving]", ".prompter-stack[data-open]", ".prompter-stack[data-leaving]", ".prompter-stack-body", ".stack-agent-mark"]) expect(reduce).toContain(sel);
   });
 
   it("marks a drop with a hairline and no glow: no blurred or spread shadow, no thick ring", () => {
@@ -8066,5 +8134,13 @@ describe("the session pane's top over its wall", () => {
     expect(wash).toContain("background: linear-gradient(var(--canvas) var(--fade-top-h),");
     expect(wash).toMatch(/, transparent calc\(var\(--fade-top-h\) \* 2\)\);?$/);
     expect(bodiesFor('[data-dissolve~="start"]').join(" ")).toContain("--dissolve-top: var(--fade-top-h");
+  });
+});
+
+describe("tab strip dividers", () => {
+  it("get room from the tab pills beside them", () => {
+    // Mutants: the margin dropped from either rule puts the hairline 4px from a pill again.
+    expect(bodiesFor(".documents-tabs-divider").join(" ")).toContain("margin: 0 var(--sp-1);");
+    expect(bodiesFor(".pane-tabs-divider").join(" ")).toContain("margin-left: var(--sp-1);");
   });
 });

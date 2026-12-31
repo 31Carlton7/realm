@@ -176,9 +176,11 @@ describe("agent_start with a model by name", () => {
     await app.sessions.probe();
     await app.agentRuns.start(ctx, { goal: "go", constraints: { agentKind: "acp:cursor" } });
     const [child] = children(ctx);
+    expect(child!.permissionMode).toBe("bypassPermissions");
     await waitFor(() => app.sessions.get(child!.id).status === "running");
 
     await app.sessions.setOptions(ctx.sessionId, { permissionMode: "default" });
+    expect(app.sessions.get(child!.id).permissionMode).toBe("default");
     expect(text(app.agentRuns.status(ctx))).toContain(`${child!.id}: running`);
 
     await app.sessions.setOptions(ctx.sessionId, { permissionMode: "plan" });
@@ -189,13 +191,18 @@ describe("agent_start with a model by name", () => {
     expect(text(r)).toContain(note);
   }, 20_000);
 
-  it("writes default for a Cursor child of a Full access lead, and says why", async () => {
+  it("inherits Full access for a Cursor child of a Full access lead, and maps acceptEdits to default", async () => {
     const { ctx } = await boot({ parentMode: "bypassPermissions" });
     await app.sessions.probe();
-    const r = await app.agentRuns.start(ctx, { goal: "go", constraints: { agentKind: "acp:cursor" } });
-    expect(r.isError).toBe(false);
-    expect(children(ctx)[0]).toMatchObject({ agentKind: "acp:cursor", permissionMode: "default" });
-    expect(text(r)).toContain("Realm cannot set a permission mode on Cursor");
+    const full = await app.agentRuns.start(ctx, { goal: "go full", constraints: { agentKind: "acp:cursor" } });
+    expect(full.isError).toBe(false);
+    expect(children(ctx)[0]).toMatchObject({ agentKind: "acp:cursor", permissionMode: "bypassPermissions" });
+    expect(text(full)).toContain("It runs in Full access, the same as you.");
+
+    const edits = await app.agentRuns.start(ctx, { goal: "go edits", constraints: { agentKind: "acp:cursor", permissionMode: "acceptEdits" } });
+    expect(edits.isError).toBe(false);
+    expect(children(ctx).find((c) => c.permissionMode === "default")).toMatchObject({ agentKind: "acp:cursor", permissionMode: "default" });
+    expect(text(edits)).toContain("Realm cannot set a permission mode on Cursor");
   });
 });
 

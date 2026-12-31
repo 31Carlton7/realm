@@ -1,4 +1,4 @@
-import { AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, PERMISSION_MODES, type AgentKind, type Environment } from "@realm/contracts";
+import { AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_FULL_ACCESS, AGENT_SUPPORTS_PERMISSION_MODES, PERMISSION_MODES, type AgentKind, type Environment } from "@realm/contracts";
 import type { SkillsService } from "../skills/service";
 import { titleFromMessage } from "../sessions/service";
 import type { WorktreeStart } from "../workspace/worktrees";
@@ -184,7 +184,7 @@ export type ChildMode = {
   capped: boolean;
   /** The child runs in exactly the parent's mode. */
   inherited: boolean;
-  /** The harness takes no permission mode, so the row says `default` whatever the parent's is. */
+  /** The harness cannot hold the requested intermediate mode (such as Accept edits), so the row falls back to `default`. */
   modeless: boolean;
 };
 
@@ -193,12 +193,14 @@ export type ChildMode = {
  * tighten. A child of a Full access lead is Full access, because the person put the lead there and
  * the child is doing the lead's work; a child of an Ask-each-time lead asks, on its own session.
  *
- * One harness case is not a min. Realm cannot set a permission mode on some harnesses (Cursor and the
- * other ACP agents, `AGENT_SUPPORTS_PERMISSION_MODES`), so:
- *   - a READ-ONLY child there is refused, naming the harnesses that can be held to it — a row saying
+ * One harness case is not a plain min. Realm cannot set a general permission mode on some harnesses
+ * (Cursor, Antigravity and the other ACP agents, `AGENT_SUPPORTS_PERMISSION_MODES`), so:
+ *   - a READ-ONLY child there is refused, naming the harnesses that can be held to it: a row saying
  *     `plan` over an agent nothing restrains would be a promise Realm does not keep;
- *   - anything else is written as `default`, as `resolveDefaultPermissionMode` does for a new session,
- *     so the chip never claims a Full access Realm cannot deliver.
+ *   - Full access is granted when the adapter enforces it on Realm's side (`AGENT_SUPPORTS_FULL_ACCESS`,
+ *     which covers ACP harnesses through `AcpAdapter`'s auto-approval);
+ *   - `default` stays `default` (preserving capping/inheritance reporting);
+ *   - any other mode (such as `acceptEdits`) falls back to `default` with `modeless: true`.
  */
 export function childPermissionMode(parentMode: string, requested: string | undefined, childKind: AgentKind): ChildMode | Refusal {
   const wanted = requested ?? parentMode;
@@ -209,6 +211,12 @@ export function childPermissionMode(parentMode: string, requested: string | unde
       const can = (Object.keys(AGENT_SUPPORTS_PERMISSION_MODES) as AgentKind[])
         .filter((k) => AGENT_SUPPORTS_PERMISSION_MODES[k] && k !== "fake").map((k) => AGENT_META[k].label);
       return refuse(`refused: this sub-agent would run read-only (${modeLabel(mode)}), and Realm cannot hold ${AGENT_META[childKind].label} to a read-only mode. Run it on ${can.join(" or ")}, or leave the model out.`);
+    }
+    if (mode === "bypassPermissions" && AGENT_SUPPORTS_FULL_ACCESS[childKind]) {
+      return { ok: true, mode: "bypassPermissions", capped, inherited: mode === parentMode, modeless: false };
+    }
+    if (mode === "default") {
+      return { ok: true, mode: "default", capped, inherited: mode === parentMode, modeless: false };
     }
     return { ok: true, mode: "default", capped, inherited: false, modeless: true };
   }

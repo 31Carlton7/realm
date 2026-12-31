@@ -73,10 +73,10 @@ export function QuickChatPanelApp() {
       if (!up) foldPanel();
       up = true;
       return step(() => store.getState().showQuickChatPanel()).then(() => {
-        /* A mark still waiting to fade in goes at once: its fade out starts from full, and would
-           flash it over the bar. */
-        const boot = document.getElementById("boot");
-        if (boot && getComputedStyle(boot).opacity === "0") boot.remove();
+        /* A mark still waiting to fade in goes at once: left to the boot mark's fade out, it would
+           go on fading in under it and flash over the bar. */
+        const mark = document.querySelector("#boot .boot-mark");
+        if (mark && getComputedStyle(mark).opacity === "0") document.getElementById("boot")?.remove();
         dismissBootSplash();
         if (up) panelCameIn();
         focusBar();

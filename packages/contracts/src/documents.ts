@@ -2,12 +2,22 @@ import { z } from "zod";
 import type { DocumentKind } from "./entities";
 
 /**
- * The largest file the document pane will open (2 MiB). The editors hold the whole text in memory in
- * the renderer and re-serialize it on every save, so this is a responsiveness ceiling, not a storage
- * one. Files above it are listed by the picker but refuse to open, with the size shown — silently
- * opening a 40 MB CSV and freezing the window is the failure this prevents.
+ * The largest Markdown, LaTeX or sheet the document pane will open (2 MiB). The editors hold the whole text
+ * in memory in the renderer and re-serialize it on every save, so this is a responsiveness ceiling,
+ * not a storage one. Files above it are listed by the picker but refuse to open, with the size shown:
+ * silently opening a 40 MB CSV and freezing the window is the failure this prevents. Source code,
+ * a notebook and an HTML page have higher ceilings of their own below.
  */
 export const DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The largest source file, log or JSON the pane opens (10 MiB). The code editor draws only the lines on
+ * screen, so it stays quick where the rich editor and the grid do not: in the built app a 10 MiB log, an
+ * 11.4 MiB JSON file and a 10 MiB JSON file on one line each opened in under 530 ms and took 16 to
+ * 38 ms a keystroke, where 5 MiB of Markdown held the window for 1.4 s and a 10 MiB CSV drew no grid
+ * within a minute.
+ */
+export const CODE_MAX_BYTES = 10 * 1024 * 1024;
 
 /**
  * The largest notebook Realm reads (64 MiB). A notebook carries its outputs inline, plots as base64,
@@ -15,6 +25,16 @@ export const DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
  * ceiling above would refuse most real notebooks.
  */
 export const NOTEBOOK_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * The largest guide, or any HTML page, Realm reads (16 MiB). A page is drawn by the browser in its own
+ * frame rather than held in an editor, and carries its pictures inline as base64, so a guide with a few
+ * dozen screenshots is past 2 MiB while it still opens and scrolls at once: in the built app, pages of
+ * 12.2 and 16.1 MiB with 53 and 70 inline pictures painted in under 520 ms, twice each, with no long
+ * task in the window or the frame. Its source is another matter, and past `DOCUMENT_MAX_BYTES` the pane
+ * shows it read-only.
+ */
+export const GUIDE_MAX_BYTES = 16 * 1024 * 1024;
 
 /** Extensions the sheet editor claims. Kept separate so `documents.list` can filter with the same set. */
 const SHEET_EXT = new Set(["csv", "tsv"]);
@@ -127,8 +147,14 @@ export function documentKindFor(path: string): DocumentKind {
 
 export const isNotebookPath = (path: string): boolean => documentKindFor(path) === "notebook";
 
-/** The ceiling a read of this file is held to: a notebook's, or every other document's. */
-export const documentMaxBytes = (path: string): number => isNotebookPath(path) ? NOTEBOOK_MAX_BYTES : DOCUMENT_MAX_BYTES;
+/** The ceiling a read of this file is held to: its kind's, or every other document's. */
+export const documentMaxBytes = (path: string): number => {
+  const kind = documentKindFor(path);
+  return kind === "code" ? CODE_MAX_BYTES : kind === "notebook" ? NOTEBOOK_MAX_BYTES : kind === "html" ? GUIDE_MAX_BYTES : DOCUMENT_MAX_BYTES;
+};
+
+/** One of these ceilings as a person reads it: "16 MB". */
+export const megabytes = (bytes: number): string => `${bytes / (1024 * 1024)} MB`;
 
 /** The kinds Download as PDF prints: the text the documents pane draws, as prose, a table or code. A
  *  guide (`html`) is left out because it is drawn by its own scripts, and the print window runs none. */

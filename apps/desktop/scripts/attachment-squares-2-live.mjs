@@ -165,7 +165,7 @@ try {
     const name = (surface) => `${TAG}-${mode}-${theme}-${surface}.png`;
 
     // The queue: unfolded, so its row and the files going with it show.
-    await ev(`(() => { document.querySelector('.session-pane .prompter-stack-line')?.click(); return true; })()`);
+    await ev(`(() => { document.querySelector('.session-pane .prompter-stack-pill')?.click(); return true; })()`);
     await sleep(3000);
     row(`${mode}: a queued message's files`, true, await describe(".session-pane .composer-queue-item"));
     await shot(name("queue"), await clipOf(".session-pane .composer-dock, .session-pane .composer", 28) ?? await clipOf(".session-pane .composer"));
