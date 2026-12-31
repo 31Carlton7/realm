@@ -8,16 +8,18 @@ import { IMPORT_MEMORY_MARKER_OPEN, IMPORTED_SPACE_NAME, sessionEvent } from "@r
 import { openDatabase } from "../db/database";
 import { dbPath } from "../paths";
 import { EnvironmentsStore } from "../store/environments";
+import { DocumentsStore } from "../store/documents";
 import { ItemsStore } from "../store/items";
 import { ProfilesStore } from "../store/profiles";
 import { ProjectsStore } from "../store/projects";
+import { RunsStore } from "../store/runs";
 import { SessionEventsStore, SessionsStore } from "../store/sessions";
 import { SettingsStore } from "../store/settings";
 import { SpacesStore } from "../store/spaces";
 import { SearchService } from "../search/service";
 import type { SkillsService } from "../skills/service";
 import { MemoryService } from "../memory/service";
-import { ImportService, type ImportSelection } from "./service";
+import { ImportService, recoverSessionImports, type ImportSelection } from "./service";
 import type { ImportRoots } from "./sources";
 import type { RpcServer } from "../rpc/server";
 
@@ -201,19 +203,39 @@ describe("first-launch session import batches", () => {
     expect(h.search.querySessionsInSpace(h.realmSpaceId, "answer")).toHaveLength(1);
   });
 
-  it("keeps an import-created space and folder when an item is added before cancellation", async () => {
+  it.each(["item", "document", "run"] as const)("preserves a new space acquired by a %s during cancellation", async (kind) => {
     const h = harness(2);
     const cwd = tempDir("realm-import-other-project-");
     write(join(h.roots.claude, "projects", "-other", "history.jsonl"), claudeTranscript("history", cwd, 5));
     const append = h.events.appendPrepared.bind(h.events);
-    let folder: string | undefined;
+    let spaceId: string | undefined;
+    let sessionId: string | undefined;
+    let verifyReference: (() => void) | undefined;
     const spy = vi.spyOn(h.events, "appendPrepared").mockImplementation((id, event) => {
       spy.mockRestore();
       setImmediate(() => {
-        const row = h.db.prepare("SELECT space_id FROM sessions WHERE id = ?").get(id) as { space_id: string };
-        const space = h.spaces.get(row.space_id)!;
-        h.items.create({ spaceId: space.id, kind: "session", title: "Kept item", refId: "other-session" });
-        folder = space.folderPath;
+        const row = h.db.prepare("SELECT space_id, environment_id FROM sessions WHERE id = ?").get(id) as { space_id: string; environment_id: string | null };
+        expect(row.environment_id).toBeNull();
+        spaceId = row.space_id;
+        sessionId = id;
+        if (kind === "item") {
+          const item = h.items.create({ spaceId, kind: "session", title: "Kept item", refId: "other-session" });
+          verifyReference = () => expect(h.items.get(item.id)).toEqual(item);
+        } else {
+          const environment = h.environments.ensureAt(spaceId, cwd, "checkout");
+          if (kind === "document") {
+            const documents = new DocumentsStore(h.db);
+            const doc = documents.insert({ id: "opened-document", spaceId, environmentId: environment.id });
+            verifyReference = () => expect(documents.get(doc.id)).toEqual(doc);
+          } else {
+            const runs = new RunsStore(h.db);
+            const run = runs.create({
+              spaceId, environmentId: environment.id, title: "Kept run", goal: "Keep the checkout",
+              agentKind: "claude", maxAttempts: 1, deadlineAt: null, constraints: null, dedupeKey: null,
+            })!;
+            verifyReference = () => expect(runs.get(run.id)).toEqual(run);
+          }
+        }
         h.imports.cancelSessionImport(jobId);
       });
       return append(id, event);
@@ -221,9 +243,56 @@ describe("first-launch session import batches", () => {
 
     const { jobId } = h.imports.startSessionImport(h.workProfileId, ["claude"]);
     await finished(h, "cancelled");
-    expect(folder).toBeDefined();
-    expect(existsSync(folder!)).toBe(true);
-    expect(h.spaces.list(h.workProfileId).some((space) => space.folderPath === folder)).toBe(true);
+    expect(verifyReference).toBeDefined();
+    verifyReference!();
+    expect(existsSync(h.spaces.get(spaceId!)!.folderPath)).toBe(true);
+    expect(h.events.hasAny(sessionId!)).toBe(false);
+    expect(h.db.prepare("SELECT id FROM sessions WHERE id = ?").get(sessionId!)).toBeUndefined();
+    expect(h.db.prepare("SELECT * FROM session_import_spaces").all()).toEqual([]);
+  });
+
+  it("recovers committed staging rows and frees an unused provisional space after restart", async () => {
+    const h = harness(2);
+    const cwd = tempDir("realm-import-restart-project-");
+    write(join(h.roots.claude, "projects", "-restart", "history.jsonl"), claudeTranscript("history", cwd, 5));
+    const append = h.events.appendPrepared.bind(h.events);
+    let recovered = false;
+    const spy = vi.spyOn(h.events, "appendPrepared").mockImplementation((id, event) => {
+      spy.mockRestore();
+      setImmediate(() => {
+        const db = openDatabase(dbPath(h.home));
+        try {
+          const { space_id: spaceId } = db.prepare("SELECT space_id FROM sessions WHERE id = ?").get(id) as { space_id: string };
+          const folder = h.spaces.get(spaceId)!.folderPath;
+          const key = `import.project:${JSON.stringify([h.workProfileId, cwd])}`;
+          expect(existsSync(folder)).toBe(true);
+          expect(new SessionEventsStore(db).hasAny(id)).toBe(true);
+          expect(new SettingsStore(db).has(key)).toBe(false);
+          recoverSessionImports(db, new SessionsStore(db));
+          recoverSessionImports(db, new SessionsStore(db));
+          expect(new SettingsStore(db).has(key)).toBe(false);
+          expect(db.prepare("SELECT * FROM session_import_spaces").all()).toEqual([]);
+          expect(db.prepare("SELECT id FROM sessions WHERE id = ?").get(id)).toBeUndefined();
+          expect(db.prepare("SELECT ref FROM search_index WHERE ref = ?").get(id)).toBeUndefined();
+          expect(h.spaces.get(spaceId)).toBeNull();
+          expect(h.environments.list(spaceId)).toEqual([]);
+          expect(existsSync(folder)).toBe(false);
+          recovered = true;
+        } finally {
+          db.close();
+          h.imports.cancelSessionImport(jobId);
+        }
+      });
+      return append(id, event);
+    });
+    const { jobId } = h.imports.startSessionImport(h.workProfileId, ["claude"]);
+    await finished(h, "cancelled");
+    expect(recovered).toBe(true);
+    h.imports.startSessionImport(h.workProfileId, ["claude"]);
+    await finished(h, "completed");
+    const key = `import.project:${JSON.stringify([h.workProfileId, cwd])}`;
+    const spaceId = new SettingsStore(h.db).get(key) as string;
+    expect(h.sessions.list(spaceId)).toHaveLength(1);
   });
 });
 

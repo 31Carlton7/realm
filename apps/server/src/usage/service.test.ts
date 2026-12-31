@@ -264,6 +264,25 @@ describe("UsageService.records — the page about you", () => {
 });
 
 describe("UsageService.summary", () => {
+  it("excludes staged sessions from totals, activity, records and the calendar", async () => {
+    const usage = service();
+    const emptySummary = await usage.summary(range);
+    const emptyRecords = usage.records();
+    makeSession("staged");
+    db.prepare("UPDATE sessions SET status = 'importing' WHERE id = 'staged'").run();
+    appendEvent("staged", day(2), "user_message", { text: "hello", attachments: [] });
+    appendEvent("staged", day(2), "tool_call", { name: "Skill", input: { skill: "test-skill" } });
+    appendUsage("staged", day(2), { costUsd: 1, inputTokens: 1000, outputTokens: 500, numTurns: 1 });
+    expect(await usage.summary(range)).toEqual(emptySummary);
+    expect(usage.records()).toEqual(emptyRecords);
+    expect(usage.activeDays(range)).toEqual([]);
+
+    db.prepare("UPDATE sessions SET status = 'ended' WHERE id = 'staged'").run();
+    expect((await usage.summary(range)).totals.reportedUsd).toBeCloseTo(1);
+    expect(usage.records().tokens.input).toBe(1000);
+    expect(usage.activeDays(range)).toEqual([{ day: "2026-09-02", messages: 1, sessions: 1 }]);
+  });
+
   it("reads a Claude session's own dollars off its running totals", () => {
     makeSession("s1");
     appendUsage("s1", day(2), { costUsd: 0.5, inputTokens: 1000, outputTokens: 500, numTurns: 1, cumulativeTokens: true });

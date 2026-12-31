@@ -9,6 +9,41 @@ import { ItemsStore } from "../store/items";
 import { SessionEventsStore } from "../store/sessions";
 import { EventRetention } from "../store/event-retention";
 
+it("allows only staged imports to lack an environment on an upgraded database", () => {
+  const path = join(tempDir("realm-import-migration-"), "realm.db");
+  const previous = new DatabaseSync(path);
+  previous.exec(`
+    CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+    INSERT INTO schema_version VALUES (111, 0);
+    CREATE TABLE spaces (id TEXT PRIMARY KEY);
+    CREATE TABLE environments (id TEXT PRIMARY KEY);
+    INSERT INTO spaces VALUES ('space');
+    INSERT INTO environments VALUES ('env');
+    CREATE TABLE sessions (id TEXT PRIMARY KEY, status TEXT NOT NULL, environment_id TEXT REFERENCES environments(id));
+    CREATE TRIGGER sessions_environment_required_insert BEFORE INSERT ON sessions
+      WHEN NEW.environment_id IS NULL
+      BEGIN SELECT RAISE(ABORT, 'sessions.environment_id is required'); END;
+    CREATE TRIGGER sessions_environment_required_update BEFORE UPDATE OF environment_id ON sessions
+      WHEN NEW.environment_id IS NULL
+      BEGIN SELECT RAISE(ABORT, 'sessions.environment_id is required'); END;
+    INSERT INTO sessions VALUES ('existing', 'ended', 'env');
+  `);
+  previous.close();
+
+  const db = openDatabase(path);
+  expect(db.prepare("SELECT environment_id FROM sessions WHERE id = 'existing'").get()).toEqual({ environment_id: "env" });
+  expect(() => db.exec("INSERT INTO sessions VALUES ('visible', 'ended', NULL)")).toThrow("sessions.environment_id is required");
+  db.exec("INSERT INTO sessions VALUES ('staged', 'importing', NULL)");
+  expect(() => db.exec("UPDATE sessions SET status = 'ended' WHERE id = 'staged'")).toThrow("sessions.environment_id is required");
+  db.exec("UPDATE sessions SET status = 'ended', environment_id = 'env' WHERE id = 'staged'");
+  db.exec("INSERT INTO session_import_spaces VALUES ('space', 0)");
+  db.close();
+
+  const reopened = openDatabase(path);
+  expect(reopened.prepare("SELECT space_id FROM session_import_spaces").all()).toEqual([{ space_id: "space" }]);
+  reopened.close();
+});
+
 /**
  * Checking a migration against a REAL home directory: never copy `realm.db` on its own. `openDatabase`
  * runs in WAL mode, so everything committed since the last checkpoint lives in the `-wal` sidecar and a

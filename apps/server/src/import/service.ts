@@ -35,6 +35,50 @@ const IMPORTED_KEYS = "import.sources";
 export const IMPORTED_SESSION_PREFIX = "import.session:";
 const importedSessionKey = (agentKind: string, id: string) => IMPORTED_SESSION_PREFIX + JSON.stringify([agentKind, id]);
 
+const quoteIdentifier = (value: string): string => `"${value.replaceAll('"', '""')}"`;
+
+function hasSpaceReferences(db: Db, spaceId: string): boolean {
+  // Cascading and nullable foreign keys can lose user state just as easily as a restrictive key can block deletion.
+  const references = db.prepare(`
+    SELECT schema.name AS table_name, fk."from" AS column_name
+      FROM sqlite_schema schema, pragma_foreign_key_list(schema.name) fk
+     WHERE schema.type = 'table' AND fk."table" = 'spaces'
+       AND schema.name != 'session_import_spaces'
+  `).all() as { table_name: string; column_name: string }[];
+  // History and MCP scope IDs are deliberately stored without foreign keys.
+  references.push({ table_name: "ships", column_name: "space_id" }, { table_name: "mcp_servers", column_name: "scope_space_id" });
+  return references.some(({ table_name, column_name }) =>
+    db.prepare(`SELECT 1 FROM ${quoteIdentifier(table_name)} WHERE ${quoteIdentifier(column_name)} = ? LIMIT 1`).get(spaceId) !== undefined);
+}
+
+function discardImportSpace(db: Db, id: string): void {
+  db.exec("BEGIN");
+  try {
+    const row = db.prepare(`
+      SELECT s.folder_path FROM session_import_spaces i JOIN spaces s ON s.id = i.space_id
+       WHERE i.space_id = ? AND i.updated_at = s.updated_at
+    `).get(id) as { folder_path: string } | undefined;
+    if (row && !hasSpaceReferences(db, id)) {
+      let removed = true;
+      try { rmdirSync(row.folder_path); } catch (error) {
+        removed = (error as NodeJS.ErrnoException).code === "ENOENT";
+      }
+      if (removed) db.prepare("DELETE FROM spaces WHERE id = ?").run(id);
+    }
+    db.prepare("DELETE FROM session_import_spaces WHERE space_id = ?").run(id);
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+export function recoverSessionImports(db: Db, sessions: SessionsStore): void {
+  sessions.purgeImporting();
+  const spaces = db.prepare("SELECT space_id FROM session_import_spaces").all() as { space_id: string }[];
+  for (const { space_id } of spaces) discardImportSpace(db, space_id);
+}
+
 function projectCwd(cwd: string): string | null {
   return isAbsolute(cwd) && !cwd.includes("\0") ? resolve(cwd) : null;
 }
@@ -60,8 +104,8 @@ type StagedSession = {
   initSeq: number;
   lastSeq: number;
   initial: InitialMeta;
-  createdSpace: { id: string; folderPath: string; settingKey: string } | null;
-  createdEnvId: string | null;
+  createdSpace: Space | null;
+  settingKey: string;
 };
 
 /** A Markdown link to a file in the same folder, `[Title](fact.md)` or `(./fact.md)`; group 1 is the file. */
@@ -343,7 +387,7 @@ export class ImportService {
     return { sessionId, spaceId: session.spaceId, title: session.title, at };
   }
 
-  private sessionImportSpace(profileId: string, cwd: string | null, matchedId: string | null) {
+  private sessionImportSpace(profileId: string, cwd: string | null, matchedId: string | null, bind = true) {
     const settingKey = `import.project:${JSON.stringify([profileId, cwd])}`;
     const savedId = this.d.settings.get(settingKey);
     const existing = (typeof savedId === "string" ? this.d.spaces.get(savedId) : null)
@@ -354,7 +398,7 @@ export class ImportService {
     const name = cwd === null ? IMPORTED_SPACE_NAME : basename(cwd) || cwd;
     const space = this.d.spaces.create({ profileId, name, icon: "folder" });
     // An archive runs in the primary environment, so its original cwd needs its own binding.
-    this.d.settings.set(settingKey, space.id);
+    if (bind) this.d.settings.set(settingKey, space.id);
     return { space, created: true, settingKey };
   }
 
@@ -884,21 +928,19 @@ export class ImportService {
     now: number,
   ): StagedSession {
     const cwd = projectCwd(candidate.cwd);
-    const checkout = directoryExists(cwd) ? cwd : null;
-    const place = checkout ?? (cwd === null ? null : this.projectOf(cwd)?.nearest ?? null);
     let createdSpace: StagedSession["createdSpace"] = null;
     this.d.db.exec("BEGIN");
     try {
-      const target = this.sessionImportSpace(profileId, cwd, candidate.match.spaceId);
+      const target = this.sessionImportSpace(profileId, cwd, candidate.match.spaceId, false);
       if (target.created) {
-        createdSpace = { id: target.space.id, folderPath: target.space.folderPath, settingKey: target.settingKey };
+        createdSpace = target.space;
+        this.d.db.prepare("INSERT INTO session_import_spaces (space_id, updated_at) VALUES (?, ?)")
+          .run(createdSpace.id, createdSpace.updatedAt);
       }
-      const hadEnv = place ? this.d.environments.findByPath(target.space.id, place) !== null : true;
-      const env = place ? this.d.environments.ensureAt(target.space.id, place, "checkout") : this.d.environments.ensurePrimary(target.space.id);
-      const createdEnvId = !target.created && !hadEnv ? env.id : null;
+      // The checkout and its import binding belong to the published session. Staging only needs a space.
       const sessionId = this.d.sessions.createImporting({
         spaceId: target.space.id, agentKind: candidate.agentKind, model: initial.model,
-        environmentId: env.id, title: clipTitle(candidate.title || "Imported session"),
+        title: clipTitle(candidate.title || "Imported session"),
       });
       const initSeq = this.d.events.append(sessionId, sessionEvent("init", {
         providerSessionId: initial.providerSessionId, model: initial.model ?? "", tools: [], cwd: initial.cwd,
@@ -906,7 +948,7 @@ export class ImportService {
       let lastSeq = initSeq;
       for (const ev of events) lastSeq = this.d.events.appendPrepared(sessionId, ev);
       this.d.db.exec("COMMIT");
-      return { index, sessionId, spaceId: target.space.id, initSeq, lastSeq, initial, createdSpace, createdEnvId };
+      return { index, sessionId, spaceId: target.space.id, initSeq, lastSeq, initial, createdSpace, settingKey: target.settingKey };
     } catch (e) {
       this.d.db.exec("ROLLBACK");
       if (createdSpace) {
@@ -939,9 +981,11 @@ export class ImportService {
   ) {
     const cwd = projectCwd(meta.cwd);
     const checkout = directoryExists(cwd) ? cwd : null;
+    const place = checkout ?? (cwd === null ? null : this.projectOf(cwd)?.nearest ?? null);
     const title = clipTitle(meta.title || "Imported session");
     this.d.db.exec("BEGIN");
     try {
+      const env = place ? this.d.environments.ensureAt(staged.spaceId, place, "checkout") : this.d.environments.ensurePrimary(staged.spaceId);
       let lastSeq = staged.lastSeq;
       for (const ev of events) lastSeq = this.d.events.appendPrepared(staged.sessionId, ev);
       const initChanged = meta.providerSessionId !== staged.initial.providerSessionId
@@ -954,11 +998,18 @@ export class ImportService {
         }, meta.startedAt || now));
       }
       this.d.sessions.finishImporting({
-        id: staged.sessionId,
+        id: staged.sessionId, spaceId: staged.spaceId, environmentId: env.id,
         providerSessionId: checkout ? meta.providerSessionId : null,
         lastEventSeq: lastSeq, title, model: meta.model,
       });
       this.d.items.create({ spaceId: staged.spaceId, kind: "session", title, refId: staged.sessionId });
+      if (staged.createdSpace) {
+        const binding = this.d.settings.get(staged.settingKey);
+        if (typeof binding !== "string" || !this.d.spaces.get(binding)) {
+          this.d.settings.set(staged.settingKey, staged.spaceId);
+        }
+        this.d.db.prepare("DELETE FROM session_import_spaces WHERE space_id = ?").run(staged.spaceId);
+      }
       this.d.settings.set(importedKey, true);
       this.d.db.exec("COMMIT");
       return {
@@ -972,37 +1023,15 @@ export class ImportService {
   }
 
   private abortStagedSession(staged: StagedSession): void {
-    let removedFolder: string | undefined;
     this.d.db.exec("BEGIN");
     try {
       this.d.sessions.abortImporting(staged.sessionId);
-      if (staged.createdSpace) {
-        const { id, settingKey } = staged.createdSpace;
-        const hasRefs =
-          this.d.db.prepare("SELECT 1 FROM sessions WHERE space_id = ? LIMIT 1").get(id) !== undefined ||
-          this.d.db.prepare("SELECT 1 FROM items WHERE space_id = ? LIMIT 1").get(id) !== undefined ||
-          this.d.db.prepare("SELECT 1 FROM projects WHERE space_id = ? LIMIT 1").get(id) !== undefined;
-        if (!hasRefs) {
-          this.d.db.prepare("DELETE FROM spaces WHERE id = ?").run(id);
-          if (this.d.settings.get(settingKey) === id) {
-            this.d.db.prepare("DELETE FROM settings WHERE key = ?").run(settingKey);
-          }
-          removedFolder = staged.createdSpace.folderPath;
-        }
-      } else if (staged.createdEnvId) {
-        const hasRefs = this.d.db.prepare("SELECT 1 FROM sessions WHERE environment_id = ? LIMIT 1").get(staged.createdEnvId) !== undefined;
-        if (!hasRefs) {
-          this.d.db.prepare("DELETE FROM environments WHERE id = ? AND kind != 'primary'").run(staged.createdEnvId);
-        }
-      }
       this.d.db.exec("COMMIT");
     } catch (e) {
       this.d.db.exec("ROLLBACK");
       throw e;
     }
-    if (removedFolder) {
-      try { rmdirSync(removedFolder); } catch { /* already gone or no longer empty */ }
-    }
+    if (staged.createdSpace) discardImportSpace(this.d.db, staged.createdSpace.id);
   }
 
   /**

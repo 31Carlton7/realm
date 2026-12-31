@@ -318,27 +318,24 @@ export class SessionsStore {
   }
 
   /** Insert a hidden session row for a multi-batch import. Invisible to reads until `finishImporting`. */
-  createImporting(input: { spaceId: string; agentKind: AgentKind; model: string | null; environmentId: string; title: string }): string {
+  createImporting(input: { spaceId: string; agentKind: AgentKind; model: string | null; title: string }): string {
     if (!this.db.prepare("SELECT 1 FROM spaces WHERE id = ?").get(input.spaceId)) throw new NotFoundError("space", input.spaceId);
-    const env = this.db.prepare("SELECT space_id FROM environments WHERE id = ?").get(input.environmentId) as { space_id: string } | undefined;
-    if (!env) throw new NotFoundError("environment", input.environmentId);
-    if (env.space_id !== input.spaceId) throw new RpcError("ENVIRONMENT_WRONG_SPACE", "that environment belongs to another space");
     const id = newId(); const t = now();
     this.db.prepare(`INSERT INTO sessions (id, space_id, project_id, agent_kind, model, effort, permission_mode, environment_id, status, provider_session_id, title, last_event_seq, dispatched_by_kind, dispatched_by_session_id,
         teammate_id, teammate_home, asked_by_session_id, host, activity_at, created_at, updated_at)
-      VALUES (?, ?, NULL, ?, ?, NULL, 'default', ?, 'importing', NULL, ?, 0, 'import', NULL, NULL, 0, NULL, ?, ?, ?, ?)`)
-      .run(id, input.spaceId, input.agentKind, input.model, input.environmentId, input.title, LOCAL_HOST, t, t, t);
+      VALUES (?, ?, NULL, ?, ?, NULL, 'default', NULL, 'importing', NULL, ?, 0, 'import', NULL, NULL, 0, NULL, ?, ?, ?, ?)`)
+      .run(id, input.spaceId, input.agentKind, input.model, input.title, LOCAL_HOST, t, t, t);
     return id;
   }
 
-  finishImporting(input: { id: string; providerSessionId: string | null; lastEventSeq: number; title: string; model: string | null }): void {
-    const r = this.db.prepare("UPDATE sessions SET status = 'ended', provider_session_id = ?, last_event_seq = ?, title = ?, model = ?, updated_at = ? WHERE id = ? AND status = 'importing'")
-      .run(input.providerSessionId, input.lastEventSeq, input.title, input.model, now(), input.id);
+  finishImporting(input: { id: string; spaceId: string; environmentId: string; providerSessionId: string | null; lastEventSeq: number; title: string; model: string | null }): void {
+    const r = this.db.prepare("UPDATE sessions SET status = 'ended', space_id = ?, environment_id = ?, provider_session_id = ?, last_event_seq = ?, title = ?, model = ?, updated_at = ? WHERE id = ? AND status = 'importing'")
+      .run(input.spaceId, input.environmentId, input.providerSessionId, input.lastEventSeq, input.title, input.model, now(), input.id);
     if (r.changes === 0) throw new NotFoundError("session", input.id);
   }
 
   abortImporting(id: string): void {
-    this.db.prepare("DELETE FROM search_index WHERE kind = 'session' AND ref = ?").run(id);
+    this.db.prepare("DELETE FROM search_index WHERE kind = 'session' AND ref = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND status = 'importing')").run(id, id);
     this.db.prepare("DELETE FROM sessions WHERE id = ? AND status = 'importing'").run(id);
   }
 
