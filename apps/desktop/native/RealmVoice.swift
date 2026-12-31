@@ -394,66 +394,81 @@ func usableVoices(for locale: Locale) -> [AVSpeechSynthesisVoice] {
     }
 }
 
-/// Speaks one sentence at a time, in order, into PCM for the renderer to play. `hush` drops the
-/// queue and the sentence in progress, and a generation counter keeps a stopped sentence's late
-/// buffers from reaching the renderer.
-final class Speaker {
+/// Speaks one sentence at a time into PCM. The active utterance identifies which callbacks still
+/// belong to the queue after a hush.
+final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+  private struct Sentence {
+    let id: String
+    let utterance: AVSpeechUtterance
+    var pending = Data()
+    var rate = 22_050.0
+  }
+
+  // The queue and active sentence are only read and written on the main queue.
   private let synthesizer = AVSpeechSynthesizer()
-  private var queue: [(id: String, utterance: AVSpeechUtterance)] = []
-  private var busy = false
-  private var generation = 0
+  private var queue: [Sentence] = []
+  private var active: Sentence?
   let fallbackVoice: AVSpeechSynthesisVoice?
 
-  init(locale: Locale) { fallbackVoice = usableVoices(for: locale).first }
+  init(locale: Locale) {
+    fallbackVoice = usableVoices(for: locale).first
+    super.init()
+    synthesizer.delegate = self
+  }
 
   /// The voice asked for, or the best one here when it has since been removed.
   private func chosen(_ voice: String?) -> AVSpeechSynthesisVoice? {
     voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? fallbackVoice
   }
 
-  /// Main queue only.
   func speak(id: String, text: String, voice: String?, rate: Double?) {
     let utterance = AVSpeechUtterance(string: text)
     utterance.voice = chosen(voice)
     let scale = min(max(rate ?? 1, 0.5), 2)
     utterance.rate = min(AVSpeechUtteranceDefaultSpeechRate * Float(scale), AVSpeechUtteranceMaximumSpeechRate)
-    queue.append((id, utterance))
+    queue.append(Sentence(id: id, utterance: utterance))
     pump()
   }
 
   func hush() {
-    generation += 1
     queue.removeAll()
+    active = nil
     synthesizer.stopSpeaking(at: .immediate)
-    busy = false
   }
 
   private func pump() {
-    guard !busy, !queue.isEmpty else { return }
-    let (id, utterance) = queue.removeFirst()
-    busy = true
-    let started = generation
-    // The synthesizer hands over a few milliseconds at a time; a line per buffer would be hundreds
-    // per sentence, so they go out in runs of about a fifth of a second.
-    var pending = Data()
-    var rate = 22_050.0
+    guard active == nil, !queue.isEmpty else { return }
+    let next = queue.removeFirst()
+    active = next
+    let utterance = next.utterance
     synthesizer.write(utterance) { [weak self] buffer in
-      guard let pcm = buffer as? AVAudioPCMBuffer else { return }
-      let samples = int16Samples(pcm)
+      guard let pcm = buffer as? AVAudioPCMBuffer, let samples = int16Samples(pcm) else { return }
+      let rate = pcm.format.sampleRate
       DispatchQueue.main.async {
-        guard let self, started == self.generation else { return }
-        if let samples { pending.append(samples); rate = pcm.format.sampleRate }
-        let done = pcm.frameLength == 0
-        if !pending.isEmpty, done || pending.count >= Int(rate / 5) * 2 {
-          emit(["t": "audio", "id": id, "rate": rate, "pcm": pending.base64EncodedString()])
-          pending.removeAll(keepingCapacity: true)
-        }
-        if done {
-          emit(["t": "spoken", "id": id])
-          self.busy = false
-          self.pump()
-        }
+        guard let self, self.active?.utterance === utterance else { return }
+        self.active?.pending.append(samples)
+        self.active?.rate = rate
+        // A line per buffer would be hundreds per sentence.
+        if let count = self.active?.pending.count, count >= Int(rate / 5) * 2 { self.flush() }
       }
+    }
+  }
+
+  private func flush() {
+    guard let active, !active.pending.isEmpty else { return }
+    emit(["t": "audio", "id": active.id, "rate": active.rate, "pcm": active.pending.base64EncodedString()])
+    self.active?.pending.removeAll(keepingCapacity: true)
+  }
+
+  // Some voices end with a one-frame buffer instead of an empty buffer. The delegate marks the
+  // end in either case, after the PCM callbacks.
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, let active = self.active, active.utterance === utterance else { return }
+      self.flush()
+      emit(["t": "spoken", "id": active.id])
+      self.active = nil
+      self.pump()
     }
   }
 
