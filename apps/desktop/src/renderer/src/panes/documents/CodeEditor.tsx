@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, Transaction, type Extension, type StateEffect } from "@codemirror/state";
 import {
   EditorView, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter,
@@ -11,6 +11,7 @@ import { EDITOR_CURSOR_BLINK_RATE } from "@realm/contracts";
 import { caretMoved, registerCaretSource } from "../../caret";
 import type { CaretSpot } from "../../caret-geometry";
 import { codeLanguageFor, type CodeLanguage } from "./code-languages";
+import { codeFind } from "./CodeFindPanel";
 import { loadCodeMode } from "./code-modes";
 import { realmCodeTheme } from "./code-theme";
 import { forgetScroll, markOf, recallCaret, recallScroll, rememberCaret, rememberScroll } from "../scroll-memory";
@@ -50,7 +51,7 @@ function codeMirrorCaret(view: EditorView): CaretSpot | null {
  * tab that inserts a character instead of a level — which is why editing two wrong characters in a
  * source file meant leaving Realm for a real editor and coming back.
  */
-export function CodeEditor({ path, text, onChange, onSave, reveal = null, scrollKey = null, blinkCaret = true, readOnly = false }: {
+export function CodeEditor({ path, text, onChange, onSave, reveal = null, scrollKey = null, blinkCaret = true, readOnly = false, lineNumbers: numbered = true, label, focusAt = null }: {
   /** The document's path. Decides the grammar, and names the editor for a screen reader. */
   path: string;
   text: string;
@@ -70,6 +71,13 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
   /** Highlighted the same, taking no edits: a file outside the space. Fixed for the editor's life —
    *  the pane keys it by path, and a path is inside the space or outside it for good. */
   readOnly?: boolean;
+  /** The gutter of line numbers and the current line's band. Off for a notebook's cell, which is a
+   *  few lines in the document's fenced panel. Fixed for the editor's life. */
+  lineNumbers?: boolean;
+  /** The editing surface's accessible name, where the path's file name is not it. */
+  label?: string;
+  /** Takes the focus once built, with the caret before this character, or at the end. */
+  focusAt?: number | "end" | null;
 }) {
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
@@ -99,6 +107,8 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
    *  left with no grammar until the path happens to change again. */
   const perFileConfig = useRef<Extension>([]);
   const readOnlyAtBuild = useRef(readOnly);
+  const numberedAtBuild = useRef(numbered);
+  const focusAtBuild = useRef(focusAt);
 
   useEffect(() => {
     const parent = host.current;
@@ -113,9 +123,7 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
         doc: currentText.current,
         ...(kept ? { selection: { anchor: Math.min(kept.anchor, end), head: Math.min(kept.head, end) } } : {}),
         extensions: [
-          lineNumbers(),
-          highlightActiveLineGutter(),
-          highlightActiveLine(),
+          ...(numberedAtBuild.current ? [lineNumbers(), highlightActiveLineGutter(), highlightActiveLine()] : []),
           highlightSpecialChars(),
           history(),
           caret.current.of(drawSelection({ cursorBlinkRate: blinkCaret ? EDITOR_CURSOR_BLINK_RATE : 0 })),
@@ -132,8 +140,9 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
           highlightSelectionMatches(),
           // Above the code rather than below it. The panel is chrome for the file, and the thing a
           // person looks at while typing a query is the first match — which is at the top far more
-          // often than it is at the bottom.
-          search({ top: true }),
+          // often than it is at the bottom. The bar is Realm's (CodeFindPanel.tsx) over CodeMirror's own
+          // search, with a ruler of the matches down the right edge.
+          codeFind(),
           /* Order is precedence. Save first so nothing can claim ⌘S; then find, then history, then
              Tab, then the defaults — `defaultKeymap` is last because it is the broadest and would
              otherwise shadow the specific bindings above it. */
@@ -174,6 +183,11 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
       }),
     });
     view.current = v;
+    const focus = focusAtBuild.current;
+    if (focus !== null) {
+      v.dispatch({ selection: { anchor: focus === "end" ? end : Math.min(focus, end) } });
+      v.focus();
+    }
     /* CodeMirror lays out its own lines, so it says where its caret is rather than being mirrored, and
        its own primary cursor steps aside while the app's is drawn there (`.cm-editor[data-rl-caret]`). */
     const offCaret = registerCaretSource(v.contentDOM, { host: v.dom, measure: () => codeMirrorCaret(v) });
@@ -219,7 +233,7 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
           ...(WRAPS.has(language) ? [EditorView.lineWrapping] : []),
           // The editing surface is a `contenteditable`, so its accessible name has to be set on it
           // rather than on the box around it, and it names the FILE — "Edit" alone is every tab.
-          EditorView.contentAttributes.of({ "aria-label": `Edit ${path.split("/").pop() ?? path}` }),
+          EditorView.contentAttributes.of({ "aria-label": label ?? `Edit ${path.split("/").pop() ?? path}` }),
         ];
         view.current?.dispatch({ effects: perFile.current.reconfigure(perFileConfig.current) });
       })
@@ -227,7 +241,7 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
       // editor with no colours, which is the same outcome as a file we have no grammar for.
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [path]);
+  }, [path, label]);
 
   // ---- the caret's blink, into the editor that is already open ------------------------------------
   useEffect(() => {

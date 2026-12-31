@@ -11,7 +11,7 @@ const input = (over: Partial<BrowserMenuInput> = {}): BrowserMenuInput => ({
 type Row = { label?: string; enabled: boolean; checked?: boolean; noAgent?: string; submenu?: Row[]; choice?: BrowserMenuChoice };
 const read = (items: MenuItem[]): Row[] => items.map((it): Row => {
   if (it.kind === "separator") return { enabled: false };
-  if (it.kind === "header") return { label: it.label, enabled: false };
+  if (it.kind === "header" || it.kind === "field") return { label: it.label, enabled: false };
   if (it.kind === "submenu") return { label: it.label, enabled: !it.disabled, submenu: read(it.items) };
   let choice: BrowserMenuChoice | undefined;
   picked = (c) => { choice = c; };

@@ -43,7 +43,7 @@ const openMenu = async (title: HTMLElement) => {
   return screen.findByRole("menu", { name: "Actions for Wants a yes" });
 };
 const rowNames = (menu: HTMLElement) =>
-  [...menu.querySelectorAll('[role^="menuitem"]')].map((r) => r.querySelector(".menu-label")?.textContent);
+  [...menu.querySelectorAll<HTMLElement>("[role^=menuitem]")].map((r) => r.querySelector(".menu-label")?.textContent);
 
 /** The session's sidebar row, opened the way the sidebar opens it. */
 function RowMenu() {
@@ -68,8 +68,8 @@ describe("the session title", () => {
     expect(title.querySelector(".panel-title-chevron")).not.toBeNull();
     const menu = await openMenu(title);
     expect(title).toHaveAttribute("aria-expanded", "true");
-    expect(rowNames(menu)).toEqual(["Pin", "Rename", "Share", "Copy", "Mark as unread", "Move to project", "Fork", "Archive", "Delete"]);
-    expect(within(menu).getAllByRole("separator")).toHaveLength(3);
+    expect(rowNames(menu)).toEqual(["Pin", "Rename", "Share", "Copy", "Mark as unread", "Move to project", "Move to section", "Fork", "Open in new window", "Archive", "Delete"]);
+    expect(within(menu).getAllByRole("separator")).toHaveLength(4);
   });
 
   it("opens from the keyboard on Down", async () => {

@@ -332,6 +332,11 @@ input.sb-space-name { flex: 1; }
   display: flex; align-items: flex-end; gap: 4px; flex: none; height: 28px; padding: 0 10px 6px;
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
 }
+/* A section of sessions is a list beside Sessions, so its caption is that heading's: at the size of a
+   teammate group's it reads as one more group of the team above it. */
+.sb-session-section > .sb-team-group { min-height: 28px; }
+.sb-session-section > .sb-team-group > .sb-caption { padding-bottom: 6px;
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .sb-team-link { border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .group-label.sb-team-link:is(:hover, :focus-visible) { color: var(--ink); }
 .sb-team-chevron { opacity: 0; color: var(--ink-3); margin-bottom: 1px; }
@@ -797,3 +802,8 @@ input.sb-space-name { flex: 1; }
 .item-delete[data-confirming] { background: var(--danger-fill); color: var(--on-danger); }
 .item[data-dragging] { opacity: .45; }
 .rename { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); outline: none; }
+/* A session window: one session with its bar and prompter, no rail and no sidebar. The frame starts
+   at the window's edge, and the session's bar starts after back and forward. */
+.app[data-session-window] { --rail-w: 0px; }
+.app[data-session-window] .panel[data-first-leaf]:not([data-tabbed]) > .panel-bar {
+  padding-left: calc(var(--lead-nav-end) - var(--frame-border)); }

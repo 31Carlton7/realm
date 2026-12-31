@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Icon } from "@realm/ui";
 import type { Block } from "../panes/session/transcript-model";
-import type { Item } from "@realm/contracts";
+import { SECTION_NAME_MAX, type Item } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { isUnread } from "../state/attention";
 import { Menu, type MenuItem } from "./Menu";
+import { sectionNames } from "./sidebar/model";
+import { listedSessionsOf, useSidebarState } from "./sidebar/use-sidebar-model";
 
 /**
  * What can be done to a session, as menu rows: the session title's menu and the sidebar row's
@@ -30,7 +32,7 @@ export type SessionActionsInput = {
 
 export type SessionActionRows = {
   pin: MenuItem; rename: MenuItem; share: MenuItem; copy: MenuItem; markUnread: MenuItem;
-  moveToProject: MenuItem; fork: MenuItem; archive: MenuItem; delete: MenuItem;
+  moveToProject: MenuItem; moveToSection: MenuItem | null; fork: MenuItem; window: MenuItem; archive: MenuItem; delete: MenuItem;
 };
 
 const PEEK_REASON = "Open the session to change it; a peek is for reading";
@@ -59,6 +61,9 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const projectCheckout = useApp((s) => s.projectCheckout);
   const moveSessionToSpace = useApp((s) => s.moveSessionToSpace);
   const openSheet = useApp((s) => s.openSheet);
+  const openSessionInWindow = useApp((s) => s.openSessionInWindow);
+  const returnSessionToMainWindow = useApp((s) => s.returnSessionToMainWindow);
+  const inOwnWindow = useApp((s) => s.windowSession === id);
   const run = useApp((s) => s.run);
   const markSessionUnread = useApp((s) => s.markSessionUnread);
   const markSessionRead = useApp((s) => s.markSessionRead);
@@ -70,7 +75,9 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
   const projects = useApp((s) => s.projects);
   const environments = useApp((s) => s.environments);
   const spaces = useApp((s) => s.spaces);
+  const setItemSection = useApp((s) => s.setItemSection);
   const [sharing, setSharing] = useState(false);
+  const [namingSection, setNamingSection] = useState(false);
   // A print can outlast this menu; closing on its end would shut a menu opened after it.
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -151,12 +158,45 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
     ],
   };
 
+  /* The space's sections with the one it is in ticked, then a new one named in place, then the way
+     back to the plain list while it is in one. Only for a session the sidebar lists: a teammate's
+     is under the teammate and a sub-agent's under its lead, so neither has a section to be in. */
+  const listed = listedSessionsOf(useSidebarState());
+  const sections = useMemo(() => sectionNames(listed, item.spaceId), [listed, item.spaceId]);
+  const fileUnder = (section: string | null) => write(() => setItemSection(item.id, section));
+  const moveToSection: MenuItem | null = !listed.some((r) => r.id === id) ? null : {
+    kind: "submenu", label: "Move to section", icon: <Icon name="section" size={16} />,
+    items: [
+      ...sections.map((name): MenuItem => ({
+        label: name, checked: item.section === name, ...off, onSelect: () => { if (item.section !== name) fileUnder(name); },
+      })),
+      ...(sections.length > 0 ? [{ kind: "separator" as const }] : []),
+      peek ? { label: "New section…", ...off, onSelect: () => {} }
+      : namingSection
+        ? { kind: "field", label: "New section name", placeholder: "Section name", maxLength: SECTION_NAME_MAX,
+            onSubmit: (name: string) => { setNamingSection(false); fileUnder(name); }, onCancel: () => setNamingSection(false) }
+        : { label: "New section…", keepOpen: true, onSelect: () => setNamingSection(true) },
+      ...(item.section ? [{ label: "No section", ...off, onSelect: () => fileUnder(null) }] : []),
+    ],
+  };
+
   const fork: MenuItem = {
     label: "Fork", icon: <Icon name="fork" size={16} />,
     disabled: !started || peek || undefined,
     title: peek ? PEEK_REASON : started ? "A new session with this conversation, in its own copy of the files" : "Fork once the session has run",
     onSelect: () => run(() => forkSessionNow(id)),
   };
+
+  /* A session is in one place: in its own window the row takes it back to the window showing its
+     space, and anywhere else it lifts the session out into a window of its own. */
+  const windowRow: MenuItem = inOwnWindow
+    ? { label: "Move back to main window", letter: "W", icon: <Icon name="panelLeft" size={16} />,
+        title: "Close this window and open the session beside the others",
+        onSelect: () => run(() => returnSessionToMainWindow(id)) }
+    : { label: "Open in new window", letter: "W", icon: <Icon name="newWindow" size={16} />,
+        disabled: item.kind !== "session" || peek || undefined,
+        title: peek ? PEEK_REASON : "The session alone in a window of its own, with its draft and its turn",
+        onSelect: () => run(() => openSessionInWindow(id)) };
 
   const archive: MenuItem = {
     label: item.archived ? "Unarchive" : "Archive", letter: "A",
@@ -184,7 +224,7 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
       : confirmDelete
         ? { label: "Delete", icon: trash, danger: true, keepOpen: true, onSelect: () => setConfirmingDelete(true) }
         : { label: "Delete", icon: trash, danger: true, onSelect: () => write(() => deleteItem(item.id)) };
-  return { pin, rename: renameRow, share, copy: copyRow, markUnread, moveToProject, fork, archive, delete: del };
+  return { pin, rename: renameRow, share, copy: copyRow, markUnread, moveToProject, moveToSection, fork, window: windowRow, archive, delete: del };
 }
 
 /** The title menu's rows in the reference's order and groups. A group whose rows are not built yet
@@ -192,8 +232,9 @@ export function useSessionActionRows(input: SessionActionsInput): SessionActionR
 export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
   const groups: MenuItem[][] = [
     [rows.pin, rows.rename, rows.share, rows.copy],
-    [rows.markUnread, rows.moveToProject],
+    [rows.markUnread, rows.moveToProject, ...(rows.moveToSection ? [rows.moveToSection] : [])],
     [rows.fork],
+    [rows.window],
     [rows.archive, rows.delete],
   ];
   return groups.filter((g) => g.length > 0).flatMap((g, i) => (i === 0 ? g : [{ kind: "separator" as const }, ...g]));
@@ -201,7 +242,7 @@ export function titleMenuItems(rows: SessionActionRows): MenuItem[] {
 
 /** The same row for a menu drawn without glyphs or letters (the sidebar's right-click). */
 export function plainRow(row: MenuItem): MenuItem {
-  if (row.kind === "separator" || row.kind === "header") return row;
+  if (row.kind === "separator" || row.kind === "header" || row.kind === "field") return row;
   if (row.kind === "submenu") return { ...row, icon: undefined };
   return { ...row, icon: undefined, letter: undefined };
 }

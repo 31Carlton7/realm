@@ -84,8 +84,9 @@ describe("store — the desktop (OS) hop", () => {
     const { api, store } = await boot();
     store.getState().applyNotificationsChanged({ notification: notification("n1", { title: "a session", body: "Finished a turn" }), unread: 1 });
     await tick();
-    // The row's space rides along, so main opens a click in the window showing that space.
-    expect(api.data.shownNotifications).toEqual([{ id: "n1", title: "a session", body: "Finished a turn", spaceId: "s1" }]);
+    // The row's space rides along, so main opens a click in the window showing that space, and its
+    // session with it, for the session that has a window of its own. This row is no session's.
+    expect(api.data.shownNotifications).toEqual([{ id: "n1", title: "a session", body: "Finished a turn", spaceId: "s1", sessionId: null }]);
     // Null row = a permission answered, an MCP server recovered, a markRead elsewhere. Nothing new
     // happened to the user, so nothing leaves the app.
     store.getState().applyNotificationsChanged({ notification: null, unread: 0 });

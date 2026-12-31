@@ -7,7 +7,7 @@ import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerE
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
-import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, HostProjectSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
+import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, SectionNameSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, HostProjectSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
@@ -710,6 +710,11 @@ export const Methods = {
   "items.create": { params: z.object({ spaceId: IdSchema, kind: ItemKindSchema, title: z.string(), refId: IdSchema }), result: ItemSchema },
   "items.update": { params: z.object({ id: IdSchema, title: z.string().optional(), pinned: z.boolean().optional(), archived: z.boolean().optional(), sortOrder: z.number().int().optional() }), result: ItemSchema },
   "items.delete": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** File a session's row under a sidebar section, or back in the plain list with `null`. */
+  "items.setSection": { params: z.object({ id: IdSchema, section: SectionNameSchema.nullable() }), result: ItemSchema },
+  /** Rename a section across a space: every row under `from` moves to `to`, or back to the plain list
+   *  with `null` (Remove section). No session is deleted. `count` is how many rows moved. */
+  "items.renameSection": { params: z.object({ spaceId: IdSchema, from: z.string().min(1), to: SectionNameSchema.nullable() }), result: z.object({ count: z.number().int() }) },
 
   /** `command`: run this one command line in the terminal instead of an interactive shell. The pty
    *  ends when the command does, and `terminals.list` reports how — the shape `realm run` drives an

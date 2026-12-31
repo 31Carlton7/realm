@@ -59,6 +59,7 @@ on:
           - cloud-disconnect-live.mjs
           - cloud-left-billing-live.mjs
           - close-tab-live.mjs
+          - code-find-live.mjs
           - code-review-button-live.mjs
           - composer-bar-live.mjs
           - codex-approval-live.mjs
@@ -105,6 +106,7 @@ on:
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
           - notebook-kernel-live.mjs
+          - notebook-run-live.mjs
           - notebook-viewer-live.mjs
           - notify-done-live.mjs
           - opaque-menus-live.mjs
@@ -148,10 +150,12 @@ on:
           - session-menu-move-live.mjs
           - session-open-motion-live.mjs
           - session-title-menu-live.mjs
+          - session-window-live.mjs
           - settings-border-live.mjs
           - settings-set-live.mjs
           - setup-node-notice-live.mjs
           - show-all-refresh-live.mjs
+          - session-sections-live.mjs
           - side-chat-live.mjs
           - sidebar-ground-live.mjs
           - sidebar-scheduled-switch-live.mjs

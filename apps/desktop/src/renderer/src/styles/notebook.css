@@ -12,15 +12,40 @@
 .nb-page { box-sizing: content-box; max-width: var(--nb-column); margin: 0 auto; padding: var(--sp-8) var(--sp-8) var(--sp-12);
   display: flex; flex-direction: column; gap: var(--sp-4); }
 
-/* The kernel and the count, once, over the first cell: a line of the page that scrolls away with it. */
-.nb-kernel { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2) var(--nb-gutter);
+/* The kernel and the count, once, over the first cell: a line of the page that scrolls away with it.
+   Where the cells can run, the kernel's state and the run controls end the same line. */
+.nb-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; margin: 0 0 var(--sp-2) var(--nb-gutter); }
+.nb-kernel { display: flex; flex: 1 1 auto; align-items: center; gap: var(--sp-2); min-width: 0; margin: 0;
   font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
-.nb-kernel-name { color: var(--ink); }
+/* A narrow pane takes the kernel's name back first, then the controls never wrap under it. */
+.nb-kernel > * { flex: none; white-space: nowrap; }
+.nb-kernel-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.nb-runbar { display: flex; flex: none; align-items: center; gap: var(--sp-1); }
+/* Play and stop are always filled (design.md, Icons). */
+.nb-run-glyph path { fill: currentColor; }
+.nb-chip { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-sm); padding: 0 var(--sp-2);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: var(--fill-2);
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.nb-chip-dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--fill-3); }
+.nb-chip[data-state="idle"] .nb-chip-dot { background: var(--ink-3); }
+.nb-chip:is([data-state="busy"], [data-state="starting"], [data-state="restarting"]) .nb-chip-dot { background: var(--accent); }
+
+/* No Jupyter on this Mac: the one card in the page, its fill alone, with the install behind its button. */
+.nb-setup { display: flex; flex-direction: column; gap: var(--sp-2); margin-left: var(--nb-gutter); padding: var(--sp-4); }
+.nb-setup-title { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.nb-setup-line { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.nb-setup-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.nb-run-error { margin-left: var(--nb-gutter); }
 
 /* A cell lays itself out only near the viewport, so a notebook of hundreds of cells costs what is on
    screen; `auto` keeps the size a cell last drew at once it has been seen. */
 .nb-cell { display: grid; grid-template-columns: var(--nb-gutter) minmax(0, 1fr); align-items: start;
   content-visibility: auto; contain-intrinsic-size: auto 120px; }
+/* The count, and under it the cell's Run, shown for the pointer or the keyboard inside the cell. */
+.nb-gutter { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); min-width: 0; }
+.nb-run { margin-right: var(--sp-1); opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
+.nb-cell:is(:hover, :focus-within) .nb-run { opacity: 1; pointer-events: auto; }
 .nb-body { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 /* `[12]`, or `[ ]` before the cell has run: what a Jupyter reader looks for, in the ink they may skip.
    It stands level with the first line of code, under the source panel's head. */
@@ -45,6 +70,12 @@
 .nb-source .md-copy { visibility: hidden; }
 .nb-source:is(:hover, :focus-within) .md-copy { visibility: visible; }
 .nb-source pre { margin: 0 var(--sp-4); padding: var(--sp-1) 0 var(--sp-3); white-space: pre; color: var(--ink); }
+/* Where the cells edit, a click in the code opens the documents pane's editor in the same panel, at the
+   same inset and size of type: no line numbers, no band on the current line, as tall as the code. */
+.nb-source pre[data-editable] { cursor: text; }
+.nb-source[data-editing] .documents-code, .nb-source[data-editing] .cm-editor { height: auto; }
+.nb-source[data-editing] .cm-editor .cm-content { padding: calc(var(--sp-1) + var(--h-sm) + var(--sp-1)) var(--sp-4) var(--sp-3); }
+.nb-source[data-editing] .cm-editor .cm-line { padding: 0; }
 
 /* Outputs start on the panel's left edge, with no frame: they are content. */
 .nb-outputs { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
