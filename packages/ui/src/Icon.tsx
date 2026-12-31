@@ -81,7 +81,7 @@ import {
   FitToScreenIcon, ZoomInAreaIcon, ZoomOutAreaIcon, Layers02Icon, LiveStreaming02Icon, SleepingIcon, LibraryIcon,
 } from "#hugeicons";
 import {
-  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
+  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, ArrowShrink02Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
   Cancel01Icon, ChatGptIcon, ClaudeIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
   Delete02Icon, Download01Icon, FileCodeIcon, SquareRoundCornerIcon, Folder01Icon, GitForkIcon, Home09Icon,
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
@@ -154,9 +154,8 @@ export const icons = {
   expand: ArrowExpand01Icon,
   back10: GoBackward10SecIcon, forward10: GoForward10SecIcon,
   play: PlayIcon, pause: PauseIcon, volumeOn: VolumeHighIcon, volumeOff: VolumeOffIcon,
-  // The video player's loop, picture in picture and full screen; leaving full screen is the pane
-  // focus's own inward mark, the gesture every window control draws for it.
-  loop: RepeatIcon, pip: PictureInPictureOnIcon, pipExit: PictureInPictureExitIcon, fullscreen: FullScreenIcon, exitFullscreen: Minimize01Icon,
+  // The video player's full-screen exit uses two inward diagonal arrows.
+  loop: RepeatIcon, pip: PictureInPictureOnIcon, pipExit: PictureInPictureExitIcon, fullscreen: FullScreenIcon, exitFullscreen: ArrowShrink02Icon,
   // Two rings: the record mark, as iOS's own Screen Recording control draws it — not a radio button here.
   record: RadioButtonIcon,
   // Same glyph as `group`, under the name a spreadsheet is actually looking for — a document's
