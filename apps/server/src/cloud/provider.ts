@@ -1,5 +1,5 @@
 import type {
-  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, MadeByRealm, SshTarget,
+  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, CloudPreviewInput, MadeByRealm, SshTarget,
 } from "@realm/contracts";
 import type { MachineDriverFactory, Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
@@ -14,6 +14,9 @@ export type CreateAccess = { sshPublicKey: string };
 
 /** A machine found by the name Realm gave it, for a create that threw or never returned. */
 export type FoundHost = CreatedHost & { state: CloudHostState };
+
+/** A preview as the provider lists it now, header names only. */
+export type ListedPreview = { name: string; port: number | null; url: string | null; public: boolean; expires: string | null; ttl: string | null; headerNames: string[] };
 
 /** One thing on the account labelled `made-by=realm`. `of` is the machine a disk, volume or spot
  *  request belongs to, by its provider ref. */
@@ -56,6 +59,11 @@ export interface CloudProvider {
    *  that puts a lock of its own in front of it (a Blaxel private preview's token). `renew` makes a new
    *  lock in place of the one kept, after the endpoint refused it. */
   accessHeaders?(providerRef: string, renew?: boolean): Promise<Record<string, string>>;
+  /** The machine's previews of its ports, for a provider that has them (a Blaxel sandbox). The caller
+   *  refuses Realm's own preview and the ports it keeps before `addPreview` or `removePreview`. */
+  listPreviews?(providerRef: string): Promise<ListedPreview[]>;
+  addPreview?(providerRef: string, name: string, preview: CloudPreviewInput): Promise<void>;
+  removePreview?(providerRef: string, name: string): Promise<void>;
   /** List prices, no network: an estimate for a host nobody has made yet. */
   estimate(spec: CloudHostSpec): CloudEstimate;
   /** The machine named `name`, null when the provider has none. */

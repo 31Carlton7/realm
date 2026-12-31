@@ -4,6 +4,7 @@ import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session, skillRow } from "../../state/store.test-fakes";
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
+import { BOXES, box, clickAt, selectIn, selection, typeAt } from "./prompter-box.test-helpers";
 
 /**
  * The prompter's rich-text layer, wired up: the mirror that paints the draft and the list keys that
@@ -11,7 +12,7 @@ import { reduceAll } from "./transcript-model";
  * textarea, that the mirror re-paints as the draft changes, and — the thing a highlight layer breaks
  * first — that colouring the draft never changes what is sent.
  */
-async function mount(submitKey: "enter" | "cmdEnter" = "enter") {
+async function mount(submitKey: "enter" | "cmdEnter" = "enter", rich = false) {
   const api = fakeApi({
     sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })],
     items: { s1: [item("i9", "s1", { kind: "session", refId: "se1", title: "s" })] },
@@ -19,7 +20,7 @@ async function mount(submitKey: "enter" | "cmdEnter" = "enter") {
   });
   const store = createAppStore(api);
   await store.getState().boot();
-  store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, submitKey });
+  store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, submitKey, formatAsYouType: rich });
   render(
     <StoreContext.Provider value={store}>
       <SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "s" })} visible />
@@ -30,18 +31,11 @@ async function mount(submitKey: "enter" | "cmdEnter" = "enter") {
   return { api, store };
 }
 
-const box = () => screen.getByRole("textbox", { name: /message/i }) as HTMLTextAreaElement;
 const mirror = () => document.querySelector(".composer-highlight")!;
 /** The mirror's painted runs, as [class, text] — its plain text is untagged and not listed. Direct
  *  children only: a chip run holds a sigil wrapper for its icon, which is paint inside the run, not a run. */
 const painted = () => Array.from(mirror().querySelectorAll(":scope > span")).map((el) => [el.className, el.textContent]);
-const type = (value: string) => fireEvent.change(box(), { target: { value } });
-/** Type, then put the caret where a user's would be: at the end, unless `at` says otherwise. */
-const typeAt = (value: string, at = value.length) => {
-  type(value);
-  box().setSelectionRange(at, at);
-  fireEvent.select(box());
-};
+const type = (value: string) => typeAt(value);
 
 describe("the prompter's rich-text mirror", () => {
   /* Through the real pane, because the command list is the pane's — `highlightSegments` is gated on a
@@ -112,7 +106,7 @@ describe("the prompter's rich-text mirror", () => {
   it("Backspace behind an element chip takes the whole token, and one keystroke does it", async () => {
     const { store } = await mount();
     typeAt('make @[button "Sign in"] blue');
-    const el = box();
+    const el = box() as HTMLTextAreaElement;
     el.setSelectionRange(24, 24); // just past the closing bracket
     fireEvent.keyDown(el, { key: "Backspace" });
     expect(store.getState().drafts.se1).toBe("make  blue");
@@ -121,7 +115,7 @@ describe("the prompter's rich-text mirror", () => {
   it("Backspace inside the chip's label is an ordinary Backspace — the browser handles it", async () => {
     const { store } = await mount();
     typeAt("@[abc]");
-    const el = box();
+    const el = box() as HTMLTextAreaElement;
     el.setSelectionRange(4, 4);
     // `true` is the claim the title makes: the handler let the key through, so the browser's own
     // Backspace is what runs. jsdom does not apply that default action, so the untouched draft below
@@ -153,9 +147,9 @@ describe("the prompter's rich-text mirror", () => {
   });
 });
 
-describe("list authoring in the prompter", () => {
+describe.each(BOXES)("list authoring in the prompter, in $name", ({ rich }) => {
   it("Shift+Enter carries a bullet list on, and ⌘↵ still sends", async () => {
-    const { api, store } = await mount();
+    const { api, store } = await mount("enter", rich);
     typeAt("- one");
     fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
     expect(store.getState().drafts.se1).toBe("- one\n- ");
@@ -167,7 +161,7 @@ describe("list authoring in the prompter", () => {
 
   /* Plain Enter is the send key by default, and list continuation must never quietly take it. */
   it("leaves plain Enter as send in the default mode, even inside a list", async () => {
-    const { api, store } = await mount("enter");
+    const { api, store } = await mount("enter", rich);
     typeAt("- one");
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(api.sent).toHaveLength(1));
@@ -176,7 +170,7 @@ describe("list authoring in the prompter", () => {
   });
 
   it("continues the list on plain Enter when Enter is not the send key", async () => {
-    const { api, store } = await mount("cmdEnter");
+    const { api, store } = await mount("cmdEnter", rich);
     typeAt("- one");
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(store.getState().drafts.se1).toBe("- one\n- ");
@@ -184,7 +178,7 @@ describe("list authoring in the prompter", () => {
   });
 
   it("Tab indents inside a list and stays the Tab key outside one", async () => {
-    const { store } = await mount();
+    const { store } = await mount("enter", rich);
     typeAt("- one");
     const inList = fireEvent.keyDown(box(), { key: "Tab" });
     expect(store.getState().drafts.se1).toBe("  - one");
@@ -199,16 +193,16 @@ describe("list authoring in the prompter", () => {
   });
 
   it("⌘⇧8 / ⌘⇧7 toggle the selected lines, and leave them selected", async () => {
-    const { store } = await mount();
-    type("a\nb");
-    box().setSelectionRange(0, 3);
+    const { store } = await mount("enter", rich);
+    typeAt("a\nb");
+    selectIn(0, 3);
     fireEvent.keyDown(box(), { key: "*", code: "Digit8", metaKey: true, shiftKey: true });
     await waitFor(() => expect(store.getState().drafts.se1).toBe("- a\n- b"));
-    expect([box().selectionStart, box().selectionEnd]).toEqual([0, 7]);
+    expect(selection()).toEqual([0, 7]);
     fireEvent.keyDown(box(), { key: "&", code: "Digit7", metaKey: true, shiftKey: true });
     await waitFor(() => expect(store.getState().drafts.se1).toBe("1. a\n2. b"));
     // The markers are painted as structure, not left as plain punctuation.
-    expect(painted()).toEqual([["ch-marker", "1."], ["ch-marker", "2."]]);
+    if (!rich) expect(painted()).toEqual([["ch-marker", "1."], ["ch-marker", "2."]]);
   });
 });
 
@@ -219,14 +213,12 @@ describe("list authoring in the prompter", () => {
  * fires, so `selectionStart` is the pointer already expressed in the coordinates the chips live in —
  * which is what these tests set by hand, exactly as the browser would have.
  */
-describe("chip interaction in the prompter", () => {
-  /** A click landing at the offset the browser would have resolved the point to. */
-  const clickAt = (at: number) => { box().setSelectionRange(at, at); fireEvent.click(box()); };
-  const sel = () => [box().selectionStart, box().selectionEnd];
+describe.each(BOXES)("chip interaction in the prompter, in $name", ({ rich }) => {
+  const sel = selection;
   const picker = () => document.getElementById("mention-list");
 
   it("clicking inside an element chip selects the whole token", async () => {
-    await mount();
+    await mount("enter", rich);
     typeAt('make @[button "Sign in"] blue');
     clickAt(12); // in the middle of the label
     expect(sel()).toEqual([5, 24]);
@@ -235,18 +227,23 @@ describe("chip interaction in the prompter", () => {
   /* The selection IS the interaction: from here the browser's own Backspace takes the token, and so
      does the next character typed. The composer deliberately does not consume the key. */
   it("hands the selected chip to the browser's own editing, rather than claiming the key", async () => {
-    await mount();
+    const { store } = await mount("enter", rich);
     typeAt('make @[button "Sign in"] blue');
     clickAt(12);
-    expect(fireEvent.keyDown(box(), { key: "Backspace" })).toBe(true);
     expect(sel()).toEqual([5, 24]);
+    const passed = fireEvent.keyDown(box(), { key: "Backspace" });
+    // jsdom's textarea edits nothing, so the key passing through is the proof; the rich box's own
+    // Backspace is the editor's, and takes the selection.
+    if (rich) expect(store.getState().drafts.se1).toBe("make  blue");
+    else expect(passed).toBe(true);
   });
 
   /* The "square highlight" the owner circled: a clicked chip was the textarea's own selection
      rectangle laid over a run with no shape of its own. A selection that is exactly a chip is the
      chip's to draw now, and the textarea is told so it can step aside for that range. */
-  it("a selection that is exactly one chip lights that chip, and tells the textarea to step aside", async () => {
-    await mount();
+  // The rich box draws no mirror; its chips are painted by B2b's decorations.
+  it.skipIf(rich)("a selection that is exactly one chip lights that chip, and tells the textarea to step aside", async () => {
+    await mount("enter", rich);
     typeAt('make @[button "Sign in"] blue');
     const chip = () => mirror().querySelector<HTMLElement>(".ch-element")!;
     expect(chip()).not.toHaveAttribute("data-selected");
@@ -255,8 +252,7 @@ describe("chip interaction in the prompter", () => {
     expect(box()).toHaveAttribute("data-chip-selected");
     // THE mutant this kills is a selected state keyed on overlap: a range that merely CONTAINS the
     // chip is ordinary text selection, and the textarea's own highlight has to stay on for it.
-    box().setSelectionRange(0, 29);
-    fireEvent.select(box());
+    selectIn(0, 29);
     expect(chip()).not.toHaveAttribute("data-selected");
     expect(box()).not.toHaveAttribute("data-chip-selected");
     // …and an ordinary caret is no selection at all.
@@ -265,15 +261,15 @@ describe("chip interaction in the prompter", () => {
   });
 
   it("clicking inside the command opening the draft selects it whole — it is a chip like the others", async () => {
-    await mount();
+    await mount("enter", rich);
     typeAt("/goal ship the release notes");
     clickAt(3);
     expect(sel()).toEqual([0, 5]);
-    expect(mirror().querySelector(".ch-slash")).toHaveAttribute("data-selected");
+    if (!rich) expect(mirror().querySelector(".ch-slash")).toHaveAttribute("data-selected");
   });
 
   it("clicking inside a mention selects it too — a click is aimed, unlike a caret arriving by arrow", async () => {
-    await mount();
+    await mount("enter", rich);
     typeAt("see @mac now");
     clickAt(6);
     expect(sel()).toEqual([4, 8]);
@@ -282,7 +278,7 @@ describe("chip interaction in the prompter", () => {
   });
 
   it("leaves the trailing edge alone, which is how `@mac` becomes `@mac-cli`", async () => {
-    await mount();
+    await mount("enter", rich);
     typeAt("see @mac");
     clickAt(8);
     expect(sel()).toEqual([8, 8]);
@@ -291,15 +287,15 @@ describe("chip interaction in the prompter", () => {
 
   /* A range the user drew by hand is more specific than anything guessable from it. */
   it("never widens a drag-selection to a chip", async () => {
-    await mount();
+    await mount("enter", rich);
     typeAt('make @[button "Sign in"] blue');
-    box().setSelectionRange(10, 14);
+    selectIn(10, 14);
     fireEvent.click(box());
     expect(sel()).toEqual([10, 14]);
   });
 
   it("crosses an element chip in one arrow press, in both directions", async () => {
-    await mount();
+    await mount("enter", rich);
     typeAt('make @[button "Sign in"] blue', 5);
     expect(fireEvent.keyDown(box(), { key: "ArrowRight" })).toBe(false); // consumed
     expect(sel()).toEqual([24, 24]);
@@ -308,7 +304,7 @@ describe("chip interaction in the prompter", () => {
   });
 
   it("leaves the arrow alone at a mention, and whenever a modifier is down", async () => {
-    await mount();
+    await mount("enter", rich);
     typeAt("see @mac now", 4);
     expect(fireEvent.keyDown(box(), { key: "ArrowRight" })).toBe(true);
     typeAt('make @[button "Sign in"] blue', 5);
@@ -318,7 +314,7 @@ describe("chip interaction in the prompter", () => {
   });
 
   it("Delete in front of an element chip takes the whole token", async () => {
-    const { store } = await mount();
+    const { store } = await mount("enter", rich);
     typeAt('make @[button "Sign in"] blue', 5);
     fireEvent.keyDown(box(), { key: "Delete" });
     expect(store.getState().drafts.se1).toBe("make  blue");
@@ -327,7 +323,7 @@ describe("chip interaction in the prompter", () => {
   /* The whole point of doing this with offsets: selecting a chip is a selection and nothing else, so
      the bytes that leave are the bytes that were typed. */
   it("changes nothing about what is sent when a chip has been selected by click", async () => {
-    const { api } = await mount();
+    const { api } = await mount("enter", rich);
     typeAt("see @mac now");
     clickAt(6);
     fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
@@ -336,7 +332,7 @@ describe("chip interaction in the prompter", () => {
   });
 
   it("changes nothing about what is sent when a chip has been stepped over", async () => {
-    const { api, store } = await mount();
+    const { api, store } = await mount("enter", rich);
     store.getState().addElementChip("se1", {
       ref: 7, url: "https://example.com/login", title: "Sign in", rect: { x: 0, y: 0, w: 1, h: 1 },
       selector: "#submit", tag: "button", role: "button", name: "Sign in",
@@ -353,7 +349,7 @@ describe("chip interaction in the prompter", () => {
   /* A token the mirror painted as code was never shown as a pill, and a gesture may not act on a
      promise the screen did not make. */
   it("does nothing to a token that is not painted as a chip", async () => {
-    await mount();
+    await mount("enter", rich);
     typeAt("run `@[button]` twice");
     clickAt(8);
     expect(sel()).toEqual([8, 8]);
@@ -412,7 +408,7 @@ describe("the chip under the pointer", () => {
   });
 
   const remove = () => screen.queryByRole("button", { name: /^Remove / });
-  const sel = () => [box().selectionStart, box().selectionEnd];
+  const sel = selection;
 
   it("turns the hovered chip's mark into its ×, which takes the chip and the space it brought", async () => {
     const { store } = await mount();
@@ -477,39 +473,41 @@ describe("the chip under the pointer", () => {
   });
 });
 
-describe("a pasted link", () => {
+describe.each(BOXES)("a pasted link, in $name", ({ rich }) => {
   const paste = (text: string) => fireEvent.paste(box(), { clipboardData: { files: [], getData: () => text } });
 
   it("to an app the agent can reach becomes a chip wearing the app's mark, and is sent as the link", async () => {
     /* Codex does this for pasted links; a URL in a prompt is a thing the agent should be able to
        open, and a chip is what it looks like when it can. The mutant: paste the URL as text. */
-    const { api, store } = await mount();
+    const { api, store } = await mount("enter", rich);
     paste("https://linear.app/acme/issue/ENG-123/fix-the-login-flow");
     await waitFor(() => expect(store.getState().drafts.se1).toBe("@[ENG-123] "));
-    const chip = mirror().querySelector(".ch-element[data-service='linear']")!;
-    expect(chip).not.toBeNull();
-    expect(chip.querySelector("[data-brand='linear']")).not.toBeNull();
-    expect(chip.textContent).toBe("@[ENG-123]"); // every character kept: the mirror measures the textarea's text
-    fireEvent.change(box(), { target: { value: "@[ENG-123] please fix" } });
+    if (!rich) {
+      const chip = mirror().querySelector(".ch-element[data-service='linear']")!;
+      expect(chip).not.toBeNull();
+      expect(chip.querySelector("[data-brand='linear']")).not.toBeNull();
+      expect(chip.textContent).toBe("@[ENG-123]"); // every character kept: the mirror measures the textarea's text
+    }
+    typeAt("@[ENG-123] please fix");
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("sendMessage:se1="))).toBe(true));
     expect(api.calls.find((c) => c.startsWith("sendMessage:se1="))).toBe("sendMessage:se1=[ENG-123](https://linear.app/acme/issue/ENG-123/fix-the-login-flow) please fix");
   });
 
   it("to anywhere else stays a paste", async () => {
-    const { store } = await mount();
+    const { store } = await mount("enter", rich);
     paste("https://example.com/a/page");
-    // No preventDefault, so jsdom's paste does nothing to the value; the draft is untouched and no chip exists.
+    // No preventDefault: the box's own paste. jsdom's textarea does nothing with it; the rich box puts the text in.
     await new Promise((r) => setTimeout(r, 5));
-    expect(store.getState().drafts.se1 ?? "").toBe("");
+    expect(store.getState().drafts.se1 ?? "").toBe(rich ? "https://example.com/a/page" : "");
     expect(store.getState().draftLinks.se1 ?? []).toEqual([]);
   });
 
   it("forgets the link the moment its chip is edited away, so a stale URL is never sent", async () => {
-    const { api, store } = await mount();
+    const { api, store } = await mount("enter", rich);
     paste("https://acme.slack.com/archives/C01/p1712345678123456");
     await waitFor(() => expect(store.getState().draftLinks.se1).toHaveLength(1));
-    fireEvent.change(box(), { target: { value: "never mind" } });
+    typeAt("never mind");
     expect(store.getState().draftLinks.se1).toEqual([]);
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(api.calls).toContain("sendMessage:se1=never mind"));

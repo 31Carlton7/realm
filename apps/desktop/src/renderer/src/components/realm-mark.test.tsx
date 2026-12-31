@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BrowserErrorPage } from "../panes/browser/BrowserErrorPage";
 import { REALM_MARK_PATH, REALM_MARK_VIEWBOX } from "./RealmMark";
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = dirname(fileURLToPath(import.meta.url));
 const flatSvg = readFileSync(join(here, "../../../../../../resources/icon-src/mark-flat.svg"), "utf8");
 /** The spiral the browser pane used to wear: Realm's old hexagon wound in on itself. */
 const OLD_SPIRAL = "M18.99 20.48";

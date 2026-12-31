@@ -200,6 +200,24 @@ span.media-viewer-from { align-self: center; }
   border-radius: 0 0 var(--pane-corner) var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
 /* A picture's canvas runs on under the prompter, which floats over it. */
 .media-viewer-stagewrap:has(.media-viewer-picture) { padding-bottom: 0; }
+/* "Refresh for latest": a newer version of the open file is on disk. It floats at the top of the stage,
+   centred, over whatever the file shows, so it is solid and takes the prompter's lift, as everything
+   that sits in a pane the way the prompter does (design.md, Elevation). Its two buttons are flat and
+   only their fill answers the pointer. */
+.media-viewer-fresh {
+  position: absolute; top: var(--sp-3); left: 50%; translate: -50% 0; z-index: var(--z-local-floating);
+  display: inline-flex; align-items: center; gap: var(--sp-0-5); padding: var(--sp-0-5);
+  background: var(--prompter-ground); box-shadow: var(--shadow-raised); border-radius: var(--r-pill);
+}
+.media-viewer-fresh-go {
+  display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 0; border-radius: var(--r-pill); background: none; color: var(--ink);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.media-viewer-fresh-go:hover { background: var(--fill-2); }
+.media-viewer-fresh-go:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
+.media-viewer-fresh-x { border-radius: var(--r-pill); color: var(--ink-2); }
 .media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 12px; }
 .media-viewer-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 46ch;

@@ -480,14 +480,31 @@ describe("the prompter docked under it", () => {
     expect(await screen.findByRole("dialog", { name: "hero.png" })).toBeInTheDocument();
   });
 
-  it("re-reads the picture when a turn ends having rewritten it in place", async () => {
-    // THE MUTANT: stat once at open. The agent overwrites hero.png and the stage keeps the old one.
+  it("offers a picture rewritten in place behind Refresh for latest, and changes nothing until it is pressed", async () => {
+    // THE MUTANTS: stat once at open (the agent overwrites hero.png and no pill ever comes), and the
+    // stage reading the newest version itself (the picture changes under the person).
     const { store, realm } = await openAndAsk();
     await waitFor(() => expect(stageImg()?.getAttribute("src")).toMatch(/\?v=1$/));
     realm.files.stat.mockImplementation(async (path: string) => ({ path, size: 4096, mtimeMs: 2 }));
     act(() => store.getState().applySessionStatus("lead", "running"));
     act(() => store.getState().applySessionStatus("lead", "idle"));
+    const pill = await within(viewerEl()!).findByRole("button", { name: "Refresh for latest" });
+    expect(stageImg()?.getAttribute("src")).toMatch(/\?v=1$/);
+    fireEvent.click(pill);
     await waitFor(() => expect(stageImg()?.getAttribute("src")).toMatch(/\?v=2$/));
+    expect(within(viewerEl()!).queryByRole("button", { name: "Refresh for latest" })).toBeNull();
+  });
+
+  it("puts the pill away on its ×, and keeps the version shown", async () => {
+    // THE MUTANT: the × refreshing as well, or doing nothing.
+    const { store, realm } = await openAndAsk();
+    await waitFor(() => expect(stageImg()?.getAttribute("src")).toMatch(/\?v=1$/));
+    realm.files.stat.mockImplementation(async (path: string) => ({ path, size: 4096, mtimeMs: 2 }));
+    act(() => store.getState().applySessionStatus("lead", "running"));
+    act(() => store.getState().applySessionStatus("lead", "idle"));
+    fireEvent.click(await within(viewerEl()!).findByRole("button", { name: "Keep this version" }));
+    await waitFor(() => expect(within(viewerEl()!).queryByRole("button", { name: "Refresh for latest" })).toBeNull());
+    expect(stageImg()?.getAttribute("src")).toMatch(/\?v=1$/);
   });
 
   it("adds no files of its own: the one on show goes, and nothing is shown or dropped beside it", async () => {

@@ -280,7 +280,8 @@ export class ForkService {
       throw new RpcError("FORK_SESSION_GONE", `the session "${fork.title}" was forked from (${by.sessionId}) has been deleted; there is nothing to merge back to`);
     }
     const what = by.kind === "side_chat" ? "side chat" : "fork";
-    const text = `From ${what} ${fork.title}:\n\n${fenceAgentOutput(summary, `the result the ${what} "${fork.title}" brought back`)}`;
+    // The title is inside the fence: an agent may have named the fork, and the subject stays fixed.
+    const text = fenceAgentOutput(`From ${what} ${fork.title}:\n\n${summary}`, `the result a ${what} brought back`);
     await this.d.send(source.id, { text, attachments: [], from: { sessionId: fork.id, title: fork.title } }, "queue");
     return { sessionId: source.id };
   }

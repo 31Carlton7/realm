@@ -3,7 +3,7 @@ import { Icon, TeammateIcon, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { spaceIsPlainFolder, useApp, type SpacePageTab } from "../../state/store";
 import { relativeTime } from "../../components/CheckpointsSheet";
-import { ORIGIN_META, SESSION_STATUS_LABEL } from "../session-labels";
+import { ORIGIN_META, SESSION_STATUS_LABEL, originLabel } from "../session-labels";
 import { BrowserOrigins } from "../../components/sidebar/BrowserOrigins";
 import { TeamAccessRow } from "../../components/sidebar/TeamAccess";
 import { ComputerApps } from "../../components/sidebar/ComputerApps";
@@ -371,7 +371,7 @@ function TasksTab({ spaceId }: { spaceId: string }) {
                 return (
                   <li key={s.id}>
                     <button type="button" className="page-row"
-                      aria-label={status ? `${s.title} — ${meta.label} — ${SESSION_STATUS_LABEL[status]}` : `${s.title} — ${meta.label}`}
+                      aria-label={`${s.title} — ${originLabel(origin, parent?.title)}${status ? ` — ${SESSION_STATUS_LABEL[status]}` : ""}`}
                       onClick={() => jumpTo(s.id)}>
                       <Icon name={meta.icon} size={16} />
                       <span className="page-row-title">{s.title}</span>

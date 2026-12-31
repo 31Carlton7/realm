@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { DeliverableCard } from "../../../components/file-card/DeliverableCard";
 import { PictureStrip } from "../../../components/file-card/PictureStrip";
 import { noteOpened, useCardStates, useOpenedFiles } from "../../../components/file-card/use-file-card";
-import { cardKindOf } from "../../../components/file-card/file-card-model";
+import { cardKindOf, groupReplyFiles } from "../../../components/file-card/file-card-model";
 import { fileCandidates, inside, type FileLinkContext } from "../file-links";
 import { shortPath } from "../move-place";
 import { BLOCK_MARK } from "./ui-block-md";
@@ -30,7 +30,7 @@ function useChatPictures(): ChatPictures {
 const noSubscribe = () => () => {};
 
 /** The fence's files: its pictures as one strip, then every other file, and a picture that is missing
- *  or still being written, as a card each. */
+ *  or still being written, as a row each of one card. */
 function ProseCards({ lines, files }: { lines: string[]; files: FileLinkContext }) {
   const paths = lines.map((ref) => fileCandidates(ref, files)[0] ?? (ref.startsWith("/") ? ref : `${files.cwd}/${ref}`));
   const { state, size } = useCardStates(paths, files.working ?? false);
@@ -39,11 +39,10 @@ function ProseCards({ lines, files }: { lines: string[]; files: FileLinkContext 
   const folder = (p: string) => (inside(p, files.root) ? undefined : shortPath(p.slice(0, p.lastIndexOf("/"))));
   const open = (path: string) => { noteOpened(path); files.onOpen(path, null); };
   const pictured = (p: string) => thumbnails && cardKindOf(p) === "img" && state(p) === "ready";
-  const pictures = paths.filter(pictured);
-  const cards = paths.filter((p) => !pictured(p));
+  const { pictures, rows } = groupReplyFiles(paths, pictured);
   return <>
     {pictures.length > 0 && <PictureStrip paths={pictures} onOpen={open} />}
-    {cards.length > 0 && <div className="fcs">{cards.map((p) => <DeliverableCard key={p} path={p} size={size(p)} kind={cardKindOf(p)} state={state(p)} folder={folder(p)} open={opened.has(p)}
+    {rows.length > 0 && <div className="fcs" role="group" aria-label={rows.length === 1 ? "File" : `${rows.length} files`}>{rows.map((p) => <DeliverableCard key={p} path={p} size={size(p)} kind={cardKindOf(p)} state={state(p)} folder={folder(p)} open={opened.has(p)}
       onOpen={open} />)}</div>}
   </>;
 }
@@ -58,5 +57,8 @@ export function useFileCardPortals(body: RefObject<HTMLDivElement | null>, html:
     for (const r of found) if (r.el.dataset["drawn"] === undefined) { r.el.textContent = ""; r.el.dataset["drawn"] = ""; }
     setRefs((prev) => (prev.length === found.length && prev.every((r, i) => r.el === found[i]!.el) ? prev : found));
   }, [html, body, files]);
-  return files ? refs.map((r, i) => createPortal(<ProseCards lines={r.lines} files={files} />, r.el, String(i))) : null;
+  // Every file the reply names is one set: a second fence's files join the first fence's card rather
+  // than standing in a card of their own further down.
+  if (!files || refs.length === 0) return null;
+  return createPortal(<ProseCards lines={refs.flatMap((r) => r.lines)} files={files} />, refs[0]!.el, "0");
 }

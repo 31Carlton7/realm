@@ -339,7 +339,13 @@ Rules:
   there it is its mark alone, as a file tree draws one: the Documents home once set every row's mark
   on a lifted tile, and a column of small raised squares read as cards down the list (the owner,
   11-17: "just show the icon itself and no background"). A picture in the transcript stays its own
-  frame. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
+  frame.
+  The one edge a card wears is for standing on a wall. Over the dither or a person's picture a card's
+  fill alone sank into the dots (the owner, 12-29: "on the custom dither backgrounds we'd want them to
+  come up a bit more readable"), so the cards that stand on a page or a transcript (a reply's files,
+  the Usage cards, a group of settings, the Edited card) wear one hairline in `--card-edge` on their
+  own curve: fainter than a grey glyph, no lift, no lit edge, and under the pointer only the fill
+  answers. It is one token and one rule (controls.css, "A card on a wall"); a card joins by name. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
   behind them, and keep the floating lift.
 - For now, the sidebar's column, the browser pane (its strip included) and the edges beside them
   are opaque, under every look and both faces, Glass included (the owner, 12-05: "I don't want any
@@ -1900,7 +1906,9 @@ state change.
   picture that is missing or still being written has nothing to show, so it keeps its row among the
   other files. Cards stay one choice away (Pictures in a chat, in Appearance).
 - The other files a reply names are one set, and a set lines up: every row the same tile, so every
-  name starts at one x. A fact every row shares is said once or not at all; the session's
+  name starts at one x. The set is one card however many fences the reply wrote, a row a file, and each
+  row ends in Open with a chevron (the owner's reference, 12-29): the word is the row's own press, and
+  the chevron is the file's menu, the default app and Reveal in it. A fact every row shares is said once or not at all; the session's
   own space on each card said nothing about the file, so a card's quiet line names a folder only
   when the file is outside the checkout. Under the pointer nothing in the set moves, wraps or
   changes size.
@@ -2294,7 +2302,10 @@ state change.
   shows — a message's picture, a prompter's chip, a Library tile, the documents home — and a question
   asked there is a turn of the session the file came from, carrying the file, because that agent knows
   what the file is for; the viewer draws only its own part of the transcript, and a new version the
-  answer names lands on the stage with the original one step back. Marks drawn on a picture go as a
+  answer names lands on the stage with the original one step back. The file on the stage never
+  changes under the person: rewritten in place, by an agent or anything else, it waits behind a
+  "Refresh for latest" pill at the top of the stage, whose × keeps the version shown until the next
+  change, and a rewrite with the same bytes says nothing (the owner, 12-29). Marks drawn on a picture go as a
   copy with the marks in its pixels, so the agent sees what was circled rather than reading where. A
   file nobody can be asked about starts a session in its space at the first question, never at the
   look, and that session stays off the space's list until the answer's Save as a session keeps it;

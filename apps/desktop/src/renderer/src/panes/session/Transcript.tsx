@@ -56,6 +56,7 @@ import { TerminalHead, TerminalLines } from "./TerminalTranscript";
 import { useLeavingRequests } from "./leaving-requests";
 import { skipRowsWhileWidthMoves, type WidthSkip } from "./width-skip";
 import { isPermissionCard } from "./PendingRequest";
+import { mergeBackNote, type MergeBackNote } from "./merge-back";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
 const permKey = (requestId: string) => `perm:${requestId}`;
@@ -214,6 +215,20 @@ function Token({ open, children, ...attrs }: { open: (() => void) | null; childr
   return (
     <span className="msg-token" {...attrs} role="link" tabIndex={0} onClick={open}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); open(); } }}>{children}</span>
+  );
+}
+
+/** A fork's or side chat's result brought back: one line, which unfolds to the whole note. */
+function MergeBackTurn({ note }: { note: MergeBackNote }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="msg-user-from msg-goal-turn msg-merge-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="msg-merge-text">From {note.what} {note.title}: {note.firstLine}</span>
+        <Icon name="chevronRight" size={12} className="msg-goal-caret" />
+      </button>
+      {open && <div className="msg-user msg-goal-prompt" data-selectable>{note.note}</div>}
+    </>
   );
 }
 
@@ -1171,6 +1186,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
                     aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
                 </div>);
+              const merged = b.from ? mergeBackNote(b.text, b.from) : null;
               return (
               // Attachments sit ABOVE the bubble, not inside it (and not below): what was sent was a
               // stack of files with a note under it, and the tiles are the subject rather than a
@@ -1184,7 +1200,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       user bubble would have the user believing they typed it — a lie by omission — so
                       the bubble is attributed and styled apart. The fenced text itself is left exactly
                       as the peer received it: the user should see what the agent was actually handed. */}
-                  {b.from && <span className="msg-user-from">{b.board ? creditOf(b, b.from.title) : <>{creditOf(b, "")}<AskerToken from={b.from} /></>}</span>}
+                  {b.from && !merged && <span className="msg-user-from">{b.board ? creditOf(b, b.from.title) : <>{creditOf(b, "")}<AskerToken from={b.from} /></>}</span>}
                   {/* A scheduled run's first message IS the person's words — the task's instructions — so
                       its bubble stays theirs; it is the clock that sent it, and the line above says so.
                       The note Realm added for the agent is under the pointer, not in the bubble. */}
@@ -1195,6 +1211,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       send that lost its words rather than one that carried only files. */}
                   {b.goal
                     ? <GoalTurn kind={b.goal} text={b.text} />
+                    : merged ? <MergeBackTurn note={merged} />
                     : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} onOpenSubagent={onOpenSubagent} />}
                   {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
                       which is why it takes focus: a time only a mouse can reveal is one a keyboard
@@ -1202,7 +1219,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   <div className="msg-user-meta">
                     <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
                       aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
-                    {b.text && !b.goal && <MessageActions text={b.text} hover onQuote={quote && (() => quote(b.text))} />}
+                    {b.text && !b.goal && <MessageActions text={merged?.note ?? b.text} hover onQuote={quote && (() => quote(merged?.note ?? b.text))} />}
                   </div>
                 </div>
                 {b.afterResults && <span className="delegation-transcript-note">
