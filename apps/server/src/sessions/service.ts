@@ -603,6 +603,14 @@ export class SessionService {
     this.d.rpc.broadcast("session.seen", { sessionId: id, seenSeq: session.seenSeq });
     this.d.teammateHome?.seen(session);
   }
+  /** The person's word that a session still has something to read: the mark goes one event behind, and
+   *  every client is told what it now stands at, the way a read is. */
+  markUnread(id: string): void {
+    if (!this.d.sessions.markUnread(id)) return;
+    const session = this.get(id);
+    this.d.rpc.broadcast("session.seen", { sessionId: id, seenSeq: session.seenSeq, unread: true });
+    this.d.teammateHome?.seen(session);
+  }
   /** Going quiet for a handoff: finish what is running, start nothing new. */
   setDraining(draining: boolean): void { this.draining = draining; }
   get(id: string): Session { const s = this.d.sessions.get(id); if (!s) throw new NotFoundError("session", id); return s; }

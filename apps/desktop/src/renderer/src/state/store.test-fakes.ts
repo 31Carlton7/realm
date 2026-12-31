@@ -1332,6 +1332,11 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const row = data.sessions.find((x) => x.id === id);
       if (row) row.seenSeq = Math.max(row.seenSeq, seq);
     },
+    markSessionUnread: async (id) => {
+      calls.push(`markSessionUnread:${id}`);
+      const row = data.sessions.find((x) => x.id === id);
+      if (row && row.lastEventSeq >= 2) row.seenSeq = row.lastEventSeq - 1;
+    },
     listHosts: async () => [{ id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }, ...data.hosts],
     computerDrivers: async () => { calls.push("computerDrivers"); return data.computerDrivers; },
     computerSshHosts: async () => { calls.push("computerSshHosts"); return data.sshHosts; },

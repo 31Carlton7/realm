@@ -67,6 +67,12 @@ export class SessionsStore {
   markSeen(id: string, seq: number): boolean {
     return this.db.prepare("UPDATE sessions SET seen_seq = ? WHERE id = ? AND seen_seq < ?").run(seq, id, seq).changes > 0;
   }
+  /** Put the read mark one event behind the log, so the session reads as unread again. The one way a
+   *  mark goes backwards, and only on the person's own word. At least 1, because 0 is "never opened"
+   *  and draws nothing; a session with fewer than two events has nothing to be behind. True when it moved. */
+  markUnread(id: string): boolean {
+    return this.db.prepare("UPDATE sessions SET seen_seq = last_event_seq - 1 WHERE id = ? AND last_event_seq >= 2 AND seen_seq <> last_event_seq - 1").run(id).changes > 0;
+  }
   /**
    * Catch every OPENED session's read mark up to where it stands, once per home (`settings` holds the
    * fact that it has been done). The sidebar's unread dot reads `seen_seq` against `last_event_seq`,

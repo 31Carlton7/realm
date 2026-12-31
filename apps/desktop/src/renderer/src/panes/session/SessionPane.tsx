@@ -374,6 +374,10 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const readTo = entry?.lastSeq ?? 0;
   const windowActive = useApp((s) => s.windowActive);
   useEffect(() => { if (focused && windowActive && readTo > 0) void run(() => markSessionSeen(id)); }, [focused, windowActive, readTo, id, markSessionSeen, run]);
+  /* "Mark as unread" on a session being looked at holds it unread until the person leaves it: the pane
+     losing the keyboard, closing, or this one showing another session. Coming back reads it as usual. */
+  const releaseUnreadHold = useApp((s) => s.releaseUnreadHold);
+  useEffect(() => () => releaseUnreadHold(id), [id, focused, releaseUnreadHold]);
   // Store-owned, keyed by session id (A-M9): layout reshapes/remounts never lose typed text, and a
   // suggestion chip in the empty state can fill the draft without sending it. The pane only WRITES it;
   // the composer reads it (`DraftedComposer`), so a keystroke re-renders the composer and not this.

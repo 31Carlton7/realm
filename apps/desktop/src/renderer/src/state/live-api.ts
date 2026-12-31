@@ -415,6 +415,7 @@ export const liveApi = (): Api => ({
   answerRemotePairing: async (requestId, accept) => { await rpc().call("remote.pair.answer", { requestId, accept }); },
   removeRemotePhone: async (phoneId) => { await rpc().call("remote.phones.remove", { phoneId }); },
   markSessionSeen: async (id, seq) => { await rpc().call("sessions.markSeen", { id, seq }); },
+  markSessionUnread: async (id) => { await rpc().call("sessions.markUnread", { id }); },
   requestReview: (environmentId) => rpc().call("review.request", { environmentId }),
   getReview: (environmentId) => rpc().call("review.get", { environmentId }),
   dismissReview: async (environmentId) => { await rpc().call("review.dismiss", { environmentId }); },
