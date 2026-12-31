@@ -31,8 +31,10 @@ export type AgentWriteCardDeps = {
 };
 
 export type AgentWriteCard = {
-  /** The key `allow_always` remembers, and the tool name the card shows. */
+  /** The key `allow_always` remembers, and the tool name the card shows unless `toolName` is set. */
   toolKey: string;
+  /** The tool name the card shows, when `toolKey` is narrower than the tool. */
+  toolName?: string;
   title: string;
   input: Record<string, unknown>;
   /** Shown even on Full access, and never remembered as "always". */
@@ -55,7 +57,7 @@ export function refuseUnlessPersonTurn(d: AgentWriteGateDeps, sessionId: string,
 export async function askCard(d: AgentWriteCardDeps, sessionId: string, card: AgentWriteCard): Promise<CallToolResult | null> {
   const fyis = d.sessions.turnHasFyis(sessionId);
   const title = fyis ? `${card.title.replace(/\.$/, "")}. Realm is asking because FYIs from other agents came with your message` : card.title;
-  const gate = await d.broker.gate(sessionId, card.toolKey, title, card.input, card.toolKey, {
+  const gate = await d.broker.gate(sessionId, card.toolKey, title, card.input, card.toolName ?? card.toolKey, {
     ...(card.always || fyis ? { alwaysPrompt: true } : {}), ...(fyis ? { personOnly: true } : {}),
   });
   return gate.allowed ? null : err(gate.reason);

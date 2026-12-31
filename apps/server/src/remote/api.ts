@@ -390,6 +390,7 @@ export class MobileApi {
         }
         case "session.stop": await rpc.call("sessions.interrupt", { id: p.id as string }); return { ok: true };
         case "session.seen": await rpc.call("sessions.markSeen", { id: p.id as string, seq: this.seenUpTo(ctx, p.id as string, p.seq as number) }); return { ok: true };
+        case "session.unread": await rpc.call("sessions.markUnread", { id: p.id as string }); return { ok: true };
         case "session.create": return await this.create(rpc, p as MobileParams<"session.create">);
         case "session.changes": {
           const { checkpointId, files, totalFiles } = await this.turnChanges(rpc, p.id as string, p.checkpointId as string);

@@ -141,6 +141,9 @@ Three ways to reach it, from the most to the least recommended:
 What it refuses:
 
 - Listening on every address (`0.0.0.0`, `::`) or a public address without TLS. No flag allows it.
+  The one exception is not a switch: a Blaxel sandbox's own IPv6 address, when Realm's setup starts
+  the server there, because Blaxel's preview reaches the sandbox only on that address and only over
+  plain HTTP.
 - Listening on a private address (a LAN, a tailnet IP) without TLS, unless you pass
   `--allow-plaintext` to say the network encrypts on its own.
 - On the client, sending a token over `ws://` to anything but this machine, without `--allow-plaintext`.

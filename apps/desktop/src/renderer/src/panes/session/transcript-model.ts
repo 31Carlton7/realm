@@ -3,6 +3,9 @@ import { questionOf } from "@realm/view";
 
 export type PlanStep = NonNullable<SessionEventPayload<"plan">["steps"]>[number];
 
+/** A sub-agent's card that its lead answered (`permission_response.answeredBy`), by the lead's name. */
+export type LeadAnswer = { title: string; note?: string; decision: "allow" | "allow_always" | "deny" };
+
 export type Block =
   /** `attachments` present only when the message carried any — an attachment-only message (Plan 14
    *  W5) still renders a bubble naming its files rather than an empty one. */
@@ -26,7 +29,8 @@ export type Block =
       seq?: number; ts: number }
   | { kind: "delegation_completed"; group: DelegationGroup; ts: number }
   | { kind: "delegation_report"; ts: number }
-  | { kind: "assistant"; messageId: string; text: string; streaming: boolean; ts: number }
+  /** `seq`: the `assistant_text` event it is, as on a user block. Absent while it streams. */
+  | { kind: "assistant"; messageId: string; text: string; streaming: boolean; seq?: number; ts: number }
   | { kind: "thinking"; messageId: string; text: string; ts: number }
   /** `parentToolUseId` is the Task/Agent call this one was made UNDER — Claude's
    *  `parent_tool_use_id`, set only on a sub-agent's own calls. Absent is the ordinary case: the
@@ -47,7 +51,7 @@ export type Block =
       /** When the call stopped working: its result landing, or — for a background agent — the stop
        *  notification, which comes minutes after the result. What a finished sub-agent's elapsed
        *  time is measured to. */
-      endedAt?: number; toolKind?: string; paths?: string[]; view?: AppViewRef; ranUnasked?: true; ts: number }
+      endedAt?: number; toolKind?: string; paths?: string[]; view?: AppViewRef; ranUnasked?: true; answeredByLead?: LeadAnswer; ts: number }
   /** `fix` is the thing to do about it, carried from the server on the failures where Realm knows
    *   one (today: an auth failure it re-probed). Absent on every other error, which is most of
    *   them — a block that invented a remedy would be worse than the bare message. */
@@ -132,7 +136,7 @@ export type Block =
    * find nothing to land on. Drawn only once answered; while it waits, the live card is the question.
    */
   | { kind: "question"; requestId: string; card: AskCard; input: Record<string, unknown>; toolUseId?: string;
-      decision?: "allow" | "allow_always" | "deny"; answers?: AskAnswers; ts: number }
+      decision?: "allow" | "allow_always" | "deny"; answers?: AskAnswers; answeredByLead?: LeadAnswer; ts: number }
   /** A finished run, banked where it finished. `ms` is how long the agent actually worked — the time
    *  the run sat parked on a permission prompt is subtracted, because a run the user left waiting on
    *  an Allow button for twenty minutes did not work for twenty minutes. `startedAt` rides along as
@@ -412,7 +416,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     }
     case "assistant_text": {
       const i = findLast(blocks, (b) => b.kind === "assistant" && b.messageId === e.payload.messageId && b.streaming);
-      const block: Block = { kind: "assistant", messageId: e.payload.messageId, text: e.payload.text, streaming: false, ts: e.ts };
+      const block: Block = { kind: "assistant", messageId: e.payload.messageId, text: e.payload.text, streaming: false, ...(seq !== undefined ? { seq } : {}), ts: e.ts };
       if (i >= 0) blocks[i] = block; else blocks.push(block);
       return { ...t, blocks };
     }
@@ -489,9 +493,15 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
         blocks[i] = { ...b, ranUnasked: true };
         return { ...t, blocks };
       }
+      const by = e.payload.answeredBy?.kind === "lead"
+        ? { answeredByLead: { title: e.payload.answeredBy.title, ...(e.payload.answeredBy.note ? { note: e.payload.answeredBy.note } : {}), decision: e.payload.decision } }
+        : {};
       const q = findLast(blocks, (b) => b.kind === "question" && b.requestId === e.payload.requestId);
       const asked = q >= 0 ? blocks[q] : undefined;
-      if (asked && asked.kind === "question") blocks[q] = { ...asked, decision: e.payload.decision, ...(e.payload.answers ? { answers: e.payload.answers } : {}) };
+      if (asked && asked.kind === "question") blocks[q] = { ...asked, decision: e.payload.decision, ...(e.payload.answers ? { answers: e.payload.answers } : {}), ...by };
+      const pending = t.pendingPermissions.find((p) => p.requestId === e.payload.requestId);
+      const call = by.answeredByLead && !asked && pending ? findLast(blocks, (b) => b.kind === "tool" && b.result === null && asksAbout(b, pending)) : -1;
+      if (call >= 0) blocks[call] = { ...(blocks[call] as ToolBlock), ...by };
       if (!t.pendingPermissions.some((p) => p.requestId === e.payload.requestId)) return asked ? { ...t, blocks } : t;
       return { ...t, blocks, pendingPermissions: t.pendingPermissions.filter((p) => p.requestId !== e.payload.requestId) };
     }

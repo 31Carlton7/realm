@@ -256,3 +256,45 @@ describe("the restructured skills page", () => {
     expect(open).toEqual(["Where these come from"]);
   });
 });
+
+describe("a bundled skill the person edited, with a newer version from Realm", () => {
+  const offered = (): FakeData => ({ skills: { s1: [skillRow("mac", { updateAvailable: true }), skillRow("browsing")], s2: [] } });
+  const openMenu = (name: string) => {
+    const row = screen.getByText(name).closest(".settings-row") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: `More for ${name}` }));
+    return row;
+  };
+
+  it("says so on its row, and only on its row", async () => {
+    await mount(offered());
+    const row = screen.getByText("mac").closest(".settings-row") as HTMLElement;
+    expect(within(row).getByText("Realm has a newer version.")).toBeInTheDocument();
+    expect(screen.getAllByText("Realm has a newer version.")).toHaveLength(1);
+    openMenu("browsing");
+    expect(screen.queryByRole("menuitem", { name: "Update to Realm’s version…" })).toBeNull();
+  });
+
+  it("updates only after a confirm that says where the edited copy goes", async () => {
+    const { api } = await mount(offered());
+    openMenu("mac");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Update to Realm’s version…" }));
+    expect(screen.getByText(/Your copy moves to skills-replaced/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(api.calls.some((c) => c.startsWith("updateBundledSkill"))).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    openMenu("mac");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Update to Realm’s version…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(api.calls).toContain("updateBundledSkill:mac"));
+    await waitFor(() => expect(screen.queryByText("Realm has a newer version.")).toBeNull());
+  });
+
+  it("Keep mine dismisses the offer", async () => {
+    const { api } = await mount(offered());
+    openMenu("mac");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Keep mine" }));
+    await waitFor(() => expect(api.calls).toContain("keepEditedSkill:mac"));
+    await waitFor(() => expect(screen.queryByText("Realm has a newer version.")).toBeNull());
+    expect(api.calls.some((c) => c.startsWith("updateBundledSkill"))).toBe(false);
+  });
+});

@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -109,13 +110,6 @@ function rpc(port, token) {
 }
 
 /** A React-controlled field, filled the way typing fills it. */
-const fill = (selector, value) => `(() => {
-  const el = document.querySelector(${JSON.stringify(selector)});
-  if (!el) return false;
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(value)});
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  return true; })()`;
 const click = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`;
 async function key(c, k, code = k, vk = 0) {
   await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk });
@@ -302,10 +296,10 @@ The staff named both Friday 12/11 and Saturday 12/12 at 10 AM. Neither post says
   await evalIn(c, `(() => { document.querySelector('.media-viewer .ProseMirror').blur(); getSelection().removeAllRanges(); return true; })()`);
 
   // ── 3. The prompter's answer ─────────────────────────────────────────────────────────────────────
-  const placeholder = await evalIn(c, `document.querySelector('.media-viewer textarea.composer-input')?.getAttribute('placeholder')`);
+  const placeholder = await evalIn(c, prompter(".media-viewer").placeholder());
   note("placeholder", placeholder);
-  await evalIn(c, `(() => { document.querySelector('.media-viewer textarea.composer-input').focus(); return true; })()`);
-  await evalIn(c, fill(".media-viewer textarea.composer-input", "Where did this doc come from?"));
+  await evalIn(c, `${prompter(".media-viewer").focus()}`);
+  await evalIn(c, prompter(".media-viewer").setDraft("Where did this doc come from?"));
   await key(c, "Enter", "Enter", 13);
   await until(() => evalIn(c, `(() => { const b = document.querySelector('.answer-band, .media-viewer-band'); return !!b && b.getAttribute('data-state') === 'done'; })()`), 25_000, "the answer").catch((e) => note("answer", String(e)));
   await sleep(600);

@@ -173,6 +173,7 @@ interface Window {
     saveText?(input: { name: string; text: string }): Promise<string | null>;
     /** A picture for a shared page, re-encoded by main at the page's size; null when it is not one. */
     shareImage?(path: string): Promise<string | null>;
+    shareSessionPdf?(name: string, html: string, at?: { x: number; y: number }): Promise<{ ok: true; path: string; via: "menu" | "saved" } | { ok: false; reason: string } | null>;
     /** Single-image picker for the icon picker's "Uploaded" tab; null when cancelled. */
     describePaths(paths: string[]): Promise<PickedFile[]>;
     pickIconImage(): Promise<PickedFile | null>;
@@ -196,6 +197,8 @@ interface Window {
     /** Realm's theme preference, so the window's native material, menus and panels match it
      *  (main/appearance.ts). Optional: a renderer with no bridge has no native appearance to set. */
     setAppearance?(pref: "system" | "light" | "dark"): void;
+    /** The colours the theme resolved to, kept for the next window's boot mark (main/boot-colors.ts). */
+    setBootColors?(colors: { ground: string; mark: string; shine: string }): void;
     /** What's new (main/whats-new.ts). Optional like every late bridge: jsdom has none. */
     whatsNew?: {
       notes(): Promise<WhatsNew>;
@@ -230,7 +233,7 @@ interface Window {
     files?: {
       /** Size and mtime, or null when nothing is there — how a preview learns to say the file is
        *  gone rather than drawing actions that would each fail in turn. */
-      stat(path: string): Promise<{ path: string; size: number; mtimeMs: number } | null>;
+      stat(path: string): Promise<{ path: string; size: number; mtimeMs: number; birthtimeMs?: number } | null>;
       /** The file's text, for the media viewer to draw as the documents pane does
        *  (`main/read-text.ts`). Null when nothing is there. Optional: an older preload has none. */
       readText?(path: string): Promise<{ ok: true; text: string } | { ok: false; reason: "large" | "binary" } | null>;

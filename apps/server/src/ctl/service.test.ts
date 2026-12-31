@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { existsSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
+import { tempDir } from "@realm/test-utils";
 import { join } from "node:path";
+import { SANDBOX_GRANT_FILE } from "../access/listen";
+import { PROCESS_LOGGING_OFF } from "../cloud/blaxel";
 import { encode } from "uqr";
 import { connect } from "./client";
 import { runCtl, type CtlIo } from "./commands";
 import { terminalQr } from "./qr";
-import { installService, launchdPlist, LAUNCHD_LABEL, systemdUnit, type ServiceSpec } from "./service";
+import { installService, launchdLabel, launchdPlist, LAUNCHD_LABEL, systemdUnit, type ServiceSpec } from "./service";
 import { tailnetName, tailscaleServe, type Exec } from "./tailscale";
 
 /** An exec that records what it was asked to run and answers from a script of replies. */
@@ -50,14 +54,13 @@ describe("the service files", () => {
 });
 
 /** `realm service …` with every outside effect faked, on the platform asked for. */
-async function service(platform: string, argv: string[], reply?: Parameters<typeof fakeExec>[0]) {
+async function service(platform: string, argv: string[], reply?: Parameters<typeof fakeExec>[0], realmHome = "/home/ada/Realm", files = new Map<string, string>()) {
   const { exec, ran } = fakeExec(reply);
-  const files = new Map<string, string>();
   const out: string[] = [];
   const io: CtlIo = {
-    out: (s) => out.push(s), err: () => {}, env: { PATH: "/opt/node/bin:/usr/bin", USER: "ada", REALM_HOME: "/home/ada/Realm" }, cwd: "/home/ada", connect, serve: async () => {},
+    out: (s) => out.push(s), err: () => {}, env: { PATH: "/opt/node/bin:/usr/bin", USER: "ada", REALM_HOME: realmHome }, cwd: "/home/ada", connect, serve: async () => {},
     exec, self: { execPath: "/opt/node/bin/node", script: "/srv/realm/dist/realm.js", runAsNode: false },
-    service: { platform, userHome: "/home/ada", uid: 501, writeFile: (p, t) => files.set(p, t), removeFile: (p) => files.delete(p), mkdir: () => {} },
+    service: { platform, userHome: "/home/ada", uid: 501, writeFile: (p, t) => files.set(p, t), readFile: (p) => files.get(p) ?? null, removeFile: (p) => files.delete(p), mkdir: () => {} },
   };
   const code = await runCtl(["--json", "service", ...argv], io);
   return { code, json: out.length ? JSON.parse(out.join("\n")) : null, ran, files };
@@ -125,9 +128,45 @@ describe("realm service", () => {
     const file = `/home/ada/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`;
     expect(r.files.get(file)).toContain("<string>--tailscale</string>");
     expect(r.ran).toEqual([
+      ["launchctl", "print", "gui/501"],
       ["launchctl", "bootout", `gui/501/${LAUNCHD_LABEL}`],
       ["launchctl", "bootstrap", "gui/501", file],
     ]);
+  });
+
+  it("says to log in at the Mac's screen once when there is no gui domain to start in, and writes nothing", async () => {
+    const r = await service("darwin", ["install"], (_cmd, args) => (args[0] === "print" ? { code: 113, stderr: "Could not find domain for user gui: 501" } : {}));
+    expect(r.code).not.toBe(0);
+    expect(r.json.error).toMatchObject({ code: "SERVICE", message: "Nobody is logged in at this Mac's screen, so its launchd agent cannot start. Log in at ada's screen once, then try again." });
+    expect(r.files.size).toBe(0);
+    expect(r.ran).toEqual([["launchctl", "print", "gui/501"]]);
+  });
+
+  it("gives a server on a home other than ~/Realm a launchd agent of its own, naming that home", async () => {
+    const r = await service("darwin", ["install"], undefined, "/home/ada/.realm/home");
+    const label = launchdLabel("/home/ada/.realm/home", "/home/ada");
+    expect(label).toMatch(new RegExp(`^${LAUNCHD_LABEL.replace(/\./g, "\\.")}\\.[0-9a-f]{8}$`));
+    const file = `/home/ada/Library/LaunchAgents/${label}.plist`;
+    expect([...r.files.keys()]).toEqual([file]);
+    expect(r.files.get(file)).toContain(`<key>Label</key><string>${label}</string>`);
+    expect(r.files.get(file)).toContain("<string>--home</string>\n    <string>/home/ada/.realm/home</string>");
+    expect(r.files.get(file)).not.toContain("/home/ada/Realm");
+    expect(r.ran.slice(1)).toEqual([["launchctl", "bootout", `gui/501/${label}`], ["launchctl", "bootstrap", "gui/501", file]]);
+    expect(launchdLabel("/home/ada/Realm", "/home/ada")).toBe(LAUNCHD_LABEL);
+  });
+
+  it("keeps the plain label for a home whose agent was installed under it before", async () => {
+    const plain = `/home/ada/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`;
+    const old = launchdPlist({ ...spec, argv: ["/opt/node/bin/node", "/srv/realm/dist/realm.js", "serve", "--home", "/srv/realm-data"], home: "/srv/realm-data" });
+    const again = await service("darwin", ["install"], undefined, "/srv/realm-data", new Map([[plain, old]]));
+    expect([...again.files.keys()]).toEqual([plain]);
+    expect(again.ran.slice(1)).toEqual([["launchctl", "bootout", `gui/501/${LAUNCHD_LABEL}`], ["launchctl", "bootstrap", "gui/501", plain]]);
+    const gone = await service("darwin", ["uninstall"], undefined, "/srv/realm-data", new Map([[plain, old]]));
+    expect(gone.files.size).toBe(0);
+    // Another home beside it, even one whose path starts the same, gets its own and leaves that one alone.
+    const other = await service("darwin", ["install"], undefined, "/srv/realm", new Map([[plain, old]]));
+    expect(other.files.get(plain)).toBe(old);
+    expect(other.files.size).toBe(2);
   });
 
   it("uninstalls, and reports status from the service manager", async () => {
@@ -209,5 +248,46 @@ describe("the pairing code in a terminal", () => {
     const narrow = terminalQr(link, { columns: 80, color: false }).split("\n")[0]!;
     expect([...wide].length).toBeGreaterThan(80);
     expect([...narrow].length).toBeLessThanOrEqual(80);
+  });
+});
+
+describe("a plain listener on a Blaxel sandbox's own address, from the command line", () => {
+  const listen = "[2001:db8:1::5]:8787";
+  /** A sandbox home holding the grant setup writes, and `realm` run there with everything else faked. */
+  async function there(argv: string[], grant: boolean) {
+    const home = tempDir("realm-grant-");
+    if (grant) writeFileSync(join(home, SANDBOX_GRANT_FILE), JSON.stringify({ host: "2001:db8:1::5", port: 8787 }), { mode: 0o600 });
+    const out: string[] = [];
+    const files = new Map<string, string>();
+    const served: unknown[] = [];
+    const { exec } = fakeExec((cmd) => (cmd === "loginctl" ? { stdout: "yes\n" } : {}));
+    const code = await runCtl(["--json", ...argv], {
+      out: (s) => out.push(s), err: (s) => out.push(s), cwd: home, connect,
+      env: { REALM_HOME: home, PATH: "/usr/bin", [PROCESS_LOGGING_OFF.name]: PROCESS_LOGGING_OFF.value },
+      serve: async (_home, o) => { served.push(o); },
+      exec, self: { execPath: "/opt/node/bin/node", script: "/srv/realm/dist/realm.js", runAsNode: false },
+      service: { platform: "linux", userHome: home, uid: 501, writeFile: (p, t) => files.set(p, t), removeFile: (p) => files.delete(p), mkdir: () => {} },
+    });
+    const left = existsSync(join(home, SANDBOX_GRANT_FILE));
+    return { code, out: out.join("\n"), files, served, left };
+  }
+
+  it("is refused when typed by hand, with no grant from setup", async () => {
+    const r = await there(["serve", "--listen", listen, "--allow-plaintext"], false);
+    expect(r.out).toContain("LISTEN_REFUSED");
+    expect(r.served).toEqual([]);
+  });
+
+  it("starts with setup's grant, which realm serve leaves for the server to take, and hands nothing more over", async () => {
+    const r = await there(["serve", "--listen", listen, "--allow-plaintext"], true);
+    expect(r.code).toBeNull();
+    expect(r.served).toEqual([{ port: null, listen: { host: "2001:db8:1::5", port: 8787, tls: null, allowPlaintext: true } }]);
+    expect(r.left).toBe(true);
+  });
+
+  it("is never installed as a service, grant or not, and nothing is written", async () => {
+    const r = await there(["service", "install", "--listen", listen, "--allow-plaintext"], true);
+    expect(r.out).toContain("LISTEN_REFUSED");
+    expect(r.files.size).toBe(0);
   });
 });

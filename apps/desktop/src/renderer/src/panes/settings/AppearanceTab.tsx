@@ -4,7 +4,7 @@ import { AppIconPicker, canChooseAppIcon, useAppIcon } from "../../components/se
 import { BackgroundMotionRow, PictureCredits, PicturePicker, YourImages } from "../../components/settings/BackgroundPicker";
 import { FoldedList } from "../../components/settings/FoldedList";
 import { CaretSettings } from "../../components/settings/CaretSettings";
-import { SESSION_VIEW_COPY, SESSION_VIEWS, TERMINAL_PROMPTER_COPY, TERMINAL_PROMPTERS, type ReducedMotionPref } from "@realm/contracts";
+import { CHAT_PICTURES, CHAT_PICTURES_COPY, SESSION_VIEW_COPY, SESSION_VIEWS, TERMINAL_PROMPTER_COPY, TERMINAL_PROMPTERS, TOOL_THUMBNAILS_COPY, type ReducedMotionPref } from "@realm/contracts";
 import { TerminalPreview } from "../session/TerminalTranscript";
 import { CONTRAST_RANGE, DEFAULT_GROUND_ALPHA, FONT_FACES, FONT_WEIGHTS, GROUND_ALPHA_RANGE, Icon, REALM_SEED, THEMES, contrastMisses, derivationFor, exportTheme, importTheme, isHexColour, isOverridden, overrideKey, allThemes, paletteFor, seedFor, themeModes, themeSwatches, type FontId, type FontRole, type FontWeight, type Mode, type ThemeName, type ThemeOverride, LEADING_RANGE, CODE_SIZE_RANGE, DEFAULT_PANE_ALPHA, PANE_ALPHA_RANGE, UI_SIZE_RANGE } from "@realm/ui";
 import { type EditorTheme, type ThemeSeed } from "@realm/contracts";
@@ -523,6 +523,10 @@ export function AppearanceTab() {
   const setSessionViewDefault = useApp((s) => s.setSessionViewDefault);
   const terminalPrompter = useApp((s) => s.terminalPrompter);
   const setTerminalPrompter = useApp((s) => s.setTerminalPrompter);
+  const pictures = useApp((s) => s.chatPictures);
+  const setChatPictures = useApp((s) => s.setChatPictures);
+  const toolThumbnails = useApp((s) => s.toolThumbnails);
+  const setToolThumbnails = useApp((s) => s.setToolThumbnails);
   const mine = useYourBackgrounds() ?? [];
   const sliderRow = (id: string, label: string, control: React.ReactNode) => (
     <div className="sp-row sp-set" data-setting={id}><div className="txt"><div className="lbl">{label}</div></div>{control}</div>
@@ -642,6 +646,15 @@ export function AppearanceTab() {
         <div className="sp-row sp-set" data-setting="terminal-prompter">
           <div className="txt"><div className="lbl">{TERMINAL_PROMPTER_COPY.label}</div><div className="cap">{TERMINAL_PROMPTER_COPY.detail}</div></div>
           {tabs(TERMINAL_PROMPTER_COPY.label, "settings-terminal-prompter", terminalPrompter, TERMINAL_PROMPTERS.map((v) => [v, TERMINAL_PROMPTER_COPY.options[v]] as const), setTerminalPrompter)}
+        </div>
+        <div className="sp-row sp-set" data-setting="chat-pictures">
+          <div className="txt"><div className="lbl">{CHAT_PICTURES_COPY.label}</div><div className="cap">{CHAT_PICTURES_COPY.detail}</div></div>
+          {tabs(CHAT_PICTURES_COPY.label, "settings-chat-pictures", pictures, CHAT_PICTURES.map((v) => [v, CHAT_PICTURES_COPY.options[v]] as const), setChatPictures)}
+        </div>
+        <div className="sp-row sp-set" data-setting="tool-thumbnails">
+          <div className="txt"><div className="lbl">{TOOL_THUMBNAILS_COPY.label}</div><div className="cap">{TOOL_THUMBNAILS_COPY.detail}</div></div>
+          <input type="checkbox" role="switch" className="switch" aria-label={TOOL_THUMBNAILS_COPY.label} checked={toolThumbnails}
+            onChange={(e) => { const on = e.target.checked; run(() => setToolThumbnails(on)); }} />
         </div>
       </div>
 

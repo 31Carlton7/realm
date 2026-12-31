@@ -47,8 +47,9 @@
   transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .nb-cell:is(:hover, :focus-within) .nb-run { opacity: 1; pointer-events: auto; }
 .nb-body { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-/* `[12]`, or `[ ]` before the cell has run: what a Jupyter reader looks for, in the ink they may skip. */
-.nb-count { padding-top: var(--sp-3); padding-right: var(--sp-3); text-align: right; white-space: pre;
+/* `[12]`, or `[ ]` before the cell has run: what a Jupyter reader looks for, in the ink they may skip.
+   It stands level with the first line of code, under the source panel's head. */
+.nb-count { padding-top: calc(var(--sp-1) + var(--h-sm) + var(--sp-1)); padding-right: var(--sp-3); text-align: right; white-space: pre;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink-3); }
 .nb-count, .nb-text, .nb-raw { letter-spacing: normal; }
 
@@ -63,17 +64,17 @@
 /* A markdown cell still a screen or more away is its source as written, until it comes near. */
 .nb-pending { white-space: pre-wrap; color: var(--ink-2); }
 
-/* The source panel is the document's fence; the copy control in its corner shows under the pointer. */
-.nb-source { position: relative; margin: 0; padding-bottom: 0; }
-.nb-source .md-code-head { position: absolute; top: var(--sp-1); right: var(--sp-1); min-height: 0; padding: 0; }
+/* The source panel is the document's fence; the copy control in its head shows under the pointer. The
+   language is the kernel's, said once over the first cell, so the head carries no label. */
+.nb-source { --md-code-inset: var(--sp-4); margin: 0; padding-bottom: 0; }
 .nb-source .md-copy { visibility: hidden; }
 .nb-source:is(:hover, :focus-within) .md-copy { visibility: visible; }
-.nb-source pre { margin: 0 var(--sp-4); padding: var(--sp-3) 0; white-space: pre; color: var(--ink); }
+.nb-source pre { margin: 0 var(--sp-4); padding: var(--sp-1) 0 var(--sp-3); white-space: pre; color: var(--ink); }
 /* Where the cells edit, a click in the code opens the documents pane's editor in the same panel, at the
    same inset and size of type: no line numbers, no band on the current line, as tall as the code. */
 .nb-source pre[data-editable] { cursor: text; }
 .nb-source[data-editing] .documents-code, .nb-source[data-editing] .cm-editor { height: auto; }
-.nb-source[data-editing] .cm-editor .cm-content { padding: var(--sp-3) var(--sp-4); }
+.nb-source[data-editing] .cm-editor .cm-content { padding: calc(var(--sp-1) + var(--h-sm) + var(--sp-1)) var(--sp-4) var(--sp-3); }
 .nb-source[data-editing] .cm-editor .cm-line { padding: 0; }
 
 /* Outputs start on the panel's left edge, with no frame: they are content. */

@@ -84,9 +84,98 @@ describe("Add a computer sheet", () => {
       blaxel: {
         image: "team/realm-image:1", displayName: null, labels: { team: "web", stage: "dev" },
         ports: [{ target: 3000, protocol: "TCP" }], envs: [{ name: "API_KEY", value: "s3cret", secret: true }],
-        maxAge: "7d", idleDelete: null, deleteAt: null, standbyGraceSeconds: 15,
+        maxAge: "7d", idleDelete: null, deleteAt: null, standbyGraceSeconds: 15, terminationGraceSeconds: 0,
+        externalId: null, terminatedRetention: null, diskPercent: null, kernel: [], volumeTemplate: null, scratchGb: null, scratchPath: null,
       },
     });
+  });
+
+  it("makes the sandbox with its lifecycle, kernel and disk groups filled in, in the closest region", async () => {
+    const { store } = await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.change(sheet.getByRole("combobox", { name: "Region" }), { target: { value: "auto" } });
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.change(sheet.getByRole("textbox", { name: "External id" }), { target: { value: "run-42" } });
+    const lifecycle = within(sheet.getByRole("group", { name: "Lifecycle" }));
+    fireEvent.change(lifecycle.getByRole("spinbutton", { name: "Termination grace, seconds" }), { target: { value: "20" } });
+    expect(lifecycle.getByRole("combobox", { name: "Keep its record after deletion" })).toHaveDisplayValue("5 minutes");
+    fireEvent.change(lifecycle.getByRole("combobox", { name: "Keep its record after deletion" }), { target: { value: "7d" } });
+    const kernel = within(sheet.getByRole("group", { name: "Kernel" }));
+    expect(kernel.getByText("NFS · Mark 3.0 only")).toBeInTheDocument();
+    expect(kernel.getByText("TUN · Carbon only")).toBeInTheDocument();
+    fireEvent.click(kernel.getByRole("checkbox", { name: "iptables" }));
+    fireEvent.click(kernel.getByRole("checkbox", { name: /^TUN/ }));
+    const disk = within(sheet.getByRole("group", { name: "Disk" }));
+    expect(disk.getByRole("spinbutton", { name: "Memory for files, %" })).toHaveValue(80);
+    fireEvent.change(disk.getByRole("spinbutton", { name: "Memory for files, %" }), { target: { value: "60" } });
+    fireEvent.change(disk.getByRole("textbox", { name: "Volume template" }), { target: { value: "tools:3" } });
+    expect(disk.queryByRole("textbox", { name: "Scratch disk path" })).toBeNull();
+    fireEvent.change(disk.getByRole("spinbutton", { name: "Scratch disk, GB" }), { target: { value: "20" } });
+    expect(disk.getByRole("textbox", { name: "Scratch disk path" })).toHaveValue("/scratch");
+    expect(sheet.queryByRole("alert")).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
+    expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({
+      region: "auto",
+      blaxel: { externalId: "run-42", terminationGraceSeconds: 20, terminatedRetention: "7d", kernel: ["iptables", "tun"], diskPercent: 60,
+        volumeTemplate: "tools:3", scratchGb: 20, scratchPath: "/scratch" },
+    });
+  });
+
+  it("sends none of the new options when they are left as the sheet shows them", async () => {
+    const { store } = await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
+    expect(store.getState().cloud!.hosts[0]!.spec.blaxel).toMatchObject({
+      externalId: null, terminatedRetention: null, diskPercent: null, kernel: [], volumeTemplate: null, scratchGb: null, scratchPath: null,
+    });
+  });
+
+  it("refuses a kernel choice Blaxel refuses, naming both under Kernel, before the sandbox can be added", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    const group = sheet.getByRole("group", { name: "Kernel" });
+    fireEvent.click(within(group).getByRole("checkbox", { name: /^Android/ }));
+    fireEvent.click(within(group).getByRole("checkbox", { name: /^NFS/ }));
+    const alerts = sheet.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("Android cannot be used with NFS.");
+    expect(group).toContainElement(alerts[0]!);
+    expect(within(group).getByRole("checkbox", { name: /^NFS/ })).toHaveAttribute("aria-invalid", "true");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+    fireEvent.click(within(group).getByRole("checkbox", { name: /^NFS/ }));
+    expect(sheet.queryByRole("alert")).toBeNull();
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeEnabled();
+  });
+
+  it("says a scratch disk cannot go over Realm's own volume", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.change(sheet.getByRole("spinbutton", { name: "Scratch disk, GB" }), { target: { value: "20" } });
+    fireEvent.change(sheet.getByRole("textbox", { name: "Scratch disk path" }), { target: { value: "/home/realm/tmp" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("The scratch disk cannot go at /home/realm/tmp: Realm's volume is mounted at /home/realm.");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+  });
+
+  it("says Realm keeps Blaxel's process logging off when a person adds that variable, in any case", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    expect(sheet.queryByText(/SANDBOX_DISABLE_PROCESS_LOGGING/)).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add a variable" }));
+    fireEvent.change(sheet.getByRole("textbox", { name: "Variable 1 name" }), { target: { value: "sandbox_disable_process_logging" } });
+    fireEvent.change(sheet.getByLabelText("Variable 1 value"), { target: { value: "false" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself, so Blaxel keeps no log of what runs there.");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
   });
 
   it("leaves a sheet opened while the machine was being made", async () => {

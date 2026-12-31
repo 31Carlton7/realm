@@ -1,11 +1,11 @@
 import type { Db } from "../db/database";
 import {
-  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, ComputerLabelsSchema, DriverIdSchema, SshTargetSchema,
+  CloudHostEndpointSchema, CloudHostStateSchema, ComputerLabelsSchema, DriverIdSchema, SshTargetSchema, StoredCloudHostSpecSchema,
   type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type ComputerLabels, type SshTarget,
 } from "@realm/contracts";
 import { now } from "./rows";
 
-export type HostReach = Pick<CloudHost, "id" | "provider" | "name" | "endpoint" | "account" | "accountId">;
+export type HostReach = Pick<CloudHost, "id" | "provider" | "name" | "endpoint" | "account" | "accountId" | "providerRef">;
 
 type Row = {
   id: string; provider: string; space_id: string | null; name: string; region: string; spec_json: string;
@@ -25,7 +25,7 @@ export type Computer = {
  *  the id is registered is the caller's to check (`CloudProviders.driver`). */
 function toHost(r: Row): CloudHost | null {
   const provider = DriverIdSchema.safeParse(r.provider);
-  const spec = CloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
+  const spec = StoredCloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
   if (!provider.success || !spec.success) return null;
   const state = CloudHostStateSchema.safeParse(r.last_state);
   return {
@@ -102,7 +102,7 @@ export class CloudHostsStore {
   computer(id: string): Computer | null {
     const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as (Row & { driver: string | null }) | undefined;
     if (!r) return null;
-    const spec = CloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
+    const spec = StoredCloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
     return {
       id: r.id, name: r.name, driver: r.driver ?? r.provider, spec: spec.success ? spec.data : null, providerRef: r.provider_ref,
       account: r.account, accountId: r.account_id, lastState: CloudHostStateSchema.safeParse(r.last_state).data ?? "unknown", lastStateAt: r.last_state_at,
@@ -115,7 +115,7 @@ export class CloudHostsStore {
     const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
     const provider = DriverIdSchema.safeParse(r?.provider);
     if (!r || !provider.success) return null;
-    return { id: r.id, provider: provider.data, name: r.name, account: r.account, accountId: r.account_id,
+    return { id: r.id, provider: provider.data, name: r.name, account: r.account, accountId: r.account_id, providerRef: r.provider_ref,
       endpoint: r.endpoint_json === null ? null : CloudHostEndpointSchema.parse(JSON.parse(r.endpoint_json)) };
   }
 
@@ -160,6 +160,12 @@ export class CloudHostsStore {
   /** Its provider was asked for it by name and said it has no such machine. */
   setNeverMade(id: string): void {
     this.db.prepare("UPDATE cloud_hosts SET never_made = 1, updated_at = ? WHERE id = ?").run(now(), id);
+  }
+
+  /** Where the provider put a machine made in its automatic region: the row's and its spec's region. */
+  setRegion(id: string, region: string): void {
+    this.db.prepare("UPDATE cloud_hosts SET region = ?, spec_json = json_set(spec_json, '$.region', ?), updated_at = ? WHERE id = ?")
+      .run(region, region, now(), id);
   }
 
   setSpec(id: string, spec: CloudHostSpec): void {
