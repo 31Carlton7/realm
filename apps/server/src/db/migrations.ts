@@ -101,6 +101,12 @@ const sessionThroughLinkMigration = "ALTER TABLE sessions ADD COLUMN made_throug
  *  source itself is `dispatched_by_session_id`. Null for every other session. */
 const sessionForkedFromSeqMigration = "ALTER TABLE sessions ADD COLUMN forked_from_seq INTEGER;";
 
+/** The sidebar section a session's row is filed under (`Item.section`), a name the person gave it.
+ *  Null for the plain list, which is every row before it.
+ *  `next/4.0` has three migrations past main's last: merging this there puts it ahead of them by
+ *  position, so that branch appends a repair as `sessionForkedFromSeqRepairMigration` does. */
+const itemSectionMigration = "ALTER TABLE items ADD COLUMN section TEXT;";
+
 export const migrations: string[] = [
   // v1
   `
@@ -1645,6 +1651,7 @@ export const migrations: string[] = [
   cloudHostTunnelBackfill,
   sessionThroughLinkMigration,
   sessionForkedFromSeqMigration,
+  itemSectionMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1670,6 +1677,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostNeverMadeMigration, ["cloud_hosts", "never_made"]],
   [sessionThroughLinkMigration, ["sessions", "made_through_link"]],
   [sessionForkedFromSeqMigration, ["sessions", "forked_from_seq"]],
+  [itemSectionMigration, ["items", "section"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1702,4 +1710,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostTunnelBackfill, [["cloud_hosts", "setup_state"]]],
   [sessionThroughLinkMigration, [["sessions", "id"]]],
   [sessionForkedFromSeqMigration, [["sessions", "id"]]],
+  [itemSectionMigration, [["items", "id"]]],
 ]);
