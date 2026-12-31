@@ -84,6 +84,20 @@ describe("the Scheduled page", () => {
   });
 });
 
+describe("Cmd+F", () => {
+  it("opens the task search and focuses it, and refocuses it once open", async () => {
+    await mount({ schedules: [schedule()] });
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    expect(screen.queryByLabelText("Search tasks")).toBeNull();
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(screen.getByLabelText("Search tasks")).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(screen.getByLabelText("Search tasks")).toHaveFocus();
+    vi.restoreAllMocks();
+  });
+});
+
 describe("a task's runs", () => {
   const GOAL = "Read the new issues and group them by area.";
   const ran = (id: string, at: number, extra: Partial<Run> = {}) =>

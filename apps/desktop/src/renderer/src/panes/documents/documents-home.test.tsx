@@ -820,11 +820,12 @@ describe("the documents home's folders, opened in place", () => {
 });
 
 describe("the documents home's first look", () => {
-  it("shows the Realm mark while its lists are on the way", async () => {
-    // THE MUTANT: an empty pane under the bar until the lists land.
+  it("shows the grid loader, not Realm's mark, while its lists are on the way", async () => {
+    // THE MUTANTS: an empty pane under the bar until the lists land, and the mark back in its place.
     await mount({ artifacts: [art("a1", "lead", "plan.md", 100)] });
     const loading = await screen.findByRole("status", { name: "Loading files" });
-    expect(loading.querySelectorAll("path[fill]")).toHaveLength(3);
+    expect(loading.querySelector(".spinner")?.querySelectorAll(".spinner-cell")).toHaveLength(9);
+    expect(loading.querySelector("svg")).toBeNull();
     await namesIn("This session");
     expect(screen.queryByRole("status", { name: "Loading files" })).toBeNull();
   });
@@ -1048,12 +1049,15 @@ describe("the documents home's Show all through a refresh", () => {
     const limits: number[] = [];
     // Answered as the index stood when asked, then held `slow` ms on the way back, as a busy server's are.
     let slow = 0;
+    // A test can park every answer after it is read, to let each one back when it chooses.
+    let park: (() => Promise<void>) | null = null;
     const ask = api.libraryArtifacts;
     api.libraryArtifacts = async (q) => {
       limits.push(q.limit ?? 0);
       const held = slow;
       const page = await ask(q);
       await new Promise((r) => setTimeout(r, held));
+      await park?.();
       return page;
     };
     // The paths each Library facts lookup asks for.
@@ -1070,7 +1074,7 @@ describe("the documents home's Show all through a refresh", () => {
       await seeEnd();
       await waitFor(() => expect(keysIn().length).toBeGreaterThan(had));
     }
-    return { api, limits, facts, slowDown: (ms: number) => { slow = ms; }, beat: () => act(() => store.setState((s) => ({ libraryRevision: s.libraryRevision + 1 }))) };
+    return { api, limits, facts, slowDown: (ms: number) => { slow = ms; }, parkAnswers: (fn: (() => Promise<void>) | null) => { park = fn; }, beat: () => act(() => store.setState((s) => ({ libraryRevision: s.libraryRevision + 1 }))) };
   }
 
   it("keeps every row a list has paged in through a refresh, with the files that came and went meanwhile", async () => {
@@ -1094,13 +1098,23 @@ describe("the documents home's Show all through a refresh", () => {
 
   it("loses no row and lists none twice when a refresh comes back after a page asked before it", async () => {
     // THE MUTANT: the refresh's answer taken alone, dropping the page that landed while it was out.
-    const { api, beat } = await paged(300, 200);
-    api.delays.libraryArtifacts = 400;
+    const { api, parkAnswers, beat } = await paged(300, 200);
+    // Every answer is held until let back: the page asked first, then the refresh's, in that order,
+    // with no clock deciding which comes back first.
+    const held: Array<() => void> = [];
+    parkAnswers(() => new Promise<void>((back) => { held.push(back); }));
     await seeEnd();
-    await rest(50);
+    await waitFor(() => expect(held).toHaveLength(1));
     api.data.artifacts.push(art("new1", "lead", "notes/new.md", 9000));
     await beat();
-    await rest(1500);
+    // The refresh asks once its debounce has rested: its first read is parked behind the page's.
+    await waitFor(() => expect(held.length).toBeGreaterThanOrEqual(2));
+    held.shift()!();
+    await waitFor(() => expect(keysIn()).toHaveLength(300));
+    // The page is in; now the refresh's reads come back, and every read after them.
+    parkAnswers(null);
+    for (const back of held.splice(0)) back();
+    await waitFor(() => expect(keysIn()[0]).toBe("new1"));
     const keys = keysIn();
     expect(keys).toHaveLength(301);
     expect(new Set(keys).size).toBe(keys.length);

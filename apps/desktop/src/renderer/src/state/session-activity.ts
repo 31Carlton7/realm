@@ -1,6 +1,6 @@
 import type { SessionEvent } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
-import { clip, toolIcon, toolSummary, toolVerb } from "../panes/session/tool-summary";
+import { agentToolWords, clip, toolIcon, toolSummary, toolVerb } from "../panes/session/tool-summary";
 
 /** The last thing a session was seen doing: one line, and the glyph that says what kind of doing. */
 export type SessionActivity = {
@@ -38,9 +38,12 @@ export function activityOf(event: SessionEvent): SessionActivity | null {
     // happened and "Bash" beats a blank line.
     case "tool_call": {
       const { name, input, kind } = event.payload;
-      const summary = toolSummary(name, input);
+      const words = agentToolWords(name);
+      // A start or a run names its task; every other agent tool is named by a handle, so only words fit.
+      const named = words && /_(start|run)$/.test(name) ? toolSummary(name, input) : "";
+      const summary = words ? named : toolSummary(name, input);
       const said = typeof input["description"] === "string" ? clip(input["description"]) : "";
-      const line0 = line(toolIcon(name), summary || name);
+      const line0 = line(toolIcon(name), summary || words || name);
       const activity = line0 && said ? { ...line0, description: said } : line0;
       if (!activity || !summary || activity.icon !== "artifact") return activity;
       const verb = toolVerb(name, kind);

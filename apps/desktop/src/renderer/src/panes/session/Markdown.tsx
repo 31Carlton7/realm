@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { brandMarks, iconSvg, type BrandName } from "@realm/ui";
-import { LINK_SERVICE_META, SESSION_LINK_PREFIX, describeLink, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
-import { marked } from "marked";
+import { LINK_SERVICE_META, SESSION_LINK_PREFIX, describeLink, scanElementChips, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
+import { marked, type TokenizerExtensionFunction } from "marked";
 import markedFootnote from "marked-footnote";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
@@ -21,6 +21,8 @@ import { agentViews, agentViewStreamingHtml, blockFenceAttrs, parkUiBlock, useUi
 import { fileCardFence, useFileCardPortals } from "./rich/file-card-md";
 import { TABLE_TOOLS_HTML, keepTableWords, useTableTools } from "../../components/table-tools";
 import { renderStreaming, type StreamCheckpoint } from "./stream-blocks";
+import { fenceLanguageName } from "../documents/code-languages";
+import { fenceMark } from "../../components/file-icon";
 
 marked.setOptions({ gfm: true, breaks: false });
 /* Fenced code is tokenised here rather than left as plain text (Plan 24 W1). It happens BEFORE
@@ -82,9 +84,33 @@ const NO_CITATIONS: readonly string[] = [];
 /** How long the copy button holds its ✓ before cross-fading back (matches ToolCard's COPIED_MS). */
 const COPIED_MS = 1400;
 
-const COPY_BUTTON_HTML = iconSvg("copy", 14, "copy-icon") + iconSvg("check", 14, "copied-icon");
 const noSubscribe = () => () => {};
-const SOURCE_CODE_HTML = iconSvg("sourceCode", 14, "md-code-mark");
+const COPY_BUTTON_HTML = iconSvg("copy", 14, "copy-icon") + iconSvg("check", 14, "copied-icon")
+  + `<span class="md-copy-word copy-word">Copy</span><span class="md-copy-word copied-word">Copied</span>`;
+const SOURCE_CODE_HTML = iconSvg("sourceCode", 16, "md-code-mark");
+
+/** The fence's logo as the file marks draw it (`FileMark`), or the `</>` glyph where the set has none. */
+function codeMark(doc: Document, lang: string): Element {
+  const mark = fenceMark(lang);
+  const span = doc.createElement("span");
+  if (!mark) {
+    span.innerHTML = SOURCE_CODE_HTML;
+    return span.firstElementChild!;
+  }
+  const img = (src: string, className: string) => {
+    const el = doc.createElement("img");
+    Object.assign(el, { className, src, alt: "", width: 16, height: 16, draggable: false });
+    return el;
+  };
+  span.className = "file-mark md-code-mark";
+  span.dataset.mark = mark.id;
+  span.append(img(mark.src, "file-mark-img"));
+  if (mark.light) {
+    span.dataset.hasLight = "";
+    span.append(img(mark.light, "file-mark-img file-mark-light"));
+  }
+  return span;
+}
 
 /** GitHub's admonition syntax: a blockquote whose first line is `[!NOTE]` (or TIP / IMPORTANT /
  *  WARNING / CAUTION). Agents write these constantly and a plain grey bar throws away the one thing
@@ -93,13 +119,16 @@ const CALLOUTS = new Set(["note", "tip", "important", "warning", "caution"]);
 
 const citeKey = (url: string): string => url.replace(/\/+$/, "");
 
-/** The app's mark as an inline SVG string — the markdown renderer writes HTML, not React. */
-function markSvg(service: LinkService): string {
-  const m = brandMarks[LINK_SERVICE_META[service].icon as BrandName];
+/** A brand's mark as a token's inline SVG string — the markdown renderer writes HTML, not React. */
+export function brandMarkSvg(name: BrandName): string {
+  const m = brandMarks[name];
   const paths = typeof m.d === "string" ? [m.d] : m.d;
   const rule = "evenOdd" in m ? ' fill-rule="evenodd"' : "";
-  return `<svg class="msg-token-mark" width="12" height="12" viewBox="${("viewBox" in m && m.viewBox) || "0 0 24 24"}" fill="currentColor" aria-hidden="true">${paths.map((d) => `<path d="${d}"${rule}/>`).join("")}</svg>`;
+  return `<svg class="msg-token-mark" data-brand="${name}" width="12" height="12" viewBox="${("viewBox" in m && m.viewBox) || "0 0 24 24"}" fill="currentColor" aria-hidden="true">${paths.map((d) => `<path d="${d}"${rule}/>`).join("")}</svg>`;
 }
+
+/** The app's mark, for a link to it. */
+const markSvg = (service: LinkService): string => brandMarkSvg(LINK_SERVICE_META[service].icon as BrandName);
 
 /** A token's name as markup, escaped: the run its hover underline is drawn under. */
 function tokenName(doc: Document, label: string): string {
@@ -221,17 +250,20 @@ function decorate(html: string, cite: readonly string[]): string {
     wrap.className = "md-code";
     const head = doc.createElement("div");
     head.className = "md-code-head";
-    const label = doc.createElement("span");
-    label.className = "md-code-lang";
-    label.innerHTML = SOURCE_CODE_HTML;
-    label.append(lang === "typescript" ? "TypeScript" : lang);
+    const bar = head.appendChild(doc.createElement("div"));
+    bar.className = "md-code-bar";
+    if (lang) {
+      const label = doc.createElement("span");
+      label.className = "md-code-lang";
+      label.textContent = fenceLanguageName(lang);
+      bar.append(codeMark(doc, lang), label);
+    }
     const copy = doc.createElement("button");
     copy.type = "button";
     copy.className = "md-copy tool-copy";
     copy.setAttribute("aria-label", "Copy code");
-    copy.title = "Copy";
     copy.innerHTML = COPY_BUTTON_HTML;
-    head.append(label, copy);
+    bar.append(copy);
     pre.replaceWith(wrap);
     wrap.append(head, pre);
     parkUiBlock(wrap);
@@ -239,10 +271,47 @@ function decorate(html: string, cite: readonly string[]): string {
   return doc.body.innerHTML;
 }
 
+const escapeHtml = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** `@[src/__init__.py]` is one word to markdown, so `markUserTokens` finds it whole: its underscores
+ *  read as bold otherwise. One with a `(…)` after it is a link the person wrote. */
+const elementChip: TokenizerExtensionFunction = (src) => {
+  if (!src.startsWith("@[")) return undefined;
+  const chip = scanElementChips(src)[0];
+  if (chip?.start !== 0 || src[chip.end] === "(") return undefined;
+  const raw = src.slice(0, chip.end);
+  return { type: "text", raw, text: raw };
+};
+
+/** What a person typed is shown as typed: a tag in it is the characters they wrote, not markup for the
+ *  sanitizer to strip, and a line they broke stays broken. Marked's per-call `walkTokens` and
+ *  `extensions` replace the registered ones, so those are carried along. */
+function typedOptions() {
+  const { walkTokens: own, extensions } = marked.defaults;
+  return {
+    breaks: true,
+    extensions: {
+      ...extensions!,
+      inline: [elementChip, ...(extensions?.inline ?? [])],
+      startInline: [(src: string) => src.indexOf("@["), ...(extensions?.startInline ?? [])],
+    },
+    walkTokens(this: unknown, t: Parameters<NonNullable<typeof own>>[0]) {
+      if (t.type === "html") {
+        const text = escapeHtml(t.raw);
+        Object.assign(t, t.block
+          ? { type: "paragraph", text, tokens: [{ type: "text", raw: t.raw, text, escaped: true }] }
+          : { type: "text", text, escaped: true });
+      }
+      return own?.call(this as never, t);
+    },
+  };
+}
+
 /** `cite` — urls the agent actually retrieved for this message, in the order the sources list shows
- *  them. Empty everywhere but an assistant message that fetched something. */
-export function renderMarkdown(text: string, cite: readonly string[] = []): string {
-  const html = marked.parse(text, { async: false });
+ *  them. Empty everywhere but an assistant message that fetched something. `typed` is a person's own
+ *  message rather than an agent's. */
+export function renderMarkdown(text: string, cite: readonly string[] = [], typed = false): string {
+  const html = marked.parse(text, { async: false, ...(typed ? typedOptions() : {}) });
   /* MathML and SVG join the HTML profile for KaTeX's sake: it emits `<math>` alongside its visual
    * markup (so the expression can be selected, copied and read aloud) and `<svg>` for the parts CSS
    * cannot draw — surd bars, stretchy braces. With the html profile alone the sanitizer strips both
@@ -254,8 +323,8 @@ export function renderMarkdown(text: string, cite: readonly string[] = []): stri
  *  session's checkout might be named marked for `useFileLinks` to confirm (`file-links.ts`). Split
  *  from `renderMarkdown` so the citation tests can read one without the other, and so a caller that
  *  has no session to open a path INTO can skip the pass entirely. */
-export function renderMarkdownWithPaths(text: string, cite: readonly string[] = []): string {
-  const doc = new DOMParser().parseFromString(renderMarkdown(text, cite), "text/html");
+export function renderMarkdownWithPaths(text: string, cite: readonly string[] = [], typed = false): string {
+  const doc = new DOMParser().parseFromString(renderMarkdown(text, cite, typed), "text/html");
   markPaths(doc.body);
   markFileRefs(doc.body);
   return doc.body.innerHTML;
@@ -266,11 +335,18 @@ export function renderMarkdownWithPaths(text: string, cite: readonly string[] = 
  *
  *  §6's entrance is NOT this component's to carry: the rule reaches `.transcript-col`'s direct
  *  children, and the prose has a wrapper above it that owns the mark instead. */
-export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, arrive = false, streaming = false, files, views = false }: {
+export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, arrive = false, streaming = false, files, views = false, typed = false, mark, openToken }: {
   text: string; className?: string; cite?: readonly string[];
   /** Draw ```realm-view fences as views. Only for the agent's own reply in a session's transcript:
    *  anywhere else (a PR body, a comment, a skill, a memory) the fence is a stranger's, and stays code. */
   views?: boolean;
+  /** A person's own message: their line breaks kept, and a tag they typed shown as they typed it. */
+  typed?: boolean;
+  /** Draws what the message names (a skill, a picked element, a file) in the rendered, sanitized html,
+   *  before teammates are. Keep its identity stable: the message renders again when it changes. */
+  mark?: (html: string) => string;
+  /** A press on something `mark` drew; true when it opened it. */
+  openToken?: (at: EventTarget) => boolean;
   /** The text is still arriving: each frame re-renders only its open last block (`stream-blocks.ts`).
    *  The frame after it stops is a full render, so what stays on screen never depends on the split. */
   streaming?: boolean;
@@ -299,13 +375,16 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const html = useMemo(() => {
     agentViews.on = drawn;
     try {
-      const render = (source: string) => markTeammates(withPaths ? renderMarkdownWithPaths(source, cite) : renderMarkdown(source, cite), handles);
+      const render = (source: string) => {
+        const html = withPaths ? renderMarkdownWithPaths(source, cite, typed) : renderMarkdown(source, cite, typed);
+        return markTeammates(mark ? mark(html) : html, handles);
+      };
       if (!streaming) { checkpoint.current = null; return render(text); }
-      const out = renderStreaming(text, render, `${withPaths}|${libs}|${drawn}|${cite.join(" ")}|${[...handles.keys()].join(" ")}`, checkpoint.current);
+      const out = renderStreaming(text, render, `${withPaths}|${libs}|${drawn}|${typed}|${cite.join(" ")}|${[...handles.keys()].join(" ")}`, checkpoint.current);
       checkpoint.current = out.checkpoint;
       return out.html;
     } finally { agentViews.on = false; }
-  }, [text, cite, withPaths, libs, streaming, handles, drawn]);
+  }, [text, cite, withPaths, libs, streaming, handles, drawn, typed, mark]);
   const body = useRef<HTMLDivElement>(null);
   const media = useMediaPortals(body, html);
   const blocks = useUiBlockPortals(body, html);
@@ -330,7 +409,7 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
     return true;
   };
   const onClick = (e: ReactMouseEvent) => {
-    if (openTeammate(e.target)) return;
+    if (openToken?.(e.target) || openTeammate(e.target)) return;
     // A footnote's link is a jump within this message. Left to the anchor, its `target="_blank"` would
     // hand `#footnote-1` to the OS browser, and every message's notes share the same ids anyway.
     const note = e.target instanceof Element ? e.target.closest<HTMLElement>("a[data-footnote-ref], a[data-footnote-backref]") : null;
@@ -385,7 +464,7 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
           files.onOpen(file.getAttribute("data-file") ?? "", line ? Number(line) : null);
           return;
         }
-        if (e.key === "Enter" && openTeammate(e.target)) { e.preventDefault(); return; }
+        if (e.key === "Enter" && (openToken?.(e.target) || openTeammate(e.target))) { e.preventDefault(); return; }
         const el = e.target instanceof Element ? e.target.closest<HTMLElement>("code.md-path") : null;
         if (!el || !onPath) return;
         e.preventDefault();

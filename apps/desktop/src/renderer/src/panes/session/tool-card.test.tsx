@@ -7,6 +7,7 @@ import * as groupModule from "./tool-group";
 import { GROUP_MIN, formatCallDuration, formatDuration, formatToolRun, groupTranscript, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "./tool-group";
 import { stampLabel, stampTitle } from "./timestamps";
 import { Transcript } from "./Transcript";
+import { Finding } from "../../find/fold";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 import { waitingToolIds, type Block, type PendingPermission, type Transcript as TranscriptModel } from "./transcript-model";
@@ -1071,16 +1072,16 @@ describe("a long run's rows and their entrance", () => {
   it("plays each row's entrance once, not again when find opens and closes", async () => {
     const calls = Array.from({ length: 45 }, (_, i) => tool(`r${i}`, "Read", { file_path: `/f${i}.ts` }, i * 10));
     const live = calls.map((b) => ({ key: b.toolUseId, block: b, enter: true, nested: [] }));
-    const { container } = render(<div className="transcript-wrap"><ToolGroup steps={live} sessionStatus="running" /></div>);
-    const wrap = container.querySelector(".transcript-wrap")!;
+    const run = (finding: boolean) => <Finding.Provider value={finding}><ToolGroup steps={live} sessionStatus="running" /></Finding.Provider>;
+    const { container, rerender } = render(run(false));
     const opener = container.querySelector<HTMLElement>(".tool-group-row, [aria-expanded]");
     if (opener && opener.getAttribute("aria-expanded") === "false") fireEvent.click(opener);
     const entering = () => container.querySelectorAll(".tool-group-steps [data-enter]").length;
     expect(container.querySelectorAll(".tool-group-steps [data-tool-use-id]").length).toBeGreaterThan(0);
     expect(entering()).toBeGreaterThan(0);
-    await act(async () => { wrap.setAttribute("data-finding", ""); await Promise.resolve(); });
+    rerender(run(true));
     expect(entering()).toBe(0);
-    await act(async () => { wrap.removeAttribute("data-finding"); await Promise.resolve(); });
+    rerender(run(false));
     expect(entering()).toBe(0);
   });
 

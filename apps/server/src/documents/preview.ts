@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dirname, extname, join, resolve, sep } from "node:path";
-import { DOCUMENT_MAX_BYTES, isPreviewKind } from "@realm/contracts";
+import { documentMaxBytes, isPreviewKind } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 import { resolveInRoot } from "./paths";
 import { GUIDE_BOOT, GUIDE_CSS, GUIDE_JS } from "./guide-runtime";
@@ -225,7 +225,7 @@ export class DocumentPreviewServer {
       return;
     }
     if (ext === "html" || ext === "htm") {
-      if (st.size > DOCUMENT_MAX_BYTES) return this.fail(res, 413, "document too large to preview");
+      if (st.size > documentMaxBytes(abs)) return this.fail(res, 413, "document too large to preview");
       const raw = await readFile(abs, "utf8");
       const base = `/p/${this.token}/_realm`;
       const html = this.visNetworkDir === null ? raw : localizeVisNetwork(raw, base);

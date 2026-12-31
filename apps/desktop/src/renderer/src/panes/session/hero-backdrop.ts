@@ -193,6 +193,15 @@ export function readPalette(root: HTMLElement): Palette {
 /** A rect in the canvas's CSS pixels, top-left origin. */
 export type Rect = { x: number; y: number; w: number; h: number };
 
+/** A wallpaper that cannot be drawn (no WebGL: a computer with no GPU) is its canvas colour alone. The
+ *  pane paints nothing under a wallpaper, so hiding it showed the bare window: near black on Linux,
+ *  under a light theme's dark ink. */
+export function plainGround(canvas: HTMLCanvasElement) {
+  canvas.width = canvas.height = 0;
+  canvas.removeAttribute("style");
+  canvas.dataset.plain = canvas.dataset.drawn = "";
+}
+
 export class BackdropRenderer {
   private gl: WebGL2RenderingContext;
   private prog: WebGLProgram;

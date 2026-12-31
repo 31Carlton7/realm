@@ -12,8 +12,12 @@ import type { ComputerAccessStatus } from "../main/computer-access";
 import type { UpdateStatus } from "../main/updater";
 import type { WhatsNew } from "../main/whats-new";
 import type { OpeningPalette, OpeningRect, OpeningSound } from "../renderer/src/opening/types";
+import { bootColorsCss, parseBootColors, type BootColors } from "../main/boot-colors";
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
 const port = arg("realm-port");
+// The boot mark's ground and ink, before the page draws anything (main/boot-colors.ts).
+const bootColors = parseBootColors(arg("realm-boot"));
+if (bootColors) webFrame.insertCSS(bootColorsCss(bootColors));
 export type PickedFile = { path: string; mime: string; name: string; size: number };
 export type ScrollPhaseMessage = { phase: string; momentum: string; dx: number; dy: number; ts: number };
 export type BrowserViewState = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; device: "phone" | "tablet" | "desktop" | null; favicon: string | null; error: BrowserLoadError | null; ready: boolean; audible: boolean; muted: boolean };
@@ -256,6 +260,10 @@ else contextBridge.exposeInMainWorld("realm", {
   /** A picture for a shared page as a data: URL main re-encoded at the page's size, or null for
    *  anything that is not a readable image. The renderer never reads the file's own bytes. */
   shareImage: (path: string): Promise<string | null> => ipcRenderer.invoke("share:image", path),
+  /** Print a chat's page as `<name>.pdf` and open the share sheet on it at `at`; where there is no
+   *  share sheet, save it where the person says (main/share-pdf.ts). Null when nothing was made. */
+  shareSessionPdf: (name: string, html: string, at?: { x: number; y: number }): Promise<{ ok: true; path: string; via: "menu" | "saved" } | { ok: false; reason: string } | null> =>
+    ipcRenderer.invoke("session:share-pdf", name, html, at),
   /** Single-image picker for the icon picker's "Uploaded" tab; null when cancelled. */
   pickIconImage: (): Promise<PickedFile | null> => ipcRenderer.invoke("pick-icon-image"),
   compressIconImage: (path: string): Promise<PickedFile | null> => ipcRenderer.invoke("compress-icon-image", path),
@@ -287,9 +295,9 @@ else contextBridge.exposeInMainWorld("realm", {
    * native dialog the user answered put it — no destination crosses this bridge.
    */
   files: {
-    /** Size and mtime, or null when nothing is there — which is how a preview learns to say the file
-     *  is gone instead of drawing three actions that would each fail in turn. */
-    stat: (path: string): Promise<{ path: string; size: number; mtimeMs: number } | null> => ipcRenderer.invoke("files:stat", path),
+    /** Size, mtime and birthtime, or null when nothing is there — which is how a preview learns to say
+     *  the file is gone instead of drawing three actions that would each fail in turn. */
+    stat: (path: string): Promise<{ path: string; size: number; mtimeMs: number; birthtimeMs: number } | null> => ipcRenderer.invoke("files:stat", path),
     /** The file's text, up to the documents pane's ceiling; null when it is not there (main/read-text.ts). */
     readText: (path: string): Promise<{ ok: true; text: string } | { ok: false; reason: "large" | "binary" } | null> =>
       ipcRenderer.invoke("files:read-text", path),
@@ -335,6 +343,8 @@ else contextBridge.exposeInMainWorld("realm", {
   },
   /** Realm's theme preference, for the window's native appearance (main/appearance.ts). */
   setAppearance: (pref: string): void => ipcRenderer.send("appearance:set", pref),
+  /** The colours the theme resolved to, for the next window's boot mark (main/boot-colors.ts). */
+  setBootColors: (colors: BootColors): void => ipcRenderer.send("boot-colors:set", colors),
   /** What's new (main/whats-new.ts): this version's notes; whether this window should open them
    *  unasked (true once, after an update); and that they were seen. */
   whatsNew: {

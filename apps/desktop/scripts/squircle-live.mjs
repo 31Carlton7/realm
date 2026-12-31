@@ -20,6 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9338), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8904);
@@ -333,7 +334,7 @@ async function main() {
   })()`;
   const edgeRest = await evalIn(c, topEdge(await shotOf(c)));
   const cornerRest = await evalIn(c, `__live.cornerFill(${JSON.stringify(restShot)}, ".composer", "tl")`);
-  await evalIn(c, `(() => { document.querySelector(".composer-input").focus(); return true; })()`);
+  await evalIn(c, `${prompter().focus()}`);
   await sleep(300);
   const focusShot = await shotOf(c);
   check("focus still brightens the card's edge — the ring survived moving into the painter",
@@ -345,7 +346,7 @@ async function main() {
   check("the focus ring is drawn ON the curve — a box-shadow ring would square the corner off",
     cornerFocus.fraction < 0.96 && Math.abs(cornerFocus.fraction - cornerRest.fraction) < 0.03,
     { rest: cornerRest.fraction, focused: cornerFocus.fraction });
-  await evalIn(c, `(() => { document.querySelector(".composer-input").blur(); return true; })()`);
+  await evalIn(c, `${prompter().blur()}`);
   await sleep(300);
 
   // ── one face, and no second edge inside it ───────────────────────────────

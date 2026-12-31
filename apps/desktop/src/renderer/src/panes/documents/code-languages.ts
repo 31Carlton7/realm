@@ -111,3 +111,39 @@ export function codeLanguageFor(path: string): CodeLanguage {
 
 /** Every grammar the table can ask for, for the loader's exhaustiveness test. */
 export const CODE_LANGUAGES: readonly CodeLanguage[] = [...new Set(Object.values(BY_EXTENSION))].sort();
+
+/** What a person calls each grammar, for the head of a fenced code block. */
+const LANGUAGE_NAMES: Record<CodeLanguage, string> = {
+  javascript: "JavaScript", jsx: "JSX", typescript: "TypeScript", tsx: "TSX",
+  json: "JSON", markdown: "Markdown", css: "CSS", html: "HTML", xml: "XML",
+  python: "Python", shell: "Shell", yaml: "YAML", toml: "TOML",
+  rust: "Rust", go: "Go", c: "C", cpp: "C++", java: "Java", kotlin: "Kotlin", scala: "Scala", csharp: "C#",
+  objectivec: "Objective-C", dart: "Dart", swift: "Swift", ruby: "Ruby", php: "PHP", perl: "Perl", lua: "Lua",
+  r: "R", haskell: "Haskell", sql: "SQL", dockerfile: "Dockerfile", properties: "Properties", diff: "Diff",
+  protobuf: "Protocol Buffers", text: "Text",
+};
+
+/**
+ * A fence's language as a person names it: ```ts and ```typescript are both "TypeScript", ```sh is
+ * "Shell". The word after the fence is either a grammar's own name or a file extension, so both
+ * tables are asked. A word neither knows is shown as the agent wrote it, and no word is no name.
+ */
+export function fenceLanguageName(fence: string): string {
+  const word = fence.trim();
+  const key = word.toLowerCase();
+  if (Object.hasOwn(LANGUAGE_NAMES, key)) return LANGUAGE_NAMES[key as CodeLanguage];
+  return Object.hasOwn(BY_EXTENSION, key) ? LANGUAGE_NAMES[BY_EXTENSION[key]!] : word;
+}
+
+/** Each grammar's first extension in the table: `python` is a `.py`, `shell` a `.sh`. */
+const FIRST_EXTENSION = new Map<string, string>();
+for (const [ext, language] of Object.entries(BY_EXTENSION)) if (!FIRST_EXTENSION.has(language)) FIRST_EXTENSION.set(language, ext);
+
+/**
+ * The extension a fence's word stands for, so its head can wear the logo a file of that kind wears:
+ * ```python is a `.py`, ```py is already one, and a word that is no grammar is taken as an extension.
+ */
+export function fenceExtension(fence: string): string {
+  const key = fence.trim().toLowerCase();
+  return FIRST_EXTENSION.get(key) ?? key;
+}

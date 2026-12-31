@@ -1,6 +1,7 @@
-import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Session } from "@realm/contracts";
+import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type DelegatedRun, type Session, type SessionStatus } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Status } from "../../components/AddComputerSheet";
 import { ScrollFades } from "../../components/ScrollFades";
 import { latestDoing } from "../../state/session-activity";
 import { useApp, type DelegableModels } from "../../state/store";
@@ -135,7 +136,8 @@ export function AgentsTab({ item, visible }: PaneProps) {
 
 function SubagentList({ leadId, children, loaded }: { leadId: string; children: readonly DelegatedChild[]; loaded: boolean }) {
   const sessionStatus = useApp((s) => s.sessionStatus);
-  const runs = useApp((s) => s.delegatedRuns[leadId]);
+  const delegatedRuns = useApp((s) => s.delegatedRuns);
+  const runs = delegatedRuns[leadId];
   const older = useApp((s) => (s.subagentsBefore[leadId] ?? null) !== null);
   const unheld = useUnheldSubagents(leadId);
   const loadOlderSubagents = useApp((s) => s.loadOlderSubagents);
@@ -163,9 +165,15 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   const { ordered, stateOf } = agentsTabEntries(children, own,
     (c) => subagentState(c, sessionStatus[c.session.id], runs?.find((r) => r.sessionId === c.session.id)));
   const states = ordered.map(stateOf);
+  // The head counts the whole tree, as the strain line does: each nested card's state reads the runs of
+  // the sub-agent that started it.
+  const treeStates = [...states, ...ordered.flatMap((e) => e.child ? nestedStates(e.child, sessionStatus, delegatedRuns) : [])];
   const live = ordered.filter((_, i) => isLive(states[i]!));
-  const interruptSession = useApp((s) => s.interruptSession);
-  const stoppable = live.flatMap(({ child }) => child ? [child.session.id] : []);
+  const stopSubagents = useApp((s) => s.stopSubagents);
+  const strain = useApp((s) => s.delegationStrain[leadId]?.words ?? null);
+  const stoppable = live.some(({ child }) => child);
+  // The server walks the whole tree, so a sub-agent's own sub-agents stop with it.
+  const stopAll = () => run(() => stopSubagents(leadId));
   // Nothing until the list has answered: an empty state shown for the moment before cards arrive is
   // a claim that there are none.
   if (!loaded && own.length === 0) return null;
@@ -173,14 +181,20 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   return (
     <section className="subagents-section" aria-label="Sub-agents">
       <header className="subagents-head">
-        <h2>Sub-agents <span className="subagents-count">{rollup(states)}{unheld ? ` · ${unheld} older` : ""}</span></h2>
+        <h2>Sub-agents <span className="subagents-count">{rollup(treeStates)}{unheld ? ` · ${unheld} older` : ""}</span></h2>
         <span className="subagents-head-actions">
-          {stoppable.length > 0 && <button type="button" className="subagent-ghost"
-            onClick={() => run(async () => { await Promise.all(stoppable.map((id) => interruptSession(id))); })}>
-            {stoppable.length === live.length ? "Stop all" : "Stop delegated agents"}
+          {/* Under a warning, its line carries Stop all. */}
+          {stoppable && !strain && <button type="button" className="subagent-ghost" onClick={stopAll}>
+            {live.every(({ child }) => child) ? "Stop all" : "Stop delegated agents"}
           </button>}
         </span>
       </header>
+      {strain && (
+        <div className="subagents-strain">
+          <Status tone="you" glyph={<Icon name="alert" size={18} />} title={strain}
+            act={<button type="button" className="subagent-ghost" onClick={stopAll}>Stop all</button>} />
+        </div>
+      )}
       <ul className="subagents-list" ref={list}>
         {ordered.map((e) => e.child
           ? <SubagentCard key={e.child.session.id} child={e.child} leadId={leadId} tabLead={leadId} />
@@ -189,6 +203,14 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
       {older && <button type="button" className="agents-more" onClick={showOlder}>Show older</button>}
     </section>
   );
+}
+
+/** The state of every sub-agent below `child`, at any depth. */
+function nestedStates(child: DelegatedChild, status: Record<string, SessionStatus>, runs: Record<string, DelegatedRun[]>): SubagentState[] {
+  return (child.children ?? []).flatMap((g) => [
+    subagentState(g, status[g.session.id], runs[child.session.id]?.find((r) => r.sessionId === g.session.id)),
+    ...nestedStates(g, status, runs),
+  ]);
 }
 
 /**
@@ -247,7 +269,7 @@ const NO_BLOCKS: readonly Block[] = [];
  * anyone came here and a click away is a click too many for it. `leadId` is the session that started
  * it, whose runs say whether it is live; `tabLead` is the lead whose tab this is.
  */
-function SubagentCard({ child, leadId, tabLead, nested = false }: { child: DelegatedChild; leadId: string; tabLead: string; nested?: boolean }) {
+function SubagentCard({ child, leadId, tabLead, depth = 1 }: { child: DelegatedChild; leadId: string; tabLead: string; depth?: number }) {
   const id = child.session.id;
   const live = useApp((s) => s.sessionStatus[id]);
   const own = useApp((s) => s.delegatedRuns[leadId]?.find((r) => r.sessionId === id));
@@ -273,17 +295,19 @@ function SubagentCard({ child, leadId, tabLead, nested = false }: { child: Deleg
   const inAgent = useMemo(() => harnessSubagents(blocks), [blocks]);
   const card = useRef<HTMLButtonElement>(null);
   const open = () => showSubagent(tabLead, id);
+  // Every card in the tab is at least one level down, so only a deeper one says it.
+  const down = depth > 1 ? `${depth} levels down` : null;
   return (
-    <li className="subagent subagent-card" data-state={state} data-nested={nested || undefined} data-child={id}>
+    <li className="subagent subagent-card" data-state={state} data-nested={depth > 1 || undefined} data-child={id}>
       <button ref={card} type="button" className="subagent-summary"
         aria-label={`${title}. ${model} on ${AGENT_META[kind].label}. ${STATE_LABEL[state]}, ${own?.place !== undefined ? placeInLine(own.place) : formatDuration(elapsed)}. Open it`}
-        aria-description={[title, model, AGENT_META[kind].label, where?.text, mode.label,
+        aria-description={[title, model, AGENT_META[kind].label, down, where?.text, mode.label,
           spent !== null && child.budgetMs != null ? `${formatDuration(spent)} of ${formatDuration(child.budgetMs)}` : null,
           child.note].filter(Boolean).join(" · ")} onClick={open}>
         <span className="subagent-mark-tile"><SubagentModelMark kind={kind} /></span>
         <span className="subagent-main">
           <span className="subagent-top">
-            <span className="subagent-task">{title}</span><span className="subagent-model">{model}</span>
+            <span className="subagent-task">{title}</span><span className="subagent-model">{down ? `${model} · ${down}` : model}</span>
           </span>
           {/* The permission request below already says what a waiting agent is doing. */}
           {doing && state !== "waiting" ? (
@@ -321,7 +345,7 @@ function SubagentCard({ child, leadId, tabLead, nested = false }: { child: Deleg
       )}
       {child.children && child.children.length > 0 && (
         <ul className="subagents-list subagent-nested" aria-label={`Sub-agents ${title} started`}>
-          {child.children.map((g) => <SubagentCard key={g.session.id} child={g} leadId={id} tabLead={tabLead} nested />)}
+          {child.children.map((g) => <SubagentCard key={g.session.id} child={g} leadId={id} tabLead={tabLead} depth={depth + 1} />)}
         </ul>
       )}
     </li>

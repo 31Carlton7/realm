@@ -18,7 +18,9 @@ function Host() {
   return sheet?.kind === "move-session" ? <MoveSheet sessionId={sheet.sessionId} to={sheet.to} /> : null;
 }
 
-/** A session that has RUN (its first message is behind it) in the space's own folder, with a worktree beside it. */
+/** A session that has RUN (its first message is behind it) in the space's own folder, with a worktree beside it.
+ *  Classic, whose strip keeps the checkout chip after the first message; One row, under (the default)
+ *  moves a started session from its ⋯ menu instead (session-menu-move). */
 async function mount({ status = "idle", moveOptions = {}, permission = false, worktree = envB, queuedMove }: {
   status?: SessionStatus; moveOptions?: Partial<MoveOptions>; permission?: boolean; worktree?: Environment; queuedMove?: PendingMove;
 } = {}) {
@@ -30,6 +32,7 @@ async function mount({ status = "idle", moveOptions = {}, permission = false, wo
     environments: { s1: [envA, worktree] },
     gitInfo: { [envA.path]: { branch: "main", additions: 0, deletions: 0, dirty: 0, ahead: 0, behind: 0 } },
     moveOptions: { se1: { from: place("envA", envA.path, "main"), ...moveOptions } },
+    settings: { "ui.prompterLayout": "classic" },
     ...(queuedMove ? { queuedMoves: { se1: queuedMove } } : {}),
   });
   const store = createAppStore(api); await store.getState().boot();

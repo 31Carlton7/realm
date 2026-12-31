@@ -16,6 +16,9 @@ export const PLAN_LIMITS_KEY = "limits.last";
  *  Codex's own `~/.codex`). */
 export type CodexHome = { id: string; home: string };
 
+/** How often Antigravity is asked for its limits at most. Each ask starts a CLI. */
+export const ANTIGRAVITY_ASK_EVERY_MS = 60_000;
+
 /**
  * What each provider says about the account's plan quota.
  *
@@ -42,7 +45,14 @@ export type CodexHome = { id: string; home: string };
 export class PlanLimitsService {
   private rows = new Map<string, PlanLimits>();
 
-  constructor(private d: { rpc: RpcServer; settings?: SettingsStore; codexHomes?: () => CodexHome[] }) {
+  private antigravityAskedAt = 0;
+
+  constructor(private d: {
+    rpc: RpcServer; settings?: SettingsStore; codexHomes?: () => CodexHome[];
+    /** Asks Antigravity's CLI for its limits (`readAntigravityLimits`): null when it is not installed. Absent: never asked. */
+    antigravityLimits?: () => Promise<SessionEventPayload<"rate_limit"> | null>;
+    now?: () => number;
+  }) {
     for (const row of restore(d.settings?.get(PLAN_LIMITS_KEY))) this.rows.set(rowKey(row.agentKind as AgentKind, row.account), row);
   }
 
@@ -102,6 +112,24 @@ export class PlanLimitsService {
         if (reading && reading.windows.length > 0) this.apply("codex", reading, { now: found.ts, account });
       }
     }
+    /* Not waited for: agy can take seconds, and the other plans are ready now. Its answer goes out on
+       `limits.changed`. One that lands during shutdown has nowhere to be stored, which is fine. */
+    void this.askAntigravity().catch(() => {});
+  }
+
+  /**
+   * Antigravity has no limits on the wire of a session, so its CLI is asked, at most once a minute.
+   * An answer that could not be read keeps the last good reading, which carries its own age; only
+   * with nothing better is the card told it is unreadable.
+   */
+  private async askAntigravity(): Promise<void> {
+    const now = this.d.now?.() ?? Date.now();
+    if (!this.d.antigravityLimits || now - this.antigravityAskedAt < ANTIGRAVITY_ASK_EVERY_MS) return;
+    this.antigravityAskedAt = now;
+    const reading = await this.d.antigravityLimits().catch(() => null);
+    if (!reading) return;
+    if (reading.unavailable && (this.rows.get("acp:antigravity")?.windows.length ?? 0) > 0) return;
+    this.apply("acp:antigravity", reading, { now });
   }
 
   /**

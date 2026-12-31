@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { takeSetupDefaults } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -261,9 +262,8 @@ async function main() {
   const both = async (tag) => { await light(false); await shot(c, `${tag}-dark`); await light(true); await shot(c, `${tag}-light`); await light(false); };
 
   const typeAndSend = async (text) => {
-    await evalIn(c, `(() => { const el = document.querySelector('.media-viewer textarea.composer-input');
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(text)});
-      el.dispatchEvent(new Event("input", { bubbles: true })); el.focus(); return true; })()`);
+    await evalIn(c, prompter(".media-viewer").setDraft(text));
+    await evalIn(c, prompter(".media-viewer").focus());
     await key(c, "Enter", "Enter", 13);
   };
 

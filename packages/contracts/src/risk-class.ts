@@ -91,7 +91,7 @@ const SHOWS_ELSEWHERE = "it shows what is outside this space";
  *
  * NEVER class `read` (without `asksFirst`) a tool that changes state, sends something, moves the
  * user's screen or reveals a secret value: such a name runs with no prompt from either engine. Classed
- * otherwise on purpose: `docs_open`, `docs_reveal`, `pane_show`, `session_open`, `session_fork`, `space_switch`, `space_create` (each changes what is
+ * otherwise on purpose: `docs_open`, `docs_mark`, `docs_reveal`, `pane_show`, `session_open`, `session_fork`, `space_switch`, `space_create` (each changes what is
  * on screen); `session_merge_back` (puts a turn in another session's chat); `team_message`, `team_board_update` (each puts a turn in a teammate's chat); `team_set_access` (changes a teammate's mode); `teammate_create`, `teammate_update`, `teammate_archive`, `teammate_set_lead`, `teammate_reorder` (add or change a teammate);
  * `teammate_run_clock` (puts a turn in a teammate's chat).
  */
@@ -171,6 +171,7 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-docs__docs_list": readAsking("it makes the space's Documents workspace the first time"),
   "realm-docs__docs_progress": readAsking("it makes the space's Documents workspace the first time"),
   "realm-docs__docs_open": internal,
+  "realm-docs__docs_mark": internal,
   // Selects a file in a Finder window: what is on screen changes, nothing on disk does — `docs_open`'s
   // terms, so it goes ahead the way that one does rather than asking before every "here it is".
   "realm-docs__docs_reveal": internal,
@@ -244,6 +245,27 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   // connected: the token stays in the server and goes only to Figma's own API, and what changes is the
   // board's own cards and library. It cannot connect or disconnect Figma.
   "realm-canvas__figma_refresh": internal,
+  // `run_list` reads this space's runs: each one's state, attempts and why it failed.
+  "realm-schedule__run_list": read,
+  "realm-schedule__run_cancel": internal,
+  "realm-schedule__run_retry": internal,
+
+  // `environment_list` and `worktree_status` read this space's checkouts and what removing one would lose.
+  "realm-workspace__environment_list": read,
+  "realm-workspace__worktree_status": read,
+  "realm-workspace__worktree_create": internal,
+  "realm-workspace__worktree_remove": internal,
+
+  // `notify_user` raises a notification on the user's screen, so it is never a promptless read.
+  "realm-workspace__notify_user": internal,
+
+  // `connection_list` and `connection_tools` read this space's connections by name, state and key names;
+  // never a key's value, address or command line.
+  "realm-workspace__connection_list": read,
+  "realm-workspace__connection_tools": read,
+  "realm-workspace__connection_test": readAsking("it starts a connection's command or calls its address with its stored keys"),
+  "realm-workspace__connection_set_enabled": internal,
+  "realm-workspace__connection_add": internal,
 };
 
 /* ─────────────────────────────── names and verbs ─────────────────────────────── */

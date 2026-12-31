@@ -489,11 +489,12 @@ export class AgentRunService {
    * under a settled or unheld child is still reached.
    *
    * The engine's registry is shared, so this reaches a browser-agent child too. It skips a run the
-   * lead does not own (a peer being asked a question is not its child). A child on a harness Realm
-   * cannot set a mode on keeps the `default` its row already says — unless the lead went read-only.
-   * Realm cannot hold that child to Plan or Ask, and leaving it editing under a lead the person just
-   * made read-only is the promise `childPermissionMode` refuses at spawn, so one still working is
-   * stopped, with the reason written where its card and the lead's report will say it.
+   * lead does not own (a peer being asked a question is not its child). A child on a harness without
+   * general permission modes (ACP) may still hold `bypassPermissions` via Realm-side Full access;
+   * lowering the lead below `bypassPermissions` drops that child back to `default` (turning off
+   * auto-approval in its live adapter too). If the lead went read-only, Realm cannot hold that child
+   * to Plan or Ask, so one still working is stopped as well, with the reason written where its card
+   * and the lead's report will say it.
    */
   async cascadeMode(leadId: string, mode: string, seen = new Set([leadId])): Promise<void> {
     const running = new Set(this.d.engine.running(leadId).filter((r) => r.interruptOnCancel).map((r) => r.childSessionId));
@@ -508,6 +509,9 @@ export class AgentRunService {
       if (held && rank(child.permissionMode) > rank(mode)) {
         await this.d.sessions.setOptions(id, { permissionMode: mode }).catch(() => { /* deleted under us; nothing left to lower */ });
         continue;
+      }
+      if (!held && rank(child.permissionMode) > Math.max(rank(mode), rank("default"))) {
+        await this.d.sessions.setOptions(id, { permissionMode: "default" }).catch(() => { /* deleted under us; nothing left to lower */ });
       }
       if (!held && rank(mode) === 0 && (running.has(id) || child.status === "running")) await this.stopUnheld(child, mode);
       await this.cascadeMode(id, mode, seen);
@@ -613,10 +617,11 @@ export class AgentRunService {
     if (!placed.ok) return err(placed.message);
     const { kind: agentKind, model, label: modelLabel } = placed.choice;
 
-    // The child's mode: the lead's, unless the caller asked for less — min(parent, requested), Full
-    // access included. Decided after the harness, because a harness Realm cannot set a mode on is
-    // refused a read-only child and written as `default` otherwise (`childPermissionMode`). A
-    // teammate's task runs in the teammate's mode, whatever its chat's chip was left on.
+    // The child's mode: the lead's, unless the caller asked for less (min(parent, requested), Full
+    // access included). Decided after the harness, because a harness without general permission modes
+    // is refused a read-only child, keeps Full access when its adapter enforces it on Realm's side,
+    // and maps intermediate modes to `default` (`childPermissionMode`). A teammate's task runs in the
+    // teammate's mode, whatever its chat's chip was left on.
     const leadMode = teammate?.permissionMode ?? parent.permissionMode;
     const granted = childPermissionMode(leadMode, constraints?.permissionMode, agentKind);
     if (!granted.ok) return err(granted.message);

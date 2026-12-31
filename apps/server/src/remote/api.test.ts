@@ -242,6 +242,17 @@ describe("session.seen", () => {
   });
 });
 
+describe("session.unread", () => {
+  it("asks the Mac to put the session's read mark back, and answers ok", async () => {
+    // THE MUTANT: no case for the call, and the phone's "mark as unread" is an unknown method.
+    const asked: string[] = [];
+    const rpc = fakeRpc({ sessions: [session("read", "s1", { lastEventSeq: 6, seenSeq: 6 })], items: [item("read", "s1", "Read")] },
+      { "sessions.markUnread": (p: never) => { asked.push((p as { id: string }).id); return { ok: true }; } });
+    expect(await api().handle(channel(rpc), "session.unread", { id: "read" })).toEqual({ ok: true });
+    expect(asked).toEqual(["read"]);
+  });
+});
+
 describe("a home row's unread mark", () => {
   it("waits, as the sidebar's does, until the last sub-agent its session started is done", async () => {
     // A lead that ended its turn while its sub-agent still runs, and the same lead once it is done.

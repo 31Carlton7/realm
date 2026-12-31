@@ -106,7 +106,7 @@ struct PairView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: Spacing.twenty) {
-                    Image("RealmMarkShaded")
+                    Image("RealmLogo")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 56, height: 67)

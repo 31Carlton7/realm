@@ -1267,6 +1267,8 @@ export const MobileCalls = {
   "session.stop": { params: z.object({ id: Id }), result: Ok },
   /** Marks the session read up to a row's seq, as opening it on the Mac does; never moves backwards. */
   "session.seen": { params: z.object({ id: Id, seq: z.number().int().min(0) }), result: Ok },
+  /** Puts the read mark one event behind the newest, so the session reads as unread again. */
+  "session.unread": { params: z.object({ id: Id }), result: Ok },
   /** A new session in a space, sent its first message. What is left out is the Mac's default. */
   "session.create": {
     params: z.object({

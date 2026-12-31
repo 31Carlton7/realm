@@ -107,8 +107,10 @@ import { WindowIdle, busySpaces, canBeSeen, pageFailed, pageLoaded, paneSpace, s
 import { endRenderer } from "./pane-health";
 import { registerFileActions } from "./file-actions";
 import { registerPdfExport } from "./print-pdf";
+import { registerSharePdf } from "./share-pdf";
 import { AppIconStore, registerAppIcon } from "./app-icon";
 import { registerAppearance, savedAppearance } from "./appearance";
+import { bootColorsFor, registerBootColors } from "./boot-colors";
 import { registerPageAccent } from "./page-accent";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
@@ -794,6 +796,9 @@ async function createWindow(info: { port: number; home: string; token: string },
       [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
       WINDOW_SIZE);
   const scratch = liveScratch({ packaged: app.isPackaged, env: process.env });
+  // The theme's colours as the last window painted them, or Realm's own, for this one's boot mark
+  // (boot-colors.ts).
+  const boot = bootColorsFor(app.getPath("userData"), nativeTheme.shouldUseDarkColors);
   const win = new BrowserWindow({
     ...scratch?.windowOptions,
     ...(place.center ? { width: place.width, height: place.height, center: true }
@@ -801,7 +806,7 @@ async function createWindow(info: { port: number; home: string; token: string },
     minWidth: 900, minHeight: 600,
     // Inset traffic lights over the sidebar's material on a Mac; the system's own controls over the
     // head row's right end on Linux and Windows (window-chrome.ts).
-    ...windowChrome(platform, nativeTheme.shouldUseDarkColors),
+    ...windowChrome(platform, nativeTheme.shouldUseDarkColors, boot.ground),
     ...(quiet ? QUIET_WINDOW_OPTIONS : {}),
     // Opened for an agent's pane (`paneSpace`): never over what the person is doing. It renders
     // unshown (`paintWhenInitiallyHidden`), and shows the first time its space is asked for.
@@ -811,7 +816,7 @@ async function createWindow(info: { port: number; home: string; token: string },
     // first script), and a sandboxed preload is loaded at once and gives no frame a Node environment.
     webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true, enableBlinkFeatures: AGENT_VIEW_BLINK_FEATURES,
       ...(quiet ? { backgroundThrottling: false } : {}),
-      additionalArguments: [...windowArguments({ ...info, profileId, spaceId, land }), ...(openingMode ? [`--realm-opening=${openingMode}`] : [])] },
+      additionalArguments: [...windowArguments({ ...info, profileId, spaceId, land, boot }), ...(openingMode ? [`--realm-opening=${openingMode}`] : [])] },
   });
   // Held for the opening, it still comes up on its own if nothing ever hands over to it.
   if (openingMode === "first") setTimeout(() => { if (!win.isDestroyed() && !win.isVisible()) { opening.close("the window waited too long"); win.show(); } }, HELD_WINDOW_MS);
@@ -2853,6 +2858,8 @@ ipcMain.handle("files:resolve", (_e, path: unknown, base?: unknown): Promise<str
 registerFileActions({ gate: existingPath });
 /** Download as PDF for the text files the documents pane opens (print-pdf.ts). */
 registerPdfExport();
+/** Share from a session's title menu: the chat as a PDF on the share sheet (share-pdf.ts). */
+registerSharePdf();
 /** The Dock icon chosen in Settings ▸ App (app-icon.ts). Only macOS has a Dock to put it on. */
 const appIcons = new AppIconStore(app.getPath("userData"));
 const dock = process.platform === "darwin" && app.dock
@@ -2863,6 +2870,7 @@ registerAppIcon({ handle: (channel, fn) => ipcMain.handle(channel, fn), store: a
  *  last run before any window exists, then kept current by the renderer. */
 nativeTheme.themeSource = savedAppearance(app.getPath("userData"));
 registerAppearance({ on: (channel, fn) => ipcMain.on(channel, fn), fromWindow, theme: nativeTheme, dir: app.getPath("userData") });
+registerBootColors({ on: (channel, fn) => ipcMain.on(channel, fn), fromWindow, dir: app.getPath("userData") });
 // Off a Mac the system's window controls are drawn over the head row, in the appearance's ink.
 if (!platform.insetTrafficLights) nativeTheme.on("updated", () => {
   for (const w of BrowserWindow.getAllWindows()) w.setTitleBarOverlay(titleBarOverlay(nativeTheme.shouldUseDarkColors));

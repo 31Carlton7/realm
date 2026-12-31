@@ -1,7 +1,7 @@
 // `realm`: the command line for Realm's server (ctl/commands.ts). Built beside main.js, so `serve`
 // can boot the very server bundle it was shipped with.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { connect } from "./ctl/client";
@@ -67,6 +67,7 @@ const code = await runCtl(process.argv.slice(2), {
   self: { execPath: process.execPath, script, runAsNode: Boolean(process.versions.electron) },
   service: {
     writeFile: (path, text) => writeFileSync(path, text, { mode: 0o644 }),
+    readFile: (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } },
     removeFile: (path) => { try { rmSync(path); return true; } catch { return false; } },
     mkdir: (path) => mkdirSync(path, { recursive: true }),
   },

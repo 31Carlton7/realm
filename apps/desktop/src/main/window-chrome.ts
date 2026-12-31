@@ -19,17 +19,20 @@ const HEAD_ROW = 40;
  * row's right end (`titleBarOverlay`) — the renderer leaves them that room
  * (`data-window-controls="overlay"`). The overlay is clear so the row's own chrome shows behind the
  * buttons, and its glyphs take the appearance's ink. There is no material there, so the window keeps
- * an opaque ground: the BUI dark --page (#17181a ≈ oklch(.209 .004 264.477)), never a half-broken
- * effect.
+ * an opaque ground: the theme's page as the last window painted it (`ground`, boot-colors.ts), so the
+ * frames before the page draws are already the theme's, and with none kept yet the BUI dark --page
+ * (#17181a ≈ oklch(.209 .004 264.477)), never a half-broken effect. Over the material the window stays
+ * clear, because the panes show it, and the page's boot mark lays the ground from its first frame.
  */
-export function windowChrome(caps: PlatformCapabilities, dark: boolean): BrowserWindowConstructorOptions {
+export function windowChrome(caps: PlatformCapabilities, dark: boolean, ground: string | null = null): BrowserWindowConstructorOptions {
+  const solid = ground ?? "#17181a";
   if (caps.insetTrafficLights) {
     return {
       titleBarStyle: "hiddenInset", trafficLightPosition: { x: 12, y: 14 },
-      ...(caps.windowMaterial ? { vibrancy: "sidebar" as const, backgroundColor: "#00000000" } : { backgroundColor: "#17181a" }),
+      ...(caps.windowMaterial ? { vibrancy: "sidebar" as const, backgroundColor: "#00000000" } : { backgroundColor: solid }),
     };
   }
-  return { titleBarStyle: "hidden", titleBarOverlay: titleBarOverlay(dark), backgroundColor: "#17181a" };
+  return { titleBarStyle: "hidden", titleBarOverlay: titleBarOverlay(dark), backgroundColor: solid };
 }
 
 /** The system's window controls over the head row, in the appearance's ink. Re-applied when the

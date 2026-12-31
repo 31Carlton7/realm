@@ -5,6 +5,7 @@ import { basenameOf, formatAttachmentSize, isOpenableArtifact, isOpenablePath } 
 import { useApp } from "../../state/store";
 import { type FileProvenance, type ViewerState } from "../../state/viewer";
 import { Menu, type MenuItem } from "../Menu";
+import { FileInfo, getInfoItem } from "../FileInfo";
 import { SpaceTile } from "../SpaceIcon";
 import { canQuickLook, canShare, quickLook, shareFile } from "../file-actions";
 import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
@@ -218,6 +219,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
   const homeId = [file.from?.sessionId, viewer.sessionId, viewer.started].find((id) => id && sessions[id]);
   const environmentId = homeId ? sessions[homeId]!.environmentId ?? null : null;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [info, setInfo] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
 
   const gone = facts === null;
@@ -229,6 +231,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
   const toApp = () => { void window.realm?.openAttachment?.(file.path); };
 
   const items: MenuItem[] = [
+    getInfoItem(() => setInfo(true)),
     ...(canQuickLook() ? [{ label: "Quick Look", kbd: "Space", onSelect: () => quickLook(file.path) } as MenuItem] : []),
     ...(canShare() ? [{ label: "Share…", noAgent: "share", onSelect: () => shareFile(file.path, more.current) } as MenuItem] : []),
     ...(canQuickLook() || canShare() ? [{ kind: "separator" } as MenuItem] : []),
@@ -284,7 +287,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
               <Icon name="settingsImport" size={16} />
             </button>
             <button ref={more} type="button" className="icon-btn" aria-label="More actions" title="More actions"
-              aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+              aria-haspopup="menu" aria-expanded={menuOpen || info} onClick={() => { setInfo(false); setMenuOpen(true); }}>
               <Icon name="more" size={16} />
             </button>
           </>
@@ -295,6 +298,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
         </button>
       </div>
       {menuOpen && <Menu items={items} anchorRef={more} align="right" onClose={() => setMenuOpen(false)} label={name} />}
+      {info && !gone && <FileInfo key={file.path} path={file.path} anchorRef={more} pixels={pixels} onClose={() => setInfo(false)} />}
     </header>
   );
 }

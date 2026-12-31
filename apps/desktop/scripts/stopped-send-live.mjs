@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, handOverAppToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, electronBinary, freePort, launchLiveApp, serverEntry, sleep, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/stopped-send");
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -145,7 +146,7 @@ async function shots(tag) {
 }
 
 async function sendFromPrompter(text) {
-  await evalIn(`(() => { const t = __live.shown('.composer-input'); t.focus(); return true; })()`);
+  await evalIn(prompter().focus());
   await app.page.send("Input.insertText", { text });
   await press(`__live.shown('.composer-send')`);
 }
@@ -199,7 +200,7 @@ async function main() {
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Ranking model", host: vm.id });
   await until(() => evalIn(`!!document.querySelector('[data-session="${session.id}"]')`), 20_000, "the session row");
   await press(`document.querySelector('[data-session="${session.id}"]')`);
-  await until(() => evalIn(`!!__live.shown('.composer-input')`), 20_000, "the prompter");
+  await until(() => evalIn(prompter().shown()), 20_000, "the prompter");
   const mirrored = async () => (await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 })).map((e) => e.event);
   const userMessages = async () => (await mirrored()).filter((e) => e.type === "user_message").map((e) => e.payload.text);
   const idle = async () => (await api.call("sessions.get", { id: session.id })).status === "idle";

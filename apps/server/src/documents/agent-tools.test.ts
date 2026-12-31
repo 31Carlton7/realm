@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { emptyGuideProgress, recordGuideAttempt, type DocumentEntry } from "@realm/contracts";
 import { DOCS_PROVIDER_NAME, createDocsAgentProvider, type DocsAgentToolsDeps } from "./agent-tools";
-import { TextExtractor } from "./text-extract";
+import { TextExtractor, pdfPage } from "./text-extract";
+import { makePdf } from "./test-pdf";
+import type { PdfShow } from "@realm/contracts";
 import { namedInRoot } from "./paths";
 import { CompileRecord } from "../latex/compile-record";
 
@@ -16,7 +18,9 @@ function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["
   const opened: string[] = [];
   const openedBy: (string | undefined)[] = [];
   const bases: (string | undefined)[] = [];
+  const shows: (PdfShow | undefined)[] = [];
   const revealed: string[] = [];
+  const cleared: { abs: string; by: string }[] = [];
   let progress = emptyGuideProgress();
   const extractor = new TextExtractor(async () => "page one of the deck\npage two");
   const deps: DocsAgentToolsDeps = {
@@ -26,12 +30,13 @@ function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["
     listForSpace: async (_s, dir): Promise<DocumentEntry[]> => (dir === "lectures"
       ? [{ path: "lectures/2026-09-01-pipelining.md", name: "2026-09-01-pipelining.md", isDir: false, size: 40 }]
       : [{ path: "lectures", name: "lectures", isDir: true, size: 0 }]),
+    clearPdfMarks: (_s, abs, by) => { cleared.push({ abs, by }); },
     openPath: async (p) => {
       // The real one reads the path as named against `base`, or the space's folder; this one knows the
       // fixture's files and answers NOT_FOUND for the rest, as the service does.
       const at = p.path.startsWith("/") ? p.path : join(p.base ?? root, p.path);
       if (!existsSync(at)) throw Object.assign(new Error(`no such file: ${p.path}`), { code: "NOT_FOUND" });
-      opened.push(p.path); openedBy.push(p.openedBy); bases.push(p.base);
+      opened.push(p.path); openedBy.push(p.openedBy); bases.push(p.base); shows.push(p.pdf);
       return { documentsId: "d1", itemId: "i1", environmentId: p.environmentId ?? "e1", path: at.startsWith(`${root}/`) ? at.slice(root.length + 1) : at };
     },
     placeOf: (sessionId) => (sessionId === "sess" ? { environmentId: "e2", cwd: o.cwd ?? root } : null),
@@ -43,6 +48,7 @@ function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["
     },
     panesForSpace: () => o.panes ?? [],
     latexForSpace: (spaceId) => o.latex?.forSpace(spaceId) ?? [],
+    pdfPage,
   };
   const provider = createDocsAgentProvider(deps);
   const ctx = { sessionId: "sess", spaceId: "s1" };
@@ -50,13 +56,13 @@ function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["
     const r = await provider.call(ctx, tool, args);
     return { text: r.content.map((c) => ("text" in c ? c.text : "")).join(""), isError: r.isError };
   };
-  return { root, provider, ctx, call, opened, openedBy, bases, revealed, setProgress: (p: typeof progress) => { progress = p; } };
+  return { root, provider, ctx, call, opened, openedBy, bases, shows, revealed, cleared, setProgress: (p: typeof progress) => { progress = p; } };
 }
 
 describe("realm-docs provider", () => {
   it("lists its tools when enabled and none when the space turned it off", async () => {
     const on = harness();
-    expect((await on.provider.tools(on.ctx)).map((t) => t.name)).toEqual(["docs_search", "docs_list", "docs_open", "docs_reveal", "docs_read", "docs_state", "docs_progress"]);
+    expect((await on.provider.tools(on.ctx)).map((t) => t.name)).toEqual(["docs_search", "docs_list", "docs_open", "docs_mark", "docs_reveal", "docs_read", "docs_state", "docs_progress"]);
     expect(on.provider.name).toBe(DOCS_PROVIDER_NAME);
     const off = harness({ enabled: false });
     expect(await off.provider.tools(off.ctx)).toEqual([]);
@@ -91,6 +97,90 @@ describe("realm-docs provider", () => {
     expect(h.openedBy).toEqual(["sess"]);
     expect(r.text).toContain("Opened lectures/2026-09-01-pipelining.md");
     expect((await h.call("docs_open", {})).isError).toBe(true);
+  });
+
+  it("docs_open with only a path asks the PDF for nothing", async () => {
+    const h = harness();
+    writeFileSync(join(h.root, "deck.pdf"), makePdf(["Pipelining"]));
+    await h.call("docs_open", { path: "deck.pdf" });
+    expect(h.shows).toEqual([undefined]);
+  });
+
+  it("docs_open takes a PDF to a page, and refuses one past the end by naming the count", async () => {
+    const h = harness();
+    writeFileSync(join(h.root, "deck.pdf"), makePdf(["Pipelining"]));
+    const r = await h.call("docs_open", { path: "deck.pdf", page: 1 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Opened deck.pdf at page 1");
+    expect(h.shows).toEqual([{ page: 0 }]);
+    const past = await h.call("docs_open", { path: "deck.pdf", page: 9 });
+    expect(past.isError).toBe(true);
+    expect(past.text).toContain("deck.pdf has 1 page, so there is no page 9");
+    expect(h.opened).toHaveLength(1);
+    expect((await h.call("docs_open", { path: "lectures/2026-09-03-caches.md", page: 2 })).text).toContain("page is for a PDF");
+  });
+
+  it("docs_mark sends a quote, a note and a box to the viewer, and the file stays byte for byte", async () => {
+    const h = harness();
+    const file = join(h.root, "deck.pdf");
+    writeFileSync(file, makePdf(["Forwarding fixes data hazards", "Stalls cost a cycle"]));
+    const before = readFileSync(file);
+    const r = await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "fixes  DATA hazards", note: "<b>see here</b>", box: { x: 0.1, y: 0.2, w: 0.5, h: 0.1 } });
+    expect(r.isError).toBe(false);
+    // Kept beside the calling session, which may not be the one on screen: the answer claims no more.
+    expect(r.text).toContain("in the Documents pane beside your session");
+    expect(r.text).not.toContain("is on screen");
+    const show = h.shows.at(-1)!;
+    expect(show.page).toBe(0);
+    expect(show.mark).toMatchObject({ by: "sess", page: 0, quote: "fixes  DATA hazards", note: "<b>see here</b>", box: { x: 0.1, y: 0.2, w: 0.5, h: 0.1 } });
+    expect(readFileSync(file).equals(before)).toBe(true);
+  });
+
+  /* THE mutant: the server folding a quote one way and the viewer another, so a quote over a hyphenated
+     line end was accepted ("highlighted") and drawn nowhere, or refused though the viewer finds it. */
+  it("docs_mark takes a quote over a hyphenated line end, read as the viewer's find reads it", async () => {
+    const h = harness();
+    writeFileSync(join(h.root, "deck.pdf"), makePdf(["Forwarding fixes data haz-", "ards in the pipeline"]));
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "data hazards in the" })).isError).toBe(false);
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "data haz- ards" })).isError).toBe(false);
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "data haz-ards" })).isError).toBe(true);
+  });
+
+  it("docs_mark says so when the quote is not on the page, and marks nothing", async () => {
+    const h = harness();
+    writeFileSync(join(h.root, "deck.pdf"), makePdf(["Forwarding fixes data hazards"]));
+    const r = await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "branch prediction" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(`"branch prediction" is not on page 1 of deck.pdf`);
+    expect(h.shows).toEqual([]);
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 2, note: "x" })).text).toContain("has 1 page");
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 1, box: { x: 0.8, y: 0, w: 0.5, h: 0.1 } })).isError).toBe(true);
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 1 })).isError).toBe(true);
+    expect(h.shows).toEqual([]);
+  });
+
+  it("neither docs_open nor docs_mark reads a PDF where secrets are kept, so neither gives its page count away", async () => {
+    const h = harness();
+    const file = join(tempDir("realm-docs-secret-"), ".ssh", "keys.pdf");
+    mkdirSync(dirname(file));
+    writeFileSync(file, makePdf(["The passphrase"]));
+    for (const [tool, args] of [["docs_open", { page: 9 }], ["docs_mark", { page: 9, note: "x" }], ["docs_mark", { page: 1, quote: "passphrase" }]] as const) {
+      const r = await h.call(tool, { path: file, ...args });
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain("holds secrets");
+      expect(r.text).not.toMatch(/has \d+ page/);
+    }
+    expect(h.opened).toEqual([]);
+  });
+
+  /* THE mutant: a clear sent as an open, which opened the file and brought its tab to the front. */
+  it("docs_mark clear drops only the calling session's marks, and opens nothing", async () => {
+    const h = harness();
+    writeFileSync(join(h.root, "deck.pdf"), makePdf(["x"]));
+    const r = await h.call("docs_mark", { path: "deck.pdf", clear: true });
+    expect(r.isError).toBe(false);
+    expect(h.opened).toEqual([]);
+    expect(h.cleared).toEqual([{ abs: join(h.root, "deck.pdf"), by: "sess" }]);
   });
 
   it("docs_open opens a file the agent made outside the space, from where the session stands", async () => {

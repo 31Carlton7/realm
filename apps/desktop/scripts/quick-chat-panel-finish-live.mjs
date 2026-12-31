@@ -26,6 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 import { noCalendar } from "./quick-chat-panel/no-calendar.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/quick-chat-panel-finish");
@@ -123,7 +124,7 @@ const timedPress = (app) => app.main.eval(`(async () => {
   const wait = async (fn) => { for (;;) { if (await fn()) return Math.round(performance.now() - t0); if (performance.now() - t0 > 20000) return null;
     await new Promise((r) => setTimeout(r, 2)); } };
   const shown = await wait(() => panel()?.isVisible() === true);
-  const drawn = await wait(() => panel().webContents.executeJavaScript('!!document.querySelector(".quick-chat .composer-input")'));
+  const drawn = await wait(() => panel().webContents.executeJavaScript(prompter(".quick-chat").present()));
   return { madeBefore, shownMs: shown, drawnMs: drawn };
 })()`);
 const closePanel = async (app) => {
@@ -143,10 +144,8 @@ async function attachPanel(app) {
   }, 20_000, "the panel's page");
 }
 
-const ask = (page, text) => page.eval(`(() => { const el = document.querySelector(".quick-chat .composer-input");
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${js(text)});
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+const ask = (page, text) => page.eval(`${prompter(".quick-chat").setDraft(text)};
+  ${prompter(".quick-chat").send()}`);
 const answered = (page) => until(() => page.eval(`document.querySelector(".quick-chat .transcript")?.textContent.includes(${js(REPLY)}) === true
   && !!document.querySelector(".quick-chat-save")`), 30_000, "the scripted reply");
 const barTitle = (page) => page.eval(`document.querySelector(".quick-chat-title")?.textContent ?? null`);
@@ -229,7 +228,7 @@ try {
   /* ── bar and pictures ────────────────────────────────────────────────────────────────────── */
   await timedPress(app);
   const panelPage = await attachPanel(app);
-  await until(() => panelPage.eval(`!!document.querySelector(".quick-chat .composer-input")`), 20_000, "the panel's prompter");
+  await until(() => panelPage.eval(`${prompter(".quick-chat").present()}`), 20_000, "the panel's prompter");
   const empty = await barTitle(panelPage);
   for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
@@ -256,7 +255,7 @@ try {
   /* ── save: ⌘Return in the panel ──────────────────────────────────────────────────────────── */
   const panelChat = (await api.call("settings.get", { key: "ui.quickChat" })).value?.sessionId;
   const panelBefore = { keptIn: (await api.call("settings.get", { key: "ui.quickChat" })).value?.keptIn ?? null,
-    prompter: await panelPage.eval(`document.querySelector(".quick-chat .composer-input").value`),
+    prompter: await panelPage.eval(prompter(".quick-chat").draft()),
     listed: (await api.call("items.list", { spaceId: current.first.id })).some((i) => i.refId === panelChat) };
   await cmdReturn(panelPage);
   const panelAfter = await landed(current, panelChat, ASK_PANEL);
@@ -269,7 +268,7 @@ try {
   // ⌥⌘N is a key for when nothing is being typed in, and the session just opened has its prompter focused.
   await app.page.eval(`document.activeElement?.blur(); true`);
   for (const type of ["keyDown", "keyUp"]) await app.page.send("Input.dispatchKeyEvent", { type, key: "n", code: "KeyN", windowsVirtualKeyCode: 78, modifiers: 5 });
-  await until(() => app.page.eval(`!!document.querySelector(".quick-chat .composer-input")`), 10_000, "the window's card");
+  await until(() => app.page.eval(`${prompter(".quick-chat").present()}`), 10_000, "the window's card");
   const cardChat = await until(async () => {
     const id = (await api.call("settings.get", { key: "ui.quickChat" })).value?.sessionId;
     return id && id !== panelChat ? id : null;
@@ -277,7 +276,7 @@ try {
   await ask(app.page, ASK_CARD);
   await answered(app.page);
   const cardBefore = { keptIn: (await api.call("settings.get", { key: "ui.quickChat" })).value?.keptIn ?? null,
-    prompter: await app.page.eval(`document.querySelector(".quick-chat .composer-input").value`),
+    prompter: await app.page.eval(prompter(".quick-chat").draft()),
     listed: (await api.call("items.list", { spaceId: current.first.id })).some((i) => i.refId === cardChat) };
   await cmdReturn(app.page);
   const cardAfter = await landed(current, cardChat, ASK_CARD);

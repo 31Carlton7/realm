@@ -73,6 +73,7 @@ export const CATEGORY_COPY: Record<NotificationCategory, { label: string; desc: 
   budget: { label: "Spend thresholds", desc: "This month's agent spend passed one of your budget thresholds." },
   pr_merged: { label: "Pull requests merging", desc: "A pull request you shipped or are watching merged." },
   pr_checks_failed: { label: "Failing checks", desc: "Checks failed on a pull request you shipped or are watching." },
+  agent_note: { label: "Agent notes", desc: "An agent asked to tell you something. Clicking one opens its session." },
 };
 
 /**
@@ -117,6 +118,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "prompter-layout", tab: "general", section: "Sessions", label: "Prompter layout", terms: "prompter composer one row classic model access computer context" },
   { id: "mid-turn", tab: "general", section: "Sessions", label: "A message typed while a turn is running", terms: "queue steer interrupt" },
   { id: "default-permission", tab: "general", section: "Sessions", label: "New sessions start in", terms: "permission mode default full access accept edits ask bypass" },
+  { id: "subagents-nest", tab: "general", section: "Sub-agents", label: "Sub-agents can start their own", terms: "sub-agent delegate nesting nested grandchild depth level tree agent_run agent_start" },
   { id: "leads-answer", tab: "general", section: "Sub-agents", label: "Let leads answer their sub-agents", terms: "sub-agent delegate lead question approval card answer agent_reply" },
   { id: "quick-chat-model", tab: "general", section: "Sessions", label: "Quick chat model", terms: "quick chat popup fast model haiku engine option command n" },
   { id: "open-files-in", tab: "general", section: "Files", label: "Open files in", terms: "editor cursor vscode code zed xcode ide path" },
@@ -156,6 +158,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "terminal-prompter", tab: "appearance", label: "Terminal prompter", terms: "terminal view prompter compact raised input composer" },
   { id: "agent-views", tab: "appearance", label: "Views the agent makes", terms: "interactive view widget calculator slider html sandbox agent drawn code realm-view" },
   { id: "agent-views-send", tab: "appearance", label: "Views can send messages", terms: "view button send message prompter fill click agent realm-view" },
+  { id: "chat-pictures", tab: "appearance", label: "Pictures in a chat", terms: "pictures images screenshots thumbnails cards files reply transcript" },
+  { id: "tool-thumbnails", tab: "appearance", label: "Pictures in tool calls", terms: "pictures images screenshots thumbnails pdf video read tool calls ledger transcript" },
   { id: "app-icon", tab: "appearance", label: "App icon", terms: "dock logo alternate custom realm",
     available: () => capabilities().dockIcons && typeof window.realm?.appIcon?.set === "function" },
   { id: "background", tab: "appearance", section: "Background", label: "New sessions", terms: "background backdrop wallpaper picture image gallery dither halftone shuffle off" },

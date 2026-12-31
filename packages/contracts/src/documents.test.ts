@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOCUMENT_MAX_BYTES, NOTEBOOK_MAX_BYTES, documentExtension, documentKindFor, documentMaxBytes, documentStem, documentTemplate, freeFileName, isPictureFile, refineDocumentKind, shouldSurfaceWrite, writtenPathOf } from "./documents";
+import { CODE_MAX_BYTES, DOCUMENT_MAX_BYTES, GUIDE_MAX_BYTES, NOTEBOOK_MAX_BYTES, documentExtension, documentKindFor, documentMaxBytes, documentStem, documentTemplate, freeFileName, isPictureFile, megabytes, refineDocumentKind, shouldSurfaceWrite, writtenPathOf } from "./documents";
 
 describe("documentKindFor", () => {
   it("routes each extension to its editor", () => {
@@ -95,10 +95,25 @@ describe("notebooks", () => {
     expect(documentTemplate("board", "Settings")).toBe("");
   });
 
-  it("holds a notebook to its own ceiling and every other file to the pane's", () => {
+  it("holds source, a notebook and an HTML page to their own ceilings and the editors' kinds to theirs", () => {
     expect(documentMaxBytes("/w/a.ipynb")).toBe(NOTEBOOK_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.html")).toBe(GUIDE_MAX_BYTES);
+    expect(documentMaxBytes("/w/A.HTM")).toBe(GUIDE_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.json")).toBe(CODE_MAX_BYTES);
+    expect(documentMaxBytes("/w/run.log")).toBe(CODE_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.ts")).toBe(CODE_MAX_BYTES);
     expect(documentMaxBytes("/w/a.md")).toBe(DOCUMENT_MAX_BYTES);
-    expect(documentMaxBytes("/w/a.json")).toBe(DOCUMENT_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.deck.md")).toBe(DOCUMENT_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.csv")).toBe(DOCUMENT_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.tex")).toBe(DOCUMENT_MAX_BYTES);
+  });
+
+  it("reads the ceilings in whole megabytes, as the pane says them", () => {
+    // The sizes are the measured ones, so a change to any of them is a change to what the pane promises.
+    expect(megabytes(DOCUMENT_MAX_BYTES)).toBe("2 MB");
+    expect(megabytes(CODE_MAX_BYTES)).toBe("10 MB");
+    expect(megabytes(GUIDE_MAX_BYTES)).toBe("16 MB");
+    expect(megabytes(NOTEBOOK_MAX_BYTES)).toBe("64 MB");
   });
 });
 

@@ -8,7 +8,7 @@ import { defineConfig } from "tsup";
 export const appVersion = (JSON.parse(readFileSync(new URL("../desktop/package.json", import.meta.url), "utf8")) as { version: string }).version;
 
 /** What a computer checks its download of this release against (computers/install-file.ts): each tarball's
- *  SHA-256 from SHA256SUMS and the pinned `claude` packages from claude.json, as the CI artifact
+ *  and the Mac zip's SHA-256 from SHA256SUMS and the pinned `claude` packages from claude.json, as the CI artifact
  *  realm-server-linux has them. `pnpm release:server` puts that artifact in apps/desktop/release/server
  *  before the app is built. Only this version's tarballs count; with no artifact there, there are none. */
 export function serverInstall(dir: string, version: string) {
@@ -16,7 +16,7 @@ export function serverInstall(dir: string, version: string) {
   const sha256: Record<string, string> = {};
   for (const line of existsSync(sums) ? readFileSync(sums, "utf8").split("\n") : []) {
     const [hash, file] = line.split(/\s+/);
-    if (hash && file?.startsWith(`realm-server-${version}-linux-`)) sha256[file] = hash;
+    if (hash && (file?.startsWith(`realm-server-${version}-linux-`) || file === `Realm-${version}-arm64-mac.zip`)) sha256[file] = hash;
   }
   const claudeJson = join(dir, "claude.json");
   const claude = Object.keys(sha256).length && existsSync(claudeJson) ? JSON.parse(readFileSync(claudeJson, "utf8")) as Record<string, unknown> : {};

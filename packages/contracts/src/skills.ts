@@ -102,6 +102,8 @@ export const SkillSchema = z.object({
   reason: z.string().nullable(),
   /** Where it was found. `kind: "library"` is Realm's own folder; everything else is read-only. */
   origin: SkillOriginSchema,
+  /** A bundled skill the person edited, with a newer version in this build of Realm. */
+  updateAvailable: z.boolean().optional(),
 });
 export type Skill = z.infer<typeof SkillSchema>;
 

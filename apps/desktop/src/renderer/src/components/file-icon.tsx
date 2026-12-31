@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { artifactTypeOf, documentKindFor, type ArtifactType } from "@realm/contracts";
+import { fenceExtension } from "../panes/documents/code-languages";
 
 /** One glyph per broad type. Coarse on purpose — a file browser's icon answers "what kind of thing
  *  is this" at a glance, and thirty glyphs answer it more slowly than seven. A list ROW wears the same
@@ -135,6 +136,19 @@ export function fileMarkId(path: string): string | null {
   return EXT_MARK[extOf(name)] ?? null;
 }
 
+/**
+ * The logo a fenced code block wears beside its language: the one a file of that language wears, so
+ * ```python and ```py both take Python's. A word that names a whole file (```dockerfile) is read as
+ * one first. Null where the set has no logo, and for a fence with no word.
+ */
+export function fenceMark(fence: string): { id: string; src: string; light?: string } | null {
+  const word = fence.trim().toLowerCase();
+  if (!word) return null;
+  const id = fileMarkId(word) ?? fileMarkId(`fence.${fenceExtension(word)}`);
+  const src = id ? asset(id) : undefined;
+  return id && src ? { id, src, light: asset(`${id}_light`) } : null;
+}
+
 /** Every id the tables can answer, for that test. */
 export const FILE_MARK_IDS: readonly string[] = [
   ...new Set([...Object.values(BY_NAME), ...BY_PATTERN.map(([, id]) => id), ...Object.values(EXT_MARK), "folder"]),
@@ -177,6 +191,18 @@ export function FileMark({ path, folder = false, size, type, className }: {
     <span className={cls} data-mark={id} data-has-light={light ? "" : undefined}>
       <img className="file-mark-img" src={src} alt="" draggable={false} width={size} height={size} />
       {light && <img className="file-mark-img file-mark-light" src={light} alt="" draggable={false} width={size} height={size} />}
+    </span>
+  );
+}
+
+/** A fenced code block's mark in a React head: `fenceMark`'s logo, or the `</>` glyph where the set has none. */
+export function FenceMark({ fence }: { fence: string }) {
+  const mark = fenceMark(fence);
+  if (!mark) return <Icon name="sourceCode" size={16} className="md-code-mark" />;
+  return (
+    <span className="file-mark md-code-mark" data-mark={mark.id} data-has-light={mark.light ? "" : undefined}>
+      <img className="file-mark-img" src={mark.src} alt="" draggable={false} width={16} height={16} />
+      {mark.light && <img className="file-mark-img file-mark-light" src={mark.light} alt="" draggable={false} width={16} height={16} />}
     </span>
   );
 }

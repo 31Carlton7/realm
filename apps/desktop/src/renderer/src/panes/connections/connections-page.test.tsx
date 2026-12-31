@@ -15,7 +15,7 @@ async function mount(overrides: FakeData = {}, spaceId = "s1") {
   const store = createAppStore(api);
   await store.getState().boot();
   vi.stubGlobal("open", () => null);
-  const r = render(<StoreContext.Provider value={store}><ConnectionsPage item={pageItem(spaceId)} visible /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><ConnectionsPage item={pageItem(spaceId)} visible focused /></StoreContext.Provider>);
   return { store, api, ...r };
 }
 const listed = (name: string) => screen.getAllByRole("button", { name }).find((b) => b.classList.contains("cxr"))!;
@@ -172,5 +172,15 @@ describe("a connection's detail", () => {
     fireEvent.click(screen.getByRole("button", { name: "More for srv1" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Edit server…" }));
     expect(await screen.findByRole("dialog", { name: "Edit srv1" })).toBeInTheDocument();
+  });
+});
+
+describe("Cmd+F on the Connections page", () => {
+  it("focuses the search field", async () => {
+    await mount({ mcpServers: [srv("srv1")] });
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(screen.getByRole("textbox", { name: "Search connections" })).toHaveFocus();
+    vi.restoreAllMocks();
   });
 });

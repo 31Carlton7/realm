@@ -22,6 +22,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9344), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8911);
@@ -165,13 +167,10 @@ async function main() {
   await c.send("Runtime.enable");
   await c.send("Page.enable");
 
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    __live.setInput(input, "Live");
-    input.closest("form").requestSubmit();
-    return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
+  await setupLiveSpace({ eval: (e) => evalIn(c, e) }, "Live");
+  const api = rpc(SERVER_PORT, await daemonToken(path.join(scratch, "home")));
+  await api.ready;
+  await openFakeSession({ eval: (e) => evalIn(c, e) }, api.call);
 
   // Short window on purpose: the transcript has to actually overflow, and a handful of echoed
   // messages is a cheaper way to get there than fifty.
@@ -180,8 +179,6 @@ async function main() {
 
   // `fake` is deliberately not in SELECTABLE_AGENT_KINDS, so the switch goes over RPC rather than
   // through the model chip — the same route media-live.mjs takes, for the same reason.
-  const api = rpc(SERVER_PORT, await daemonToken(path.join(scratch, "home")));
-  await api.ready;
   const sessions = await until(async () => {
     const all = await api.call("sessions.listAllFull", {});
     return all.length ? all : null;
@@ -218,9 +215,7 @@ async function main() {
   const before = await evalIn(c, `__live.where()`);
   check("the reader is genuinely at the top before sending", before.top === 0 && before.slack > NEAR_BOTTOM_PX, before);
 
-  await evalIn(c, `(() => {
-    __live.setInput(document.querySelector(".composer-input"), "and what about the send path");
-    return true; })()`);
+  await evalIn(c, prompter().setDraft("and what about the send path"));
   await sleep(120);
   await evalIn(c, `(() => { document.querySelector('.composer-send').click(); return true; })()`);
 
@@ -248,7 +243,7 @@ async function main() {
   check("the reply that follows keeps the reader at the bottom", echoed.slack <= NEAR_BOTTOM_PX && !echoed.pill, echoed);
 
   const shot = await c.send("Page.captureScreenshot", { format: "png" });
-  const out = path.join(os.tmpdir(), "realm-prompter-pin.png");
+  const out = path.join(process.env.LIVE_OUT ?? os.tmpdir(), "realm-prompter-pin.png");
   fs.writeFileSync(out, Buffer.from(shot.data, "base64"));
   console.log(`SCREENSHOT ${out}`);
 

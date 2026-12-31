@@ -955,7 +955,7 @@ struct MarkTests {
         for name in Marks.spaces { #expect(UIImage(named: "Spaces/\(name)") != nil, "Spaces/\(name)") }
         for icon in Marks.agentIcons { #expect(UIImage(named: "Agents/\(icon)") != nil, "Agents/\(icon)") }
         #expect(Set(Marks.agents.values).isSubset(of: Marks.agentIcons))
-        #expect(UIImage(named: "RealmMark") != nil && UIImage(named: "RealmMarkShaded") != nil)
+        #expect(UIImage(named: "RealmMark") != nil && UIImage(named: "RealmLogo") != nil)
     }
 
     /// An agent wears the mark the Mac names, else its kind's, and never a guessed one.

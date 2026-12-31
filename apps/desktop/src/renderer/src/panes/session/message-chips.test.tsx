@@ -48,13 +48,13 @@ describe("chips in the user message bubble", () => {
     expect(chip.textContent).toBe('button "Sign in"');
     expect(chip.getAttribute("title")).toBe('@[button "Sign in"]');
     // The prose around it is untouched — a chip is drawn over the text, never in place of it.
-    expect(bubble().textContent).toBe('make button "Sign in" blue');
+    expect(bubble().textContent!.trim()).toBe('make button "Sign in" blue');
   });
 
   it("a skill switched off is not a chip — the composer does not paint it either", async () => {
     await mount("try @web instead");
     expect(chips()).toEqual([]);
-    expect(bubble().textContent).toBe("try @web instead");
+    expect(bubble().textContent!.trim()).toBe("try @web instead");
   });
 
   it("no skill chips in a session Realm cannot inject skills into — its @ never meant anything", async () => {
@@ -87,9 +87,10 @@ describe("chips in the user message bubble", () => {
     expect(app!.getAttribute("title")).toBe("Messages — computer use for this session (com.apple.MobileSMS)");
   });
 
-  it("keeps the message's own newlines around the chips", async () => {
+  it("keeps the message's own line breaks around the chips", async () => {
     await mount("first\n@mac\nlast");
-    expect(bubble().textContent).toBe("first\n@mac\nlast");
+    expect(bubble().querySelector("p")!.innerHTML.split("<br>").map((line) => line.replace(/<[^>]+>/g, ""))).toEqual(["first", "@mac", "last"]);
+    expect(chips()).toEqual([["mention", "@mac"]]);
   });
 });
 
