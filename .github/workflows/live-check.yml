@@ -361,6 +361,8 @@ jobs:
           OUT: ${{ github.workspace }}/live-out
         run: |
           cp .live-check/apps/desktop/scripts/video-fullscreen-live.mjs apps/desktop/scripts/video-fullscreen-live.mjs
+          mkdir -p apps/desktop/scripts/fixtures
+          cp .live-check/apps/desktop/scripts/fixtures/video-fullscreen-color-bars.mp4 apps/desktop/scripts/fixtures/video-fullscreen-color-bars.mp4
           node .live-check/scripts/live-checks.mjs run
 
       - uses: actions/upload-artifact@v4

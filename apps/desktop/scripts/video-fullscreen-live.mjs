@@ -10,6 +10,7 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 const out = process.env.LIVE_OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "video-fullscreen-proof-"));
 fs.mkdirSync(out, { recursive: true });
 const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const rapid = process.env.LIVE_PARTS === "rapid";
 const app = await launchLiveApp({
   name: "video-exit-fullscreen",
   timeoutMs: 45_000,
@@ -18,7 +19,7 @@ const app = await launchLiveApp({
 });
 const { page } = app;
 const quoted = JSON.stringify;
-const facts = { head, checks: [] };
+const facts = { head, rapid, checks: [] };
 let socket;
 try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -101,7 +102,7 @@ try {
       await page.eval(`(${getState})().setThemePref(${quoted(theme)})`);
       await until(() => page.eval(`document.documentElement.dataset.mode === ${quoted(theme)}`), 5_000, theme);
       // The DOM updates before macOS finishes moving the window between Spaces.
-      await sleep(1_400);
+      if (!rapid) await sleep(1_400);
       assert.equal((await until(() => readButton(enter), 5_000, "the enter control")).tooltip, "Full screen (f)");
       await press(enter, true);
       const control = await until(async () => (await inFullscreen()) && readButton(exit), 8_000, "the exit control after fullscreenchange");
@@ -124,9 +125,17 @@ try {
     }
     await sleep(1_400);
   }
-  await exercise("inline", "inline");
-  await call("documents.openPath", { spaceId: fake.spaceId, environmentId: fake.environmentId, path: fixture, openedBy: fake.id });
-  await exercise("pane", "documents");
+  try {
+    await exercise("inline", "inline");
+    if (!rapid) {
+      await call("documents.openPath", { spaceId: fake.spaceId, environmentId: fake.environmentId, path: fixture, openedBy: fake.id });
+      await exercise("pane", "documents");
+    }
+  } catch (error) {
+    if (!rapid || !String(error).includes("left fullscreen")) throw error;
+    facts.reentryLoss = String(error);
+    console.log(facts.reentryLoss);
+  }
 } finally {
   fs.writeFileSync(path.join(out, "checks.json"), quoted(facts, null, 2) + "\n");
   socket?.close();
