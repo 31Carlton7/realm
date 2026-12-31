@@ -127,7 +127,8 @@ const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surf
     surfaces: [".question-card", ".permission-card", ".plan-card", ".edit-summary", ".md-code", ".fcs", ".tool-failed",
       { cls: ".msg-user, painted", rule: `:root[data-squircle]${BUBBLE}`, property: "--sq-fill" },
       { cls: ".msg-user", rule: `:root:not([data-squircle])${BUBBLE}`, property: "background" },
-      { cls: "inline code", rule: ".session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path)", property: "background" }],
+      { cls: "inline code", rule: ".session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path)", property: "background" },
+      { cls: "an opened thought", rule: ".thought[data-open] > .thought-head" }],
   },
 ];
 

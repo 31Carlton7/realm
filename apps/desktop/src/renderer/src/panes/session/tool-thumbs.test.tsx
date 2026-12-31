@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { TOOL_THUMBNAILS_KEY, toolThumbnails } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { ToolCard, ToolGroup } from "./ToolCard";
+import { ThoughtBlock } from "./ThoughtBlock";
 import { ToolThumbOpen } from "./ToolThumbs";
 import { runThumbs, thumbKindOf, toolThumb, viewedOf } from "./tool-thumbs";
 import type { ToolBlock } from "./tool-group";
@@ -167,6 +168,16 @@ describe("a folded run's thumbnails", () => {
     expect(document.querySelector(".tool-group > .tool-thumbs")).toBeNull();
     await waitFor(() => expect(pictures()).toEqual(["one.png", "two.png", "one.png", "brief.pdf"]));
     expect([...document.querySelectorAll(".tool-thumbs")].every((s) => s.parentElement?.classList.contains("tool-card"))).toBe(true);
+  });
+
+  it("keeps the run's summary and thumbnails under its thought while folded", async () => {
+    const { container } = render(withThumbs(<ThoughtBlock text="Check the artwork." steps={steps(run)} sessionStatus="idle" />));
+    expect(container.querySelector(".thought-sub-run")).toHaveTextContent("Viewed 2 images, read 3 files, ran 2 commands");
+    await waitFor(() => expect(pictures()).toEqual(["one.png", "two.png", "brief.pdf"]));
+    expect(container.querySelector(".thought > .tool-thumbs")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show 8 tool calls" }));
+    expect(container.querySelector(".thought > .tool-thumbs")).toBeNull();
+    await waitFor(() => expect(pictures()).toEqual(["one.png", "two.png", "one.png", "brief.pdf"]));
   });
 });
 

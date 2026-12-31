@@ -57,12 +57,11 @@ describe("find in folded text", () => {
     // Thought, the second call's result, the same result raw, the goal's prompt.
     // THE MUTANT: drawing a fold's body only once it is open, so find never sees the words in it.
     await waitFor(() => expect(screen.getByText("1 of 4")).toBeTruthy());
-    // Landing on the first match opened the thought it is in, and nothing else.
-    expect(expanded(/Thought/)).toBe("true");
+    // The first match is in the thought's title, already on screen: nothing opens for it.
     expect(expanded(/2 tool calls/)).toBe("false");
     expect(expanded(/continued this goal/)).toBe("false");
 
-    // The next opens the run, and the call inside it, but not the raw payloads under the call.
+    // The next opens the thought's run, and the call inside it, but not the raw payloads under the call.
     fireEvent.keyDown(field, { key: "Enter" });
     expect(screen.getByText("2 of 4")).toBeTruthy();
     expect(expanded(/2 tool calls/)).toBe("true");
@@ -76,6 +75,17 @@ describe("find in folded text", () => {
     expect(card.querySelector(".tool-raw-toggle")!.getAttribute("aria-expanded")).toBe("true");
     fireEvent.keyDown(field, { key: "Enter" });
     expect(expanded(/continued this goal/)).toBe("true");
+  });
+
+  it("opens a thought when the match is in the part of it cut from its title", async () => {
+    await mount([
+      { kind: "user", text: "start", ts: 0 },
+      { kind: "thinking", messageId: "m0", text: "First look around.\n\nThen the needle.", ts: 1 },
+      { kind: "assistant", messageId: "m1", text: "done", streaming: false, ts: 2 },
+    ], "chat");
+    await waitFor(() => expect(screen.getByText("1 of 1")).toBeTruthy());
+    // THE MUTANT: a cut title that find does not know is folded, so the match stays out of sight.
+    expect(expanded(/whole thought/)).toBe("true");
   });
 
   it("finds in a terminal transcript's clipped output and folded thoughts", async () => {

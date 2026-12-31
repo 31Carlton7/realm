@@ -22,6 +22,8 @@ import { AnsweredQuestion } from "./QuestionCard";
 import { ToolChanges } from "./rich/ToolViews";
 import { AgentViewMessage } from "./rich/ui-block-md";
 import { DrawnToolSteps, ToolCard, ToolCwd, ToolGroup, ToolWaiting, SubagentToolLedger } from "./ToolCard";
+import { ThoughtBlock } from "./ThoughtBlock";
+import { joinThoughts, withItsThought, type Joined } from "./thought-items";
 import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard, delegationGroupSize, type GroupCardActions } from "./DelegationGroupCard";
 import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
@@ -100,7 +102,7 @@ export function windowStart(blocks: readonly Block[], want = WINDOW_BLOCKS, end 
   if (end <= want) return 0;
   const cut = end - want;
   for (let i = cut; i >= Math.max(0, cut - snap); i--) if (blocks[i]!.kind === "user") return i;
-  return cut;
+  return withItsThought(blocks, cut);
 }
 /** A turn's edit card, keyed off the run line it sits above. */
 const editKey = (runKey: string) => `edit:${runKey}`;
@@ -110,19 +112,6 @@ const inCardOrder = (c: TurnChanges, card: TurnEdits): TurnChanges => {
   const byPath = new Map(c.files.map((f) => [f.path, f]));
   return { ...c, files: card.files.map((f) => byPath.get(f.shown)).filter((f): f is TurnChanges["files"][number] => f !== undefined) };
 };
-
-/** `live` is a block the agent may still be writing: the last thing in a turn that is running. Any
- *  other says it in the past tense — an interrupted turn's open block read "Thinking…" between two
- *  finished runs, an ellipsis promising more from a turn that had long since stopped. */
-function Thinking({ text, enter, live }: { text: string; enter?: boolean; live: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="msg-thinking" data-enter={enter || undefined}>
-      <button className="thinking-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="idea" size={12} /><span>{live ? "Thinking…" : "Thought"}</span></button>
-      <Fold open={open} onOpen={() => setOpen(true)}><Markdown text={text} className="thinking-body" /></Fold>
-    </div>
-  );
-}
 
 /**
  * What a settled turn's line says about it. The run's own verb in the past tense — "Simmered for 4s"
@@ -374,13 +363,15 @@ function TeammateSender({ from, fyi, teammates }: { from: { title: string; teamm
   return <span className="msg-teammate-head">{t && <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}{fyi ? creditOf({ fyi: true }, from.title) : t?.name ?? from.title}</span>;
 }
 
+type ChatItems = Joined<ReturnType<typeof groupDelegationStarts>[number]>[];
+
 function renderTranscriptItems(
-  items: ReturnType<typeof groupDelegationStarts>, viewer: boolean,
-  render: (item: ReturnType<typeof groupDelegationStarts>[number], index: number) => ReactNode,
+  items: ChatItems, viewer: boolean,
+  render: (item: ChatItems[number], index: number) => ReactNode,
 ): ReactNode[] {
   const rendered: ReactNode[] = [];
   const isTool = (item: (typeof items)[number] | undefined) =>
-    item?.kind === "group" || (item?.kind === "block" && item.block.kind === "tool");
+    item?.kind === "group" || item?.kind === "thought" || (item?.kind === "block" && item.block.kind === "tool");
   for (let i = 0; i < items.length;) {
     const item = items[i]!;
     if (!isTool(item)) {
@@ -1126,6 +1117,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const quote = onQuote ? quoteText : undefined;
 
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
+  const chatItems = face === "chat" ? joinThoughts(transcriptItems) : [];
   const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
     if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
     const fork = turnEditing?.onFork;
@@ -1168,7 +1160,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             retryable={(id) => delegationGroups.some((group) => group.id === id && group.status === "retry")}
             openError={openError} onContinueOn={onContinueOn} />
         </div>}
-        {face === "chat" && renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
+        {face === "chat" && renderTranscriptItems(chatItems, subagentLedger, (it, i) => {
           if (it.kind === "delegation-starts") {
             return (
               <details key={it.key} className="delegation-starts">
@@ -1185,11 +1177,15 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               </details>
             );
           }
+          /* The turn ended on this run when nothing but its closing line (or the error that ended
+             it) follows — no word from the agent, no further call. */
+          const next = chatItems[i + 1];
+          const endsTurn = !next || (next.kind === "block" && (next.block.kind === "run" || next.block.kind === "error"));
+          if (it.kind === "thought") {
+            return <ThoughtBlock key={it.key} text={it.block.text} steps={withEnter(it.steps, isEntering)} sessionStatus={sessionStatus}
+              endsTurn={endsTurn} enter={isEntering(it.key)} />;
+          }
           if (it.kind === "group") {
-            /* The turn ended on this run when nothing but its closing line (or the error that ended
-               it) follows — no word from the agent, no further call. */
-            const next = transcriptItems[i + 1];
-            const endsTurn = !next || (next.kind === "block" && (next.block.kind === "run" || next.block.kind === "error"));
             // The group container itself never animates in: when a run crosses the grouping
             // threshold the cards it swallows are already on screen, and wrapping them in a fresh
             // entrance would replay motion for items the reader has been watching.
@@ -1269,7 +1265,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                 ? <ReportFold key={key} id={report.id} text={b.text} failed={report.failed} className="msg-report">{message}</ReportFold>
                 : message;
             }
-            case "thinking": return <Thinking key={key} text={b.text} enter={enter} live={busy && i === transcriptItems.length - 1} />;
+            case "thinking": return null;
             case "tool": return <ToolCard key={key} block={b} sessionStatus={sessionStatus} enter={enter} nested={withEnter(it.nested, isEntering)} />;
             case "plan": return <PlanCard key={key} text={b.text} steps={b.steps} enter={enter}
               onExpand={onExpandPlan && (() => onExpandPlan(b.planId))} onImplementWith={onImplementWith} />;

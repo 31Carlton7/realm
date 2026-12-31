@@ -209,6 +209,7 @@ on:
           - tab-drag-order-live.mjs
           - tab-drag-still-live.mjs
           - tab-hover-fade-live.mjs
+          - thought-titles-live.mjs
           - title-band-live.mjs
           - tool-thumbnails-live.mjs
           - transcript-fade-live.mjs

@@ -1,0 +1,42 @@
+/* A thought, as the title of the work it led to (ThoughtBlock.tsx). One grid: the bulb, the words with
+   the line under them, and the time and chevron in the first line's height. It stands on the tool
+   row's edge, inset and corner, and opens onto the tool row's own open ground, so the bulb and the
+   words share the rows' x and the steps under it start their glyphs where its words start. */
+.thought-head {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; padding: var(--sp-2) 10px;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); color: var(--ink);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+/* Under the pointer it brightens see-through, as a tool row does. Open, it stays and is read, so over
+   a wallpaper it takes the transcript's solid fill and no dot stands behind its words. */
+.thought[data-opens]:not([data-open]) > .thought-head:hover { background-color: var(--hover); }
+.thought[data-open] > .thought-head { background-color: var(--fill-2); }
+.thought-mark { margin-top: 2px; color: var(--ink-3); }
+
+.thought-title .md { max-width: 600px; font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.thought-title .md :is(p, li) { text-wrap: pretty; }
+/* At rest a thought is its first paragraph, three lines at most; open, it is whole. */
+.thought:not([data-open]) .thought-title .md > div > :first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-bottom: 0; }
+.thought:not([data-open]) .thought-title .md > div > :not(:first-child) { display: none; }
+
+/* What the run says, one line under the title: its words keep the width, the counts never give way. */
+.thought-sub {
+  display: flex; align-items: center; gap: var(--sp-2); min-width: 0; margin-top: 3px; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2);
+}
+.thought-sub-run { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.thought-sub-call { display: flex; align-items: baseline; gap: var(--sp-1-5); min-width: 0; overflow: hidden; }
+.thought-sub-verb { flex: none; }
+.transcript-col .thought-sub .tool-summary[data-form="prose"] { font-size: var(--t-meta); line-height: var(--t-meta-line); }
+.thought-sub :is(.tool-meta, .tool-failed) { flex: none; }
+.thought-sub .tool-failed { height: var(--t-meta-line); }
+
+.thought-toggle { display: inline-flex; align-items: center; gap: 10px; align-self: start; height: var(--t-body-line); padding-left: 12px; color: var(--ink-3); }
+.thought-toggle > .tool-chevron { transition: rotate var(--dur-pop) var(--spring-smooth); }
+.thought-toggle[aria-expanded="true"] > .tool-chevron { transform: none; rotate: 90deg; }
+.thought-toggle .spinner { --orbit-size: 12px; color: var(--accent); }
+
+.thought-steps { margin: var(--sp-1) 0 0 26px; }
+.thought-steps > .tool-group-steps { margin-top: 0; }
+.thought-call > .tool-card { margin-left: 0; }
+.thought-call .tool-body { margin-left: 36px; }
