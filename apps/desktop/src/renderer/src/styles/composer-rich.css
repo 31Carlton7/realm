@@ -26,16 +26,31 @@
   background: var(--tx-code); box-shadow: var(--tx-code-edge);
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
-/* A tint of the ink, as every rendered block is, so the card under it shows through. The code wraps
-   rather than scrolling sideways: a box inside the editor that scrolls on its own would take the
-   caret out of view. */
-.composer-rich .cr-code { margin: 4px 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--stripe); }
-.composer-rich .cr-code-head { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: var(--sp-1) 18px 0; user-select: none; }
+/* The sent message's code card (`.transcript-col .md-code`): its face, its edge, its inset. Not its
+   blur: the prompter's ground under it is already solid. The code wraps rather than scrolling
+   sideways: a box inside the editor that scrolls on its own would take the caret out of view. */
+.composer-rich .cr-code {
+  margin: 4px 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+  background: var(--tx-face); box-shadow: var(--tx-edge);
+}
+.composer-rich .cr-code-head { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: var(--sp-1) 16px 0; user-select: none; }
 .composer-rich .cr-code-head[hidden] { display: none; }
 .composer-rich .cr-code-head[hidden] + .cr-code-body { padding-top: 12px; }
 .composer-rich .cr-code-body {
-  margin: 0; padding: 4px 18px 12px; background: none; tab-size: 2;
+  margin: 0; padding: 4px 16px 14px; background: none; tab-size: 2;
   font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
   white-space: pre-wrap; overflow-wrap: break-word;
 }
 .composer-rich .cr-inline-code, .composer-rich .cr-code-body { letter-spacing: normal; }
+
+/* What the textarea's mirror paints, painted over the rich box (`draft-paint.ts`): a token's ink and
+   tone come from the same `.ch-*` rules. The token keeps its characters, so its sigils go clear and
+   its mark hangs over the opening one from a zero-width anchor at the token's start. */
+.composer-rich { --chip-spread: 1.5px; --chip-r: var(--r-chip); }
+.composer-rich :is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash).chip-sigil { color: transparent; }
+.composer-rich .chip-anchor { position: relative; }
+.composer-rich .chip-anchor > .chip-mark { position: absolute; left: var(--chip-mark-x, 1px); top: 50%; translate: 0 -50%; pointer-events: none; color: var(--chip-ink); }
+.composer-rich .chip-anchor > .chip-mark.chip-app { width: 14px; height: 14px; }
+/* A command opening the draft wears its mark in the first line's indent, as the textarea does. The
+   box's lines are blocks, so the indent goes on the first alone. */
+.composer-editor[data-opens-command] .composer-rich > .cr-line:first-child { text-indent: var(--command-indent); }

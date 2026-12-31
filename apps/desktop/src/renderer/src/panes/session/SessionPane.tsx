@@ -588,6 +588,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const exportSession = useApp((s) => s.exportSession);
   const shareSession = useApp((s) => s.shareSession);
   const submitKey = useApp((s) => s.submitKey);
+  const formatAsYouType = useApp((s) => s.formatAsYouType);
   const easterEggs = useApp((s) => s.easterEggs);
   const [sends, setSends] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<{ block: UserBlock; after: number } | null>(null);
@@ -1042,7 +1043,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             connectors={connectors} onConnectorsOpened={() => run(() => refreshConnectors(session.spaceId))}
             onAddFolder={() => run(() => attachFoldersFromPicker(id))}
             onManageConnections={() => openSpacePage(session.spaceId, "connections")}
-            submitKey={submitKey}
+            submitKey={submitKey} formatAsYouType={formatAsYouType}
             eggs={easterEggs}
             hero={hero} workingSince={visible ? transcript.run?.startedAt ?? null : null} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceColor={space?.color} place={place}
             promptHint={waitingOnGroup || repliedAfterResults ? null : hint} usage={transcript.usage} slashCommands={slashCommands}

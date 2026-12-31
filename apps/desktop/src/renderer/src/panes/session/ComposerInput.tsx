@@ -22,6 +22,21 @@ export interface ComposerInput {
   insert(text: string, at: DraftRange): void;
 }
 
+/** Puts the keyboard in the prompter's box with the caret after the last character, in either box. */
+export function focusAtEnd(box: HTMLElement): void {
+  box.focus();
+  if (box instanceof HTMLTextAreaElement) { box.setSelectionRange(box.value.length, box.value.length); return; }
+  const sel = box.ownerDocument.getSelection();
+  sel?.selectAllChildren(box);
+  sel?.collapseToEnd();
+}
+
+/** Whether `el` is a prompter's box with nothing typed in it, in either box. */
+export function emptyPrompter(el: EventTarget | null): el is HTMLElement {
+  if (!(el instanceof HTMLElement) || !el.classList.contains("composer-input")) return false;
+  return el instanceof HTMLTextAreaElement ? el.value === "" : el.textContent === "";
+}
+
 type Passed = Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, "aria-describedby" | "aria-controls" | "aria-activedescendant">;
 
 /**

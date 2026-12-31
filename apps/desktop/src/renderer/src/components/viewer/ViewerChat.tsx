@@ -59,6 +59,7 @@ export function ViewerChat({ viewer, file, onSettled }: {
   const fastSupport = useApp((s) => s.fastSupport);
   const effortSupport = useApp((s) => s.effortSupport);
   const submitKey = useApp((s) => s.submitKey);
+  const formatAsYouType = useApp((s) => s.formatAsYouType);
   const setDraft = useApp((s) => s.setDraft);
   const sendFromViewer = useApp((s) => s.sendFromViewer);
   const interruptSession = useApp((s) => s.interruptSession);
@@ -194,7 +195,7 @@ export function ViewerChat({ viewer, file, onSettled }: {
           canSwitchAgent={!owner || (entry?.t.blocks.length ?? 0) === 0}
           agentProbe={agentProbe} modelFavorites={modelFavorites} modelInfo={modelInfo}
           onToggleModelFavorite={(key) => run(() => toggleModelFavorite(key))}
-          sessionInit={entry?.t.init ?? null} fastSupport={fastSupport} effortSupport={effortSupport} submitKey={submitKey} />
+          sessionInit={entry?.t.init ?? null} fastSupport={fastSupport} effortSupport={effortSupport} submitKey={submitKey} formatAsYouType={formatAsYouType} />
         {/* Where the question goes, which is what decides what the next send means: a control, not a
             caption. It names the session and changes it in place. */}
         <div className="media-viewer-foot media-viewer-tools">

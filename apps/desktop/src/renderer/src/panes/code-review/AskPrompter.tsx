@@ -45,6 +45,7 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
   const fastSupport = useApp((s) => s.fastSupport);
   const effortSupport = useApp((s) => s.effortSupport);
   const submitKey = useApp((s) => s.submitKey);
+  const formatAsYouType = useApp((s) => s.formatAsYouType);
   const setDraft = useApp((s) => s.setDraft);
   const attachFromPicker = useApp((s) => s.attachFromPicker);
   const attachFiles = useApp((s) => s.attachFiles);
@@ -192,7 +193,7 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
         canSwitchAgent={!continuing}
         agentProbe={agentProbe} modelFavorites={modelFavorites} modelInfo={modelInfo}
         onToggleModelFavorite={(k) => run(() => toggleModelFavorite(k))}
-        sessionInit={entry?.t.init ?? null} fastSupport={fastSupport} effortSupport={effortSupport} submitKey={submitKey} />
+        sessionInit={entry?.t.init ?? null} fastSupport={fastSupport} effortSupport={effortSupport} submitKey={submitKey} formatAsYouType={formatAsYouType} />
     </section>
   );
 }
