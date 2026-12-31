@@ -68,6 +68,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 import { noCalendar } from "./quick-chat-panel/no-calendar.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/meeting-assistant");
@@ -509,15 +510,11 @@ async function standInStill(page, what) {
 const watchTexts = (page, key, selector) => page.eval(`(() => { const seen = window[${js(key)}] = [];
   const read = () => { const t = document.querySelector(${js(selector)})?.textContent ?? null; if (t !== null && seen.at(-1) !== t) seen.push(t); };
   new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true }); read(); return true; })()`);
-const setDraft = (page, text) => page.eval(`(() => { const el = document.querySelector(".quick-chat .composer-input");
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${js(text)});
-  el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+const setDraft = (page, text) => page.eval(`${prompter(".quick-chat").setDraft(text)}`);
 const click = (page, selector) => page.eval(`(() => { const b = document.querySelector(${js(selector)}); if (!b) return false; b.click(); return true; })()`);
 const clickByText = (page, scope, text) => page.eval(`(() => { const b = [...document.querySelectorAll(${js(scope)} + " button")].find((x) => x.textContent.trim() === ${js(text)}); if (!b) return false; b.click(); return true; })()`);
-const typeAndSend = (page, text) => page.eval(`(() => { const el = document.querySelector(".quick-chat .composer-input");
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${js(text)});
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+const typeAndSend = (page, text) => page.eval(`${prompter(".quick-chat").setDraft(text)};
+  ${prompter(".quick-chat").send()}`);
 
 try {
   const httpPort = await freePort();
@@ -529,7 +526,7 @@ try {
   await sleep(3000);
   await openPanel(app);
   const page = await attachPanel(app);
-  await until(() => page.eval(`!!document.querySelector(".quick-chat .composer-input")`), 20_000, "the panel's prompter");
+  await until(() => page.eval(`${prompter(".quick-chat").present()}`), 20_000, "the panel's prompter");
   // On this document now, and on any the page loads after it. A page agent not enabled runs no script on a new document.
   await page.send("Page.enable");
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_INS });
@@ -739,7 +736,7 @@ try {
   const past = await page.eval(`document.querySelector(".meeting-long")?.textContent ?? null`);
   const longPicture = "m3a-long.png";
   const longFlat = await picture(page, path.join(OUT_DIR, longPicture));
-  await page.eval(`document.querySelector(".quick-chat .composer-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
+  await page.eval(prompter(".quick-chat").send());
   await sleep(300);
   const kept = await page.eval(`document.querySelector(".meeting-context")?.textContent.length ?? 0`);
   const after = await page.eval(`document.querySelector(".meeting-long")?.textContent ?? null`);
@@ -781,7 +778,7 @@ try {
     && (reloadAfter.tray === null || reloadAfter.tray.destroyed === true));
 
   /* ── heard, reloaded, keys: L ──────────────────────────────────────────────────────────────── */
-  await until(() => page.eval(`!!document.querySelector(".quick-chat .composer-input")`), 20_000, "the reloaded panel's prompter");
+  await until(() => page.eval(`${prompter(".quick-chat").present()}`), 20_000, "the reloaded panel's prompter");
   await closePanel(app, page);
   await countFocus(app);
   chord("G");

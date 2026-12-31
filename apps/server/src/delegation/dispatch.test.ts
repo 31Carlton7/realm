@@ -31,19 +31,35 @@ describe("childPermissionMode", () => {
   });
 
   it("refuses a read-only child on a harness Realm cannot hold to a mode, and names the ones it can", () => {
-    // THE MUTANT: drop the AGENT_SUPPORTS_PERMISSION_MODES check — a plan lead mints a Cursor child
-    // whose row says plan while nothing restrains it.
+    // THE MUTANT: drop the AGENT_SUPPORTS_PERMISSION_MODES check: a plan lead mints a Cursor or
+    // Antigravity child whose row says plan while nothing restrains it.
     const r = childPermissionMode("plan", undefined, "acp:cursor");
     expect(r.ok).toBe(false);
     expect(!r.ok && r.message).toContain("Cursor");
     expect(!r.ok && r.message).toContain("Claude or Codex");
     expect(childPermissionMode("bypassPermissions", "ask", "acp:cursor").ok).toBe(false);
+    expect(childPermissionMode("plan", undefined, "acp:antigravity").ok).toBe(false);
+    expect(childPermissionMode("bypassPermissions", "plan", "acp:antigravity").ok).toBe(false);
   });
 
-  it("writes default for a harness Realm cannot set a mode on, rather than claim Full access", () => {
-    // THE MUTANT: writing the parent's mode verbatim — the chip says Full access for a mode Realm
-    // never transmitted.
-    expect(childPermissionMode("bypassPermissions", undefined, "acp:cursor")).toEqual({ ok: true, mode: "default", capped: false, inherited: false, modeless: true });
+  it("grants Full access on ACP harnesses whose adapter enforces it on Realm's side", () => {
+    // THE MUTANT: unconditionally downgrading ACP children to default: Full-access leads spawning
+    // Antigravity or Cursor sub-agents stall on waiting_permission cards.
+    expect(childPermissionMode("bypassPermissions", undefined, "acp:antigravity")).toEqual({ ok: true, mode: "bypassPermissions", capped: false, inherited: true, modeless: false });
+    expect(childPermissionMode("bypassPermissions", "bypassPermissions", "acp:cursor")).toEqual({ ok: true, mode: "bypassPermissions", capped: false, inherited: true, modeless: false });
+  });
+
+  it("still caps and tightens default on ACP harnesses without blaming modelessness", () => {
+    expect(childPermissionMode("default", "bypassPermissions", "acp:antigravity")).toEqual({ ok: true, mode: "default", capped: true, inherited: true, modeless: false });
+    expect(childPermissionMode("bypassPermissions", "default", "acp:antigravity")).toEqual({ ok: true, mode: "default", capped: false, inherited: false, modeless: false });
+    expect(childPermissionMode("default", undefined, "acp:cursor")).toEqual({ ok: true, mode: "default", capped: false, inherited: true, modeless: false });
+  });
+
+  it("maps acceptEdits to default on ACP harnesses, marked modeless", () => {
+    // THE MUTANT: writing acceptEdits verbatim on ACP: Realm has no way to enforce edit-only auto-approval there.
+    expect(childPermissionMode("acceptEdits", undefined, "acp:cursor")).toEqual({ ok: true, mode: "default", capped: false, inherited: false, modeless: true });
+    expect(childPermissionMode("bypassPermissions", "acceptEdits", "acp:antigravity")).toEqual({ ok: true, mode: "default", capped: false, inherited: false, modeless: true });
+    expect(childPermissionMode("acceptEdits", "bypassPermissions", "acp:antigravity")).toEqual({ ok: true, mode: "default", capped: true, inherited: false, modeless: true });
   });
 
   it("treats a mode it does not know as default — capping fails toward asking", () => {

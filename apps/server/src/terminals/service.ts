@@ -14,7 +14,7 @@ import { NotFoundError, RpcError } from "../store/rows";
 import { portEnv } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
-import { FIRST_OUTPUT_WAIT_MS, TerminalManager } from "./manager";
+import { FIRST_OUTPUT_WAIT_MS, TerminalManager, type TerminalProcess } from "./manager";
 import { ForegroundWatcher, readForegroundArgv } from "./foreground";
 
 /** How often the in-memory buffer is written to disk, when the setting is on. A SIGKILL loses at most
@@ -331,6 +331,22 @@ export class TerminalService {
       if (this.manager.has(terminalId)) { try { this.manager.close(terminalId); } catch { /* best effort */ } }
       throw e;
     }
+    this.d.rpc.broadcast("items.changed", { spaceId: p.spaceId });
+    return { terminalId, itemId };
+  }
+
+  /**
+   * A pane in the space for a terminal running on another computer (`HostRouter.signIn`). It has an
+   * item and no row: there is nothing here to start again after a restart, so it comes back as a pane
+   * that is not running, and with no row its output never reaches the history on disk.
+   */
+  openRemote(p: { spaceId: string; title: string; cols: number; rows: number; command: string; remote: TerminalProcess }): { terminalId: string; itemId: string } {
+    if (!this.d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    const terminalId = newId();
+    this.scrollback.newRun(terminalId, newId(), { cols: p.cols, rows: p.rows }, null);
+    this.status.set(terminalId, { terminalId, spaceId: p.spaceId, cwd: "", command: p.command, running: true, exitCode: null, signal: null, startedAt: Date.now(), exitedAt: null });
+    this.manager.create({ id: terminalId, cwd: "", cols: p.cols, rows: p.rows, remote: p.remote });
+    const itemId = this.d.items.create({ spaceId: p.spaceId, kind: "terminal", title: p.title, refId: terminalId }).id;
     this.d.rpc.broadcast("items.changed", { spaceId: p.spaceId });
     return { terminalId, itemId };
   }

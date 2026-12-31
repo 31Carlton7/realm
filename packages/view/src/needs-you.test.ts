@@ -58,6 +58,16 @@ describe("needsYou, from a server's lists", () => {
     expect(ids(s)).toEqual(["under-archived", "orphan"]);
   });
 
+  it("rolls a question from a sub-agent five levels down onto the lead the person started, and survives a loop in bad data", () => {
+    const under = (id: string, lead: string, extra: Partial<Session> = {}) => session(id, "s1", { dispatchedBy: { kind: "agent_run", sessionId: lead }, ...extra });
+    const s = served({
+      sessions: [session("lead", "s1"), under("d1", "lead"), under("d2", "d1"), under("d3", "d2"), under("d4", "d3"), under("d5", "d4", { status: "waiting_permission" }),
+        under("loop-a", "loop-b", { status: "waiting_permission" }), under("loop-b", "loop-a")],
+      items: [item("lead", "s1", "Lead"), item("d5", "s1", "Deep"), item("loop-a", "s1", "Loop")],
+    });
+    expect(ids(s)).toEqual(["loop-a"]);
+  });
+
   it("rolls a question from a sub-agent a cloud session started onto that session, as it does a local one's", () => {
     // What the Mac holds once it mirrors one from the computer: both rows hosted there.
     const s = served({

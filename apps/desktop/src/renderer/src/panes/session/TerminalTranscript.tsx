@@ -382,7 +382,7 @@ export function TerminalLines({ items, blocks, sessionStatus, busy, cwd, waiting
           case "user":
             if (b.goal) return <Note key={key} text={goalTurnLabel(b.goal)} title={b.text} />;
             return (
-              <div key={key} className="t-block t-user" data-prompt={key}>
+              <div key={key} className="t-block t-user" data-prompt={key} data-seq={b.seq}>
                 <span className="g" aria-hidden="true">&gt;</span>
                 <div className="x">{b.from && <span className="q">{b.fyi || b.board ? creditOf(b, b.from.title) : b.from.title}: </span>}{userWords(b)}</div>
                 <span className="ts">{stamp(b.ts)}</span>
@@ -390,7 +390,7 @@ export function TerminalLines({ items, blocks, sessionStatus, busy, cwd, waiting
             );
           case "assistant":
             return (
-              <div key={key} className="t-block t-text" data-streaming={b.streaming || undefined} aria-busy={b.streaming}>
+              <div key={key} className="t-block t-text" data-seq={b.seq} data-streaming={b.streaming || undefined} aria-busy={b.streaming}>
                 <span className="g dot" aria-hidden="true">●</span>
                 <Markdown className="x t-md" text={b.text} onPath={onPath} files={b.streaming ? undefined : fileLinks} />
               </div>

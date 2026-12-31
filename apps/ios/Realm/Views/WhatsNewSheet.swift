@@ -136,7 +136,7 @@ struct WhatsNewSheet: View {
                 .accessibilityHidden(true)
         }
         .overlay(alignment: .bottomTrailing) {
-            Image("RealmMarkShaded")
+            Image("RealmLogo")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 28)

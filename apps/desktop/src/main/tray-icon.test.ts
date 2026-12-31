@@ -46,7 +46,7 @@ describe("the menu-bar item's picture", () => {
     // The viewBox is the silhouette's box (0 6.68 40 34.64) spread over the picture.
     const at = (x: number, y: number) => png.pixel((x / 40) * png.width, ((y - 6.6795) / 34.641) * png.height)[3];
     expect(at(12, 24)).toBe(255); // the left of the cube: solid
-    expect(at(30.15, 24.26)).toBe(0); // the doorway: clear
+    expect(at(29.1, 22.44)).toBe(0); // the middle of the doorway: clear
     expect(at(0.5, 8)).toBe(0); // outside the hexagon's corner
   });
 });

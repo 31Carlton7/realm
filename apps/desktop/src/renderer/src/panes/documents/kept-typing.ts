@@ -1,4 +1,4 @@
-import { DOCUMENT_MAX_BYTES } from "@realm/contracts";
+import { CODE_MAX_BYTES } from "@realm/contracts";
 import type { Buffer } from "./buffers";
 
 /**
@@ -19,8 +19,8 @@ import type { Buffer } from "./buffers";
  * new sitting, and a buffer laid back over a file changed by who knows what since would be a guess.
  */
 
-/** Two copies of the largest file the pane opens: the reader's text and, in a conflict, theirs. */
-export const KEPT_TYPING_MAX_CHARS = 2 * DOCUMENT_MAX_BYTES;
+/** Two copies of the largest file the pane edits, a source file: the reader's text and, in a conflict, theirs. */
+export const KEPT_TYPING_MAX_CHARS = 2 * CODE_MAX_BYTES;
 
 const kept = new Map<string, Map<string, Buffer>>();
 
