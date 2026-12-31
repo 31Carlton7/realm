@@ -5409,6 +5409,16 @@ describe("row and control layout", () => {
     expect(RULES.flatMap((r) => r.selectors).filter((sel) => sel.includes("sb-team-group::after") && (sel.includes(":hover") || !sel.includes("[data-dividers]")))).toEqual([]);
   });
 
+  it("heads a section of sessions as Sessions is headed, not as a group of the team above it", () => {
+    // THE MUTANT: the section's caption left at a team group's rung, under the last group of the team.
+    const section = bodiesFor(".sb-session-section > .sb-team-group > .sb-caption").join(" ");
+    const sessions = bodiesFor(".sb-section-head > .group-label").join(" ");
+    const said = (body: string, name: string) => new RegExp(`(?:^|[;\\s])${name}: ([^;]+);`).exec(body)?.[1];
+    expect(said(section, "font")).toBe(said(sessions, "font"));
+    expect(said(section, "color")).toBe(said(sessions, "color"));
+    expect(said(section, "font")).toBeTruthy();
+  });
+
   it("the sidebar's list is headed by a caption and a switch, not a segmented control across the column", () => {
     /* The owner, 10-04: "The tabs between spaces and recent should be removed. It should just have a
        smaller subsection title that says spaces, then all the way to the right a button with an

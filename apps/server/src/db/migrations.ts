@@ -151,6 +151,15 @@ const sessionImportEnvironmentMigration = `
     BEGIN SELECT RAISE(ABORT, 'sessions.environment_id is required'); END;
 `;
 
+/** The sidebar section a session's row is filed under (`Item.section`), a name the person gave it.
+ *  Null for the plain list, which is every row before it.
+ */
+const itemSectionMigration = "ALTER TABLE items ADD COLUMN section TEXT;";
+
+/** Older 4.0 homes recorded agent_views at the position main uses for items.section.
+ *  Check again after the existing 4.0 migrations. A home with sections keeps its rows. */
+const itemSectionRepairMigration = "ALTER TABLE items ADD COLUMN section TEXT; -- repair";
+
 export const migrations: string[] = [
   // v1
   `
@@ -1695,6 +1704,7 @@ export const migrations: string[] = [
   cloudHostTunnelBackfill,
   sessionThroughLinkMigration,
   sessionForkedFromSeqMigration,
+  itemSectionMigration,
   agentViewsMigration,
   sessionForkedFromSeqRepairMigration,
   libraryViewsMigration,
@@ -1705,6 +1715,7 @@ export const migrations: string[] = [
   );
   `,
   sessionImportEnvironmentMigration,
+  itemSectionRepairMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1731,6 +1742,8 @@ export const migrationAdds = new Map<string, [string, string]>([
   [sessionThroughLinkMigration, ["sessions", "made_through_link"]],
   [sessionForkedFromSeqMigration, ["sessions", "forked_from_seq"]],
   [sessionForkedFromSeqRepairMigration, ["sessions", "forked_from_seq"]],
+  [itemSectionMigration, ["items", "section"]],
+  [itemSectionRepairMigration, ["items", "section"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1765,4 +1778,6 @@ export const migrationReads = new Map<string, [string, string][]>([
   [sessionThroughLinkMigration, [["sessions", "id"]]],
   [sessionForkedFromSeqMigration, [["sessions", "id"]]],
   [sessionForkedFromSeqRepairMigration, [["sessions", "id"]]],
+  [itemSectionMigration, [["items", "id"]]],
+  [itemSectionRepairMigration, [["items", "id"]]],
 ]);

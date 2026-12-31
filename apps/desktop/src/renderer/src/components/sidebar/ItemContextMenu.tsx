@@ -128,6 +128,7 @@ function ItemContextMenuBody({ menu, close, onRename, onChanged, confirmingDelet
                                  : "Rewires it to the destination's checkout, like a session created there",
                    onSelect: () => setMovingToSpace(true) }]
               : []),
+            ...(isSession && shared.moveToSection ? [plainRow(shared.moveToSection)] : []),
             { kind: "separator" as const },
             ...(holder
               ? [{ label: "Close", onSelect: () => run(() => closeFromLayout(menu.item.id)) }]

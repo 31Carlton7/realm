@@ -182,6 +182,7 @@ on:
           - setup-import-live.mjs
           - setup-steps-live.mjs
           - show-all-refresh-live.mjs
+          - session-sections-live.mjs
           - side-chat-live.mjs
           - sidebar-ground-live.mjs
           - sidebar-scheduled-switch-live.mjs
