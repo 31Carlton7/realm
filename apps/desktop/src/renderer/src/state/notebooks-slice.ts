@@ -15,7 +15,7 @@ export type NotebooksApi = {
 /** One output as the kernel sent it, with the display a later update may replace. */
 export type RunOutput = { output: NotebookOutput; displayId: string | null };
 
-/** A cell's latest run in this window. Its outputs stand in for the file's until the file is written. */
+/** A cell's latest run in this window. Its outputs stand in for the file's until the file has them. */
 export type CellRun = {
   state: CellRunState;
   count: number | null;
@@ -58,6 +58,9 @@ export type NotebooksSlice = {
   applyNotebookClear(e: EventPayload<"notebooks.clear">): void;
   applyNotebookCell(e: EventPayload<"notebooks.cell">): void;
   applyNotebookSetup(setup: NotebookSetup): void;
+  /** The file on disk has this run of the cell, so the page draws the file's again. A run that has
+   *  since been replaced by a newer one stays. */
+  forgetNotebookCellRun(path: string, cellId: string, run: CellRun): void;
 };
 
 const EMPTY_RUN: NotebookRun = { kernel: null, starting: false, setup: null, waiting: [], error: null, cells: {} };
@@ -192,6 +195,12 @@ export function notebooksSlice<S extends Host>(api: NotebooksApi, get: () => S, 
     },
     applyNotebookCell({ kernelId, cellId, state, count }) {
       onKernel(kernelId, (path, run) => put(path, { cells: withCellState(run.cells, cellId, state, count) }));
+    },
+    forgetNotebookCellRun(path, cellId, cell) {
+      const run = get().notebookRuns[path];
+      if (run?.cells[cellId] !== cell) return;
+      const { [cellId]: _saved, ...cells } = run.cells;
+      put(path, { cells });
     },
     applyNotebookSetup(setup) {
       // Whichever notebook asked, an install in flight is the Mac's, so every open card follows it.

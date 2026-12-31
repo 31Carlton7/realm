@@ -270,8 +270,9 @@ try {
         kernel: p.querySelector('.nb-kernel')?.textContent, state: p.querySelector('.documents-state')?.textContent,
         counts: [...p.querySelectorAll('.nb-count')].map((c) => c.textContent).filter(Boolean).slice(0, 3),
         math: !!p.querySelector('.nb-md .katex'), hl: p.querySelectorAll('.nb-source .hljs-keyword, .nb-source .hljs-string').length }; })()`);
-      row(`${tag}: the tab opens on Notebook, read-only, the kernel line over highlighted code with its count`,
-        top.modes.join() === "Notebook*,Source" && top.kernel === "Python 3 (ipykernel) · 10 cells" && top.state === "Read-only" && top.counts[0] === "[1]" && top.math && top.hl > 0, top);
+      // In the space's folder the cells edit and runs are saved, so the head says Saved.
+      row(`${tag}: the tab opens on Notebook, saved, the kernel line over highlighted code with its count`,
+        top.modes.join() === "Notebook*,Source" && top.kernel === "Python 3 (ipykernel) · 10 cells" && top.state === "Saved" && top.counts[0] === "[1]" && top.math && top.hl > 0, top);
       await shot("docs-top", panel);
 
       await toCell(PANE, ".nb-html table.dataframe");
