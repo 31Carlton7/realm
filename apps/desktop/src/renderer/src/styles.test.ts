@@ -2558,7 +2558,8 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
   it("a failed call and a failed run say so in one red pill, and a run's steps sit two apart", () => {
     const failed = bodiesFor(".tool-failed").join(" ");
     expect(failed).toContain("color: var(--red)");
-    expect(failed).toContain("background: var(--red-tint)");
+    // On the canvas, or the dither prints through the tint onto the word.
+    expect(failed).toContain("background: linear-gradient(var(--red-tint), var(--red-tint)), var(--canvas)");
     expect(failed).toContain("border-radius: var(--r-pill)");
     expect(bodiesFor(".tool-group-steps").join(" ")).toContain("gap: 2px");
     expect(bodiesFor(".tool-reason").join(" ")).toContain("calc(var(--tool-inset) + var(--tool-lead) + 8px)");

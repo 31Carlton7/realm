@@ -104,9 +104,12 @@ describe("effects stand behind the content", () => {
 
 /** Each wall, by the component that mounts it: the box its content stands in, the boxes inside it
  *  that rename the fills (the Library's tokens), and the card, tile and field classes drawn there.
- *  A surface named with a rule takes its fill over the wall from that rule alone. */
-type Surface = string | { cls: string; rule: string };
+ *  A surface named with a rule takes its fill over the wall from that rule alone, `background-color`
+ *  unless it says which property. */
+type Surface = string | { cls: string; rule: string; property?: string };
 const LIBRARY = ":is(.library-sidebar, .library-items, .library-search-menu)";
+/** Your own message over a picture, after the corner it is drawn with. */
+const BUBBLE = ":not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)";
 /** The scope every solid ground over a wall is written under. */
 const SOLID = ":root:root";
 const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surface[] }[] = [
@@ -120,8 +123,11 @@ const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surf
   {
     mountedBy: "panes/session/HeroBackdrop.tsx",
     host: `${SOLID} .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript`,
-    scopes: [],
-    surfaces: [".question-card", ".permission-card", ".plan-card", ".edit-summary", ".md-code"],
+    scopes: ["canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap"],
+    surfaces: [".question-card", ".permission-card", ".plan-card", ".edit-summary", ".md-code", ".fcs", ".tool-failed",
+      { cls: ".msg-user, painted", rule: `:root[data-squircle]${BUBBLE}`, property: "--sq-fill" },
+      { cls: ".msg-user", rule: `:root:not([data-squircle])${BUBBLE}`, property: "background" },
+      { cls: "inline code", rule: ".session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path)", property: "background" }],
   },
 ];
 
@@ -181,7 +187,7 @@ describe("a card over a wall stands on a solid ground", () => {
         const scope = new Map([wall.host, ...wall.scopes].flatMap((sel) => [...declared(RULES, sel)]));
         it.each(wall.surfaces.map((s) => [typeof s === "string" ? s : s.cls, s] as const))(`%s over ${wall.host}`, (cls, surface) => {
           const fills = typeof surface === "string" ? fillsOf(cls)
-            : [{ selector: surface.rule, property: "background-color", value: declared(RULES, surface.rule).get("background-color")! }];
+            : [surface.property ?? "background-color"].map((property) => ({ selector: surface.rule, property, value: declared(RULES, surface.rule).get(property)! }));
           expect(fills.length, `${cls} draws a fill`).toBeGreaterThan(0);
           for (const { selector, property, value } of fills) {
             if (SEE_THROUGH_ASKED.has(selector)) continue;

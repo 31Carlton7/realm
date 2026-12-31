@@ -83,6 +83,8 @@
   --shadow-edge-strong: inset 0 0 0 1.5px var(--line-strong);
   --shadow-group-focus-edge: 0 0 0 1px var(--line-strong);
   --shadow-hairline-inset-strong: inset 0 0 0 var(--hairline-w) var(--line-strong);
+  --shadow-message-edge: inset 0 0 0 var(--hairline-w) var(--card-edge);
+  --shadow-message-edge-picture: inset 0 0 0 var(--hairline-w) var(--picture-edge);
   --shadow-hairline-inset: inset 0 0 0 var(--hairline-w) var(--line);
   --shadow-ignored-attachment-edge: 0 0 0 var(--hairline-w) var(--orange);
   --shadow-knob-edge: 0 0 0 var(--hairline-w) #00000014;
