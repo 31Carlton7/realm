@@ -228,9 +228,11 @@ let scratch = null;
   try {
     await faces(s.api, s.app);
     await waitForSetup(s.page, "import");
-    await click(s.page, button("Choose each step"), "Choose each step");
-    row("Choose each step stays selected on Your work", await s.ev(`${button("Choose each step")}?.getAttribute("aria-pressed")`) === "true", true);
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 30_000, "what was found");
+    await settled();
+    await click(s.page, button("Choose each step"), "Choose each step");
+    const selected = await until(() => s.ev(`${button("Choose each step")}?.getAttribute("aria-pressed") === "true"`), 5_000, "Choose each step selected").catch(() => false);
+    row("Choose each step stays selected on Your work", selected && await step(s.ev) === "import", selected);
     row("The setup sidebar starts with Your work", js(await sidebar(s.ev)) === js(["Your work", "Agent", "Space", "Make it yours", "First session"]), await sidebar(s.ev));
     const found = await s.ev(`[...document.querySelectorAll('.import-found .import-card strong')].map((e) => e.textContent)`);
     row("Bring your work with you lists what it found", js(found) === js(["Claude Code", "Codex"]), found);
