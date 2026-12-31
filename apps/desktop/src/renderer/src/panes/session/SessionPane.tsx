@@ -218,10 +218,20 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
   const run = useApp((s) => s.run);
   const openSheet = useApp((s) => s.openSheet);
   const moveTargets = useMoveTargets(item);
+  const started = useApp((s) => (s.sessions[item.refId]?.lastEventSeq ?? 0) > 0 || (s.transcripts[item.refId]?.lastSeq ?? 0) > 0);
+  const openSideChat = useApp((s) => s.openSideChat);
+  const forkSessionNow = useApp((s) => s.forkSessionNow);
   return useMemo(() => {
     if (item.kind !== "session") return [];
     /* Beside Rename: like it, an act on the session itself rather than on the pane showing it. */
     const share: MenuItem = { label: "Share as web page…", icon: <Icon name="browser" size={14} />, noAgent: "session share", onSelect: () => shareSession(item.refId) };
+    /* Both carry the conversation so far, so before the first message there is nothing to carry. */
+    const branch: MenuItem[] = started ? [
+      { label: "Side chat", icon: <Icon name="comment" size={14} />, title: "Ask about this session beside it, starting in Plan",
+        onSelect: () => run(() => openSideChat(item.refId)) },
+      { label: "Fork", icon: <Icon name="fork" size={14} />, title: "A new session in a new worktree, at this session's files as they are now",
+        onSelect: () => run(() => forkSessionNow(item.refId)) },
+    ] : [];
     /* Three rows that act as one choice, fenced off as a group, the one in force ticked. */
     const views = SESSION_VIEWS.map((v): MenuItem => ({ label: SESSION_VIEW_COPY.options[v], icon: <Icon name={VIEW_ICONS[v]} size={14} />,
       checked: view === v, onSelect: () => run(() => setSessionView(item.refId, v)) }));
@@ -232,12 +242,13 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
           newWorktree: () => openSheet({ kind: "move-session", sessionId: item.refId, to: { kind: "worktree" } }) }) }]
       : [];
     const overflow = actions.slice(keep);
-    if (overflow.length === 0) return [share, ...move, { kind: "separator" }, ...views];
+    if (overflow.length === 0) return [share, ...move, ...branch, { kind: "separator" }, ...views];
     /* Fenced on both sides: these are the bar's cluster, continued, and without the leading rule they
        read as a continuation of the views instead. */
     return [
       share,
       ...move,
+      ...branch,
       { kind: "separator" },
       ...views,
       { kind: "separator" },
@@ -250,7 +261,7 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
       })),
       { kind: "separator" },
     ];
-  }, [actions, keep, item.kind, item.refId, shareSession, view, setSessionView, run, moveTargets, openSheet]);
+  }, [actions, keep, item.kind, item.refId, shareSession, view, setSessionView, run, moveTargets, openSheet, started, openSideChat, forkSessionNow]);
 }
 
 /**
@@ -264,6 +275,29 @@ function PeekBar({ spaceName, elsewhere, onOpen }: { spaceName: string; elsewher
       <span className="peek-where"><Icon name="peek" size={14} /><span className="peek-where-text">{elsewhere ? `Peek · ${spaceName}` : "Peek"}</span></span>
       <button type="button" className="btn" onClick={onOpen}
         title={elsewhere ? `Switches to ${spaceName} and opens it there` : "Keeps it as a tab here"}>Open session</button>
+    </div>
+  );
+}
+
+/**
+ * A side chat's head: whose side chat it is, and Add to chat, which puts this side chat into that
+ * session's prompter as a chip. The person still decides what to send with it.
+ */
+function SideChatHead({ sessionId, sourceId }: { sessionId: string; sourceId: string }) {
+  const source = useApp((s) => s.sessions[sourceId]);
+  const self = useApp((s) => s.sessions[sessionId]);
+  const added = useApp((s) => s.draftSessionRefs[sourceId]?.some((r) => r.sessionId === sessionId) ?? false);
+  const addSessionRef = useApp((s) => s.addSessionRef);
+  return (
+    <div className="side-chat-head" role="group" aria-label="Side chat">
+      <span className="peek-where"><Icon name="comment" size={14} /><span className="peek-where-text">{source ? `Side chat of ${source.title}` : "Side chat"}</span></span>
+      {source && self && (
+        <button type="button" className="btn" disabled={added}
+          title={added ? `In ${source.title}'s prompter` : `Puts this side chat in ${source.title}'s prompter, to send when you choose`}
+          onClick={() => addSessionRef(sourceId, { sessionId, title: self.title, agent: self.agentKind })}>
+          {added ? "Added" : "Add to chat"}
+        </button>
+      )}
     </div>
   );
 }
@@ -896,6 +930,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       {ready ? <OnboardingArt src={readyArt} ready />
         : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
       <FindBar itemId={item.id} sessionId={id} spaceId={session.spaceId} paneRef={paneRef} />
+      {session.dispatchedBy?.kind === "side_chat" && session.dispatchedBy.sessionId && <SideChatHead sessionId={id} sourceId={session.dispatchedBy.sessionId} />}
       <ToolThumbOpen.Provider value={openThumb}>
       <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}

@@ -80,6 +80,10 @@
 .peek-where > svg { flex: none; }
 .peek-where-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .peek-bar .btn { flex: none; }
+/* A side chat's head: whose side chat it is, and Add to chat. The peek row's words, at the pane's top. */
+.side-chat-head { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: min(var(--prompter-w), 100% - 48px); margin: 8px auto 0; }
+.side-chat-head .btn { flex: none; }
 /* Hero (§4): card centered at ~38% pane height. It stays bottom-anchored in flow and is lifted by
    transform only — translateY % is own-height, cqh is pane height. The max() keeps the card from
    crossing ~60px below the pane top in short panes. */
