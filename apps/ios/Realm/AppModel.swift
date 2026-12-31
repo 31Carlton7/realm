@@ -91,7 +91,11 @@ final class AppModel {
     var path: [Route] = []
     var workTabShown = false
     /// The tab the 4.0 look shows under the stack.
-    var tab = MainTab.home
+    var tab = MainTab.home {
+        didSet { if tab != oldValue { tabBefore = oldValue } }
+    }
+    /// The tab left last, where the tab bar's lens sets out from.
+    private(set) var tabBefore = MainTab.home
     /// New chat, from the button floating over the tab bar.
     var newChatShown = false
     /// Voice mode's sheet, and what its words go to, while it is up.

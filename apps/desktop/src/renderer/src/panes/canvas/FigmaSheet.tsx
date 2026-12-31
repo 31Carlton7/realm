@@ -5,9 +5,10 @@ import { Sheet } from "../../components/Sheet";
 import { SearchField } from "../../components/SearchField";
 import { Radio } from "../../components/Radio";
 import { Spinner } from "../../components/Spinner";
+import { FoldedList } from "../../components/settings/FoldedList";
 import { thisComputer } from "../../platform";
 import {
-  FIGMA_SCOPES, FIGMA_TOKENS_PAGE, PICKS_BEFORE_SEARCH, allPicks, bringLabel, count, doneGroups, doneSentence, firstTicked, pickPages, sheetView, sizeOf,
+  DONE_ROWS, FIGMA_SCOPES, FIGMA_TOKENS_PAGE, PICKS_BEFORE_SEARCH, allPicks, bringLabel, count, doneGroups, doneSentence, firstTicked, pickPages, sheetView, sizeOf,
 } from "./figma-sheet";
 
 /** The calls the sheet makes, so a test can hand it a fake. */
@@ -345,17 +346,15 @@ function Done({ job, onTakeFigmas }: { job: FigmaJob; onTakeFigmas: (node: strin
       {groups.map((g) => (
         <section key={g.title} className="figma-group" aria-label={g.title}>
           <h4>{g.title}</h4>
-          <ul>
-            {g.rows.map((r) => (
-              <li key={r.key} className="figma-note">
-                <span className="figma-note-text">{r.name && <b>{r.name}</b>}<span>{r.why}</span></span>
-                {g.take && r.node && (
-                  <button type="button" className="btn" title={`Write Figma’s ${r.name} over the one changed here. ⌘Z does not bring yours back.`}
-                    onClick={() => { setRefused(null); onTakeFigmas(r.node!).catch((e) => setRefused(message(e))); }}>Take Figma’s</button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <FoldedList items={g.rows} keyOf={(r) => r.key} chosen={null} rows={DONE_ROWS} listClass="figma-notes" render={(r) => (
+            <div className="figma-note">
+              <span className="figma-note-text">{r.name && <b>{r.name}</b>}<span>{r.why}</span></span>
+              {g.take && r.node && (
+                <button type="button" className="btn" title={`Write Figma’s ${r.name} over the one changed here. ⌘Z does not bring yours back.`}
+                  onClick={() => { setRefused(null); onTakeFigmas(r.node!).catch((e) => setRefused(message(e))); }}>Take Figma’s</button>
+              )}
+            </div>
+          )} />
         </section>
       ))}
     </div>

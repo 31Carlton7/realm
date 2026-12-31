@@ -115,10 +115,18 @@ export async function listLibraries(roots: LibraryRoots, listed: readonly string
     }
     libraries.push({
       id, name: lib.file.name, place: lib.place, source: lib.file.source, license: lib.file.license,
-      components: await Promise.all(lib.file.components.map(async (c) => ({ name: c.name, properties: c.properties, texts: await slotTexts(lib.dir, c.variants), ...(c.slots && { slots: c.slots }) }))),
+      components: await Promise.all(lib.file.components.map(async (c) => ({
+        name: c.name, properties: c.properties, ...figmaNameOf(c), texts: await slotTexts(lib.dir, c.variants), ...(c.slots && { slots: c.slots }),
+      }))),
     });
   }
   return { libraries, notices };
+}
+
+/** The name Figma gives a component from Figma, as the import stamped it beside its node. */
+function figmaNameOf(c: LibraryFile["components"][number]): { figmaName?: string } {
+  const name = (c as { figma?: { name?: unknown } }).figma?.name;
+  return typeof name === "string" && name ? { figmaName: name } : {};
 }
 
 /** The named slots a component's bodies hold words in, in the order first written, each with the words the component starts with. */

@@ -67,7 +67,18 @@ export const FigmaReportSchema = z.object({
   unlinked: z.array(z.object({ node: z.string(), name: z.string(), reason: z.string() })),
   leftOut: z.array(z.string()),
   /** Set by the fidelity score when it runs: whether the component is drawn as Realm's own HTML or as Figma's picture. */
-  score: z.object({ kind: z.enum(["editable", "picture"]), why: z.string() }).passthrough().optional(),
+  score: z.object({
+    kind: z.enum(["editable", "picture"]),
+    why: z.string(),
+    /** For a picture: how many of its variants did not match, of how many, and the one that differed most with what differed. */
+    failed: z.number().int().optional(),
+    variants: z.number().int().optional(),
+    worst: z.object({ name: z.string(), what: z.string() }).optional(),
+  }).passthrough().optional(),
+  /** The name Figma gives it, emoji, path and all, where it differs from `name`, which ids and files are made from. */
+  figmaName: z.string().optional(),
+  /** Layers hidden in Figma that can be turned on here: Figma draws no picture of a hidden layer, so they are empty boxes. */
+  hidden: z.array(z.object({ node: z.string(), name: z.string() })).optional(),
 });
 export type FigmaReport = z.infer<typeof FigmaReportSchema>;
 
@@ -146,4 +157,54 @@ export function figmaSinceLine(since: string | null): string {
   const at = since ? new Date(since) : null;
   if (!at || Number.isNaN(at.getTime())) return "Nothing has changed in Figma since this was brought in.";
   return `Nothing has changed since ${at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`;
+}
+
+/**
+ * The name a person reads for a Figma component or screen: its last path part, without emoji, a
+ * leading dot or underscore, or a version number, its underscores as spaces and its first letter a
+ * capital. "🖥 Desktop / 1.0 Alert" is "Alert" and ".Ghost / _tab_item" is "Tab item". Only what is
+ * shown: ids, files and an agent's names keep the name they were made from.
+ */
+export function figmaShownName(name: string): string {
+  return shownParts(name).at(-1) ?? (name.trim() || "Untitled");
+}
+
+/**
+ * Shown names for a set of names, by name. Two that would read the same keep as much of their path
+ * as tells them apart: "Desktop / Alert" and "Mobile / Alert".
+ */
+export function figmaShownNames(names: readonly string[]): Map<string, string> {
+  const unique = [...new Set(names)];
+  const parts = new Map(unique.map((n) => [n, shownParts(n)]));
+  const out = new Map<string, string>();
+  const shown = (n: string, depth: number) => {
+    const p = parts.get(n)!;
+    return p.length ? p.slice(Math.max(0, p.length - depth)).join(" / ") : n.trim() || "Untitled";
+  };
+  const depth = new Map(unique.map((n) => [n, 1]));
+  for (let round = 0; round < 8; round++) {
+    const byShown = new Map<string, string[]>();
+    for (const n of unique) byShown.set(shown(n, depth.get(n)!), [...(byShown.get(shown(n, depth.get(n)!)) ?? []), n]);
+    let grew = false;
+    for (const same of byShown.values()) {
+      if (same.length < 2) continue;
+      for (const n of same) if (depth.get(n)! < parts.get(n)!.length) { depth.set(n, depth.get(n)! + 1); grew = true; }
+    }
+    if (!grew) break;
+  }
+  for (const n of unique) out.set(n, shown(n, depth.get(n)!));
+  return out;
+}
+
+function shownParts(name: string): string[] {
+  return name.split("/").map((part) => {
+    const words = part
+      .replace(/[^\p{L}\p{N}\s._'&()-]/gu, " ")
+      .replace(/(^|\s)(?:v?\d+(?:\.\d+)+|v\d+)(?=\s|$)/gi, " ")
+      .replace(/_/g, " ")
+      .replace(/^[\s.-]+/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return words ? words[0]!.toUpperCase() + words.slice(1) : "";
+  }).filter(Boolean);
 }

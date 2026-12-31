@@ -209,24 +209,96 @@ describe("Done", () => {
     expect(s.done).toHaveBeenCalledWith(expect.objectContaining({ job: "j1" }));
   });
 
-  it("lists, grouped, what came in as a picture, missing fonts, kept edits, what Figma lost and what could not stay linked", async () => {
+  it("lists, grouped, missing fonts, pictures, what is drawn differently, hidden layers, kept edits, what Figma lost and what could not stay linked", async () => {
     const s = show(fakeApi(), done([
       report({ name: "Chip", node: "2:1", outcome: "kept" }),
-      report({ name: "Badge", node: "4:1", islands: [{ node: "4:2", name: "Glow", reason: "a blend mode CSS cannot draw" }], fontsMissing: ["SF Pro Rounded"] }),
+      report({ name: "Badge", node: "4:1", islands: [{ node: "4:2", name: "Glow", reason: "blend plus darker" }], fontsMissing: ["SF Pro Rounded"] }),
       report({ name: "Toast", node: "5:1", outcome: "gone" }),
-      report({ name: "Card", node: "6:1", unlinked: [{ node: "6:2", name: "Avatar", reason: "its component is in another file" }] }),
+      report({ name: "Card", node: "6:1", unlinked: [{ node: "6:2", name: "Avatar", reason: "It changes strokes beyond its properties, so it is drawn here and not linked to its component." }] }),
+      report({ name: "Tag", node: "7:1", score: { kind: "picture", why: "It does not match Figma when Realm draws it." } }),
+      report({ name: "Row", node: "8:1", hidden: [{ node: "8:2", name: "Icon" }] }),
     ], ["tokens.json was edited here since the last import, so Realm kept it as it is."]));
-    await screen.findByText("2 new components, 1 kept because you changed it here.");
+    await screen.findByText("4 new components, 1 kept because you changed it here.");
     expect([...document.querySelectorAll(".figma-group h4")].map((h) => h.textContent)).toEqual([
-      "Came in as a picture", "Fonts this Mac does not have", "Kept as you changed it", "Gone from Figma and kept", "Could not stay linked", "Also",
+      "Fonts this Mac does not have", "Came in as Figma’s picture", "Drawn differently here", "Hidden in Figma",
+      "Kept as you changed it", "Gone from Figma and kept", "Could not stay linked", "Also",
     ]);
-    expect(screen.getByText("Badge, Glow")).toBeTruthy();
-    expect(screen.getByText("a blend mode CSS cannot draw")).toBeTruthy();
+    expect(screen.getByText("Layers using the plus darker blend mode came in as Figma’s pictures.")).toBeTruthy();
     expect(screen.getByText("SF Pro Rounded")).toBeTruthy();
+    expect(screen.getByText("Its Avatar changes more than Avatar’s properties allow, so it is drawn here and not linked to Avatar.")).toBeTruthy();
     // One action, on the kept one only.
     expect(screen.getAllByRole("button", { name: "Take Figma’s" })).toHaveLength(1);
     fireEvent.click(button("Take Figma’s"));
     expect(s.take).toHaveBeenCalledWith("2:1");
+  });
+
+  it("says a missing font once for the whole import, with how many use it and what happened to its text", async () => {
+    const icon = (n: string) => ({ node: `${n}9`, name: "Icon", reason: "font not on this Mac: Glyph Sans" });
+    show(fakeApi(), done([
+      report({ name: "Badge", node: "4:1", fontsMissing: ["Glyph Sans"], islands: [icon("4:"), icon("4:1"), icon("4:2")] }),
+      report({ name: "Tab", node: "5:1", fontsMissing: ["Glyph Sans"], islands: [icon("5:")] }),
+      report({ name: "Alert", node: "6:1", fontsMissing: ["Glyph Sans"], islands: [icon("6:")] }),
+      report({ name: "Home", node: "3:1", kind: "screen", outcome: "added", fontsMissing: ["Glyph Sans", "Other Serif"] }),
+    ]));
+    await screen.findByText(/on your board/);
+    expect(screen.getAllByText("Glyph Sans")).toHaveLength(1);
+    expect(screen.getByText("Used by 3 components and 1 screen. Its text and icons came in as Figma’s pictures, so they look right but cannot be retyped until it is installed.")).toBeTruthy();
+    expect(screen.getByText("Used by 1 screen. A stand-in font draws it until it is installed.")).toBeTruthy();
+    // The pieces the font made pictures of are not rows of their own.
+    expect(document.querySelectorAll(".figma-note")).toHaveLength(2);
+  });
+
+  it("says nothing of a vector, a boolean operation or a mask coming in as a picture", async () => {
+    show(fakeApi(), done([report({ name: "Logo", node: "4:1", islands: [
+      { node: "4:2", name: "Mark", reason: "vector" }, { node: "4:3", name: "Cut", reason: "boolean operation" }, { node: "4:4", name: "Clip", reason: "mask" },
+    ] })]));
+    await screen.findByText(/on your board/);
+    expect(document.querySelector(".figma-group")).toBeNull();
+  });
+
+  it("says how many variants of a picture did not match, and the one that differed most", async () => {
+    show(fakeApi(), done([
+      report({ name: "Badge", node: "4:1", score: { kind: "picture", why: "old words", failed: 12, variants: 72, worst: { name: "Warm / LG / Icon", what: "a shape is drawn differently over 312 px²" } } }),
+      report({ name: "Dot", node: "5:1", score: { kind: "picture", why: "old words", failed: 1, variants: 1, worst: { name: "Dot", what: "it comes out a different size from Figma's" } } }),
+      report({ name: "Chip", node: "6:1", score: { kind: "editable", why: "Every variant looks like Figma's." } }),
+    ]));
+    await screen.findByText(/on your board/);
+    expect(screen.getByText("12 of 72 variants do not match Figma when Realm draws them, so it came in as Figma’s picture. Warm / LG / Icon differs most: a shape is drawn differently over 312 px².")).toBeTruthy();
+    expect(screen.getByText("It comes out a different size from Figma's, so it came in as Figma’s picture.")).toBeTruthy();
+    expect(screen.queryByText("Chip")).toBeNull();
+  });
+
+  it("names parts by Figma's own name without emoji, dots or versions, keeping apart two that would read the same", async () => {
+    show(fakeApi(), done([
+      report({ name: "Desktop10Alert", figmaName: "🖥 Desktop / 1.0 Alert", node: "4:1", leftOut: ["A dashed stroke is drawn solid."] }),
+      report({ name: "Mobile10Alert", figmaName: "📱 Mobile / 1.0 Alert", node: "5:1", hidden: [{ node: "5:2", name: "_icon" }] }),
+      report({ name: "GhostTabItem", figmaName: ".Ghost / _tab_item", node: "6:1", hidden: [{ node: "6:2", name: "Icon" }] }),
+    ]));
+    await screen.findByText(/on your board/);
+    expect(screen.getByText("Desktop / Alert")).toBeTruthy();
+    expect(screen.getByText("Mobile / Alert")).toBeTruthy();
+    expect(screen.getByText("Tab item")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Desktop10Alert|GhostTabItem|🖥/);
+  });
+
+  it("says a hidden layer once a component, as hidden in Figma", async () => {
+    show(fakeApi(), done([report({ name: "Row", node: "8:1", hidden: [{ node: "8:2", name: "Icon" }, { node: "8:3", name: "Icon" }, { node: "8:4", name: "Badge" }] })]));
+    await screen.findByText(/on your board/);
+    expect(screen.getByText("Icon and Badge are hidden in Figma, and Figma draws no picture of a hidden layer, so turned on here they are empty boxes.")).toBeTruthy();
+    expect(document.querySelectorAll(".figma-note")).toHaveLength(1);
+  });
+
+  it("makes one row of a reason many parts share, and folds a long group behind Show all", async () => {
+    const parts = ["Alpha", "Bravo", "Delta", "Echo", "Golf"].map((name, i) => report({ name, node: `${i + 4}:1`, leftOut: [`Note ${name}.`, "A dashed stroke is drawn solid."] }));
+    show(fakeApi(), done(parts));
+    await screen.findByText(/on your board/);
+    expect(screen.getByText("Alpha, Bravo and 3 more")).toBeTruthy();
+    expect(screen.getAllByText("A dashed stroke is drawn solid.")).toHaveLength(1);
+    const more = button("Show all 6");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".fold-rest")!.querySelectorAll(".figma-note")).toHaveLength(3);
+    fireEvent.click(more);
+    expect(button("Show fewer").getAttribute("aria-expanded")).toBe("true");
   });
 
   it("says why when Take Figma’s could not start, and clears it on the next press", async () => {
