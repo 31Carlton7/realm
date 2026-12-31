@@ -808,10 +808,11 @@ async function createWindow(info: { port: number; home: string; token: string },
   // (first-launch.ts), or, where the layer cannot be see-through, playing the opening inside itself.
   const openingMode = openingPlays && windows.size === 0 && profileId === null && spaceId === null && !session
     ? (process.platform === "linux" ? "inside" : opening.active ? "first" : null) : null;
+  const size = session ? SESSION_WINDOW_SIZE : WINDOW_SIZE;
   const place = openingMode === "first" ? { ...firstWindowPlace(primary.workArea, WINDOW_SIZE), center: false }
     : restoredBounds(savedWindow,
       [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
-      session ? SESSION_WINDOW_SIZE : WINDOW_SIZE);
+      size);
   const scratch = liveScratch({ packaged: app.isPackaged, env: process.env });
   // The theme's colours as the last window painted them, or Realm's own, for this one's boot mark
   // (boot-colors.ts).
