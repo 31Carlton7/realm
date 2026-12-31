@@ -284,7 +284,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: .live-check
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            apps/desktop/scripts
           persist-credentials: false
 
       - uses: ./.github/actions/setup
@@ -346,7 +348,9 @@ jobs:
           FOLDERS: ${{ matrix.folders }}
           PARTS: ${{ inputs.parts }}
           OUT: ${{ github.workspace }}/live-out
-        run: node .live-check/scripts/live-checks.mjs run
+        run: |
+          cp .live-check/apps/desktop/scripts/prompter-stack-live.mjs apps/desktop/scripts/prompter-stack-live.mjs
+          node .live-check/scripts/live-checks.mjs run
 
       - uses: actions/upload-artifact@v4
         if: always()
