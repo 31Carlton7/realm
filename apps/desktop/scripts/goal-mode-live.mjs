@@ -31,6 +31,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9358), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8924);
@@ -104,25 +105,12 @@ function rpc(port, token) {
 
 const HELPERS = `
 window.__live = window.__live ?? {
-  type(value, caret) {
-    const el = document.querySelector('.composer-input');
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.setSelectionRange(caret ?? value.length, caret ?? value.length);
-    el.dispatchEvent(new Event("select", { bubbles: true }));
-    return true;
-  },
   commands() { return [...document.querySelectorAll(".slash-row .mention-row-id")].map((n) => n.textContent); },
   pick(id) {
     const row = [...document.querySelectorAll(".slash-row")].find((r) => r.querySelector(".mention-row-id")?.textContent === "/" + id);
     if (!row) return false;
     row.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    return true;
-  },
-  enter() {
-    const el = document.querySelector('.composer-input');
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     return true;
   },
   strip() {
@@ -217,7 +205,7 @@ async function main() {
   await sleep(300);
 
   // ── 1. The mode commands ────────────────────────────────────────────────
-  await evalIn(c, `__live.type("/")`);
+  await evalIn(c, prompter().setDraft("/"));
   await sleep(200);
   const commands = await evalIn(c, `__live.commands()`);
   check("the picker offers the mode commands and /goal", ["/build", "/plan", "/ask", "/goal"].every((id) => commands.includes(id)), commands);
@@ -225,7 +213,7 @@ async function main() {
   await evalIn(c, `__live.pick("plan")`);
   await until(async () => (await evalIn(c, `__live.mode()`)) === "plan", 8000, "plan mode");
   check("/plan puts the prompter in Plan", (await evalIn(c, `__live.mode()`)) === "plan");
-  await evalIn(c, `__live.type("/a")`);
+  await evalIn(c, prompter().setDraft("/a"));
   await sleep(200);
   await evalIn(c, `__live.pick("ask")`);
   await until(async () => (await evalIn(c, `__live.mode()`)) === "ask", 8000, "ask mode");
@@ -233,23 +221,23 @@ async function main() {
   // …and the session row agrees, which is what the agent is actually started with.
   check("the session itself moved, not just the card",
     (await api.call("sessions.get", { id: sid })).permissionMode === "ask");
-  await evalIn(c, `__live.type("/b")`);
+  await evalIn(c, prompter().setDraft("/b"));
   await sleep(200);
   await evalIn(c, `__live.pick("build")`);
   await until(async () => (await evalIn(c, `__live.mode()`)) === "build", 8000, "build mode");
   check("/build takes it back", (await evalIn(c, `__live.mode()`)) === "build");
 
   // ── 2. /goal switches to Goal mode, and the next message starts it ──────
-  await evalIn(c, `__live.type("/go")`);
+  await evalIn(c, prompter().setDraft("/go"));
   await sleep(200);
   await evalIn(c, `__live.pick("goal")`);
   await until(async () => (await evalIn(c, `__live.mode()`)) === "goal", 8000, "goal mode");
-  const left = await evalIn(c, `document.querySelector('.composer-input').value`);
+  const left = await evalIn(c, prompter().draft());
   check("/goal puts the prompter in Goal mode and leaves the box empty", left === "", { left });
   check("…and nothing has been started yet", (await api.call("goals.get", { sessionId: sid })).goal === null);
 
-  await evalIn(c, `__live.type("keep saying hello until I stop you")`);
-  await evalIn(c, `__live.enter()`);
+  await evalIn(c, prompter().setDraft("keep saying hello until I stop you"));
+  await evalIn(c, prompter().send());
   const goal = await until(async () => (await api.call("goals.get", { sessionId: sid })).goal, 15000, "a goal");
   check("Enter starts the goal on what was typed", goal.objective === "keep saying hello until I stop you", goal.objective);
 

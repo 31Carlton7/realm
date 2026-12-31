@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PrRefSchema } from "./code-review";
+import { MemoryPressureSchema } from "./resources";
 import { AgentKindSchema, IdSchema, SessionSchema } from "./entities";
 import { SessionEventSchema } from "./session-events";
 import { SkillIdSchema } from "./skills";
@@ -89,6 +90,21 @@ export const SUBAGENTS_NEST_DEFAULT = true;
 export function delegationDepth(nest: unknown): number {
   return (typeof nest === "boolean" ? nest : SUBAGENTS_NEST_DEFAULT) ? Number.POSITIVE_INFINITY : MAX_DELEGATION_DEPTH;
 }
+
+/**
+ * What one more sub-agent of a session adds to: the open runs in its tree, how deep it would sit, the
+ * Mac's memory and the plan it spends from. Realm warns on these rather than refusing a sub-agent:
+ * `words` is the warning, or null when there is nothing to say. The spawn result carries it to the
+ * agent, and `delegation.changed` to the session's Agents tab.
+ */
+export const DelegationStrainSchema = z.object({
+  treeRunning: z.number().int().nonnegative(),
+  depth: z.number().int().positive(),
+  memory: MemoryPressureSchema,
+  plan: z.object({ label: z.string(), percent: z.number() }).nullable(),
+  words: z.string().nullable(),
+});
+export type DelegationStrain = z.infer<typeof DelegationStrainSchema>;
 
 /**
  * How a delegated run ended — the delegation engine's settle vocabulary, stated once so the engine
@@ -219,7 +235,7 @@ export const DelegatedChildSchema: z.ZodType<DelegatedChild, z.ZodTypeDef, unkno
   /** How much of that budget it has spent, as of `at` — the time waiting on the user is not charged.
    *  Settled, it is the final figure. */
   working: z.object({ ms: z.number(), at: z.number() }).nullable().optional(),
-  /** Sub-agents of this one — only on records from before a sub-agent could no longer start its own. */
+  /** The sub-agents this one started, and theirs, at every depth. */
   children: z.array(DelegatedChildSchema).optional(),
   /** The cards it is waiting on, and whether its lead may answer each (`leadAnswerable`). */
   openRequests: z.array(z.object({ requestId: z.string(), title: z.string(), leadAnswerable: z.boolean() })).optional(),

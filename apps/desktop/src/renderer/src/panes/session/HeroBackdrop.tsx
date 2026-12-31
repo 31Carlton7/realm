@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useApp } from "../../state/store";
-import { BackdropRenderer, LOOKS, readPalette, resolveColor, type Palette, type Rect, type Rgb } from "./hero-backdrop";
+import { BackdropRenderer, LOOKS, plainGround, readPalette, resolveColor, type Palette, type Rect, type Rgb } from "./hero-backdrop";
 import { COLOR_LOOKS, paintColorBackdrop, type ColorRender, type Picture, type TextRun } from "./hero-backdrop-color";
 import { loopMayRun, resolveBackdrop, type Backdrop } from "./backdrop-gallery";
 import { useYourBackgrounds } from "../../state/your-backgrounds";
@@ -161,7 +161,7 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
     const look = LOOKS[lookId];
     const root = document.documentElement;
     let r: BackdropRenderer;
-    try { r = new BackdropRenderer(canvas); } catch { canvas.hidden = true; return; }
+    try { r = new BackdropRenderer(canvas); } catch { plainGround(canvas); return; }
     let pal: Palette = readPalette(root);
     let calm = calmRef.current;
     let dpr = 1;
@@ -240,8 +240,8 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
     };
   // The key names the picture and its treatment; a new object for the same backdrop is not a new one.
   }, [backdrop.key, backdrop.moves, lookId, shown]);
-  // A canvas whose context was let go cannot be given another, so each showing has its own.
-  return <canvas key={String(shown)} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} />;
+  // A canvas whose context was let go cannot be given another, so each renderer has its own.
+  return <canvas key={`${backdrop.key}|${backdrop.moves}|${shown}`} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} />;
 }
 
 /** The greeting's two inks: the theme's own, and its other pole (the ground, solid) for a picture the
@@ -649,6 +649,6 @@ function LoopBackdrop({ backdrop, phase, held = false, settle = false, shown = t
     };
   // The key names the picture and its treatment; a new object for the same backdrop is not a new one.
   }, [backdrop.key, phase, shown]);
-  return <canvas key={String(shown)} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} data-loop=""
+  return <canvas key={`${backdrop.key}|${shown}`} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} data-loop=""
     data-phase={phase === "chat" ? "chat" : undefined} data-settle={settle || undefined} />;
 }

@@ -21,7 +21,7 @@ const KEEPS_ITS_OWN_LIST = [
 
 const repo = join(import.meta.dirname, "../../../../..");
 const ids = Object.keys(DEFAULT_CLOUD_HOST_SPECS);
-const NAMED = new RegExp(`\\b(Google Cloud|AWS|Blaxel)\\b|["'\`](${ids.join("|")})["'\`]`, "g");
+const NAMED = new RegExp(`\\b(Google Cloud|AWS|Blaxel|Azure)\\b|["'\`](${ids.join("|")})["'\`]`, "g");
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -45,6 +45,6 @@ describe("provider names in the renderer", () => {
   });
 
   it("knows every provider a driver can make", () => {
-    expect(ids).toEqual(["gcp", "aws", "blaxel"]);
+    expect(ids).toEqual(["gcp", "aws", "blaxel", "azure"]);
   });
 });

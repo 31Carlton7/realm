@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-commands-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -96,7 +97,7 @@ try {
   async function attachReloaded() {
     for (const t of (await app.targets()).filter((t) => t.type === "page" && t.url.startsWith("file://"))) {
       const p = t.webSocketDebuggerUrl === undefined ? null : await cdp(t.webSocketDebuggerUrl).catch(() => null);
-      if (p && await p.eval(`!window.__beforeReload && !!document.querySelector('.composer-input')`).catch(() => false)) return p;
+      if (p && await p.eval(`!window.__beforeReload && ${prompter().present()}`).catch(() => false)) return p;
       p?.close();
     }
     return null;
@@ -105,14 +106,8 @@ try {
     const { data } = await page.send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { scale: 1, ...clip } } : {}) });
     fs.writeFileSync(file, Buffer.from(data, "base64"));
   };
-  const type = (value) => page.eval(`(() => {
-    const el = document.querySelector('.composer-input');
-    el.focus();
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.setSelectionRange(${value.length}, ${value.length});
-    el.dispatchEvent(new Event("select", { bubbles: true }));
-    return true; })()`);
+  const type = (value) => page.eval(`${prompter().focus()};
+    ${prompter().setDraft(value)}`);
   const rows = () => page.eval(`[...document.querySelectorAll(".slash-row .mention-row-id")].map((n) => n.textContent)`);
   const pickerBox = () => page.eval(`(() => { const r = document.querySelector('#slash-list')?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; })()`);
 
@@ -125,7 +120,7 @@ try {
       const seen = [];
       for (const t of await app.targets()) {
         const p = t.webSocketDebuggerUrl ? await cdp(t.webSocketDebuggerUrl).catch(() => null) : null;
-        seen.push({ type: t.type, url: t.url, dom: await p?.eval(`({ before: !!window.__beforeReload, composer: !!document.querySelector('.composer-input'), text: document.body.innerText.slice(0, 400) })`).catch((e) => String(e)) });
+        seen.push({ type: t.type, url: t.url, dom: await p?.eval(`({ before: !!window.__beforeReload, composer: ${prompter().present()}, text: document.body.innerText.slice(0, 400) })`).catch((e) => String(e)) });
         p?.close();
       }
       log(`${theme}-reload-failure`, seen);

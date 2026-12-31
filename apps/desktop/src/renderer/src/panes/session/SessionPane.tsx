@@ -46,6 +46,7 @@ import { MediaSessionContext } from "../../components/viewer/open";
 import { capabilities } from "../../platform";
 import { visibleAgentsSession } from "../../state/view-room";
 import { FindBar } from "../../find/FindBar";
+import { ToolThumbOpen } from "./ToolThumbs";
 
 /** Stable empty array: a fresh `[]` from the selector on every render makes useSyncExternalStore
  *  re-render (and warn) forever. */
@@ -586,6 +587,11 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const openFileAt = useCallback((path: string, line: number | null) => { run(() => openDocumentPath(path, ownEnvironmentId, null, { line: line ?? undefined, beside: { sessionId: id } })); },
     [run, openDocumentPath, ownEnvironmentId, id]);
   const checkout = useMemo(() => (checkoutRoot ? { root: checkoutRoot, onOpen: openFileAt } : null), [checkoutRoot, openFileAt]);
+  /* A read's thumbnail opens its file where a reply's picture does. None on another computer, whose
+     files this Mac cannot draw, and none in Terminal view, which prints what a terminal would. */
+  const toolThumbnails = useApp((s) => s.toolThumbnails);
+  const thumbsHere = toolThumbnails && (session?.host ?? LOCAL_HOST) === LOCAL_HOST && view !== "terminal";
+  const openThumb = useMemo(() => (thumbsHere ? (path: string) => openFileAt(path, null) : null), [thumbsHere, openFileAt]);
   /* The edit cards' half: every checkpoint in this checkout (whether a turn's Undo is honest), the
      turn's own diff for Review, and Undo through the checkpoint restore's own confirmation. */
   const envCheckpoints = useApp((s) => (ownEnvironmentId ? s.envCheckpoints[ownEnvironmentId] : undefined));
@@ -890,6 +896,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       {ready ? <OnboardingArt src={readyArt} ready />
         : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
       <FindBar itemId={item.id} sessionId={id} spaceId={session.spaceId} paneRef={paneRef} />
+      <ToolThumbOpen.Provider value={openThumb}>
       <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
@@ -919,6 +926,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onCancelMove={peek ? undefined : () => run(() => cancelSessionMove(id))}
         face={view === "terminal" ? "terminal" : "chat"} terminalHead={terminalHead}
         afterMessages={heldForHost && heldForHost.sends.length > 0 ? <HeldSends sends={heldForHost.sends} /> : undefined} />
+      </ToolThumbOpen.Provider>
       {peek
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install

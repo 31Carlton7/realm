@@ -300,10 +300,11 @@
 }
 
 /* Fill only — no ring, and no ::before lift. A code block is content INSIDE a message, not a card
-   floating over the pane, and a shadow under one would lift it off the transcript it belongs to.
-   `overflow: hidden` still clips a square, which costs nothing here: the only child is a `<pre>`
-   with no background of its own, so there is nothing at the corners for the square clip to reveal. */
-:root[data-squircle] .md-code { --sq-fill: var(--fill-1); box-shadow: none; }
+   floating over the pane, and a shadow under one would lift it off the transcript it belongs to. Its
+   curve is the card rung's, the painter's `--r-md` being the `--sq-md` every other place states.
+   Its `overflow: clip` still clips a square, which costs nothing here: the `<pre>` has no background
+   of its own, and the head's bar takes a face only while it is stuck, a gap in from the edges. */
+:root[data-squircle] .md-code { --sq-fill: var(--fill-1); box-shadow: none; --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
 /* A tool call's panel is a fenced block's panel on the card rung, painted the same way. */
 :root[data-squircle] .tool-panel { --sq-fill: var(--page); box-shadow: none;
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
