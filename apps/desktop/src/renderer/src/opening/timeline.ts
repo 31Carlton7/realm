@@ -39,9 +39,8 @@ export const STILL_FADE_MS = 600;
 export type Rgb = [number, number, number];
 export type Rect = { x: number; y: number; w: number; h: number };
 
-/** The mark's cells on the wall's grid, from `mark.svg` (mark-cells.ts): x, y pairs in cells from the
- *  mark's top-left, and each cell's plane, 0 the top, 1 the left wall, 2 the right wall. */
-export type MarkCells = { xy: Int16Array; plane: Uint8Array; w: number; h: number };
+/** Covered cells from the top left of the flat logo, in x, y pairs, and its one ink. */
+export type MarkCells = { xy: Int16Array; ink: Rgb; w: number; h: number };
 
 export type Stage = {
   /** The layer's size, CSS px. */
@@ -55,14 +54,7 @@ export type Stage = {
 };
 
 /** The colours a frame is drawn in, 0..1. `far` is the wall's dot tone, where a grain ends. */
-export type Tones = { accent: Rgb; planes: [Rgb, Rgb, Rgb]; far: Rgb };
-
-/** The three planes of the mark as `mark.svg` draws them. */
-export const MARK_PLANES: [Rgb, Rgb, Rgb] = [
-  [0x9c / 255, 0xc1 / 255, 0xff / 255],
-  [0x4f / 255, 0x8c / 255, 0xf5 / 255],
-  [0x24 / 255, 0x57 / 255, 0xc4 / 255],
-];
+export type Tones = { accent: Rgb; far: Rgb };
 
 /** Floats per grain in `Frame.data`: x, y (CSS px, the cell's top-left), r, g, b, a (premultiplied). */
 export const STRIDE = 6;
@@ -94,7 +86,7 @@ export type Grains = {
   ex: Float32Array; ey: Float32Array;
   /** The burst's small lag by distance from the centre, ms, and a phase for the hold's shimmer. */
   lag: Float32Array; phase: Float32Array;
-  plane: Uint8Array;
+  ink: Rgb;
   cx: number; cy: number;
 };
 
@@ -136,7 +128,7 @@ function edgeOf(r: Rect, cx: number, cy: number, dx: number, dy: number): [numbe
  */
 export function layoutGrains(stage: Stage): Grains {
   const { mark, cell, screen } = stage;
-  const n = mark.plane.length;
+  const n = mark.xy.length / 2;
   const next = rng(stage.seed);
   const { cx, cy } = markCentre(stage);
   const origin = stage.window ?? { x: 0, y: 0, w: screen.w, h: screen.h };
@@ -148,7 +140,7 @@ export function layoutGrains(stage: Stage): Grains {
     sx: new Float32Array(n), sy: new Float32Array(n), kx: new Float32Array(n), ky: new Float32Array(n),
     tx: new Float32Array(n), ty: new Float32Array(n), t0: new Float32Array(n), t1: new Float32Array(n),
     ex: new Float32Array(n), ey: new Float32Array(n), lag: new Float32Array(n), phase: new Float32Array(n),
-    plane: mark.plane,
+    ink: mark.ink,
   };
   for (let i = 0; i < n; i++) {
     const tx = left + mark.xy[i * 2]! * cell, ty = top + mark.xy[i * 2 + 1]! * cell;
@@ -194,7 +186,6 @@ export function frameAt(t: number, g: Grains, tones: Tones, out: Frame, alive = 
   const holding = t >= OPENING.gather;
   for (let i = 0; i < g.n; i++) {
     let x: number, y: number, a: number, r: number, gg: number, b: number;
-    const plane = tones.planes[g.plane[i]!]!;
     // The clock stands at the hold while Realm gets ready, so the hold includes it.
     if (t <= OPENING.hold) {
       const span = g.t1[i]! - g.t0[i]!;
@@ -205,10 +196,10 @@ export function frameAt(t: number, g: Grains, tones: Tones, out: Frame, alive = 
       const q = 1 - p;
       x = q * q * g.sx[i]! + 2 * q * p * g.kx[i]! + p * p * g.tx[i]!;
       y = q * q * g.sy[i]! + 2 * q * p * g.ky[i]! + p * p * g.ty[i]!;
-      // Fades in as it leaves the edge; takes its plane's tone as it lands.
+      // Fades in as it leaves the edge; takes the logo's ink as it lands.
       a = clamp01((t - g.t0[i]!) / 300);
       const land = smooth(clamp01((raw - 0.82) / 0.18));
-      r = mix(tones.accent[0], plane[0], land); gg = mix(tones.accent[1], plane[1], land); b = mix(tones.accent[2], plane[2], land);
+      r = mix(tones.accent[0], g.ink[0], land); gg = mix(tones.accent[1], g.ink[1], land); b = mix(tones.accent[2], g.ink[2], land);
       if (raw >= 1) { x = g.tx[i]!; y = g.ty[i]!; }
       // Held, it stays on its cell; a few cells breathe, so the mark is alive while Realm gets ready.
       if (holding && raw >= 1 && (i & 15) === 0) {
@@ -220,7 +211,7 @@ export function frameAt(t: number, g: Grains, tones: Tones, out: Frame, alive = 
       const q = easeOutQuart(clamp01((t - OPENING.hold - g.lag[i]!) / (BURST_MS - g.lag[i]!)));
       x = mix(g.tx[i]!, g.ex[i]!, q); y = mix(g.ty[i]!, g.ey[i]!, q);
       a = 1 - smooth(clamp01((q - 0.6) / 0.4));
-      r = mix(plane[0], tones.far[0], q); gg = mix(plane[1], tones.far[1], q); b = mix(plane[2], tones.far[2], q);
+      r = mix(g.ink[0], tones.far[0], q); gg = mix(g.ink[1], tones.far[1], q); b = mix(g.ink[2], tones.far[2], q);
       if (a <= 0) continue;
     }
     d[k++] = x; d[k++] = y; d[k++] = r * a; d[k++] = gg * a; d[k++] = b * a; d[k++] = a;
