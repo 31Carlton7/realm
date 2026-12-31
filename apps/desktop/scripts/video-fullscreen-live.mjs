@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { launchLiveApp, until, sleep } from "./lib/live-app.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const out = process.env.LIVE_OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "video-fullscreen-proof-"));
+fs.mkdirSync(out, { recursive: true });
+const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const app = await launchLiveApp({
+  name: "video-exit-fullscreen",
+  timeoutMs: 45_000,
+  keep: true,
+  args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"],
+});
+const { page } = app;
+const quoted = JSON.stringify;
+const facts = { head, checks: [] };
+let socket;
+try {
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await setupLiveSpace(page, "Full screen proof");
+  socket = new WebSocket(`ws://127.0.0.1:${app.ports.server}`, tokenProtocols(await daemonToken(app.home)));
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  let seq = 0;
+  async function call(method, params) {
+    const id = String(++seq);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        socket.removeEventListener("message", receive);
+        reject(new Error(`Timed out: ${method}`));
+      }, 15_000);
+      function receive(event) {
+        const message = JSON.parse(event.data);
+        if (message.id !== id) return;
+        socket.removeEventListener("message", receive);
+        clearTimeout(timer);
+        if (message.ok) resolve(message.result);
+        else reject(new Error(`${method}: ${message.error?.message}`));
+      }
+      socket.addEventListener("message", receive);
+      socket.send(quoted({ id, method, params }));
+    });
+  }
+
+  const session = await until(async () => (await call("sessions.listAllFull", {}))[0], 12_000, "setup session");
+  await call("sessions.setAgent", { id: session.id, agentKind: "fake" });
+  const [fake] = await call("sessions.listAllFull", {});
+  assert.equal(fake.agentKind, "fake");
+  const root = (await call("documents.spaceRoot", { spaceId: fake.spaceId })).root;
+  assert(root.startsWith(app.home + path.sep), "expected a scratch Documents root");
+  fs.mkdirSync(root, { recursive: true });
+  const fixture = path.join(root, "Color bars.mp4");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=15:duration=3",
+    "-threads", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", fixture]);
+  await call("sessions.send", { id: fake.id, text: "The sample is at `" + fixture + "`.", attachments: [], mentions: [] });
+
+  const getState = `(() => {
+    const shell = document.querySelector(".app");
+    if (!shell) return;
+    for (let fiber = shell[Object.keys(shell).find((key) => key.startsWith("__reactFiber$"))]; fiber; fiber = fiber.return) {
+      const store = fiber.memoizedProps?.value;
+      if (typeof store?.getState === "function" && "toasts" in store.getState()) return store.getState();
+    }
+  })`;
+  const button = (player, label) => `${player} button[aria-label="${label}"]`;
+  const readButton = (selector) => page.eval(`(() => {
+    const node = document.querySelector(${quoted(selector)});
+    if (!node) return null;
+    return {
+      label: node.getAttribute("aria-label"),
+      tooltip: node.title,
+      paths: [...node.querySelectorAll("svg path")].map((path) => path.getAttribute("d")),
+    };
+  })()`);
+  async function press(selector) {
+    const { x, y } = await page.eval(`(() => {
+      const node = document.querySelector(${quoted(selector)});
+      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`);
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  }
+  async function exercise(variant, name) {
+    const player = `.video-player[data-variant="${variant}"]`;
+    await until(() => page.eval(`document.querySelector(${quoted(player + " video")})?.readyState >= 1`), 25_000, `${name} video`);
+    const enter = button(player, "Full screen");
+    const exit = button(player, "Exit full screen");
+    for (const theme of ["dark", "light"]) {
+      await page.eval(`(${getState})().setThemePref(${quoted(theme)})`);
+      await until(() => page.eval(`document.documentElement.dataset.mode === ${quoted(theme)}`), 5_000, theme);
+      assert.equal((await readButton(enter)).tooltip, "Full screen (f)");
+      await press(enter);
+      await until(() => page.eval(`document.fullscreenElement?.matches(${quoted(player)})`), 8_000, "real DOM full screen");
+      const control = await readButton(exit);
+      assert.equal(control.tooltip, "Exit full screen (f)");
+      assert(control.paths.length > 0);
+      await sleep(550);
+      const strip = await page.eval(`(() => {
+        const rect = document.querySelector(${quoted(player + " .video-controls")}).getBoundingClientRect();
+        const y = Math.floor(rect.top) - 16;
+        return { x: 0, y, width: innerWidth, height: innerHeight - y };
+      })()`);
+      await app.screenshot(path.join(out, `${name}-${theme}.png`), strip);
+      await press(exit);
+      await until(() => page.eval("document.fullscreenElement === null"), 8_000, "exit via the button");
+      assert.equal((await readButton(enter)).label, "Full screen");
+      facts.checks.push({ name, theme, ...control, entered: true, exited: true });
+      console.log(`${name} ${theme}: entered and exited full screen`);
+    }
+  }
+  await exercise("inline", "inline");
+  await call("documents.openPath", { spaceId: fake.spaceId, environmentId: fake.environmentId, path: fixture, openedBy: fake.id });
+  await exercise("pane", "documents");
+} finally {
+  fs.writeFileSync(path.join(out, "checks.json"), quoted(facts, null, 2) + "\n");
+  socket?.close();
+  await app.stop();
+}
