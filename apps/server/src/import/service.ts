@@ -4,7 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   IMPORTED_SPACE_NAME, ImportSourceSchema, SkillIdSchema, newId, sessionEvent, withImportedMemory,
-  type ImportMatch, type ImportNewSpace, type ImportRefileCandidate, type ImportRefileResult, type Session, type SessionEvent, type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
+  type ImportMatch, type ImportNewSpace, type ImportRefileCandidate, type ImportRefileResult, type Session, type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
   type ImportSessionCandidate, type ImportSource, type ImportSkillCandidate, type ImportSourceReport,
   type SessionImportProgress, type SessionImportStatus, type Space,
 } from "@realm/contracts";
@@ -20,16 +20,14 @@ import type { SpacesStore } from "../store/spaces";
 import type { MemoryService } from "../memory/service";
 import { skillsRoot } from "../skills/service";
 import { RpcError } from "../store/rows";
-import {
-  cursorMetaCwd, findClaudeMemories, findClaudeSessions, findCodexSessions, findCursorSessions, findSkills,
-  loadTranscript, readText, type FoundSession,
-} from "./discover";
+import { findClaudeMemories, findSessions, findSkills, loadTranscript, readText, type FoundSession } from "./discover";
 import { matchSpace, type MatchWorld } from "./match";
 import { findMcpServers, type FoundMcpServer } from "./mcp-servers";
 import { resolveProject } from "./project";
 import { pickFolder } from "../workspace/spaces";
+import { builtReader, scanTranscripts } from "./reader";
 import { defaultRoots, isScratchPath, type ImportRoots } from "./sources";
-import type { ParsedTranscript } from "./transcript";
+import { firstMessage, type ParsedTranscript } from "./transcript";
 
 // Older imports recorded a file path because an archive has no provider link on its session row.
 const IMPORTED_KEYS = "import.sources";
@@ -42,13 +40,6 @@ function projectCwd(cwd: string): string | null {
 
 /** A session in the middle of something, which a move would pull out from under its agent. */
 const BUSY: ReadonlySet<Session["status"]> = new Set(["running", "waiting_permission", "moving"]);
-
-/** A conversation's opening words, as the parsers and the imported events both record them. */
-function firstMessage(events: readonly SessionEvent[]): string | null {
-  const first = events.find((e) => e.type === "user_message");
-  const text = first?.type === "user_message" ? first.payload.text.trim() : "";
-  return text === "" ? null : text;
-}
 
 function directoryExists(cwd: string | null): boolean {
   if (cwd === null) return false;
@@ -95,6 +86,8 @@ export type ImportDeps = {
   /** The user's home folder, which decides what counts as a container rather than a project. */
   userHome?: string;
   now?: () => number;
+  /** The worker a scan reads transcripts on (`reader.ts`); null reads them on this thread. */
+  reader?: URL | null;
 };
 
 /**
@@ -111,13 +104,17 @@ export class ImportService {
   private readonly roots: ImportRoots;
   private readonly now: () => number;
   private readonly userHome: string;
+  private readonly reader: URL | null;
   private sessionImport: SessionImportJob | null = null;
   private closing = false;
+  /** Stops every scan still reading when the server closes. */
+  private readonly stopping = new AbortController();
 
   constructor(private d: ImportDeps) {
     this.roots = d.roots ?? defaultRoots();
     this.now = d.now ?? Date.now;
     this.userHome = d.userHome ?? homedir();
+    this.reader = d.reader === undefined ? builtReader() : d.reader;
   }
 
   /** Brings over every source's sessions, or only the `sources` asked for. The progress names all three
@@ -165,6 +162,7 @@ export class ImportService {
 
   async close(): Promise<void> {
     this.closing = true;
+    this.stopping.abort();
     this.sessionImport?.abort.abort();
     await this.sessionImport?.work;
   }
@@ -336,18 +334,10 @@ export class ImportService {
     const matches = new Map<string, ImportMatch>();
     const projects = new Map<string, ReturnType<typeof resolveProject>>();
     const unreadable = { claude: 0, codex: 0, cursor: 0 };
-    for (const f of this.allFound(sources)) {
-      // A turn of the event loop between transcripts: ~/.claude alone can be gigabytes, and read in one
-      // go it held every other request to the server for as long as the scan took.
+    const scanned = scanTranscripts(this.reader, { roots: this.roots, sources: sources && [...sources], now }, signal ?? this.stopping.signal);
+    for await (const { found: f, summary: t } of scanned) {
+      // A turn of the event loop between transcripts, so the matching below never runs as one long block.
       await setImmediate(undefined, { signal });
-      // Cursor keeps its cwd in a sibling `meta.json`, so a scratch session can be recognised without
-      // opening its SQLite store at all. Worth the special case: 1048 of those directories exist on
-      // this machine and all but 21 are empty shells.
-      if (f.source === "cursor") {
-        const quick = cursorMetaCwd(f.path);
-        if (quick && isScratchPath(quick) && !existsSync(join(f.path, "store.db"))) continue;
-      }
-      const t = loadTranscript(f, now);
       if (!t) { unreadable[f.source]++; continue; }
       const cwd = projectCwd(t.cwd);
       const matchPath = cwd ?? "";
@@ -480,7 +470,7 @@ export class ImportService {
     // The on-disk index, built ONCE for the whole apply. Re-deriving it per selected session would
     // re-`readdir` every project directory for each of ~150 imports, which is the same answer many
     // hundreds of times over.
-    const index = new Map(this.allFound().map((f) => [f.key, f]));
+    const index = new Map(findSessions(this.roots).map((f) => [f.key, f]));
     const legacyKeys = this.importedKeys();
     const touchedSpaces = new Set<string>(), touchedMemory = new Set<string>();
     const sessions = selection.sessions.map((sel): ImportOutcome => {
@@ -603,14 +593,12 @@ export class ImportService {
     // Keys are per agent: two CLIs can share an id or a first message without sharing a conversation.
     // A first message that opens conversations in two folders says nothing, so it is dropped.
     const byId = new Map<string, string>(), byFirst = new Map<string, string | null>();
-    const now = this.now();
-    for (const f of this.allFound()) {
+    for await (const { found: f, summary: t } of scanTranscripts(this.reader, { roots: this.roots, now: this.now() }, this.stopping.signal)) {
       await setImmediate();
-      const t = loadTranscript(f, now);
       const cwd = t && projectCwd(t.cwd);
       if (!t || !cwd) continue;
       byId.set(JSON.stringify([f.agentKind, t.providerSessionId]), cwd);
-      const first = firstMessage(t.events);
+      const first = t.firstMessage;
       if (first === null) continue;
       const key = JSON.stringify([f.agentKind, first]);
       byFirst.set(key, byFirst.has(key) && byFirst.get(key) !== cwd ? null : cwd);
@@ -824,13 +812,6 @@ export class ImportService {
   /** Legacy file-path markers survive upgrades, including imports whose checkout was missing. */
   private importedKeys(): Set<string> {
     return new Set(this.d.settings.getIds(IMPORTED_KEYS));
-  }
-
-  /** Every transcript on disk, from all three sources — the one listing both `scan` and `apply`
-   *  build their view from, so a key offered by one is resolvable by the other. */
-  private allFound(only?: ReadonlySet<ImportSource>): FoundSession[] {
-    const find = { claude: findClaudeSessions, codex: findCodexSessions, cursor: findCursorSessions };
-    return ImportSourceSchema.options.filter((source) => !only || only.has(source)).flatMap((source) => find[source](this.roots));
   }
 }
 
