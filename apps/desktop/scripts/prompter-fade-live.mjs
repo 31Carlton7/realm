@@ -33,6 +33,7 @@ import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9336), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8902);
@@ -195,7 +196,7 @@ async function main() {
   const hero = await evalIn(c, `document.querySelector('.session-pane')?.dataset.composer`);
   check("the empty session shows the hero prompter", hero === "hero", { state: hero });
 
-  await evalIn(c, `(() => { __live.setInput(document.querySelector('.composer-input'), ${JSON.stringify(DRAFT)}); return true; })()`);
+  await evalIn(c, prompter().setDraft(DRAFT));
   /* The picture behind the card moves and the card lets it through, so two shots of one card differ by
      whatever drifted under it. Reduce Motion holds the picture still. */
   await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

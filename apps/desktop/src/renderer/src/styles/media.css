@@ -418,6 +418,22 @@ body[data-media-viewer] .app .media-viewer .media-el { visibility: visible; }
 .md-media-ref { display: block; margin: 10px 0; }
 .tool-media { margin-top: 6px; }
 
+/* What a read looked at, small, under its line (ToolThumbs.tsx): the reply's picture strip at the
+   shelf's height, set from the row's name with a hairline down from its glyph, as a folded run's own
+   rows hang off its line. Each picture keeps its own shape and wears its edge on its own curve, the
+   picture outline traced inside the clip. Nothing is drawn until a picture has come, and a file with
+   none takes no room at all. */
+/* off-ladder: the strip's height is the turn's 72px file square (`.made`), and a picture's `shelf`
+   thumbnail is minted at twice it. */
+.fc-strip.tool-thumbs { --strip-h: 72px; --thumb-rule: calc(var(--tool-inset) + var(--tool-lead) / 2); --thumb-x: calc(var(--tool-inset) + var(--tool-lead) + 8px);
+  margin: var(--sp-1) 0 var(--sp-2) var(--thumb-rule); padding-left: calc(var(--thumb-x) - var(--thumb-rule)); border-left: var(--hairline-w) solid var(--line); }
+.fc-strip.tool-thumbs[hidden] { display: none; }
+/* In a transcript the rows sit 10px in with a 10px gap before the name (session.css). */
+:is(.subagent-view, .transcript-col) .fc-strip.tool-thumbs { --thumb-rule: calc(10px + var(--tool-lead) / 2); --thumb-x: calc(20px + var(--tool-lead)); }
+.tool-thumbs .fc-pic { position: relative; }
+.fc-pic-edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none;
+  fill: none; stroke: var(--picture-outline); stroke-width: calc(var(--hairline-w) * 2); }
+
 /* ── A picture or a video on its way ──────────────────────────────────────
    No canvas: the generator's own row says it (ToolCard). Its lead glyph is a frame in the shape of
    what is coming, a square or 16 by 10, whose inside fills with the accent from its foot. Three fills,

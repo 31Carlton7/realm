@@ -21,6 +21,7 @@ import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 if (process.env.ANTHROPIC_API_KEY) {
   console.error("Run this with `env -u ANTHROPIC_API_KEY`: the Claude turn goes on the signed-in account, never an API key.");
@@ -124,18 +125,13 @@ try {
 
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 2, mobile: false });
-  const type = (value) => page.eval(`(() => { const el = __live.input(); if (!el) return false;
-    el.focus();
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.setSelectionRange(${value.length}, ${value.length});
-    el.dispatchEvent(new Event("select", { bubbles: true }));
-    return true; })()`);
+  const type = (value) => page.eval(`${prompter().focus()};
+${prompter().setDraft(value)}`);
   const enter = async () => {
     await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   };
-  const draft = () => page.eval(`__live.input().value`);
+  const draft = () => page.eval(prompter().draft());
   const lit = () => page.eval(`__live.input().getAttribute('aria-activedescendant')`);
   const eventsOf = async (id) => (await api.call("sessions.events", { id })).map((e) => ({ seq: e.seq, type: e.type ?? e.event?.type, payload: e.payload ?? e.event?.payload }));
 

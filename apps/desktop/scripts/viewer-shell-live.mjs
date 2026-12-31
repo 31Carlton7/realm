@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -107,13 +108,6 @@ function rpc(port, token) {
 }
 
 /** A React-controlled field, filled the way typing fills it. */
-const fill = (selector, value) => `(() => {
-  const el = document.querySelector(${JSON.stringify(selector)});
-  if (!el) return false;
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(value)});
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  return true; })()`;
 const click = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`;
 async function key(c, k, code = k, vk = 0) {
   await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk });
@@ -138,10 +132,10 @@ const VIEWER = `(() => {
     zoom: v.querySelector('.media-viewer-zoom')?.textContent ?? null,
     img: img ? { src: img.getAttribute('src').slice(0, 64), natural: [img.naturalWidth, img.naturalHeight], shown: [Math.round(ib.width), Math.round(ib.height)], complete: img.complete } : null,
     video: !!v.querySelector('video'),
-    focusInPrompter: document.activeElement?.matches?.('.media-viewer textarea.composer-input') ?? false,
+    focusInPrompter: ${prompter(".media-viewer").focused()},
     actions: [...v.querySelectorAll('.media-viewer-actions button')].map((b) => b.getAttribute('aria-label')),
     thread: v.querySelector('.media-viewer-thread')?.textContent ?? null,
-    placeholder: v.querySelector('textarea.composer-input')?.getAttribute('placeholder') ?? null,
+    placeholder: ${prompter(".media-viewer").placeholder()},
   }; })()`;
 const viewer = (c) => evalIn(c, VIEWER);
 /** The viewer fades in, and a picture already in the cache is up before the fade is done: a capture
@@ -298,7 +292,7 @@ async function main() {
   await sleep(300);
   const sessionsBefore = (await api.call("sessions.list", { spaceId: space.id })).length;
   const itemsBefore = (await api.call("items.list", { spaceId: space.id })).filter((i) => i.kind === "session").length;
-  await evalIn(c, fill(".media-viewer textarea.composer-input", "What does this diagram show?"));
+  await evalIn(c, prompter(".media-viewer").setDraft("What does this diagram show?"));
   await key(c, "Enter", "Enter", 13);
   await until(() => evalIn(c, `(() => { const b = document.querySelector('.answer-band, .media-viewer-band'); return !!b && b.getAttribute('data-state') === 'done'; })()`), 25_000, "the answer");
   await sleep(600);

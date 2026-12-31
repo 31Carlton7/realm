@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9389), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8957);
@@ -298,7 +299,7 @@ async function main() {
   await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
   await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
     __live.setInput(input, "Realm"); input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer-input')`), 20000, "onboarding's session");
+  await until(() => evalIn(c, `${prompter().present()}`), 20000, "onboarding's session");
 
   // Nothing here talks to a real engine: onboarding's session goes to the fake agent, and so does
   // every session made after it.
@@ -308,7 +309,7 @@ async function main() {
   await api.call("settings.set", { key: "ui.lastAgentKind", value: "fake" });
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
   await c.send("Page.reload", {});
-  await until(() => evalIn(c, `!!document.querySelector('.composer-input') && !!document.querySelector('.sb-new-space')`), 30000, "the window after reload");
+  await until(() => evalIn(c, `${prompter().present()} && !!document.querySelector('.sb-new-space')`), 30000, "the window after reload");
   await keyed(c);
   await sleep(500);
 
