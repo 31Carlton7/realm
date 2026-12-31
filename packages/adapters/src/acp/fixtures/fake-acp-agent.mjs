@@ -28,6 +28,7 @@
  *   ECHO              echoes the raw `prompt` array back as the agent message (prompt-shape assertions)
  *   REVEAL            echoes the journal of everything the client has asked of us
  *   STOP:<reason>     resolves with that stopReason (refusal, max_tokens, …)
+ *   USAGE             resolves with the turn's token counts, in agy 1.5.30's shape
  *   FAIL              rejects session/prompt outright
  *   DIE               opens a tool call and then dies without warning
  *   anything else      a thought chunk, then "Hel" + "lo", then stopReason:"end_turn"
@@ -237,6 +238,7 @@ async function runTurn(id, sessionId, prompt) {
   else if (text.includes("PERMIT2")) await Promise.all([permitTurn(sessionId, 0), permitTurn(sessionId, 1)]);
   else if (text.includes("PERMITEDIT")) await permitTurn(sessionId, 0, "edit");
   else if (text.includes("PERMITOTHER")) await permitTurn(sessionId, 0, "other");
+  else if (text.includes("PERMITREPORT")) { await permitTurn(sessionId, 0); message(sessionId, "FINAL: permitted"); }
   else if (text.includes("PERMIT")) await permitTurn(sessionId, 0);
   else if (text.includes("PLAN")) {
     // ACP's plan is a FULL replacement each time (§3.1), so the second send is a revision of the
@@ -262,7 +264,10 @@ async function runTurn(id, sessionId, prompt) {
   const stop = /STOP:(\w+)/.exec(text);
   if (!pendingPrompts.has(sessionId)) return; // cancelled while we were streaming
   pendingPrompts.delete(sessionId);
-  ok(id, { stopReason: stop ? stop[1] : "end_turn" });
+  const usage = text.includes("USAGE")
+    ? { usage: { inputTokens: 2302, outputTokens: 20, cachedReadTokens: 17549, cachedWriteTokens: 0, thoughtTokens: 18, totalTokens: 19871 } }
+    : {};
+  ok(id, { stopReason: stop ? stop[1] : "end_turn", ...usage });
 }
 
 /** Replays the prior conversation as notifications, then responds — the order §2.3 mandates. */

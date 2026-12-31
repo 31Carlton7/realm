@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { CARET_DEFAULT, platformCapabilities, type Item } from "@realm/contracts";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { CARET_DEFAULT, DOCUMENT_MAX_BYTES, platformCapabilities, type Item } from "@realm/contracts";
 
 /** The pane subscribes to `documents.fileChanged` through the rpc singleton, which needs a real
  *  server port. Mocked here so the test can also FIRE that event — live reload and conflict handling
@@ -441,11 +441,38 @@ describe("a notebook", () => {
   });
 });
 
+describe("an HTML page longer than the editors take", () => {
+  it("shows its source read-only, and a page within the ceiling stays editable", async () => {
+    // THE MUTANT: the source textarea editable at any length, where a 10 MB page took 3 s a keystroke.
+    const big = `<p>${"x".repeat(DOCUMENT_MAX_BYTES)}</p>`;
+    const { api } = renderPane({ "big.html": big, "small.html": "<p>s</p>" }, ["big.html", "small.html"], "big.html");
+    await useSource();
+    const source = await screen.findByLabelText("Read big.html");
+    expect(source).toHaveAttribute("readonly");
+    expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+    expect(screen.getByRole("status")).toHaveAttribute("title", "The pane edits a page's source up to 2 MB. Open this one in another editor to change it.");
+    fireEvent.change(source, { target: { value: "typed" } });
+    expect(api.calls.some((c) => c.startsWith("writeDocument"))).toBe(false);
+
+    fireEvent.click(screen.getByTitle("small.html"));
+    expect(await screen.findByLabelText("Edit small.html")).not.toHaveAttribute("readonly");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Read-only");
+  });
+
+  it("leaves a source file that long editable: the code editor draws only what is on screen", async () => {
+    renderPane({ "run.log": "x".repeat(DOCUMENT_MAX_BYTES + 1) }, ["run.log"], "run.log");
+    await screen.findByRole("tab", { name: /^run\.log/ });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved"));
+  });
+});
+
 describe("a file the pane cannot show", () => {
   it("says why in a sentence, from the read's refusal", () => {
     const err = (code: string, message = "x") => Object.assign(new Error(message), { code });
     expect(unshownReason("/a/huge.md", err("TOO_LARGE"))).toEqual({ says: "huge.md is too large to show here. The pane opens files up to 2 MB.", gone: false });
     expect(unshownReason("/a/plots.ipynb", err("TOO_LARGE"))).toEqual({ says: "plots.ipynb is too large to show here. The pane opens notebooks up to 64 MB.", gone: false });
+    expect(unshownReason("/a/run.log", err("TOO_LARGE"))).toEqual({ says: "run.log is too large to show here. The pane opens code and text files up to 10 MB.", gone: false });
+    expect(unshownReason("/a/scan.html", err("TOO_LARGE"))).toEqual({ says: "scan.html is too large to show here. The pane opens HTML pages up to 16 MB.", gone: false });
     expect(unshownReason("/a/blob.json", err("BINARY"))).toEqual({ says: "blob.json is not text, so the pane cannot show it.", gone: false });
     expect(unshownReason("/a/latin.ts", err("NOT_UTF8"))).toEqual({ says: "latin.ts is not UTF-8 text, so the pane cannot show it.", gone: false });
     expect(unshownReason("/a/gone.md", err("INTERNAL", "ENOENT: no such file or directory, stat '/a/gone.md'"))).toEqual({ says: "gone.md is no longer on disk.", gone: true });
@@ -528,6 +555,24 @@ describe("Show in Finder", () => {
     expect(result.current.map((r) => ("label" in r ? r.label : null))).toEqual(["Reveal in Finder"]);
     act(() => { (result.current[0] as { onSelect: () => void }).onSelect(); });
     expect(reveal).toHaveBeenCalledWith(`${ROOT}/a.md`);
+  });
+
+  /* THE mutant: drop the row from the head's ⋯. A picture, a PDF and a Markdown file all take it, and
+     only the picture's info counts pixels. */
+  it("offers Get info in the head's ⋯ for a picture, a PDF and a Markdown file", async () => {
+    const stat = vi.fn(async (path: string) => ({ path, size: 2048, mtimeMs: 1, birthtimeMs: 1 }));
+    vi.stubGlobal("realm", { files: { reveal, stat } });
+    for (const name of ["shot.png", "brief.pdf", "plan.md"]) {
+      const { store } = renderPane({ [name]: "" }, [name], name);
+      withRoot(store);
+      await screen.findByRole("button", { name: `Show ${name} in Finder` });
+      fireEvent.click(document.querySelector<HTMLButtonElement>(".documents-more")!);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Get info" }));
+      const info = await screen.findByRole("dialog", { name: `Info for ${name}` });
+      await waitFor(() => expect(info.querySelector(".file-info-row")).not.toBeNull());
+      expect(stat).toHaveBeenCalledWith(`${ROOT}/${name}`);
+      cleanup();
+    }
   });
 
   /* THE mutants: the row missing beside Reveal, offered without the bridge, or handed another path. */

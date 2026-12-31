@@ -75,6 +75,8 @@ import {
   CursorInWindowIcon,
   // Onboarding: the memory a space keeps, and Gemini's mark on its agent card.
   Brain02Icon, GoogleGeminiIcon,
+  // A session title's menu: Share's tray, and Move to project's folder handing out.
+  Share08Icon, FolderExportIcon,
 } from "#hugeicons";
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
@@ -299,7 +301,9 @@ export const icons = {
   alarm: AlarmClockIcon, note: Note01Icon, note02: Note02Icon, folder02: Folder02Icon, report: Analytics01Icon,
   tiktok: TiktokIcon, instagram: InstagramIcon, youtube: YoutubeIcon,
   targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon, squareRoundCorner: SquareRoundCornerIcon,
-  browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
+  browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon,
+  // The session title's menu, one per row that has no glyph of its own yet.
+  share: Share08Icon, moveToProject: FolderExportIcon, markUnread: ViewIcon, section: LeftToRightListBulletIcon, newWindow: BrowserIcon, sourceCode: SourceCodeIcon,
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
   settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,

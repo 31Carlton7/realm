@@ -15,6 +15,8 @@ import { waitFor } from "../test-utils";
 import { FakeCloudProvider } from "../cloud/fake";
 import { HostRouter, type HostRouterDeps } from "./router";
 import { RpcError } from "../store/rows";
+import { signInCommand } from "../computers/clone";
+import { droppedLine } from "./relayed-terminal";
 
 /** One host's realm-server, as much of it as the router talks to. */
 class FakeHost {
@@ -102,6 +104,7 @@ class FakeHost {
           if (this.cloneRefusal) throw new CtlError(this.cloneRefusal, "acme/private-app needs a sign-in to clone");
           return { id: "cloned", name: "web-app", rootPath: "/home/realm/realm/web-app" } as T;
         }
+        if (method === "terminals.create") return { terminalId: "far-term", itemId: "far-item" } as T;
         if (method === "agents.probe") return [{ kind: "fake", available: true, loggedIn: null }, { kind: "claude", available: true, loggedIn: true }] as T;
         if (method === "sessions.events") {
           const page = this.events.filter((e) => e.seq > (params.afterSeq as number));
@@ -652,6 +655,23 @@ describe("HostRouter", () => {
     expect(emitted.length).toBe(said);
   });
 
+  it("sends Stop all as a Stop for the sub-agents alone while the lead's turn runs, and nothing to a host that cannot", async () => {
+    const host = new FakeHost();
+    host.protocol = 3;
+    const { id, outbox } = setup(host, "running");
+    await router.ready(id);
+    await router.interrupt(id, "only");
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host).map((c) => c.params)).toEqual([expect.objectContaining({ id: "remote-1", subAgents: "only", subAgentsOlderThanMs: expect.any(Number) })]);
+
+    host.protocol = 1;
+    host.clients[0]!.close();
+    await router.ready(id);
+    await router.interrupt(id, "only");
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host)).toHaveLength(1);
+  });
+
   it("keeps the note a held Stop was waiting with, so a restarted Mac still says when it went", async () => {
     const host = new FakeHost();
     host.protocol = 3;
@@ -910,6 +930,54 @@ describe("HostRouter", () => {
       expect(engineCalls(host).filter((c) => c.method === "sessions.send").map((c) => c.params.text)).toEqual(["first", "right after"]);
       expect(messages(emitted)).toContain("said while no link was open");
       await waitFor(() => host.clients.length === 0);
+    });
+  });
+
+  describe("signIn", () => {
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const size = { cols: 100, rows: 30 };
+
+    it("starts only the sign-in command, in a space named for the local one", async () => {
+      const host = new FakeHost();
+      setup(host);
+      await router.signIn("h1", "local-space", "claude", size);
+      const create = host.calls.find((c) => c.method === "terminals.create");
+      expect(create!.params).toEqual({ spaceId: "remote-space", ...size, command: signInCommand("claude") });
+    });
+
+    it("refuses anything but a sign-in it knows, before dialling", async () => {
+      const host = new FakeHost();
+      setup(host);
+      await expect(router.signIn("h1", "local-space", "rm -rf ~" as never, size)).rejects.toThrow();
+      expect(host.dials).toBe(0);
+      expect(host.calls.some((c) => c.method === "terminals.create")).toBe(false);
+    });
+
+    it("keeps the link while the sign-in runs, and lets it go once the pane closes", async () => {
+      const host = new FakeHost();
+      setup(host, "idle", { idleLinkMs: 30 });
+      const term = await router.signIn("h1", "local-space", "codex", size);
+      await sleep(150);
+      expect(host.clients).toHaveLength(1);
+      term.kill();
+      await waitFor(() => host.clients.length === 0);
+      expect(host.calls.at(-1)).toMatchObject({ method: "terminals.close", params: { terminalId: "far-term" } });
+    });
+
+    it("ends the pane with a plain line when the link drops, and writes none of the sign-in to the log", async () => {
+      const host = new FakeHost();
+      const log: string[] = [];
+      setup(host, "idle", { log: (line) => log.push(line) });
+      const term = await router.signIn("h1", "local-space", "claude", size);
+      const out: string[] = [];
+      const exits: number[] = [];
+      term.onData((d) => out.push(d));
+      term.onExit((e) => exits.push(e.exitCode));
+      host.announce("terminal.data", { terminalId: "far-term", data: "Paste this code: SECRET-CODE-42" });
+      host.clients[0]!.close();
+      await waitFor(() => exits.length === 1);
+      expect(out.join("")).toBe(`Paste this code: SECRET-CODE-42${droppedLine("Lab box")}`);
+      expect(log.join("\n")).not.toContain("SECRET-CODE-42");
     });
   });
 });

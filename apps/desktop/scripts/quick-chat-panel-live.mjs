@@ -41,6 +41,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, desktopRoot, launchLiveApp, sleep, spawnLiveElectron, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 import { noCalendar } from "./quick-chat-panel/no-calendar.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/quick-chat-panel");
@@ -249,12 +250,10 @@ try {
   /* ── chat: a turn in the panel ───────────────────────────────────────────────────────────── */
   t0 = Date.now();
   await open();
-  await until(() => panelPage.eval(`!!document.querySelector(".quick-chat .composer-input")`), 20_000, "the panel's prompter");
+  await until(() => panelPage.eval(`${prompter(".quick-chat").present()}`), 20_000, "the panel's prompter");
   row("chat", "the prompter has the keyboard when the panel opens", await panelPage.eval(`document.activeElement?.className ?? ""`), (await panelPage.eval(`document.activeElement?.classList.contains("composer-input") === true`)));
-  await panelPage.eval(`(() => { const el = document.querySelector(".quick-chat .composer-input");
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, "what is this panel");
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await panelPage.eval(`${prompter(".quick-chat").setDraft("what is this panel")};
+  ${prompter(".quick-chat").send()}`);
   await until(() => panelPage.eval(`document.querySelector(".quick-chat .transcript")?.textContent.includes(${js(REPLY)}) === true`), 30_000, "the scripted reply in the panel");
   const quick = (await api.call("settings.get", { key: "ui.quickChat" })).value;
   const session = await api.call("sessions.get", { id: quick.sessionId });

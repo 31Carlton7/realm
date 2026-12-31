@@ -9,7 +9,7 @@ import { CloudAccountSheet } from "./CloudAccountSheet";
 import { cloudAccount, isDisconnected, type CloudAddProvider, type StoredCloudAccount } from "./cloud-add";
 import { DisconnectAccountSheet, DisconnectCloudSheet } from "./CloudDisconnect";
 
-const CLI: Record<CloudAddProvider, string> = { gcp: "gcloud", aws: "aws", blaxel: "bl" };
+const CLI: Record<CloudAddProvider, string> = { gcp: "gcloud", aws: "aws", blaxel: "bl", azure: "az" };
 
 /**
  * Settings ▸ Devices ▸ Cloud accounts: the accounts each kind of computer Add offers makes machines on.
@@ -123,7 +123,7 @@ export function CloudAccountsSection() {
       </li>
     ));
 
-  const keyName = { gcp: g.keyName, aws: a?.keyName ?? null, blaxel: b.keyName };
+  const keyName = { gcp: g.keyName, aws: a?.keyName ?? null, blaxel: b.keyName, azure: cloud.azure?.keyName ?? null };
   const disconnectingKey = disconnecting === null ? null : keyName[disconnecting];
   const disconnectingAccount = disconnecting === null ? null : cloudAccount(cloud, disconnecting);
   const keepConnected = () => setDisconnecting(null);

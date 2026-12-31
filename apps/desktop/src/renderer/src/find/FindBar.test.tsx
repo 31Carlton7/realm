@@ -133,7 +133,8 @@ describe("FindBar", () => {
     const field = screen.getByLabelText("Find in all sessions");
     fireEvent.keyDown(field, { key: "ArrowDown" });
     fireEvent.keyDown(field, { key: "Enter" });
-    await waitFor(() => expect(other.open).toHaveBeenCalledWith({ query: "alpha", scope: "session" }));
+    // THE MUTANT: leaving out the hit's seq, so the other session finds only in its newest turns.
+    await waitFor(() => expect(other.open).toHaveBeenCalledWith({ query: "alpha", scope: "session", seq: 9 }));
     unregister();
 
     // The row for this session goes back to finding in it.

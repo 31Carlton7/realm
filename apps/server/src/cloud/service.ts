@@ -1,8 +1,9 @@
 import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, realmRuns, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudPreview, type CloudPreviewInput, type CloudStatus, type ComputerDriver, type MadeByRealm, type SetupState } from "@realm/contracts";
-import { ATTACH_DRIVERS, awsHostsOn, offeredInAdd } from "../computers/drivers";
+import { ATTACH_DRIVERS, awsHostsOn, azureHostsOn, offeredInAdd } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
 import { awsAccount, type Aws, type AwsProvider } from "./aws";
+import { azureAccount, azureSubscriptions, type Az } from "./azure";
 import type { BlaxelProvider } from "./blaxel";
 import { gcpActiveAccount, gcpBillingAccounts, gcpProjects, GcpProvider, type Gcloud } from "./gcp";
 import type { CloudAccounts } from "./accounts";
@@ -11,8 +12,13 @@ import type { CloudHostService } from "./hosts";
 
 export const GCP_BILLING_ACCOUNT_KEY = "cloud.gcp.billingAccount";
 export const GCP_PROJECT_KEY = "cloud.gcp.project";
+export const AZURE_SUBSCRIPTION_KEY = "cloud.azure.subscription";
 
-type Provider = "gcp" | "aws" | "blaxel";
+type Provider = "gcp" | "aws" | "blaxel" | "azure";
+
+/** The providers each still behind its own switch, and that switch. */
+const GATED: Partial<Record<string, () => boolean>> = { aws: awsHostsOn, azure: azureHostsOn };
+const gatedOff = (provider: string) => !(GATED[provider]?.() ?? true);
 
 /** Refuses a call on a machine or a sign-in the user disconnected, saying where to undo it. */
 export function disconnectedError(provider: string, account: string): CtlError {
@@ -39,7 +45,7 @@ export class CloudService {
   private adding = new Map<string, number>();
 
   constructor(private d: {
-    gcloud: Gcloud; aws: Aws; settings: SettingsStore; hosts: CloudHostService;
+    gcloud: Gcloud; aws: Aws; az: Az; settings: SettingsStore; hosts: CloudHostService;
     gcp: GcpProvider; ec2: AwsProvider; blaxel: BlaxelProvider; blaxelWorkspace: () => string | null;
     /** Whether Realm holds its own Keychain key for the provider (`CloudSpendService.hasRealmKey`). */
     realmKey?: (provider: Provider) => Promise<boolean>;
@@ -64,10 +70,11 @@ export class CloudService {
       const has = await realmKey(provider);
       return { realmKey: has, keyName: has ? this.d.keyName?.(provider) ?? null : null };
     };
-    const [gcp, aws, gcpKey, blaxelKey] = await Promise.all([this.gcpStatus(), this.awsStatus(), key("gcp"), key("blaxel")]);
+    const [gcp, aws, azure, gcpKey, blaxelKey] = await Promise.all([this.gcpStatus(), this.awsStatus(), this.azureStatus(), key("gcp"), key("blaxel")]);
     return {
       gcp: { ...gcp, ...gcpKey },
       aws: aws && { ...aws, ...await key("aws") },
+      azure: azure && { ...azure, ...await key("azure") },
       blaxel: { ...this.blaxelStatus(), ...blaxelKey },
       // A row of a driver this build does not have is left out.
       hosts: this.d.hosts.list().flatMap((h) => {
@@ -76,9 +83,9 @@ export class CloudService {
       }),
       disconnectedAccounts: this.d.disconnected.list(),
       accounts: (this.d.accounts?.list() ?? [])
-        .filter((a) => a.provider !== "aws" || awsHostsOn())
+        .filter((a) => !gatedOff(a.provider))
         .map((a) => ({ ...a, disconnected: this.d.disconnected.has(a.provider, a.name, a.id) })),
-      defaultAccounts: this.d.accounts?.defaults() ?? { gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT },
+      defaultAccounts: this.d.accounts?.defaults() ?? { gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT, azure: CLI_CLOUD_ACCOUNT },
     };
   }
 
@@ -158,7 +165,7 @@ export class CloudService {
    * CLI config. Hosts made before hosts recorded their account are counted as made on this one.
    */
   async disconnect(provider: Provider, accountId: string | null = null): Promise<CloudStatus> {
-    if (provider === "aws" && !awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot disconnect aws yet");
+    if (gatedOff(provider)) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot disconnect ${provider} yet`);
     if (accountId !== null && accountId !== CLI_CLOUD_ACCOUNT) {
       const stored = this.stored(provider, accountId);
       this.d.disconnected.add(provider, stored.name, stored.id);
@@ -179,7 +186,7 @@ export class CloudService {
   }
 
   async addAccount(input: CloudAccountAdd): Promise<CloudStatus> {
-    if (input.provider === "aws" && !awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot add aws accounts yet");
+    if (gatedOff(input.provider)) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot add ${input.provider} accounts yet`);
     await this.accounts().add(input);
     return this.status();
   }
@@ -200,6 +207,16 @@ export class CloudService {
 
   async setDefaultAccount(provider: Provider, id: string): Promise<CloudStatus> {
     this.accounts().setDefault(provider, id);
+    return this.status();
+  }
+
+  /** The subscription Azure machines go on: one the az sign-in lists as enabled, and no other. */
+  async chooseAzure(subscription: string): Promise<CloudStatus> {
+    if (!azureHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot run hosts on azure yet");
+    if (!(await azureSubscriptions(this.d.az)).some((s) => s.id === subscription)) {
+      throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `The az sign-in has no enabled Azure subscription ${subscription}`);
+    }
+    this.d.settings.set(AZURE_SUBSCRIPTION_KEY, subscription);
     return this.status();
   }
 
@@ -293,6 +310,7 @@ export class CloudService {
     try {
       if (provider === "gcp") return await gcpActiveAccount(this.d.gcloud);
       if (provider === "aws") return await awsAccount(this.d.aws);
+      if (provider === "azure") return await azureAccount(this.d.az);
       if (provider === "blaxel") return this.d.blaxelWorkspace();
       return null;
     } catch {
@@ -316,6 +334,25 @@ export class CloudService {
     try {
       const account = await awsAccount(this.d.aws);
       return account === null ? { ...base, problem: "Not signed in to AWS. Run aws configure or aws sso login in Terminal." } : { ...base, account };
+    } catch (e) {
+      return { ...base, problem: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /** Behind REALM_AZURE_HOSTS=1 like AWS: without it az is never run. */
+  private async azureStatus(): Promise<Omit<NonNullable<CloudStatus["azure"]>, "realmKey" | "keyName"> | null> {
+    if (!azureHostsOn()) return null;
+    const spec = DEFAULT_CLOUD_HOST_SPECS.azure;
+    const base = { account: null, problem: null, subscriptions: [], subscription: null, spec, estimate: null };
+    try {
+      const account = await azureAccount(this.d.az);
+      if (account === null) return { ...base, problem: "Not signed in to Azure. Run az login in Terminal." };
+      if (this.d.disconnected.has("azure", account)) return { ...base, account };
+      const subscriptions = await azureSubscriptions(this.d.az);
+      const saved = this.d.settings.get(AZURE_SUBSCRIPTION_KEY);
+      // Only a choice the user made counts, and only while the sign-in still lists it as enabled.
+      const subscription = subscriptions.find((s) => s.id === saved)?.id ?? null;
+      return { ...base, account, subscriptions, subscription };
     } catch (e) {
       return { ...base, problem: e instanceof Error ? e.message : String(e) };
     }

@@ -207,7 +207,7 @@ async function surface(name, fn) {
 const store = (expr) => `window.__hoverStore.getState().${expr}`;
 const PANEL = `[...document.querySelectorAll('.panehost .panel')].find((p) => p.querySelector(':scope > .panel-bar .panel-title')?.textContent === ${JSON.stringify(TITLE)})`;
 const inSession = (sel) => `[...(${PANEL}?.querySelectorAll(${JSON.stringify(sel)}) ?? [])].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
-const CHIP = inSession('.composer button[aria-label="Model"]');
+const CHIP = inSession('.composer-dock button[aria-label="Model"]');
 
 try {
   await setupLiveSpace(page, "Realm");

@@ -46,7 +46,7 @@ async function connect() {
   const leadCfg = app.gateway.register(writer.homeSessionId!, space.id) as Extract<McpServerConfig, { url: string }>;
   const lead = new Client({ name: "t", version: "1.0.0" }, { capabilities: {} });
   await lead.connect(new StreamableHTTPClientTransport(new URL(leadCfg.url), { requestInit: { headers: leadCfg.headers } }));
-  return { client, lead, sessionId: session.id };
+  return { client, lead, sessionId: session.id, environmentId: session.environmentId };
 }
 
 /** Every row of every table, hashed: a tool that writes anything changes this. The gateway's own
@@ -71,7 +71,7 @@ describe("Realm's read-only tools, through the real gateway", () => {
   });
 
   it("changes nothing in Realm's database when each one is called", async () => {
-    const { client, lead, sessionId } = await connect();
+    const { client, lead, sessionId, environmentId } = await connect();
     const leadOnly = new Set(["realm-team__space_teams"]);
     const args: Record<string, Record<string, unknown>> = {
       "realm-docs__docs_search": { query: "lecture" },
@@ -86,6 +86,7 @@ describe("Realm's read-only tools, through the real gateway", () => {
       "realm-browser__browser_snapshot": { browserId: "b_none" },
       "realm-browser__browser_read": { browserId: "b_none" },
       "realm-browser__browser_screenshot": { browserId: "b_none" },
+      "realm-workspace__worktree_status": { environmentId },
     };
     const answered = new Map<string, boolean>();
     for (const name of REALM_READ_ONLY_TOOLS) {

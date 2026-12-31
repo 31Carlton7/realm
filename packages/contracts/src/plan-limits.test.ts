@@ -15,8 +15,10 @@ describe("PLAN_LIMIT_REPORTING", () => {
     // all — claiming one would put confident numbers behind an empty panel.
     expect(PLAN_LIMIT_REPORTING.claude).toEqual({ source: "claude-sdk", plan: true, warns: true });
     expect(PLAN_LIMIT_REPORTING.codex.source).toBe("codex-app-server");
+    // Antigravity's comes from its CLI's own /usage command (agy 1.5.30), not the ACP wire.
+    expect(PLAN_LIMIT_REPORTING["acp:antigravity"]).toEqual({ source: "agy-usage", plan: false, warns: false });
     for (const kind of Object.keys(PLAN_LIMIT_REPORTING)) {
-      if (kind.startsWith("acp:")) expect(PLAN_LIMIT_REPORTING[kind as "acp:cursor"].source, kind).toBe("none");
+      if (kind.startsWith("acp:") && kind !== "acp:antigravity") expect(PLAN_LIMIT_REPORTING[kind as "acp:cursor"].source, kind).toBe("none");
     }
   });
 
