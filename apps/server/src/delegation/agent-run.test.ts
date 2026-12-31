@@ -13,6 +13,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { createApp, type App } from "../app";
 import { ProfilesStore } from "../store/profiles";
 import { SpacesStore } from "../store/spaces";
+import { EnvironmentService } from "../environments/service";
 import { EnvironmentsStore } from "../store/environments";
 import { SettingsStore } from "../store/settings";
 import { ItemsStore } from "../store/items";
@@ -732,6 +733,29 @@ describe("environments — named, fresh worktree, or the space primary", () => {
     expect(text(result)).toContain("runs only in its caller's own space");
     expect(app.sessions.list(spaceId)).toHaveLength(1);
     expect(app.sessions.list(spaceB.id)).toHaveLength(0);
+  });
+
+  it("starts with the lead's lowered access when it changes during worktree creation", async () => {
+    const { spaceId, parentId, fake } = await boot({ parentMode: "bypassPermissions" });
+    const environment = new EnvironmentsStore(app.db).ensurePrimary(spaceId);
+    const startPoint = vi.spyOn(EnvironmentService.prototype, "startPoint").mockResolvedValueOnce(null);
+    const createWorktree = vi.spyOn(EnvironmentService.prototype, "createWorktree").mockImplementationOnce(async () => {
+      await app.sessions.setOptions(parentId, { permissionMode: "default" });
+      return environment;
+    });
+    try {
+      const run = await app.agentRuns.run({ sessionId: parentId, spaceId }, {
+        goal: "go",
+        constraints: { newWorktree: true, agentKind: "acp:gemini" },
+      });
+      expect(run.isError).toBe(false);
+      expect(createWorktree).toHaveBeenCalledOnce();
+      expect(childOf(spaceId, parentId).permissionMode).toBe("default");
+      expect(fake.seen.map((options) => options.permissionMode)).toEqual(["default"]);
+    } finally {
+      startPoint.mockRestore();
+      createWorktree.mockRestore();
+    }
   });
 
   it("newWorktree creates a fresh worktree via the Plan 7 path and the child runs INSIDE it", async () => {
