@@ -1,5 +1,5 @@
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
-import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, str, toMs, type ParsedTranscript } from "./transcript";
+import { EVENTS_MAX, arr, clipTool, clipToolInput, collectTranscript, rec, str, titleTracker, toMs, type InitialMeta, type ParsedTranscript, type TranscriptSummary } from "./transcript";
 
 /**
  * `~/.codex/sessions/YYYY/MM/DD/rollout-<ts>-<id>.jsonl` — Codex's rollout log, one JSON object per
@@ -18,10 +18,14 @@ import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, str, toMs
  * register that has them). Reading speech from `response_item` instead would import a "user message"
  * that is four kilobytes of plugin advertisements the user never wrote.
  */
-export function parseCodexRollout(rows: Iterable<Record<string, unknown>>, now: number): ParsedTranscript | null {
-  const events: SessionEvent[] = [];
+export function* codexRolloutEvents(
+  rows: Iterable<Record<string, unknown>>,
+  now: number,
+  initial?: InitialMeta,
+): Generator<SessionEvent, TranscriptSummary | null> {
+  const titles = titleTracker();
   let sessionId = "", cwd = "", originator = "", model: string | null = null;
-  let startedAt = 0, updatedAt = 0, messages = 0;
+  let startedAt = 0, updatedAt = 0, messages = 0, eventCount = 0;
   let usage: { input: number; output: number } | null = null;
   let truncated = false;
 
@@ -39,26 +43,36 @@ export function parseCodexRollout(rows: Iterable<Record<string, unknown>>, now: 
         cwd = str(p.cwd);
         originator = str(p.originator);
         startedAt = toMs(p.timestamp ?? row.timestamp, now);
+        if (initial) {
+          if (sessionId) initial.providerSessionId = sessionId;
+          if (cwd) initial.cwd = cwd;
+          if (startedAt) initial.startedAt = startedAt;
+        }
       }
       continue;
     }
     // `turn_context` is the only line that names the model in plain text.
-    if (type === "turn_context") { if (!model) model = str(p.model) || null; if (!cwd) cwd = str(p.cwd); continue; }
+    if (type === "turn_context") {
+      if (!model) { model = str(p.model) || null; if (model && initial) initial.model = model; }
+      if (!cwd) { cwd = str(p.cwd); if (cwd && initial) initial.cwd = cwd; }
+      continue;
+    }
 
-    if (!startedAt) startedAt = ts;
+    if (!startedAt) { startedAt = ts; if (initial) initial.startedAt = startedAt; }
     updatedAt = Math.max(updatedAt, ts);
 
     if (type === "event_msg") {
       const kind = str(p.type);
+      let event: SessionEvent | null = null;
       if (kind === "user_message") {
         const t = str(p.message);
-        if (t.trim() !== "") { events.push(sessionEvent("user_message", { text: t, attachments: [] }, ts)); messages++; }
+        if (t.trim() !== "") { event = sessionEvent("user_message", { text: t, attachments: [] }, ts); messages++; }
       } else if (kind === "agent_message") {
         const t = str(p.message);
-        if (t.trim() !== "") { events.push(sessionEvent("assistant_text", { messageId: `codex-${events.length}`, text: t }, ts)); messages++; }
+        if (t.trim() !== "") { event = sessionEvent("assistant_text", { messageId: `codex-${eventCount}`, text: t }, ts); messages++; }
       } else if (kind === "agent_reasoning") {
         const t = str(p.text);
-        if (t.trim() !== "") events.push(sessionEvent("thinking", { messageId: `codex-${events.length}`, text: t }, ts));
+        if (t.trim() !== "") event = sessionEvent("thinking", { messageId: `codex-${eventCount}`, text: t }, ts);
       } else if (kind === "token_count") {
         // Emitted after every model call — 469k of them across this corpus. Only the running total
         // matters, so it is accumulated and spent as ONE `usage` event at the end rather than
@@ -66,6 +80,11 @@ export function parseCodexRollout(rows: Iterable<Record<string, unknown>>, now: 
         const info = rec(rec(p.info).total_token_usage);
         const i = Number(info.input_tokens), o = Number(info.output_tokens);
         if (Number.isFinite(i) && Number.isFinite(o)) usage = { input: i, output: o };
+      }
+      if (event) {
+        titles.observe(event);
+        eventCount++;
+        yield event;
       }
       continue;
     }
@@ -76,44 +95,55 @@ export function parseCodexRollout(rows: Iterable<Record<string, unknown>>, now: 
     // a free-text `input` (an apply_patch hunk, a script). Realm's `tool_call.input` is a record,
     // so the free-text form is wrapped under one key rather than being made to look like arguments
     // it never had.
+    let event: SessionEvent | null = null;
     if (kind === "function_call") {
       let parsed: unknown = str(p.arguments);
       try { parsed = JSON.parse(str(p.arguments)); } catch { /* not JSON: keep the raw string */ }
-      events.push(sessionEvent("tool_call", {
+      event = sessionEvent("tool_call", {
         toolUseId: str(p.call_id) || str(p.id), name: str(p.name) || "tool",
         input: clipToolInput(parsed), parentToolUseId: null,
-      }, ts));
+      }, ts);
     } else if (kind === "custom_tool_call") {
-      events.push(sessionEvent("tool_call", {
+      event = sessionEvent("tool_call", {
         toolUseId: str(p.call_id) || str(p.id), name: str(p.name) || "tool",
         input: clipToolInput({ input: str(p.input) }), parentToolUseId: null,
-      }, ts));
+      }, ts);
     } else if (kind === "function_call_output" || kind === "custom_tool_call_output") {
-      events.push(sessionEvent("tool_result", {
+      event = sessionEvent("tool_result", {
         toolUseId: str(p.call_id) || str(p.id), content: clipTool(outputText(p.output)), isError: false,
-      }, ts));
+      }, ts);
     }
-    if (events.length >= EVENTS_MAX) { truncated = true; break; }
+    if (event) {
+      titles.observe(event);
+      eventCount++;
+      yield event;
+    }
+    if (eventCount >= EVENTS_MAX) { truncated = true; break; }
   }
 
-  if (!sessionId || events.length === 0) return null;
+  if (!sessionId || eventCount === 0) return null;
   if (usage) {
-    events.push(sessionEvent("usage", { costUsd: 0, inputTokens: usage.input, outputTokens: usage.output, numTurns: messages }, updatedAt || now));
+    yield sessionEvent("usage", { costUsd: 0, inputTokens: usage.input, outputTokens: usage.output, numTurns: messages }, updatedAt || now);
   }
   if (truncated) {
-    events.push(sessionEvent("error", { message: `Realm imported the first ${EVENTS_MAX.toLocaleString("en-US")} events of this transcript; the rest is still in the source rollout file.` }, updatedAt || now));
+    yield sessionEvent("error", { message: `Realm imported the first ${EVENTS_MAX.toLocaleString("en-US")} events of this transcript; the rest is still in the source rollout file.` }, updatedAt || now);
   }
   return {
     providerSessionId: sessionId, cwd,
-    title: fallbackTitle(events),
-    events, messages,
+    title: titles.fallbackTitle(),
+    messages,
     startedAt: startedAt || now,
     updatedAt: updatedAt || startedAt || now,
     // Codex records WHO drove it, so unlike the Claude side this is the source's own statement
     // rather than a guess: `realm` (and the `realm-smoke` live check) are Realm's own sessions.
     fromRealm: originator.startsWith("realm"),
     model,
+    firstMessage: titles.firstMessage(),
   };
+}
+
+export function parseCodexRollout(rows: Iterable<Record<string, unknown>>, now: number): ParsedTranscript | null {
+  return collectTranscript(codexRolloutEvents(rows, now));
 }
 
 /** A tool output: a plain string, or the API's `[{type: "input_text", text}]` list form. */

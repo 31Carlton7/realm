@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +14,8 @@ import { ProjectsStore } from "../store/projects";
 import { SessionEventsStore, SessionsStore } from "../store/sessions";
 import { SettingsStore } from "../store/settings";
 import { SpacesStore } from "../store/spaces";
+import { SearchService } from "../search/service";
+import type { SkillsService } from "../skills/service";
 import { MemoryService } from "../memory/service";
 import { ImportService, type ImportSelection } from "./service";
 import type { ImportRoots } from "./sources";
@@ -51,6 +53,7 @@ function writeCursorStore(dir: string, name: string, messages: unknown[], cwd: s
 }
 
 type Harness = {
+  db: ReturnType<typeof openDatabase>; search: SearchService;
   home: string; roots: ImportRoots; imports: ImportService;
   /** A second service over the same home and database — what a server restart looks like, for the
    *  facts that must survive one (the imported-source set). */
@@ -60,7 +63,7 @@ type Harness = {
   workProfileId: string; realmSpaceId: string; realmProjectRoot: string;
 };
 
-function harness(): Harness {
+function harness(batchEvents?: number): Harness {
   const home = tempDir("realm-import-home-");
   const fixtures = tempDir("realm-import-src-");
   const roots: ImportRoots = {
@@ -94,9 +97,10 @@ function harness(): Harness {
     const env = place.checkoutAt ? environments.ensureAt(spaceId, place.checkoutAt, "checkout") : environments.ensurePrimary(spaceId);
     sessions.moveToSpace(id, spaceId, env.id, null);
   };
-  const deps = { home, db, rpc, spaces, profiles, projects, environments, sessions, events, items, settings, memory, roots, moveSession };
+  const deps = { home, db, rpc, spaces, profiles, projects, environments, sessions, events, items, settings, memory, roots, moveSession, importBatch: batchEvents === undefined ? undefined : { batchEvents } };
   const imports = new ImportService(deps);
-  return { home, roots, imports, freshService: () => new ImportService(deps), sessions, events, items, spaces, profiles, projects, environments, memory,
+  const search = new SearchService({ db, settings, profiles, spaces, memory, skills: {} as SkillsService });
+  return { db, search, home, roots, imports, freshService: () => new ImportService(deps), sessions, events, items, spaces, profiles, projects, environments, memory,
     workProfileId: work.id, realmSpaceId: realm.id, realmProjectRoot };
 }
 
@@ -107,6 +111,121 @@ const claudeTranscript = (id: string, cwd: string, turns: number): string => jso
     { type: "assistant", sessionId: id, cwd, isSidechain: false, timestamp: new Date(1_780_000_000_000 + i * 1000 + 500).toISOString(), message: { id: `m${i}`, model: "claude-opus-5", content: [{ type: "text", text: `answer ${i}` }] } },
   ]).flat(),
 ]);
+
+describe("first-launch session import batches", () => {
+  function start(h: Harness) {
+    const transcript = claudeTranscript("history", h.realmProjectRoot, 5).replace("answer 0", "answer ".repeat(800));
+    write(join(h.roots.claude, "projects", "-realm", "history.jsonl"), transcript);
+    return h.imports.startSessionImport(h.workProfileId, ["claude"]);
+  }
+
+  async function finished(h: Harness, phase: "completed" | "cancelled") {
+    await vi.waitFor(() => expect(h.imports.sessionImportStatus()?.phase).toBe(phase));
+  }
+
+  it("yields with staged events hidden and publishes the same events and search hits as a single batch", async () => {
+    const single = harness();
+    start(single);
+    await finished(single, "completed");
+
+    const batched = harness(2);
+    const observations: { persisted: boolean; visible: number; hits: number }[] = [];
+    const append = batched.events.appendPrepared.bind(batched.events);
+    let observed = false;
+    vi.spyOn(batched.events, "appendPrepared").mockImplementation((id, event) => {
+      if (!observed) {
+        observed = true;
+        setImmediate(() => observations.push({
+          persisted: batched.events.hasAny(id),
+          visible: batched.sessions.list(batched.realmSpaceId).length,
+          hits: batched.search.querySessionsInSpace(batched.realmSpaceId, "answer").length,
+        }));
+      }
+      return append(id, event);
+    });
+
+    start(batched);
+    await finished(batched, "completed");
+    expect(observations).toEqual([{ persisted: true, visible: 0, hits: 0 }]);
+
+    const snapshot = (h: Harness) => {
+      const sessions = h.sessions.list(h.realmSpaceId);
+      expect(sessions).toHaveLength(1);
+      const events = h.events.listAfter(sessions[0]!.id, 0, 100);
+      const hits = h.search.querySessionsInSpace(h.realmSpaceId, "answer");
+      expect(hits).toHaveLength(1);
+      expect(h.db.prepare("SELECT COUNT(*) AS count FROM session_events WHERE typeof(payload_json) = 'blob'").get())
+        .toEqual({ count: 1 });
+      return {
+        events: events.map(({ event }) => {
+          if (event.type !== "init") return event;
+          expect(event.payload.cwd).toBe(h.realmProjectRoot);
+          return { ...event, payload: { ...event.payload, cwd: "<project>" } };
+        }),
+        hits: hits.map(({ seq, snippet }) => ({ event: events.findIndex((row) => row.seq === seq), snippet })),
+      };
+    };
+    const actual = snapshot(batched);
+    expect(actual.events).toHaveLength(11);
+    expect(actual).toEqual(snapshot(single));
+  });
+
+  it("removes committed staging rows and search entries on cancellation and allows a retry", async () => {
+    const h = harness(2);
+    const append = h.events.appendPrepared.bind(h.events);
+    let stagedId: string | undefined;
+    let cancelledWithIndexedEvents = false;
+    const spy = vi.spyOn(h.events, "appendPrepared").mockImplementation((id, event) => {
+      if (!stagedId) {
+        stagedId = id;
+        setImmediate(() => {
+          const indexed = h.db.prepare("SELECT ref FROM search_index WHERE ref = ?").get(id) !== undefined;
+          cancelledWithIndexedEvents = h.imports.cancelSessionImport(jobId) && indexed;
+        });
+      }
+      return append(id, event);
+    });
+
+    const { jobId } = start(h);
+    await finished(h, "cancelled");
+    expect(cancelledWithIndexedEvents).toBe(true);
+    expect(stagedId).toBeDefined();
+    expect(h.events.hasAny(stagedId!)).toBe(false);
+    expect(h.db.prepare("SELECT id FROM sessions WHERE id = ?").get(stagedId!)).toBeUndefined();
+    expect(h.db.prepare("SELECT ref FROM search_index WHERE ref = ?").get(stagedId!)).toBeUndefined();
+    spy.mockRestore();
+
+    start(h);
+    await finished(h, "completed");
+    expect(h.sessions.list(h.realmSpaceId)).toHaveLength(1);
+    expect(h.search.querySessionsInSpace(h.realmSpaceId, "answer")).toHaveLength(1);
+  });
+
+  it("keeps an import-created space and folder when an item is added before cancellation", async () => {
+    const h = harness(2);
+    const cwd = tempDir("realm-import-other-project-");
+    write(join(h.roots.claude, "projects", "-other", "history.jsonl"), claudeTranscript("history", cwd, 5));
+    const append = h.events.appendPrepared.bind(h.events);
+    let folder: string | undefined;
+    const spy = vi.spyOn(h.events, "appendPrepared").mockImplementation((id, event) => {
+      spy.mockRestore();
+      setImmediate(() => {
+        const row = h.db.prepare("SELECT space_id FROM sessions WHERE id = ?").get(id) as { space_id: string };
+        const space = h.spaces.get(row.space_id)!;
+        h.items.create({ spaceId: space.id, kind: "session", title: "Kept item", refId: "other-session" });
+        folder = space.folderPath;
+        h.imports.cancelSessionImport(jobId);
+      });
+      return append(id, event);
+    });
+
+    const { jobId } = h.imports.startSessionImport(h.workProfileId, ["claude"]);
+    await finished(h, "cancelled");
+    expect(folder).toBeDefined();
+    expect(existsSync(folder!)).toBe(true);
+    expect(h.spaces.list(h.workProfileId).some((space) => space.folderPath === folder)).toBe(true);
+  });
+});
 
 describe("ImportService.scan", () => {
   let h: Harness;

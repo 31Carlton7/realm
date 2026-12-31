@@ -1,8 +1,8 @@
 import { artifactsFromEvent, extsOfType, KNOWN_EXTS, LIBRARY_VIEW_PATH, LibraryBrowseSchema, libraryFilterKey, LibraryQuerySchema, type Artifact, type ArtifactKind, type ArtifactType, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryFileDetails, type LibraryFileKind, type LibraryQuery, type LibraryStarInput } from "@realm/contracts";
-import type { Db } from "../db/database";
+import { statements, type Db } from "../db/database";
 import type { LibraryFileDetailsIndex } from "./library-file-details";
 import type { SettingsStore } from "./settings";
-import { parsePayload, type StoredPayload } from "./event-payload";
+import { parsePayload, type PreparedArtifact, type StoredPayload } from "./event-payload";
 
 /** The resumable event-backfill cursor, written by migration v25 and advanced by `runBackfill`.
  *  `done` is the last seq indexed; `target` is frozen at migration time — events past it are indexed
@@ -56,7 +56,7 @@ const SAVED = `SELECT v.id AS id, s.id AS session_id, 'view' AS kind, v.path AS 
 function sourcesFor(q: { spaceId: string | null; profileId: string | null; sessionId: string | null; kind: ArtifactKind | null; views?: boolean }): Source[] {
   const out: Source[] = [];
   if (q.kind !== "added" && q.kind !== "view") {
-    const made: Source = { t: "a", select: MADE, where: [], args: [] };
+    const made: Source = { t: "a", select: MADE, where: ["s.status != 'importing'"], args: [] };
     if (q.spaceId !== null) { made.where.push("s.space_id = ?"); made.args.push(q.spaceId); }
     if (q.profileId !== null) { made.where.push("s.space_id IN (SELECT id FROM spaces WHERE profile_id = ?)"); made.args.push(q.profileId); }
     if (q.sessionId !== null) { made.where.push("a.session_id = ?"); made.args.push(q.sessionId); }
@@ -126,7 +126,8 @@ const SORT_KEYS = { modified: "ts", name: "lower(name)", kind: "file_kind" } as 
  * offset page over a growing list repeats and skips rows under the user while they scroll it.
  */
 export class ArtifactsStore {
-  constructor(private db: Db, private settings: SettingsStore, private details?: LibraryFileDetailsIndex) {}
+  private stmt;
+  constructor(private db: Db, private settings: SettingsStore, private details?: LibraryFileDetailsIndex) { this.stmt = statements(db); }
 
   /** Index whatever one persisted event produced. A no-op for the great majority of events, which is
    *  why the extraction is total rather than a type switch here — see `artifactsFromEvent`. */
@@ -138,11 +139,15 @@ export class ArtifactsStore {
       this.db.prepare("DELETE FROM artifacts WHERE session_id = ? AND kind = 'output' AND seq > ? AND seq < ?")
         .run(sessionId, startedAfterSeq, seq);
     }
+    this.indexPrepared(sessionId, seq, rows);
+  }
+
+  indexPrepared(sessionId: string, seq: number, rows: readonly PreparedArtifact[]): void {
     if (rows.length === 0) return;
-    const ins = this.db.prepare(
+    const ins = this.stmt(
       "INSERT OR REPLACE INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     for (const a of rows) {
-      ins.run(a.id, a.sessionId, seq, a.kind, a.path, a.name, a.ext, a.ts);
+      ins.run(`${sessionId}:${seq}:${a.path}`, sessionId, seq, a.kind, a.path, a.name, a.ext, a.ts);
       this.details?.enqueue(a.path);
     }
   }

@@ -2,7 +2,7 @@ import { planProgressOf } from "@realm/view";
 import { statements, type Db } from "../db/database";
 import { HARNESS_AGENT_TOOLS, HostProjectSchema, LOCAL_HOST, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type HostProject, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
-import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
+import { encodePayload, isPlanEvent, parsePayload, payloadSql, type PreparedArtifact, type PreparedEvent, type StoredPayload } from "./event-payload";
 
 type Row = { id: string; space_id: string; project_id: string | null; agent_kind: AgentKind; model: string | null; effort: string | null; fast_mode: number;
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
@@ -35,6 +35,8 @@ const toSession = (r: Row): Session => ({
  * row that failed to match would be corruption, not a state to render.
  */
 const SELECT = "SELECT s.*, e.path AS cwd FROM sessions s JOIN environments e ON e.id = s.environment_id";
+/** Staged multi-batch imports use `status = 'importing'` until their final commit so live queries never see a half-written session. */
+const VISIBLE = "s.status != 'importing'";
 
 export type SessionUpdate = { id: string; status?: SessionStatus; providerSessionId?: string | null; lastEventSeq?: number; title?: string;
   model?: string | null; effort?: string | null; permissionMode?: string; agentKind?: AgentKind; fastMode?: boolean; accountId?: string | null };
@@ -73,7 +75,7 @@ export class SessionsStore {
     } catch (e) { this.db.exec("ROLLBACK"); throw e; }
   }
   list(spaceId: string): Session[] {
-    return (this.db.prepare(`${SELECT} WHERE s.space_id = ? ORDER BY s.created_at`).all(spaceId) as Row[]).map(toSession);
+    return (this.db.prepare(`${SELECT} WHERE s.space_id = ? AND ${VISIBLE} ORDER BY s.created_at`).all(spaceId) as Row[]).map(toSession);
   }
   /**
    * Every session, or every session in ONE profile.
@@ -85,17 +87,17 @@ export class SessionsStore {
    */
   listAll(profileId: string | null = null): Session[] {
     const rows = profileId === null
-      ? this.db.prepare(`${SELECT} ORDER BY s.created_at`).all()
-      : this.db.prepare(`${SELECT} JOIN spaces sp ON sp.id = s.space_id WHERE sp.profile_id = ? ORDER BY s.created_at`).all(profileId);
+      ? this.db.prepare(`${SELECT} WHERE ${VISIBLE} ORDER BY s.created_at`).all()
+      : this.db.prepare(`${SELECT} JOIN spaces sp ON sp.id = s.space_id WHERE sp.profile_id = ? AND ${VISIBLE} ORDER BY s.created_at`).all(profileId);
     return (rows as Row[]).map(toSession);
   }
   get(id: string): Session | null {
-    const r = this.stmt(`${SELECT} WHERE s.id = ?`).get(id) as Row | undefined; return r ? toSession(r) : null;
+    const r = this.stmt(`${SELECT} WHERE s.id = ? AND ${VISIBLE}`).get(id) as Row | undefined; return r ? toSession(r) : null;
   }
   /** The sessions `id` dispatched — its delegated children and anything else that names it as the
    *  dispatching session — oldest first, in whichever space they ended up. */
   listDispatchedBy(id: string): Session[] {
-    return (this.db.prepare(`${SELECT} WHERE s.dispatched_by_session_id = ? ORDER BY s.created_at`).all(id) as Row[]).map(toSession);
+    return (this.db.prepare(`${SELECT} WHERE s.dispatched_by_session_id = ? AND ${VISIBLE} ORDER BY s.created_at`).all(id) as Row[]).map(toSession);
   }
   /**
    * A page of the sessions `id` dispatched with one of `kinds`, newest first (by `created_at`, then id),
@@ -110,12 +112,12 @@ export class SessionsStore {
     const kindList = JSON.stringify(kinds);
     const before = page.before ? "AND (s.created_at < ? OR (s.created_at = ? AND s.id < ?))" : "";
     const rows = this.db.prepare(`WITH page AS (
-        SELECT s.id FROM sessions s WHERE s.dispatched_by_session_id = ? AND s.dispatched_by_kind IN (SELECT value FROM json_each(?)) ${before}
+        SELECT s.id FROM sessions s WHERE s.dispatched_by_session_id = ? AND ${VISIBLE} AND s.dispatched_by_kind IN (SELECT value FROM json_each(?)) ${before}
         ORDER BY s.created_at DESC, s.id DESC LIMIT ?)
       SELECT 0 AS depth, s.*, e.path AS cwd FROM sessions s JOIN environments e ON e.id = s.environment_id WHERE s.id IN (SELECT id FROM page)
       UNION ALL
       SELECT 1 AS depth, s.*, e.path AS cwd FROM sessions s JOIN environments e ON e.id = s.environment_id
-        WHERE s.dispatched_by_session_id IN (SELECT id FROM page) AND s.dispatched_by_kind IN (SELECT value FROM json_each(?))`)
+        WHERE s.dispatched_by_session_id IN (SELECT id FROM page) AND ${VISIBLE} AND s.dispatched_by_kind IN (SELECT value FROM json_each(?))`)
       .all(id, kindList, ...(page.before ? [page.before.createdAt, page.before.createdAt, page.before.id] : []), page.limit === null ? -1 : page.limit + 1, kindList) as (Row & { depth: number })[];
     const newestFirst = (a: Row, b: Row) => b.created_at - a.created_at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
     const all = rows.filter((r) => r.depth === 0).sort(newestFirst).map(toSession);
@@ -126,7 +128,7 @@ export class SessionsStore {
       if (under) under.push(toSession(r)); else nested.set(r.dispatched_by_session_id!, [toSession(r)]);
     }
     const last = children.at(-1);
-    const { total } = this.db.prepare("SELECT COUNT(*) AS total FROM sessions WHERE dispatched_by_session_id = ? AND dispatched_by_kind IN (SELECT value FROM json_each(?))")
+    const { total } = this.db.prepare("SELECT COUNT(*) AS total FROM sessions WHERE dispatched_by_session_id = ? AND status != 'importing' AND dispatched_by_kind IN (SELECT value FROM json_each(?))")
       .get(id, kindList) as { total: number };
     return { children, nested, nextBefore: all.length > children.length && last ? { createdAt: last.createdAt, id: last.id } : null, total };
   }
@@ -136,7 +138,7 @@ export class SessionsStore {
    *  provider id yet (created, never started) contribute nothing, which is right: they are not a
    *  record of any CLI conversation. */
   providerSessionIds(): Map<string, Set<string>> {
-    const rows = this.db.prepare("SELECT agent_kind, provider_session_id AS id FROM sessions WHERE provider_session_id IS NOT NULL")
+    const rows = this.db.prepare("SELECT agent_kind, provider_session_id AS id FROM sessions WHERE provider_session_id IS NOT NULL AND status != 'importing'")
       .all() as { agent_kind: string; id: string }[];
     const ids = new Map<string, Set<string>>();
     for (const { agent_kind, id } of rows) {
@@ -148,7 +150,7 @@ export class SessionsStore {
   }
 
   hasProviderSession(agentKind: AgentKind, id: string): boolean {
-    return this.db.prepare("SELECT 1 FROM sessions WHERE agent_kind = ? AND provider_session_id = ? LIMIT 1")
+    return this.db.prepare("SELECT 1 FROM sessions WHERE agent_kind = ? AND provider_session_id = ? AND status != 'importing' LIMIT 1")
       .get(agentKind, id) !== undefined;
   }
   /**
@@ -314,6 +316,43 @@ export class SessionsStore {
     this.db.prepare("DELETE FROM search_index WHERE kind = 'session' AND ref = ?").run(id);
     this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
   }
+
+  /** Insert a hidden session row for a multi-batch import. Invisible to reads until `finishImporting`. */
+  createImporting(input: { spaceId: string; agentKind: AgentKind; model: string | null; environmentId: string; title: string }): string {
+    if (!this.db.prepare("SELECT 1 FROM spaces WHERE id = ?").get(input.spaceId)) throw new NotFoundError("space", input.spaceId);
+    const env = this.db.prepare("SELECT space_id FROM environments WHERE id = ?").get(input.environmentId) as { space_id: string } | undefined;
+    if (!env) throw new NotFoundError("environment", input.environmentId);
+    if (env.space_id !== input.spaceId) throw new RpcError("ENVIRONMENT_WRONG_SPACE", "that environment belongs to another space");
+    const id = newId(); const t = now();
+    this.db.prepare(`INSERT INTO sessions (id, space_id, project_id, agent_kind, model, effort, permission_mode, environment_id, status, provider_session_id, title, last_event_seq, dispatched_by_kind, dispatched_by_session_id,
+        teammate_id, teammate_home, asked_by_session_id, host, activity_at, created_at, updated_at)
+      VALUES (?, ?, NULL, ?, ?, NULL, 'default', ?, 'importing', NULL, ?, 0, 'import', NULL, NULL, 0, NULL, ?, ?, ?, ?)`)
+      .run(id, input.spaceId, input.agentKind, input.model, input.environmentId, input.title, LOCAL_HOST, t, t, t);
+    return id;
+  }
+
+  finishImporting(input: { id: string; providerSessionId: string | null; lastEventSeq: number; title: string; model: string | null }): void {
+    const r = this.db.prepare("UPDATE sessions SET status = 'ended', provider_session_id = ?, last_event_seq = ?, title = ?, model = ?, updated_at = ? WHERE id = ? AND status = 'importing'")
+      .run(input.providerSessionId, input.lastEventSeq, input.title, input.model, now(), input.id);
+    if (r.changes === 0) throw new NotFoundError("session", input.id);
+  }
+
+  abortImporting(id: string): void {
+    this.db.prepare("DELETE FROM search_index WHERE kind = 'session' AND ref = ?").run(id);
+    this.db.prepare("DELETE FROM sessions WHERE id = ? AND status = 'importing'").run(id);
+  }
+
+  /** Clean up staged sessions left behind if a previous server process was killed mid-import. */
+  purgeImporting(): number {
+    const rows = this.db.prepare("SELECT id FROM sessions WHERE status = 'importing'").all() as { id: string }[];
+    if (rows.length === 0) return 0;
+    this.db.exec("BEGIN");
+    try {
+      for (const { id } of rows) this.abortImporting(id);
+      this.db.exec("COMMIT");
+      return rows.length;
+    } catch (e) { this.db.exec("ROLLBACK"); throw e; }
+  }
 }
 
 /** The longest a reply's line is kept: a row has one line to give it, and past this it is ellipsized
@@ -357,12 +396,6 @@ function typedSeqs(sessionId: string, types: readonly string[], order: "ASC" | "
   };
 }
 
-/** A session's newest plan: a `plan` event, or a `TodoWrite` call the session made itself (one a
- *  sub-agent made inside it is that sub-agent's). What `planProgressOf` reads. */
-function isPlanEvent(event: SessionEvent): boolean {
-  return event.type === "plan" || (event.type === "tool_call" && event.payload.name === "TodoWrite" && !event.payload.parentToolUseId);
-}
-
 /** The newest plan's seq in the log of the session row being updated, 0 for none: the search
  *  `sessions.plan_seq` saves every reader, as the migration that added it does it. */
 const PLAN_SEQ_SQL = `max(
@@ -378,7 +411,13 @@ export class SessionEventsStore {
    *  working: an events store with no index simply does not maintain one, which is the right
    *  behaviour for a fixture and never a silent half-write in the app, where it is always passed. */
   private stmt;
-  constructor(private db: Db, private artifacts?: { index(sessionId: string, seq: number, ts: number, type: string, payload: unknown): void }) { this.stmt = statements(db); }
+  constructor(
+    private db: Db,
+    private artifacts?: {
+      index(sessionId: string, seq: number, ts: number, type: string, payload: unknown): void;
+      indexPrepared?(sessionId: string, seq: number, rows: readonly PreparedArtifact[]): void;
+    },
+  ) { this.stmt = statements(db); }
   append(sessionId: string, event: SessionEvent): StoredSessionEvent {
     const payload = encodePayload(JSON.stringify(event.payload));
     const r = this.stmt("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)")
@@ -402,6 +441,30 @@ export class SessionEventsStore {
     // second list of event types here to fall out of step with the one in contracts.
     this.artifacts?.index(sessionId, seq, event.ts, event.type, event.payload);
     return { seq, sessionId, event };
+  }
+
+  /** Write an event already encoded and indexed by `prepareEvent`. */
+  appendPrepared(sessionId: string, event: PreparedEvent): number {
+    const r = this.stmt("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)")
+      .run(sessionId, event.ts, event.type, event.payload);
+    const seq = Number(r.lastInsertRowid);
+    if (event.toolName !== undefined) {
+      this.stmt("INSERT INTO event_tool_names (seq, tool) VALUES (?, ?)").run(seq, event.toolName);
+    }
+    if (event.isPlan) this.stmt("UPDATE sessions SET plan_seq = ? WHERE id = ?").run(seq, sessionId);
+    if (event.searchText !== undefined) {
+      this.stmt("INSERT INTO search_index (text, kind, ref, seq) VALUES (?, 'session', ?, ?)")
+        .run(event.searchText, sessionId, seq);
+    }
+    if (event.artifacts && event.artifacts.length > 0) {
+      this.artifacts?.indexPrepared?.(sessionId, seq, event.artifacts);
+    }
+    return seq;
+  }
+
+  updateInit(seq: number, event: Extract<SessionEvent, { type: "init" }>): void {
+    this.stmt("UPDATE session_events SET ts = ?, payload_json = ? WHERE seq = ? AND type = 'init'")
+      .run(event.ts, encodePayload(JSON.stringify(event.payload)), seq);
   }
   /**
    * Drop everything this session recorded after `throughSeq` — the transcript half of a checkpoint
@@ -506,7 +569,7 @@ export class SessionEventsStore {
   lastReplies(spaceId: string): { sessionId: string; lastReply: string | null }[] {
     const rows = this.db.prepare(`SELECT s.id AS session_id,
         (SELECT ev.payload_json FROM session_events ev WHERE ev.session_id = s.id AND ev.type = 'assistant_text' ORDER BY ev.seq DESC LIMIT 1) AS payload
-      FROM sessions s WHERE s.space_id = ?`).all(spaceId) as { session_id: string; payload: StoredPayload | null }[];
+      FROM sessions s WHERE s.space_id = ? AND ${VISIBLE}`).all(spaceId) as { session_id: string; payload: StoredPayload | null }[];
     return rows.map((r) => {
       const text = (parsePayload(r.payload) as { text?: unknown } | undefined)?.text;
       return { sessionId: r.session_id, lastReply: typeof text === "string" ? replyLine(text) : null };

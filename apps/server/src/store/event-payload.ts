@@ -1,4 +1,5 @@
 import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { artifactsFromEvent, type ArtifactKind, type SessionEvent } from "@realm/contracts";
 import type { Db } from "../db/database";
 
 /**
@@ -27,6 +28,38 @@ export const COMPRESS_MIN_BYTES = 2048;
 const CODEC_DEFLATE_RAW = 1;
 
 export type StoredPayload = string | Uint8Array;
+
+export type PreparedArtifact = { kind: ArtifactKind; path: string; name: string; ext: string; ts: number };
+
+/** One event encoded and indexed off the main thread so the SQLite write only inserts rows. */
+export type PreparedEvent = {
+  ts: number;
+  type: SessionEvent["type"];
+  payload: StoredPayload;
+  toolName?: string;
+  isPlan?: boolean;
+  searchText?: string;
+  artifacts?: PreparedArtifact[];
+};
+
+/** A session's newest plan: a `plan` event, or a `TodoWrite` call the session made itself (one a
+ *  sub-agent made inside it is that sub-agent's). What `planProgressOf` reads. */
+export function isPlanEvent(event: SessionEvent): boolean {
+  return event.type === "plan" || (event.type === "tool_call" && event.payload.name === "TodoWrite" && !event.payload.parentToolUseId);
+}
+
+export function prepareEvent(event: SessionEvent): PreparedEvent {
+  const payload = encodePayload(JSON.stringify(event.payload));
+  const out: PreparedEvent = { ts: event.ts, type: event.type, payload };
+  if (event.type === "tool_call" && typeof payload !== "string") out.toolName = event.payload.name;
+  if (isPlanEvent(event)) out.isPlan = true;
+  if ((event.type === "user_message" || event.type === "assistant_text") && event.payload.text.trim() !== "") {
+    out.searchText = event.payload.text;
+  }
+  const rows = artifactsFromEvent({ sessionId: "", spaceId: "", seq: 0, ts: event.ts, type: event.type, payload: event.payload });
+  if (rows.length > 0) out.artifacts = rows.map(({ kind, path, name, ext, ts }) => ({ kind, path, name, ext, ts }));
+  return out;
+}
 
 /** The value to write to `payload_json` for this JSON text. `minBytes` is lower for a row that is
  *  cold and rarely read again (`EventRetention`'s trimmed payloads), where size matters more than

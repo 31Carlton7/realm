@@ -1069,6 +1069,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // remove outside of — so it is given the home rather than deriving one.
   const worktrees = new WorktreeService(opts.home);
   const sessionsStore = new SessionsStore(db);
+  sessionsStore.purgeImporting();
   const settings = new SettingsStore(db);
   const gcloudCli = opts.gcloud ?? gcloud;
   const gcp = new GcpProvider(gcloudCli, () => { const p = settings.get(GCP_PROJECT_KEY); return typeof p === "string" ? p : null; });
