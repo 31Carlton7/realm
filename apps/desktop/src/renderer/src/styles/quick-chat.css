@@ -119,6 +119,11 @@
 :root[data-surface="quick-chat"] .quick-chat .composer-opts { grid-column: 1; grid-row: 9; margin-bottom: 6px; -webkit-app-region: no-drag; }
 :root[data-surface="quick-chat"] .quick-chat .composer-editor { grid-column: 2; grid-row: 9; -webkit-app-region: no-drag; }
 :root[data-surface="quick-chat"] .quick-chat .composer-actions { grid-column: 3; grid-row: 9; margin-bottom: 6px; gap: 2px; -webkit-app-region: no-drag; }
+:root[data-surface="quick-chat"] .quick-chat .composer > :is(.composer-attachments, .composer-refs, .composer-attach-note) {
+  grid-column: 2 / -1;
+  padding-inline-start: var(--sp-2);
+  -webkit-app-region: no-drag;
+}
 :root[data-surface="quick-chat"] .quick-chat .composer-dictation-fetching { grid-row: 10; }
 /* ChatGPT's bar sets its words at 13 (measured on its capture: "What is 2+2?" 80pt wide, Realm's 15px
    91pt), a rung under the pane's prompter: a bar this short reads as a field, not a page to write in.

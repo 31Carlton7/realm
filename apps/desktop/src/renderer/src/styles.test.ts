@@ -3140,6 +3140,39 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".composer-files[data-expanded]").join(" ")).toContain("flex-wrap: wrap");
   });
 
+  it("indents attachments, tabs, refs, and notes to the text column past the + gutter in one-row layouts only", () => {
+    const gutter = bodiesFor(".composer-dock[data-prompter]").join(" ");
+    expect(gutter).toContain("--composer-line-pad: var(--sp-2)");
+    expect(gutter).toContain("--composer-line-gap: var(--sp-1)");
+    expect(gutter).toContain("--composer-input-pad: var(--sp-1-5)");
+    expect(gutter).toContain("--composer-plus-size: var(--h-sm)");
+    expect(gutter).toContain("--composer-gutter: calc(var(--composer-line-pad) + var(--composer-plus-size) + var(--composer-line-gap) + var(--composer-input-pad))");
+
+    const line = bodiesFor(".composer-dock[data-prompter] .composer-line").join(" ");
+    expect(line).toContain("gap: var(--composer-line-gap)");
+    expect(line).toContain("padding: var(--composer-line-pad)");
+
+    const plus = bodiesFor(".composer-dock[data-prompter] .composer-line .composer-opts .composer-attach").join(" ");
+    expect(plus).toContain("width: var(--composer-plus-size)");
+    expect(plus).toContain("margin-inline-start: 0");
+
+    const input = bodiesFor(".composer-dock[data-prompter] .composer-line :is(.composer-highlight, .composer-input, .composer-hint)").join(" ");
+    expect(input).toContain("padding: var(--composer-text-inset) var(--composer-input-pad)");
+
+    const indented = bodiesFor(".composer-dock[data-prompter] .composer > :is(.composer-attachments, .composer-refs, .composer-attach-note)").join(" ");
+    expect(indented).toContain("padding-inline-start: var(--composer-gutter)");
+
+    // Classic keeps the concentric corner inset and never receives --composer-gutter.
+    const unguarded = RULES.filter((r) => r.body.includes("--composer-gutter") && r.selectors.some((s) => !s.includes("[data-prompter]")));
+    expect(unguarded).toEqual([]);
+
+    // The Quick Chat companion panel aligns attachments to column 2 past its grid-column-1 "+" button.
+    const panel = bodiesFor(':root[data-surface="quick-chat"] .quick-chat .composer > :is(.composer-attachments, .composer-refs, .composer-attach-note)').join(" ");
+    expect(panel).toContain("grid-column: 2 / -1");
+    expect(panel).toContain("padding-inline-start: var(--sp-2)");
+    expect(panel).toContain("-webkit-app-region: no-drag");
+  });
+
   /* A file is one square wherever it travels with a message. THE mutants: the chip layout's rules
      back in the stylesheet, or the queue giving its squares a size of their own. */
   it("draws a file one way: no chip layout left, and a queued message's squares at the prompter's size", () => {
