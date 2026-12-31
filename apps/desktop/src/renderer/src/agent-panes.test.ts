@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { findSidePane } from "@realm/contracts";
 import { AGENT_PANE_EVENTS, subscribeAgentPanes, subscribeSpaceLists, subscribeTeamAccess } from "./App";
@@ -111,7 +112,7 @@ describe("a space's Team access changing", () => {
 
   it("is subscribed by the window", () => {
     // THE MUTANT: App never calling subscribeTeamAccess. App cannot mount here, so its source is read.
-    const app = readFileSync(join(dirname(new URL(import.meta.url).pathname), "App.tsx"), "utf8");
+    const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "App.tsx"), "utf8");
     expect(app).toMatch(/= subscribeTeamAccess\(store, \(event, fn\) => rpc\(\)\.on\(event, fn\)\);/);
     expect(app).toMatch(/offTeamAccess\(\);/);
     expect(app).toMatch(/= subscribeTeamBoard\(store, \(event, fn\) => rpc\(\)\.on\(event, fn\)\);/);
