@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { sessionEvent } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
@@ -17,9 +17,11 @@ import { readStyles } from "../../test-utils/read-styles";
  */
 let observers: { cb: () => void; watched: Set<Element> }[] = [];
 let columnWidth = 0;
+let stackHeight = 74;
 
 function layOut() {
   observers = [];
+  stackHeight = 74;
   vi.stubGlobal("ResizeObserver", class {
     watched = new Set<Element>();
     constructor(cb: () => void) { observers.push({ cb, watched: this.watched }); }
@@ -28,10 +30,10 @@ function layOut() {
     disconnect() { this.watched.clear(); }
   });
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains("composer-dock") ? 190 : 0;
+    return this.classList.contains("composer-dock") ? 116 + stackHeight : 0;
   });
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains("composer") ? 74 : 0;
+    return this.classList.contains("composer") ? stackHeight : 0;
   });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const width = this.classList.contains("transcript-col") ? columnWidth : 0;
@@ -101,6 +103,28 @@ describe("the docked prompter's measures", () => {
     act(() => watcher.cb());
     expect(reading("--transcript-col-w")).toBe("600px");
   });
+
+  it.each([["pinned at the bottom", 674, 794], ["reading scrollback", 250, 250]])(
+    "moves with a growing tray only when %s, without waiting for a second resize observer",
+    async (_, initial, expected) => {
+      layOut();
+      await mount();
+      const scroller = wrap().querySelector<HTMLElement>(".transcript")!;
+      Object.defineProperties(scroller, {
+        clientHeight: { value: 400 },
+        scrollHeight: { get: () => 1000 + parseInt(reading("--composer-stack-height"), 10) },
+      });
+      let top = initial;
+      Object.defineProperty(scroller, "scrollTop", {
+        get: () => top,
+        set: (value: number) => { top = Math.min(value, scroller.scrollHeight - scroller.clientHeight); },
+      });
+      fireEvent.scroll(scroller);
+      stackHeight += 120;
+      act(() => dockWatcher()!.cb());
+      expect(scroller.scrollTop).toBe(expected);
+    },
+  );
 
   it("leaves the stylesheet's fallback when the column has no width, and clears all three when it goes", async () => {
     layOut();
